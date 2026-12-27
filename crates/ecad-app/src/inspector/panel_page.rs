@@ -64,6 +64,8 @@ pub struct PanelView {
     pub enclosure: Enclosure,
     pub scale: Scale,
     pub device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// The views it can show; `None` for a page of a part of one face.
+    pub views: Option<crate::panels::views::Views>,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
     pub item: Option<ItemView>,
     /// The fields the project renamed (Settings ▸ Checks).
@@ -141,8 +143,10 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         }
         _ => return None,
     };
+    let views = view.views().filter(|_| item.is_none()).map(|v| crate::panels::views::Views::of(doc, page, eid, &enclosure, v));
     Some(PanelView {
         page,
+        views,
         at,
         selection: selection.to_vec(),
         id: eid,

@@ -79,13 +79,6 @@ pub(super) fn tag(doc: &Document, d: DeviceId) -> String {
     crate::devices::tags::tag_words(doc, d)
 }
 
-fn face_text(face: Face) -> &'static str {
-    match face {
-        Face::Plate => "plate",
-        Face::Door => "door",
-    }
-}
-
 /// The enclosure drawn on `page`.
 fn enclosure_of_page(doc: &Document, page: PageId) -> Result<(EnclosureId, &Enclosure), CmdError> {
     let p = doc.pages().get(&page).ok_or(CmdError::NotFound(Noun::Page))?;
@@ -269,7 +262,7 @@ impl Generic for PlaceFootprintCmd {
         let d = device_of(doc, &p.device)?;
         let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
         if let Some(f) = footprint_of(doc, d) {
-            return Err(CmdError::refused(format!("{} is already on the panel ({}); use panelmove.", tag(doc, d), face_text(f.place.face))));
+            return Err(CmdError::refused(format!("{} is already on the panel ({}); use panelmove.", tag(doc, d), f.place.face.name())));
         }
         if doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere)) {
             return Err(CmdError::refused(format!("{} mounts elsewhere; change its mounting to place it.", tag(doc, d))));
@@ -287,7 +280,7 @@ impl Generic for PlaceFootprintCmd {
         let rail = match p.rail {
             Some(r) => {
                 let it = doc.panel_items().get(&r).filter(|it| it.is_rail() && it.enclosure == e && it.face == face);
-                let it = it.ok_or_else(|| CmdError::refused(format!("That rail is not on {}'s {}.", code(doc, enc), face_text(face))))?;
+                let it = it.ok_or_else(|| CmdError::refused(format!("That rail is not on {}'s {}.", code(doc, enc), face.name())))?;
                 at = on_centre_line(it, at);
                 Some(r)
             }
@@ -316,9 +309,9 @@ impl Generic for PlaceFootprintCmd {
         let mut ops = vec![Op::LinkRepresentation { id: rep_id, rep }];
         let planned = propose(doc, &ops, cx.ids, d, page, enc, &mode)?;
         ops.extend(planned.ops.iter().cloned());
-        let head = format!("Placed {} on {} {}.", tag(doc, d), code(doc, enc), face_text(face));
+        let head = format!("Placed {} on {} {}.", tag(doc, d), code(doc, enc), face.name());
         let message = with_proposal(doc, head, d, enc, &planned);
-        let label = format!("Place {} on {} {}", tag(doc, d), code(doc, enc), face_text(face));
+        let label = format!("Place {} on {} {}", tag(doc, d), code(doc, enc), face.name());
         let reply = FootprintReply { device: d, footprint: Some(rep_id), changed: true, message, proposed: proposals::reply(doc, &planned) };
         Ok(Outcome::edit(label, ops, reply).echo_message())
     }
@@ -370,7 +363,7 @@ fn shifted(p: FacePt, by: [f64; 2]) -> FacePt {
 
 /// Moves a footprint or a panel item (`{device | item, by, face?, location?}`). One transaction.
 ///
-/// `by` is `[dx, dy]` in mm on the face; `face` moves it to the other face as well. A footprint stays on its
+/// `by` is `[dx, dy]` in mm on the face; `face` moves it to that face as well. A footprint stays on its
 /// rail, and as far off its centre line as it was, while the move does not take it off. A rail carries its footprints. A footprint moved proposes its enclosure's
 /// location as `placefootprint` does (`location`). A dimension follows its anchors and is not moved.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
@@ -459,7 +452,7 @@ impl Generic for PanelMoveCmd {
                 let planned = propose(doc, &ops, cx.ids, f.device, page, enc, &mode)?;
                 ops.extend(planned.ops.iter().cloned());
                 let t = tag(doc, f.device);
-                let head = format!("Moved {t} on {} {}.", code(doc, enc), face_text(face));
+                let head = format!("Moved {t} on {} {}.", code(doc, enc), face.name());
                 let message = with_proposal(doc, head, f.device, enc, &planned);
                 let proposed = Some(proposals::reply(doc, &planned));
                 if ops.is_empty() {

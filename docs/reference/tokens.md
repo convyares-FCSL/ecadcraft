@@ -558,9 +558,9 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.footprint` | `sheet.ink`, 0.35 mm, on a blank area that hides what is behind it | Footprints: the outline of its picture from 3D, else a rectangle | yes |
 | `ecad.panel.picture` | `sheet.ink`, 0.13 mm | The inner lines of a picture from 3D, down to 1:5 unless the page's Device detail says otherwise | yes |
 | `ecad.panel.label` | Tag style, 0.5 text heights clear of every line on its device, 0.2 where there is no more room; its line and circle `sheet.ink`, 0.13 mm, the circle 2.8 text heights across or wider for its number; `?` in `sheet.missing_data`; on the layer `ECAD-PANEL-LABELS`, which is not locked | Tags and BOM refs | yes |
-| `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `ECAD_DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from a door device's datasheet | yes |
-| `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside each face | yes |
-| `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800` | yes |
+| `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `ECAD_DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from the datasheet of a device in a door or wall, on the side they are on and mirrored on the other | yes |
+| `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside a face | yes |
+| `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800`; on two lines under a view narrower than that | yes |
 | `ecad.panel.placeholder` | `sheet.missing_data`, `ECAD_DASHED`, with `size?` | A footprint with no size | yes (missing data) |
 | `ecad.panel.orphan` | `ecad.orphan`, `?` at the end that is still there | A dimension that lost an end | yes |
 

@@ -356,7 +356,8 @@ fn placed_words(f: Option<ecad_model::objects::panel::Face>) -> &'static str {
     use ecad_model::objects::panel::Face;
     match f {
         Some(Face::Plate) => tr!("power.list.plate"),
-        Some(Face::Door) => tr!("power.list.door"),
+        Some(Face::DoorOutside) => tr!("power.list.door"),
+        Some(face) => crate::panels::views::face_word(face),
         None => tr!("power.list.not_placed"),
     }
 }

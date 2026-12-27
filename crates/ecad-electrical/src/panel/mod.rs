@@ -23,7 +23,7 @@
 //!   [`drawing_file`] reads the panel drawing file a 3D program writes back, with each part's picture a [`part_view`], and [`from_3d`] says what
 //!   taking one would change and makes the step that does it.
 //!
-//! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`door_hole`], [`patch`] and
+//! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`hole`], [`patch`] and
 //!   [`labels`].
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
@@ -236,7 +236,7 @@ pub fn devices_of(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
         .collect()
 }
 
-/// The panel layout overview page of enclosure `e` (both faces, whole: it holds the footprints), if it has one.
+/// The panel layout overview page of enclosure `e` (it holds the footprints of every face), if it has one.
 pub fn page_of(doc: &Document, e: EnclosureId) -> Option<PageId> {
     pages_of(doc, e).find(|p| matches!(doc.pages().get(p).map(|x| x.kind), Some(PageKind::PanelLayout { view, .. }) if view.is_overview()))
 }
@@ -255,18 +255,18 @@ pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
         Some(PageKind::PanelLayout { view, .. }) => Some(view),
         _ => None,
     };
-    let own = pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop == Crop::Rail(rail)));
+    let own = pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop() == Some(Crop::Rail(rail))));
     own.or_else(|| {
         let r = geometry::item_rect(&it.kind)?;
         pages_of(doc, it.enclosure).find(|p| {
-            view_of(p).is_some_and(|v| match v.crop {
-                Crop::Rails { first, last } if first == rail || last == rail => true,
-                Crop::Rails { first, last } => doc
+            view_of(p).is_some_and(|v| match v.crop() {
+                Some(Crop::Rails { first, last }) if first == rail || last == rail => true,
+                Some(Crop::Rails { first, last }) => doc
                     .enclosures()
                     .get(&it.enclosure)
                     .and_then(|enc| layout::rails_window(doc, enc, first, last))
                     .is_some_and(|w| w.face == it.face && w.lo.y.0 <= r.y0 && r.y1 <= w.hi.y.0),
-                Crop::Rect { lo, hi } => v.faces.shows(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
+                Some(Crop::Rect { lo, hi }) => v.shows_face(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
                 _ => false,
             })
         })
@@ -426,16 +426,43 @@ pub fn run_front(kind: &PanelItemKind) -> Option<f64> {
     }
 }
 
-/// The hole in the door that footprint `f`'s device stands in, by its datasheet.
-pub fn door_hole<'a>(doc: &'a Document, f: &Footprint) -> Option<&'a CutOutShape> {
-    let sheet = &doc.devices().get(&f.device).filter(|_| f.place.face == Face::Door)?.datasheet;
-    sheet.cut_out.as_ref().filter(|_| sheet.mounting == Some(Mounting::Door))
+/// The hole in the door or wall that footprint `f`'s device stands in, by its datasheet.
+pub fn hole(doc: &Document, f: &Footprint) -> Option<CutOutShape> {
+    hole_on(&doc.devices().get(&f.device)?.datasheet, f.place.face)
 }
 
-/// Where in `to`, the box of footprint `f`, a leader goes: to its middle, or beside the centre marks of a device in a door,
+/// The hole a device with `sheet` needs on `face`: one that goes through a door, on either side of it, or through a wall.
+pub fn hole_on(sheet: &ecad_model::Datasheet, face: Face) -> Option<CutOutShape> {
+    let through = match sheet.mounting? {
+        Mounting::Door => face.is_door(),
+        Mounting::Wall => face.is_wall(),
+        Mounting::Rail | Mounting::Plate | Mounting::Elsewhere => false,
+    };
+    sheet.cut_out.filter(|_| through)
+}
+
+/// The name of `face` as a page prints it under the view: `Mounting plate`, `Right side (outside)`.
+pub fn face_title(face: Face) -> &'static str {
+    match face {
+        Face::Plate => "Mounting plate",
+        Face::DoorOutside => "Door (outside)",
+        Face::DoorInside => "Door (inside)",
+        Face::LeftOutside => "Left side (outside)",
+        Face::LeftInside => "Left side (inside)",
+        Face::RightOutside => "Right side (outside)",
+        Face::RightInside => "Right side (inside)",
+        Face::TopOutside => "Top (outside)",
+        Face::TopInside => "Top (inside)",
+        Face::BottomOutside => "Bottom (outside)",
+        Face::BottomInside => "Bottom (inside)",
+        Face::BackOutside => "Back (outside)",
+    }
+}
+
+/// Where in `to`, the box of footprint `f`, a leader goes: to its middle, or beside the centre marks of a device in a hole,
 /// which a leader in line with them would lengthen.
 pub fn leader_box(doc: &Document, f: &Footprint, to: Box2) -> Box2 {
-    if door_hole(doc, f).is_none() {
+    if hole(doc, f).is_none() {
         return to;
     }
     let x = to.0.x + 0.85 * (to.1.x - to.0.x);

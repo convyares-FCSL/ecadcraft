@@ -99,7 +99,7 @@ pub(super) fn project() -> Document {
             locked: false,
         };
         p.representations.insert(RepresentationId(0x61), footprint(K01, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
-        p.representations.insert(RepresentationId(0x62), footprint(S01, Face::Door, FacePt::new(300.0, 500.0), None));
+        p.representations.insert(RepresentationId(0x62), footprint(S01, Face::DoorOutside, FacePt::new(300.0, 500.0), None));
     });
     doc
 }
@@ -299,7 +299,7 @@ fn the_runs_are_in_the_order_of_their_numbers() {
             it
         };
         // Later ids: one above the first rail, one below, and one on the door that is higher than all.
-        p.panel_items.insert(PanelItemId(0x47), at(Face::Door, 700.0));
+        p.panel_items.insert(PanelItemId(0x47), at(Face::DoorOutside, 700.0));
         p.panel_items.insert(PanelItemId(0x48), at(Face::Plate, 200.0));
         p.panel_items.insert(PanelItemId(0x49), at(Face::Plate, 720.0));
     });

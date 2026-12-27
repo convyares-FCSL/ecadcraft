@@ -488,7 +488,9 @@ check_kinds! {
     /// Two footprints on one rail overlap.
     RailOverlap = "rail-overlap", Panel, Warning, "Devices overlap on a rail";
     /// A footprint, run or cut-out not wholly on its face.
-    OffFace = "off-face", Panel, Warning, "Off the plate or door";
+    OffFace = "off-face", Panel, Warning, "Off its side";
+    /// A face of an enclosure with something on it that no page shows (one row per face).
+    FaceNotShown = "face-not-shown", Panel, Warning, "Side on no page";
     /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
     FootprintOverlap = "footprint-overlap", Panel, Warning, "Footprints overlap";
     /// A footprint whose device has another location than its enclosure.

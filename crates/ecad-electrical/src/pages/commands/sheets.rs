@@ -1291,6 +1291,12 @@ pub struct PageReply {
     pub sheets: usize,
     /// Each sheet's number.
     pub sheet_numbers: Vec<String>,
+    /// The whole faces a panel layout page shows, in the order they stand; none for a page of a part of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<ecad_model::objects::panel::ViewSet>,
+    /// A panel layout page's scale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<ecad_model::objects::panel::Scale>,
     /// A panel layout page's cable-entry list: shown or hidden.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
@@ -1338,6 +1344,14 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         page_type: crate::styles::page::type_of(doc, page).text(),
         sheets: crate::pages::generated::sheets_of(doc, page, reports),
         sheet_numbers: crate::pages::generated::sheet_numbers(doc, book, page, reports),
+        views: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { view, .. }) => view.views(),
+            _ => None,
+        },
+        scale: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { scale, .. }) => Some(scale),
+            _ => None,
+        },
         cable_entry: match pg.map(|x| x.kind) {
             Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.cable_entry),
             _ => None,

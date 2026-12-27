@@ -66,7 +66,7 @@ fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, loca
             // Another face is a move: `panelmove` carries a rail's devices with it.
             if let Some(f) = face.filter(|f| *f != before.face) {
                 let name = item_name(doc, id, &before);
-                return Err(CmdError::refused(format!("Use `panelmove` to move the {name} to the {}.", face_text(f))));
+                return Err(CmdError::refused(format!("Use `panelmove` to move the {name} to the {}.", f.name())));
             }
             Ok(Target { id, enclosure: before.enclosure, face: before.face, before: Some(before) })
         }
@@ -79,13 +79,6 @@ fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, loca
             Ok(Target { id: ids.fresh(), before: None, enclosure, face })
         }
         (None, None) => Err(CmdError::refused(ITEM_OR_LOCATION)),
-    }
-}
-
-fn face_text(face: Face) -> &'static str {
-    match face {
-        Face::Plate => "plate",
-        Face::Door => "door",
     }
 }
 
@@ -175,8 +168,8 @@ fn finish_carrying(
             Ok(Outcome::edit_then(label, ops, move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
         None => {
-            let label = format!("Add {} on {cp} {}", new_words(doc, &item.kind), face_text(item.face));
-            let message = format!("Added {} on {cp}'s {}.", new_words(doc, &item.kind), face_text(item.face));
+            let label = format!("Add {} on {cp} {}", new_words(doc, &item.kind), item.face.name());
+            let message = format!("Added {} on {cp}'s {}.", new_words(doc, &item.kind), item.face.name());
             Ok(Outcome::edit_then(label, vec![Op::CreatePanelItem { id, item }], move |doc| noted_reply(doc, look, id, e, message)).echo_message())
         }
     }
@@ -578,11 +571,7 @@ fn anchor_on(doc: &Document, e: EnclosureId, face: Face, a: &Anchor) -> Result<(
     };
     match crate::panel::anchor_point(doc, enc, a) {
         Some((f, _)) if ours && f == face => Ok(()),
-        _ => Err(CmdError::refused(format!(
-            "A dimension's ends are on its own face: one end is not on {}'s {}.",
-            code(doc, enc),
-            ecad_model::Word::word(face)
-        ))),
+        _ => Err(CmdError::refused(format!("A dimension's ends are on its own face: one end is not on {}'s {}.", code(doc, enc), face.name()))),
     }
 }
 

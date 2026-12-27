@@ -1,4 +1,4 @@
-//! A panel layout page drawn from the records, never stored: the plate and the door at the page's scale with
+//! A panel layout page drawn from the records, never stored: its views at the page's scale with
 //! their captions and overall dimensions, rails, trunking runs, cut-outs, dimensions and footprints, on the
 //! locked layer [`LAYER`], and their labels on [`LABEL_LAYER`]. A panel laid out by hand and one from 3D are drawn alike.
 //! Every part is ink and prints; a footprint with no size is drawn in the missing-data colour and a dimension that lost an
@@ -12,6 +12,7 @@
 //!   devices, the one furthest back first, each a blank area in its outline with its lines on it. How far out a device stands is what
 //!   3D said, else its datasheet depth; one with neither is behind the others, and equal ones stand in ID order. Cut-outs come after the
 //!   devices, so that their dashes say what lies under one; dimensions, busbars, labels and notes after them, so nothing covers those.
+//! - A hole in a door or wall is drawn on the other side too, mirrored, with the tag of the device in it. Nothing else shows through.
 //! - A device or face with a picture from 3D ([`super::views`]) is drawn with it, at its true size, and one without as a
 //!   rectangle of its size. The page's Device detail says whether a picture's inner lines are drawn: Automatic draws them down to 1:5.
 //! - Nothing here is a filled shape: the canvas draws every fill of a page before every blank area, so a device's own
@@ -34,12 +35,12 @@ use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_electrical::checks::{Fill, Sentence};
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_rect};
-use ecad_electrical::panel::layout::{FaceLayout, layout};
+use ecad_electrical::panel::layout::{FaceLayout, HeightAt, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::part_view::PartView;
 use ecad_electrical::panel::patch::{Block, Front, turned_back};
 use ecad_electrical::panel::with_item;
-use ecad_electrical::panel::{Footprint, anchor_point, door_hole, footprint_area, footprint_size, footprints, leader_box, run_front};
+use ecad_electrical::panel::{Footprint, anchor_point, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front};
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, FacePt, ItemPoint, PanelItemKind, QuarterTurn, Size2};
@@ -58,7 +59,7 @@ use crate::styles::draw::{DrawApply, DrawStyles, width_in};
 
 pub use ecad_electrical::panel::{LABEL_LAYER, LAYER};
 
-/// `ecad.panel.face`: plate and door outlines, `ecad.wire-weight`.
+/// `ecad.panel.face`: the outlines of the views, `ecad.wire-weight`.
 pub const FACE_WEIGHT: u16 = 25;
 /// `ecad.panel.footprint`: footprint outlines, medium.
 pub const FOOTPRINT_WEIGHT: u16 = 35;
@@ -81,7 +82,7 @@ pub enum PanelObject {
     Face(EnclosureId, Face),
     /// A rail, trunking run, cut-out or dimension.
     Item(PanelItemId),
-    /// A device's footprint, with its door cut-out.
+    /// A device's footprint, with its hole.
     Footprint(RepresentationId),
     /// A label: a device's tag or a BOM ref, with its line and circle.
     Label(LabelKey),
@@ -181,8 +182,9 @@ impl Pen<'_> {
     /// The picture `view` with its middle at `at`: its outline `weight` thick, blank inside when it `covers` what is behind
     /// it, and with `lines` the lines seen on it.
     fn picture(&mut self, view: &PartView, at: FacePt, turn: QuarterTurn, weight: u16, covers: bool, lines: bool) {
+        let mirrored = self.face == Face::DoorInside && matches!(self.of, PanelObject::Face(..));
         let Some(at) = self.pt(at) else { return };
-        let seat = Seat { view, at, turn, unit: self.l.face(0.01) };
+        let seat = Seat { view, at, turn, mirrored, unit: self.l.face(0.01) };
         let areas: Vec<Wipeout> = seat.areas().collect();
         if covers {
             for a in &areas {
@@ -410,7 +412,7 @@ pub(crate) fn drawn_on_page(
     let on_caption = refs.inline(Labelled::Enclosure, Owner::Enclosure(enclosure));
     let lang = Language::of(doc);
     let detail = l.view.device_detail.has_lines(l.scale);
-    faces(lang, enclosure, enc, &Sheet { l: &l, draw, views, detail }, &mut out, l.window.is_none().then_some(on_caption.as_deref()));
+    let captions = faces(lang, enclosure, enc, &Sheet { l: &l, draw, views, detail }, &mut out, l.window.is_none().then_some(on_caption.as_deref()));
     let drafted = ecad_electrical::panel::notes::drafted_texts(doc, page);
     let stood: Vec<Stood<'_>> = footprints(doc, enclosure).into_iter().map(|f| Stood::new(doc, f, views)).collect();
     let order = back_to_front(&stood);
@@ -449,9 +451,9 @@ pub(crate) fn drawn_on_page(
                 pen.rect(&d.area, FOOTPRINT_WEIGHT, linetype, tone);
             }
         }
-        // A door device's cut-out lies under it: its dashes show through.
-        if let Some(shape) = door_hole(doc, f) {
-            pen.cut_out(d.area.centre(), shape);
+        // The hole of a device through a door or wall lies under it: its dashes show through.
+        if let Some(shape) = hole(doc, f) {
+            pen.cut_out(d.area.centre(), &shape);
         }
         // A detail view: the device's front, generated from its size and connection points; on a picture, only a strip's numbers.
         if l.window.is_some_and(|w| w.face == f.place.face) && !d.placeholder {
@@ -471,6 +473,7 @@ pub(crate) fn drawn_on_page(
     }
     let over_devices = out.len();
     items(&others, &mut out);
+    let through = holes_behind(doc, enc, &l, draw, &stood, &others, &mut out);
     // The labels: those placed by hand where they were put, then the inline ones on a blank patch of their device; what has
     // none there stands outside.
     let mut outside: Vec<(Words, Box2)> = Vec::new();
@@ -513,7 +516,7 @@ pub(crate) fn drawn_on_page(
         Some((around, (!solid).then(|| clear::pieces(p))))
     };
     let mut above: Grid<(Box2, Option<Vec<(Pt, Pt)>>)> = Grid::default();
-    if !inline.is_empty() {
+    if !inline.is_empty() || !through.is_empty() {
         out.get(over_devices..).unwrap_or(&[]).iter().chain(&by_hand).filter_map(mark).for_each(|m| above.insert(m.0, m));
     }
     let mut in_place: Vec<PanelPart> = Vec::new();
@@ -548,14 +551,38 @@ pub(crate) fn drawn_on_page(
             outside.push((words, leader_box(doc, &d.f, to)));
         }
     }
-    out.append(&mut in_place);
     let devices: Vec<Box2> = boxes.iter().flatten().copied().collect();
     let devices_at = labels::boxes_at(&devices);
+    // The tag of the device in a hole seen from its other side: in the hole where it has room, else beside it.
+    for h in through {
+        let words = Words {
+            of: PanelObject::Footprint(h.rep),
+            face: h.face,
+            tag: (ecad_electrical::devices::tags::tag_words(doc, h.device), TextKind::Tag, Tone::Ink),
+            under: None,
+            ring: false,
+            rim: h.front.outline.clone(),
+        };
+        let mut front = h.front;
+        front.taken.extend(devices_at.near(&h.around).into_iter().filter(|b| !labels::apart(**b, h.around)));
+        for (around, lines) in above.near(&h.around).into_iter().filter(|m| !labels::apart(m.0, h.around)) {
+            match lines {
+                Some(lines) => front.lines.extend(lines),
+                None => front.taken.push(*around),
+            }
+        }
+        let middle = Pt::new((h.around.0.x + h.around.1.x) / 2.0, (h.around.0.y + h.around.1.y) / 2.0);
+        let mut pen = Pen { l: &l, draw, face: h.face, of: words.of, out: &mut in_place };
+        if !(front.large_enough(&words.block(draw), true) && words.inside(&front, middle, &mut pen)) {
+            outside.push((words, h.around));
+        }
+    }
+    out.append(&mut in_place);
     // The BOM refs beside a busbar, rail or trunking run, and the enclosure's.
     let mut on_enclosure: Option<Words> = None;
     let items =
         doc.panel_items().iter().filter(|(_, it)| it.enclosure == enclosure).map(|(id, it)| (Labelled::Item(*id), Owner::PanelItem(*id), it.face));
-    let first_face = if l.view.faces.shows(Face::Plate) { Face::Plate } else { Face::Door };
+    let first_face = l.main_face().unwrap_or_default();
     for (of, owner, face) in items.chain([(Labelled::Enclosure, Owner::Enclosure(enclosure), first_face)]) {
         let key = LabelKey { of, shows: LabelShows::BomRef };
         let Some((look, place)) = shown.shown(key) else { continue };
@@ -577,20 +604,20 @@ pub(crate) fn drawn_on_page(
             (LabelPlace::Auto, _, _) => outside.push((words, labels::free_stretch(to, &devices_at))),
         }
     }
-    // A device with no size is drawn dashed at the placeholder size, marked `size?`: a line under the plate's
-    // caption says so, while the page has one.
-    if stood.iter().any(|d| d.placeholder)
-        && let Some(plate) = enc.face(Face::Plate)
+    // A device with no size is drawn dashed at the placeholder size, marked `size?`: a line under a caption, the plate's where it
+    // shows, says so while the page has one.
+    if stood.iter().any(|d| d.placeholder && l.has(d.f.place.face))
+        && let Some(size) = enc.face(first_face)
     {
-        let mut pen = Pen { l: &l, draw, face: Face::Plate, of: PanelObject::Face(enclosure, Face::Plate), out: &mut out };
+        let mut pen = Pen { l: &l, draw, face: first_face, of: PanelObject::Face(enclosure, first_face), out: &mut out };
         let p = ecad_electrical::defaults::panel::placeholder(doc);
         let words = lang.said(
             &Sentence::new("Dashed, size?: no size yet, drawn {width} \u{d7} {height}. Give the device its size to draw it to scale.")
                 .with("width", number_text(p.width.0, ""))
                 .with("height", number_text(p.height.0, "")),
         );
-        let below = pen.on_face(CAPTION_OFFSET) + 1.6 * pen.text_height(TextKind::Description);
-        pen.text(FacePt::new(plate.width.0 / 2.0, -below), &words, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Missing, None);
+        let below = pen.on_face(CAPTION_OFFSET) + captions * 1.6 * pen.text_height(TextKind::Description);
+        pen.text(FacePt::new(size.width.0 / 2.0, -below), &words, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Missing, None);
     }
     // A cropped view: everything cut to its window, and its caption under it.
     if let Some(w) = l.window
@@ -598,13 +625,10 @@ pub(crate) fn drawn_on_page(
     {
         out = out.into_iter().flat_map(|p| clear::clipped(p, lo, hi)).collect();
         seen.clear();
-        let face = match w.face {
-            Face::Plate => "Mounting plate",
-            Face::Door => "Door (outside)",
-        };
+        let face = face_title(w.face);
         let rail = match doc.pages().get(&page).map(|p| p.kind) {
-            Some(PageKind::PanelLayout { view, .. }) => match view.crop {
-                ecad_model::objects::panel::Crop::Rail(r) => {
+            Some(PageKind::PanelLayout { view, .. }) => match view.crop() {
+                Some(ecad_model::objects::panel::Crop::Rail(r)) => {
                     ecad_electrical::panel::checks::run_names(doc, enclosure).into_iter().find(|(x, _)| *x == r).map(|(_, n)| n.sentence())
                 }
                 _ => None,
@@ -640,12 +664,77 @@ pub(crate) fn drawn_on_page(
     clear::off_texts(out, &seen, draw)
 }
 
+/// The hole of a device, seen from the other side of the door or wall it is in.
+struct HoleBehind {
+    face: Face,
+    device: ecad_model::DeviceId,
+    rep: RepresentationId,
+    front: Front,
+    around: Box2,
+}
+
+/// Draws each hole of the enclosure whose other side the page shows on that side, mirrored: the cut-outs in `others`, and the holes of the
+/// devices in `stood` that go through a door or wall. Returns the holes a device stands in, each device once.
+fn holes_behind(
+    doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, stood: &[Stood<'_>], others: &[(&PanelItemId, &ecad_model::PanelItem)],
+    out: &mut Vec<PanelPart>,
+) -> Vec<HoleBehind> {
+    let mut found = Vec::new();
+    let behind = |f: Face| f.other_side().filter(|o| l.has(*o));
+    if !l.faces().any(|f| f.other_side().is_some()) {
+        return found;
+    }
+    let draw_it = |face: Face, other: Face, of: PanelObject, at: FacePt, shape: &CutOutShape, out: &mut Vec<PanelPart>| {
+        let size = enc.face(face)?;
+        let first = out.len();
+        let mut pen = Pen { l, draw, face: other, of, out };
+        pen.cut_out(face.mirrored(at, size), shape);
+        // Its dashed edge is what a tag in it keeps within, the cross what it keeps clear of.
+        let parts = out.get(first..).unwrap_or(&[]);
+        let (edge, cross) = parts.split_at_checked(1)?;
+        let around = clear::extent(edge.first()?)?;
+        let front = Front {
+            outline: edge.iter().flat_map(clear::pieces).collect(),
+            lines: cross.iter().flat_map(clear::pieces).collect(),
+            taken: Vec::new(),
+        };
+        Some((front, around))
+    };
+    // The devices a cut-out drawn by itself may belong to, by where they stand on their face, in hundreds of millimetres.
+    let mut at: Grid<(Face, &Stood<'_>)> = Grid::default();
+    let filed = |r: &Rect| (Pt::new(r.x0 / 100.0, r.y0 / 100.0), Pt::new(r.x1 / 100.0, r.y1 / 100.0));
+    for d in stood {
+        let face = d.f.place.face;
+        let Some(other) = behind(face) else { continue };
+        let Some(shape) = hole(doc, &d.f) else {
+            at.insert(filed(&d.area), (face, d));
+            continue;
+        };
+        if let Some((front, around)) = draw_it(face, other, PanelObject::Footprint(d.f.rep), d.area.centre(), &shape, out) {
+            found.push(HoleBehind { face: other, device: d.f.device, rep: d.f.rep, front, around });
+        }
+    }
+    let mut named = std::collections::BTreeSet::new();
+    for (id, it) in others {
+        let (PanelItemKind::CutOut { at: c, shape, .. }, Some(other)) = (&it.kind, behind(it.face)) else { continue };
+        let Some((front, around)) = draw_it(it.face, other, PanelObject::Item(**id), *c, shape, out) else { continue };
+        let point = filed(&Rect { x0: c.x.0, y0: c.y.0, x1: c.x.0, y1: c.y.0 });
+        let covers = |d: &Stood<'_>| c.x.0 >= d.area.x0 && c.x.0 <= d.area.x1 && c.y.0 >= d.area.y0 && c.y.0 <= d.area.y1;
+        let over = at.near(&point).into_iter().find(|(f, d)| *f == it.face && covers(d));
+        if let Some((_, d)) = over.filter(|(_, d)| named.insert(d.f.device)) {
+            found.push(HoleBehind { face: other, device: d.f.device, rep: d.f.rep, front, around });
+        }
+    }
+    found
+}
+
 /// Each face's outline, with the holes and, in detail, the lines 3D gave it, and, on a view that is not cropped (`whole`),
-/// its overall dimensions and its caption, the first one with the enclosure's BOM ref when that is inline.
-fn faces(lang: Language, e: EnclosureId, enc: &Enclosure, sheet: &Sheet<'_>, out: &mut Vec<PanelPart>, whole: Option<Option<&str>>) {
+/// its overall dimensions and its caption, the main one's ([`FaceLayout::main_face`]) with the enclosure's BOM ref when that is inline. A
+/// caption wider than its view has room for is on two lines; returns how many the main one is on.
+fn faces(lang: Language, e: EnclosureId, enc: &Enclosure, sheet: &Sheet<'_>, out: &mut Vec<PanelPart>, whole: Option<Option<&str>>) -> f64 {
     let Sheet { l, draw, views, detail } = *sheet;
-    let mut inline = whole.flatten();
-    for face in [Face::Plate, Face::Door] {
+    let mut on_main = 1.0;
+    for face in l.faces() {
         let Some(s) = enc.face(face) else { continue };
         let mut pen = Pen { l, draw, face, of: PanelObject::Face(e, face), out };
         let (w, h) = (s.width.0, s.height.0);
@@ -658,20 +747,27 @@ fn faces(lang: Language, e: EnclosureId, enc: &Enclosure, sheet: &Sheet<'_>, out
         }
         let off = pen.on_face(OVERALL_OFFSET);
         pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(w, 0.0), Axis::Horizontal, -off, Tone::Ink2);
-        // The plate's height on its left, the door's on its right: the gap between them stays clear.
-        match face {
-            Face::Plate => pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(0.0, h), Axis::Vertical, -off, Tone::Ink2),
-            Face::Door => pen.dimension(FacePt::new(w, 0.0), FacePt::new(w, h), Axis::Vertical, off, Tone::Ink2),
+        match l.height_at(face) {
+            Some(HeightAt::Left) => pen.dimension(FacePt::new(0.0, 0.0), FacePt::new(0.0, h), Axis::Vertical, -off, Tone::Ink2),
+            Some(HeightAt::Right) => pen.dimension(FacePt::new(w, 0.0), FacePt::new(w, h), Axis::Vertical, off, Tone::Ink2),
+            None => {}
         }
-        let caption = match face {
-            Face::Plate => Sentence::new("Mounting plate {width} \u{d7} {height}"),
-            Face::Door => Sentence::new("Door (outside) {width} \u{d7} {height}"),
-        };
-        let caption = lang.said(&caption.with("width", number_text(w, "")).with("height", number_text(h, "")));
-        let caption = with_item(lang, &caption, if l.view.faces.shows(face) { inline.take() } else { None });
-        let at = FacePt::new(w / 2.0, -pen.on_face(CAPTION_OFFSET));
-        pen.text(at, &caption, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Ink, None);
+        let main = l.main_face() == Some(face);
+        let size = format!("{} \u{d7} {}", number_text(w, ""), number_text(h, ""));
+        let size = with_item(lang, &size, whole.flatten().filter(|_| main));
+        let title = lang.say(face_title(face));
+        let one = format!("{title} {size}");
+        let lines = if pen.wide(&one, TextKind::Description) <= l.caption_width(enc, face) { vec![one] } else { vec![title.to_string(), size] };
+        if main {
+            on_main = lines.len() as f64;
+        }
+        let mut below = pen.on_face(CAPTION_OFFSET);
+        for line in lines {
+            pen.text(FacePt::new(w / 2.0, -below), &line, TextKind::Description, HAlign::Center, VAlign::Top, 0.0, Tone::Ink, None);
+            below += 1.6 * pen.text_height(TextKind::Description);
+        }
     }
+    on_main
 }
 
 /// Where along `span`, the shown part of a trunking run, its size label (`long` face millimetres) stands inside it: the
@@ -908,7 +1004,7 @@ fn beside(
     let height = draw.style(TextKind::Tag).height;
     let gap = 0.3 * height;
     let size = |(value, kind, _): &(String, TextKind, Tone)| (width_in(draw.fonts_for(*kind), draw.style(*kind), value), draw.style(*kind).height);
-    for face in [Face::Plate, Face::Door] {
+    for face in l.faces() {
         let Some(bounds) = l.shown_box(enc, face) else { continue };
         // On a view cropped to a window, only what has its middle in it.
         let here: Vec<&(Words, Box2)> = wanted
@@ -931,7 +1027,8 @@ fn beside(
             others.iter().filter(|p| matches!((&p.of, &p.kind), (PanelObject::Label(_), EntityKind::Circle(_)))).filter_map(|p| clear::extent(p));
         let rings = here.iter().any(|(w, _)| w.ring);
         let mut around = labels::Around {
-            devices: devices.to_vec(),
+            // A row of labels clears the devices of its own view, not a taller one beside it.
+            devices: devices.iter().copied().filter(|d| !labels::apart(*d, bounds)).collect(),
             texts: others
                 .iter()
                 .filter_map(|p| clear::Area::of_text(p, draw))
@@ -1146,9 +1243,9 @@ fn rail_names(
         let Some((lo, hi)) = l.box_on_page(it.face, &r) else { continue };
         // A rail's detail page names only its rail; a view cropped to a rectangle, each rail whose name's corner
         // lies in it.
-        let shown = match (l.window, l.view.crop) {
+        let shown = match (l.window, l.view.crop()) {
             (None, _) => true,
-            (Some(_), ecad_model::objects::panel::Crop::Rail(rail)) => rail == id,
+            (Some(_), Some(ecad_model::objects::panel::Crop::Rail(rail))) => rail == id,
             (Some(w), _) => w.face == it.face && r.x0 >= w.lo.x.0 && r.x0 <= w.hi.x.0 && r.y1 >= w.lo.y.0 && r.y1 <= w.hi.y.0,
         };
         if !shown {
@@ -1233,8 +1330,8 @@ fn cable_entry(
     doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, out: &mut Vec<PanelPart>,
     kept: Option<&ecad_electrical::reports::kept::ReportModels>, of: PanelObject, ceiling: Option<f64>,
 ) {
-    let (Some(right), Some((lo, _))) = (l.column_right(), l.shown_rect(enc)) else { return };
-    if !l.view.faces.shows(Face::Plate) || l.view.cable_entry == ecad_model::objects::panel::CableEntry::Hidden {
+    let (Some(right), Some((lo, _))) = (l.column_right(enc), l.shown_rect(enc)) else { return };
+    if !l.has(Face::Plate) || l.view.cable_entry == ecad_model::objects::panel::CableEntry::Hidden {
         return;
     }
     let code = ecad_electrical::panel::checks::code(doc, enc);

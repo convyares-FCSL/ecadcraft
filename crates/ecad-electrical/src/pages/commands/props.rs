@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::book::Book;
+use ecad_model::objects::panel::{PanelView, Scale, Shows, ViewSet};
 use ecad_model::{Document, Op, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -48,7 +49,18 @@ pub struct PagepropsParams {
     pub sheet: Option<Option<String>>,
     /// A panel layout page's scale (`1:4`): nothing stored moves, the page redraws.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<ecad_model::objects::panel::Scale>,
+    pub scale: Option<Scale>,
+    /// The views a panel layout page shows, whole faces of its enclosure: `plate`, and `door`, `left`, `right`, `top` and `bottom` each
+    /// with `-outside` or `-inside`, and `back-outside`. They stand in a fixed order whatever the order here. When they no longer fit at the
+    /// page's scale it steps to the next one at which they do, and says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<ViewSet>,
+    /// Views to add to those the page shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<ViewSet>,
+    /// Views to take off the page. What is on them stays on the enclosure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide: Option<ViewSet>,
     /// Whether a panel layout page prints its cable-entry list (`shown` or `hidden`; a rail's detail page starts
     /// hidden): nothing stored moves, the page redraws.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -310,16 +322,17 @@ impl Request for Revision {
 }
 
 /// A plan's ops as one transaction `label`, with what it asks about kept as the conflicts waiting
-/// when it moved nothing, and echoed. `answer` reads the reply from the document once it is committed.
+/// when it moved nothing, and echoed after `first`. `answer` reads the reply from the document once it is committed.
 fn props_outcome<R: 'static>(
-    doc: &Document, label: &str, plan: PropsPlan, state: &mut Slot<'_>, answer: impl FnOnce(&Document, &mut Views) -> R + 'static,
+    doc: &Document, label: &str, plan: PropsPlan, first: Option<String>, state: &mut Slot<'_>,
+    answer: impl FnOnce(&Document, &mut Views) -> R + 'static,
 ) -> Outcome<R> {
     if plan.proposed.moved == 0
         && let Slot::Conflicts { set, .. } = state
     {
         **set = Some(plan.proposed.conflicts.clone());
     }
-    let lines = proposals::conflict_words(doc, &plan.proposed.conflicts);
+    let lines = first.into_iter().chain(proposals::conflict_words(doc, &plan.proposed.conflicts)).collect();
     Outcome::edit_then_derived(label, plan.ops, answer).echo_lines(lines)
 }
 
@@ -354,7 +367,12 @@ impl Generic for Pageprops {
         if !doc.pages().contains_key(&page) {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
-        let scale = p.scale.map(|s| panel_scale(doc, page, s)).transpose()?;
+        let views = views_asked(doc, page, p.views, p.show, p.hide)?;
+        let scale = p.scale.map(|s| panel_scale(doc, page, s, views)).transpose()?;
+        let (scale, stepped) = match (scale, views) {
+            (None, Some(v)) => step_for(doc, page, v),
+            _ => (scale, None),
+        };
         let on_panel = doc.pages().get(&page).is_some_and(|x| x.kind.enclosure().is_some());
         if p.cable_entry.is_some() && !on_panel {
             return Err(CmdError::refused(CABLE_ENTRY_PANEL_ONLY));
@@ -362,7 +380,7 @@ impl Generic for Pageprops {
         if p.device_detail.is_some() && !on_panel {
             return Err(CmdError::refused(DEVICE_DETAIL_PANEL_ONLY));
         }
-        let view = ViewChange { scale, cable_entry: p.cable_entry, device_detail: p.device_detail };
+        let view = ViewChange { views, scale, cable_entry: p.cable_entry, device_detail: p.device_detail };
         let look = cx.look;
         // A panel layout page's answer names the notes it has no room for.
         let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
@@ -385,7 +403,7 @@ impl Generic for Pageprops {
             let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)) };
             return Ok(Outcome::answer(with_notes(doc, reply)));
         }
-        Ok(props_outcome(doc, "Page properties", plan, &mut cx.state, move |doc, views| {
+        Ok(props_outcome(doc, "Page properties", plan, stepped, &mut cx.state, move |doc, views| {
             with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.reports_of(doc, page)) })
         }))
     }
@@ -394,19 +412,72 @@ impl Generic for Pageprops {
 /// The refusal of a scale on a page that is not a panel layout.
 pub const SCALE_PANEL_ONLY: &str = "Only a panel layout page has a scale.";
 
-/// `scale` checked against `page`: a panel layout page's, at which its enclosure's faces fit the drawing area (else
-/// the refusal names the first scale that fits).
-fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale) -> Result<ecad_model::objects::panel::Scale, CmdError> {
+/// The refusal of `views`, `show` or `hide` on a page that does not show whole faces.
+pub const VIEWS_WHOLE_ONLY: &str = "Only a panel layout page of whole faces has views to choose; this page is not one.";
+
+/// The refusal to take the last view off a page.
+pub const LAST_VIEW: &str = "A panel layout page shows at least one view.";
+
+/// The views `page` gets: `views`, else its own, with those to `show` and without those to `hide`; `None` when none is given.
+fn views_asked(
+    doc: &Document, page: PageId, views: Option<ViewSet>, show: Option<ViewSet>, hide: Option<ViewSet>,
+) -> Result<Option<ViewSet>, CmdError> {
+    if views.is_none() && show.is_none() && hide.is_none() {
+        return Ok(None);
+    }
+    let Some(ecad_model::PageKind::PanelLayout { enclosure, view, .. }) = doc.pages().get(&page).map(|x| x.kind) else {
+        return Err(CmdError::refused(VIEWS_WHOLE_ONLY));
+    };
+    let now = view.views().ok_or(CmdError::refused(VIEWS_WHOLE_ONLY))?;
+    let mut views = views.unwrap_or(now);
+    views = show.iter().flat_map(|s| s.iter()).fold(views, |set, v| set.with(v, true));
+    views = hide.iter().flat_map(|s| s.iter()).fold(views, |set, v| set.with(v, false));
+    if views.is_empty() {
+        return Err(CmdError::refused(LAST_VIEW));
+    }
+    for v in views.iter().filter(|v| !now.has(*v)) {
+        crate::panel::commands::has_face(doc, enclosure, v.face())?;
+    }
+    Ok(Some(views))
+}
+
+/// The scale `page` steps to so that `views` fit it, with what is said: none while they fit at its own.
+fn step_for(doc: &Document, page: PageId, views: ViewSet) -> (Option<Scale>, Option<String>) {
+    let Some(ecad_model::PageKind::PanelLayout { enclosure, scale, view }) = doc.pages().get(&page).map(|x| x.kind) else { return (None, None) };
+    let Some(enc) = doc.enclosures().get(&enclosure) else { return (None, None) };
+    let view = with_views(view, views);
+    if crate::panel::layout::fits_at(doc, page, enc, scale, view) {
+        return (None, None);
+    }
+    let word = |s: Scale| ecad_model::Word::word(s);
+    match crate::panel::layout::scale_that_fits(doc, page, enc, view) {
+        Some(s) => (Some(s), Some(format!("The page is now at {}: the views do not fit at {}.", word(s), word(scale)))),
+        None => (None, Some("The views do not fit the page at any scale. Choose a larger sheet, or put some of them on a page of their own.".into())),
+    }
+}
+
+/// `view` with the whole faces `views`.
+fn with_views(view: PanelView, views: ViewSet) -> PanelView {
+    match view.shows {
+        Shows::Whole { overview, .. } => PanelView { shows: Shows::Whole { views, overview }, ..view },
+        Shows::Part { .. } => view,
+    }
+}
+
+/// `scale` checked against `page`: a panel layout page's, at which what it shows (`views`, when they change with it) fits the drawing area
+/// (else the refusal names the first scale that fits).
+fn panel_scale(doc: &Document, page: PageId, scale: Scale, views: Option<ViewSet>) -> Result<Scale, CmdError> {
     match doc.pages().get(&page).map(|x| x.kind) {
-        Some(ecad_model::PageKind::PanelLayout { enclosure, .. }) => {
+        Some(ecad_model::PageKind::PanelLayout { enclosure, view, .. }) => {
             let Some(enc) = doc.enclosures().get(&enclosure) else { return Ok(scale) };
-            if crate::panel::layout::fits_at(doc, page, enc, scale) {
+            let view = views.map_or(view, |v| with_views(view, v));
+            if crate::panel::layout::fits_at(doc, page, enc, scale, view) {
                 return Ok(scale);
             }
-            let w = |s: ecad_model::objects::panel::Scale| ecad_model::Word::word(s).to_string();
-            Err(CmdError::refused(match crate::panel::layout::scale_that_fits(doc, page, enc) {
-                Some(s) => format!("At {} the plate does not fit the page's drawing area; {} is the first scale at which it does.", w(scale), w(s)),
-                None => format!("At {} the plate does not fit the page's drawing area, nor at any scale; choose a larger sheet.", w(scale)),
+            let w = |s: Scale| ecad_model::Word::word(s).to_string();
+            Err(CmdError::refused(match crate::panel::layout::scale_that_fits(doc, page, enc, view) {
+                Some(s) => format!("At {} the panel does not fit the page's drawing area; {} is the first scale at which it does.", w(scale), w(s)),
+                None => format!("At {} the panel does not fit the page's drawing area, nor at any scale; choose a larger sheet.", w(scale)),
             }))
         }
         _ => Err(CmdError::refused(SCALE_PANEL_ONLY)),
@@ -422,19 +493,21 @@ pub const DEVICE_DETAIL_PANEL_ONLY: &str = "Only a panel layout page has a devic
 /// What changes of how a panel layout page shows its enclosure: those given.
 #[derive(Clone, Copy)]
 struct ViewChange {
-    scale: Option<ecad_model::objects::panel::Scale>,
+    views: Option<ViewSet>,
+    scale: Option<Scale>,
     cable_entry: Option<ecad_model::objects::panel::CableEntry>,
     device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
 }
 
 impl ViewChange {
     fn writes(&self) -> bool {
-        self.scale.is_some() || self.cable_entry.is_some() || self.device_detail.is_some()
+        self.views.is_some() || self.scale.is_some() || self.cable_entry.is_some() || self.device_detail.is_some()
     }
 
     fn set(&self, page: &mut ecad_model::Page) {
         if let ecad_model::PageKind::PanelLayout { scale, view, .. } = &mut page.kind {
             *scale = self.scale.unwrap_or(*scale);
+            *view = self.views.map_or(*view, |v| with_views(*view, v));
             view.cable_entry = self.cable_entry.unwrap_or(view.cable_entry);
             view.device_detail = self.device_detail.unwrap_or(view.device_detail);
         }
@@ -501,7 +574,7 @@ impl Generic for Projectprops {
             return Ok(Outcome::answer(ProjectReply { changed: Some(false), ..project_reply(doc, registry) }));
         }
         let message = plan.message.clone();
-        Ok(props_outcome(doc, "Project properties", plan, &mut cx.state, move |doc, _| {
+        Ok(props_outcome(doc, "Project properties", plan, None, &mut cx.state, move |doc, _| {
             let narrowed = revisions::widths(&revisions::columns(doc), revisions::A3_TABLE_MM).1.then(|| revisions::NARROWED.to_string());
             ProjectReply { changed: Some(true), narrowed, message, ..project_reply(doc, registry) }
         }))

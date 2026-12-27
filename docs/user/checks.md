@@ -378,7 +378,8 @@ calculate is in [circuits.md](circuits.md).
 | --- | --- | --- |
 | [Rail too full](checks/panel.md#rail-too-full) | `rail-full` | Warning |
 | [Devices overlap on a rail](checks/panel.md#devices-overlap-on-a-rail) | `rail-overlap` | Warning |
-| [Off the plate or door](checks/panel.md#off-the-plate-or-door) | `off-face` | Warning |
+| [Off its side](checks/panel.md#off-its-side) | `off-face` | Warning |
+| [Side on no page](checks/panel.md#side-on-no-page) | `face-not-shown` | Warning |
 | [Footprints overlap](checks/panel.md#footprints-overlap) | `footprint-overlap` | Warning |
 | [Placed in another location's panel](checks/panel.md#placed-in-another-locations-panel) | `footprint-location` | Warning |
 | [Placed device with no size](checks/panel.md#placed-device-with-no-size) | `no-size` | Note |

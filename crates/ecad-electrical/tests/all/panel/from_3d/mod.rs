@@ -3,6 +3,7 @@
 
 mod cases;
 mod places;
+mod sides;
 mod steps;
 mod values;
 

@@ -113,7 +113,7 @@ fn device(tag: &str, d: DeviceId) -> Fill {
 fn of_footprint(doc: &Document, f: &Footprint) -> Vec<&'static str> {
     let Some(said) = f.place.in_3d.as_deref() else { return Vec::new() };
     let mut out = Vec::new();
-    if !device_place(&f.place).same(&place_in_3d(said)) {
+    if !device_place(&f.place).zip(place_in_3d(said)).is_some_and(|(a, b)| a.same(&b)) {
         out.push("place");
     }
     let dev = doc.devices().get(&f.device);

@@ -16,12 +16,12 @@ use serde_json::json;
 
 const SEED: u64 = 0x25_0406;
 
-struct Panel {
-    h: H,
-    page: PageId,
+pub(super) struct Panel {
+    pub(super) h: H,
+    pub(super) page: PageId,
     enclosure: EnclosureId,
     /// Rail devices of +CP1, 45 × 90, in tag order.
-    k: Vec<DeviceId>,
+    pub(super) k: Vec<DeviceId>,
     /// A device of +CP2.
     other: DeviceId,
 }
@@ -36,7 +36,7 @@ fn device(h: &mut H, at: (f64, f64), location: &str) -> DeviceId {
 }
 
 /// +CP1's panel layout page open, with three rail devices of +CP1 and one of +CP2; Snap off.
-fn panel() -> Panel {
+pub(super) fn panel() -> Panel {
     let mut h = H::new(SEED);
     h.s.viewport_px = (1280.0, 800.0);
     let k = vec![device(&mut h, (100.0, 100.0), "+CP1"), device(&mut h, (150.0, 100.0), "+CP1"), device(&mut h, (200.0, 100.0), "+CP1")];
@@ -53,25 +53,25 @@ fn panel() -> Panel {
 }
 
 impl Panel {
-    fn layout(&mut self) -> FaceLayout {
+    pub(super) fn layout(&mut self) -> FaceLayout {
         let doc = self.h.doc();
         layout(&doc, self.page, &doc.enclosures()[&self.enclosure]).unwrap()
     }
 
     /// The page point of face point `(x, y)`.
-    fn at(&mut self, face: Face, x: f64, y: f64) -> Vec2 {
+    pub(super) fn at(&mut self, face: Face, x: f64, y: f64) -> Vec2 {
         let p = self.layout().to_page(face, FacePt::new(x, y)).unwrap();
         Vec2::new(p.x, p.y)
     }
 
-    fn click(&mut self, face: Face, x: f64, y: f64) {
+    pub(super) fn click(&mut self, face: Face, x: f64, y: f64) {
         let at = self.at(face, x, y);
         self.h.s.cursor = at;
         self.h.s.input(Input::Point(at)).unwrap();
         self.h.check();
     }
 
-    fn typed(&mut self, text: &str) {
+    pub(super) fn typed(&mut self, text: &str) {
         if text.is_empty() {
             self.h.s.input(Input::Enter).unwrap();
         } else {
@@ -80,28 +80,28 @@ impl Panel {
         self.h.check();
     }
 
-    fn start(&mut self, cmd: &str) {
+    pub(super) fn start(&mut self, cmd: &str) {
         self.h.s.start(cmd).unwrap();
         self.h.check();
     }
 
-    fn last_echo(&self) -> String {
+    pub(super) fn last_echo(&self) -> String {
         self.h.s.log.last().cloned().unwrap_or_default()
     }
 
-    fn log_len(&mut self) -> usize {
+    pub(super) fn log_len(&mut self) -> usize {
         self.h.p(|p| p.ledger.log().len())
     }
 
-    fn prompt(&self) -> String {
+    pub(super) fn prompt(&self) -> String {
         self.h.s.current_prompt().map(|p| p.display()).unwrap_or_default()
     }
 
-    fn items(&mut self) -> Vec<(PanelItemId, PanelItemKind, Face)> {
+    pub(super) fn items(&mut self) -> Vec<(PanelItemId, PanelItemKind, Face)> {
         self.h.doc().panel_items().iter().map(|(id, it)| (*id, it.kind.clone(), it.face)).collect()
     }
 
-    fn rail_at_600(&mut self) -> PanelItemId {
+    pub(super) fn rail_at_600(&mut self) -> PanelItemId {
         let v = self.h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500})).unwrap();
         id(&v, "item")
     }
@@ -155,14 +155,14 @@ fn a_rail_drawn_by_two_clicks_or_a_typed_length_is_one_transaction_each() {
 }
 
 #[test]
-fn a_point_off_both_faces_is_refused_and_esc_writes_nothing() {
+fn a_point_off_every_view_is_refused_and_esc_writes_nothing() {
     let mut t = panel();
     let before = (t.log_len(), t.h.doc());
     t.start("trunking");
     let off = t.at(Face::Plate, -500.0, -500.0);
     t.h.s.cursor = off;
     t.h.s.input(Input::Point(off)).unwrap();
-    assert_eq!(t.last_echo(), "That point is off the plate and the door.");
+    assert_eq!(t.last_echo(), "That point is on none of the page's views.");
     t.click(Face::Plate, 10.0, 10.0);
     t.h.s.input(Input::Cancel).unwrap();
     assert_eq!((t.log_len(), t.h.doc()), before, "nothing written");
@@ -188,7 +188,7 @@ fn placing_from_the_list_butts_rail_devices_and_asks_before_moving_another_locat
     t.start("placefootprint");
     let first = t.h.doc();
     let tag0 = ecad_electrical::devices::tags::tag_words(&first, t.k[0]);
-    assert!(t.prompt().starts_with(&format!("Place {tag0} (45 \u{d7} 90 mm): click on the plate or door.")), "{}", t.prompt());
+    assert!(t.prompt().starts_with(&format!("Place {tag0} (45 \u{d7} 90 mm): click on a view.")), "{}", t.prompt());
     let before = t.log_len();
     t.click(Face::Plate, 100.0, 610.0);
     assert_eq!(t.log_len(), before + 1, "one transaction");
@@ -276,7 +276,7 @@ fn a_dimension_measures_between_anchors_and_a_round_cut_out_is_typed_on_the_door
     t.typed("100,200");
     let it = t.items();
     let (_, kind, face) = it.iter().find(|(_, k, _)| matches!(k, PanelItemKind::CutOut { .. })).unwrap();
-    assert_eq!(*face, Face::Door);
+    assert_eq!(*face, Face::DoorOutside);
     let PanelItemKind::CutOut { at, shape, .. } = kind else { unreachable!() };
     assert_eq!((*at, *shape), (FacePt::new(100.0, 200.0), CutOutShape::Round { diameter: ecad_model::geometry::units::Mm(22.5) }));
 }

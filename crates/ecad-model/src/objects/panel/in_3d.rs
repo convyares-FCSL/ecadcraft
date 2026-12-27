@@ -134,7 +134,7 @@ impl DeviceIn3d {
         let turn = if self.turn == QuarterTurn::R0 { String::new() } else { format!(", turned {}", self.turn.word()) };
         let size = self.shape.map_or_else(|| "no size".to_string(), |s| s.size.words());
         let seen = self.shape.map_or_else(String::new, |s| format!(", front {} mm, picture {}", mm(s.front), short(&s.picture.view)));
-        format!("on the {} at {}{turn}, {size}{}{seen}", self.face.word(), at_words(&self.at), part_words(self.part_no.as_ref()))
+        format!("on the {} at {}{turn}, {size}{}{seen}", self.face.name(), at_words(&self.at), part_words(self.part_no.as_ref()))
     }
 }
 

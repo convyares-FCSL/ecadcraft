@@ -175,8 +175,7 @@ pub fn source_row(doc: &Document, s: &crate::panel::heat::HeatSource) -> HeatSou
     HeatSourceRow {
         device: crate::devices::tags::tag_words(doc, s.device),
         placed: match s.placed {
-            Some(ecad_model::objects::panel::Face::Plate) => "plate".into(),
-            Some(ecad_model::objects::panel::Face::Door) => "door".into(),
+            Some(face) => face.name().into(),
             None => "not placed".into(),
         },
         rated_heat_loss: s.rated_heat_loss,

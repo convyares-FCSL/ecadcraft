@@ -216,10 +216,10 @@ As in [`layout.md`](layout.md), and:
 - Reference texts are derived, never stored; editing one is refused. A reference reads from the frame of each
   end's own page, in the project's reference style (a new project uses `105/B3`). An orphan reads `?`.
 - References are by ID, never by tag or page name.
-- A panel layout page is `PageKind::PanelLayout { enclosure, scale }`: what it shows is data on the page, never
-  inferred from its type or contents. One page per enclosure, at most one enclosure per location entry. The
+- A panel layout page is `PageKind::PanelLayout { enclosure, scale, view }`: what it shows is data on the page, never
+  inferred from its type or contents. One overview page per enclosure and any number of others, at most one enclosure per location entry. The
   scale is `1:n` from a fixed list (1, 2, 2.5, 4, 5, 10, 20). Every position on the page is in millimetres on one
-  face (plate or door) from its bottom-left corner, so a new scale moves nothing stored. Nothing is refused for
+  face from its bottom-left corner, so a new scale moves nothing stored. Nothing is refused for
   being off a face, over a run or past a rail's end: Checks lists it.
 
 ## 14. History, branches and releases

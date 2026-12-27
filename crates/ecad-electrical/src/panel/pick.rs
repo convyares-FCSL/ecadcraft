@@ -171,11 +171,7 @@ pub fn problem(doc: &Document, e: EnclosureId, device: DeviceId, size: Size2, pl
     let face_size = enc.face(place.face)?;
     let off = r.past(face_size);
     if off > 0.5 {
-        let face = match place.face {
-            Face::Plate => "plate",
-            Face::Door => "door",
-        };
-        return Some(format!("Off the {face} by {} mm.", off.round()));
+        return Some(format!("Off the {} by {} mm.", place.face.name(), off.round()));
     }
     if let Some(rail) = place.rail.and_then(|id| doc.panel_items().get(&id))
         && let PanelItemKind::Rail { axis, .. } = rail.kind

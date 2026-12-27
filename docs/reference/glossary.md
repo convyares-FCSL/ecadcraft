@@ -128,9 +128,11 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- | --- |
 | **enclosure** | `Enclosure` | The cabinet or box at one location (`+CP1`): its outer size, its mounting plate and its door. At most one enclosure per location entry. |
 | **mounting plate** (plate) | `Face::Plate` | The plate inside the enclosure that rails, trunking and devices are fixed to, drawn seen from the front. |
-| **door** | `Face::Door` | The enclosure's door, drawn seen from outside (as the operator sees it): pilot lights, push buttons, meters, the handle. |
-| **face** | `Face` | The plate or the door. Every position on a panel layout page is in millimetres on one face, from its bottom-left corner. |
-| **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure's plate and door at a scale (`1:4`). One per enclosure. |
+| **door** | `Face::DoorOutside`, `Face::DoorInside` | The enclosure's door, seen from outside (as the operator sees it): pilot lights, push buttons, meters, the handle; or from inside, where they are wired. |
+| **wall** | `Face::is_wall` | The left side, the right side, the top, the bottom or the back of the enclosure, seen from outside or (but for the back) from inside. |
+| **face** (side) | `Face` | One of the twelve sides things are placed on: the plate, and the door and the walls from outside and from inside. Every position on a panel layout page is in millimetres on one face, from its bottom-left corner. |
+| **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure at a scale (`1:4`): whole faces, or a part of one. One of an enclosure's pages is its **overview**, which holds the footprints. |
+| **view** | `View`, `ViewSet` | One face as a page of whole faces shows it. The person ticks which a page has; their order is fixed. |
 | **footprint** | `Role::Footprint` | A device's outline on a panel layout page, at its real size: another representation of the same device, never a second device. |
 | **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out or a dimension. |
 | **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
