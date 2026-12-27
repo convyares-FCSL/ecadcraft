@@ -1,27 +1,38 @@
-//! The six faces of an enclosure as one looks at them, and where a part stands on one.
+//! The twelve faces of an enclosure as one looks at them, and where a part stands on one.
 //!
 //! # Semantics
 //! - A place on a face is `[right, up, out]` in millimetres: right and up as seen from in front of it, out towards the one who
-//!   looks. The plate and the door are seen from the front of the enclosure. A side, the top and the bottom are seen from
-//!   outside: a side with up upwards, the top with the back upwards and the bottom with the front upwards.
+//!   looks. The plate and the outside of the door are seen from the front of the enclosure, and the inside of the door from behind it. A
+//!   side has up upwards. Of the top one sees the outside with the back upwards and the inside with the front upwards, and of the bottom
+//!   the other way round. The inside of a wall is its outside mirrored.
+//! - A wall is a side of the enclosure's outer box, for its inside as for its outside ([`Side::plane`]).
 //! - A part's turn is how far it stands turned anticlockwise on its face from how it was made: a quarter, or none. A part that
 //!   stands at any other angle counts as not turned.
 //! - In the box of the part, before its turn, a place is `[right, up, behind]` from its bottom-left corner and its front.
 //!
 //! Excludes: which face a part is on (`standing`, `export`).
 
+use serde::Deserialize;
+
 use crate::block::Block;
 use crate::part_view::Mm;
 
-/// A face of the enclosure. Left and right are as seen from the front.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A face of the enclosure, by ECAD's word for it in both files. Left and right are as seen from the front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Side {
     Plate,
-    Door,
-    Left,
-    Right,
-    Top,
-    Bottom,
+    DoorOutside,
+    DoorInside,
+    LeftOutside,
+    LeftInside,
+    RightOutside,
+    RightInside,
+    TopOutside,
+    TopInside,
+    BottomOutside,
+    BottomInside,
+    BackOutside,
 }
 
 /// How far, in degrees, a part may stand off a quarter turn and still be at it.
@@ -47,34 +58,110 @@ pub fn back(r: &Rotation) -> Rotation {
 }
 
 impl Side {
+    /// All of them, in ECAD's order, by which it numbers rails and trunking.
+    pub const ALL: [Side; 12] = [
+        Side::Plate,
+        Side::DoorOutside,
+        Side::DoorInside,
+        Side::LeftOutside,
+        Side::LeftInside,
+        Side::RightOutside,
+        Side::RightInside,
+        Side::TopOutside,
+        Side::TopInside,
+        Side::BottomOutside,
+        Side::BottomInside,
+        Side::BackOutside,
+    ];
+
     pub fn word(self) -> &'static str {
         match self {
             Side::Plate => "plate",
-            Side::Door => "door",
-            Side::Left => "left",
-            Side::Right => "right",
-            Side::Top => "top",
-            Side::Bottom => "bottom",
+            Side::DoorOutside => "door-outside",
+            Side::DoorInside => "door-inside",
+            Side::LeftOutside => "left-outside",
+            Side::LeftInside => "left-inside",
+            Side::RightOutside => "right-outside",
+            Side::RightInside => "right-inside",
+            Side::TopOutside => "top-outside",
+            Side::TopInside => "top-inside",
+            Side::BottomOutside => "bottom-outside",
+            Side::BottomInside => "bottom-inside",
+            Side::BackOutside => "back-outside",
         }
+    }
+
+    pub fn of_word(word: &str) -> Option<Side> {
+        Side::ALL.into_iter().find(|s| s.word() == word)
+    }
+
+    pub fn is_door(self) -> bool {
+        matches!(self, Side::DoorOutside | Side::DoorInside)
+    }
+
+    /// Whether it is seen from outside the shut cabinet.
+    pub fn is_outside(self) -> bool {
+        match self {
+            Side::DoorOutside | Side::LeftOutside | Side::RightOutside | Side::TopOutside | Side::BottomOutside | Side::BackOutside => true,
+            Side::Plate | Side::DoorInside | Side::LeftInside | Side::RightInside | Side::TopInside | Side::BottomInside => false,
+        }
+    }
+
+    /// The outside of the door or the wall that this is a side of; the plate is itself.
+    pub fn outside(self) -> Side {
+        match self {
+            Side::Plate => Side::Plate,
+            Side::DoorOutside | Side::DoorInside => Side::DoorOutside,
+            Side::LeftOutside | Side::LeftInside => Side::LeftOutside,
+            Side::RightOutside | Side::RightInside => Side::RightOutside,
+            Side::TopOutside | Side::TopInside => Side::TopOutside,
+            Side::BottomOutside | Side::BottomInside => Side::BottomOutside,
+            Side::BackOutside => Side::BackOutside,
+        }
+    }
+
+    /// The inside of the wall or the door that this is a side of, if one can be on it.
+    pub fn inside(self) -> Option<Side> {
+        Side::ALL.into_iter().find(|s| !s.is_outside() && *s != Side::Plate && s.outside() == self.outside())
     }
 
     /// The directions in the design that are right, up and out here.
     pub fn axes(self) -> [[f64; 3]; 3] {
         match self {
-            Side::Plate | Side::Door => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-            Side::Left => [[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]],
-            Side::Right => [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
-            Side::Top => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            Side::Bottom => [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
+            Side::Plate | Side::DoorOutside => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+            Side::DoorInside | Side::BackOutside => [[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]],
+            Side::LeftOutside | Side::RightInside => [[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]],
+            Side::RightOutside | Side::LeftInside => [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+            Side::TopOutside | Side::BottomInside => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            Side::BottomOutside | Side::TopInside => [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
         }
     }
 
-    /// SolidCraft's name for the view of it.
+    /// SolidCraft's name for the view that looks at it.
     pub fn view(self) -> &'static str {
         match self {
-            Side::Plate | Side::Door => "front",
-            other => other.word(),
+            Side::Plate | Side::DoorOutside => "front",
+            Side::DoorInside | Side::BackOutside => "back",
+            Side::LeftOutside | Side::RightInside => "left",
+            Side::RightOutside | Side::LeftInside => "right",
+            Side::TopOutside | Side::BottomInside => "top",
+            Side::BottomOutside | Side::TopInside => "bottom",
         }
+    }
+
+    /// How far out this face is, of `of`, the box it is measured from ([`crate::sheet::Sheets::face`]). For the inside of a wall that is the
+    /// whole enclosure, whose far side the wall is as one looks at it.
+    pub fn plane(self, of: &Block) -> f64 {
+        let flat = self.flat_box(of);
+        match self {
+            Side::LeftInside | Side::RightInside | Side::TopInside | Side::BottomInside => flat.min[2],
+            _ => flat.max[2],
+        }
+    }
+
+    /// The place in the design that is right, up and out here by `p`.
+    pub fn in_design(self, p: [f64; 3]) -> [f64; 3] {
+        turned(&self.axes(), p)
     }
 
     /// The place in the design `p` as right, up and out.

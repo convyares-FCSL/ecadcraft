@@ -17,7 +17,7 @@
 //! - The joint is SolidCraft's slider with the rail as its first side, which stays. Its limits keep the device on the rail, and its two offsets
 //!   are the height and the depth: [`present`] fills the form of a device that is on a rail from them. The joint an earlier run made for the
 //!   device is replaced. Any other joint on it is the person's: the run refuses and names it.
-//! - Only a rail inside or on the door takes a device: one on a wall is refused. Where the device is located is not changed, and is said when the
+//! - Only a rail on the mounting plate or on the door takes a device: one on a wall is refused. Where the device is located is not changed, and is said when the
 //!   rail is located elsewhere.
 //! - The rails of the plate are grounded when they can move, else a drag could take them along. Those of the door are not: they
 //!   could not swing with it.
@@ -182,8 +182,8 @@ fn needed(l: &Links, built: &[Built], places: &[Place], seat: Option<&Pick>, row
     let picked = seat.and_then(|p| places.iter().find(|q| q.full == p.body));
     let is_device = picked.is_some_and(|p| matches!(role(p), None | Some(Role::Device)));
     let clicked = row.filter(|_| !is_device).and_then(|r| links::named_by(l, r).ok());
-    let has_rails = |side: Side| built.iter().any(|c| c.role == Role::Rails && c.location.side == side);
-    let (on_plate, on_door) = (has_rails(Side::Plate), has_rails(Side::Door));
+    let has_rails = |is_there: fn(Side) -> bool| built.iter().any(|c| c.role == Role::Rails && is_there(c.location.side));
+    let (on_plate, on_door) = (has_rails(|s| s == Side::Plate), has_rails(Side::is_door));
     let is_needed = |p: &&Place| {
         let of = p.owner.and_then(|i| built.get(i));
         let is_clicked =
@@ -214,9 +214,9 @@ fn device_clicked<'a>(l: &Links, design: &'a Design, row: Option<&Subject>) -> R
     }
 }
 
-/// Whether `rail` lies across the front, as those inside and on the door do.
+/// Whether `rail` lies across the front, as those on the mounting plate and on the door do.
 fn is_level_with_front(rail: &Rail) -> bool {
-    matches!(rail.run.side, Side::Plate | Side::Door)
+    rail.run.side == Side::Plate || rail.is_on_door()
 }
 
 /// The rail across the front that `d` stands at now: of several the nearest.
@@ -449,7 +449,7 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     if !is_level_with_front(to) {
         return Err(Error::invalid(
             "rail",
-            format!("{} is {}: a device is put on a rail inside or on the door only", to.name, location::on(to.run.side)),
+            format!("{} is {}: a device is put on a rail of the mounting plate or the door only", to.name, location::on(to.run.side)),
         ));
     }
     let door = Sheets::of(&design.built).door;

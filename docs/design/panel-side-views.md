@@ -5,8 +5,8 @@ clears what stands behind it.
 
 **Partly built.** This is the approved design; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
 built ([Panel layout](../user/panel-layout.md#sides)). So are fitted plates, by hand ([Fitted plates](../user/panel-layout.md#fitted-plates)), and the
-depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates to and from 3D, and true
-outlines in the depth views, are not.
+depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates go
+to 3D and come back ([Panel layout in 3D](../user/panel-3d.md#other-sides)). True outlines in the depth views are not built.
 
 ![An A3 layout page with a depth view, the plate, the door and the right side, the list that chooses them, and the depth view from sizes and from 3D](../images/panel-side-views.png)
 
@@ -127,11 +127,11 @@ What the plugin does:
 - **Rails and trunking on walls** are assigned as those on the plate are, in a component for each face, whose location says which. A fitted plate is assigned from the
   list, as the door is.
 
-What must hold while ECAD has walls and the exchange files do not:
+What an update from 3D holds to:
 
-- **Files keep their words.** `door-outside` is written and read as `door`, and a device on another new face is exported as not placed. The export says so.
-- **An update from 3D leaves a device alone that ECAD has on a wall.** It is not asked about as gone, or as standing on a face the page lacks.
-- **An update splits a through device's depth.** 3D gives the whole depth, and `front` says how much of it is before the door. The two parts are compared with the
+- **It never ticks a view.** What it puts on a side that no page shows is named by the check for that.
+- **Fitted plates are compared, asked about and moved as rails are**, and take along what stands on them. Which plate a thing is on stays ECAD's: 3D does not say.
+- **It splits a through device's depth.** 3D gives the whole depth, and `front` says how much of it is before the door. The two parts are compared with the
   depth and the depth behind; taken whole, an accepted size would stand the device out of the door by all of its depth. An export adds the two up again.
 
 ## Left out

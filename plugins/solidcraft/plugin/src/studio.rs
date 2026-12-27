@@ -56,7 +56,7 @@ pub(crate) struct Subject<'a> {
     /// The bodies drawn, by their names in the design, and the box round them on the face.
     pub(crate) bodies: Vec<String>,
     pub(crate) flat: Flat,
-    /// The bodies to cut off behind the door's face, each as the box to take away.
+    /// The bodies to cut off behind their face, each as the box to take away.
     pub(crate) cuts: Vec<Block>,
 }
 
@@ -66,7 +66,7 @@ pub(crate) struct Drawn {
     pub(crate) outline: Vec<Region>,
     /// `None` when they could not be made or read.
     pub(crate) lines: Option<Vec<Line>>,
-    /// Whether a body that passes through the door could not be cut and is drawn whole.
+    /// Whether a body that passes through its face could not be cut and is drawn whole.
     pub(crate) uncut: bool,
 }
 

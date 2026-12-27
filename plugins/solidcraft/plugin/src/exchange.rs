@@ -1,16 +1,16 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 4), read strictly as
+//! The panel exchange file (`ecad.panel-exchange`, version 5), read strictly as
 //! `docs/reference/panel-exchange.md` describes it.
 //!
 //! # Semantics
 //! - The format and version are checked first, so another file is refused in words before its shape is.
 //! - Every key the reference lists is read; an unknown key is refused.
 //! - Lengths are finite and within ±100,000 mm, sizes and run lengths never below zero; at most 10,000
-//!   devices, runs and cut-outs.
-//! - Ids are their prefix (`prj-`, `enc-`, `pni-`, `cmp-`, `loc-`) and 32 hex digits, and a device's rail is a rail of the file,
-//!   so the map never hands ECAD an id it will refuse.
-//! - Every device, run and cut-out names its enclosure, which is the file's: one file is one enclosure.
+//!   devices, runs, cut-outs and fitted plates.
+//! - Ids are their prefix (`prj-`, `enc-`, `pni-`, `cmp-`, `loc-`) and 32 hex digits, and a device's rail and the fitted plate a
+//!   thing is on are in the file, so the map never hands ECAD an id it will refuse.
+//! - Every device, run, cut-out and fitted plate names its enclosure, which is the file's: one file is one enclosure.
 //! - A location is an id and a full designation (`+CP1+DOOR`), taken as written: nothing is read out of its text.
-//! - A face is one word of ECAD's closed list ([`FaceWord`]); an entry on one the plugin does not build is refused in words.
+//! - A face is one word of ECAD's closed list ([`Face`]).
 //! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with `fingerprint`,
 //!   `project`, `drawing_taken`, the enclosure's `description` and each device's `description` left out, as ECAD computes it,
 //!   so a file changed by hand is refused rather than drawn and mapped as the export.
@@ -23,14 +23,16 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::Error;
+/// A face of an enclosure, as both files write it.
+pub use crate::facing::Side as Face;
 
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The one version read.
-pub const VERSION: u64 = 4;
+pub const VERSION: u64 = 5;
 /// Largest length, in millimetres, either way.
 pub const MAX_MM: f64 = 100_000.0;
-/// Most devices, runs or cut-outs in one file.
+/// Most devices, runs, cut-outs or fitted plates in one file.
 pub const MAX_ITEMS: usize = 10_000;
 /// Largest file read, in bytes: well past 10,000 devices.
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -50,6 +52,7 @@ pub struct Exchange {
     pub drawing_taken: Option<String>,
     pub runs: Vec<Run>,
     pub cut_outs: Vec<CutOut>,
+    pub fitted_plates: Vec<FittedPlate>,
     pub devices: Vec<Device>,
 }
 
@@ -90,53 +93,10 @@ pub struct Enclosure {
     /// Width, height.
     pub plate: [f64; 2],
     pub door: Option<[f64; 2]>,
+    /// From the front of the plate to the shut door; `None` while nobody typed it.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub room: Option<f64>,
     pub part: Part,
-}
-
-/// A face of an enclosure, as both files write it; left and right are as seen from the front.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FaceWord {
-    Plate,
-    Door,
-    Left,
-    Right,
-    Top,
-    Bottom,
-}
-
-/// Which face a run, cut-out or device is on: those of [`FaceWord`] the plugin builds and draws.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "FaceWord")]
-pub enum Face {
-    Plate,
-    Door,
-}
-
-impl Face {
-    /// Its word in both files.
-    pub fn word(self) -> &'static str {
-        match self {
-            Face::Plate => "plate",
-            Face::Door => "door",
-        }
-    }
-}
-
-impl TryFrom<FaceWord> for Face {
-    type Error = String;
-
-    fn try_from(f: FaceWord) -> Result<Face, String> {
-        let side = match f {
-            FaceWord::Plate => return Ok(Face::Plate),
-            FaceWord::Door => return Ok(Face::Door),
-            FaceWord::Left => "left side",
-            FaceWord::Right => "right side",
-            FaceWord::Top => "top",
-            FaceWord::Bottom => "bottom",
-        };
-        Err(format!("something in it is on the enclosure's {side}, and the plugin takes only the mounting plate and the door"))
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -164,6 +124,9 @@ pub enum Run {
         id: String,
         enclosure: String,
         face: Face,
+        /// The fitted plate it is on.
+        #[serde(deserialize_with = "Option::deserialize")]
+        plate: Option<String>,
         from: [f64; 2],
         length: f64,
         axis: Axis,
@@ -174,6 +137,9 @@ pub enum Run {
         id: String,
         enclosure: String,
         face: Face,
+        /// The fitted plate it is on.
+        #[serde(deserialize_with = "Option::deserialize")]
+        plate: Option<String>,
         from: [f64; 2],
         length: f64,
         axis: Axis,
@@ -236,9 +202,48 @@ pub struct CutOut {
     pub id: String,
     pub enclosure: String,
     pub face: Face,
+    /// The fitted plate it is in.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub plate: Option<String>,
     pub at: [f64; 2],
     pub shape: Shape,
     pub note: Option<String>,
+}
+
+/// What a fitted plate is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlateUse {
+    Gland,
+    Connector,
+    Mounting,
+}
+
+impl PlateUse {
+    /// Its word in both files.
+    pub fn word(self) -> &'static str {
+        match self {
+            PlateUse::Gland => "gland",
+            PlateUse::Connector => "connector",
+            PlateUse::Mounting => "mounting",
+        }
+    }
+}
+
+/// A gland plate, a connector plate or a side mounting plate, screwed to a face.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FittedPlate {
+    pub id: String,
+    pub enclosure: String,
+    pub face: Face,
+    #[serde(rename = "use")]
+    pub usage: PlateUse,
+    /// Its centre, in face millimetres.
+    pub at: [f64; 2],
+    /// Width, height.
+    pub size: [f64; 2],
+    pub part: Part,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -247,6 +252,7 @@ pub enum Mounting {
     Rail,
     Plate,
     Door,
+    Wall,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -262,6 +268,9 @@ pub struct Device {
     pub part: Part,
     /// Width, height, depth; `None` when the device has no datasheet size.
     pub size: Option<[f64; 3]>,
+    /// How much of the depth is behind the face, of a device that goes through it; `None` while nobody typed it.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub behind: Option<f64>,
     pub mounting: Option<Mounting>,
     pub cut_out: Option<Shape>,
     pub pitch: Option<f64>,
@@ -278,12 +287,22 @@ pub struct Placement {
     /// 0, 90, 180 or 270 degrees anticlockwise.
     pub turn: u16,
     pub rail: Option<String>,
+    /// The fitted plate it is on. One on a rail names the rail alone.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub plate: Option<String>,
 }
 
 impl Device {
     /// The name shown for the device: its tag, or its id when it has none.
     pub fn name(&self) -> &str {
         self.tag.as_deref().unwrap_or(&self.id)
+    }
+
+    /// Whether it goes through the face it is placed on: one on the door or a wall that is neither on a rail nor made to be mounted on a rail
+    /// or a plate.
+    pub fn goes_through(&self) -> bool {
+        let is_made_for_plate = matches!(self.mounting, Some(Mounting::Rail | Mounting::Plate));
+        self.placement.as_ref().is_some_and(|p| p.face != Face::Plate && p.rail.is_none() && !is_made_for_plate)
     }
 }
 
@@ -310,6 +329,13 @@ impl Run {
     pub fn enclosure(&self) -> &str {
         match self {
             Run::Rail { enclosure, .. } | Run::Trunking { enclosure, .. } => enclosure,
+        }
+    }
+
+    /// The fitted plate it is on.
+    fn plate(&self) -> Option<&str> {
+        match self {
+            Run::Rail { plate, .. } | Run::Trunking { plate, .. } => plate.as_deref(),
         }
     }
 }
@@ -361,8 +387,8 @@ fn id_shaped(id: &str, prefix: &str) -> bool {
     id.strip_prefix(prefix).is_some_and(|h| h.len() == 32 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
-/// The first id that is not shaped as the reference says, an entry of another enclosure, or a rail a device names that is
-/// not a rail of the file.
+/// The first id that is not shaped as the reference says, an entry of another enclosure, or a rail a device names, or a fitted plate
+/// anything names, that is not one of the file.
 fn id_problem(x: &Exchange) -> Option<String> {
     if !id_shaped(&x.project.id, "prj-") {
         return Some(format!("the project's id {} is not `prj-` and 32 hex digits", x.project.id));
@@ -370,9 +396,9 @@ fn id_problem(x: &Exchange) -> Option<String> {
     if !id_shaped(&x.enclosure.id, "enc-") {
         return Some(format!("the enclosure's id {} is not `enc-` and 32 hex digits", x.enclosure.id));
     }
-    let items = x.runs.iter().map(Run::id).chain(x.cut_outs.iter().map(|c| c.id.as_str()));
+    let items = x.runs.iter().map(Run::id).chain(x.cut_outs.iter().map(|c| c.id.as_str())).chain(x.fitted_plates.iter().map(|p| p.id.as_str()));
     if let Some(id) = items.into_iter().find(|id| !id_shaped(id, "pni-")) {
-        return Some(format!("the run or cut-out id {id} is not `pni-` and 32 hex digits"));
+        return Some(format!("the run, cut-out or fitted plate id {id} is not `pni-` and 32 hex digits"));
     }
     if let Some(d) = x.devices.iter().find(|d| !id_shaped(&d.id, "cmp-")) {
         return Some(format!("the device id {} is not `cmp-` and 32 hex digits", d.id));
@@ -383,8 +409,9 @@ fn id_problem(x: &Exchange) -> Option<String> {
     }
     let runs = x.runs.iter().map(|r| (r.id(), r.enclosure()));
     let cut_outs = x.cut_outs.iter().map(|c| (c.id.as_str(), c.enclosure.as_str()));
+    let plates = x.fitted_plates.iter().map(|p| (p.id.as_str(), p.enclosure.as_str()));
     let devices = x.devices.iter().map(|d| (d.name(), d.enclosure.as_str()));
-    if let Some((name, e)) = runs.chain(cut_outs).chain(devices).find(|(_, e)| *e != x.enclosure.id) {
+    if let Some((name, e)) = runs.chain(cut_outs).chain(plates).chain(devices).find(|(_, e)| *e != x.enclosure.id) {
         return Some(format!("{name} is in enclosure {e}, and the file is for {}", x.enclosure.id));
     }
     for d in &x.devices {
@@ -394,7 +421,12 @@ fn id_problem(x: &Exchange) -> Option<String> {
             return Some(format!("device {} is placed on rail {rail}, which is not a rail of this file", d.name()));
         }
     }
-    None
+    let runs = x.runs.iter().map(|r| (r.id(), r.plate()));
+    let cut_outs = x.cut_outs.iter().map(|c| (c.id.as_str(), c.plate.as_deref()));
+    let devices = x.devices.iter().map(|d| (d.name(), d.placement.as_ref().and_then(|p| p.plate.as_deref())));
+    let named = runs.chain(cut_outs).chain(devices).filter_map(|(name, plate)| Some((name, plate?)));
+    let mut lost = named.filter(|(_, plate)| !x.fitted_plates.iter().any(|p| p.id == *plate));
+    lost.next().map(|(name, plate)| format!("{name} is on fitted plate {plate}, which is not in this file"))
 }
 
 /// Read a panel exchange file.
@@ -403,7 +435,7 @@ fn id_problem(x: &Exchange) -> Option<String> {
 /// `invalid-input` in words: more than [`MAX_BYTES`]; not JSON; another format or version; an unknown key or a
 /// shape the reference does not describe; too many items; a length that is not finite or not within
 /// ± [`MAX_MM`], or a size or run length below zero; an id not shaped as the reference says, an entry of another
-/// enclosure, one on a face the plugin does not build, or a device on a rail the file does not hold; a turn that is not a quarter; a `drawing_taken` that is not 64 hex digits; a fingerprint that does not match the content.
+/// enclosure, or one on a rail or a fitted plate the file does not hold; a turn that is not a quarter; a `drawing_taken` that is not 64 hex digits; a fingerprint that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
     if bytes.len() > MAX_BYTES {
         return Err(bad(format!("it is larger than {} MiB", MAX_BYTES / (1024 * 1024))));
@@ -419,8 +451,8 @@ pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
         }));
     }
     let x: Exchange = serde_json::from_value(v.clone()).map_err(bad)?;
-    if x.devices.len() > MAX_ITEMS || x.runs.len() > MAX_ITEMS || x.cut_outs.len() > MAX_ITEMS {
-        return Err(bad(format!("it has more than {MAX_ITEMS} devices, runs or cut-outs")));
+    if [x.devices.len(), x.runs.len(), x.cut_outs.len(), x.fitted_plates.len()].iter().any(|n| *n > MAX_ITEMS) {
+        return Err(bad(format!("it has more than {MAX_ITEMS} devices, runs, cut-outs or fitted plates")));
     }
     if let Some(why) = length_problem(&x).or_else(|| id_problem(&x)) {
         return Err(bad(why));
@@ -449,6 +481,7 @@ fn length_problem(x: &Exchange) -> Option<String> {
     if let Some(d) = e.door {
         lengths.extend(d.iter().map(|v| ("the door's size", *v)));
     }
+    lengths.extend(e.room.map(|v| ("the room's depth", v)));
     for r in &x.runs {
         match r {
             Run::Rail { from, length, .. } => {
@@ -464,10 +497,15 @@ fn length_problem(x: &Exchange) -> Option<String> {
     for c in &x.cut_outs {
         lengths.extend(c.at.iter().map(|v| ("a cut-out's centre", *v)));
     }
+    for p in &x.fitted_plates {
+        lengths.extend(p.at.iter().map(|v| ("a fitted plate's centre", *v)));
+        lengths.extend(p.size.iter().map(|v| ("a fitted plate's size", *v)));
+    }
     for d in &x.devices {
         if let Some(s) = d.size {
             lengths.extend(s.iter().map(|v| ("a device's size", *v)));
         }
+        lengths.extend(d.behind.map(|v| ("a device's depth", v)));
         if let Some(p) = &d.placement {
             lengths.extend(p.at.iter().map(|v| ("a device's place", *v)));
         }

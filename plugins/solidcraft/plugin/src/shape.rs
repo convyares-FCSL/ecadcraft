@@ -60,7 +60,7 @@ struct Unread {
 pub struct Shape {
     /// The box's sides.
     size: [i64; 3],
-    /// How far behind the front of the box the door's face cuts it, for a part on the door.
+    /// How far behind the front of the box its face cuts it, for a part that passes through its face.
     cut: Option<i64>,
     bodies: usize,
     /// Kind, root of the area, middle, radius.

@@ -5,7 +5,7 @@ use ecad_solidcraft_plugin::Error;
 use ecad_solidcraft_plugin::exchange::{Face, read};
 use serde_json::{Value, json};
 
-use crate::common::{example_text, example_value, sealed};
+use crate::common::{example_text, example_value, fitted_plate, sealed, through_device};
 
 fn refused(v: &Value) -> String {
     match read(v.to_string().as_bytes()) {
@@ -19,7 +19,7 @@ fn the_reference_example_reads_with_its_fingerprint() {
     let x = read(example_text().as_bytes()).unwrap();
     assert_eq!(x.location_name(), "+CP1");
     assert_eq!(x.devices.len(), 3);
-    assert!(x.devices.iter().any(|d| d.placement.as_ref().is_some_and(|p| p.face == Face::Door)));
+    assert!(x.devices.iter().any(|d| d.placement.as_ref().is_some_and(|p| p.face == Face::DoorOutside)));
 }
 
 #[test]
@@ -45,11 +45,11 @@ fn the_drawing_ecad_last_took_is_read_outside_the_fingerprint() {
 #[test]
 fn another_format_or_version_is_refused_before_its_shape() {
     let mut v = example_value();
-    v["version"] = json!(5);
+    v["version"] = json!(6);
     v["surprise"] = json!(1);
     assert!(refused(&v).contains("update the plugin"));
-    v["version"] = json!(1);
-    assert!(refused(&v).contains("version 1") && refused(&v).contains("export the panel again"), "{}", refused(&v));
+    v["version"] = json!(4);
+    assert!(refused(&v).contains("version 4") && refused(&v).contains("export the panel again"), "{}", refused(&v));
     let mut v = example_value();
     v["format"] = json!("ecad.panel-drawing");
     assert!(refused(&v).contains("format"));
@@ -120,14 +120,16 @@ fn the_fingerprint_covers_what_ecads_covers() {
     assert!(refused(&v).contains("fingerprint"), "a device's location is in the fingerprint");
 }
 
-/// A file ECAD's `panelexport` wrote (a panel of three rail devices, a door device and one not in panel yet, as
-/// the round-trip test builds it) reads with its fingerprint: if ECAD and the plugin hash different fields, this
-/// fails. Remake it from a new export when the format changes.
+/// A file ECAD's `panelexport` wrote (the cabinet with devices, rails, trunking, cut-outs and fitted plates on its walls that the end-to-end test
+/// `trip::a_cabinet_with_things_on_its_walls_goes_there_and_back_twice` builds) reads with its fingerprint: if ECAD and the plugin hash different
+/// fields, this fails. Remake it from a new export when the format changes.
 #[test]
 fn a_real_ecad_export_reads_with_its_fingerprint() {
     let x = read(include_bytes!("../fixtures/ecad-export.panel.json")).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(x.location_name(), "+CP1");
-    assert_eq!(x.devices.len(), 5);
+    assert_eq!((x.devices.len(), x.runs.len(), x.cut_outs.len(), x.fitted_plates.len()), (6, 3, 3, 2));
+    let through: Vec<Option<f64>> = x.devices.iter().map(|d| d.behind).collect();
+    assert_eq!(through, [Some(35.0), None, Some(20.0), None, Some(10.0), None]);
 }
 
 /// One file is one enclosure, whatever its location is called; an entry of another is refused, and so is a location that is
@@ -149,15 +151,51 @@ fn an_entry_of_another_enclosure_and_a_broken_location_are_refused_in_words() {
     assert_eq!(read(sealed(v).as_bytes()).unwrap().location_name(), "+CP1+A", "a cabinet under another location");
 }
 
-/// A face is one of ECAD's six words; one the plugin does not build is refused as such, not as an unknown word.
+/// A face is one of ECAD's twelve words.
 #[test]
-fn a_face_the_plugin_does_not_build_is_refused_by_name() {
-    for (word, said) in [("left", "left side"), ("right", "right side"), ("top", "top"), ("bottom", "bottom")] {
+fn each_of_the_twelve_faces_is_read_and_no_other_word() {
+    let on = |word: &str| {
         let mut v = example_value();
-        v["devices"][1]["placement"]["face"] = json!(word);
-        assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains(&format!("on the enclosure's {said}"))), "{word}");
+        v["devices"][2]["placement"]["face"] = json!(word);
+        read(sealed(v).as_bytes())
+    };
+    for face in Face::ALL {
+        assert_eq!(on(face.word()).unwrap().devices[2].placement.as_ref().unwrap().face, face);
     }
+    for word in ["door", "left", "back-inside", "roof"] {
+        assert!(on(word).is_err(), "{word}");
+    }
+}
+
+#[test]
+fn a_fitted_plate_is_read_with_what_is_on_it_and_a_plate_that_is_not_there_is_refused() {
+    let plate = fitted_plate(0x60, "gland", "bottom-outside", [300.0, 120.0], [200.0, 100.0]);
+    let id = plate["id"].clone();
     let mut v = example_value();
-    v["devices"][1]["placement"]["face"] = json!("roof");
+    v["enclosure"]["room"] = json!(210.5);
+    v["fitted_plates"] = json!([plate]);
+    let mut on_it = through_device(9, "bottom-outside", [300.0, 120.0], [20.0, 20.0, 40.0], 12.0);
+    on_it["placement"]["plate"] = id.clone();
+    v["devices"].as_array_mut().unwrap().push(on_it);
+    let x = read(sealed(v.clone()).as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    let d = x.devices.last().unwrap();
+    assert_eq!((x.enclosure.room, d.behind, d.goes_through()), (Some(210.5), Some(12.0), true));
+    assert_eq!((x.fitted_plates[0].usage.word(), d.placement.as_ref().unwrap().plate.as_deref()), ("gland", id.as_str()));
+    // A run, a cut-out and a device each name a plate of the file.
+    let lost = json!("pni-000000000000000000000000000000ff");
+    let mut run = v.clone();
+    run["runs"][0]["plate"] = lost.clone();
+    let mut device = v.clone();
+    device["devices"][3]["placement"]["plate"] = lost.clone();
+    let mut cut = v.clone();
+    cut["cut_outs"] = json!([{"id": "pni-00000000000000000000000000000070", "enclosure": v["enclosure"]["id"], "face": "bottom-outside", "plate": lost,
+        "at": [300.0, 120.0], "shape": {"round": 20.0}, "note": null}]);
+    for v in [run, device, cut] {
+        assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("fitted plate pni-000000000000000000000000000000ff")));
+    }
+    let mut elsewhere = v.clone();
+    elsewhere["fitted_plates"][0]["enclosure"] = json!("enc-000000000000000000000000000000ff");
+    assert!(read(sealed(elsewhere).as_bytes()).is_err_and(|e| e.to_string().contains("is in enclosure enc-")));
+    v["fitted_plates"][0].as_object_mut().unwrap().remove("size");
     assert!(read(sealed(v).as_bytes()).is_err());
 }

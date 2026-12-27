@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::facing::Side;
 use crate::list::Pane;
-use crate::{Error, Host, location};
+use crate::{Error, Host};
 
 /// Most characters kept of what a run said: SolidCraft gives all settings of a plugin 64 KiB.
 const MOST_SAID: usize = 10_000;
@@ -74,7 +74,7 @@ pub(crate) fn kept(host: &mut dyn Host) -> Result<Kept, Error> {
     let panes = |key: &str| k[key].as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(Pane::of_panel).collect();
     let pick = k["row"].as_str().map(|row| Pick { row: row.to_string(), done: ids("done") });
     let text = |key: &str| k[key].as_str().unwrap_or_default().to_string();
-    let located = k["at"].as_str().and_then(location::of_word).map(|side| Located { name: text("at_name"), side });
+    let located = k["at"].as_str().and_then(Side::of_word).map(|side| Located { name: text("at_name"), side });
     Ok(Kept {
         pick,
         open: words("open"),
@@ -101,7 +101,7 @@ pub(crate) fn change(host: &mut dyn Host, change: impl FnOnce(&mut Kept)) -> Res
     let row = now.pick.as_ref().map(|p| p.row.as_str());
     let said: String = now.said.chars().take(MOST_SAID).collect();
     let done = now.pick.as_ref().map(|p| &p.done);
-    let (at, at_name) = now.located.map(|l| (location::word(l.side), l.name)).unzip();
+    let (at, at_name) = now.located.map(|l| (l.side.word(), l.name)).unzip();
     let panes = |of: &BTreeSet<Pane>| of.iter().map(|p| p.panel()).collect::<Vec<_>>();
     host.remember(&json!({
         "row": row, "done": done, "open": now.open, "blue": panes(&now.blue), "renamed": panes(&now.renamed), "said": said,

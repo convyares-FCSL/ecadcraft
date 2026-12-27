@@ -2,16 +2,20 @@
 //! that names what stands well off the location it has.
 //!
 //! # Semantics
-//! - A device is **in front of** the plate or the door when the middle of its box lies within the face's width and height.
-//! - It is **at** that face when it is in front of it and its box overlaps the face or is at most [`REACH_MM`] clear
-//!   of it: room for a rail under it, and for models that overlap or miss by a little. The door has two sides, and a
-//!   push button that goes through it overlaps it. The plate has one: a device wholly behind the plate's front is not
-//!   on it.
-//! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it could be on
-//!   either, and the location it has decides. At neither, but at most [`RAISED_MM`] off the
-//!   plate and at least twice as far from the door: on the plate (a rail on brackets).
-//! - One at neither that touches a wall of the enclosure ([`WALL_MM`]), with its middle within the wall, is on the nearest such wall.
-//! - What is not decided is no face, never a guess.
+//! - Something can only be at a face within whose width and height the middle of its box lies.
+//! - It is **at the plate** when it stands in front of it, overlapping it or at most [`REACH_MM`] clear of it: room for a rail under it, and
+//!   for models that overlap or miss by a little. What is wholly behind the plate's front is not on it.
+//! - It is **at the door** when it overlaps the door or is at most [`REACH_MM`] clear of it: on the outside when it stands more than [`OUT_MM`] out
+//!   of the door's front, as a push button that goes through it does, and else on the inside.
+//! - It is **on the outside of a wall** when it stands more than [`OUT_MM`] out of the wall's outer face and overlaps the wall or is at most
+//!   [`WALL_MM`] clear of it, and **on the inside** when it stands no further out than that and is at most [`REACH_MM`] from the wall.
+//! - At neither the plate nor the door, but at most [`RAISED_MM`] off the plate and at least twice as far from the door, it is at the plate too
+//!   (a rail on brackets).
+//! - At one face only: it is on that face. At several (an isolator on the plate with its handle through the door, a device on the plate
+//!   beside a wall) the face ECADCraft has it on decides, then the location it has. With neither of them among those, it is the first of: the
+//!   outside of a wall, the plate, the outside of the door, the inside of the door or of a wall; of two walls, and of the door and a wall from inside,
+//!   the nearest.
+//! - At no face it is on none: that is never guessed.
 //!
 //! Excludes: the faces themselves (`sheet`), which bodies make up a device (`design`), and what is kept (`location`).
 
@@ -27,6 +31,10 @@ pub const RAISED_MM: f64 = 60.0;
 /// How far a part may stand clear of the outside of a wall it is on: far less than the room a box with no place in ECAD is given beside
 /// the cabinet.
 const WALL_MM: f64 = 3.0;
+/// How far, in millimetres, a part has to stand out of the outer face of the door or a wall to be on the outside of it.
+pub const OUT_MM: f64 = 1.0;
+/// The outsides of the walls.
+const WALLS: [Side; 5] = [Side::LeftOutside, Side::RightOutside, Side::TopOutside, Side::BottomOutside, Side::BackOutside];
 
 /// Whether the middle of `b`, seen from the front, lies within `sheet`.
 fn in_front(b: &Block, sheet: &Block) -> bool {
@@ -44,42 +52,66 @@ pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> &'static [Side] {
     let off_plate = plate_front.filter(|_| !behind).map(|p| (p.min[1] - b.max[1]).max(0.0));
     let off_door = door.block().filter(|d| in_front(b, d)).map(|d| (b.min[1] - d.max[1]).max(d.min[1] - b.max[1]).max(0.0));
     let at = |off: Option<f64>| off.is_some_and(|v| v <= REACH_MM);
-    match (at(off_plate), at(off_door)) {
-        (true, false) => return &[Side::Plate],
-        (false, true) => return &[Side::Door],
-        (true, true) => return &[Side::Plate, Side::Door],
-        (false, false) => {}
+    let is_out = door.block().is_some_and(|d| d.min[1] - b.min[1] > OUT_MM);
+    match (at(off_plate), at(off_door), is_out) {
+        (true, false, _) => return &[Side::Plate],
+        (false, true, true) => return &[Side::DoorOutside],
+        (false, true, false) => return &[Side::DoorInside],
+        (true, true, true) => return &[Side::Plate, Side::DoorOutside],
+        (true, true, false) => return &[Side::Plate, Side::DoorInside],
+        (false, false, _) => {}
     }
     // With the plate or the door not found, a device between the two could be on either.
     let is_known = ![plate, door].into_iter().any(|s| matches!(s, Sheet::Unknown(_)));
     if is_known && off_plate.is_some_and(|p| p <= RAISED_MM && off_door.is_none_or(|d| d >= 2.0 * p)) { &[Side::Plate] } else { &[] }
 }
 
-/// How far `b` is from the outer face of the wall `side`, or `None` when its middle is not within that wall.
-fn off_wall(b: &Block, side: Side, enclosure: &Block) -> Option<f64> {
-    let (part, wall) = (side.flat_box(b), side.flat_box(enclosure));
+/// How far `b` stands out of the outer face of the wall whose outside is `wall`, and how far it is clear of that face on either side of it; or
+/// `None` when its middle is not within that wall.
+fn at_wall(b: &Block, wall: Side, enclosure: &Block) -> Option<(f64, f64)> {
+    let (part, all) = (wall.flat_box(b), wall.flat_box(enclosure));
     let middle = part.centre();
-    let is_within = (0..2).all(|k| middle[k] >= wall.min[k] && middle[k] <= wall.max[k]);
-    is_within.then_some((part.min[2] - wall.max[2]).max(wall.max[2] - part.max[2]).max(0.0))
+    let is_within = (0..2).all(|k| middle[k] >= all.min[k] && middle[k] <= all.max[k]);
+    let face = all.max[2];
+    is_within.then_some((part.max[2] - face, (part.min[2] - face).max(face - part.max[2]).max(0.0)))
 }
 
-/// Where the part whose box is `b` stands now; at both the plate and the door it is `now` when that is one of them, else the plate.
-pub fn side_of(b: &Block, now: Side, sheets: &Sheets) -> Option<Side> {
-    let sides = faces_of(b, &sheets.plate, &sheets.door);
-    if let Some(side) = sides.iter().find(|s| **s == now).or(sides.first()) {
-        return Some(*side);
+/// The faces a part is at, each with how far it is clear of it.
+type Near = Vec<(Side, f64)>;
+
+/// Where the part whose box is `b` stands now. At several faces it is the first of `deciding` that is one of them.
+pub fn side_of(b: &Block, deciding: &[Side], sheets: &Sheets) -> Option<Side> {
+    // Each wall it is at, outside or inside, with how far it is clear of it.
+    let (mut outsides, mut insides) = (Near::new(), Near::new());
+    for wall in WALLS {
+        let Some((out, clear)) = sheets.enclosure.as_ref().and_then(|e| at_wall(b, wall, e)) else { continue };
+        if out > OUT_MM {
+            outsides.extend((clear <= WALL_MM).then_some((wall, clear)));
+        } else if let Some(inside) = wall.inside() {
+            insides.extend((clear <= REACH_MM).then_some((inside, clear)));
+        }
     }
-    let enclosure = sheets.enclosure.as_ref()?;
-    let walls = [Side::Left, Side::Right, Side::Top, Side::Bottom].into_iter();
-    let near = walls.filter_map(|side| Some((side, off_wall(b, side, enclosure)?))).filter(|(_, off)| *off <= WALL_MM);
-    near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(side, _)| side)
+    let faces = faces_of(b, &sheets.plate, &sheets.door);
+    let is_behind_door = |s: &Side| *s == Side::DoorInside;
+    if let Some(door) = sheets.door.block().filter(|_| faces.iter().any(is_behind_door)) {
+        // Before the walls, so that it comes first of two as near.
+        insides.insert(0, (Side::DoorInside, (b.min[1] - door.max[1]).max(0.0)));
+    }
+    let nearest = |mut of: Near| {
+        of.sort_by(|a, b| a.1.total_cmp(&b.1));
+        of.into_iter().map(|(side, _)| side)
+    };
+    let all: Vec<Side> = nearest(outsides).chain(faces.iter().copied().filter(|s| !is_behind_door(s))).chain(nearest(insides)).collect();
+    deciding.iter().find(|s| all.contains(s)).or(all.first()).copied()
 }
 
-/// Whether the part whose box is `b` stands well off `side`, which can be measured from.
+/// Whether the part whose box is `b` stands well off `side`, which can be measured from. Which side of the door or of the wall it is on does not
+/// count.
 pub fn is_well_off(b: &Block, side: Side, sheets: &Sheets) -> bool {
-    let is_at = match side {
-        Side::Plate | Side::Door => faces_of(b, &sheets.plate, &sheets.door).contains(&side),
-        wall => sheets.enclosure.as_ref().and_then(|e| off_wall(b, wall, e)).is_some_and(|off| off <= REACH_MM),
+    let is_at = if side == Side::Plate || side.is_door() {
+        faces_of(b, &sheets.plate, &sheets.door).iter().any(|s| s.outside() == side.outside())
+    } else {
+        sheets.enclosure.as_ref().and_then(|e| at_wall(b, side.outside(), e)).is_some_and(|(_, clear)| clear <= REACH_MM)
     };
     !is_at
 }

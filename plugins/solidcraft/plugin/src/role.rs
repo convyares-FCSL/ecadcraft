@@ -4,6 +4,7 @@
 //! - A component is what a person assigned it as: it carries the word in `ecad.role`. Its name says nothing.
 //! - Rails and trunking are the two roles that any number of components can have ([`Role::is_runs`]). Each body in one is a rail or a
 //!   piece of trunking (`rails`).
+//! - A device and a fitted plate are ones of ECAD's, so their component carries that one's id too ([`Role::id_property`]).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -15,6 +16,8 @@ pub(crate) enum Role {
     Rails,
     /// It holds trunking.
     Trunking,
+    /// A gland plate, a connector plate or a side mounting plate.
+    FittedPlate,
 }
 
 impl Role {
@@ -26,7 +29,7 @@ impl Role {
     /// What a component is that has `property` as its `ecad.role`.
     pub(crate) fn of(property: Option<&str>) -> Option<Role> {
         let word = property?;
-        Role::CABINET.into_iter().chain(Role::RUNS).chain([Role::Device]).find(|r| r.word() == word)
+        Role::CABINET.into_iter().chain(Role::RUNS).chain([Role::Device, Role::FittedPlate]).find(|r| r.word() == word)
     }
 
     /// The word kept in `ecad.role`.
@@ -38,6 +41,7 @@ impl Role {
             Role::Device => "device",
             Role::Rails => "rails",
             Role::Trunking => "trunking",
+            Role::FittedPlate => "fitted-plate",
         }
     }
 
@@ -50,6 +54,16 @@ impl Role {
             Role::Device => "Device",
             Role::Rails => "Rails",
             Role::Trunking => "Trunking",
+            Role::FittedPlate => "Fitted plate",
+        }
+    }
+
+    /// The property that has the ECAD id of what the component is, for a role of which ECAD has several.
+    pub(crate) fn id_property(self) -> Option<&'static str> {
+        match self {
+            Role::Device => Some("ecad.device"),
+            Role::FittedPlate => Some("ecad.plate"),
+            Role::Plate | Role::Door | Role::Enclosure | Role::Rails | Role::Trunking => None,
         }
     }
 

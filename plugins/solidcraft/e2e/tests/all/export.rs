@@ -140,7 +140,7 @@ fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
     assert_eq!((&hole["at"], &hole["shape"]), (&json!([300.0, 300.0]), &json!({"rect": [92.0, 45.0]})));
     let view = |d: &Value| file["views"][d["view"].as_str().unwrap()].clone();
     assert!(view(c1)["lines"].as_array().unwrap().contains(&json!({"circle": [2250, 4500, 1000]})), "{}", view(c1));
-    assert_eq!((&button["placement"]["face"], &button["placement"]["at"]), (&json!("door"), &json!([120.0, 500.0])));
+    assert_eq!((&button["placement"]["face"], &button["placement"]["at"]), (&json!("door-outside"), &json!([120.0, 500.0])));
     assert_eq!((&button["front"], &button["size"]), (&json!(12.0), &json!([60.0, 60.0, 64.0])));
     // A circle, or as many arcs as SolidCraft has it in: nothing of it past the cap's 30 mm.
     let outer = view(button)["outline"][0]["outer"].clone();

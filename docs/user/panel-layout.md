@@ -113,8 +113,8 @@ and tick there what it is to show. The first page stays the overview.
 - `newpage {"location":"+CP1","views":["left-outside","right-outside"]}` makes a page of those views at the first scale at which they fit.
 
 The words are `plate`, `door-outside`, `door-inside`, `left-outside`, `left-inside`, `right-outside`, `right-inside`, `top-outside`,
-`top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`, and `depth-left` and `depth-right` for the two depth views. The door's are refused while the enclosure has none. In 3D the plate and the
-outside of the door are carried so far; what is on the other sides stays in ECAD ([Panel layout in 3D](panel-3d.md#other-sides)).
+`top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`, and `depth-left` and `depth-right` for the two depth views. The door's are refused while the enclosure has none. All twelve go to 3D
+and come back ([Panel layout in 3D](panel-3d.md#other-sides)).
 
 ## Fitted plates
 
@@ -136,7 +136,7 @@ name on both (`Gland plate 1`). The opening in the wall behind it is an ordinary
 - **Holes in a plate** are drilled on the bench, so the [drilling drawing](#drilling-drawing) of the side leaves them out and says so. The plate
   has [one of its own](#a-fitted-plate-by-itself).
 
-3D does not take fitted plates yet: an export leaves them out and says how many.
+A fitted plate goes to 3D and comes back as a rail does ([Panel layout in 3D](panel-3d.md#fitted-plates)).
 
 ## Drilling drawing
 

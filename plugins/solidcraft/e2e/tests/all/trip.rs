@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir};
 use serde_json::{Value, json};
 
-use crate::common::{RAILS, TRUNKING, assign_runs, draw, draw_cabinet, exec, import_and_assign, place_device, programs};
+use crate::common::{RAILS, TRUNKING, assign_runs, draw, draw_cabinet, exec, import_and_assign, place_device, plate_name, programs};
 use crate::export::{component, corners, ok, steps};
 
 /// The folder both programs work in, with ECAD's project in it and SolidCraft's design.
@@ -215,10 +215,12 @@ fn a_panel_goes_there_and_back() {
     assert_eq!(parts(&mut ecad), [line("-K01, -K02", "CON-45-A", "2")]);
     let (asked, done) = update(&mut ecad, |q| if q["said"].as_str().unwrap().starts_with("-K01: 45") { "ecad" } else { "in3d" });
     let said: Vec<&str> = asked.iter().map(|q| q["said"].as_str().unwrap()).collect();
-    // The rail and the trunking are 3D's own, so they take the place of ECAD's once.
+    // Nobody typed the room in front of the plate, so what 3D measured is asked about once. The rail and the trunking are 3D's own, so they take
+    // the place of ECAD's once.
     assert_eq!(
         said,
         [
+            "plate to door: not typed → 246 mm",
             "rail 1: 3D has one of its own at the same place, 450 mm; it takes this one's place",
             "trunking 1: 3D has one of its own at the same place, 450 mm; it takes this one's place",
             "-K01: 45 × 90 → 45 × 100",
@@ -387,6 +389,145 @@ fn updates_are_undone_and_repeated_and_the_project_grows_by_what_changed() {
     assert_eq!(places(&trip.export(&mut ecad).1), wanted);
 }
 
+/// What the export says of each thing on its faces, by its id: the devices, the rails and trunking, the fitted plates and the cut-outs. A rail or
+/// piece of trunking has 3D's own id once it has been there, so it goes by its kind and its face.
+fn on_faces(exchange: &Value) -> BTreeMap<String, Value> {
+    let mut all = BTreeMap::new();
+    for d in exchange["devices"].as_array().unwrap() {
+        let p = &d["placement"];
+        let of = json!({"face": p["face"], "at": p["at"], "turn": p["turn"], "on_rail": !p["rail"].is_null(), "plate": p["plate"], "size": d["size"], "behind": d["behind"]});
+        all.insert(d["tag"].as_str().unwrap().into(), of);
+    }
+    for r in exchange["runs"].as_array().unwrap() {
+        let name = format!("{} {}", r["kind"].as_str().unwrap(), r["face"].as_str().unwrap());
+        all.insert(name, json!({"from": r["from"], "axis": r["axis"], "length": r["length"], "plate": r["plate"]}));
+    }
+    for p in exchange["fitted_plates"].as_array().unwrap() {
+        all.insert(p["use"].as_str().unwrap().into(), json!({"face": p["face"], "at": p["at"], "size": p["size"]}));
+    }
+    for c in exchange["cut_outs"].as_array().unwrap() {
+        all.insert(format!("cut-out {}", c["face"].as_str().unwrap()), json!({"at": c["at"], "shape": c["shape"], "plate": c["plate"]}));
+    }
+    all
+}
+
+/// A device through the left side, one on a rail on the inside of that, one through the gland plate under the cabinet, one on a side mounting plate and
+/// one through the back; trunking on the inside of the right side; and a cut-out in the gland plate, in the top and in the left side.
+fn panel_with_walls(ecad: &mut Mcp) {
+    let sizes = [("40x80x60", "wall"), ("36x90x60", "rail"), ("30x30x50", "wall"), ("40x60x40", "plate"), ("50x40x70", "wall"), ("45x90x75", "rail")];
+    let of: Vec<String> =
+        (sizes.iter().enumerate()).map(|(i, (size, mounting))| place_device(ecad, [60.0 + 30.0 * i as f64, 100.0], Some(size), mounting)).collect();
+    for (k, behind) in [(0, "35"), (2, "20"), (4, "10")] {
+        exec(ecad, "setprop", json!({"device": of[k], "key": "behind", "value": behind}));
+    }
+    let page = exec(ecad, "newpage", json!({"location": "+CP1"}))["page"].clone();
+    exec(ecad, "enclosure", json!({"location": "+CP1", "size": "600x800x300"}));
+    exec(ecad, "rail", json!({"location": "+CP1", "from": [40, 600], "length": 450}));
+    exec(ecad, "rail", json!({"location": "+CP1", "face": "left-inside", "from": [60, 500], "length": 180}));
+    exec(
+        ecad,
+        "trunking",
+        json!({"location": "+CP1", "face": "right-inside", "from": [150, 300], "length": 400, "size": "40x60", "axis": "vertical"}),
+    );
+    let mut plate = |usage: &str, face: &str, at: [i32; 2], size: &str| {
+        exec(ecad, "fittedplate", json!({"location": "+CP1", "face": face, "at": at, "size": size, "use": usage}))["item"].clone()
+    };
+    let gland = plate("gland", "bottom-outside", [300, 150], "200x100");
+    let side = plate("mounting", "right-inside", [150, 150], "160x200");
+    exec(ecad, "cutout", json!({"location": "+CP1", "face": "bottom-outside", "plate": gland, "at": [260, 160], "size": "25x25"}));
+    exec(ecad, "cutout", json!({"location": "+CP1", "face": "top-outside", "at": [300, 120], "size": "60x40"}));
+    exec(ecad, "cutout", json!({"location": "+CP1", "face": "left-outside", "at": [150, 650], "size": "30x30"}));
+    let places = [
+        ("left-outside", [150, 300], Value::Null),
+        ("left-inside", [120, 500], Value::Null),
+        ("bottom-outside", [340, 150], gland),
+        ("right-inside", [150, 160], side),
+        ("back-outside", [450, 60], Value::Null),
+        ("plate", [100, 600], Value::Null),
+    ];
+    for (k, (face, at, on)) in of.iter().zip(places) {
+        let mut params = json!({"device": k, "page": page, "face": face, "at": at});
+        if !on.is_null() {
+            params["plate"] = on;
+        }
+        exec(ecad, "placefootprint", params);
+    }
+}
+
+/// **Walls there and back, twice**: what ECAD has on the walls and on fitted plates is drawn by its export, measured by Auto locate, sent back and
+/// taken, and nothing of it is changed by the way; then things are moved on both sides, and each is where it was put last. Both programs are closed
+/// and opened between.
+#[test]
+#[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
+fn a_cabinet_with_things_on_its_walls_goes_there_and_back_twice() {
+    let Some(trip) = Trip::new("walls") else { return };
+    let mut ecad = trip.ecad();
+    panel_with_walls(&mut ecad);
+    let (file, first) = trip.export(&mut ecad);
+    let was = on_faces(&first);
+    assert_eq!(was.len(), 6 + 3 + 2 + 3, "{was:#?}");
+
+    let mut sc = trip.solidcraft();
+    draw_cabinet(&mut sc, &first);
+    let named = import_and_assign(&mut sc, &file);
+    // Six devices, two fitted plates, the plate, the door and the enclosure.
+    assert_eq!((named["assigned"].as_array().unwrap().len(), &named["no_component"]), (11, &json!([])), "{named}");
+    assign_runs(&mut sc, "rails", &["rail left-inside"]);
+    assign_runs(&mut sc, "trunking", &["trunking right-inside"]);
+    let located = ok(sc.plugin("auto-locate", json!({})));
+    assert_eq!(located["at_no_face"], json!([]), "{located}");
+    for d in located["devices"].as_array().unwrap() {
+        assert_eq!(d["located"], was[d["name"].as_str().unwrap()]["face"], "{located}");
+    }
+    let sent = ok(sc.plugin("export", json!({})));
+    let words = sent["message"].as_str().unwrap();
+    assert!(sent["left_out"] == json!([]) && !words.contains("well off") && !words.contains("cannot be found"), "{sent}");
+
+    // The first time: the room nobody typed is asked about, rails and trunking of 3D take the place of ECAD's, as on the plate, and all else is as it was.
+    let (asked, done) = update(&mut ecad, |_| "in3d");
+    let said: Vec<&str> = asked.iter().map(|q| q["said"].as_str().unwrap()).collect();
+    assert_eq!((said.len(), said[0]), (4, "plate to door: not typed → 296 mm"), "{said:#?}");
+    assert!(said[1..].iter().all(|s| s.contains("3D has one of its own at the same place")), "{said:#?}");
+    assert_eq!(done["left_out"], json!([]));
+    let (_, after) = trip.export(&mut ecad);
+    assert_eq!(on_faces(&after), was);
+    assert_eq!(after["enclosure"]["room"], json!(296.0), "measured: the front of the plate is 296 mm behind that of the door");
+    trip.save(&mut sc);
+    ok(ecad.tool("save", json!({})));
+    drop((sc, ecad));
+
+    // The second time, from what both have saved. In 3D the gland plate goes 20 mm to the right with what is in it, and the device on the left side 30 mm
+    // towards the front; in ECAD the side mounting plate goes 25 mm up, with the device on it.
+    let (mut sc, mut ecad) = (trip.solidcraft(), trip.ecad());
+    let tags: Vec<&str> = first["devices"].as_array().unwrap().iter().map(|d| d["tag"].as_str().unwrap()).collect();
+    let on = |face: &str| *tags.iter().find(|t| was[**t]["face"] == face).unwrap();
+    for name in ["Gland plate 1", on("bottom-outside")] {
+        shift(&mut sc, name, [20.0, 0.0, 0.0]);
+    }
+    shift(&mut sc, on("left-outside"), [0.0, -30.0, 0.0]);
+    let side = (0..2).find(|i| plate_name(&first, *i) == "Side mounting plate 1").unwrap();
+    let side = first["fitted_plates"][side]["id"].as_str().unwrap().trim_start_matches("pni-").to_string();
+    exec(&mut ecad, "panelmove", json!({"item": side, "by": [0, 25]}));
+    let (file, _) = trip.export(&mut ecad);
+    ok(sc.plugin("import", json!({"file": file})));
+    let sent = ok(sc.plugin("export", json!({})));
+    assert_eq!(sent["left_out"], json!([]), "{sent}");
+    let (asked, done) = update(&mut ecad, |_| "in3d");
+    assert_eq!(asked, Vec::<Value>::new(), "each was moved on one side only");
+    let mut wanted = was.clone();
+    let mut put = |name: &str, at: [f64; 2]| wanted.get_mut(name).unwrap()["at"] = json!(at);
+    put("gland", [320.0, 150.0]);
+    put("cut-out bottom-outside", [280.0, 160.0]);
+    put(on("bottom-outside"), [360.0, 150.0]);
+    put(on("left-outside"), [180.0, 300.0]);
+    put("mounting", [150.0, 175.0]);
+    put(on("right-inside"), [150.0, 185.0]);
+    assert_eq!(on_faces(&trip.export(&mut ecad).1), wanted, "{done}");
+    // And that is all: the same drawing again changes nothing.
+    ok(sc.plugin("export", json!({})));
+    assert_eq!(update(&mut ecad, |_| "ecad").1["changed"], json!(false));
+}
+
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (some minutes); run with --ignored"]
 fn a_panel_of_150_devices_goes_there_and_back() {
@@ -413,7 +554,7 @@ fn a_panel_of_150_devices_goes_there_and_back() {
     let sent = ok(sc.plugin("export", json!({})));
     assert_eq!((&sent["devices_placed"], &sent["left_out"]), (&json!(150), &json!([])));
     let (asked, _) = update(&mut ecad, |q| if q["question"]["what"] == "part" { "in3d" } else { "ecad" });
-    assert_eq!((asked.len(), parts(&mut ecad).len()), (30, 15), "a size and a part of each that was swapped");
+    assert_eq!((asked.len(), parts(&mut ecad).len()), (1 + 30, 15), "the room, and a size and a part of each that was swapped");
     let mut wanted = places(&trip.export(&mut ecad).1);
     assert_eq!(wanted, places(&first));
     trip.save(&mut sc);

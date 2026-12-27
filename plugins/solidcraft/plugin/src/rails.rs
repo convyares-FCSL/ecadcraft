@@ -5,9 +5,9 @@
 //!   component placed in one, whatever that is made of. A body inside another, as the lid of a trunking, is a piece of that.
 //! - What a component is assigned as says which of the two its bodies are. The section of a rail only says which profile it is.
 //! - They are at the face their component is located at (`location`), wherever they stand.
-//! - **Rails are named as ECADCraft names them**, so that `Rail 1` is the same rail in both: those of the plate before those of the
-//!   door, then from top to bottom by their upper edge, then from left to right by their left edge, and by id where two are at one place.
-//!   The places compared are those `export` writes, rounded as it rounds them. Those of the walls come last.
+//! - **Rails are named as ECADCraft names them**, so that `Rail 1` is the same rail in both: face by face, those of the plate first, then
+//!   those of the door and of the walls ([`Side::ALL`]), then from top to bottom by their upper edge, then from left to right by their left
+//!   edge, and by id where two are at one place. The places compared are those `export` writes, rounded as it rounds them.
 //! - One that does not stand square to the design is not exported and has no name. Nor is one exported whose face is not in 3D to measure from.
 //!
 //! Excludes: the devices (`links`) and what the file says of a run (`export`).
@@ -130,7 +130,7 @@ impl Run {
         let (centre, line) = (flat.centre(), self.flat.centre()[across]);
         let is_along = centre[along] >= self.flat.min[along] && centre[along] <= self.flat.max[along];
         let covers = line >= flat.min[across] && line <= flat.max[across];
-        // On the door's inside a part stands out backwards.
+        // A part may stand on the other side of the rail than the face is seen from.
         let clear = (flat.min[2] - self.flat.max[2]).max(self.flat.min[2] - flat.max[2]);
         (self.is_rail && is_along && covers && clear <= CLEAR_MM).then_some((line - centre[across]).abs())
     }
@@ -158,7 +158,7 @@ pub(crate) struct Rail {
 
 impl Rail {
     pub(crate) fn is_on_door(&self) -> bool {
-        self.run.side == Side::Door
+        self.run.side.is_door()
     }
 
     /// Its profile, such as `35 × 7.5`, as it is called or else as it measures.
@@ -180,9 +180,6 @@ fn tenth(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-/// The faces in the order their rails are numbered.
-const ORDER: [Side; 6] = [Side::Plate, Side::Door, Side::Left, Side::Right, Side::Top, Side::Bottom];
-
 /// The rails among `runs`, by their numbers.
 pub(crate) fn rails(runs: Vec<Run>, sheets: &Sheets) -> Vec<Rail> {
     let mut found: Vec<([f64; 2], Run)> = (runs.into_iter())
@@ -196,7 +193,7 @@ pub(crate) fn rails(runs: Vec<Run>, sheets: &Sheets) -> Vec<Rail> {
         })
         .collect();
     found.sort_by(|(a, r), (b, q)| {
-        let nth = |r: &Run| ORDER.iter().position(|s| *s == r.side);
+        let nth = |r: &Run| Side::ALL.iter().position(|s| *s == r.side);
         nth(r).cmp(&nth(q)).then(a[0].total_cmp(&b[0])).then(a[1].total_cmp(&b[1])).then_with(|| r.id.cmp(&q.id))
     });
     found.into_iter().enumerate().map(|(i, (_, run))| Rail { name: format!("Rail {}", i + 1), run }).collect()

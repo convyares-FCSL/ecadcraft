@@ -1,4 +1,4 @@
-//! The panel drawing file (`ecad.panel-drawing`, version 4) as text: its one form, its fingerprint and the parts it is written in
+//! The panel drawing file (`ecad.panel-drawing`, version 5) as text: its one form, its fingerprint and the parts it is written in
 //! (`docs/reference/panel-drawing.md`).
 //!
 //! # Semantics
@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::exchange::sorted;
 
 pub const FORMAT: &str = "ecad.panel-drawing";
-pub const VERSION: u64 = 4;
+pub const VERSION: u64 = 5;
 /// What the file's name ends with, after the panel's.
 pub const ENDING: &str = ".panel-drawing.json";
 /// The bytes of each part but the last.

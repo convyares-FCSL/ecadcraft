@@ -170,7 +170,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
         let file: Value = serde_json::from_slice(&std::fs::read(dir.join(sub).join("+CP1.panel-drawing.json")).unwrap()).unwrap();
         let of = |k: &str| file["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(format!("cmp-{k}"))).unwrap()["placement"].clone();
         assert_eq!((&of(&k1)["at"], &of(&k2)["at"]), (&json!([80.0, 600.0]), &json!([467.5, 600.0])), "{sent}");
-        assert_eq!((&of(&k1)["rail"], &of(&on_door)["face"]), (&of(&k2)["rail"], &json!("door")), "open: {swing}, {} {sent}", of(&on_door));
+        assert_eq!((&of(&k1)["rail"], &of(&on_door)["face"]), (&of(&k2)["rail"], &json!("door-outside")), "open: {swing}, {} {sent}", of(&on_door));
         places.push(of(&on_door));
     }
     assert_eq!(places[0], places[1], "the door's device is where it was on the door");

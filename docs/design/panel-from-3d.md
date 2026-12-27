@@ -24,9 +24,10 @@ PanelItem       + in_3d: ItemIn3d
 ItemIn3d        = Rail     { face, from, axis, length, profile, part_no }
                 | Trunking { face, from, axis, length, width, depth, style, part_no }
                 | CutOut   { face, at, shape }
+                | FittedPlate { face, at, size, part_no }
 
 Enclosure       + in_3d: EnclosureIn3d
-EnclosureIn3d   { link: Follows | Detached, taken, size, plate: SheetIn3d, door: SheetIn3d, left_out: list of LeftOut }
+EnclosureIn3d   { link: Follows | Detached, taken, size, room, plate: SheetIn3d, door: SheetIn3d, left_out: list of LeftOut }
 SheetIn3d       { size, view }
 LeftOut         { name, why }
 
@@ -46,7 +47,7 @@ PanelView       + device_detail: Automatic | On | Off
 - **`fits`** is ECAD's size of the device that the picture belongs to, a strip's from the export its part was made from. When ECAD's size is no longer that, the picture is
   out of date. A picture is never stretched.
 - **`taken`** is the fingerprint of the drawing last taken, so the same one is not taken twice.
-- **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on a side, the top or the bottom, on no
+- **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on no
   face, behind the door, one device on two parts, not in the project, not in this enclosure, too heavy to draw in detail, or an unknown rail
   profile.
 - **Device detail** is the page's, not the device's: at a small scale a terminal strip's lines close up to a dark block, and
@@ -127,7 +128,8 @@ are those its picture is of, the room it takes on the page and in the checks is 
 | A device deleted in ECAD, or in another enclosure now | Not placed; named |
 | Retagged in ECAD | Nothing: devices are matched by id, and the tag is ECAD's |
 | Location renamed or changed | ECAD's stays; noted |
-| On a side, the top or the bottom | Not placed; named, until ECAD has those faces (PAN-33). If it is on the panel in ECAD, taking it off is asked |
+| On a wall | Taken as on the plate. No page gets a view for it by itself; Checks names a side with something on it that no page shows |
+| A fitted plate moved, resized, gone or of another part | As a rail: what stands on it goes along with a move |
 | Used twice in 3D, or behind the door | Its footprint stays as it is; named |
 | A rail moved in 3D with a device on it that 3D does not have | The device goes with it; only across when the rail's length changed too |
 | The same drawing again | `Nothing new from 3D`; the places ECAD kept are offered again, preset ECAD's |

@@ -44,11 +44,9 @@ fn quarter_about(out: [f64; 3]) -> Rotation {
     NOT_TURNED.map(|e| [0, 1, 2].map(|k| cross(out, e)[k] + out[k] * dot(out, e)))
 }
 
-const SIDES: [Side; 6] = [Side::Plate, Side::Door, Side::Left, Side::Right, Side::Top, Side::Bottom];
-
 #[test]
 fn a_quarter_turn_is_counted_anticlockwise_as_one_looks_at_the_face() {
-    for side in SIDES {
+    for side in Side::ALL {
         let turn = quarter_about(side.axes()[2]);
         let half = after(&turn, &turn);
         let turns = [NOT_TURNED, turn, half, after(&turn, &half)].map(|r| side.quarter(&r));
@@ -60,14 +58,50 @@ fn a_quarter_turn_is_counted_anticlockwise_as_one_looks_at_the_face() {
 }
 
 #[test]
-fn each_face_is_looked_at_from_outside_with_right_up_and_out_square_to_one_another() {
-    for side in SIDES {
+fn each_face_is_looked_at_from_in_front_with_right_up_and_out_square_to_one_another() {
+    for side in Side::ALL {
         let [r, u, o] = side.axes();
         let cross = [r[1] * u[2] - r[2] * u[1], r[2] * u[0] - r[0] * u[2], r[0] * u[1] - r[1] * u[0]];
         assert_eq!(cross.map(|v| v + 0.0), o.map(|v| v + 0.0), "{side:?} is not mirrored");
     }
     // The front of the enclosure is towards -y.
-    assert_eq!([Side::Door, Side::Left, Side::Right].map(|s| s.axes()[2]), [[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+    let out = [Side::DoorOutside, Side::LeftOutside, Side::RightOutside, Side::TopOutside].map(|s| s.axes()[2]);
+    assert_eq!(out, [[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+}
+
+/// ECAD's rule: the inside is what one sees after walking round the wall, so right is left there; on the top and the bottom up turns instead.
+#[test]
+fn the_inside_of_a_wall_is_its_outside_mirrored() {
+    for outside in Side::ALL.into_iter().filter(|s| s.is_outside() && s.inside().is_some()) {
+        let ([r, u, o], [r2, u2, o2]) = (outside.axes(), outside.inside().unwrap().axes());
+        let minus = |v: [f64; 3]| v.map(|x| 0.0 - x);
+        let is_level = matches!(outside, Side::TopOutside | Side::BottomOutside);
+        assert_eq!((r2, u2, o2), if is_level { (r, minus(u), minus(o)) } else { (minus(r), u, minus(o)) }, "{outside:?}");
+    }
+    assert_eq!((Side::BackOutside.inside(), Side::Plate.inside()), (None, None));
+    assert!(Side::ALL.into_iter().all(|s| Side::of_word(s.word()) == Some(s)));
+}
+
+/// One place in the design as each wall has it, by hand: the enclosure is 600 wide, 800 high and 250 deep, its front at y = -250.
+#[test]
+fn a_place_on_each_wall_is_where_ecad_says_it_is() {
+    let all = Block { name: "all".into(), min: [0.0, -250.0, 0.0], max: [600.0, 0.0, 800.0] };
+    let cases = [
+        // 40 from the front edge and 100 up on the left side: seen from outside the front is to the right.
+        (Side::LeftOutside, [210.0, 100.0], [0.0, -210.0, 100.0]),
+        (Side::LeftInside, [40.0, 100.0], [0.0, -210.0, 100.0]),
+        (Side::RightOutside, [40.0, 100.0], [600.0, -210.0, 100.0]),
+        (Side::RightInside, [210.0, 100.0], [600.0, -210.0, 100.0]),
+        (Side::TopOutside, [70.0, 40.0], [70.0, -210.0, 800.0]),
+        (Side::TopInside, [70.0, 210.0], [70.0, -210.0, 800.0]),
+        (Side::BottomOutside, [70.0, 210.0], [70.0, -210.0, 0.0]),
+        (Side::BottomInside, [70.0, 40.0], [70.0, -210.0, 0.0]),
+        (Side::BackOutside, [530.0, 100.0], [70.0, 0.0, 100.0]),
+    ];
+    for (side, at, design) in cases {
+        let low = side.flat_box(&all).min;
+        assert_eq!(side.in_design([low[0] + at[0], low[1] + at[1], side.plane(&all)]).map(|v| v + 0.0), design, "{side:?}");
+    }
 }
 
 #[test]

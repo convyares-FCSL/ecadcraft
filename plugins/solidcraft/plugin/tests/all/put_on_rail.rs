@@ -566,17 +566,17 @@ fn a_device_goes_on_a_rail_of_the_door_which_stays_free() {
     assert_eq!((place(&h, "-K1"), h.grounded.len()), ([150.0, corners.1[1] + 61.0, 600.0], 0));
     assert!(words(&r).starts_with("-K1 on Rail 1: 1 towards the door, 1 down.") && !words(&r).contains("ground"), "{r}");
     // ECADCraft has it on the plate, and that is not changed by itself.
-    assert!(words(&r).contains("It is located inside and the rail on the door: press Location"), "{r}");
+    assert!(words(&r).contains("It is located on the mounting plate and the rail on the inside of the door: press Location"), "{r}");
 }
 
 #[test]
 fn a_rail_on_a_wall_takes_no_device() {
     let mut h = cabinet(&[(PLATE, "one", across(20.0, 300.0, 440.0))]);
     let at = h.at(PLATE);
-    h.components[at].properties["ecad.location"] = json!("left");
+    h.components[at].properties["ecad.location"] = json!("left-inside");
     let seat = json!([face(&h, "-K1", BACK)]);
     let rail = json!([{"type": "body", "name": "one"}]);
-    assert!(refused!(h, json!({"seat": seat, "rail": rail})).contains("Rail 1 is on the left side"));
+    assert!(refused!(h, json!({"seat": seat, "rail": rail})).contains("Rail 1 is on the inside of the left side"));
 }
 
 /// The settings of a plugin hold 64 KiB for all it keeps.

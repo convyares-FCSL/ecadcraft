@@ -57,7 +57,7 @@ if need be; the first of any other length is the last. The fingerprint is of the
 | `id`, `location` | as exported | The enclosure and its location (`id`, `designation`). |
 | `size` | [width, height, depth] | Outer size. |
 | `size_from` | word | `measured` or `worked_out` (below). |
-| `room` | mm or `null` | From the front of the plate to the outer front face of the shut door, measured in the 3D design. `null` when the design has no plate or no flat door, or it cannot be measured; ECAD then keeps what it has. |
+| `room` | mm or `null` | From the front of the plate to the outer front face of the shut door, measured in the 3D design. `null` when the design has no plate or no flat door, when the door stands open, or when it cannot be measured; ECAD then keeps what it has. |
 | `plate`, `door` | object; `door` may be `null` | `size` [width, height] and `view`, the name of its outline. The view's corner is the face's origin. Its holes are all those not in `cut_outs`: fixings, hinges, corners cut away. |
 
 **`runs`**: rails and trunking

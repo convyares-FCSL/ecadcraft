@@ -5,7 +5,7 @@ use ecad_solidcraft_plugin::Error;
 use serde_json::{Value, json};
 
 use crate::built::{assigned, door_offset};
-use crate::common::{door_device, example_value, plate_device, with_devices};
+use crate::common::{door_device, example_value, plate_device, sealed, through_device, with_devices};
 use crate::entries::{Corners, Stand, press};
 use crate::export::Cabinet;
 
@@ -67,7 +67,42 @@ fn a_box_on_the_door_shows_in_front_of_it() {
     let mut c = Cabinet::holding(h);
     c.export();
     let f = c.file();
-    assert_eq!((&f["devices"][0]["placement"]["face"], &f["left_out"]), (&json!("door"), &json!([])));
+    assert_eq!((&f["devices"][0]["placement"]["face"], &f["left_out"]), (&json!("door-outside"), &json!([])));
+}
+
+/// The test's own cabinet stands as ECAD's depth behind the face says, and the box must stand where the part stood.
+#[test]
+fn a_box_on_a_wall_goes_through_it_by_what_ecad_has_behind_it() {
+    let on = |face: &str| through_device(1, face, [120.0, 100.0], SIZE, 35.0);
+    for face in ["door-outside", "door-inside", "left-outside", "right-outside", "top-outside", "bottom-outside", "back-outside"] {
+        let mut h = assigned(&with_devices(vec![on(face)]));
+        let stood = h.corners("-K1");
+        h.delete_component("-K1");
+        assert_eq!(make(&mut h, "-K1").unwrap()["at_ecad_place"], true);
+        near(h.corners("-K1"), stood);
+        let mut c = Cabinet::holding(h);
+        c.export();
+        let k1 = c.file()["devices"][0].clone();
+        assert_eq!((&k1["placement"]["face"], &k1["placement"]["at"], &k1["front"]), (&json!(face), &json!([120.0, 100.0]), &json!(25.0)));
+    }
+    let mut h = without_first(vec![on("left-outside")]);
+    press(&mut h, "unassign", "enclosure").unwrap();
+    let r = make(&mut h, "-K1").unwrap();
+    assert!(r["message"].as_str().unwrap().contains("the enclosure is not assigned"), "{r}");
+}
+
+/// A rail on a wall carries its devices there.
+#[test]
+fn a_box_on_a_rail_on_a_wall_stands_in_front_of_the_rail() {
+    let mut x = crate::export::on_walls();
+    x["devices"].as_array_mut().unwrap().retain(|d| d["tag"] == "-K2");
+    x["devices"][0]["tag"] = json!("-K1");
+    let mut h = assigned(&sealed(x));
+    let stood = h.corners("-K1");
+    h.delete_component("-K1");
+    make(&mut h, "-K1").unwrap();
+    // From the outer side of the wall, which is 2 mm from the inner one.
+    near(h.corners("-K1"), ([stood.0[0] + 2.0, stood.0[1], stood.0[2]], [stood.1[0] + 2.0, stood.1[1], stood.1[2]]));
 }
 
 #[test]

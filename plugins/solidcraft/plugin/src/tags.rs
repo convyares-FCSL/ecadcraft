@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 
 use crate::block::Block;
 use crate::design::{self, Built, Design};
-use crate::facing::Side;
 use crate::location::Locations;
 use crate::panel_drawing::rounded;
 use crate::record::{self, Held};
@@ -89,7 +88,7 @@ impl Sight {
 
     /// Whether the tag at `part` is to be hidden.
     fn hides(&self, part: &Built) -> bool {
-        self.is_unseen(part) || self.is_shut && part.location.side == Side::Plate
+        self.is_unseen(part) || self.is_shut && !part.location.side.is_outside()
     }
 }
 
