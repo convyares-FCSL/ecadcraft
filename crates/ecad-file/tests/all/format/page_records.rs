@@ -39,8 +39,7 @@ fn page_ops_round_trip_through_records() {
             time_ms: None,
             ops: vec![op.clone()],
         };
-        let prev = ecad_file::chain::seed(ecad_file::chain::ChainKind::Project, 1);
-        let v = ecad_file::record::tx_value(&tx, &prev).unwrap();
+        let v = ecad_file::record::tx_value(&tx).unwrap();
         let back = ecad_file::record::decode_tx(&v).unwrap_or_else(|e| {
             panic!(
                 "{}: {e:?}

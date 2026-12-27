@@ -133,7 +133,7 @@ fn an_older_reader_refuses_a_merge_record_and_a_bad_merge_kind_is_refused() {
     .unwrap();
     assert_eq!(l.undo_top().map(|t| t.kind), Some(merge));
     let tx = l.log()[0].clone();
-    let v = ecad_file::record::tx_value(&tx, &[0; 32]).unwrap();
+    let v = ecad_file::record::tx_value(&tx).unwrap();
     assert_eq!(v["kind"]["merge"]["source"], serde_json::json!("01".repeat(16)));
     assert_eq!(v["kind"]["merge"]["source_head"]["seq"], serde_json::json!(3));
     let back = ecad_file::record::decode_tx(&v).unwrap();

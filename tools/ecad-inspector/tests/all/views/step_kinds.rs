@@ -43,7 +43,7 @@ fn a_restore_and_a_merge_are_said_in_both_views() {
         let raw = row("raw");
         let hex = ok(&raw)["hex"].as_str().unwrap();
         let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
-        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &bytes).unwrap();
+        let (_, unpacked) = ecad_inspector::text::decode_raw("transactions", &unhex(r["key"].as_str().unwrap()), &bytes).unwrap();
         assert_eq!(unpacked["record"], readable);
         let kind = &readable["kind"];
         said.push(kind.as_str().map_or_else(|| json!(kind.as_object().unwrap().keys().next().unwrap()), |k| json!(k)));

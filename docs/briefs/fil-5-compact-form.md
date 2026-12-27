@@ -1,6 +1,7 @@
 # FIL-5: which compact form for the project file
 
-Status: Proposal, for the owner. Nothing in the program is changed. Follows [EEP-0003](eep-0003-binary-encoding.md).
+Status: Approved 2026-12-27: the own form, in blocks of 64, no dictionary, no dependency, `prev` not stored. Step 1 of "Steps to build"
+is built; steps 2 to 4 are not. Follows [EEP-0003](eep-0003-binary-encoding.md).
 
 **In one line:** the large project's file goes from 134.7 MB to 16.8 MB. Two things do it, and neither is the choice of encoding: old
 steps packed together in blocks (134.7 to 33.7), and IDs written as a session and a count (33.7 to 16.8). The encoding decides the speed.

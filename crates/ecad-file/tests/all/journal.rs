@@ -38,8 +38,8 @@ fn branch() -> [u8; 16] {
 fn chain_at(ledger: &Ledger, seq: u64) -> Hash {
     let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
     for tx in ledger.log().iter().take_while(|t| t.seq <= seq) {
-        let canonical = ecad_file::canonical::canonical(&ecad_file::record::tx_value(tx, &prev).unwrap()).unwrap();
-        prev = chain::tx_hash(&canonical);
+        let canonical = ecad_file::canonical::canonical(&ecad_file::record::tx_value(tx).unwrap()).unwrap();
+        prev = chain::tx_hash(&prev, &canonical);
     }
     prev
 }

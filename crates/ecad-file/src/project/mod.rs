@@ -41,7 +41,7 @@ pub use branches::check_branch_name;
 pub use copy::{CopyError, FileCopy, check_copy};
 pub use history_check::HistoryCheck;
 pub use lineage::{Line, StoreHistory, line_state, lineage};
-pub(crate) use lineage::{Lineage, decode_row};
+pub(crate) use lineage::{Lineage, decode_step};
 pub use open::project_id;
 pub(crate) use open::{main_branch_pub, read_facts_pub};
 pub use report::{BranchError, Damage, LostBranch, OpenError, Report, SaveError, Saved, Shown};

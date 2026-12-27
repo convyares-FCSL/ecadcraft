@@ -205,3 +205,8 @@ pub(crate) fn ask(src: Option<&dyn ecad_inspector::source::Source>, request: ser
     let reply = ecad_inspector::protocol::handle(src, &request.to_string());
     serde_json::from_str(&reply).unwrap()
 }
+
+/// The bytes of a key as the protocol writes it.
+pub(crate) fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
+}

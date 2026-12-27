@@ -8,7 +8,7 @@ History tab is in [../user/history.md](../user/history.md); how revisions are is
 ## The model in one paragraph
 
 Everything that happens to a project is a step (a transaction) in the history of a branch. History is
-append-only: nothing recorded is rewritten. A **version** is a name for a point in a branch's history. A
+append-only: nothing recorded is changed. A **version** is a name for a point in a branch's history. A
 **revision** is an issued release: a named point plus its release data. A **branch** is an alternative design
 with its own history. A **merge** brings one branch's work into another as one new step. It all lives inside
 the one `.ecad` file; people never see git.
@@ -33,7 +33,7 @@ are caches, never versions; the History tab hides them unless its toggle shows t
 
 ## Contracts
 
-1. **History is append-only.** A recorded step is never rewritten.
+1. **History is append-only.** What a recorded step says is never changed. Old steps are packed together in the file, which changes only how they are stored.
 2. **Stable identities.** An object keeps its ID on every branch and through every merge. The same object on
    two branches has the same ID, which is what makes a per-object merge possible.
 3. **Each branch owns its own log.** `main` starts at the project root. Every other branch starts from a fixed

@@ -20,6 +20,7 @@ use crate::schema::{
     BranchId, BranchRecord, BranchStatus, CODEC, CONTAINER_VERSION, Cache, FORMAT_PROJECT, Point, RowKind, SNAPSHOT_EVERY_RANGE, STACK_CAP,
     SnapshotRef, VersionRecord, asset_hash, auto_name,
 };
+use crate::steps::Run;
 use crate::store::{Reader, Store, StoreError};
 use ecad_model::naming::tag::HighWater;
 
@@ -157,7 +158,7 @@ pub(super) fn load_branch(
     let last = r.last_seq(branch)?.unwrap_or(0);
     if last != head {
         damage = Some(Damage { seq: Some(head), detail: format!("the head is {head} but the last stored transaction is {last}") });
-    } else if head > 0 && r.tx(branch, head)?.map(|(_, c, _)| c) != Some(head_chain) {
+    } else if head > 0 && r.chain(branch, head)? != Some(head_chain) {
         damage = Some(Damage { seq: Some(head), detail: "the head transaction does not match the branch head".into() });
     } else if head == 0 && head_chain != seed_chain {
         damage = Some(Damage { seq: Some(0), detail: "the branch head does not match its fork point".into() });
@@ -221,7 +222,7 @@ pub(super) fn load_branch(
         verified_chain
     } else {
         // Replay stopped early: the chain value of the last good row.
-        r.tx(branch, verified)?.map(|(_, c, _)| c).unwrap_or(snap_chain)
+        r.chain(branch, verified)?.unwrap_or(snap_chain)
     };
     // An underlay whose kept DXF the file lacks: the project opens read-only, naming it.
     let mut ledger = ledger;
@@ -330,9 +331,14 @@ impl Start<'_> {
     /// of the recorded head or of the step after it.
     fn proved(&self, v: &VersionRecord) -> Result<(), FileError> {
         let (at, chain) = (v.point.seq, v.point.hash()?);
-        let same = match self.r.tx(self.branch, at)? {
+        let stored = match self.r.chain(self.branch, at) {
+            // Its block does not read.
+            Err(StoreError::Damaged(_)) => None,
+            stored => stored?,
+        };
+        let same = match stored {
             _ if at == 0 => chain == self.own.seed,
-            Some((_, stored, _)) => stored == chain,
+            Some(stored) => stored == chain,
             None if (at, chain) == self.head => true,
             None => match at.checked_add(1) {
                 Some(next) => read_rows(self.r, self.branch, next, next, chain)?.2.is_none(),
@@ -366,7 +372,7 @@ impl Start<'_> {
                 None => {
                     doc.renew_nets();
                     let at = tail.last().map_or(seq, |t| t.seq);
-                    let chain = if at == seq { chain } else { self.r.tx(self.branch, at)?.map(|(_, c, _)| c).unwrap_or(chain) };
+                    let chain = if at == seq { chain } else { self.r.chain(self.branch, at)?.unwrap_or(chain) };
                     return self.after_to(at, (at, chain), doc, StackState::default(), None, high);
                 }
             }
@@ -589,11 +595,24 @@ impl Project {
         let mut chains = Vec::with_capacity(ledger.log().len() + 1);
         chains.push(seed);
         let mut prev = seed;
+        // The snapshot at the head comes with them, so they go in as blocks, but for those that do not fill one.
+        let mut run = Run::new(prev);
         for tx in ledger.log() {
             let (bytes, hash) = encode_tx(tx, &prev).map_err(SaveError::Encode)?;
-            saved.bytes += w.append_tx(branch, tx.seq, &hash, &bytes)?;
+            if !run.takes(bytes.len()) {
+                saved.bytes += w.append_run(branch, &run)?;
+                run = Run::new(prev);
+            }
+            run.push(tx.seq, hash, bytes);
             chains.push(hash);
             prev = hash;
+        }
+        if run.is_full() {
+            saved.bytes += w.append_run(branch, &run)?;
+        } else {
+            for (seq, chain, record) in run.steps() {
+                saved.bytes += w.append_tx(branch, *seq, chain, record)?;
+            }
         }
         let assets = super::save::asset_rows(|_| Ok(false), ledger, ledger.log())?;
         crate::batch::put_all(assets, &mut w, &mut saved)?;

@@ -30,6 +30,7 @@ use super::chunks::{self, ChunkSet};
 use super::project::Lineage;
 use super::schema::{BranchId, BranchRecord, RowKind, VersionRecord};
 use super::store::{Reader, Store};
+use crate::FileError;
 use crate::chain::{self, Hash};
 
 /// What Verify found: one line per fact, and whether everything held.
@@ -196,7 +197,7 @@ fn chain_branch(
             return None;
         }
         let to = last.min(from.saturating_add(4_095));
-        let rows = match r.tx_range(id, from..=to) {
+        let read = match r.steps(id, from, to, Some(prev)) {
             Ok(x) => x,
             Err(e) => {
                 rep.fail(format!("{name}: rows: {e}"));
@@ -204,27 +205,23 @@ fn chain_branch(
                 break;
             }
         };
-        for (seq, flag, stored, body) in rows {
-            let want = txs.len() as u64 + 1;
-            if seq != want {
-                rep.fail(format!("{name}: transaction {want} is missing"));
-                intact = false;
-                break 'rows;
-            }
-            match super::project::decode_row(seq, flag, &stored, &body, &prev) {
+        for step in &read.steps {
+            match super::project::decode_step(step) {
                 Ok(tx) => txs.push(tx),
                 Err(e) => {
-                    rep.fail(format!("{name}: transaction {seq}: {e}"));
+                    rep.fail(format!("{name}: transaction {}: {e}", step.seq));
                     intact = false;
                     break 'rows;
                 }
             }
-            prev = stored;
+            prev = step.chain;
             chains.push(prev);
         }
-        if txs.len() as u64 != to {
-            let want = txs.len() as u64 + 1;
-            rep.fail(format!("{name}: transaction {want} is missing"));
+        if let Some((seq, e)) = read.stopped {
+            rep.fail(match e {
+                FileError::Missing => format!("{name}: transaction {seq} is missing"),
+                e => format!("{name}: transaction {seq}: {e}"),
+            });
             intact = false;
             break;
         }

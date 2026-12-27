@@ -74,6 +74,6 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
     assert_eq!(raw["ok"]["truncated"], false);
     let hex = raw["ok"]["hex"].as_str().expect("the raw row");
     let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()).collect();
-    let (_, decoded) = ecad_inspector::text::decode_raw("transactions", &bytes).expect("the raw row decodes");
+    let (_, decoded) = ecad_inspector::text::decode_raw("transactions", &unhex(&key), &bytes).expect("the raw row decodes");
     assert!(decoded.to_string().contains(r#""rotation":90"#), "the turn in the raw row: {decoded}");
 }

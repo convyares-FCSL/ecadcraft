@@ -205,6 +205,14 @@ impl Project {
         if end.saturating_sub(snap.seq) >= cache.every || (snap.set.is_none() && end > snap.seq) {
             self.snapshot_rows(&mut rows, ledger, &mut snap, &mut cache, end, prev, RowKind::Auto, &auto_name(end), None, &mut saved)?;
         }
+        // The steps up to the last snapshot made here are packed, after the rows of this save are in.
+        let snapshots = rows.iter().filter_map(|r| match r {
+            Row::Version { record, .. } if record.kind != RowKind::Merge => Some(record.point.seq),
+            _ => None,
+        });
+        if let Some(upto) = snapshots.max() {
+            rows.push(Row::Pack { branch: self.branch, upto, seed: self.seed() });
+        }
         // The row as stored now (a rename or archive may have changed it since it was read), with
         // the new head.
         let mut rec = r.branch(self.branch)?.unwrap_or_else(|| self.rec.clone());
@@ -481,7 +489,7 @@ impl Project {
             let line = lineage(&r, self.project, branch)?;
             return line.first().map(|l| l.seed).ok_or(FileError::EmptyLineage);
         }
-        r.tx(branch, seq)?.map(|(_, c, _)| c).ok_or(FileError::StepNotStored(seq))
+        r.chain(branch, seq)?.ok_or(FileError::StepNotStored(seq))
     }
 
     /// Mark `source` merged into `into` at its step `seq`, written at once (a merge with nothing
@@ -514,7 +522,7 @@ impl Project {
             return Ok(self.seed());
         }
         let r = self.store.reader()?;
-        r.tx(self.branch, seq)?.map(|(_, c, _)| c).ok_or(SaveError::Encode(FileError::TxNotStored(seq)))
+        r.chain(self.branch, seq)?.ok_or(SaveError::Encode(FileError::TxNotStored(seq)))
     }
 
     /// The rows of the snapshot at `at` (a point at or before the ledger's head), relative to

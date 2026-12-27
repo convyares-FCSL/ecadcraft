@@ -10,7 +10,6 @@ use super::open::load_branch;
 use super::report::{BranchError, Report};
 use crate::FileError;
 use crate::chain::{self, ChainKind};
-use crate::pack;
 use crate::record;
 use crate::schema::{BranchId, BranchRecord, BranchStatus, Point};
 use crate::store::StoreError;
@@ -105,7 +104,7 @@ impl Project {
         let fork_chain = if seq == 0 {
             chain::seed(ChainKind::Project, self.project.0)
         } else {
-            r.tx(at, seq)?.map(|(_, c, _)| c).ok_or_else(|| BranchError::Refused(format!("Step {seq} is not stored.")))?
+            r.chain(at, seq)?.ok_or_else(|| BranchError::Refused(format!("Step {seq} is not stored.")))?
         };
         drop(r);
         let id = BranchId::from_seed(ecad_store::random_u128());
@@ -253,8 +252,8 @@ impl Project {
     }
 
     /// Transactions `from..=to` of `branch` as stored, for display (the History tab's times,
-    /// authors and labels): each row is decoded and checked against its own
-    /// chain value, not linked to its neighbours (Verify does that). Their ops are as recorded;
+    /// authors and labels): each is decoded and checked against its chain value where the one
+    /// before it is there. A step that is missing is left out. Their ops are as recorded;
     /// [`Project::whole_steps`] reads them whole.
     ///
     /// # Errors
@@ -264,14 +263,21 @@ impl Project {
             return Ok(Vec::new());
         }
         let r = self.store.reader()?;
-        let mut out = Vec::new();
-        for (seq, flag, stored, body) in r.tx_range(branch, from..=to)? {
-            let record = pack::unpack(flag, &body)?;
-            if chain::tx_hash(&record) != stored {
-                return Err(FileError::TxChain(seq));
+        let stored = r.stored_steps(branch, from..=to)?;
+        // The chain value before the next step, where it is known.
+        let mut prev = match from.checked_sub(1).filter(|b| *b > 0) {
+            Some(before) => r.chain(branch, before).ok().flatten().map(|c| (before, c)),
+            None => lineage(&r, self.project, branch).ok().and_then(|l| l.first().map(|l| (0, l.seed))),
+        };
+        let mut out = Vec::with_capacity(stored.len());
+        for step in stored {
+            let step = step.map_err(|u| u.error)?;
+            if let Some((_, before)) = prev.filter(|(at, _)| at.checked_add(1) == Some(step.seq)) {
+                step.follows(&before).map_err(|_| FileError::TxChain(step.seq))?;
             }
-            let value: Value = serde_json::from_slice(&record).map_err(|e| FileError::TxJson { seq, error: e.to_string() })?;
-            out.push(record::decode_tx(&value).map_err(|error| FileError::TxDecode { seq, error })?);
+            prev = Some((step.seq, step.chain));
+            let value: Value = serde_json::from_slice(&step.record).map_err(|e| FileError::TxJson { seq: step.seq, error: e.to_string() })?;
+            out.push(record::decode_tx(&value).map_err(|error| FileError::TxDecode { seq: step.seq, error })?);
         }
         Ok(out)
     }
@@ -292,7 +298,7 @@ impl Project {
         let mut prev = if start == 0 {
             own.seed
         } else {
-            r.tx(branch, start)?.ok_or(FileError::AtTx { seq: Some(start), detail: "the transaction is missing".into() })?.1
+            r.chain(branch, start)?.ok_or(FileError::AtTx { seq: Some(start), detail: FileError::Missing.to_string() })?
         };
         let mut doc = match before {
             Some(doc) => doc,

@@ -18,6 +18,13 @@ pub(crate) enum Row {
         chain: Hash,
         record: Vec<u8>,
     },
+    /// The steps up to `upto` that are rows of their own go into blocks. After the save's own steps.
+    Pack {
+        branch: BranchId,
+        upto: u64,
+        /// The chain value before the branch's first step.
+        seed: Hash,
+    },
     Asset {
         hash: Hash,
         asset: Asset,
@@ -60,6 +67,7 @@ impl Row {
     fn put(self, w: &mut Writer, saved: &mut Saved) -> Result<(), SaveError> {
         match self {
             Row::Tx { branch, seq, chain, record } => saved.bytes += w.append_tx(branch, seq, &chain, &record)?,
+            Row::Pack { branch, upto, seed } => saved.bytes += w.pack_steps(branch, upto, &seed)?,
             Row::Asset { hash, asset } => {
                 let (kept, n) = w.put_asset(&asset.media, &asset.bytes)?;
                 if kept != hash {

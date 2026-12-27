@@ -803,7 +803,7 @@ fn branches(st: &Store) -> Result<Vec<Value>, Problem> {
     let names: BTreeMap<String, String> = all.iter().map(|(id, b)| (id.hex(), b.name.clone())).collect();
     all.iter()
         .map(|(id, b)| {
-            let rows = r.tx_count(*id).map_err(engine)?;
+            let rows = r.step_count(*id).map_err(engine)?;
             let fork = match (&b.parent, &b.fork_point) {
                 (Some(p), Some(f)) => json!({"parent": names.get(&p.hex()).cloned().unwrap_or_else(|| p.hex()), "seq": f.seq}),
                 _ => Value::Null,
@@ -833,20 +833,30 @@ fn log(st: &Store, s: &dyn Source, req: &Request) -> Result<Value, Problem> {
     let lo = hi.saturating_sub(count as u64).saturating_add(1).max(1);
     let mut rows = Vec::new();
     if hi >= 1 && count > 0 {
-        for (seq, flag, chain, body) in r.tx_range(id, lo..=hi).map_err(engine)?.into_iter().rev() {
-            let record = ecad_file::pack::unpack(flag, &body);
-            let value = record.as_ref().ok().and_then(|b| serde_json::from_slice::<Value>(b).ok());
+        for step in r.stored_steps(id, lo..=hi).map_err(engine)?.into_iter().rev() {
+            let step = match step {
+                Ok(step) => step,
+                // Every step the row held, as far as this page goes.
+                Err(lost) => {
+                    let (first, last) = (lost.first.max(lo), lost.last.min(hi));
+                    let why = lost.error.to_string();
+                    rows.extend((first..=last).rev().map(|seq| json!({"seq": seq, "label": why, "decodes": false, "record": null})));
+                    continue;
+                }
+            };
+            let value = serde_json::from_slice::<Value>(&step.record).ok();
             let v = value.clone().unwrap_or(Value::Null);
             let mut row = json!({
-                "seq": seq,
+                "seq": step.seq,
                 "time_ms": v.get("time_ms"),
                 "author": v.get("author"),
                 "kind": v.get("kind"),
                 "label": v.get("label"),
                 "ops": v.get("ops").and_then(Value::as_array).map(Vec::len),
-                "stored": body.len() + 33,
-                "compression": text::flag_name(flag),
-                "chain": ecad_file::chain::hex(&chain),
+                "stored": step.place.bytes,
+                "block": step.place.block.map(|(first, last)| json!({"first": first, "last": last})),
+                "compression": text::flag_name(step.place.flag),
+                "chain": ecad_file::chain::hex(&step.chain),
                 "decodes": value.is_some(),
             });
             if req.bool("detail") {
@@ -907,12 +917,18 @@ fn tables(st: &Store) -> Result<Value, Problem> {
     Ok(json!({"tables": rows, "meta": meta}))
 }
 
-/// A stored key in words, by table.
-fn key_text(table: &str, key: &[u8]) -> String {
+/// The key of the row `value` in words, by table.
+fn key_text(table: &str, key: &[u8], value: &[u8]) -> String {
     match table {
         "meta" => String::from_utf8_lossy(key).into_owned(),
         "transactions" => match (key.get(..16), key.get(16..24).and_then(|b| <[u8; 8]>::try_from(b).ok())) {
-            (Some(b), Some(seq)) => format!("{} #{}", text::hex(b), u64::from_be_bytes(seq)),
+            (Some(b), Some(seq)) => {
+                let last = u64::from_be_bytes(seq);
+                match ecad_file::steps::StepRow::read(last, value) {
+                    Ok(row) if row.first() < last => format!("{} #{} to #{last}", text::hex(b), row.first()),
+                    _ => format!("{} #{last}", text::hex(b)),
+                }
+            }
             _ => text::hex(key),
         },
         "versions" => match (key.get(..16), key.get(16), key.get(17..)) {
@@ -955,7 +971,7 @@ fn rows(st: &Store, req: &Request) -> Result<Value, Problem> {
         if t != table {
             return Ok(());
         }
-        let text = key_text(t, key);
+        let text = key_text(t, key, value);
         if let Some(q) = &q
             && !text.to_lowercase().contains(q.as_str())
         {
@@ -981,7 +997,7 @@ fn row(st: &Store, req: &Request) -> Result<Value, Problem> {
         if found.is_some() || t != table || text::hex(key) != want {
             return Ok(());
         }
-        let mut v = json!({"table": t, "key": want, "key_text": key_text(t, key), "size": value.len(), "compression": stored_flag(t, value)});
+        let mut v = json!({"table": t, "key": want, "key_text": key_text(t, key, value), "size": value.len(), "compression": stored_flag(t, value)});
         if raw {
             let cut = value.get(..MAX_RAW.min(value.len())).unwrap_or_default();
             v["form"] = json!("raw");
@@ -989,7 +1005,7 @@ fn row(st: &Store, req: &Request) -> Result<Value, Problem> {
             v["truncated"] = json!(value.len() > MAX_RAW);
         } else {
             v["form"] = json!("readable");
-            match text::decode_raw(t, value) {
+            match text::decode_raw(t, key, value) {
                 Ok((_, decoded)) => v["decoded"] = decoded,
                 Err(e) => v["decode_error"] = json!(e),
             }

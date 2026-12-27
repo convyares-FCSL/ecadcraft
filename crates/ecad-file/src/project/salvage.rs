@@ -1,7 +1,7 @@
 //! What a damaged file still gives: the newest state of the project that can be proved.
 //!
 //! 1. Every row that can still be read is copied into a database in memory, each checked on its own: a transaction
-//!    against its chain value, a chunk and an asset against their hashes, the other rows by decoding them. A page the
+//!    and a block of steps against their chain values, a chunk and an asset against their hashes, the other rows by decoding them. A page the
 //!    storage engine stops at takes the rows on it, not the rows around it ([`readable`]).
 //! 2. The project is opened from that copy by the same reader as any file ([`load_branch`]): the newest snapshot that
 //!    is whole and the steps after it as far as the chain holds, else an older one, else from the first step. The
@@ -27,8 +27,9 @@ use crate::chain::{self, ChainKind};
 use crate::chunks::{ModelMeta, build_full};
 use crate::schema::{
     AssetRow, BranchId, BranchRecord, BranchStatus, Cache, META_NAMES, Point, RowKind, SNAPSHOT_EVERY_RANGE, VersionRecord, asset_hash, chunk_hash,
-    split_tx_value, version_key,
+    key_seq, version_key,
 };
+use crate::steps::StepRow;
 use crate::store::{Reader, Store, StoreError, TABLES, Writer};
 use crate::{FileError, pack};
 
@@ -154,7 +155,8 @@ fn sound(table: &str, k: &[u8], v: &[u8]) -> bool {
             other => other.is_ok(),
         },
         "branches" => serde_json::from_slice::<BranchRecord>(v).is_ok_and(|b| b.head.hash().is_ok()),
-        "transactions" => split_tx_value(v).is_ok_and(|(flag, chain, body)| pack::unpack(flag, body).is_ok_and(|r| chain::tx_hash(&r) == chain)),
+        // A step in a row of its own is checked against its chain value once the row before it is there ([`unlinked`]).
+        "transactions" => k.try_into().is_ok_and(|k| StepRow::read(key_seq(k), v).and_then(|r| r.steps()).is_ok()),
         "versions" => serde_json::from_slice::<VersionRecord>(v).is_ok_and(|r| {
             let branch = k.first_chunk::<16>().copied().map(BranchId);
             branch.is_some_and(|b| version_key(b, r.kind, &r.name) == k)
@@ -185,7 +187,39 @@ fn readable(source: &mut Source<'_>) -> Result<(Store, bool), StoreError> {
         return Err(e);
     }
     w.commit()?;
+    let r = store.reader()?;
+    let mut apart = Vec::new();
+    for (branch, _) in r.branches()? {
+        apart.extend(unlinked(&r, branch)?.into_iter().map(|seq| (branch, seq)));
+    }
+    drop(r);
+    if !apart.is_empty() {
+        let mut w = store.writer()?;
+        for (branch, seq) in apart {
+            w.drop_row(branch, seq)?;
+        }
+        w.commit()?;
+    }
     Ok((store, lost_active))
+}
+
+/// The steps of `branch` in rows of their own that do not fit the chain value of the row before them. One whose row before is
+/// lost cannot be asked; whoever reads it has a chain value from elsewhere, or does not read it.
+fn unlinked(r: &Reader, branch: BranchId) -> Result<Vec<u64>, StoreError> {
+    let mut out = Vec::new();
+    let mut before: Option<(u64, chain::Hash)> = None;
+    r.each_step_row(branch, 0..=u64::MAX, &mut |key, value| {
+        let Ok(row) = StepRow::read(key, value) else { return Ok(true) };
+        if let StepRow::Step { seq, chain, .. } = row
+            && let Some((_, prev)) = before.filter(|(last, _)| last.checked_add(1) == Some(seq))
+            && row.unpacked().is_ok_and(|record| chain::tx_hash(&prev, &record) != chain)
+        {
+            out.push(seq);
+        }
+        before = Some((row.last(), row.chain()));
+        Ok(true)
+    })?;
+    Ok(out)
 }
 
 /// Put right in the copy what the other rows prove: a branch head that names its last row by a wrong number, and the row
@@ -194,7 +228,7 @@ fn mend(store: &Store, main: BranchId, seed: chain::Hash, main_reads: bool) -> R
     let r = store.reader()?;
     let last = |b: BranchId| -> Result<Option<(u64, chain::Hash)>, StoreError> {
         let Some(seq) = r.last_seq(b)? else { return Ok(None) };
-        Ok(r.tx(b, seq)?.map(|(_, c, _)| (seq, c)))
+        Ok(r.chain(b, seq)?.map(|c| (seq, c)))
     };
     let mut put: Vec<(BranchId, BranchRecord)> = Vec::new();
     for (id, mut rec) in r.branches()? {
@@ -224,8 +258,7 @@ fn time_of(r: &Reader, lineage: &[Line], seq: u64) -> Option<u64> {
     loop {
         let line = lineage.get(i)?;
         if at > 0 {
-            let (flag, _, body) = r.tx(line.branch, at).ok()??;
-            let record: Value = serde_json::from_slice(&pack::unpack(flag, &body).ok()?).ok()?;
+            let record: Value = serde_json::from_slice(&r.step(line.branch, at).ok()??.record).ok()?;
             return record.get("time_ms")?.as_u64();
         }
         (i, at) = line.fork?;

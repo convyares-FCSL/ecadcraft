@@ -72,7 +72,7 @@ fn look_up(s: &Store, sound: &Store) -> std::result::Result<(), StoreError> {
     for (b, _) in keys.branches()? {
         r.branch(b)?;
         for seq in 1..=keys.last_seq(b)?.unwrap_or(0) {
-            r.tx(b, seq)?;
+            r.step_rows(b, seq..=seq)?;
         }
         r.auto_at_or_before(b, u64::MAX)?;
     }
