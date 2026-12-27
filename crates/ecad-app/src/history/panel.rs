@@ -123,7 +123,6 @@ pub const OLDER: &str = "Show older checkpoints";
 pub const FIRST_CHANGES: usize = 8;
 /// Why a checkpoint's Compare is off.
 pub(crate) const COMPARE_ISSUED: &str = "Only an issued revision can be compared";
-pub(crate) const FILTER_LATER: &str = "Filtering the changes is not available yet";
 
 /// A selected row: a node of the graph, or a step of the Steps list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -631,28 +630,6 @@ impl HistoryPanel {
             separator(ui);
             return 0;
         }
-        // The filter: All for now; by branch and This page are placeholders.
-        ui.horizontal(|ui| {
-            ui.add_space(INDENT);
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for (name, on) in [(tr!("devices.renumber_dialog.all"), true), (cur_name, false), (tr!("history.panel.this_page"), false)] {
-                let w = crate::shell::bar::text_width(ui, name, ecad_widgets::tokens::ui_type::SMALL) + 14.0;
-                let (r, _) = ui.allocate_exact_size(vec2(w, CHIP), Sense::hover());
-                let label = tr!("history.panel.changes_name", name = name.to_string());
-                let enabled = on;
-                let b = crate::shell::bar::hit(ui, r, &label, on, false, enabled);
-                let b = if enabled { b } else { b.on_hover_text(crate::text::label(FILTER_LATER)) };
-                let _ = b;
-                ui.painter().text(
-                    r.center(),
-                    egui::Align2::CENTER_CENTER,
-                    name,
-                    crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
-                    crate::shell::bar::ink(on, false, enabled),
-                );
-            }
-        });
-        ui.add_space(ecad_widgets::tokens::space::XS);
         if writable && self.changed_since_open {
             ui.horizontal(|ui| {
                 ui.add_space(INDENT);

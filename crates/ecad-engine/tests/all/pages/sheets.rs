@@ -53,7 +53,7 @@ fn fixture() -> S {
 }
 
 /// [`fixture`] with C1's second reference end on Field at (20,5), so the two ends name each other.
-/// Not `cablecontinue`: a continuation needs wires leaving the page through the reference. These
+/// Not `addreference`: a continuation needs wires leaving the page through the reference. These
 /// tests are about the frame, the pages and what the reference texts say, so the end is written as
 /// the continuation writes it ([`H::reference_end`]).
 fn fixture_paired() -> S {
@@ -71,7 +71,7 @@ fn pages_and_cable() -> (H, PageId, PageId, CableId) {
         h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [120, 5]})).unwrap();
     let field: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     (h, supply, field, c1)
 }
@@ -456,7 +456,7 @@ fn a_pages_properties_show_its_page_kind_and_its_page_type() {
 }
 
 /// A wire's From and To follow a rename of the device at its end (the update map names
-/// the end devices), and a reference's Other ends follow a renumber of the partner's page.
+/// the end devices), and the end a reference is linked to follows a renumber of the partner's page.
 #[test]
 fn wire_and_reference_properties_follow_the_objects_they_name() {
     let mut s = fixture_paired();
@@ -483,12 +483,12 @@ fn wire_and_reference_properties_follow_the_objects_they_name() {
     let r = cable_references(&doc).into_iter().find(|r| r.page == s.supply).unwrap();
     let hd = s.h.handle_of(s.supply, r.item.unwrap());
     let v = props_of(&mut s.h, s.supply, &[hd]);
-    assert_eq!(row(&v, "others"), "2/F1");
+    assert!(row(&v, "link").starts_with("2/F1  "), "{v:?}");
     let n = s.h.p(|p| p.change_count());
     s.h.run("pageprops", json!({"page": s.field.hex(), "number": "105"})).unwrap();
     let touched = s.h.p(|p| p.props_changes_since(n)).unwrap();
     assert!(touched.iter().any(|o| v.deps.contains(o)), "the renumber meets the reference view's dependencies");
-    assert_eq!(row(&props_of(&mut s.h, s.supply, &[hd]), "others"), "105/F1");
+    assert!(row(&props_of(&mut s.h, s.supply, &[hd]), "link").starts_with("105/F1  "));
 }
 
 /// In a project whose pages have no stored numbers, a rename in place or an appended page re-derives

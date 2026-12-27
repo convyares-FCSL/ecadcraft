@@ -586,10 +586,10 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-31 | The ribbon looked at tab by tab with an electrical engineer, Draw ▸ Schematic first: which buttons stand on it, which go in the group's list below it, how they are grouped, and in what order they come. What stands on it fits at 1920 x 1080 with no group folded, and a new tool names the place it takes | **Draw ▸ Schematic** is done: each group has a row that fits at 1920 x 1080 and a panel with the rest, and Wire and Move stay at any width. The other tabs are not looked at yet | Owner |
 | UI-32 W | Every command is checked against the ribbon and the right-click wheels: a person finds it where they look for it, and never in the search alone. The wheel keeps the same places for every object: **Properties** at the bottom, which opens the panel when it is closed or hidden; the other fixed places are agreed with UI-31. A terminal's wheel turns it between one wire number through it and a new number after it | Built. A test fails on a command with no place to click, or on a wheel alone, but for two that wait for a row: a panel item's note and a busbar (PAN-6). Not on the wheels yet: the wires in a trunking (PAN-4) | Owner |
 | UI-33 W | The arrow that carries a wire or a cable to another page is called **Reference** everywhere: the ribbon, the wheels, Help and the messages. The search also finds it as cross-reference, continue and off-page | Built. Files, commands and settings keys keep `continuation` | Owner |
-| UI-35 | **Add reference** and **Go to reference**, the same two for a wire and a cable. Adding one asks for To or From, what it is linked to (an end still waiting, one there is, or none yet) and its place; the link shows in Properties and can be changed there. Going to one shows the other end | Two tools for the two ends of a cable, both called Reference in places, and another for a wire | Owner |
+| UI-35 W | **Add reference** and **Go to reference**, the same two for a wire and a cable. Adding one asks for To or From, what it is linked to (an end still waiting, one there is, or none yet) and its place; the link shows in Properties and can be changed there. Going to one shows the other end | Built: one command, `addreference`. The app joins two ends only by the link the person chose | Owner |
 | UI-34 W | A dimension's **Centre**, **Offset** and **Point** use the messages the catalog already has | Built | Found building REP-10 |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
-| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 20 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
+| UI-2 W | No dead buttons: what is not built is not shown, and its own row brings it back. A button is greyed only when it does not apply just then, and says why. On a report page, **Row of this line** opens the list at the line picked | Built. The ribbon, Home, the left panels, the wheels and the title bar show nothing that waits for a later release, and a test fails on a ribbon entry that runs nothing. A line of a report page lights when pointed at, a click picks it, and **Row of this line** (the ribbon, the wheel, a double-click) opens its list at that row. Still to look at: words for later in the symbol library's filters, the accessory and catalogue controls, and Settings ▸ Standards | Review |
 | UI-3 ✓ | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
 | UI-10 ✓ | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
@@ -665,7 +665,7 @@ Not part of a wave: the drawing on one screen, and Devices, Terminals or any oth
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-4 | An editor in its own window, for a second screen | Greyed | Owner |
+| UI-4 | An editor in its own window, for a second screen | Not built | Owner |
 
 ## Release 0.3.0: the app mostly complete
 
@@ -762,7 +762,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
-| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built; the greyed **+** at the end of the tabs goes with UI-2 | Owner |
+| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 
 **Routing**
@@ -792,7 +792,7 @@ One after the other. It needs more of the panel layout than there is today, so n
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
 | REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish | Not built. The watermark says only that a page is not released | Owner |
 | DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
-| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
+| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
 
 **Checks**
 

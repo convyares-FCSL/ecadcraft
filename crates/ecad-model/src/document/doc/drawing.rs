@@ -553,6 +553,9 @@ pub enum Form {
     /// from what the line crosses, and a core that goes, or leaves the page, leaves them
     /// ([`crate::connectivity::wire_order::slashes`]).
     Slash { cores: std::collections::BTreeSet<crate::naming::id::CoreId> },
+    /// A cable's reference end: a point in page coordinates, whether the cable leaves or arrives there, and the reference end
+    /// it is linked to. One end of a pair names the other; a link to an end that is gone is none.
+    CableEnd { direction: crate::objects::aid::ReferenceDirection, link: Option<crate::naming::id::RepresentationId> },
 }
 
 impl Form {
@@ -560,7 +563,7 @@ impl Form {
     pub fn footprint(&self) -> Option<&crate::objects::panel::PanelPlacement> {
         match self {
             Form::Footprint(p) => Some(p),
-            Form::Drawn | Form::Symbol | Form::Slash { .. } => None,
+            Form::Drawn | Form::Symbol | Form::Slash { .. } | Form::CableEnd { .. } => None,
         }
     }
 
@@ -573,7 +576,15 @@ impl Form {
     pub fn slash(&self) -> Option<&std::collections::BTreeSet<crate::naming::id::CoreId>> {
         match self {
             Form::Slash { cores } => Some(cores),
-            Form::Drawn | Form::Symbol | Form::Footprint(_) => None,
+            Form::Drawn | Form::Symbol | Form::Footprint(_) | Form::CableEnd { .. } => None,
+        }
+    }
+
+    /// Whether the cable leaves or arrives here, and the reference end it names, if it is a cable's reference end.
+    pub fn cable_end(&self) -> Option<(crate::objects::aid::ReferenceDirection, Option<crate::naming::id::RepresentationId>)> {
+        match self {
+            Form::CableEnd { direction, link } => Some((*direction, *link)),
+            Form::Drawn | Form::Symbol | Form::Footprint(_) | Form::Slash { .. } => None,
         }
     }
 }

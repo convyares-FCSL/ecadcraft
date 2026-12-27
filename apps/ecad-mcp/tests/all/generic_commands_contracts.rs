@@ -190,15 +190,15 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         let round = json!([[300, 200], [300, 190], [320, 190], [320, 170], [300, 170], [300, 160]]);
         json!({"routes": [s(&c.exec("wire", json!({"points": round})), "route")]})
     }),
-    ("cablecontinue", |c, f| {
-        c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
+    ("addreference", |c, f| {
+        c.exec("addreference", json!({"cable": f.cable, "direction": "to", "at": [330, 65]}));
         c.exec("newpage", json!({"title": "Field"}));
-        json!({"cable": f.cable, "at": [130, 150], "toward": [130, 130]})
+        json!({"cable": f.cable, "direction": "from", "link": "auto", "at": [130, 150], "toward": [130, 130]})
     }),
+    ("addreference", |_, _| json!({"name": "24V", "direction": "to", "at": [330, 65]})),
     ("cableedit", |_, f| json!({"cable": f.cable, "set": {"length": "3.5", "description": "Pump feed"}})),
     ("cablemark", |_, f| json!({"cable": f.cable, "symbol": "twist", "at": [325, 95]})),
     ("cablenew", |_, _| json!({"tag": "-W09", "cores": "3G"})),
-    ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.
     ("cableremove", |c, _| json!({"cable": s(&c.exec("cablenew", json!({"tag": "-W09"})), "cable")})),
     ("cabletakeoff", |c, f| {

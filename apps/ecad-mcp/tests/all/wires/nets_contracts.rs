@@ -1,5 +1,5 @@
 //! MCP contract: `describe_command` for the wire commands, `wire` merging and
-//! folding, `joinwires`, `cableslash` continuing a cable, `cablecontinue`'s refusal and
+//! folding, `joinwires`, `cableslash` continuing a cable, `addreference`'s refusal and
 //! `wiresettings` through `execute` record the agent's transaction (or none), and are refused with
 //! writes off.
 
@@ -89,13 +89,16 @@ fn pack(c: &mut Client) -> String {
 
 /// `cableslash` with an existing cable's tag: one `Cable slash` transaction with a
 /// `LinkRepresentation`, no `CreateCable` and no `ModifyCable` (each core is already one wire
-/// through the continuations); `cablecontinue` on such a cable is refused and records nothing.
+/// through the continuations); `addreference` on such a cable is refused and records nothing.
 #[test]
 fn cableslash_continuing_and_cablecontinue_through_execute() {
     let mut c = writer(WRITER_SEED);
     let k = pack(&mut c);
     let n = c.log().len();
-    let m = c.refused("execute", json!({"command": "cablecontinue", "params": {"cable": k, "at": [20, 80], "toward": [40, 80]}}));
+    let m = c.refused(
+        "execute",
+        json!({"command": "addreference", "params": {"cable": k, "direction": "from", "link": "auto", "at": [20, 80], "toward": [40, 80]}}),
+    );
     assert!(m.contains("-W04"), "{m}");
     assert_eq!(c.log().len(), n, "a refusal records nothing");
     let r = c.exec("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"}));

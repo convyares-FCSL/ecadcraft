@@ -108,7 +108,7 @@ fn a_key_cap_on_the_ribbon_runs_its_button() {
     h.run_steps(2);
     for (key, id, run) in [
         (Key::B, "tool.bridge", Run::Action("wire.bridge")),
-        (Key::H, "tool.continue", Run::Action("wire.continuation")),
+        (Key::H, "tool.continue", Run::Action("reference.add")),
         (Key::A, "tool.device", Run::Group(actions::ToolGroup::Device)),
     ] {
         let command = match run {

@@ -465,9 +465,9 @@ fn cable_groups_are_kept_on_the_index() {
     h.run("wire", json!({"points": pts(&[(0.0, 55.0), (60.0, 55.0)])})).unwrap();
     let slash = h.run("cableslash", json!({"from": [30, 45], "to": [32, 60]})).unwrap();
     let k: ecad_model::CableId = id(&slash, "cable");
-    h.run("cablereference", json!({"cable": k.hex(), "at": [60, 52]})).unwrap();
+    h.run("addreference", json!({"cable": k.hex(), "direction": "to", "at": [60, 52]})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "2"})).unwrap(), "page");
-    // The other end on page 2, written as `cablecontinue` writes it (`H::reference_end`): a
+    // The other end on page 2, written as `addreference` writes it (`H::reference_end`): a
     // continuation needs wires leaving the page through the reference.
     h.reference_end(k, p2, (10.0, 50.0));
     let _ = (p1, p2);
@@ -720,11 +720,11 @@ fn step(x: &mut XProbe, rng: &mut Rng, n: usize) -> Option<&'static str> {
             let k = x.h.run("cableslash", json!({"from": [330, y - 3.0], "to": [332, y + 7.0]}));
             if let Ok(k) = k {
                 let k = k["cable"].as_str().unwrap_or_default().to_string();
-                r(&mut x.h, "cablereference", json!({"cable": k, "at": [360, y + 2.0]}));
+                r(&mut x.h, "addreference", json!({"cable": k, "direction": "to", "at": [360, y + 2.0]}));
                 let other = *rng.pick(&x.pages)?;
                 if other != page {
                     x.h.activate(other);
-                    r(&mut x.h, "cablecontinue", json!({"cable": k, "at": [20, y], "toward": [60, y]}));
+                    r(&mut x.h, "addreference", json!({"cable": k, "direction": "from", "link": "auto", "at": [20, y], "toward": [60, y]}));
                 }
             }
             "cable"

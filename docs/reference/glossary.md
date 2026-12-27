@@ -71,7 +71,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **drawing order** | Page in book order, then column, then row of the sheet grid, then top to bottom and left to right inside a cell. Renumber and Finalise number in it. |
 | **fixed** | A tag or wire number chosen by hand that Renumber and Finalise never change (`F`). Typing a tag fixes it. |
 | **provisional tag** | A placeholder tag (`-K?3`, `-W?1`, wire `24V-?`) that **Finalise numbering** replaces. Not issued. |
-| **cable reference** | Where a cable leaves one page and continues on another, shown as the other end's page and zone on its sheet (`105/B3` in a new project). An end with no other end is an **orphan** (`?`). |
+| **cable reference** | Where a cable leaves one page (To) or arrives on another (From), linked to its other end and shown as the other end's page and zone on its sheet (`105/B3` in a new project). An end with no other end is an **orphan** (`?`). |
 
 ## Pages
 

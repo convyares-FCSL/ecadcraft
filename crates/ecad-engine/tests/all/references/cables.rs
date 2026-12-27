@@ -4,7 +4,7 @@
 //! (0,10), wires W0, W5, W10 from there to x = 60, and cable -C01 slashed across them; page 2
 //! `Field` holds K2 with connection points at (100,0), (100,5), (100,10).
 //!
-//! Every new or changed command (`cablereference`, `cablecontinue`, `cablegoto`, `cablereferences`,
+//! Every new or changed command (`addreference`, `cablegoto`, `cablereferences`,
 //! `renamepage`, `movepage`) is driven through its **JSON form** (`Session::execute`) in a table,
 //! checking the result and the transaction, or the absence of one, so the rows can move to the MCP
 //! harness unchanged.
@@ -87,7 +87,7 @@ fn component(h: &mut H, page: PageId, outline: &str, at: [(f64, f64); 3], name: 
     at.map(|(x, y)| id(&h.run("addconnectionpoint", json!({"handle": lines[0].hex(), "at": [x, y]})).unwrap(), "connection_point"))
 }
 
-/// Fixture R up to (not including) `cablereference`.
+/// Fixture R up to (not including) `addreference`.
 fn before_reference() -> R {
     let mut h = H::new(SEED);
     h.s.viewport_px = (1280.0, 800.0);
@@ -113,19 +113,19 @@ fn before_reference() -> R {
 /// Fixture R with the reference on Supply and the continuation on Field (not yet connected).
 fn continued() -> (R, Value) {
     let mut r = before_reference();
-    r.h.run("cablereference", json!({"cable": r.c1.hex(), "at": [65, 5]})).unwrap();
+    r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     r.h.activate(r.field);
-    let v = r.h.run("cablecontinue", json!({"cable": r.c1.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     (r, v)
 }
 
 /// Fixture R with the reference on Supply and C1's other reference end on Field at (20,5), written
-/// as `cablecontinue` writes it but without its stubs ([`H::reference_end`]): a continuation needs
-/// wires leaving the page through the reference, which only `cablecontinue` draws. For tests
+/// as `addreference` writes it but without its stubs ([`H::reference_end`]): a continuation needs
+/// wires leaving the page through the reference, which only `addreference` draws. For tests
 /// about the two ends' texts, flags and pages, not the wires.
 fn paired() -> R {
     let mut r = before_reference();
-    r.h.run("cablereference", json!({"cable": r.c1.hex(), "at": [65, 5]})).unwrap();
+    r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     let field = r.field;
     r.h.reference_end(r.c1, field, (20.0, 5.0));
     r
@@ -195,16 +195,16 @@ fn shape(ops: &[Op]) -> Vec<String> {
 
 // ---------------------------------------------------------------- continuing a cable
 
-/// `cablecontinue` is one transaction with its ops in order: the reference and its named points,
+/// `addreference` is one transaction with its ops in order: the reference and its named points,
 /// the stubs and the slash; the cable's ID, members, conductors and nets are unchanged.
 #[test]
 fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
     let mut r = before_reference();
-    r.h.run("cablereference", json!({"cable": r.c1.hex(), "at": [65, 5]})).unwrap();
+    r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     r.h.activate(r.field);
     let before = r.h.doc();
     let head = r.h.head();
-    let v = r.h.run("cablecontinue", json!({"cable": r.c1.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     assert_eq!(r.h.head(), head + 1, "one transaction");
     let ops = last_ops(&mut r.h);
     let names: Vec<&str> = ops.iter().map(Op::name).collect();
@@ -272,7 +272,7 @@ fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
     assert_eq!(v["partner"], json!(reference_on(&mut r.h, r.supply).hex()));
     let free: Vec<&str> = v["routes"].as_array().unwrap().iter().map(|x| x["free_end"].as_str().unwrap()).collect();
     assert_eq!(free, ["B", "B", "B"]);
-    assert_eq!(v["skipped"], json!([]));
+    assert_eq!(v["skipped"], Value::Null, "every core goes on");
 }
 
 /// After connecting, each net is {K1 terminal i, Wi, K2 terminal i}: the same structure
@@ -516,25 +516,39 @@ fn interactive_forms_record_the_json_forms_transactions() {
     let json_continue = shape(&last_ops(&mut j.h));
     let json_ref = {
         let mut r = before_reference();
-        r.h.run("cablereference", json!({"cable": r.c1.hex(), "at": [65, 5]})).unwrap();
+        r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
         shape(&last_ops(&mut r.h))
     };
-    // Interactive: Cable Reference, click the slash, click 65,5.
+    // By hand: click the slash, To, click 65,5.
     let mut r = before_reference();
-    r.h.s.start("cablereference").unwrap();
-    assert_eq!(prompt(&r.h), "Select a cable to reference:");
+    r.h.s.start("addreference").unwrap();
+    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [List]:");
     click(&mut r.h, 30.0, 7.5);
-    assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:");
+    assert_eq!(prompt(&r.h), "Does it leave here (To) or arrive here (From)? [To/From/Undo]:");
+    r.h.s.cmdline("to").unwrap();
+    assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:", "no end waits, so no link is asked for");
     click(&mut r.h, 65.0, 5.0);
     assert!(r.h.s.running.is_none(), "the command ends");
     assert_eq!(shape(&last_ops(&mut r.h)), json_ref);
-    // Continue Cable on Field: Enter takes C1, click 20,5, click 40,5.
+    // On Field: Enter takes C1, From, Enter takes the end waiting, click 20,5, click 40,5.
     r.h.activate(r.field);
     let _ = r.h.s.zoom_extents();
-    r.h.s.start("cablecontinue").unwrap();
-    assert_eq!(prompt(&r.h), "Enter cable to continue or [List] <-C01>:");
+    r.h.s.start("addreference").unwrap();
+    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [-C01/List] <-C01>:");
     r.h.s.input(Input::Enter).unwrap();
-    assert_eq!(prompt(&r.h), "Specify reference point:");
+    assert_eq!(prompt(&r.h), "Does it leave here (To) or arrive here (From)? [From/Undo]:", "To is off: the cable is not on this page");
+    let off = r.h.s.current_prompt().unwrap().off;
+    assert!(matches!(off.as_slice(), [(word, why)] if word == "To" && why.contains("has no wires drawn on this page")), "{off:?}");
+    let n = r.h.s.log.len();
+    let _ = r.h.s.input(Input::Keyword("To".into()));
+    assert!(log_since(&r.h, n).contains("has no wires drawn on this page"), "asked for all the same, it is refused with the same words");
+    assert!(prompt(&r.h).starts_with("Does it leave here"), "{}", prompt(&r.h));
+    r.h.s.cmdline("f").unwrap();
+    let asked = r.h.s.current_prompt().unwrap();
+    assert_eq!(asked.message, "Which end is it linked to?");
+    assert_eq!(asked.choices, ["2/F1  page 1 \"Supply\"".replace("2/F1", "1/F2"), "None yet".into()]);
+    r.h.s.input(Input::Enter).unwrap();
+    assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:");
     click(&mut r.h, 20.0, 5.0);
     assert_eq!(prompt(&r.h), "Specify direction and length of the wires or [Undo]:");
     r.h.s.cursor = Vec2::new(40.0, 5.0);
@@ -546,7 +560,7 @@ fn interactive_forms_record_the_json_forms_transactions() {
     assert_eq!(shape(&last_ops(&mut r.h)), json_continue);
 }
 
-/// Every refusal of `cablereference` and `cablecontinue`, each with its words and the head unchanged.
+/// Every refusal of `addreference`, each with its words and the head unchanged.
 #[test]
 fn refusals_say_why_and_change_nothing() {
     let (mut r, _) = continued();
@@ -557,24 +571,24 @@ fn refusals_say_why_and_change_nothing() {
     let lone: WireId = id(&wire_pp(&mut r.h, json!([[0, 40], [60, 40]])).unwrap(), "wire");
     let c2: CableId = id(&r.h.run("cableadd", json!({"wires": [lone.hex()], "tag": "C2"})).unwrap(), "cable");
     let cases: Vec<(PageId, &str, Value, &str)> = vec![
-        (third, "cablereference", json!({"cable": c1, "at": [0, 0]}), "Cable -C01 has no wires drawn on this page"),
+        (third, "addreference", json!({"cable": c1, "direction": "to", "at": [0, 0]}), "Cable -C01 has no wires drawn on this page"),
         (
             third,
-            "cablecontinue",
-            json!({"cable": c1, "at": [0, 0], "toward": [10, 0]}),
+            "addreference",
+            json!({"cable": c1, "direction": "from", "link": "auto", "at": [0, 0], "toward": [10, 0]}),
             "Cable -C01 already goes on to another page from each of its references",
         ),
         (
             third,
-            "cablereference",
-            json!({"cable": c2.hex(), "at": [0, 0]}),
+            "addreference",
+            json!({"cable": c2.hex(), "direction": "to", "at": [0, 0]}),
             "Cable -C02 has no wires drawn on this page; draw or continue it here first.",
         ),
         (
             third,
-            "cablecontinue",
-            json!({"cable": c2.hex(), "at": [0, 0], "toward": [10, 0]}),
-            "Cable -C02 has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, place a Cable Reference on its page first.",
+            "addreference",
+            json!({"cable": c2.hex(), "direction": "from", "link": "auto", "at": [0, 0], "toward": [10, 0]}),
+            "Cable -C02 has no reference to continue from. To show it on other wires here, slash them with its tag; to carry its loose lines on, add a To reference on its page first.",
         ),
     ];
     for (page, cmd, params, want) in cases {
@@ -586,9 +600,9 @@ fn refusals_say_why_and_change_nothing() {
     }
     // Continuing on the reference's own page is refused.
     let mut f = before_reference();
-    f.h.run("cablereference", json!({"cable": f.c1.hex(), "at": [65, 5]})).unwrap();
+    f.h.run("addreference", json!({"cable": f.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     let head = f.h.head();
-    let e = f.h.run("cablecontinue", json!({"cable": f.c1.hex(), "at": [80, 5], "toward": [90, 5]})).unwrap_err();
+    let e = f.h.run("addreference", json!({"cable": f.c1.hex(), "direction": "from", "link": "auto", "at": [80, 5], "toward": [90, 5]})).unwrap_err();
     assert!(e.contains("Cable -C01 is already drawn on this page; continue it on another page."), "{e}");
     assert_eq!(f.h.head(), head);
 }
@@ -602,10 +616,10 @@ fn a_cable_goes_on_over_a_third_page() {
     let far: PageId = id(&r.h.run("newpage", json!({"title": "Far"})).unwrap(), "page");
     let k3 = component(&mut r.h, far, "line 100,-5 110,-5 110,15 100,15 c", [(100.0, 0.0), (100.0, 5.0), (100.0, 10.0)], "K3");
     r.h.activate(r.field);
-    let out = r.h.run("cablereference", json!({"cable": c1, "at": [45, 5]})).unwrap();
+    let out = r.h.run("addreference", json!({"cable": c1, "direction": "to", "at": [45, 5]})).unwrap();
     assert_eq!(out["orphan"], json!(true), "it waits for its own other end, though the cable has others: {out}");
     r.h.activate(far);
-    let v = r.h.run("cablecontinue", json!({"cable": c1, "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = r.h.run("addreference", json!({"cable": c1, "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     let routes = v["routes"].as_array().cloned().unwrap_or_default();
     assert_eq!(routes.len(), 3, "every core goes on: {v}");
     for (s, t) in routes.iter().zip(k3) {
@@ -640,7 +654,7 @@ fn a_cable_goes_on_over_a_third_page() {
     // It can go on to another page instead.
     let other: PageId = id(&r.h.run("newpage", json!({"title": "Other"})).unwrap(), "page");
     r.h.activate(other);
-    let v = r.h.run("cablecontinue", json!({"cable": c1, "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = r.h.run("addreference", json!({"cable": c1, "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(3), "{v}");
     assert!(cable_references(&r.h.doc()).iter().all(|x| !x.orphan), "every end has its other end again");
 }
@@ -654,16 +668,26 @@ fn a_cable_leaves_one_page_for_two_others() {
     let far: PageId = id(&r.h.run("newpage", json!({"title": "Far"})).unwrap(), "page");
     r.h.activate(r.supply);
     for at in [[65, 0], [65, 10]] {
-        r.h.run("cablereference", json!({"cable": c1, "at": at})).unwrap();
+        r.h.run("addreference", json!({"cable": c1, "direction": "to", "at": at})).unwrap();
     }
     let waiting = cable_references(&r.h.doc());
     assert!(waiting.len() == 2 && waiting.iter().all(|x| x.orphan), "neither is the other's end: {waiting:?}");
     let low = waiting.iter().find(|x| x.at.unwrap().y < 5.0).unwrap().reference;
     let high = waiting.iter().find(|x| x.at.unwrap().y > 5.0).unwrap().reference;
     r.h.activate(r.field);
-    let a = r.h.run("cablecontinue", json!({"cable": c1, "from": low.hex(), "members": [r.w[0].hex()], "at": [20, 0], "toward": [40, 0]})).unwrap();
+    let a =
+        r.h.run(
+            "addreference",
+            json!({"cable": c1, "link": low.hex(), "members": [r.w[0].hex()], "direction": "from", "at": [20, 0], "toward": [40, 0]}),
+        )
+        .unwrap();
     r.h.activate(far);
-    let b = r.h.run("cablecontinue", json!({"cable": c1, "from": high.hex(), "members": [r.w[2].hex()], "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let b =
+        r.h.run(
+            "addreference",
+            json!({"cable": c1, "link": high.hex(), "members": [r.w[2].hex()], "direction": "from", "at": [20, 5], "toward": [40, 5]}),
+        )
+        .unwrap();
     let references = cable_references(&r.h.doc());
     let of = |k: RepresentationId| references.iter().find(|x| x.reference == k).unwrap();
     assert_eq!(of(low).partners, vec![id::<RepresentationId>(&a, "reference")]);
@@ -682,10 +706,16 @@ fn json_forms_of_the_reference_and_page_commands() {
     type Row<'a> = (PageId, &'a str, Value, Result<&'a str, &'a str>, u64);
     let rows: Vec<Row<'_>> = vec![
         (r.supply, "cablereferences", json!({}), Ok(r#"{"references":[]}"#), 0),
-        (r.supply, "cablereference", json!({"cable": c1, "at": [65, 5]}), Ok(r#""orphan":true"#), 1),
+        (r.supply, "addreference", json!({"cable": c1, "direction": "to", "at": [65, 5]}), Ok(r#""orphan":true"#), 1),
         (r.supply, "cablereferences", json!({"cable": c1}), Ok(r#""text":"?""#), 0),
         (r.supply, "cablegoto", json!({"reference": "<Supply's reference>"}), Err("this reference has no other end"), 0),
-        (r.field, "cablecontinue", json!({"cable": c1, "at": [20, 5], "toward": [40, 5]}), Ok(r#""text":"1/F2""#), 1),
+        (
+            r.field,
+            "addreference",
+            json!({"cable": c1, "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]}),
+            Ok(r#""text":"1/F2""#),
+            1,
+        ),
         (r.field, "cablereferences", json!({}), Ok(r#""text":"2/F1""#), 0),
         (r.field, "cablegoto", json!({"reference": "00000000000000000000000000000000"}), Err("No such reference."), 0),
         (r.field, "renamepage", json!({"page": supply, "title": "  Supply  "}), Ok(r#""changed":false"#), 0),
@@ -730,26 +760,34 @@ fn hostile_input_is_refused_in_words() {
     let w0 = r.w[0].hex();
     let many: Vec<String> = (0..10_001).map(|i| format!("{i:032x}")).collect();
     let rows: Vec<(&str, Value, &str)> = vec![
-        ("cablereference", json!({"at": [0, 0]}), "`cable` (tag or hex id) is required"),
-        ("cablereference", json!({"cable": "zz", "at": [0, 0]}), "No cable \"zz\""),
-        ("cablereference", json!({"cable": "00000000000000000000000000000001", "at": [0, 0]}), "No such cable."),
-        ("cablereference", json!({"cable": c1}), "`at` (point [x, y]) is required"),
-        ("cablereference", json!({"cable": c1, "at": [f64::NAN, 0]}), "`at` must be a point [x, y]"),
-        ("cablereference", json!({"cable": c1, "at": [1e13, 0]}), "is not a finite [x,y] point"),
-        ("cablereference", json!({"cable": c1, "at": "x"}), "`at` must be a point [x, y]"),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0]}), "`toward` (point [x, y]) is required"),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [0, 0]}), "`toward` must differ from `at`"),
+        ("addreference", json!({"direction": "to", "at": [0, 0]}), "give `cable` for a cable's reference, or `name` for a wire's, one of them"),
+        ("addreference", json!({"cable": c1, "at": [0, 0]}), "`direction` (one of \"to\", \"from\") is required"),
+        ("addreference", json!({"cable": c1, "name": "24V", "direction": "to", "at": [0, 0]}), "one of them"),
+        ("addreference", json!({"name": "24V", "link": "auto", "direction": "to", "at": [0, 0]}), "are of a cable's reference"),
+        ("addreference", json!({"cable": "zz", "direction": "to", "at": [0, 0]}), "No cable \"zz\""),
+        ("addreference", json!({"cable": "00000000000000000000000000000001", "direction": "to", "at": [0, 0]}), "No such cable."),
+        ("addreference", json!({"cable": c1, "direction": "to"}), "`at` (point [x, y]) is required"),
+        ("addreference", json!({"cable": c1, "direction": "to", "at": [f64::NAN, 0]}), "`at` must be a point [x, y]"),
+        ("addreference", json!({"cable": c1, "direction": "to", "at": [1e13, 0]}), "is not a finite [x,y] point"),
+        ("addreference", json!({"cable": c1, "direction": "to", "at": "x"}), "`at` must be a point [x, y]"),
+        ("addreference", json!({"cable": c1, "direction": "from", "at": [0, 0], "toward": [1, 0]}), "it needs `direction` `from` and a `link`"),
+        ("addreference", json!({"cable": c1, "direction": "from", "link": "auto", "at": [0, 0]}), "is waiting for its other end"),
+        ("addreference", json!({"cable": c1, "direction": "from", "link": "auto", "at": [0, 0], "toward": [0, 0]}), "`toward` must differ from `at`"),
         (
-            "cablecontinue",
-            json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": "x"}),
+            "addreference",
+            json!({"cable": c1, "direction": "from", "link": "auto", "at": [0, 0], "toward": [1, 0], "members": "x"}),
             "`members` must be a list of wire number or hex ids, or null",
         ),
         (
-            "cablecontinue",
-            json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": [1]}),
+            "addreference",
+            json!({"cable": c1, "direction": "from", "link": "auto", "at": [0, 0], "toward": [1, 0], "members": [1]}),
             "`members` must be a list of wire number or hex ids, or null",
         ),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": many}), "`members` lists more than 10000 wires"),
+        (
+            "addreference",
+            json!({"cable": c1, "direction": "from", "link": "auto", "at": [0, 0], "toward": [1, 0], "members": many}),
+            "`members` lists more than 10000 wires",
+        ),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": w0}), "No such reference."),
         ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
@@ -777,14 +815,24 @@ fn hostile_input_is_refused_in_words() {
     }
     // `members` naming a non-member, or a member twice (on a fresh continuation page).
     let mut f = before_reference();
-    f.h.run("cablereference", json!({"cable": f.c1.hex(), "at": [65, 5]})).unwrap();
+    f.h.run("addreference", json!({"cable": f.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     f.h.activate(f.field);
     for (members, want) in [(json!([f.c1.hex()]), "is not a member of cable"), (json!([f.w[0].hex(), f.w[0].hex()]), "is listed twice")] {
-        let e = f.h.run("cablecontinue", json!({"cable": f.c1.hex(), "at": [20, 5], "toward": [40, 5], "members": members})).unwrap_err();
+        let e =
+            f.h.run(
+                "addreference",
+                json!({"cable": f.c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5], "members": members}),
+            )
+            .unwrap_err();
         assert!(e.contains(want), "{e}");
     }
     // `members` restricts and orders the continuation.
-    let v = f.h.run("cablecontinue", json!({"cable": f.c1.hex(), "at": [20, 5], "toward": [40, 5], "members": [f.w[2].hex()]})).unwrap();
+    let v =
+        f.h.run(
+            "addreference",
+            json!({"cable": f.c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5], "members": [f.w[2].hex()]}),
+        )
+        .unwrap();
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(1));
 }
 
@@ -818,7 +866,11 @@ fn hostile_documents_derive_without_panicking() {
                     description: None,
                     subject: Subject::Cable(cable),
                     page,
-                    form: Form::Drawn,
+                    // Those on the other page are linked to the first one here.
+                    form: Form::CableEnd {
+                        direction: ecad_model::objects::aid::ReferenceDirection::From,
+                        link: (i >= 5).then(|| RepresentationId::from(200)),
+                    },
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),
@@ -870,7 +922,10 @@ fn hostile_documents_derive_without_panicking() {
                     description: None,
                     subject: Subject::Cable(cable),
                     page: pg,
-                    form: Form::Drawn,
+                    form: Form::CableEnd {
+                        direction: ecad_model::objects::aid::ReferenceDirection::From,
+                        link: (i == 1).then(|| RepresentationId::from(400)),
+                    },
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),
@@ -911,8 +966,9 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     let n: usize = 20_000;
     let fill = |doc: &mut Document, n: usize| {
         doc.edit_parts(|parts| {
+            let first_there = n / 2;
             for i in 0..n {
-                // Half on each of two pages, so each reference has the other page's as its other ends.
+                // Half on each of two pages, so the first reference has every one of the other page's as its other ends.
                 let page = if i < n / 2 { page } else { PageId::from(4) };
                 let item = ItemId::from(1_000_000 + i as u128);
                 parts.items.insert(item, Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Point { at: Pt::new(i as f64, 0.0) })));
@@ -923,7 +979,11 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
                         description: None,
                         subject: Subject::Cable(cable),
                         page,
-                        form: Form::Drawn,
+                        // Every one on the second page is linked to the first one here.
+                        form: Form::CableEnd {
+                            direction: ecad_model::objects::aid::ReferenceDirection::From,
+                            link: (i >= first_there).then(|| RepresentationId::from(2_000_000)),
+                        },
                         role: ecad_model::Role::Reference,
                         items: vec![item],
                         connection_points: Default::default(),
@@ -940,7 +1000,7 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     assert_eq!(references.len(), n);
     let kept: usize = references.iter().map(|r| r.partners.len()).sum();
     assert!(kept <= 3 * n, "{kept} partner IDs kept for {n} references");
-    assert!(references.iter().all(|r| r.partner_count == n / 2 && r.partners.len() == 3));
+    assert_eq!((references[0].partner_count, references[0].partners.len()), (n / 2, 3));
     assert!(references[0].text.ends_with(&format!("+{}", n / 2 - 3)), "{}", references[0].text);
     assert!(took < std::time::Duration::from_secs(10), "one derivation took {took:?}");
     let _ = ecad_electrical::references::cables::diagnostics(&doc);
@@ -1062,7 +1122,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
                 description: None,
                 subject: Subject::Cable(cable),
                 page: supply,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::To, link: None },
                 role: ecad_model::Role::Reference,
                 items: vec![it],
                 connection_points: Default::default(),
@@ -1083,7 +1143,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     h.run("newpage", json!({"title": "Field"})).unwrap();
     let head = h.head();
     let started = std::time::Instant::now();
-    let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 0], "toward": [40, 0]})).unwrap();
+    let v = h.run("addreference", json!({"cable": cable.hex(), "direction": "from", "link": "auto", "at": [20, 0], "toward": [40, 0]})).unwrap();
     let took = started.elapsed();
     assert_eq!(h.head(), head + 1, "one transaction");
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(n));
@@ -1178,7 +1238,7 @@ fn vertical_cable(at: [f64; 2]) -> (H, PageId, CableId) {
         wire_pp(&mut h, json!([[x, 0.0], [x, 60.0]])).unwrap();
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [-3, 28], "to": [13, 32], "tag": "C1"})).unwrap(), "cable");
-    h.run("cablereference", json!({"cable": c1.hex(), "at": at})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": at})).unwrap();
     (h, page, c1)
 }
 
@@ -1532,7 +1592,7 @@ fn component_pages(h: &mut H, page: PageId, outline: &str, at: [(f64, f64); 3], 
     at.map(|(x, y)| id(&h.run("addconnectionpoint", json!({"handle": lines[0].hex(), "at": [x, y]})).unwrap(), "connection_point"))
 }
 
-/// Fixture RPages up to (not including) `cablereference`. `attached`: wires start on K1's terminals (end A
+/// Fixture RPages up to (not including) `addreference`. `attached`: wires start on K1's terminals (end A
 /// attached) or start in free space (both ends loose).
 fn fixture(seed: u64, attached: bool) -> RPages {
     let mut h = H::new(seed);
@@ -1557,13 +1617,13 @@ fn fixture(seed: u64, attached: bool) -> RPages {
 
 fn referenced(seed: u64) -> RPages {
     let mut r = fixture(seed, true);
-    r.h.run("cablereference", json!({"cable": r.c1.hex(), "at": [65, 5]})).unwrap();
+    r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     r
 }
 
-/// [`referenced`] with C1's other reference end on Field at (20,5), written as `cablecontinue`
+/// [`referenced`] with C1's other reference end on Field at (20,5), written as `addreference`
 /// writes it ([`H::reference_end`]) but without its stubs: a continuation needs wires leaving the
-/// page through the reference, which only `cablecontinue` draws. For tests about the
+/// page through the reference, which only `addreference` draws. For tests about the
 /// references themselves (texts, orphans, hostile documents, bounded derivation), not the wires.
 fn paired_pages(seed: u64) -> RPages {
     let mut r = referenced(seed);
@@ -1575,7 +1635,7 @@ fn paired_pages(seed: u64) -> RPages {
 fn continued_pages(seed: u64) -> RPages {
     let mut r = referenced(seed);
     r.h.activate(r.field);
-    let v = r.h.run("cablecontinue", json!({"cable": r.c1.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     r.stubs = v["routes"]
         .as_array()
         .cloned()
@@ -1697,15 +1757,15 @@ fn splitting_a_cable_keeps_its_id_members_conductors_and_nets() {
     ];
     for (row, attached, members, want) in rows {
         let mut r = fixture(SEED_PAGES + 1, attached);
-        r.h.run("cablereference", json!({"cable": r.c1.hex(), "at": [65, 5]})).unwrap();
+        r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
         r.h.activate(r.field);
         let before = r.h.doc();
         let head = r.h.head();
-        let mut params = json!({"cable": r.c1.hex(), "at": [20, 5], "toward": [40, 5]});
+        let mut params = json!({"cable": r.c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]});
         if let Some(m) = members {
             params["members"] = json!(m.iter().map(|i| r.w[*i].hex()).collect::<Vec<_>>());
         }
-        let v = r.h.run("cablecontinue", params).unwrap();
+        let v = r.h.run("addreference", params).unwrap();
         assert_eq!(r.h.head(), head + 1, "{row}: one transaction");
         let after = r.h.doc();
         let positions = |d: &Document| d.cables()[&r.c1].cores.iter().map(|c| c.position).collect::<Vec<_>>();
@@ -2016,7 +2076,7 @@ fn save_close_reopen_and_replay_give_the_same_cable_drawings_and_references() {
 // ---------------------------------------------------------------- go to and hover
 
 /// `cablegoto` never records, never prompts, opens a closed target page and selects the other
-/// end; it works on a read-only project, where `cablereference`/`cablecontinue` are refused.
+/// end; it works on a read-only project, where `addreference` is refused.
 #[test]
 fn cablegoto_opens_a_closed_page_and_works_read_only() {
     let dir = TempDir::new("goto");
@@ -2061,9 +2121,9 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     // never a crash, and never the file.
     let file = std::fs::read(&path).unwrap();
     let w = h.run("wire", json!({"points": [[0, 40], [60, 40]]})).is_ok();
-    let cr = h.run("cablereference", json!({"cable": references[0].cable.hex(), "at": [80, 5]}));
+    let cr = h.run("addreference", json!({"cable": references[0].cable.hex(), "direction": "to", "at": [80, 5]}));
     if !w {
-        assert!(cr.is_err(), "cablereference refused like wire on a read-only project: {cr:?}");
+        assert!(cr.is_err(), "addreference refused like wire on a read-only project: {cr:?}");
     }
     assert!(h.write().is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
@@ -2137,13 +2197,15 @@ fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
     let head = r.h.head();
     // (keys after starting, then the ending key)
     for end in [Input::Cancel, Input::Enter] {
-        r.h.s.start("cablecontinue").unwrap();
+        r.h.s.start("addreference").unwrap();
         r.h.s.input(Input::Enter).unwrap();
-        assert_eq!(prompt(&r.h), "Specify reference point:");
+        r.h.s.cmdline("From").unwrap();
+        r.h.s.input(Input::Enter).unwrap();
+        assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:");
         click(&mut r.h, 20.0, 5.0);
         assert!(prompt(&r.h).starts_with("Specify direction and length"), "{}", prompt(&r.h));
         r.h.s.cmdline("U").unwrap(); // typed, as a user does
-        assert_eq!(prompt(&r.h), "Specify reference point:", "U drops the point");
+        assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:", "U drops the point");
         click(&mut r.h, 20.0, 5.0);
         let _ = r.h.s.input(end.clone());
         if r.h.s.running.is_some() {
@@ -2155,11 +2217,11 @@ fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
         r.h.check();
     }
     r.h.activate(r.supply);
-    r.h.s.start("cablereference").unwrap();
+    r.h.s.start("addreference").unwrap();
     click(&mut r.h, 30.0, 7.5);
     let _ = r.h.s.input(Input::Cancel);
     assert!(r.h.s.running.is_none());
-    assert_eq!(r.h.head(), head, "Esc in cablereference writes nothing");
+    assert_eq!(r.h.head(), head, "Esc in addreference writes nothing");
 }
 
 /// Every JSON form, given hostile values in each parameter (and as a whole), either refuses
@@ -2205,8 +2267,8 @@ fn hostile_json_values_in_every_parameter_never_panic_or_prompt() {
         json!({"x": 1, "y": 2}),
     ];
     let bases: Vec<(&str, Value)> = vec![
-        ("cablereference", json!({"cable": c1, "at": [80, 5]})),
-        ("cablecontinue", json!({"cable": c1, "at": [20, 50], "toward": [40, 50], "members": [r.w[0].hex()]})),
+        ("addreference", json!({"cable": c1, "direction": "to", "at": [80, 5]})),
+        ("addreference", json!({"cable": c1, "direction": "from", "link": "auto", "at": [20, 50], "toward": [40, 50], "members": [r.w[0].hex()]})),
         ("cablegoto", json!({"reference": sref})),
         ("cablereferences", json!({"cable": c1})),
         ("renamepage", json!({"page": page, "title": "T"})),
@@ -2255,7 +2317,7 @@ fn ref_rep(subject: Subject, page: PageId, items: Vec<ItemId>) -> Representation
         description: None,
         subject,
         page,
-        form: Form::Drawn,
+        form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: None },
         role: ecad_model::Role::Reference,
         items,
         connection_points: Default::default(),
@@ -2414,7 +2476,7 @@ fn hostile_documents_never_panic() {
                     ecad_engine::project::engine_views().report_models(&doc).as_ref(),
                 );
                 let _ = plan_continue(&doc, *p, cable, None, None, Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), 1e-6, &ecad_engine::styles::draw::LOOK);
-                let _ = ecad_electrical::references::cables::check_reference(&doc, *p, cable);
+                let _ = ecad_electrical::references::cables::check_reference(&doc, *p, cable, ecad_model::objects::aid::ReferenceDirection::To);
             }
             let _ = diagnostics(&doc);
             for r in references.iter().take(50) {
@@ -2450,11 +2512,11 @@ fn a_large_cable_continues_in_bounded_time() {
     }
     let top = N as f64;
     let c: CableId = id(&h.run("cableslash", json!({"from": [30, -1], "to": [30, top], "tag": "BIG"})).unwrap(), "cable");
-    h.run("cablereference", json!({"cable": c.hex(), "at": [65, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     let field: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(field);
     let started = Instant::now();
-    let v = h.run("cablecontinue", json!({"cable": c.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = h.run("addreference", json!({"cable": c.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     let took = started.elapsed();
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(N));
     assert!(took < Duration::from_secs(60), "continuing {N} wires took {took:?}");
@@ -2533,7 +2595,7 @@ fn clicking_the_continued_ends_point_or_text_jumps() {
         let _ = r.h.s.zoom_extents();
         r.h.s.set_selection(Vec::new());
         r.h.s.start("cablegoto").unwrap();
-        assert_eq!(prompt(&r.h), "Select a cable reference:");
+        assert_eq!(prompt(&r.h), "Select a reference:");
         let n = r.h.s.log.len();
         click(&mut r.h, x, y);
         let want = uid(&mut r.h, to);

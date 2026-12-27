@@ -176,7 +176,7 @@ given one; a symbol with no type is listed under Other in the Symbol library.
 
 ## Limits
 
-- No shared library files: **Open .ecadlib** is greyed, and a symbol lives in the project that
+- No shared library files: a symbol lives in the project that
   made it.
-- There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
+- There is no part catalogue yet: Parts only lists what the project uses.
 - Snippets and Makers are not built and are not shown.

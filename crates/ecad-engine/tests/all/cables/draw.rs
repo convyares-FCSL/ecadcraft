@@ -9,7 +9,7 @@
 //!
 //! Contract tests for the look of a cable and its cores. Reference ends use a
 //! `reference` representation of the cable holding one Point item, built directly here (the
-//! `cablecore` tests do not need the `cablereference` command).
+//! `cablecore` tests do not need the `addreference` command).
 //!
 //! - One-sided fans at either end (fixture H1 and its mirror H1′), both ends at references, a
 //!   third reference that stops nothing.
@@ -162,9 +162,9 @@ fn last_echo(h: &H) -> String {
 /// Add a reference end of `cable` at `at` on `page`: a Point item and a
 /// `reference` representation holding it (one transaction).
 fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (ItemId, RepresentationId) {
-    // The first reference end of a cable on a page is placed with `cablereference`; a second one
-    // there (`cablereference` refuses it; only a hand-edited file has one) is built with the ops.
-    if let Ok(r) = h.run("cablereference", json!({"cable": cable.hex(), "at": [at.x, at.y]})) {
+    // The first reference end of a cable on a page is placed with `addreference`; a second one
+    // there (`addreference` refuses it; only a hand-edited file has one) is built with the ops.
+    if let Ok(r) = h.run("addreference", json!({"cable": cable.hex(), "direction": "to", "at": [at.x, at.y]})) {
         h.check();
         return (id(&r, "item"), id(&r, "reference"));
     }
@@ -181,7 +181,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
                 description: None,
                 subject: Subject::Cable(cable),
                 page,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: None },
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
@@ -685,7 +685,7 @@ fn hostile_geometry_never_panics() {
                 description: None,
                 subject: Subject::Cable(k),
                 page,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: None },
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
@@ -996,9 +996,9 @@ fn style(h: &mut H) -> Style {
 /// A reference end of `cable` at `at` (one Point item in a `reference` representation), one
 /// transaction.
 fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (ItemId, RepresentationId) {
-    // The first reference end of a cable on a page is placed with `cablereference`; a second one
-    // there (`cablereference` refuses it; only a hand-edited file has one) is built with the ops.
-    if let Ok(r) = h.run("cablereference", json!({"cable": cable.hex(), "at": [at.x, at.y]})) {
+    // The first reference end of a cable on a page is placed with `addreference`; a second one
+    // there (`addreference` refuses it; only a hand-edited file has one) is built with the ops.
+    if let Ok(r) = h.run("addreference", json!({"cable": cable.hex(), "direction": "to", "at": [at.x, at.y]})) {
         h.check();
         return (id(&r, "item"), id(&r, "reference"));
     }
@@ -1014,7 +1014,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
                 description: None,
                 subject: Subject::Cable(cable),
                 page,
-                form: Form::Drawn,
+                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: None },
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),

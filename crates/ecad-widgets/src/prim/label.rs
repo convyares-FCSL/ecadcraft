@@ -144,12 +144,18 @@ pub struct Chip<'a> {
     text: &'a str,
     selected: bool,
     closable: bool,
+    off: Option<&'a str>,
     look: Look,
 }
 
 impl<'a> Chip<'a> {
     pub fn new(text: &'a str) -> Self {
-        Self { text, selected: false, closable: false, look: Look::Auto }
+        Self { text, selected: false, closable: false, off: None, look: Look::Auto }
+    }
+    /// Greyed: it can't be taken now, and a hover says why.
+    pub fn off(mut self, why: Option<&'a str>) -> Self {
+        self.off = why;
+        self
     }
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
@@ -167,16 +173,22 @@ impl<'a> Chip<'a> {
 
     pub fn show(self, ui: &mut Ui) -> ChipResponse {
         let s = crate::SHELL;
-        let ink = if self.selected { s.text } else { s.text_2 };
+        let on = self.off.is_none();
+        let ink = match (on, self.selected) {
+            (false, _) => s.text_3,
+            (true, true) => s.text,
+            (true, false) => s.text_2,
+        };
         let g = galley(ui, self.text, ui_type::SMALL);
         let h = size::CONTROL_SMALL;
         // The close button: an icon-sized square after the text.
         let close_w = if self.closable { size::ICON } else { 0.0 };
-        let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * space::M + close_w, h), Sense::click());
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(g.size().x + 2.0 * space::M + close_w, h), if on { Sense::click() } else { Sense::hover() });
         let (text, selected) = (self.text, self.selected);
-        accessible(&response, || WidgetInfo::selected(Role::Button, true, selected, text), None);
+        accessible(&response, || WidgetInfo::selected(Role::Button, on, selected, text), self.off);
         if ui.is_rect_visible(rect) {
-            let hovered = self.look.hovered(&response);
+            let hovered = on && self.look.hovered(&response);
             let (fill, stroke) = if self.selected {
                 (s.accent_soft, Stroke::new(line::HAIRLINE_PX, color(s.accent_text)))
             } else if hovered {

@@ -55,7 +55,7 @@ Right-click the slash for the cable's wheel:
 | **Properties** (bottom) | Opens the right panel on the cable |
 | **Delete** (bottom left) | Deletes the cable; its wires stay |
 | **Scoot** (left) | Slides its mark along the wires |
-| **Reference** | Marks where the cable leaves the page. **Join** beside it moves where the fan's trunk joins an end |
+| **Add reference** (top left) | Says that the cable goes on elsewhere, or arrives from there ([References](references.md#add-a-reference)). **Join** beside it moves where the fan's trunk joins an end |
 
 - **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
   type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's

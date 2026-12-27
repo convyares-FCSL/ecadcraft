@@ -43,9 +43,6 @@ pub const SAVE_AS: &str = "Save As…";
 pub const CLOSE: &str = "Close project";
 pub const IMPORT_LIST: &str = "Import a list…";
 
-/// Why an item that is drawn in its place but not built is greyed.
-pub const NOT_IN_RELEASE: &str = "Not in this release";
-
 /// The ECAD mark's square and the icon buttons.
 const MARK: f32 = 20.0;
 const BUTTON: f32 = 28.0;
@@ -298,11 +295,6 @@ pub fn build_line() -> String {
 /// A quiet small line for a menu (the build's version under Help).
 fn quiet_line(ui: &egui::Ui, text: &str) -> egui::RichText {
     egui::RichText::new(text).font(bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(ecad_widgets::SHELL.text_3))
-}
-
-/// The hover of a control drawn in place but not built: "Not in this release" and why.
-pub(crate) fn not_in_release(why: &str) -> String {
-    format!("{}: {why}", crate::text::label(NOT_IN_RELEASE))
 }
 
 /// `project › page`, the project in bold, cut to `room` with an ellipsis (the page goes first).

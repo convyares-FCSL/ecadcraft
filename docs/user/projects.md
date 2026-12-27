@@ -11,7 +11,7 @@ its cross, Esc or the house button again goes back.
 
 - **Search projects** (top right) narrows the recent projects by name or folder.
 - **Side list**: **New project** and **Open project…**; then the views
-  **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
+  **Recent**, **Samples**, each with how many it holds, and **What's new** (this
   release's changes, area by area). At the
   foot, the standard a new project starts on.
 - **After an update**, the first start of another release than the one last started on this computer, a banner at the top of

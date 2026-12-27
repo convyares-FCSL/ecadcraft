@@ -51,7 +51,7 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
     let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h), doc(&mut h).cables().keys().copied());
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
-    assert_eq!(typed.cables, 1);
+    assert_eq!(typed.cables.len(), 1);
     assert!(typed.length > 11.0 && typed.without_length == 0, "its typed length is summed: {typed:?}");
 }
 

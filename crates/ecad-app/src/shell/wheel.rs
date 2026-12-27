@@ -127,6 +127,7 @@ impl crate::shell::app::App {
             && self.over_shown_page(&ctx, at)
         {
             let cursor = self.cad.canvas.xf.map_or(self.cad.session.cursor, |xf| xf.to_world(at));
+            self.pick_line(at);
             match kind::under_cursor(&self.cad.session, cursor) {
                 Ok(target) => self.open_wheel(at, target, true),
                 Err(why) => self.refuse("Wheel", why.to_string(), None),
@@ -172,6 +173,10 @@ impl crate::shell::app::App {
             && let Some(slot) = slots.iter_mut().find(|s| s.as_ref().is_some_and(to_cable))
         {
             *slot = actions::find(TAKE_OFF);
+        }
+        // Only a line of a report page has a row to go to.
+        if self.page_lines.picked().is_none() {
+            slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "page.linerow")).for_each(|s| *s = None);
         }
         // A number is offered what it is not, and a hidden text to be shown.
         let form = slots.iter().flatten().any(|a| a.id == "wire.inline").then(|| self.number_form(Some(&target)));
@@ -879,21 +884,6 @@ impl crate::shell::app::App {
                 }
             }
             App::PlcNodes => self.show_list(ListsView::Plc),
-            // Wire ▸ Reference places the reference arrow, as Find symbol does.
-            App::Continuation => {
-                // The arrow the project chose (`continuation.symbol`); a project symbol made as an arrow is placed by `place`.
-                let key = self.project.clone().and_then(|p| {
-                    p.read(&mut self.cad.session, |p, _| {
-                        match ecad_electrical::continuations::arrow_symbol(p.ledger.document(), ecad_electrical::continuations::PROJECT_CHOICE) {
-                            Ok(ecad_electrical::continuations::ArrowSymbol::Starter(s)) => Some(s.key),
-                            _ => None,
-                        }
-                    })
-                    .ok()
-                    .flatten()
-                });
-                self.start_pick(crate::library::search::Pick::Symbol(key.unwrap_or(ecad_electrical::symbols::StarterKey::Continuation)))?
-            }
             App::PlcSlot => {
                 self.start_command(a.command)?;
                 self.shell.tools.placing.query = PLC_WORD.to_string();
@@ -905,7 +895,6 @@ impl crate::shell::app::App {
                 let (strip, point) = found.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
                 self.swap_terminal(strip, point)?;
             }
-            App::Coming => return Err(AppError::refused(actions::COMING)),
             App::AgentPanel => self.set_agent_panel(true),
             App::MakeBusbar => {
                 // Every selected line's wire, as the wheel classifies each.
@@ -994,6 +983,8 @@ impl crate::shell::app::App {
                     self.panel.reveal(pg);
                 }
             }
+            App::LineRow if self.page_lines.picked().is_none() => return Err(AppError::refused(tr!("reports.page.click_a_line_first"))),
+            App::LineRow => self.show_picked_row(),
             App::Print => self.open_print_here(),
             App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
             App::NewPage => {

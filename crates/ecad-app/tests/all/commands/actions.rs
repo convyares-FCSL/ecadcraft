@@ -24,8 +24,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablemark",
     "cablecore",
     "cablefan",
-    "cablereference",
-    "cablecontinue",
+    "addreference",
     "cablegoto",
     "cablereferences",
     "drawtable",
@@ -393,8 +392,8 @@ fn tool_groups_list_tools_and_window_actions_and_none_is_greyed() {
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
             vec!["PLC slot", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
-            vec!["Wire", "Multi-wire", "Bridge", "Reference", "Potential", "Turn"],
-            vec!["Cable slash", "Cable from reference", "Cable mark (twist or screen)"],
+            vec!["Wire", "Multi-wire", "Bridge", "Add reference", "Potential", "Turn"],
+            vec!["Cable slash", "Cable mark (twist or screen)"],
             vec!["Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
             vec!["TS35 × 7.5", "TS35 × 15", "TS15"],
@@ -418,7 +417,6 @@ fn tool_groups_list_tools_and_window_actions_and_none_is_greyed() {
             // The edit tools of Modify begin on what is selected.
             let on_selection = g == ToolGroup::Modify && matches!(a.params, Params::Selected | Params::SelectedWith(_));
             assert!(a.is_tool() || on_selection || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
-            assert_ne!(a.params, Params::App(actions::App::Coming), "{}", a.id);
             assert!(!matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{} is greyed", a.id);
         }
     }

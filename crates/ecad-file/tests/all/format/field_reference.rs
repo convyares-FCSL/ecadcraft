@@ -182,7 +182,8 @@ fn not_in_the_fixture(notes: &mut Stored) {
     note::<ecad_model::ProjectInfo>(notes, json!({}));
     note::<ecad_model::document::project::ChecksLeftOut>(notes, json!({}));
     note::<o::devices::RatedFrequency>(notes, json!({"low": 47.0, "high": 63.0}));
-    note::<o::aid::Aid>(notes, json!({"continuation": {"name": "24V", "caption": null}}));
+    note::<o::aid::Aid>(notes, json!({"continuation": {"name": "24V", "caption": null, "direction": "to"}}));
+    note::<ecad_model::Form>(notes, json!({"CableEnd": {"direction": "from", "link": id(1)}}));
     note::<ecad_model::Primitive>(notes, json!({"Arc": {"center": {"x": 0.0, "y": 0.0}, "radius": 1.0, "start": 0.0, "end": 1.0}}));
     note::<ecad_model::FillPattern>(notes, json!({"Dots": {"spacing": 2.5}}));
     note::<o::styles::cable::CoreOffer>(notes, json!({"grouped": {"groups": 2, "per_group": 2}}));

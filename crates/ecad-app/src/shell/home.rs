@@ -4,7 +4,7 @@
 //! is open, dimmed over the workspace otherwise (the cross or Esc goes back).
 //!
 //! - Head: Home, and a search of the recent projects.
-//! - Side list: **New project**, **Open project…**; the views **Recent**, **Templates**
+//! - Side list: **New project**, **Open project…**; the views **Recent**
 //!   and **Samples**; at the foot the recovery line and the standard a new project starts on.
 //! - Recent: **Pick up where you left** (the project picked in the table, else the open one, else
 //!   the newest: its page picture, page count, file, checks and what to do next) over the table of
@@ -13,7 +13,7 @@
 //! New project asks a name and a folder first ([`NewDraft`]). The recent list is app state
 //! ([`crate::shell::state::Views::recent`]), never part of a project file.
 //!
-//! Excluded: templates and a recovery list (drawn greyed). Save, Save As, Close and
+//! Excluded: templates and a recovery list. Save, Save As, Close and
 //! Settings are in the title bar's File menu.
 
 use ecad_text_macros::tr;
@@ -424,39 +424,26 @@ fn header(t: &mut App, ui: &mut egui::Ui, rect: Rect, over: bool, todo: &mut Vec
 }
 
 /// A row of the side list: an icon, its name and, for a view of things, how many it holds.
-fn nav_row(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, count: Option<usize>, on: bool, why: Option<&str>) -> bool {
+fn nav_row(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, count: Option<usize>, on: bool) -> bool {
     let s = ecad_widgets::SHELL;
     let col = ecad_widgets::color;
-    let enabled = why.is_none();
-    let r = ui.interact(rect, egui::Id::unique(("ecad.home.nav", text)), if enabled { Sense::click() } else { Sense::hover() });
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, count.map_or_else(|| text.to_string(), |n| format!("{text}, {n}"))));
+    let r = ui.interact(rect, egui::Id::unique(("ecad.home.nav", text)), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, count.map_or_else(|| text.to_string(), |n| format!("{text}, {n}"))));
     let round = ecad_widgets::style::corner(radius::BUTTON);
     if on {
         ui.painter().rect_filled(rect, round, col(s.active));
         ui.painter().vline(rect.left() + 1.0, rect.y_range(), Stroke::new(line::EMPHASIS_PX, col(s.accent)));
-    } else if enabled && (r.hovered() || r.has_focus()) {
+    } else if r.hovered() || r.has_focus() {
         ui.painter().rect_filled(rect, round, col(s.hover));
     }
-    let ink = if !enabled {
-        s.text_3
-    } else if on {
-        s.text
-    } else {
-        s.text_2
-    };
+    let ink = if on { s.text } else { s.text_2 };
     let mark = Rect::from_center_size(pos2(rect.left() + space::L + size::ICON / 2.0, rect.center().y), vec2(size::ICON, size::ICON));
     ecad_widgets::icons::paint(ui.painter(), mark, icon, col(ink));
     bar::text_at(ui, mark.right() + space::M, rect.center().y, text, if on { ui_type::BODY_EMPHASIS } else { ui_type::BODY }, col(ink));
     if let Some(n) = count.map(|n| n.to_string()) {
         bar::text_at(ui, rect.right() - space::L - bar::text_width(ui, &n, ui_type::SMALL), rect.center().y, &n, ui_type::SMALL, col(s.text_3));
     }
-    match why {
-        Some(why) => {
-            r.on_hover_text(title_bar::not_in_release(why));
-            false
-        }
-        None => r.clicked(),
-    }
+    r.clicked()
 }
 
 /// The side list: what to start (New, Open), the views, and at its foot the recovery line
@@ -480,14 +467,13 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     ui.painter().hline(rule.x_range(), rule.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
     let view = t.shell.home.view;
     let recent = t.shell.views.recent.len();
-    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::History, tr!("shell.home.recent_view"), Some(recent), view == View::Recent, None) {
+    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::History, tr!("shell.home.recent_view"), Some(recent), view == View::Recent) {
         todo.push(Do::View(View::Recent));
     }
-    nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Table, tr!("shell.home.templates"), Some(0), false, Some(tr!("shell.home.template_sub")));
-    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Pages, tr!("shell.home.samples_view"), Some(1), view == View::Samples, None) {
+    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Pages, tr!("shell.home.samples_view"), Some(1), view == View::Samples) {
         todo.push(Do::View(View::Samples));
     }
-    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Cloud, tr!("shell.home.whats_new"), None, view == View::WhatsNew, None) {
+    if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Cloud, tr!("shell.home.whats_new"), None, view == View::WhatsNew) {
         todo.push(Do::View(View::WhatsNew));
     }
     // The foot, and over it what is about ECAD itself.
@@ -500,16 +486,16 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
         y += step;
         r
     };
-    if nav_row(ui, low(), Icon::Gear, crate::text::label(crate::shell::SETTINGS), None, false, None) {
+    if nav_row(ui, low(), Icon::Gear, crate::text::label(crate::shell::SETTINGS), None, false) {
         todo.push(Do::Settings);
     }
-    if nav_row(ui, low(), Icon::Book, tr!("shell.top_bar.help"), None, view == View::Learn, None) {
+    if nav_row(ui, low(), Icon::Book, tr!("shell.top_bar.help"), None, view == View::Learn) {
         todo.push(Do::View(View::Learn));
     }
-    if nav_row(ui, low(), Icon::Help, tr!("shell.home.about"), None, view == View::About, None) {
+    if nav_row(ui, low(), Icon::Help, tr!("shell.home.about"), None, view == View::About) {
         todo.push(Do::View(View::About));
     }
-    if nav_row(ui, low(), Icon::Bug, tr!("shell.report.menu"), None, false, None) {
+    if nav_row(ui, low(), Icon::Bug, tr!("shell.report.menu"), None, false) {
         todo.push(Do::Report);
     }
     ui.painter().hline(foot.x_range(), foot.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));

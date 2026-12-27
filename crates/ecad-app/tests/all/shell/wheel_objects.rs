@@ -128,7 +128,7 @@ fn a_device_a_wire_and_a_cable() {
     core.cable = Some(cable);
     let s = slots(&mut h, &core);
     let names: Vec<&str> = s.iter().map(|x| x.0).collect();
-    assert_eq!(names, ["Edit tag", "Cable view", "Go to reference", "Show row", "Properties", "Delete", "Scoot", "Reference"]);
+    assert_eq!(names, ["Edit tag", "Cable view", "Go to reference", "Show row", "Properties", "Delete", "Scoot", "Add reference"]);
     assert_eq!((s[0].1.clone(), s[7].1.clone()), (vec!["Core labels"], vec!["Join"]));
     act(&mut h, "cable.edittag", &core);
     type_in_the_box(&mut h, "-W91");

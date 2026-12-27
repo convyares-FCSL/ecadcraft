@@ -427,6 +427,13 @@ impl DevicesPanel {
         self.seen = Some((serial, count));
     }
 
+    /// Pick `device`'s row in the table and scroll to it.
+    pub(crate) fn go_to(&mut self, device: DeviceId) {
+        self.filter.clear();
+        self.table.go_to(&self.source, &[device]);
+        self.selected = Some(device);
+    }
+
     /// Bring the panel layout page's groups up to date: made again after a change or when another page opens,
     /// `None` on any other page.
     pub fn sync_panel(&mut self, serial: u64, p: &ecad_engine::Project) {

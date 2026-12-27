@@ -137,11 +137,11 @@ fn every_core_reaches_the_mark_of_a_cable_that_goes_on() {
             let made =
                 run(&mut h, "cableslash", json!({"from": at(-40.0, -1.2), "to": at(-39.0, wide + 1.2), "tag": format!("-W{}", 900 + i * 4 + turn)}));
             let k = CableId(id(&made, "cable"));
-            run(&mut h, "cablereference", json!({"cable": k.hex(), "at": at(gap, wide / 2.0)}));
+            run(&mut h, "addreference", json!({"cable": k.hex(), "direction": "to", "at": at(gap, wide / 2.0)}));
             assert_eq!(check(&doc(&mut h), page, k, &what), 1, "{what}");
             let next = PageId(id(&run(&mut h, "newpage", json!({"title": "Next"})), "page"));
             h.state_mut().show_page(next).unwrap();
-            run(&mut h, "cablecontinue", json!({"cable": k.hex(), "at": at(0.0, 0.0), "toward": at(-30.0, 0.0)}));
+            run(&mut h, "addreference", json!({"cable": k.hex(), "direction": "from", "link": "auto", "at": at(0.0, 0.0), "toward": at(-30.0, 0.0)}));
             let d = doc(&mut h);
             assert_eq!((check(&d, page, k, &what), check(&d, next, k, &what)), (1, 1), "{what}, carried on");
         }

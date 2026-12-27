@@ -1,7 +1,7 @@
 //! The ribbon's contents: for each workspace's tab, its captioned groups of buttons. Like the action
 //! table ([`crate::commands::actions`]) this is data and defines no command: a button names an
 //! action, a tool group (its last-used tool, as the tool strip's group button did), a shell command
-//! the window runs ([`ShellRun`]), or is drawn in its place greyed with its reason ([`Run::Off`]).
+//! the window runs ([`ShellRun`]). What is not built has no button.
 //! A test checks every action named is in the action table.
 //!
 //! A group has a fixed row of buttons on the ribbon and a panel under its caption with the rest of it: the buttons that
@@ -9,7 +9,7 @@
 //! What stands in the row of Draw ▸ Schematic fits at 1920 x 1080. When the ribbon is too narrow, buttons go into
 //! their groups' panels in the order of their [`Stand::Until`], then groups fold into their caption button in the order of
 //! their `fold` (lowest first), and nothing is cut. A group that [`STAYS`] keeps the rest of its row at any width.
-//! The groups used all day fold last; one whose buttons are all greyed folds first.
+//! The groups used all day fold last.
 
 use ecad_electrical::lists::columns::ListKind;
 use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
@@ -32,8 +32,6 @@ pub enum Run {
     Menu(Menu),
     /// Something the window does.
     Shell(ShellRun),
-    /// Drawn in place, greyed: not in this release, and why.
-    Off(&'static str),
 }
 
 /// What the window does for a [`Run::Shell`] button.
@@ -274,9 +272,6 @@ pub enum StructureRun {
     ShowDevices,
 }
 
-/// Why the parts list cannot be seen on its sheet from here.
-const WHY_ON_SHEET: &str = "The list on its sheet comes later; Add to project makes its page in the book.";
-
 /// What a Devices \u{25b8} Parts list ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartsRun {
@@ -303,6 +298,8 @@ pub enum TableExport {
 pub enum ReportPageRun {
     /// Open the list the page is made from.
     List,
+    /// Open that list at the row of the line picked on the page.
+    Row,
     /// The page's rows, as CSV or Excel.
     Export(TableExport),
     /// Its columns, group or filter: the page's Properties, at that line.
@@ -590,23 +587,12 @@ const fn in_panel(button: Button) -> Button {
 const fn more(label: &'static str, icon: Icon, run: Run) -> Button {
     in_panel(b(label, icon, None, run))
 }
-const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
-    Button { label, icon, key: None, run: Run::Off(why), stand: Stand::Row }
-}
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
     Group { caption, buttons, tools, fold }
 }
 
-/// Why the tools the design shows and ECAD cannot do yet are greyed.
-pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
-pub const WHY_REPORT_LINE: &str = "Picking a line of a report page comes later; Its manager opens the list.";
-pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
-pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
-
 const SPLIT: Button = b("Split", Icon::Table, None, Run::Shell(ShellRun::Split));
-const DETACH: Button = off("Detach", Icon::Share, WHY_WINDOWS);
-const NEW_WINDOW: Button = off("New window", Icon::NewPage, WHY_WINDOWS);
-const EDITORS: Group = g("Editors", 1, &[SPLIT, DETACH, NEW_WINDOW], &[]);
+const EDITORS: Group = g("Editors", 1, &[SPLIT], &[]);
 
 const MODIFY: Group = g(
     "Modify",
@@ -647,7 +633,7 @@ const SCHEMATIC: &[Group] = &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
             until(7, b("Multi-wire", Icon::WireSet, None, Run::Action("wire.multi"))),
             until(6, b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge"))),
-            until(5, b("Reference", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation"))),
+            until(5, b("Add reference", Icon::GoTo, Some("tool.continue"), Run::Action("reference.add"))),
             more("Potential", Icon::Line, Run::Action("wire.potentialline")),
             more("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
             more("Wire order", Icon::Number, Run::Shell(ShellRun::Mode("wireorder"))),
@@ -656,6 +642,7 @@ const SCHEMATIC: &[Group] = &[
             more("Join", Icon::Junction, Run::Action("wire.jointool")),
             more("Connect", Icon::Connect, Run::Action("wire.connecttool")),
             more("Disconnect", Icon::Disconnect, Run::Action("wire.disconnecttool")),
+            more("Go to reference", Icon::GoTo, Run::Action("reference.gototool")),
         ],
         &[ToolGroup::Wire],
     ),
@@ -667,14 +654,13 @@ const SCHEMATIC: &[Group] = &[
             until(4, b("Cable view", Icon::Eye, None, Run::Action("cable.viewtool"))),
             more("Draw as text", Icon::Cable, Run::Action("cable.astext")),
             more("Draw with a slash", Icon::Cable, Run::Action("cable.asslash")),
-            more("Reference", Icon::GoTo, Run::Action("cable.continue")),
             more("Twist or screen mark", Icon::Cable, Run::Action("cable.mark")),
             more("Core labels", Icon::Number, Run::Action("cable.corestool")),
             more("Add to cable", Icon::Cable, Run::Action("cable.add")),
             more("Take off cable", Icon::Disconnect, Run::Action("wire.takeoffcable")),
             more("Join", Icon::Junction, Run::Action("cable.jointool")),
-            more("Add reference", Icon::GoTo, Run::Action("cable.referencetool")),
-            more("Go to reference", Icon::GoTo, Run::Action("cable.gototool")),
+            more("Add reference", Icon::GoTo, Run::Action("reference.add")),
+            more("Go to reference", Icon::GoTo, Run::Action("reference.gototool")),
         ],
         &[ToolGroup::Cable],
     ),
@@ -715,7 +701,7 @@ const SINGLE_LINE: &[Group] = &[
         4,
         &[
             b("Line", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
-            b("Reference", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
+            b("Add reference", Icon::GoTo, Some("tool.continue"), Run::Action("reference.add")),
         ],
         &[ToolGroup::Wire],
     ),
@@ -738,7 +724,7 @@ const REPORT: &[Group] = &[
         2,
         &[
             b("Its manager", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List))),
-            off("Row of this line", Icon::GoTo, WHY_REPORT_LINE),
+            b("Row of this line", Icon::GoTo, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Row))),
         ],
         &[],
     ),
@@ -979,13 +965,11 @@ const TABLE_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::Table
 const TABLE_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::TableExport(TableExport::Excel)));
 const PARTS_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Copy))));
 const PARTS_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Excel))));
-const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), EXPORT], &[]);
+const DATA: Group = g("Data", 2, &[EXPORT], &[]);
 /// An I/O list comes in here as well as going out.
 const IO_DATA: Group = g("Data", 2, &[b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))), EXPORT], &[]);
 /// A device list comes in here as well as going out.
 const DEVICE_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))), EXPORT], &[]);
-/// Why the tables' Import is greyed.
-const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g(
     "Go to",
     3,
@@ -1092,12 +1076,7 @@ const TERMINALS: &[Group] = &[
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
 const PARTS_LIST: &[Group] = &[
     g("Rows", 4, &[b("Item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]),
-    g(
-        "Show",
-        3,
-        &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group))), off("On the sheet", Icon::NewPage, WHY_ON_SHEET)],
-        &[],
-    ),
+    g("Show", 3, &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group)))], &[]),
     g("Data", 2, &[b("Export", Icon::Share, None, Run::Menu(Menu::ExportParts))], &[]),
     REPORT_GROUP,
     EDITORS,
@@ -1287,8 +1266,6 @@ const THREE_D: &[Group] = &[
         &[
             b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
             b("Update from 3D", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::UpdateFrom3d))),
-            off("Send", Icon::Share, WHY_SOLIDCRAFT),
-            off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
         ],
         &[],
     ),
@@ -1422,9 +1399,6 @@ const REVISIONS: &[Group] = &[
     ),
 ];
 
-/// Why a shared library cannot be opened.
-const WHY_ECADLIB: &str = "Shared libraries come later.";
-
 /// Library \u{25b8} Symbols.
 const LIBRARY: &[Group] = &[
     g(
@@ -1433,7 +1407,6 @@ const LIBRARY: &[Group] = &[
         &[
             b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")),
             b("Symbol from drawing", Icon::Pencil, None, Run::Shell(ShellRun::Library(LibraryRun::FromDrawing))),
-            off("Open .ecadlib", Icon::Folder, WHY_ECADLIB),
         ],
         &[],
     ),
@@ -1449,8 +1422,8 @@ const LIBRARY: &[Group] = &[
     g("Find", 1, &[b("Find symbol", Icon::Search, None, Run::Action("find.symbol"))], &[]),
 ];
 
-/// Library \u{25b8} Parts: read from the project until the catalogue comes.
-const LIBRARY_PARTS: &[Group] = &[g("New", 1, &[off("Part", Icon::Plus, WHY_LIBRARY)], &[])];
+/// Library \u{25b8} Parts: the parts the project uses, to read; nothing to press.
+const LIBRARY_PARTS: &[Group] = &[];
 
 const fn images(run: ImagesRun) -> Run {
     Run::Shell(ShellRun::Library(LibraryRun::Images(run)))

@@ -91,6 +91,8 @@ pub enum State {
     None,
     /// The last continuation caption typed (offered next time; `contcaption`).
     LastCaption,
+    /// The name of the last wire reference added (offered next time; `addreference`).
+    LastReference,
     /// The location and function conflicts waiting for an answer (`setlocation`,
     /// `setfunction`, `setprop`, `conflicts`). Any committed edit leaves them.
     Conflicts,
@@ -105,6 +107,8 @@ pub enum Slot<'a> {
     None,
     /// [`State::LastCaption`]: the caption, which the command may change.
     LastCaption(&'a mut Option<String>),
+    /// [`State::LastReference`]: the name, which the command may change.
+    LastReference(&'a mut Option<String>),
     /// [`State::Conflicts`]: those waiting, and the ones to wait once the edit is committed (none
     /// set: a committed edit leaves them, no edit keeps them).
     Conflicts { waiting: &'a [Conflict], set: &'a mut Option<Vec<Conflict>> },

@@ -689,7 +689,8 @@ impl App {
         let rect = page_rect.unwrap_or(slots.main);
         // Asked before the page takes the click: a double-click on a reference follows it, on any other text edits it.
         let followed = self.double_clicked_reference(&ctx);
-        self.cad.leave_double_click = followed.is_some();
+        let row = followed.is_none() && self.lines_pointed_at(&ctx);
+        self.cad.leave_double_click = followed.is_some() || row;
         in_rect(ui, rect, "ecad.shell.page", |ui| {
             if page_rect.is_none() {
                 ui.set_invisible();
@@ -699,6 +700,9 @@ impl App {
         });
         if let Some(shows) = followed {
             self.follow_reference(shows);
+        }
+        if row {
+            self.show_picked_row();
         }
         self.drop_dragged(&ctx, page_rect);
         crate::canvas::paint(self, ui, page_rect);
