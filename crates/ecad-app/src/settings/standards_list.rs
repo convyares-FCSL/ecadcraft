@@ -104,6 +104,7 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit
 pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => crate::text::label(value).to_string(),
+        _ if is_connector_type(e) => crate::text::label(value).to_string(),
         // An empty list's word.
         ecad_model::registry::Kind::Parsed { .. } if value == "none" => crate::text::label(value).to_string(),
         _ => value.to_string(),
@@ -115,12 +116,20 @@ pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
 struct Row {
     entry: &'static Entry,
     value: String,
+    /// The name a stored type is read by.
+    named: Option<String>,
     from: Source,
+}
+
+impl Row {
+    fn shown(&self) -> String {
+        value_shown(self.entry, self.named.as_deref().unwrap_or(&self.value))
+    }
 }
 
 impl PartialEq for Row {
     fn eq(&self, o: &Row) -> bool {
-        self.entry.key == o.entry.key && self.value == o.value && self.from == o.from
+        self.entry.key == o.entry.key && self.value == o.value && self.named == o.named && self.from == o.from
     }
 }
 
@@ -132,7 +141,18 @@ pub(crate) fn entries() -> impl Iterator<Item = &'static Entry> {
 
 fn row(doc: &Document, entry: &'static Entry) -> Row {
     let r = ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project());
-    Row { entry, value: value_text(entry, &r, doc.settings().length_unit), from: r.from }
+    let value = value_text(entry, &r, doc.settings().length_unit);
+    Row { entry, named: type_named(doc, entry, &value), value, from: r.from }
+}
+
+/// Whether `e` is a connector type, picked from the list of them.
+pub(crate) fn is_connector_type(e: &Entry) -> bool {
+    e.key == ecad_electrical::defaults::connectors::BUILDER_FAMILY.key
+}
+
+/// The name of the connector type `value` stands for, where `e` is one.
+pub(crate) fn type_named(doc: &Document, e: &Entry, value: &str) -> Option<String> {
+    is_connector_type(e).then(|| ecad_electrical::connectors::saved::shown(doc, value))
 }
 
 /// The table's widths under which the Key column, then the Group column too, are left out, so the others keep the room
@@ -154,6 +174,8 @@ pub struct DefaultsSource {
     rows: Vec<Row>,
     /// The project's length unit, which the values are in.
     pub(crate) unit: LengthUnit,
+    /// The project's saved connector types.
+    pub(crate) connector_types: Vec<crate::settings::connector_types::OwnType>,
 }
 
 impl Default for DefaultsSource {
@@ -180,6 +202,7 @@ impl Default for DefaultsSource {
             keys: Vec::new(),
             rows: Vec::new(),
             unit: LengthUnit::default(),
+            connector_types: Vec::new(),
         }
     }
 }
@@ -188,6 +211,7 @@ impl DefaultsSource {
     /// Every row from `doc` (first show, new project).
     pub fn build(&mut self, doc: &Document) {
         self.unit = doc.settings().length_unit;
+        self.connector_types = crate::settings::connector_types::read(doc);
         self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
@@ -195,6 +219,7 @@ impl DefaultsSource {
     /// Resolve every entry again and return the rows whose value or source changed.
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
         self.unit = doc.settings().length_unit;
+        self.connector_types = crate::settings::connector_types::read(doc);
         let mut touched = Vec::new();
         for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);
@@ -256,7 +281,7 @@ impl TableSource for DefaultsSource {
         match col {
             SETTING => Cell::Text(crate::text::label(r.entry.label).to_string()),
             GROUP => Cell::read(crate::text::label(r.entry.group)),
-            VALUE => Cell::Text(value_shown(r.entry, &r.value)),
+            VALUE => Cell::Text(r.shown()),
             FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),
             KEY => Cell::read(r.entry.key),
             _ => Cell::Empty,
@@ -264,10 +289,7 @@ impl TableSource for DefaultsSource {
     }
 
     fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
-        self.rows
-            .get(usize::from(key))
-            .map(|r| format!("{}: {} ({})", r.entry.key, value_shown(r.entry, &r.value), source_word(r.from)))
-            .unwrap_or_default()
+        self.rows.get(usize::from(key)).map(|r| format!("{}: {} ({})", r.entry.key, r.shown(), source_word(r.from))).unwrap_or_default()
     }
 
     fn chips(&self) -> &[&'static str] {

@@ -13,6 +13,7 @@
 //!
 //! Families and their pin counts are data ([`crate::connectors::families`]); side keys are catalogue code ([`crate::symbols`]).
 
+use ecad_model::objects::styles::ConnectorLayout;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
@@ -58,14 +59,6 @@ impl ConnectorPiece {
             ConnectorPiece::CodingPin => "Coding pin",
             ConnectorPiece::DustCap => "Dust cap",
         }
-    }
-}
-ecad_model::word_enum! {
-    /// How a connector builder lays out its pins.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum BuilderLayout {
-        Row,
-        Pins,
     }
 }
 use crate::CmdError;
@@ -188,7 +181,7 @@ pub static BUILDER_FAMILY: Entry = Entry {
     label: "Connector: type first offered",
     group: GROUP,
 
-    kind: Kind::Parsed { max_chars: 48, parse: crate::connectors::families::reads },
+    kind: Kind::Parsed { max_chars: 48, parse: crate::connectors::saved::storable },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -221,7 +214,7 @@ pub static BUILDER_LAYOUT: Entry = Entry {
     label: "Connector: drawing first offered",
     group: GROUP,
 
-    kind: Kind::Choice(<BuilderLayout as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<ConnectorLayout as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,

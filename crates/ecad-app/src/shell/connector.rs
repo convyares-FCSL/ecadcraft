@@ -19,7 +19,7 @@ use eframe::egui::{self, vec2};
 
 use ecad_electrical::connectors::{self as cn, FamilyRules, Names, families};
 use ecad_electrical::defaults::connectors::{ConnectorPiece, ConnectorSide};
-use ecad_engine::project::ConnectorChoice;
+use ecad_engine::project::{ConnectorChoice, SAVE_TYPE};
 use ecad_model::Word;
 use ecad_model::objects::devices::ConnectorFamily;
 use ecad_model::objects::parts::Half;
@@ -52,7 +52,8 @@ pub const SECTIONS: [(&str, &[&str]); 5] = [
 /// The prompts whose answer is typed.
 const TYPE_NAME: &str = "Type name";
 const NAME_LIST: &str = "Pin names, comma-separated";
-/// The section of the pins and that of the pieces to buy.
+/// The sections of the type, of the pins and of the pieces to buy.
+const TYPE: usize = 1;
 const PINS: usize = 2;
 const PIECES: usize = 3;
 /// The answer that asks for a type of one's own.
@@ -75,6 +76,8 @@ pub struct State {
     typed: Option<(String, String)>,
     /// What is being typed in the builder for a prompt whose answer is not one of its chips.
     entry: String,
+    /// **Save as type**, under the sections.
+    save: crate::settings::connector_types::SaveAs,
 }
 
 impl State {
@@ -161,10 +164,17 @@ impl App {
         st.last = Some((label.clone(), default.clone()));
         let answers = st.answers.clone();
         // Nothing more is said of a connector once its first pins are placed.
-        let pins = if label.starts_with("Next line") { Vec::new() } else { st.pins() };
+        let placed = label.starts_with("Next line");
+        let built = if placed { Vec::new() } else { st.pins() };
         let family = st.family().unwrap_or_default();
         let mut entry = std::mem::take(&mut st.entry);
-        let was = if pins.is_empty() { ConnectorChoice::default() } else { self.connector_choice(|c| c.clone()).unwrap_or_default() };
+        let mut save = std::mem::take(&mut st.save);
+        let was = if placed { ConnectorChoice::default() } else { self.connector_choice(|c| c.clone()).unwrap_or_default() };
+        // A saved type says its pins itself; any other is asked for them.
+        let pins = was.from.as_ref().map_or(built, |t| t.pins.clone());
+        let was = if pins.is_empty() { ConnectorChoice::default() } else { was };
+        let own: Vec<String> = self.read_doc(|doc| cn::saved::list(doc).into_iter().map(|(_, n)| n).collect()).unwrap_or_default();
+        let mut save_as = None;
         let mut choice = was.clone();
         let open = section_of(&label);
         let tag =
@@ -187,7 +197,13 @@ impl App {
                     for (i, (title, prompts)) in SECTIONS.iter().enumerate() {
                         let set = !pins.is_empty() && matches!(i, PINS | PIECES);
                         let shown = open == Some(i) || set;
-                        let summary = if i == PIECES { pieces_words(&choice) } else { summary(prompts, &answers, open == Some(i)) };
+                        let summary = match (i, &choice.from) {
+                            (PIECES, _) => pieces_words(&choice),
+                            // As they are saved: a type's name may be a word of the form's.
+                            (TYPE, Some(from)) => from.name.clone(),
+                            (PINS, Some(from)) => tr!("connectors.builder.n_pins", n = from.pins.len()).to_string(),
+                            _ => summary(prompts, &answers, open == Some(i)),
+                        };
                         header(ui, title, &summary, shown);
                         if !shown {
                             continue;
@@ -203,8 +219,8 @@ impl App {
                                     }
                                 });
                             }
-                            1 if label == TYPE_NAME => type_answer(ui, tr!("connectors.builder.type_name"), &mut entry, &mut send),
-                            1 => types(ui, default.as_deref(), &mut send),
+                            TYPE if label == TYPE_NAME => type_answer(ui, tr!("connectors.builder.type_name"), &mut entry, &mut send),
+                            TYPE => types(ui, &own, default.as_deref(), &mut send),
                             PINS if set => describe(ui, &pins, &mut choice),
                             PINS => {
                                 ui.horizontal_wrapped(|ui| {
@@ -245,6 +261,10 @@ impl App {
                             }
                         });
                     }
+                    if !pins.is_empty() {
+                        ui.add_space(space::S);
+                        save_as = crate::settings::connector_types::save_as(ui, "ecad.connector", &mut save, &own);
+                    }
                     ui.separator();
                     // Tag, description and the two halves (one device, two halves).
                     let t = tag.clone().unwrap_or_else(|| "-X?".into());
@@ -273,6 +293,14 @@ impl App {
                 });
             });
         self.shell.tools.builder.entry = entry;
+        if let Some((name, replace)) = save_as {
+            // The form saves it, as it places it: nothing else may change the project while it runs.
+            self.connector_choice(|c| c.save = Some((name.clone(), replace)));
+            let refusal = self.cad.session.input(Input::Keyword(SAVE_TYPE.into())).err().map(|e| e.to_string());
+            save.settle(name, refusal);
+            self.after_logic();
+        }
+        self.shell.tools.builder.save = save;
         if choice != was {
             self.connector_choice(|c| *c = choice);
         }
@@ -316,9 +344,22 @@ fn type_answer(ui: &mut egui::Ui, name: &str, text: &mut String, send: &mut Opti
     });
 }
 
-/// Every listed type, a row for each group, and one of one's own.
-fn types(ui: &mut egui::Ui, default: Option<&str>, send: &mut Option<String>) {
+/// The types saved in the project, then every listed type, a row for each group, and one of one's own.
+fn types(ui: &mut egui::Ui, own: &[String], default: Option<&str>, send: &mut Option<String>) {
     egui::ScrollArea::vertical().id_salt("ecad.connector.types").max_height(TYPES_HEIGHT).show(ui, |ui| {
+        if !own.is_empty() {
+            ui.horizontal_top(|ui| {
+                row_label(ui, tr!("connectors.builder.this_project"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
+                    for name in own {
+                        if prim::Chip::new(name).selected(default == Some(name.as_str())).show(ui).response.clicked() {
+                            *send = Some(name.clone());
+                        }
+                    }
+                });
+            });
+        }
         for group in families::families().chunk_by(|a, b| a.group == b.group) {
             let Some(first) = group.first() else { continue };
             ui.horizontal_top(|ui| {
@@ -385,7 +426,7 @@ fn describe(ui: &mut egui::Ui, pins: &[String], choice: &mut ConnectorChoice) {
     });
 }
 
-/// The pieces to buy with each half, to tick.
+/// The pieces to buy with each half, to tick: a saved type's own first, as they are bought.
 fn pieces(ui: &mut egui::Ui, halves: Option<&str>, choice: &mut ConnectorChoice) {
     for half in Half::ALL {
         let (words, without) = match half {
@@ -399,7 +440,10 @@ fn pieces(ui: &mut egui::Ui, halves: Option<&str>, choice: &mut ConnectorChoice)
             row_label(ui, words);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-                for piece in ConnectorPiece::ALL {
+                saved_pieces(ui, Some(*half), choice);
+                let brought = |p: ConnectorPiece| choice.from.iter().flat_map(|f| &f.pieces).any(|x| x.half == Some(*half) && x.piece == Some(p));
+                let others: Vec<ConnectorPiece> = ConnectorPiece::ALL.iter().copied().filter(|p| !brought(*p)).collect();
+                for piece in &others {
                     let key = (*half, *piece);
                     let on = choice.parts.contains(&key);
                     if prim::Chip::new(crate::text::label(piece.name())).selected(on).show(ui).response.clicked() && !choice.parts.remove(&key) {
@@ -409,15 +453,34 @@ fn pieces(ui: &mut egui::Ui, halves: Option<&str>, choice: &mut ConnectorChoice)
             });
         });
     }
+    if choice.from.as_ref().is_some_and(|f| f.pieces.iter().any(|p| p.half.is_none())) {
+        ui.horizontal_top(|ui| {
+            row_label(ui, tr!("connectors.builder.both_halves"));
+            ui.horizontal_wrapped(|ui| saved_pieces(ui, None, choice));
+        });
+    }
     prim::read_value(ui, tr!("connectors.builder.pieces_go_under_parts"));
+}
+
+/// The pieces the saved type brings for `half`, ticked until they are left out.
+fn saved_pieces(ui: &mut egui::Ui, half: Option<Half>, choice: &mut ConnectorChoice) {
+    let brought: Vec<(usize, String)> =
+        choice.from.iter().flat_map(|f| f.pieces.iter().enumerate()).filter(|(_, p)| p.half == half).map(|(i, p)| (i + 1, p.name.clone())).collect();
+    for (n, name) in brought {
+        let on = !choice.leave_out.contains(&n);
+        if prim::Chip::new(crate::text::label(&name)).selected(on).show(ui).response.clicked() && !choice.leave_out.remove(&n) {
+            choice.leave_out.insert(n);
+        }
+    }
 }
 
 /// The folded summary of the pieces ticked.
 fn pieces_words(choice: &ConnectorChoice) -> String {
-    if choice.parts.is_empty() {
+    let n = choice.parts.len() + choice.from.as_ref().map_or(0, |f| f.pieces.len().saturating_sub(choice.leave_out.len()));
+    if n == 0 {
         return tr!("connectors.builder.none_ticked").into();
     }
-    tr!("connectors.builder.n_ticked", n = choice.parts.len()).to_string()
+    tr!("connectors.builder.n_ticked", n = n).to_string()
 }
 
 /// A section's folded summary: its answers, or what the open prompt offers.

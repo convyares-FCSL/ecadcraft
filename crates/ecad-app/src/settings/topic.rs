@@ -30,7 +30,7 @@ use eframe::egui;
 
 use crate::settings::Section;
 use crate::settings::sheets::{Part, Popout};
-use crate::settings::standards_list::{source_tone, source_word, typed_value};
+use crate::settings::standards_list::{is_connector_type, source_tone, source_word, typed_value};
 use crate::shell::app::App;
 
 /// Each topic page's registry groups: the defaults it shows. A group named by no topic stays in Standards alone.
@@ -84,6 +84,8 @@ pub struct TopicView {
     /// Registry key → (the value it was typed over, the text). A value changed elsewhere (undo, Standards) drops the typing.
     edits: BTreeMap<&'static str, (String, String)>,
     error: Option<(&'static str, String)>,
+    /// The name being typed for a connector type of one's own.
+    naming: Option<String>,
     /// The default to scroll to and put the keyboard on, by its key, once.
     pub(crate) go: Option<&'static str>,
 }
@@ -161,6 +163,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
             }
             if sec == Section::Terminals {
                 crate::settings::strip_defaults::show(t, ui);
+                crate::settings::connector_types::show(t, ui);
             }
             if sec == Section::Panel {
                 crate::settings::power_groups::show(t, ui);
@@ -219,6 +222,7 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn
         return;
     }
     let mut todo = None;
+    let own = t.settings.standards.defaults.connector_types.clone();
     let view = &mut t.settings.topic;
     crate::settings::card(
         ui,
@@ -278,6 +282,17 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn
                             }
                             if r.clicked() && on {
                                 todo = Some(Do::Apply(e, ecad_model::naming::words::flag_word(!yes).to_string()));
+                            }
+                        }
+                        _ if is_connector_type(e) => {
+                            let naming = &mut view.naming;
+                            let pick = |ui: &mut egui::Ui| crate::settings::connector_types::pick(ui, &id, label, VALUE_W, &own, current, naming);
+                            let (r, picked) = ui.add_enabled_ui(on, pick).inner;
+                            if go {
+                                r.request_focus();
+                            }
+                            if let Some(w) = picked {
+                                todo = Some(Do::Apply(e, w));
                             }
                         }
                         _ if current.chars().count() > LONG => {

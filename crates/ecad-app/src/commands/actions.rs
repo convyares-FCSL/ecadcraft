@@ -1790,6 +1790,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
     ("setstyle", "Settings ▸ Standards: a style's detail"),
+    ("connectortype", "Save as type in the connector builder and in a connector's Properties"),
     ("customtype", "Custom on a cable's type and glands and on a wire's type: the boxes under it"),
     ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
     ("promote", "Settings ▸ Standards: Promote to standard"),

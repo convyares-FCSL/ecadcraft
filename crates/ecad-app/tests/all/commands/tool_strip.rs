@@ -2,6 +2,7 @@
 //! a symbol with the picker folded and open, the connector builder and the
 //! radial wheel. These check the layout and write the screenshots.
 
+use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::RightTab;
@@ -347,6 +348,84 @@ fn the_connector_builder_lays_out_its_questions_and_its_chips_answer_them() {
     h.run_steps(2);
 }
 
+/// Save as type in the builder keeps the connector as built; the next one starts from it with one chip, and takes a copy.
+#[test]
+fn a_connector_built_is_saved_as_a_type_and_picked_again() {
+    use ecad_electrical::connectors::saved;
+    let dir = temp("builder-save");
+    let mut h = window(None);
+    demo(&mut h, dir.path());
+    let start = |h: &mut H| {
+        h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
+        h.run_steps(3);
+        for k in ["New", "Both"] {
+            h.state_mut().cad.session.input(ecad_canvas::Input::Keyword(k.into())).unwrap();
+            h.run_steps(3);
+        }
+    };
+    let save_as = |h: &mut H, name: &str, button: &str| {
+        h.get_by_id("ecad.connector.save_as_type").click();
+        h.run_steps(3);
+        h.get_by_id("ecad.connector.type_name").type_text(name);
+        h.run_steps(3);
+        assert_eq!(h.get_by_id("ecad.connector.type_name").value().as_deref(), Some(name));
+        assert!(h.query_by_label(button).is_some(), "the button says {button}");
+        h.get_by_id("ecad.connector.save_type").click();
+        h.run_steps(4);
+        assert!(h.query_by_label(&format!("Saved as {name}.")).is_some(), "it says so: {:?}", h.state().shell.tools.builder);
+    };
+    start(&mut h);
+    assert!(h.query_by_label("This project").is_none(), "no saved types, no group");
+    for k in ["m12_a", "4", "Numbers"] {
+        type_answer(&mut h, k);
+    }
+    h.get_by_label("Description of pin 4").focus();
+    h.run_steps(1);
+    h.get_by_label("Description of pin 4").type_text("Level signal");
+    h.run_steps(2);
+    h.get_all_by_label("Hood").last().unwrap().click();
+    h.run_steps(2);
+    save_as(&mut h, "Level sensor", "Save");
+    let d = doc(&mut h);
+    let (own, name) = saved::list(&d).pop().expect("saved");
+    assert_eq!(name, "Level sensor");
+    assert_eq!(saved::get(&d, &own).unwrap().connector.pin_description("4"), Some("Level signal"));
+    assert_eq!(h.state().cad.session.current_prompt().unwrap().message.trim(), "Draw", "the builder goes on asking");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(3);
+
+    // One chip answers type, pins, descriptions and pieces.
+    start(&mut h);
+    assert!(h.query_by_label("This project").is_some());
+    h.get_by_label("Level sensor").click();
+    h.run_steps(4);
+    assert_eq!(h.state().cad.session.current_prompt().unwrap().message.trim(), "Draw");
+    assert!(h.query_by_label("Description of pin 4").is_some());
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Row".into())).unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(60.0, 60.0))).unwrap();
+    h.run_steps(3);
+    let made = |d: &ecad_model::Document| {
+        let of = |d: &ecad_model::Device| d.device_type.as_connector().is_some_and(|x| x.pin_description("4") == Some("Level signal"));
+        d.devices().values().filter(|d| of(d) && d.accessories.len() == 1).cloned().collect::<Vec<_>>()
+    };
+    let before = made(&doc(&mut h));
+    assert_eq!(before.len(), 1, "drawn with its description and its hood");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(3);
+
+    // The same name again says what Replace does, and does it.
+    start(&mut h);
+    for k in ["m8", "3", "Numbers"] {
+        type_answer(&mut h, k);
+    }
+    save_as(&mut h, "Level sensor", "Replace");
+    let d = doc(&mut h);
+    assert_eq!(saved::get(&d, &own).unwrap().pins().len(), 3);
+    assert_eq!(made(&d), before, "the one drawn stays as it was");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
+}
+
 #[test]
 fn the_wheel_is_about_190_px_with_icon_slots_that_name_themselves() {
     let across = 2.0 * ecad_widgets::tokens::wheel::OUTER_RADIUS;
@@ -465,6 +544,13 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_builder_and_the_wheel() {
         h.run_steps(2);
     }
     shot(&h, "connector-builder-pins.png");
+    h.get_by_id("ecad.connector.save_as_type").click();
+    h.run_steps(3);
+    h.get_by_id("ecad.connector.type_name").type_text("Hopper supply");
+    h.run_steps(3);
+    shot(&h, "connector-save-as-type.png");
+    h.get_by_label("Save").click();
+    h.run_steps(3);
     let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Row".into()));
     let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(200.0, 60.0)));
     h.run_steps(3);
@@ -472,6 +558,52 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_builder_and_the_wheel() {
     h.state_mut().cad.run("zoom", serde_json::json!({"mode": "window", "p1": [185, 40], "p2": [245, 85]})).unwrap();
     h.run_steps(6);
     shot(&h, "connector-drawn.png");
+    // Its Properties: the descriptions to type, and Save as type under them.
+    let connector = {
+        let d = doc(&mut h);
+        let (c, _) = d.devices().iter().find(|(_, d)| d.device_type.as_connector().is_some_and(|x| x.pin_description("N").is_some())).unwrap();
+        d.representations_of(ecad_model::Subject::Device(*c)).next().unwrap().0
+    };
+    h.state_mut().goto_symbols(&[connector]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.run_steps(5);
+    crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
+    let notes = ecad_app::inspector::section_name("notes");
+    if h.query_by_id("ecad.props.connector.save_as_type").is_none() {
+        h.get_by_id(&notes).scroll_to_me();
+        h.run_steps(5);
+        h.get_by_id(&notes).click();
+        h.run_steps(5);
+    }
+    h.get_by_id("ecad.props.connector.save_as_type").scroll_to_me();
+    h.run_steps(5);
+    shot(&h, "connector-properties.png");
+    h.state_mut().start_tool(ecad_app::commands::actions::find("place.connector").unwrap());
+    h.run_steps(3);
+    for (k, name) in [("New", None), ("Both", Some("connector-types-own-first.png")), ("Hopper supply", Some("connector-from-own-type.png"))] {
+        let _ = h.state_mut().cad.session.input(ecad_canvas::Input::Keyword(k.into()));
+        h.run_steps(3);
+        name.into_iter().for_each(|name| shot(&h, name));
+    }
+    h.state_mut().cad.session.cancel();
+    // The saved types' card and the list the default is picked from.
+    h.state_mut().open_settings(ecad_app::settings::Section::Terminals);
+    h.run_steps(4);
+    let pick = format!("{}.connector.builder.family", ecad_app::settings::topic::VALUE);
+    h.get_by_id(&format!("{}.0", ecad_app::settings::connector_types::RENAME)).scroll_to_me();
+    h.run_steps(4);
+    shot(&h, "settings-connector-types.png");
+    h.get_by_id(&pick).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_id(&pick).click();
+    h.run_steps(4);
+    shot(&h, "settings-default-type.png");
+    h.key_press(eframe::egui::Key::Escape);
+    h.run_steps(3);
+    h.state_mut().close_settings();
+    h.run_steps(3);
+    h.state_mut().cad.session.cancel();
+    h.run_steps(3);
 
     // 1.14: the wheel over a device, its top slot under the cursor.
     let lamp = lamp(&mut h);

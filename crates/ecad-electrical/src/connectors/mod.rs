@@ -19,6 +19,7 @@
 
 pub mod commands;
 pub mod families;
+pub mod saved;
 pub(crate) mod view;
 use std::collections::{BTreeMap, BTreeSet};
 
