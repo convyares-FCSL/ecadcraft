@@ -572,9 +572,25 @@ pub(super) fn budget_with<'a>(
     doc: &'a Paths<'a>, tree: &'a LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>, flows: &mut Flows<'a>,
 ) -> Budget {
     let mut b = Budget::default();
-    let mut busy = BTreeSet::new();
-    for k in tree.sources.keys() {
-        sum(doc, tree, k, opts, temperature, &mut b, &mut busy, flows);
+    // Each source after those it feeds. Those that wait are a list, each fed by the one before it, so any number can be in series.
+    let mut begun: BTreeSet<&SourceKey> = BTreeSet::new();
+    for first in tree.sources.keys() {
+        let mut waiting: Vec<(&SourceKey, std::collections::btree_set::Iter<'_, SourceKey>)> = Vec::new();
+        let mut next = Some(first);
+        loop {
+            if let Some(k) = next.take()
+                && let Some((_, walk)) = tree.sources.get(k)
+                && begun.insert(k)
+            {
+                waiting.push((k, walk.branches.iter()));
+            }
+            let Some((key, left)) = waiting.last_mut() else { break };
+            next = left.next();
+            if next.is_none() {
+                sum(doc, tree, key, opts, temperature, &mut b, flows);
+                waiting.pop();
+            }
+        }
     }
     b.find_looped(tree);
     b
@@ -603,27 +619,22 @@ pub(super) fn draw_of(doc: &Paths<'_>, walk: &super::load_tree::Walk, k: &Source
     BranchDraw { key: k.clone(), amps, inrush: (sb.inrush * scale).max(amps), from }
 }
 
+/// The sums of source `key`, from those of the sources it feeds. One of these that has none yet feeds `key` itself: a loop.
 fn sum<'a>(
     doc: &'a Paths<'a>, tree: &'a LoadTree, key: &'a SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
-    busy: &mut BTreeSet<SourceKey>, flows: &mut Flows<'a>,
+    flows: &mut Flows<'a>,
 ) {
-    if b.sources.contains_key(key) || !busy.insert(key.clone()) {
-        return;
-    }
     let Some((ty, walk)) = tree.sources.get(key) else { return };
     let loads = loads_on(doc, walk);
     let mut branches = Vec::new();
     let mut left_out = false;
     for k in &walk.branches {
-        sum(doc, tree, k, opts, temp, b, busy, flows);
-        let Some(sb) = b.sources.get(k) else {
-            if busy.contains(k) && tree.sources.contains_key(k) {
-                b.loops.insert((key.clone(), k.clone()));
-                left_out = true;
-            }
-            continue;
-        };
-        branches.push(draw_of(doc, walk, k, sb));
+        if let Some(sb) = b.sources.get(k) {
+            branches.push(draw_of(doc, walk, k, sb));
+        } else if tree.sources.contains_key(k) {
+            b.loops.insert((key.clone(), k.clone()));
+            left_out = true;
+        }
     }
     let (_, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
     let rated = rated_of(doc, key, *ty);
