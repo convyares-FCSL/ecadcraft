@@ -30,6 +30,7 @@ fn device_in_3d(x: f64, view: u8) -> DeviceIn3d {
             size: DeviceSize::new(45.0, 90.0, Some(75.0)),
             front: Mm(82.5),
             picture: Picture { view: AssetHash([view; 32]), fits: Size2::new(45.0, 90.0) },
+            from_left: Some(Picture { view: AssetHash([view + 0x10; 32]), fits: Size2::new(75.0, 90.0) }),
         }),
     }
 }
@@ -240,6 +241,7 @@ fn what_3d_said_is_refused_where_it_makes_no_sense() {
         ("a device at no number", place(&start, |p| p.in_3d = Some(Box::new(device_in_3d(f64::NAN, 7))))),
         ("a front that is no number", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.front = Mm(f64::INFINITY)))))),
         ("a size of nothing", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.size.width = Mm(0.0)))))),
+        ("an outline of nothing", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.from_left.as_mut().unwrap().fits.width = Mm(0.0)))))),
         ("a flat plate", enclosure(&start, |e| e.in_3d = Some(Box::new(flat(enclosure_in_3d(7, "Fan")))))),
     ];
     for (what, op) in cases {
@@ -254,14 +256,14 @@ fn a_step_names_its_part_views() {
     let mut l = base();
     let ops = update(l.document(), 7, 110.0);
     let named = |op: &Op| op.assets().iter().map(|h| h.0[0]).collect::<Vec<_>>();
-    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7], vec![], vec![0xA0, 0xA1]]);
+    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7, 0x17], vec![], vec![0xA0, 0xA1]]);
     l.commit(Author::User, "update", ops).unwrap();
     let ops = update(l.document(), 8, 110.0);
-    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7, 8], vec![], vec![0xA0, 0xA1]]);
+    assert_eq!(ops.iter().map(named).collect::<Vec<_>>(), [vec![7, 0x17, 8, 0x18], vec![], vec![0xA0, 0xA1]]);
     for op in &ops {
         assert_eq!(op.pictures(), op.assets());
     }
-    assert_eq!(l.document().part_views().iter().map(|h| h.0[0]).collect::<Vec<_>>(), [7, 0xA0, 0xA1]);
+    assert_eq!(l.document().part_views().iter().map(|h| h.0[0]).collect::<Vec<_>>(), [7, 0x17, 0xA0, 0xA1]);
 }
 
 #[test]
@@ -270,8 +272,9 @@ fn the_records_read_only_as_they_are_written() {
     let placed = PanelPlacement { in_3d: Some(Box::new(device_in_3d(102.5, 7))), ..Default::default() };
     let text = serde_json::to_string(&placed).unwrap();
     let want = format!(
-        r#""in_3d":{{"face":"plate","at":{{"x":102.5,"y":596.5}},"part_no":"CON-45-A","shape":{{"size":{{"width":45.0,"height":90.0,"depth":75.0}},"front":82.5,"picture":{{"view":"{}","fits":{{"width":45.0,"height":90.0}}}}}}}}"#,
-        hex(7)
+        r#""in_3d":{{"face":"plate","at":{{"x":102.5,"y":596.5}},"part_no":"CON-45-A","shape":{{"size":{{"width":45.0,"height":90.0,"depth":75.0}},"front":82.5,"picture":{{"view":"{}","fits":{{"width":45.0,"height":90.0}}}},"from_left":{{"view":"{}","fits":{{"width":75.0,"height":90.0}}}}}}}}"#,
+        hex(7),
+        hex(0x17)
     );
     assert!(text.contains(&want), "{text}");
     assert_eq!(serde_json::from_str::<PanelPlacement>(&text).unwrap(), placed);
@@ -284,7 +287,7 @@ fn the_records_read_only_as_they_are_written() {
     assert_eq!(serde_json::from_str::<DeviceIn3d>(&text).unwrap(), stand_in);
     assert_eq!(stand_in.words(), "on the plate at 102.5, 596.5, no size, part CON-45-A");
     let placed = PanelPlacement { in_3d: Some(Box::new(stand_in)), ..Default::default() };
-    assert_eq!(ecad_model::Form::Footprint(placed).view(), None, "it has no picture");
+    assert_eq!(ecad_model::Form::Footprint(placed).views().count(), 0, "it has no picture");
 
     let e = enclosure_in_3d(7, "Fan");
     let text = serde_json::to_string(&e).unwrap();

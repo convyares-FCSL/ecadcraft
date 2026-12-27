@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::document::book::Book;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, EnclosureIn3d, ItemIn3d, LinkTo3d, Picture, ShapeIn3d, SheetIn3d, WhyLeftOut};
-use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Shows, Size2, TrunkingStyle};
+use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, QuarterTurn, Shows, Size2, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{
@@ -25,12 +25,13 @@ use ecad_model::{
 
 use super::words::{self, Deed, Kind, Tally};
 use super::{Answer, Decision, Plan, QuestionId, Thing, What};
-use super::{Placed as _, device_place, ecad_run, part_text, plan, plate_said, run_said, same_size, shape_to_take, strip, style_of};
+use super::{Placed as _, device_place, ecad_run, new_picture, part_text, plan, plate_said, run_said, same_size, shape_to_take, strip, style_of};
 use crate::checks::Sentence;
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
 use crate::panel::checks::code;
 use crate::panel::commands::{PanelPage, middle, plan_panel_page, shift, stamp_panel_page, stays_on};
+use crate::panel::depth::goes_through;
 use crate::panel::drawing_file::{DevicePlace, DrawingFile, DrawnCutOut, DrawnDevice, DrawnPart, DrawnRun, DrawnRunKind, DrawnShape, Stands};
 use crate::panel::{Footprint, drilling_page_of, footprint_of, footprint_size, footprints, page_of};
 use crate::reports::kept::ReportModels;
@@ -460,9 +461,9 @@ impl Draft<'_> {
     }
 
     /// Counts a new picture, of what nothing else is said of.
-    fn count_picture(&mut self, of: Thing, kind: Kind) {
+    fn count_picture(&mut self, of: Thing, kind: Kind, new: Deed) {
         if self.plan.pictures.iter().any(|l| l.of == of) && !self.settled.iter().any(|(q, yes)| q.of == of && *yes) {
-            self.tally.add(Deed::Pictured, kind);
+            self.tally.add(new, kind);
         }
     }
 
@@ -474,23 +475,12 @@ impl Draft<'_> {
             let kind = Kind::Device(tag_words(self.doc, *id));
             let had = footprint_of(self.doc, *id);
             let here = had.as_ref().filter(|f| self.doc.representations().get(&f.rep).is_some_and(|r| r.page == self.page));
-            let size = self.device(*id, d, s);
+            let (size, behind) = self.device(*id, d, s);
             let taken = self.takes(of, What::Place);
             if here.is_none() && !taken {
                 continue;
             }
             let last = here.and_then(|f| f.place.in_3d.as_deref());
-            let in_3d = DeviceIn3d {
-                face: s.place.face,
-                at: s.place.at,
-                turn: s.place.turn,
-                part_no: part_text(&d.part.manufacturer_part_no),
-                shape: s.shape.map(|m| ShapeIn3d {
-                    size: m.size.into(),
-                    front: m.front,
-                    picture: Picture { view: m.view, fits: self.fits(*id, d, &m, size, last) },
-                }),
-            };
             let mut place = match here {
                 Some(f) if !taken => {
                     let there = device_place(&f.place).same(&s.place);
@@ -505,14 +495,27 @@ impl Draft<'_> {
             // One on a rail names the rail alone.
             let was = here.map(|f| &f.place).filter(|_| place.rail.is_none());
             place.plate = was.and_then(|p| self.plate_after(p.plate, (p.face, p.at), (place.face, place.at)));
-            let view = in_3d.shape.map(|m| m.picture.view);
+            let new = s.shape.and_then(|m| new_picture(&m, last));
+            let in_3d = DeviceIn3d {
+                face: s.place.face,
+                at: s.place.at,
+                turn: s.place.turn,
+                part_no: part_text(&d.part.manufacturer_part_no),
+                shape: s.shape.map(|m| {
+                    let fits = self.fits(*id, d, &m, size, last);
+                    let from_left = self.outline_from_left(*id, &m, (s.place.turn, fits), self.whole_depth(*id, size, behind, &place), last);
+                    ShapeIn3d { size: m.size.into(), front: m.front, picture: Picture { view: m.view, fits }, from_left }
+                }),
+            };
+            self.views.extend(in_3d.views());
             place.in_3d = Some(Box::new(in_3d));
-            self.views.extend(view);
             if here.is_none() {
                 self.tally.add(Deed::Placed, kind);
             } else {
                 self.count(of, &kind);
-                self.count_picture(of, kind);
+                if let Some(new) = new {
+                    self.count_picture(of, kind, new);
+                }
             }
             self.put(ids, *id, had.as_ref(), place);
         }
@@ -544,8 +547,8 @@ impl Draft<'_> {
         self.reps.push(Op::LinkRepresentation { id: rep_id, rep });
     }
 
-    /// Device `id`'s size and part as settled; its size then.
-    fn device(&mut self, id: DeviceId, d: &DrawnDevice, s: &Stands) -> Option<DeviceSize> {
+    /// Device `id`'s size and part as settled; its size and its depth behind then.
+    fn device(&mut self, id: DeviceId, d: &DrawnDevice, s: &Stands) -> (Option<DeviceSize>, Option<Mm>) {
         let of = Thing::Device(id);
         let sheet = self.doc.devices().get(&id).map(|x| &x.datasheet);
         let (own, own_behind) = (sheet.and_then(|x| x.size), sheet.and_then(|x| x.behind));
@@ -561,7 +564,7 @@ impl Draft<'_> {
                 take_part(x.main.get_or_insert_with(|| Box::new(PartLine::one(None, None))), &d.part);
             }
         });
-        size
+        (size, behind)
     }
 
     /// ECAD's front of device `id` that its picture belongs to: a strip's is that of the export its part was made from, since positions may
@@ -577,6 +580,29 @@ impl Draft<'_> {
             return l.picture.fits;
         }
         size.map_or_else(|| footprint_size(self.doc, id).size, |z| z.front())
+    }
+
+    /// How deep ECAD has device `id` at `place`, what is behind its face too; `None` while some of it is blank.
+    fn whole_depth(&self, id: DeviceId, size: Option<DeviceSize>, behind: Option<Mm>, place: &PanelPlacement) -> Option<Mm> {
+        let front = size?.depth?;
+        let mounting = self.doc.devices().get(&id).and_then(|x| x.datasheet.mounting);
+        let behind = if goes_through(mounting, place.face, place.rail.is_some()) { behind? } else { Mm(0.0) };
+        Some(Mm(front.0 + behind.0))
+    }
+
+    /// The outline from the left of device `id`, which stands turned by `turn` and whose picture from the front belongs to `front`. It
+    /// belongs to ECAD's whole depth `deep` by the rule of [`Self::fits`]; while that is blank, to the depth in 3D.
+    fn outline_from_left(
+        &self, id: DeviceId, m: &DrawnShape, (turn, front): (QuarterTurn, Size2), deep: Option<Mm>, last: Option<&DeviceIn3d>,
+    ) -> Option<Picture> {
+        let view = m.from_left?;
+        let is_settled = [What::Size, What::Behind].iter().any(|w| self.takes(Thing::Device(id), *w));
+        let was = last.and_then(|l| l.shape).filter(|l| !is_settled && same_size(&l.size, &m.size.into())).and_then(|l| l.from_left);
+        if let Some(same) = was.filter(|p| p.view == view) {
+            return Some(same);
+        }
+        let height = if turn.is_sideways() { front.width } else { front.height };
+        Some(Picture { view, fits: Size2 { width: deep.unwrap_or(m.size.depth), height } })
     }
 
     /// The footprints 3D does not have on the panel: taken off, or kept, with the rail or the fitted plate they are on.
@@ -659,7 +685,7 @@ impl Draft<'_> {
         self.count(of, &Kind::Enclosure);
         // Of the plate or the door it is said only when nothing else is.
         if self.tally.said(0).is_none() {
-            self.count_picture(of, Kind::Enclosure);
+            self.count_picture(of, Kind::Enclosure, Deed::Pictured);
         }
         let sheet = |f: &crate::panel::drawing_file::DrawnFace| SheetIn3d { size: f.size, view: f.view };
         let said = EnclosureIn3d {

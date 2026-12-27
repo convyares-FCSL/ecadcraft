@@ -95,14 +95,16 @@ thing on its plate while its middle is over it.
 | `size_from` | word or `null` | `measured` or `worked_out`. |
 | `exported_size` | [w, h, d] or `null` | The size in the export the 3D part was made from. |
 | `part` | object | As a run's. |
+| `from_left` | name or `null` | The view of its outline from the cabinet's left ([below](#from-the-left)). `null` on a wall, for a stand-in, without a `placement`, and when none could be made. |
 | `drawn` | word or `null` | `detailed`; `outline`, as the person chose; or `too_heavy`: an outline because its lines could not be made. |
 | `view` | name or `null` | Its view. |
 | `agreed` | object or `null` | `face`, `at`, `turn`. |
 
-`front`, `size`, `size_from`, `drawn` and `view` are written together, and only with a `placement`; otherwise all five are `null`.
+`front`, `size`, `size_from`, `drawn` and `view` are written together, and only with a `placement`; otherwise all five are `null`. `from_left` may be there only beside them, for a device
+on the plate or the door.
 
 **A stand-in.** A 3D program may stand a box of a made-up size for a device with no size, to be replaced by its model later. It is written as a
-`placement` with the other five `null`: the box says where the device stands and nothing about the device. ECAD asks nothing about its
+`placement` with the other five and `from_left` `null`: the box says where the device stands and nothing about the device. ECAD asks nothing about its
 size and draws its footprint as it does for any device without one. A part that has the device's real shape is written with all six.
 
 **`left_out`**: `name` (the component's), `why` and `device` (`cmp-…` or `null`). `why` is `no_device` (no ECAD device is
@@ -176,6 +178,17 @@ a file where it differs.
 therefore keep each part's view beside the faces and edges it was drawn from, and send that same view until the shape has changed.
 Two components of the same model may have two views; both are kept.
 
+### From the left
+
+`from_left` is a view of its own of each device on the plate and the door: its outline as it stands, with its turn, seen from the cabinet's left with the
+door shut. From the right it is the same, mirrored, so `lines` is empty.
+
+- **`size`** is [depth, height as it stands]: the third number of the device's `size`, and its height, or its width when `turn` is 90 or 270.
+- **x runs towards the door** on every face. So the foremost point of a device on the inside of the door is at x = 0, of any other at the right.
+- It is of the whole device, also of what is behind the door. Nothing is cut off.
+- A hole is one that is seen through from side to side.
+- Like any view it is named by its content, and kept until the part's shape, its turn or the way it faces changes.
+
 ## What is refused, and the limits
 
 The whole file is refused in one sentence, and nothing changes, for:
@@ -188,6 +201,7 @@ The whole file is refused in one sentence, and nothing changes, for:
 - a `rail` that is not a rail of this file on the same face;
 - a view that is named and not there, or there and not named; one that is not of its part's size; a point outside a view's box; a
   boundary with no area; no outline;
+- a `from_left` on a wall, without a `size`, or not as large as the device is deep and stands high;
 - a device with some of `front`, `size`, `size_from`, `drawn` and `view` but not all, or with those and no `placement`; a component left out whose
   device is placed;
 - a length that is not finite or in range, or a size that is not more than 0;
@@ -220,6 +234,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
       "drawn": "detailed",
       "enclosure": "enc-00000000000000000000000000000020",
       "exported_size": [45.0, 90.0, 75.0],
+      "from_left": "46f020ef1a8827b8d926f9874f0be38f197ed4794652daf40eadc6fceecc1926",
       "front": 82.5,
       "id": "cmp-00000000000000000000000000000051",
       "location": { "designation": "+CP1", "id": "loc-00000000000000000000000000000010" },
@@ -235,6 +250,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
       "drawn": "too_heavy",
       "enclosure": "enc-00000000000000000000000000000020",
       "exported_size": [52.0, 45.0, 45.0],
+      "from_left": "ccfdf7dd94c1d72da3dbca44f3066618a0c2dc7052d65274e257ee38258ecccb",
       "front": 52.5,
       "id": "cmp-00000000000000000000000000000054",
       "location": { "designation": "+CP1", "id": "loc-00000000000000000000000000000010" },
@@ -250,6 +266,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
       "drawn": null,
       "enclosure": "enc-00000000000000000000000000000020",
       "exported_size": null,
+      "from_left": null,
       "front": null,
       "id": "cmp-00000000000000000000000000000057",
       "location": { "designation": "+CP1", "id": "loc-00000000000000000000000000000010" },
@@ -271,7 +288,7 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
     "size": [600.0, 800.0, 250.0],
     "size_from": "measured"
   },
-  "fingerprint": "db33d12696550e576dac93e145277b73b244eb78cd0a7effd7540bb558d5f27e",
+  "fingerprint": "38fedd300fad20c88a700dac0c970635afb4a5d210b23df837c9aa8dee590ee0",
   "fitted_plates": [],
   "format": "ecad.panel-drawing",
   "left_out": [{ "device": null, "name": "Earth bar", "why": "no_device" }],
@@ -311,6 +328,11 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
   ],
   "version": 5,
   "views": {
+    "46f020ef1a8827b8d926f9874f0be38f197ed4794652daf40eadc6fceecc1926": {
+      "lines": [],
+      "outline": [{ "holes": [], "outer": { "path": [[0, 0], [5500, 0], [5500, 2500], [7500, 2500], [7500, 6500], [5500, 6500], [5500, 9000], [0, 9000]] } }],
+      "size": [7500, 9000]
+    },
     "6a0e98785ecc5a7deb10640836d84168fc582daf8ab2896af3060dbd6bcfbff7": {
       "lines": [],
       "outline": [{ "holes": [], "outer": { "path": [[0, 0], [5700, 0], [5700, 4500], [0, 4500]] } }],
@@ -333,6 +355,11 @@ transformer with no size, a new trunking run and an earth bar with no device. Sh
         }
       ],
       "size": [4500, 9000]
+    },
+    "ccfdf7dd94c1d72da3dbca44f3066618a0c2dc7052d65274e257ee38258ecccb": {
+      "lines": [],
+      "outline": [{ "holes": [], "outer": { "path": [[0, 0], [4500, 0], [4500, 4500], [0, 4500]] } }],
+      "size": [4500, 4500]
     },
     "e4230d34afb1043b8fa73373de4042a4a433432ae7d6e947bf0844d608691a37": {
       "lines": [],

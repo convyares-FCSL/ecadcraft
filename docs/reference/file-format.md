@@ -672,8 +672,9 @@ Each field is left out while empty.
     `no_device`, `off_face`, `behind_door`, `used_twice`, `not_in_project`,
     `other_enclosure`, `too_heavy` or `unknown_profile`.
   - A footprint's is `{"face", "at", "turn", "part_no", "shape"}`: `turn` is left out while upright, `part_no` while unknown, and
-    `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture"}`: `front` is how far it stands out from the face, and `picture` is
-    `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for.
+    `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture", "from_left"}`: `front` is how far it stands out from the face, and `picture` is
+    `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for. `from_left` (left out while there is
+    none) is the same of its outline from the cabinet's left: there `fits` is its whole depth by its height as it stands.
   - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
     `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}`,
     `{"cut_out": {"face", "at", "shape"}}` or `{"fitted_plate": {"face", "at", "size", "part_no"}}`, `part_no` left out while unknown. A dimension and a busbar have none.

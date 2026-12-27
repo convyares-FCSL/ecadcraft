@@ -567,9 +567,9 @@ impl Form {
         }
     }
 
-    /// The part view of a footprint's picture from 3D.
-    pub fn view(&self) -> Option<crate::objects::underlay::AssetHash> {
-        self.footprint()?.in_3d.as_ref()?.shape.map(|s| s.picture.view)
+    /// The part views of a footprint's pictures from 3D.
+    pub fn views(&self) -> impl Iterator<Item = crate::objects::underlay::AssetHash> + use<> {
+        self.footprint().and_then(|p| p.in_3d.as_ref()?.shape).into_iter().flat_map(|s| s.views())
     }
 
     /// The cores it shows, if it is a cable's slash.

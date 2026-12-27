@@ -64,6 +64,7 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
                     size: DeviceSize::new(45.0, 90.0, Some(75.0)),
                     front: Mm(if which == 3 { 95.0 } else { 82.0 }),
                     picture: Picture { view: *view, fits: Size2::new(45.0, 90.0) },
+                    from_left: None,
                 });
                 let in_3d = shape.map(|s| Box::new(DeviceIn3d { face: Face::Plate, at, turn: QuarterTurn::R0, part_no: None, shape: Some(s) }));
                 let footprint = Representation {

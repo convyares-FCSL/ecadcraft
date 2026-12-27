@@ -43,7 +43,7 @@ fn drawing(x: &Value, width: f64) -> Vec<u8> {
     let on = &d["placement"];
     let device = json!({
         "id": d["id"], "enclosure": d["enclosure"], "location": d["location"], "tag": d["tag"], "exported_size": d["size"],
-        "part": part(&d["part"]), "placement": without_plate(on), "front": 80.0, "size": size, "size_from": "measured", "drawn": "detailed",
+        "part": part(&d["part"]), "placement": without_plate(on), "front": 80.0, "from_left": view(&json!([size[2], size[1]])), "size": size, "size_from": "measured", "drawn": "detailed",
         "view": view(&size), "agreed": {"face": on["face"], "at": on["at"], "turn": on["turn"]}
     });
     let mut v = json!({

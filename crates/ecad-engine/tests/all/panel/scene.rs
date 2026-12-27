@@ -155,7 +155,13 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
                 let [w, h, t] = if d.n == 9 { [45.0, 90.0, 75.0] } else { d.size.unwrap() };
                 let picture = Picture { view, fits: Size2::new(w, h) };
                 let size = DeviceSize::new(w, h, Some(t));
-                Box::new(DeviceIn3d { face: d.face, at, turn: d.turn, part_no: None, shape: Some(ShapeIn3d { size, front: Mm(d.front), picture }) })
+                Box::new(DeviceIn3d {
+                    face: d.face,
+                    at,
+                    turn: d.turn,
+                    part_no: None,
+                    shape: Some(ShapeIn3d { size, front: Mm(d.front), picture, from_left: None }),
+                })
             });
             let rail = matches!(d.n, 1 | 2 | 9).then_some(RAIL);
             let place = PanelPlacement { face: d.face, at, turn: d.turn, rail, plate: None, in_3d };

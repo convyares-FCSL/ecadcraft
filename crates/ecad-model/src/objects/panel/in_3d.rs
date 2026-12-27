@@ -6,12 +6,13 @@
 //!   [`Enclosure`](super::Enclosure) is what 3D last said; the fields beside it are what ECAD says now. They are two
 //!   facts even when equal: without the first, a device moved in ECAD could not be told from one moved in 3D. Changing
 //!   ECAD's own values leaves `in_3d` as it is.
-//! - A part view is what is seen of one part from in front of its face. It is kept in the project file's `assets` table
+//! - A part view is what is seen of one part from in front of its face, or its outline from the cabinet's left
+//!   ([`ShapeIn3d::from_left`]). It is kept in the project file's `assets` table
 //!   as [`PART_VIEW_MEDIA`], named by the SHA-256 of its bytes, so parts with the same view name one asset. A project
 //!   whose copy of one is lost still opens and saves.
 //! - A device drawn in 3D as a stand-in box has a place and no [`ShapeIn3d`]: the box says nothing of the device.
 //! - [`Picture::fits`] is ECAD's size of the device that the picture belongs to. While the device has another size, the
-//!   picture is out of date.
+//!   picture is out of date. The one from the front and the one from the left have each their own, so a changed depth leaves the first as it is.
 //!
 //! This module excludes the file a 3D program writes, comparing it with the panel, and how a view is drawn.
 
@@ -59,13 +60,14 @@ fn part_words(part_no: Option<&PartText>) -> String {
     part_no.map_or_else(String::new, |p| format!(", part {p}"))
 }
 
-/// The picture of a device: its view, and ECAD's size of the device that it belongs to.
+/// A picture of a device: its view, and ECAD's size of the device that it belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Picture {
     /// The part view, in the file's `assets` table.
     pub view: AssetHash,
-    /// The footprint's width and height, before its turn, when the picture was taken.
+    /// What ECAD's device measured, as the picture shows it, when it was taken: from the front the footprint's width and height before its turn;
+    /// from the left its whole depth, behind its face too, and its height as it stands.
     pub fits: Size2,
 }
 
@@ -77,7 +79,19 @@ pub struct ShapeIn3d {
     pub size: DeviceSize,
     /// How far its foremost point stands from the face, outwards: what stands further out covers what is behind it.
     pub front: Mm,
+    /// From in front of its face, before the turn.
     pub picture: Picture,
+    /// Its outline from the cabinet's left as it stands, its turn and all, x towards the door. It belongs to [`DeviceIn3d::turn`] and
+    /// [`DeviceIn3d::face`]. `None` on a wall, or when 3D gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_left: Option<Picture>,
+}
+
+impl ShapeIn3d {
+    /// The part views it names: from the front, then from the left.
+    pub fn views(&self) -> impl Iterator<Item = AssetHash> + use<> {
+        std::iter::once(self.picture.view).chain(self.from_left.map(|p| p.view))
+    }
 }
 
 /// A device as 3D last said it.
@@ -96,10 +110,11 @@ pub struct ShapeIn3d {
 ///         size: DeviceSize::new(45.0, 90.0, Some(75.0)),
 ///         front: Mm(82.5),
 ///         picture: Picture { view: ecad_model::objects::underlay::AssetHash([7; 32]), fits: Size2::new(45.0, 90.0) },
+///         from_left: Some(Picture { view: ecad_model::objects::underlay::AssetHash([8; 32]), fits: Size2::new(75.0, 90.0) }),
 ///     }),
 /// };
 /// assert!(d.problem().is_none());
-/// assert_eq!(d.words(), "on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…");
+/// assert_eq!(d.words(), "on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…, from the left 08080808…");
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,23 +132,31 @@ pub struct DeviceIn3d {
 }
 
 impl DeviceIn3d {
+    /// The part views it names; none for a stand-in box.
+    pub fn views(&self) -> impl Iterator<Item = AssetHash> + use<> {
+        self.shape.into_iter().flat_map(|s| s.views())
+    }
+
     /// Why it is not well formed, if it is not: a position or size that is not a usable number.
     pub fn problem(&self) -> Option<String> {
         if !self.at.ok() || self.shape.is_some_and(|s| !pos_ok(s.front)) {
             return Some("its place in 3D must be within 100 m".into());
         }
-        if self.shape.is_some_and(|s| !s.size.ok() || !s.picture.fits.ok()) {
+        if self.shape.is_some_and(|s| !s.size.ok() || !s.picture.fits.ok() || s.from_left.is_some_and(|p| !p.fits.ok())) {
             return Some("its size in 3D must be more than 0 and at most 100000 mm each way".into());
         }
         None
     }
 
-    /// `on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…`, or for a stand-in box
+    /// `on the plate at 102.5, 596.5, 45 × 90 × 75, part CON-45-A, front 82.5 mm, picture 07070707…, from the left 08080808…`, or for a stand-in box
     /// `on the plate at 102.5, 596.5, no size, part CON-45-A`.
     pub fn words(&self) -> String {
         let turn = if self.turn == QuarterTurn::R0 { String::new() } else { format!(", turned {}", self.turn.word()) };
         let size = self.shape.map_or_else(|| "no size".to_string(), |s| s.size.words());
-        let seen = self.shape.map_or_else(String::new, |s| format!(", front {} mm, picture {}", mm(s.front), short(&s.picture.view)));
+        let seen = self.shape.map_or_else(String::new, |s| {
+            let from_left = s.from_left.map_or_else(String::new, |p| format!(", from the left {}", short(&p.view)));
+            format!(", front {} mm, picture {}{from_left}", mm(s.front), short(&s.picture.view))
+        });
         format!("on the {} at {}{turn}, {size}{}{seen}", self.face.name(), at_words(&self.at), part_words(self.part_no.as_ref()))
     }
 }

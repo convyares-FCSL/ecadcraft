@@ -2,6 +2,7 @@
 //! back as the plan, its questions and the one step.
 
 mod cases;
+mod outlines;
 mod places;
 mod sides;
 mod steps;
@@ -190,7 +191,7 @@ impl Design {
             let mut d = json!({
                 "id": e["id"], "enclosure": e["enclosure"], "location": e["location"], "tag": e["tag"], "exported_size": e["size"],
                 "part": {"manufacturer": e["part"]["manufacturer"], "manufacturer_part_no": e["part"]["manufacturer_part_no"]},
-                "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null, "agreed": null
+                "placement": null, "front": null, "from_left": null, "size": null, "size_from": null, "drawn": null, "view": null, "agreed": null
             });
             if !exported.is_null() {
                 d["placement"] = without_plate(exported);
@@ -238,9 +239,14 @@ impl Design {
 
     /// Takes a device out of the design.
     fn remove(&mut self, d: DeviceId) {
-        for key in ["placement", "front", "size", "size_from", "drawn", "view", "agreed"] {
+        for key in ["placement", "front", "from_left", "size", "size_from", "drawn", "view", "agreed"] {
             self.device(d)[key] = Value::Null;
         }
+    }
+
+    /// Whether 3D can make the outline of a device from the left.
+    fn outlined(&mut self, d: DeviceId, can: bool) {
+        self.device(d)["from_left"] = if can { Value::Null } else { json!(false) };
     }
 
     fn remove_run(&mut self, i: PanelItemId) {
@@ -270,7 +276,7 @@ impl Design {
         let mut v = self.0.clone();
         let mut views = BTreeMap::new();
         let mut draw = |owner: &mut Value, extra: &Value| {
-            if let Some(s) = owner["size"].as_array() {
+            if let Some(s) = owner["size"].as_array().cloned() {
                 let (_, mut picture) = view([s[0].as_f64().unwrap(), s[1].as_f64().unwrap()]);
                 if let Some(lines) = extra.as_array() {
                     picture["lines"] = json!(lines);
@@ -278,6 +284,16 @@ impl Design {
                 let name = PartView::read(&picture.to_string()).unwrap().name().hex();
                 owner["view"] = json!(name);
                 views.insert(name, picture);
+                // The door and the plate have no outline from the side, nor has what is on a wall.
+                let on = owner["placement"]["face"].as_str().unwrap_or_default();
+                if owner["from_left"] == json!(false) {
+                    owner["from_left"] = Value::Null;
+                } else if on == "plate" || on.starts_with("door-") {
+                    let high = if matches!(owner["placement"]["turn"].as_i64(), Some(90 | 270)) { &s[0] } else { &s[1] };
+                    let (name, outline) = view([s[2].as_f64().unwrap(), high.as_f64().unwrap()]);
+                    owner["from_left"] = json!(name);
+                    views.insert(name, outline);
+                }
             }
         };
         draw(&mut v["enclosure"]["plate"], &Value::Null);

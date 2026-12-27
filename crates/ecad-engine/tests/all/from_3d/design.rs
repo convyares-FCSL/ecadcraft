@@ -22,7 +22,7 @@ pub(crate) fn design(x: &Value) -> Value {
             let agreed = json!({"face": on["face"], "at": on["at"], "turn": on["turn"]});
             json!({
                 "id": e["id"], "enclosure": e["enclosure"], "location": e["location"], "tag": e["tag"], "exported_size": e["size"],
-                "part": part(&e["part"]), "placement": without_plate(on), "front": 80.0, "size": e["size"], "size_from": "measured", "drawn": "detailed",
+                "part": part(&e["part"]), "placement": without_plate(on), "front": 80.0, "from_left": null, "size": e["size"], "size_from": "measured", "drawn": "detailed",
                 "view": "", "agreed": agreed
             })
         })
@@ -59,6 +59,16 @@ pub(crate) fn written(design: &Value) -> Vec<u8> {
         let [w, h] = [&s[0], &s[1]].map(|n| (n.as_f64().unwrap() * 100.0).round() as i64);
         let view = json!({"lines": lines, "outline": [{"holes": [], "outer": {"path": [[0, 0], [w, 0], [w, h], [0, h]]}}], "size": [w, h]});
         let name = PartView::read(&view.to_string()).unwrap().name().hex();
+        // The outline from the left of a device on the plate or the door: a plain box of its depth.
+        let on = owner["placement"].clone();
+        if on["face"].as_str().is_some_and(|f| f == "plate" || f.starts_with("door-")) {
+            let high = if matches!(on["turn"].as_i64(), Some(90 | 270)) { w } else { h };
+            let deep = (s[2].as_f64().unwrap() * 100.0).round() as i64;
+            let outline = json!({"lines": [], "outline": [{"holes": [], "outer": {"path": [[0, 0], [deep, 0], [deep, high], [0, high]]}}], "size": [deep, high]});
+            let name = PartView::read(&outline.to_string()).unwrap().name().hex();
+            owner["from_left"] = json!(name);
+            views.insert(name, outline);
+        }
         owner["view"] = json!(name);
         views.insert(name, view);
     };

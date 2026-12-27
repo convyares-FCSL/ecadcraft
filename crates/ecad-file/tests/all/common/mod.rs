@@ -1866,6 +1866,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                             size: DeviceSize::new(45.0, 98.0, Some(75.0)),
                             front: Mm(82.5),
                             picture: Picture { view: device_view, fits: Size2::new(45.0, 90.0) },
+                            from_left: None,
                         }),
                     })),
                 }),

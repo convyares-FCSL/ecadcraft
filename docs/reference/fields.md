@@ -1080,7 +1080,7 @@ What a field above holds, where that is more than one word or number.
 | A plate or a door in 3D | `SheetIn3d` | `size`, `view` |
 | What was left out of an update from 3D | `LeftOut` | `name`, `why` |
 | What 3D last said of a device | `DeviceIn3d` | `face`, `at`, `turn`, `part_no`, `shape` |
-| A device's stand-in box in 3D | `ShapeIn3d` | `size`, `front`, `picture` |
+| What the part of a device is like in 3D | `ShapeIn3d` | `size`, `front`, `picture`, `from_left` |
 | The picture of a part | `Picture` | `view`, `fits` |
 | What 3D last said of a rail | `ItemIn3d::rail` | `face`, `from`, `axis`, `length`, `profile`, `part_no` |
 | What 3D last said of a trunking run | `ItemIn3d::trunking` | `face`, `from`, `axis`, `length`, `width`, `depth`, `style`, `part_no` |

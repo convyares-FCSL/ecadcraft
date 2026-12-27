@@ -13,7 +13,8 @@
 //!   `in_3d` holds, which was answered. A device's own value is preset, unless there is none or it is what 3D
 //!   last said, so that only 3D changed it. A run is laid out in 3D, so 3D's is preset unless it was changed in ECAD since.
 //! - **A picture is taken without a question**, whatever is answered of its device. One that is new on something that no change names is a
-//!   line of its own, so that an update which only brings pictures does not look like nothing.
+//!   line of its own, so that an update which only brings pictures does not look like nothing. A device's outline from the side is a picture too,
+//!   named only when the one from the front is not new.
 //! - **The depth of a device that goes through its face** is given whole by 3D. What stands in front of the face is compared with ECAD's depth,
 //!   and the rest with its depth behind ([`shape_to_take`]).
 //! - A device ECAD holds is matched by its id. It is never made or deleted here, and its tag and location are ECAD's.
@@ -52,6 +53,7 @@ use super::geometry::{SAME_MM, item_rect};
 use crate::checks::{Fill, Sentence};
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
+use words::Deed;
 
 /// What a change or a question is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
@@ -340,6 +342,16 @@ fn strip(doc: &Document, d: DeviceId) -> Option<(usize, Mm)> {
 fn size_to_take(doc: &Document, d: DeviceId, in_3d: DeviceSize, own: Option<DeviceSize>) -> DeviceSize {
     let width = own.filter(|_| strip(doc, d).is_some()).map_or(in_3d.width, |o| o.width);
     DeviceSize { width, ..in_3d }
+}
+
+/// Which picture of a device drawn `now` is new beside what 3D last said of it: the one from the front, else its outline from the side.
+fn new_picture(now: &DrawnShape, last: Option<&DeviceIn3d>) -> Option<Deed> {
+    let was = last.and_then(|l| l.shape);
+    if was.is_none_or(|w| w.picture.view != now.view) {
+        return Some(Deed::Pictured);
+    }
+    let outline = was.and_then(|w| w.from_left).map(|p| p.view);
+    (now.from_left.is_some() && now.from_left != outline).then_some(Deed::Outlined)
 }
 
 /// The least depth a device has in front of a face it goes through: ECAD holds no size of nothing.
@@ -811,18 +823,19 @@ impl Comparison<'_> {
         let door = now.door.as_ref().filter(|_| self.enc.door.is_some()).map(|d| (d.view, was.and_then(|w| w.door).map(|d| d.view)));
         let sheets = [("the plate", Some((now.plate.view, was.map(|w| w.plate.view)))), ("the door", door)];
         for (name, _) in sheets.into_iter().filter(|(_, v)| !is_said && v.is_some_and(|(now, was)| Some(now) != was)) {
-            found.push((Thing::Enclosure, Fill::Word(name)));
+            found.push((Thing::Enclosure, Deed::Pictured, Fill::Word(name)));
         }
         for id in &self.plan.found.devices {
             let of = Thing::Device(*id);
             let Some(ecad) = self.on_page(*id) else { continue };
-            let now = self.file.devices.get(id).and_then(|d| d.stands.as_ref()?.shape).map(|s| s.view);
-            let was = ecad.in_3d.and_then(|d| d.shape).map(|s| s.picture.view);
-            if now.is_some() && now != was && !self.plan.changes.iter().any(|c| c.of == of) {
-                found.push((of, tag_words(self.doc, *id).into()));
+            let now = self.file.devices.get(id).and_then(|d| d.stands.as_ref()?.shape);
+            let new = now.and_then(|now| new_picture(&now, ecad.in_3d.as_deref()));
+            if let Some(new) = new.filter(|_| !self.plan.changes.iter().any(|c| c.of == of)) {
+                found.push((of, new, tag_words(self.doc, *id).into()));
             }
         }
-        self.plan.pictures = found.into_iter().map(|(of, what)| Line { of, said: words::pictured(what) }).collect();
+        let said = |new, what| if new == Deed::Outlined { words::outlined(what) } else { words::pictured(what) };
+        self.plan.pictures = found.into_iter().map(|(of, new, what)| Line { of, said: said(new, what) }).collect();
     }
 
     /// Device `id`'s footprint on this panel's page: one on another enclosure's page is none here.

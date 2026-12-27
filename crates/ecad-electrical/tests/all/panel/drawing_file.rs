@@ -85,6 +85,8 @@ fn the_reference_example_reads_into_typed_values() {
     assert_eq!((shape.front, shape.size, shape.drawn), (Mm(82.5), Size3::new(45.0, 90.0, 75.0), Drawn::Detailed));
     assert_eq!(k.agreed.unwrap().at, FacePt::new(62.5, 600.0));
     assert_eq!(f.views[&shape.view].lines().count(), 7);
+    let from_left = &f.views[&shape.from_left.unwrap()];
+    assert_eq!((from_left.size(), from_left.lines().count()), ([7500, 9000], 0), "as deep as it is, as high as it stands");
     let x = f.devices[&X1].stands.unwrap().shape.unwrap();
     assert_eq!((x.size_from, x.drawn), (Origin::WorkedOut, Drawn::TooHeavy));
     let t = &f.devices[&T01];
@@ -124,8 +126,7 @@ fn what_is_not_known_is_no_reason_to_refuse() {
         v["runs"][0]["profile"] = Value::Null;
         v["runs"][1]["style"] = Value::Null;
         v["devices"][0]["tag"] = Value::Null;
-        v["devices"][0]["placement"]["face"] = json!("left-inside");
-        v["devices"][0]["placement"]["rail"] = Value::Null;
+        put_on(v, "left-inside");
         v["devices"][0]["front"] = json!(-3.5);
         v["cut_outs"] = json!([cut_out(0x60, json!({ "round": 22.5 })), cut_out(0x61, json!({ "rect": [92, 45] }))]);
     }))
@@ -136,6 +137,16 @@ fn what_is_not_known_is_no_reason_to_refuse() {
     assert_eq!((&k.tag, k.stands.unwrap().place.face, k.stands.unwrap().shape.unwrap().front), (&None, Face::LeftInside, Mm(-3.5)));
     assert_eq!(f.cut_outs[&PanelItemId(0x60)].shape, CutOutShape::Round { diameter: Mm(22.5) });
     assert_eq!(f.cut_outs[&PanelItemId(0x61)].shape, CutOutShape::Rect { width: Mm(92.0), height: Mm(45.0) });
+}
+
+/// Puts -K01 on `face`, off its rail; on a wall it has no outline from the left.
+fn put_on(v: &mut Value, face: &str) {
+    v["devices"][0]["placement"]["face"] = json!(face);
+    v["devices"][0]["placement"]["rail"] = Value::Null;
+    if face != "plate" && !face.starts_with("door-") {
+        let name = v["devices"][0]["from_left"].take();
+        v["views"].as_object_mut().unwrap().remove(name.as_str().unwrap());
+    }
 }
 
 fn cut_out(id: u128, shape: Value) -> Value {
@@ -153,10 +164,7 @@ fn plate(id: u128) -> Value {
 fn the_twelve_faces_a_fitted_plate_and_the_room_are_read() {
     use ecad_model::Word;
     for face in Face::ALL {
-        let f = read(&with(|v| {
-            v["devices"][0]["placement"]["face"] = json!(face.word());
-            v["devices"][0]["placement"]["rail"] = Value::Null;
-        }));
+        let f = read(&with(|v| put_on(v, face.word())));
         assert_eq!(f.unwrap().devices[&K01].stands.unwrap().place.face, *face);
     }
     let f = read(&with(|v| {
@@ -177,9 +185,11 @@ fn the_twelve_faces_a_fitted_plate_and_the_room_are_read() {
 
 /// Takes the device `i` out of the 3D design: all it says of standing there is `null`, and its view goes.
 fn unplace(v: &mut Value, i: usize) {
-    let view = v["devices"][i]["view"].as_str().unwrap().to_string();
-    v["views"].as_object_mut().unwrap().remove(&view);
-    for key in ["placement", "front", "size", "size_from", "drawn", "view"] {
+    for key in ["view", "from_left"] {
+        let view = v["devices"][i][key].as_str().unwrap().to_string();
+        v["views"].as_object_mut().unwrap().remove(&view);
+    }
+    for key in ["placement", "from_left", "front", "size", "size_from", "drawn", "view"] {
         v["devices"][i][key] = Value::Null;
     }
 }
@@ -388,6 +398,23 @@ fn a_file_with_something_wrong_is_refused_in_words() {
             "the view of -X1 is not the one its name was made from",
         ),
         ("a view of another size", with(|v| v["devices"][0]["size"] = json!([45.2, 90, 75])), "the view of -K01 is not of its size"),
+        ("an outline of another depth", with(|v| v["devices"][0]["size"] = json!([45, 90, 76])), "the view of -K01 from the left is not of its size"),
+        (
+            "an outline of one that lies",
+            with(|v| v["devices"][0]["placement"]["turn"] = json!(90)),
+            "the view of -K01 from the left is not of its size",
+        ),
+        (
+            "an outline on a wall",
+            with(|v| (v["devices"][0]["placement"]["rail"], v["devices"][0]["placement"]["face"]) = (Value::Null, json!("left-inside"))),
+            "-K01 is on neither the plate nor the door, so it must have no from_left",
+        ),
+        (
+            "an outline of a stand-in",
+            with(|v| v["devices"][2]["from_left"] = v["devices"][0]["from_left"].clone()),
+            "-T01 has no size, so it must have no from_left",
+        ),
+        ("an outline that is not there", with(|v| v["devices"][0]["from_left"] = json!("0".repeat(64))), "nothing in it has the view"),
         ("a plate's view of another size", with(|v| v["enclosure"]["plate"]["size"] = json!([530, 740])), "the view of the plate is not of its size"),
         (
             "a point outside its box",
@@ -493,17 +520,19 @@ fn a_file_over_a_limit_is_refused() {
     for (key, one, words) in kinds {
         let mut most = many(key, MAX_ENTRIES, one);
         if key == "devices" {
-            // The second device's view has gone with it.
-            most["views"].as_object_mut().unwrap().remove(e["devices"][1]["view"].as_str().unwrap());
+            // The second device's views have gone with it.
+            for view in ["view", "from_left"] {
+                most["views"].as_object_mut().unwrap().remove(e["devices"][1][view].as_str().unwrap());
+            }
             most["fingerprint"] = json!(fingerprint(most.to_string().as_bytes()).unwrap().0);
         }
         read(&most).unwrap_or_else(|e| panic!("{key}: {e}"));
         refused(key, many(key, MAX_ENTRIES + 1, one).to_string().as_bytes(), &format!("it has more than {MAX_ENTRIES} {words}"));
     }
-    // Devices enough for a view each: the two of the example, the plate and one for each of the others.
+    // Devices enough for a view each: two of each device of the example, the plate's and one for each of the others.
     let views = |n: usize| {
         with(|v| {
-            for i in 0..n - 3 {
+            for i in 0..n - 5 {
                 let mut d = device(i + 0x100);
                 let view = json!({ "size": [4500, 9000], "lines": [{ "line": [0, 0, 1, i] }], "outline": [{ "holes": [], "outer": { "circle": [2250, 4500, 9] } }] });
                 let name = PartView::read(&view.to_string()).unwrap().name().hex();

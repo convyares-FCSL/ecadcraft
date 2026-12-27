@@ -301,6 +301,7 @@ fn an_edit_by_hand_keeps_what_3d_last_said() {
             size: DeviceSize::new(45.0, 90.0, Some(75.0)),
             front: Mm(82.5),
             picture: Picture { view: view(7), fits: Size2::new(45.0, 90.0) },
+            from_left: Some(Picture { view: view(6), fits: Size2::new(75.0, 90.0) }),
         }),
     };
     let run = ItemIn3d::Rail {

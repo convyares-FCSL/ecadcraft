@@ -7,7 +7,8 @@
 //!   against [`MAX_BYTES`] first.
 //! - The file is whole and unchanged: its fingerprint and the name of every view are worked out again from what was read.
 //! - What the file says is kept together where it holds together: a device that stands in 3D has a place, with all of
-//!   [`DrawnShape`] or, for a stand-in, none of it, and any other device has neither; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
+//!   [`DrawnShape`] or, for a stand-in, none of it, and any other device has neither. Only one with a shape on the plate or the door has an outline from
+//!   the left; a component left out names its device where the reason needs one ([`LeftOutWhy`]).
 //! - A `null` that is no reason to refuse stays one: a rail's profile that is not one of ECAD's, a trunking's style, a
 //!   room 3D could not measure.
 //! - [`DrawingFile::check_for`] is the only part that looks at a project: whether the file is for it.
@@ -209,6 +210,8 @@ pub struct DrawnShape {
     pub size_from: Origin,
     pub drawn: Drawn,
     pub view: AssetHash,
+    /// Its outline from the cabinet's left as it stands, its whole depth by its height; `None` on a wall, or when none could be made.
+    pub from_left: Option<AssetHash>,
 }
 
 /// Where the centre of a device's front is, and its turn.
@@ -442,6 +445,8 @@ struct FileDevice {
     #[serde(deserialize_with = "written")]
     exported_size: Option<[f64; 3]>,
     #[serde(deserialize_with = "written")]
+    from_left: Option<String>,
+    #[serde(deserialize_with = "written")]
     front: Option<f64>,
     id: String,
     location: FileLocation,
@@ -670,7 +675,7 @@ fn parse(bytes: &[u8]) -> Result<(FileText<'_>, BTreeMap<AssetHash, PartView>), 
         owners.entry(&d.view).or_insert_with(|| "the door".to_string());
     }
     for d in &file.devices {
-        if let Some(v) = &d.view {
+        for v in d.view.iter().chain(&d.from_left) {
             owners.entry(v).or_insert_with(|| d.name());
         }
     }
@@ -877,13 +882,26 @@ fn device(d: &FileDevice, who: &str, runs: &BTreeMap<PanelItemId, DrawnRun>, vie
             shape,
         })
     };
+    // Seen from the left it is as deep as it is, and as high as it stands.
+    let from_left = |p: &FilePlacement, size: Size3| {
+        let Some(name) = &d.from_left else { return Ok(None) };
+        if p.face != Face::Plate && !p.face.is_door() {
+            return Err(bad(format!("{who} is on neither the plate nor the door, so it must have no from_left")));
+        }
+        let height = if turn(p.turn, who)?.is_sideways() { size.width } else { size.height };
+        view_of(views, name, Size2 { width: size.depth, height }, &format!("{who} from the left")).map(Some)
+    };
     let stands = match (&d.placement, d.front, d.size, d.size_from, d.drawn, &d.view) {
+        (_, None, None, None, None, None) if d.from_left.is_some() => {
+            return Err(bad(format!("{who} has no size, so it must have no from_left")));
+        }
         (None, None, None, None, None, None) => None,
         (Some(p), None, None, None, None, None) => Some(stands(p, None)?),
         (Some(p), Some(front), Some(size), Some(size_from), Some(drawn), Some(view)) => {
             let size = size3(size, who)?;
             let front = position(front, who)?;
-            Some(stands(p, Some(DrawnShape { front, size, size_from, drawn, view: view_of(views, view, size.front(), who)? }))?)
+            let view = view_of(views, view, size.front(), who)?;
+            Some(stands(p, Some(DrawnShape { front, size, size_from, drawn, view, from_left: from_left(p, size)? }))?)
         }
         (Some(_), ..) => return Err(bad(format!("{who} must have all of front, size, size_from, drawn and view, or none of them"))),
         (None, ..) => return Err(bad(format!("{who} has no placement, so it must have no front, size, size_from, drawn or view"))),

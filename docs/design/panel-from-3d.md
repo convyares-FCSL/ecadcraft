@@ -17,7 +17,7 @@ Every field is left out while empty:
 ```text
 PanelPlacement  + in_3d: DeviceIn3d
 DeviceIn3d      { face, at, turn, part_no, shape: ShapeIn3d }
-ShapeIn3d       { size, front, picture: Picture }
+ShapeIn3d       { size, front, picture: Picture, from_left: Picture }
 Picture         { view, fits }
 
 PanelItem       + in_3d: ItemIn3d
@@ -46,6 +46,9 @@ PanelView       + device_detail: Automatic | On | Off
 - **`front`** is how far the part's foremost point stands from its face: it decides what covers what.
 - **`fits`** is ECAD's size of the device that the picture belongs to, a strip's from the export its part was made from. When ECAD's size is no longer that, the picture is
   out of date. A picture is never stretched.
+- **`from_left`** is the device's outline from the cabinet's left, of a device on the plate or the door, for the
+  [depth views](panel-side-views.md#the-picture-from-the-side). Its `fits` is ECAD's whole depth by the height as it stands, by itself, so a changed depth
+  leaves the picture from the front as it was.
 - **`taken`** is the fingerprint of the drawing last taken, so the same one is not taken twice.
 - **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on no
   face, behind the door, one device on two parts, not in the project, not in this enclosure, too heavy to draw in detail, or an unknown rail
@@ -56,7 +59,7 @@ PanelView       + device_detail: Automatic | On | Off
 ## Part views
 
 A part view is what is seen of one part from in front of its face. The plate and the door have one each: their outline with
-its holes. A view is an asset of the media type `application/vnd.ecad.part-view+json`, named by the SHA-256 of its bytes.
+its holes, and a device on the plate or the door one more, its outline from the left. A view is an asset of the media type `application/vnd.ecad.part-view+json`, named by the SHA-256 of its bytes.
 
 - **Stored once.** The same view is one asset, whatever device, step, page or branch names it. A record holds only its hash:
   written into the enclosure, an outline would be copied into every step.
@@ -132,6 +135,7 @@ are those its picture is of, the room it takes on the page and in the checks is 
 | A fitted plate moved, resized, gone or of another part | As a rail: what stands on it goes along with a move |
 | Used twice in 3D, or behind the door | Its footprint stays as it is; named |
 | A rail moved in 3D with a device on it that 3D does not have | The device goes with it; only across when the rail's length changed too |
+| Only an outline from the side is new | Taken without a question; the closing line says so (`2 devices: new outline from the side`) |
 | The same drawing again | `Nothing new from 3D`; the places ECAD kept are offered again, preset ECAD's |
 
 **Rails and off-centre devices.** A real device's centre is often far from its rail's centre line. The file names the rail and the

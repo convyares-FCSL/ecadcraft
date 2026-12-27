@@ -85,8 +85,8 @@ fn a_stand_in_gives_a_place_and_no_size() {
     assert_eq!(place.in_3d.as_ref().unwrap().shape, None);
     assert!(ecad_electrical::panel::footprint_size(ecad.doc(), S01).placeholder, "drawn as any device with no size");
     let sheets = [f.enclosure.plate.view, f.enclosure.door.unwrap().view];
-    let k01 = f.devices[&K01].stands.unwrap().shape.unwrap().view;
-    assert!(s.views.keys().all(|v| sheets.contains(v) || *v == k01), "no view of the box is kept");
+    let k01 = f.devices[&K01].stands.unwrap().shape.unwrap();
+    assert!(s.views.keys().all(|v| sheets.contains(v) || *v == k01.view || Some(*v) == k01.from_left), "no view of the box is kept");
 
     // Moved in 3D again, it is compared with where 3D last had it, as any other device is.
     design.move_to(S01, 340.0, 500.0);

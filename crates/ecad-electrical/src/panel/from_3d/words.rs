@@ -140,6 +140,10 @@ pub(super) fn pictured(what: Fill) -> Sentence {
     Sentence::new("{what}: new picture").with("what", what)
 }
 
+pub(super) fn outlined(what: Fill) -> Sentence {
+    Sentence::new("{what}: new outline from the side").with("what", what)
+}
+
 pub(super) fn gone(who: &Fill) -> Sentence {
     Sentence::new("{who}: on the panel, and on none of its faces in 3D").with("who", who.clone())
 }
@@ -172,6 +176,8 @@ pub(super) enum Deed {
     Stays,
     /// Its picture alone is new.
     Pictured,
+    /// Its outline from the side alone is new.
+    Outlined,
 }
 
 /// What kind of thing it became of.
@@ -211,7 +217,7 @@ impl Tally {
 fn phrases(deed: Deed, kinds: &[Kind]) -> Vec<Sentence> {
     let tags: Vec<&str> = kinds.iter().filter_map(|k| if let Kind::Device(t) = k { Some(t.as_str()) } else { None }).collect();
     let count = |kind: &Kind| kinds.iter().filter(|k| *k == kind).count();
-    let named = tags.len() == 1 || (tags.len() <= NAMED && !matches!(deed, Deed::Moved | Deed::Changed | Deed::Pictured));
+    let named = tags.len() == 1 || (tags.len() <= NAMED && !matches!(deed, Deed::Moved | Deed::Changed | Deed::Pictured | Deed::Outlined));
     let mut what: Vec<(bool, Fill)> = Vec::new();
     if !tags.is_empty() {
         let some = if named { Fill::Text(tags.join(", ")) } else { Sentence::new("{n} devices").with("n", tags.len()).into() };
@@ -239,6 +245,7 @@ fn phrases(deed: Deed, kinds: &[Kind]) -> Vec<Sentence> {
                 Deed::TakenOff => Sentence::new("{what} taken off the panel"),
                 Deed::Stays => Sentence::new("{what} left where ECAD has it"),
                 Deed::Pictured => return pictured(what),
+                Deed::Outlined => return outlined(what),
             };
             said.with("what", what)
         })

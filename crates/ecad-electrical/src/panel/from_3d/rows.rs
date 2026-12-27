@@ -233,7 +233,7 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
         let sheets = [(Some(said.plate), "the plate"), (said.door, "the door")];
         let mut names: Vec<Sentence> =
             (sheets.iter()).filter(|(s, _)| s.is_some_and(|s| lost.contains_key(&s.view))).map(|(_, w)| Sentence::subject(Fill::Word(w))).collect();
-        let gone = |f: &Footprint| f.place.in_3d.as_ref().and_then(|d| d.shape).is_some_and(|s| lost.contains_key(&s.picture.view));
+        let gone = |f: &Footprint| f.place.in_3d.as_ref().and_then(|d| d.shape).is_some_and(|s| s.views().any(|v| lost.contains_key(&v)));
         names.extend(by_tag(doc, *e).iter().filter(|(_, f)| gone(f)).map(|(tag, f)| Sentence::subject(device(tag, f.device))));
         if names.is_empty() {
             return None;
@@ -247,6 +247,5 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
 /// Every part view the project names.
 pub fn views(doc: &Document) -> std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> {
     let of_enclosures = doc.enclosures().values().filter_map(|e| e.in_3d.as_ref()).flat_map(|s| s.views());
-    let placed = doc.representations().values().filter_map(|r| if let ecad_model::Form::Footprint(p) = &r.form { p.in_3d.as_ref() } else { None });
-    of_enclosures.chain(placed.filter_map(|d| Some(d.shape?.picture.view))).collect()
+    of_enclosures.chain(doc.representations().values().flat_map(|r| r.form.views())).collect()
 }
