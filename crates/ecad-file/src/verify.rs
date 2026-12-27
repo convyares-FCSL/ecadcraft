@@ -359,7 +359,7 @@ struct Stacks {
 impl Stacks {
     fn step(&mut self, tx: &Transaction) {
         match tx.kind {
-            TxKind::Edit | TxKind::Merge { .. } => {
+            TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
                 self.undo.push((tx.seq, tx.id));
                 self.redo.clear();
             }
@@ -543,7 +543,7 @@ fn live_merges(log: &[ecad_model::Transaction]) -> BTreeMap<u64, super::schema::
     let (mut undo, mut redo): (Vec<u64>, Vec<u64>) = (Vec::new(), Vec::new());
     for tx in log {
         match tx.kind {
-            TxKind::Edit | TxKind::Merge { .. } => {
+            TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
                 if let Some(row) = super::schema::MergeRow::of(&tx.kind) {
                     live.insert(tx.seq, row);
                 }

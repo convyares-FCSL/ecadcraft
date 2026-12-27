@@ -128,6 +128,8 @@ impl Reply for HistoryReply {}
 pub enum StepKind {
     /// An edit.
     Edit,
+    /// The project put back as it was at an earlier point.
+    Restore,
     /// An undo.
     Undo,
     /// A redo.
@@ -140,6 +142,7 @@ impl From<TxKind> for StepKind {
     fn from(k: TxKind) -> StepKind {
         match k {
             TxKind::Edit => StepKind::Edit,
+            TxKind::Restore => StepKind::Restore,
             TxKind::Undo { .. } => StepKind::Undo,
             TxKind::Redo { .. } => StepKind::Redo,
             TxKind::Merge { .. } => StepKind::Merge,

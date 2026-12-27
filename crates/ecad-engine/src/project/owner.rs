@@ -485,9 +485,6 @@ impl Project {
                 let label = self.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default();
                 let kind = if undo { EventKind::Undo } else { EventKind::Redo };
                 self.events.record(kind, Some(command), self.ledger.head(), None, label.clone());
-                if super::changes::writes_a_difference(&label) {
-                    self.ledger.renew_nets(&label);
-                }
                 let changes = self.finish_derived(pending, renewed);
                 self.apply_changes(pg, command, changes, Path::History { order_before: &order_before });
                 Ok(Some(label))

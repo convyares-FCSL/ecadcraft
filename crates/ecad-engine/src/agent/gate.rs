@@ -172,15 +172,14 @@ pub fn focus_project(s: &mut Session) -> Result<(), ProjectError> {
 
 /// The command that takes back `t`: an undo is redone, a merge or an issue is undone with its
 /// confirming form, anything else is undone.
-pub fn undo_step_for(t: &Transaction) -> &'static str {
+pub fn undo_step_for(ledger: &ecad_model::Ledger, t: &Transaction) -> &'static str {
     match t.kind {
         TxKind::Undo { .. } => "redo",
         // Undoing a merge asks first; `undomerge` is that confirmation.
-        TxKind::Merge { .. } => "undomerge",
-        TxKind::Redo { .. } if t.label.starts_with("Merge \"") || t.label.starts_with("Update from ") => "undomerge",
+        _ if matches!(ledger.first_kind(t), Ok(TxKind::Merge { .. })) => "undomerge",
         // Undoing an issue asks first too; `undoissue` confirms it.
-        TxKind::Edit | TxKind::Redo { .. } if ecad_electrical::releases::revisions::issue_in(&t.ops).is_some() => "undoissue",
-        TxKind::Edit | TxKind::Redo { .. } => "u",
+        _ if ecad_electrical::releases::revisions::issue_in(&t.ops).is_some() => "undoissue",
+        _ => "u",
     }
 }
 
@@ -189,9 +188,10 @@ pub fn undo_step_for(t: &Transaction) -> &'static str {
 ///
 /// # Errors
 /// The count taken back before the failure, and the failure in words.
-pub fn roll_back(s: &mut Session, txs: &[Transaction]) -> Result<usize, (usize, String)> {
-    for (done, t) in txs.iter().rev().enumerate() {
-        let step = undo_step_for(t);
+pub fn roll_back(s: &mut Session, p: &ProjectHandle, txs: &[Transaction]) -> Result<usize, (usize, String)> {
+    let steps: Vec<&'static str> =
+        p.read(s, |p, _| txs.iter().rev().map(|t| undo_step_for(&p.ledger, t)).collect()).map_err(|e| (0, e.to_string()))?;
+    for (done, step) in steps.into_iter().enumerate() {
         if let Err(e) = s.execute(step, &json!({})) {
             return Err((done, format!("{} failed: {e}", step.to_ascii_uppercase())));
         }
@@ -388,7 +388,7 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         };
         let seqs: Vec<String> = new.iter().map(|t| format!("#{}", t.seq)).collect();
         let seqs = seqs.join(", ");
-        return Err(ProjectError::refused(match roll_back(s, &new) {
+        return Err(ProjectError::refused(match roll_back(s, p, &new) {
             Ok(n) => format!(
                 "Refused: one call (one request line, batches included) may record at most \
                  {allowed} transaction(s); {what} ({seqs}). They were taken back by {n} \
@@ -478,7 +478,7 @@ fn dry_run(s: &mut Session, p: &ProjectHandle, given: &str, params: &Value) -> R
     let new = log_since(s, p, &before)?;
     if !new.is_empty() {
         let back =
-            roll_back(s, &new).map_or_else(|(_, e)| format!("Taking it back failed: {e}; check ecad_history."), |_| "It was taken back.".into());
+            roll_back(s, p, &new).map_or_else(|(_, e)| format!("Taking it back failed: {e}; check ecad_history."), |_| "It was taken back.".into());
         return Err(ProjectError::refused(format!("Refused: the dry run of {} recorded a transaction. {back}", given.to_ascii_uppercase())));
     }
     r

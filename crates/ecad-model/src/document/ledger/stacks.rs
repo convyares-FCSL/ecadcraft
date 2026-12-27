@@ -29,7 +29,7 @@ impl Stacks {
     /// Whether `kind` would pop a stack whose visible part is empty but which has hidden entries.
     pub(super) fn needs_full(&self, kind: TxKind) -> bool {
         match kind {
-            TxKind::Edit | TxKind::Merge { .. } => false,
+            TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => false,
             TxKind::Undo { .. } => self.undo.is_empty() && self.undo_hidden > 0,
             TxKind::Redo { .. } => self.redo.is_empty() && self.redo_hidden > 0,
         }
@@ -43,7 +43,7 @@ impl Stacks {
     pub(super) fn admit_kind(&self, kind: TxKind, id: impl std::fmt::Display) -> Result<()> {
         let top = |stack: &Vec<(u64, TxId)>| stack.last().map(|(_, t)| *t);
         match kind {
-            TxKind::Edit | TxKind::Merge { .. } => Ok(()),
+            TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => Ok(()),
             TxKind::Undo { of } if top(&self.undo) != Some(of) => Err(ModelError::CorruptLog(format!("undo {id} does not undo the latest step"))),
             TxKind::Redo { of } if top(&self.redo) != Some(of) => Err(ModelError::CorruptLog(format!("redo {id} does not redo the latest undo"))),
             TxKind::Undo { .. } | TxKind::Redo { .. } => Ok(()),
@@ -58,7 +58,7 @@ impl Stacks {
     /// Account for `tx`, after [`Stacks::admit`] accepted it.
     pub(super) fn push(&mut self, tx: &Transaction) {
         match tx.kind {
-            TxKind::Edit | TxKind::Merge { .. } => {
+            TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
                 self.undo.push((tx.seq, tx.id));
                 self.redo.clear();
                 self.redo_hidden = 0;

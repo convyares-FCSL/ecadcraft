@@ -1407,7 +1407,7 @@ impl App {
             let now = (serial, ecad_engine::history::current(p).hex(), log.len());
             let changed = match &seen {
                 Some((s, b, n)) if *s == now.0 && *b == now.1 => {
-                    log.get(*n..).is_some_and(|new| new.iter().any(|t| !matches!(t.kind, ecad_model::TxKind::Edit)))
+                    log.get(*n..).is_some_and(|new| new.iter().any(|t| !matches!(t.kind, ecad_model::TxKind::Edit | ecad_model::TxKind::Restore)))
                 }
                 _ => true,
             };

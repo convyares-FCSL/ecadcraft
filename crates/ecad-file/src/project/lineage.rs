@@ -63,7 +63,7 @@ impl StackState {
     pub(super) fn advance(&mut self, txs: &[Transaction]) -> bool {
         for tx in txs {
             match tx.kind {
-                TxKind::Edit | TxKind::Merge { .. } => {
+                TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
                     self.undo.push((tx.seq, tx.id));
                     self.redo.clear();
                     self.redo_hidden = 0;
@@ -458,11 +458,11 @@ impl History for StoreHistory {
             for (h, _) in heads.into_iter().rev() {
                 use crate::records::TxKind as K;
                 let (push, pop, clears) = match (h.kind, undo) {
-                    (K::Edit | K::Merge(_), true) | (K::Redo(_), true) => (true, false, false),
+                    (K::Edit | K::Restore | K::Merge(_), true) | (K::Redo(_), true) => (true, false, false),
                     (K::Undo(_), true) => (false, true, false),
                     (K::Undo(_), false) => (true, false, false),
                     (K::Redo(_), false) => (false, true, false),
-                    (K::Edit | K::Merge(_), false) => (false, false, true),
+                    (K::Edit | K::Restore | K::Merge(_), false) => (false, false, true),
                 };
                 if clears {
                     break 'walk;
@@ -559,7 +559,7 @@ impl History for StoreHistory {
                 prev = range.last;
                 for (q, id, kind) in range.rows {
                     match kind {
-                        crate::records::TxKind::Edit | crate::records::TxKind::Merge(_) => {
+                        crate::records::TxKind::Edit | crate::records::TxKind::Restore | crate::records::TxKind::Merge(_) => {
                             undo.push((q, id));
                             redo.clear();
                         }

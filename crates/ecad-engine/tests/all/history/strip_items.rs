@@ -52,6 +52,14 @@ fn branches_that_change_different_items_of_a_strip_keep_both_changes() {
     assert_eq!(bar(&doc, c, 1).as_deref(), Some("1, 20"));
     raw(&mut h, "undomerge", json!({})).unwrap();
     assert!(h.doc() == main, "undo of the merge gives main's strip back");
+    // A merge made again is still a merge: undoing it asks, and the step that takes it back says so.
+    raw(&mut h, "redo", json!({})).unwrap();
+    assert!(h.doc() == doc);
+    let step = h.p(|p| ecad_engine::agent::gate::undo_step_for(&p.ledger, p.ledger.log().last().unwrap()));
+    assert_eq!(step, "undomerge");
+    assert!(raw(&mut h, "u", json!({})).is_err_and(|e| e.contains("undomerge")));
+    raw(&mut h, "undomerge", json!({})).unwrap();
+    assert!(h.doc() == main);
     close_all(&mut h.s);
     drop(h);
     verify(&path);

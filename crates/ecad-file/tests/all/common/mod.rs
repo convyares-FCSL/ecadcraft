@@ -1010,6 +1010,16 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Drawing language", vec![german]);
     let ops = ratings(f.ledger.document());
     f.commit("Rating", ops);
+    // A change, and a Restore of the state before it.
+    let note = |before: Option<&str>, after: Option<&str>| Op::SetProperty {
+        object: ObjectRef::Device(c1),
+        key: "note2".into(),
+        before: before.map(Into::into),
+        after: after.map(Into::into),
+    };
+    f.commit("Set property", vec![note(None, Some("later"))]);
+    f.time += 1000;
+    f.ledger.commit_restore(Author::User, "Restore \"Rating\"", vec![note(Some("later"), None)], Some(f.time), Passes::default()).unwrap();
     let at = f.ledger.head();
     f.commit("Name version", vec![Op::NameVersion { name: ecad_model::PointName::version("review-1").unwrap(), at, description: None }]);
     f.time += 1000;
