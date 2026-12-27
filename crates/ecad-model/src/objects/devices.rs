@@ -519,6 +519,7 @@ pub use terminal_strip::{
 ///   symbols'.
 /// - `pin_names` is a typed list of pin names in pin order (each 1 to [`MAX_PIN_NAME`]
 ///   characters, all different ignoring case, at most [`MAX_PINS`]); names not drawn yet are kept.
+/// - `pin_descriptions` says what a pin carries, by its name; a pin without one is not in it.
 /// - `socket` and `plug` are each half's own part, whole ([`PartLine`]): counted in pieces, so with no stock length.
 /// - `mating` is whether it has mating halves (a socket and a plug): set by its
 ///   starter (a half or pin) or the `connector` command, never worked out from its symbol. A
@@ -532,6 +533,9 @@ pub struct Connector {
     pub pins: Option<PinCount>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pin_names: Vec<PinName>,
+    /// What each pin carries, by the pin's name: said once for both halves.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pin_descriptions: std::collections::BTreeMap<PinName, PinDescription>,
     #[serde(default, skip_serializing_if = "PartLine::is_blank")]
     pub socket: PartLine,
     #[serde(default, skip_serializing_if = "PartLine::is_blank")]
@@ -568,9 +572,20 @@ impl Connector {
         if plug { &mut self.plug } else { &mut self.socket }
     }
 
-    /// Whether `key` is one of its `setprop` keys (`pins`, `pin_names`, `half.<s|p>.<field>`).
+    /// Whether `key` is one of its `setprop` keys (`pins`, `pin_names`, `pin.<name>.description`,
+    /// `half.<s|p>.<field>`).
     pub(crate) fn is_key(key: &str) -> bool {
-        key == "pins" || key == "pin_names" || key.starts_with("half.")
+        key == "pins" || key == "pin_names" || key.starts_with("half.") || Connector::pin_described(key).is_some()
+    }
+
+    /// The pin whose description `key` names (`pin.3.description`).
+    pub fn pin_described(key: &str) -> Option<&str> {
+        key.strip_prefix("pin.")?.strip_suffix(".description")
+    }
+
+    /// What pin `name` carries, when somebody said.
+    pub fn pin_description(&self, name: &str) -> Option<&str> {
+        self.pin_descriptions.iter().find(|(n, _)| n.as_str() == name).map(|(_, d)| d.as_str())
     }
 
     /// The value `setprop`'s `key` names, as text: the pin count, the pin names joined by commas, or a
@@ -581,6 +596,9 @@ impl Connector {
         }
         if key == "pin_names" {
             return (!self.pin_names.is_empty()).then(|| self.pin_names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(","));
+        }
+        if let Some(pin) = Connector::pin_described(key) {
+            return self.pin_description(pin).map(str::to_string);
         }
         if let Some(rest) = key.strip_prefix("half.") {
             let (side, field) = rest.split_once('.')?;
@@ -604,6 +622,9 @@ impl Connector {
         }
         if self.pin_names.len() > usize::from(MAX_PINS) {
             return Some(format!("a connector has at most {MAX_PINS} pin names"));
+        }
+        if self.pin_descriptions.len() > usize::from(MAX_PINS) {
+            return Some(format!("a connector has at most {MAX_PINS} pin descriptions"));
         }
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
         if self.rated_current.is_some_and(|a| !within(a.0, CONNECTOR_MAX_AMPS))
@@ -683,51 +704,78 @@ pub type PinName = crate::naming::text::Text<MAX_PIN_NAME>;
 /// A connector's pin count.
 pub type PinCount = std::num::NonZeroU8;
 
-crate::word_enum! {
-    /// A connector family: both halves of one connector have one.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-    pub enum ConnectorFamily {
-        #[default]
-        Plain,
-        Dsub,
-        M12,
-        Rj45,
-        Usba,
-        Usbb,
+/// Most characters of a listed family's word, and of a family's own name.
+const MAX_FAMILY: usize = 32;
+/// The name of a connector family of one's own.
+pub type FamilyName = crate::naming::text::Text<MAX_FAMILY>;
+/// Most characters of a pin's description.
+pub const MAX_PIN_DESCRIPTION: usize = 64;
+/// What a connector's pin carries, in words (`24 V`, `CAN H`, `Shield`).
+pub type PinDescription = crate::naming::text::Text<MAX_PIN_DESCRIPTION>;
+
+/// The word of a listed connector family: 1 to 32 lower-case letters, digits and underscores, stored as it is.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct FamilyWord(Box<str>);
+
+impl FamilyWord {
+    fn new(word: &str) -> Option<FamilyWord> {
+        let ok = (1..=MAX_FAMILY).contains(&word.len()) && word.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'));
+        ok.then(|| FamilyWord(word.into()))
     }
 }
 
+impl<'de> Deserialize<'de> for FamilyWord {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        FamilyWord::new(&word).ok_or_else(|| serde::de::Error::custom(format!("`{}` is not a connector family's word", word.escape_debug())))
+    }
+}
+
+/// A connector family: both halves of one connector have one.
+///
+/// # Semantics
+/// Which families there are, with their names, usual pin counts and pin names, is data the electrical rules read; a file holds the
+/// word only. So a word the program has no family for reads, and shows as it is.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::devices::ConnectorFamily;
+/// assert_eq!(serde_json::to_string(&ConnectorFamily::listed("m12")).unwrap(), r#""m12""#);
+/// let own = ConnectorFamily::Custom("Hopper plug".parse().unwrap());
+/// assert_eq!(serde_json::to_string(&own).unwrap(), r#"{"custom":"Hopper plug"}"#);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectorFamily {
+    /// No family said.
+    #[default]
+    Plain,
+    /// One of one's own, by its name.
+    Custom(FamilyName),
+    /// One of the listed families, by its word.
+    #[serde(untagged)]
+    Listed(FamilyWord),
+}
+
 impl ConnectorFamily {
-    /// The prompt keyword: `Plain`, `Dsub`, `M12`, `RJ45`, `USBA`, `USBB`.
-    pub fn keyword(self) -> &'static str {
-        match self {
-            ConnectorFamily::Plain => "Plain",
-            ConnectorFamily::Dsub => "Dsub",
-            ConnectorFamily::M12 => "M12",
-            ConnectorFamily::Rj45 => "RJ45",
-            ConnectorFamily::Usba => "USBA",
-            ConnectorFamily::Usbb => "USBB",
+    /// The word of [`ConnectorFamily::Plain`].
+    const PLAIN: &str = "plain";
+
+    /// The family of word `word`; [`ConnectorFamily::Plain`] for text that is not a family's word.
+    pub fn listed(word: &str) -> ConnectorFamily {
+        match FamilyWord::new(word) {
+            Some(w) if word != Self::PLAIN => ConnectorFamily::Listed(w),
+            _ => ConnectorFamily::Plain,
         }
     }
 
-    /// The words a person reads: `D-sub`, `M12`…
-    pub fn name(self) -> &'static str {
+    /// Its word (one of one's own: its name).
+    pub fn word(&self) -> &str {
         match self {
-            ConnectorFamily::Plain => "Plain",
-            ConnectorFamily::Dsub => "D-sub",
-            ConnectorFamily::M12 => "M12",
-            ConnectorFamily::Rj45 => "RJ45",
-            ConnectorFamily::Usba => "USB-A",
-            ConnectorFamily::Usbb => "USB-B",
-        }
-    }
-
-    /// The family a typed word names (case-insensitive; `d-sub`, `sub-d` and `usb-a` too).
-    pub fn of_typed(text: &str) -> Option<ConnectorFamily> {
-        let t: String = text.trim().chars().take(16).filter(|c| *c != '-').collect::<String>().to_ascii_lowercase();
-        match t.as_str() {
-            "subd" => Some(ConnectorFamily::Dsub),
-            other => <ConnectorFamily as crate::naming::words::Word>::parse(other),
+            ConnectorFamily::Plain => Self::PLAIN,
+            ConnectorFamily::Custom(name) => name,
+            ConnectorFamily::Listed(w) => &w.0,
         }
     }
 }

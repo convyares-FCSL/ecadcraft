@@ -6,11 +6,12 @@
 //!   is the connector's tag, the separator and the side name (`-X10.S`). Connector → project →
 //!   built-in. Side names equal to each other (ignoring case) count as absent at both levels: the
 //!   built-in `S` and `P` are used ([`crate::connectors::side_names`]).
+//! - `connector.pin.descriptions`: whether a pin's description is drawn after its name. Off.
 //! - `connector.<family>.<side>.description`: a half's BOM description when it has none of its
-//!   own; `{n}` is its pin count.
-//! - `connector.maker.*`: the first answers of `connector`'s prompts and the JSON form's defaults.
+//!   own, for the plain, D-sub and M12 families; `{n}` is its pin count. Another family's is in its data.
+//! - `connector.builder.*`: the first answers of `connector`'s prompts and the JSON form's defaults.
 //!
-//! Families, sizes and side keys are catalogue code ([`crate::connectors`], [`crate::symbols`]).
+//! Families and their pin counts are data ([`crate::connectors::families`]); side keys are catalogue code ([`crate::symbols`]).
 
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
@@ -25,32 +26,44 @@ ecad_model::word_enum! {
     }
 }
 ecad_model::word_enum! {
-    /// The outline a connector maker draws.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum MakerShape {
-        Plain,
-        Dsub,
-        #[strum(serialize = "m12")]
-        M12,
-        #[strum(serialize = "rj45")]
-        Rj45,
-        Usba,
-        Usbb,
-    }
-}
-ecad_model::word_enum! {
-    /// How a connector maker names its pins.
+    /// How a connector builder names its pins.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum PinNaming {
+        /// The connector type's own pin names (`L, N, PE`), else numbers.
+        Usual,
         Numbers,
         Letters,
         List,
     }
 }
 ecad_model::word_enum! {
-    /// How a connector maker lays out its pins.
+    /// A piece to buy with a connector's half, besides the half itself.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    pub enum ConnectorPiece {
+        Hood,
+        Housing,
+        /// One for each pin.
+        CrimpContacts,
+        CodingPin,
+        DustCap,
+    }
+}
+impl ConnectorPiece {
+    /// What it is called, for one (an English key).
+    pub fn name(self) -> &'static str {
+        match self {
+            ConnectorPiece::Hood => "Hood",
+            ConnectorPiece::Housing => "Housing",
+            ConnectorPiece::CrimpContacts => "Crimp contact",
+            ConnectorPiece::CodingPin => "Coding pin",
+            ConnectorPiece::DustCap => "Dust cap",
+        }
+    }
+}
+ecad_model::word_enum! {
+    /// How a connector builder lays out its pins.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum MakerLayout {
+    pub enum BuilderLayout {
         Row,
         Pins,
     }
@@ -113,6 +126,17 @@ pub static SIDE_PLUG: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+pub static PIN_DESCRIPTIONS: Entry = Entry {
+    key: "connector.pin.descriptions",
+    label: "Pin descriptions on the drawing",
+    group: GROUP,
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SPO,
+    project: ProjectSource::Property,
+};
+
 macro_rules! descriptions {
     ($($name:ident = $family:literal, $side:literal, $builtin:literal;)*) => {
         $(
@@ -148,8 +172,8 @@ descriptions! {
     DESC_M12_P = "m12", "plug", "M12 plug, {n}-pin";
 }
 
-pub static MAKER_HALVES: Entry = Entry {
-    key: "connector.maker.halves",
+pub static BUILDER_HALVES: Entry = Entry {
+    key: "connector.builder.halves",
     label: "Connector: halves first offered",
     group: GROUP,
 
@@ -159,19 +183,19 @@ pub static MAKER_HALVES: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static MAKER_FAMILY: Entry = Entry {
-    key: "connector.maker.family",
+pub static BUILDER_FAMILY: Entry = Entry {
+    key: "connector.builder.family",
     label: "Connector: type first offered",
     group: GROUP,
 
-    kind: Kind::Choice(<MakerShape as ecad_model::Word>::WORDS),
+    kind: Kind::Parsed { max_chars: 48, parse: crate::connectors::families::reads },
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
 };
 
-pub static MAKER_PINS: Entry = Entry {
-    key: "connector.maker.pins",
+pub static BUILDER_PINS: Entry = Entry {
+    key: "connector.builder.pins",
     label: "Connector: pins first offered",
     group: GROUP,
 
@@ -181,8 +205,8 @@ pub static MAKER_PINS: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static MAKER_NAMES: Entry = Entry {
-    key: "connector.maker.names",
+pub static BUILDER_NAMES: Entry = Entry {
+    key: "connector.builder.names",
     label: "Connector: pin names first offered",
     group: GROUP,
 
@@ -192,12 +216,12 @@ pub static MAKER_NAMES: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-pub static MAKER_LAYOUT: Entry = Entry {
-    key: "connector.maker.layout",
+pub static BUILDER_LAYOUT: Entry = Entry {
+    key: "connector.builder.layout",
     label: "Connector: drawing first offered",
     group: GROUP,
 
-    kind: Kind::Choice(<MakerLayout as ecad_model::Word>::WORDS),
+    kind: Kind::Choice(<BuilderLayout as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
@@ -208,23 +232,24 @@ pub static ENTRIES: &[&Entry] = &[
     &SEPARATOR,
     &SIDE_SOCKET,
     &SIDE_PLUG,
+    &PIN_DESCRIPTIONS,
     &DESC_PLAIN_S,
     &DESC_PLAIN_P,
     &DESC_DSUB_S,
     &DESC_DSUB_P,
     &DESC_M12_S,
     &DESC_M12_P,
-    &MAKER_HALVES,
-    &MAKER_FAMILY,
-    &MAKER_PINS,
-    &MAKER_NAMES,
-    &MAKER_LAYOUT,
+    &BUILDER_HALVES,
+    &BUILDER_FAMILY,
+    &BUILDER_PINS,
+    &BUILDER_NAMES,
+    &BUILDER_LAYOUT,
 ];
 
-/// Whether `key` is a naming key a connector or the project may hold (separator, side names):
+/// Whether `key` is a key a connector or the project may hold that its symbols print by (separator, side names, pin descriptions):
 /// what the connector index's `inherits` map watches.
 pub fn is_naming_key(key: &str) -> bool {
-    key == SEPARATOR.key || key == SIDE_SOCKET.key || key == SIDE_PLUG.key
+    key == SEPARATOR.key || key == SIDE_SOCKET.key || key == SIDE_PLUG.key || key == PIN_DESCRIPTIONS.key
 }
 
 /// The value `setprop` stores for one of this file's object-level keys on a connector, or `None`
@@ -237,10 +262,12 @@ pub fn setprop_value(key: &str, value: Option<&str>) -> Option<Result<Option<Str
     Some(match value.map(str::trim) {
         None | Some("") => Ok(None),
         Some(v) => match e.parse(v) {
+            Some(ecad_model::registry::Value::Flag(on)) => Ok(Some(ecad_model::naming::words::flag_word(on).to_string())),
             Some(_) => Ok(Some(v.to_string())),
             None if e.key == SEPARATOR.key => {
                 Err(CmdError::refused("A half separator is 1 to 3 characters that are not letters, digits, spaces, commas or colons (. or -)."))
             }
+            None if e.key == PIN_DESCRIPTIONS.key => Err(CmdError::refused("Pin descriptions on the drawing: yes or no.")),
             None => Err(CmdError::refused(format!("`{key}` is 1 to 4 letters or digits (S, P, F, M)."))),
         },
     })
@@ -265,6 +292,6 @@ mod tests {
         assert!(description_entry("m12", "plug").is_some() && description_entry("rj45", "plug").is_none());
         assert_eq!(setprop_value("connector.side.socket", Some("F")), Some(Ok(Some("F".into()))));
         assert!(setprop_value("connector.side.socket", Some(&"x".repeat(10_000))).is_some_and(|r| r.is_err()));
-        assert_eq!(setprop_value("connector.maker.pins", Some("4")), None, "project only");
+        assert_eq!(setprop_value("connector.builder.pins", Some("4")), None, "project only");
     }
 }

@@ -202,10 +202,10 @@ fn connector_fields_are_written_as_modify_device() {
     let mut h = H::new(7204);
     let c: DeviceId = id(&crate::common::place(&mut h, "dsub9s", (100.0, 100.0)), "device");
     let family = |h: &mut H| match &h.doc().devices()[&c].device_type {
-        DeviceType::Connector(x) => Some(x.family),
+        DeviceType::Connector(x) => Some(x.family.clone()),
         _ => None,
     };
-    assert_eq!(family(&mut h), Some(ConnectorFamily::Dsub), "the symbol's family is stored");
+    assert_eq!(family(&mut h), Some(ConnectorFamily::listed("dsub")), "the symbol's family is stored");
     for (key, value) in [("pins", "8"), ("pin_names", "A,B,C"), ("half.s.manufacturer", "Acme"), ("half.p.manufacturer_part_no", "PLG-9")] {
         h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());

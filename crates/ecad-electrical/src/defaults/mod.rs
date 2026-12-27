@@ -150,10 +150,9 @@ mod kind_tests {
     #[test]
     fn choice_enums_keep_their_words() {
         let table: &[(&str, &[&str])] = &[
-            ("connector.maker.halves", &["socket", "plug", "both"]),
-            ("connector.maker.family", &["plain", "dsub", "m12", "rj45", "usba", "usbb"]),
-            ("connector.maker.names", &["numbers", "letters", "list"]),
-            ("connector.maker.layout", &["row", "pins"]),
+            ("connector.builder.halves", &["socket", "plug", "both"]),
+            ("connector.builder.names", &["usual", "numbers", "letters", "list"]),
+            ("connector.builder.layout", &["row", "pins"]),
             ("plc.slot.first", &["0", "1"]),
             ("plc.channel.first", &["0", "1"]),
             ("plc.pins", &["role", "channel"]),

@@ -208,20 +208,21 @@ fn location_and_function_are_fields_with_fixed() {
 #[test]
 fn a_connector_s_data_is_its_type_s() {
     use ecad_model::objects::devices::{Connector, ConnectorFamily, PinCount, PinName};
-    let mut x = Connector::of_family(ConnectorFamily::Dsub);
+    let mut x = Connector::of_family(ConnectorFamily::listed("dsub"));
     x.pins = PinCount::new(9);
     x.pin_names = ["L", "N", "PE"].map(|n| PinName::new(n).unwrap()).to_vec();
+    x.pin_descriptions.insert(PinName::new("L").unwrap(), "24 V supply".parse().unwrap());
     x.plug.manufacturer = None;
     x.plug.manufacturer_part_no = "PLG-9".parse().ok();
     let d = Device { device_type: DeviceType::Connector(Box::new(x.clone())), ..Device::default() };
     let json = serde_json::to_value(&d.device_type).unwrap();
     assert_eq!(
         json,
-        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "plug": {"manufacturer_part_no": "PLG-9"}}})
+        serde_json::json!({"connector": {"family": "dsub", "pins": 9, "pin_names": ["L", "N", "PE"], "pin_descriptions": {"L": "24 V supply"}, "plug": {"manufacturer_part_no": "PLG-9"}}})
     );
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), d.device_type, "round-trips");
     for bad in [
-        serde_json::json!({"connector": {"family": "dsub9"}}),
+        serde_json::json!({"connector": {"family": "D sub"}}),
         serde_json::json!({"connector": {"family": "plain", "colour": "red"}}),
         serde_json::json!({"connector": {"family": "plain", "pins": 0}}),
         serde_json::json!({"connector": {"family": "plain", "plug": {"colour": "red"}}}),
@@ -230,6 +231,7 @@ fn a_connector_s_data_is_its_type_s() {
     }
     assert_eq!(d.value("pins").as_deref(), Some("9"));
     assert_eq!(d.value("pin_names").as_deref(), Some("L,N,PE"));
+    assert_eq!(d.value("pin.L.description").as_deref(), Some("24 V supply"));
     assert_eq!(d.value("half.p.manufacturer_part_no").as_deref(), Some("PLG-9"));
     assert_eq!(d.value("half.s.manufacturer_part_no"), None);
     // The invariant: a half in metres and a name twice are refused; the keys never sit in a bag.
@@ -257,9 +259,9 @@ fn a_connector_s_data_is_its_type_s() {
 #[test]
 fn a_connector_s_mating_is_stored() {
     use ecad_model::objects::devices::{Connector, ConnectorFamily};
-    let one_piece = DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::Rj45)));
+    let one_piece = DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::listed("rj45"))));
     assert_eq!(serde_json::to_value(&one_piece).unwrap(), serde_json::json!({"connector": {"family": "rj45"}}));
-    let mating = DeviceType::Connector(Box::new(Connector { mating: true, ..Connector::of_family(ConnectorFamily::M12) }));
+    let mating = DeviceType::Connector(Box::new(Connector { mating: true, ..Connector::of_family(ConnectorFamily::listed("m12")) }));
     let json = serde_json::to_value(&mating).unwrap();
     assert_eq!(json, serde_json::json!({"connector": {"family": "m12", "mating": true}}));
     assert_eq!(serde_json::from_value::<DeviceType>(json).unwrap(), mating, "round-trips");

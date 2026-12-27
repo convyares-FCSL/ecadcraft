@@ -24,7 +24,7 @@
 //! placeholder for a tool that has no command yet).
 //!
 //! [`ToolStrip`] also keeps other state between frames: the open wheel and the intent
-//! line's cache and refusal; and the picker and connector maker.
+//! line's cache and refusal; and the picker and connector builder.
 
 use crate::commands::actions::{self, Action, ToolGroup};
 use ecad_text_macros::tr;
@@ -196,9 +196,9 @@ pub struct ToolStrip {
     /// The Symbol library card's search, source chips, open family and focused tile.
     pub symbol_library: crate::shell::symbol_library::SymbolLibrary,
     pub chip_text: String,
-    /// The connector maker's answers while Device ▸ Connector runs.
-    pub maker: crate::shell::connector::State,
-    /// The right edge of the picker, its chip or the maker this frame: the intent line starts
+    /// The connector builder's answers while Device ▸ Connector runs.
+    pub builder: crate::shell::connector::State,
+    /// The right edge of the picker, its chip or the builder this frame: the intent line starts
     /// clear of it.
     pub panel_right: Option<f32>,
     /// How far the strip is scrolled (a window too short for it), and its content's height last

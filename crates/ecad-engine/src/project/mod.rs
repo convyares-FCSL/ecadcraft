@@ -43,7 +43,7 @@ pub use open::Opening;
 mod owner;
 mod page_tree;
 mod parts;
-pub use parts::{Extras, Spent};
+pub use parts::{ConnectorChoice, Extras, Spent};
 mod persistence;
 
 pub use changes::Change;

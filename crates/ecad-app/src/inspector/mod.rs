@@ -657,6 +657,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             set: Some(ConnectorSet::PinName { component: c, pin: name.clone() }),
             goto: Vec::new(),
         });
+        out.push(pin_description_row(doc, c, &name, tr!("cables.editor.description").into(), None));
         let side = t.and_then(|t| cn::side_of(doc, t));
         if let Some(side @ (Side::Socket | Side::Plug)) = side {
             let mate = doc.connection_points_of(c).find(|(_, x)| x.label.as_deref() == Some(name.as_str()) && x.key == side.other().key());
@@ -678,8 +679,31 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
                 goto,
             });
         }
+    } else {
+        for (i, pin) in cn::pins_of(doc, c, &d).iter().enumerate() {
+            let heading = (i == 0).then(|| tr!("inspector.pin_descriptions").to_string());
+            let label = tr!("inspector.pin_named", pin = pin.clone()).into();
+            out.push(pin_description_row(doc, c, pin, label, heading));
+        }
     }
     out
+}
+
+/// The row of what pin `pin` of connector `c` carries.
+fn pin_description_row(
+    doc: &ecad_model::Document, c: ecad_model::DeviceId, pin: &str, label: std::borrow::Cow<'static, str>, heading: Option<String>,
+) -> ConnectorRow {
+    use ecad_electrical::connectors as cn;
+    let value = cn::connector_of(doc, c).and_then(|x| x.pin_description(pin)).unwrap_or_default().to_string();
+    ConnectorRow {
+        key: cn::pin_description_key(pin),
+        heading,
+        label,
+        origin: if value.is_empty() { "none" } else { tr!("cables.editor.set_here") },
+        value,
+        set: Some(ConnectorSet::Property { component: c, key: cn::pin_description_key(pin) }),
+        goto: Vec::new(),
+    }
 }
 
 /// What the inspector asks the app for.

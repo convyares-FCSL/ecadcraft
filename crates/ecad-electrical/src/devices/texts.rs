@@ -398,6 +398,11 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
             let height = height_of(c, kind, height);
             let (mut at, mut halign, mut valign, mut moved, mut on) = (at, halign, valign, false, labels_shown);
             let mut rotation = ecad_model::TextTurn::Upright;
+            let described = match of {
+                TextOf::ConnectionPoint(t) => crate::connectors::described_label(doc, t),
+                _ => None,
+            };
+            let value = described.map_or(value.clone(), |text| format!("{value}  {text}"));
             let w = m.width(doc, label_kind, ecad_model::look::TextStyle { height, ..label_style }, &value);
             // A label's own place: stored on the symbol, else its starter's default anchor beside its point.
             if let TextOf::ConnectionPoint(t) = of {
@@ -410,6 +415,20 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
                     let (lo, hi) = label_anchor_box(doc, r, t, *point, symbol_box);
                     if let Some((p, h, v)) = crate::devices::text_place::placed(place, &pl, lo, hi, label_gap(doc, height)) {
                         (at, halign, valign, moved) = (p, h, v, mine.stored);
+                    }
+                }
+                // A pin's name with its description runs along its wire, away from the symbol, clear of the next pin.
+                if described.is_some()
+                    && !mine.stored
+                    && let Some(point) = point_at.get(&of)
+                {
+                    if vertical(&pl) {
+                        rotation = ecad_model::TextTurn::Quarter;
+                        (at.y, valign) =
+                            if point.y > pl.origin.y { (at.y - height / 2.0, VAlign::Bottom) } else { (at.y + height / 2.0, VAlign::Top) };
+                    } else {
+                        (at.x, halign) =
+                            if point.x > pl.origin.x { (at.x - height / 2.0, HAlign::Left) } else { (at.x + height / 2.0, HAlign::Right) };
                     }
                 }
                 // On a strip line across a row, a terminal's label not placed by hand sits below right of its circle, and

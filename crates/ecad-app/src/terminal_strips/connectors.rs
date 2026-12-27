@@ -36,7 +36,7 @@ impl PlainRows for ConnectorColumn {
         use ConnectorColumn as C;
         match self {
             C::SocketFrom | C::PlugTo => 180.0,
-            C::SocketLocation | C::PlugLocation => 140.0,
+            C::SocketLocation | C::PlugLocation | C::PinDescription => 140.0,
             C::Pin | C::Connector | C::Potential | C::Page => 110.0,
             _ => 100.0,
         }

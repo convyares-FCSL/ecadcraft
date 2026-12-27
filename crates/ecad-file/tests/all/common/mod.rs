@@ -1321,9 +1321,10 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Connector(Box::new(Connector {
-                family: ConnectorFamily::Dsub,
+                family: ConnectorFamily::listed("dsub"),
                 pins: Some(std::num::NonZeroU8::new(9).unwrap()),
                 pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
+                pin_descriptions: [(PinName::new("TX").unwrap(), "Transmit".parse().unwrap())].into(),
                 socket: ecad_model::objects::parts::PartLine {
                     supplier: Some("Shop".parse().unwrap()),
                     supplier_part_no: Some("S-9-X".parse().unwrap()),

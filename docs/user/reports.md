@@ -394,7 +394,7 @@ connector that has a socket and a plug, the pin in the middle, what lands on the
 Read a row across to follow a wire through the connector.
 
 - Each side has its other end (**Socket: from**, **Plug: to**), wire number, size, colour, cable and core. You can add each half's
-  location, the pin's potential and where it is drawn.
+  location, the pin's potential and where it is drawn. The pin's description, what it carries, is beside the pin.
 - **Every pin is listed**, drawn or not, so the spare ones show. A pin with nothing drawn on it is blank on that side.
 - A line that lands on nothing reads `loose end`, and one that ends at an arrow with no other end reads the arrow's name (`24V >`).
 - Several wires on one side of a pin are in one cell, in the same order in each column (`1.5, 0.75`), `—` where one has no value.
@@ -557,7 +557,7 @@ Each list has columns of its own, which Properties offers and a refusal names:
 - **Cable types:** `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`,
   `used_length` and `cables`. Supplier and Supplier Part No are off until you add them.
 - **Connector plan:** `connector`, `socket_location`, `socket_from`, `socket_cable`, `socket_core`, `socket_size`, `socket_colour`,
-  `socket_wire_number`, `pin`, `plug_wire_number`, `plug_colour`, `plug_size`, `plug_core`, `plug_cable`, `plug_to`,
+  `socket_wire_number`, `pin`, `pin_description`, `plug_wire_number`, `plug_colour`, `plug_size`, `plug_core`, `plug_cable`, `plug_to`,
   `plug_location`, `potential` and `page`. It is grouped by `connector`; the two locations, `potential` and `page` are off until you
   add them.
 - **Device list:** `tag`, `description`, `device_type`, `function`, `location`, `manufacturer`, `manufacturer_part_no`, `supplier`,

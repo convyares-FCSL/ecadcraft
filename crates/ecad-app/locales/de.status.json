@@ -4487,16 +4487,16 @@
     "en": "Manufacturer: any",
     "status": "draft"
   },
-  "library.browser.makers": {
-    "en": "Makers",
+  "library.browser.builders": {
+    "en": "Builders",
     "status": "draft"
   },
-  "library.browser.makers_build_a_device_from_a": {
-    "en": "Makers build a device from a few answers, like the connector maker. They come later.",
+  "library.browser.builders_make_a_device_from_a": {
+    "en": "Builders make a device from a few answers, like the connector builder. They come later.",
     "status": "draft"
   },
-  "library.browser.makers_come_with_parts": {
-    "en": "Makers come with parts",
+  "library.browser.builders_come_with_parts": {
+    "en": "Builders come with parts",
     "status": "draft"
   },
   "library.browser.n_connection_point": {
@@ -7731,8 +7731,8 @@
     "en": "choose below",
     "status": "draft"
   },
-  "shell.connector.connector_maker": {
-    "en": "Connector maker",
+  "shell.connector.connector_builder": {
+    "en": "Connector builder",
     "status": "draft"
   },
   "shell.connector.custom": {
@@ -7743,64 +7743,16 @@
     "en": "Draw it",
     "status": "draft"
   },
-  "shell.connector.dsub": {
-    "en": "Dsub",
-    "status": "draft"
-  },
   "shell.connector.halves": {
     "en": "Halves",
-    "status": "draft"
-  },
-  "shell.connector.han_10b": {
-    "en": "Han 10B",
-    "status": "draft"
-  },
-  "shell.connector.han_16b": {
-    "en": "Han 16B",
-    "status": "draft"
-  },
-  "shell.connector.han_24b": {
-    "en": "Han 24B",
-    "status": "draft"
-  },
-  "shell.connector.han_3a": {
-    "en": "Han 3A",
-    "status": "draft"
-  },
-  "shell.connector.han_4a": {
-    "en": "Han 4A",
-    "status": "draft"
-  },
-  "shell.connector.han_6b": {
-    "en": "Han 6B",
-    "status": "draft"
-  },
-  "shell.connector.heavy_duty": {
-    "en": "Heavy-duty",
     "status": "draft"
   },
   "shell.connector.hood_and_housing": {
     "en": "Hood and housing",
     "status": "draft"
   },
-  "shell.connector.modular": {
-    "en": "Modular",
-    "status": "draft"
-  },
-  "shell.connector.not_in_the_connector_library_yet": {
-    "en": "Not in the connector library yet.",
-    "status": "draft"
-  },
-  "shell.connector.not_in_the_library_yet": {
-    "en": "not in the library yet",
-    "status": "draft"
-  },
   "shell.connector.one_device_with_two_halves_each": {
     "en": "One device with two halves; each half keeps its own location and parts.",
-    "status": "draft"
-  },
-  "shell.connector.or_search_the_library_for_another": {
-    "en": "or search the library for another type",
     "status": "draft"
   },
   "shell.connector.or_type_a_connector_s_tag": {
@@ -7813,10 +7765,6 @@
   },
   "shell.connector.pin_by_pin_across_wires": {
     "en": "Pin by pin across wires",
-    "status": "draft"
-  },
-  "shell.connector.pin_descriptions_come_later_names_are": {
-    "en": "Pin descriptions come later; names are set here.",
     "status": "draft"
   },
   "shell.connector.pin_names": {
@@ -7835,24 +7783,12 @@
     "en": "Plug only",
     "status": "draft"
   },
-  "shell.connector.save_as_a_type": {
-    "en": "Save as a type",
-    "status": "draft"
-  },
   "shell.connector.set_it_in_the_inspector_after": {
     "en": "Set it in the inspector after placing",
     "status": "draft"
   },
   "shell.connector.set_under_which_halves": {
     "en": "set under Which halves",
-    "status": "draft"
-  },
-  "shell.connector.shield_contact_on_the_housing": {
-    "en": "Shield contact on the housing",
-    "status": "draft"
-  },
-  "shell.connector.socket_in_a_panel": {
-    "en": "Socket in a panel",
     "status": "draft"
   },
   "shell.connector.socket_only": {

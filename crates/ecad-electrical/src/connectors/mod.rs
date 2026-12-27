@@ -18,6 +18,7 @@
 //! and reference texts (`references.rs` reads [`ref_classes`]).
 
 pub mod commands;
+pub mod families;
 pub(crate) mod view;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,9 +28,9 @@ use ecad_model::{
 };
 
 use ecad_model::Noun;
-use ecad_model::Word;
-use ecad_model::objects::devices::{Connector, DeviceType};
+use ecad_model::objects::devices::{Connector, DeviceType, PinDescription, PinName};
 
+pub use self::families::{FamilyRules, family_of};
 use crate::CmdError;
 use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
 use crate::locations::{BoxCache, Located};
@@ -67,89 +68,7 @@ pub fn connector_of(doc: &Document, c: DeviceId) -> Option<&Connector> {
 /// The keys of the pin starters.
 pub(crate) const PIN_KEYS: [StarterKey; 3] = [StarterKey::Pinpair, StarterKey::Pins, StarterKey::Pinp];
 
-// ---------------------------------------------------------------- families
-
 use ecad_model::objects::devices::ConnectorFamily;
-
-/// What a family's halves come in: its sizes, its bulkhead and its whole-half
-/// starters.
-pub trait FamilyRules: Sized {
-    /// The sizes its whole halves come in; empty for a bulkhead.
-    fn sizes(self) -> &'static [usize];
-    /// The bulkhead starter of a one-piece family.
-    fn bulkhead(self) -> Option<&'static str>;
-    /// The starter key of its whole half of `side` with `n` pins (`socket4`, `dsub9p`, `m12s5`).
-    fn half_key(self, side: Side, n: usize) -> Option<String>;
-    /// The refusal for a pin count that is not one of its sizes.
-    fn size_refusal(self) -> String;
-}
-
-impl FamilyRules for ConnectorFamily {
-    /// The sizes its whole halves come in; empty for a bulkhead.
-    fn sizes(self) -> &'static [usize] {
-        match self {
-            ConnectorFamily::Plain => &[2, 3, 4, 6, 8, 12],
-            ConnectorFamily::Dsub => &[9, 15, 25],
-            ConnectorFamily::M12 => &[4, 5, 8],
-            ConnectorFamily::Rj45 | ConnectorFamily::Usba | ConnectorFamily::Usbb => &[],
-        }
-    }
-
-    /// The bulkhead starter of a one-piece family.
-    fn bulkhead(self) -> Option<&'static str> {
-        match self {
-            ConnectorFamily::Rj45 => Some("rj45"),
-            ConnectorFamily::Usba => Some("usba"),
-            ConnectorFamily::Usbb => Some("usbb"),
-            _ => None,
-        }
-    }
-
-    /// The starter key of its whole half of `side` with `n` pins (`socket4`, `dsub9p`, `m12s5`).
-    fn half_key(self, side: Side, n: usize) -> Option<String> {
-        if !self.sizes().contains(&n) {
-            return None;
-        }
-        Some(match (self, side) {
-            (ConnectorFamily::Plain, Side::Socket) => format!("socket{n}"),
-            (ConnectorFamily::Plain, Side::Plug) => format!("plug{n}"),
-            (ConnectorFamily::Dsub, Side::Socket) => format!("dsub{n}s"),
-            (ConnectorFamily::Dsub, Side::Plug) => format!("dsub{n}p"),
-            (ConnectorFamily::M12, Side::Socket) => format!("m12s{n}"),
-            (ConnectorFamily::M12, Side::Plug) => format!("m12p{n}"),
-            _ => return None,
-        })
-    }
-
-    /// The refusal for a pin count that is not one of its sizes.
-    fn size_refusal(self) -> String {
-        let sizes: Vec<String> = self.sizes().iter().map(ToString::to_string).collect();
-        let list = match sizes.as_slice() {
-            [] => String::new(),
-            [one] => one.clone(),
-            [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
-        };
-        let article = if self == ConnectorFamily::M12 { "An" } else { "A" };
-        format!("{article} {} has {list} pins. Pick one, or draw pin by pin with Pins.", self.name())
-    }
-}
-
-/// The family of a connector starter (`None` for a pin, which has none, and for other symbols).
-pub fn family_of(s: &Starter) -> Option<ConnectorFamily> {
-    let k = s.key;
-    if PIN_KEYS.contains(&k) || s.family != ecad_model::SymbolFamily::Connectors {
-        return None;
-    }
-    use StarterKey as K;
-    Some(match k {
-        K::Dsub9s | K::Dsub15s | K::Dsub25s | K::Dsub9p | K::Dsub15p | K::Dsub25p => ConnectorFamily::Dsub,
-        K::M12s4 | K::M12s5 | K::M12s8 | K::M12p4 | K::M12p5 | K::M12p8 => ConnectorFamily::M12,
-        K::Rj45 => ConnectorFamily::Rj45,
-        K::Usba => ConnectorFamily::Usba,
-        K::Usbb => ConnectorFamily::Usbb,
-        _ => ConnectorFamily::Plain,
-    })
-}
 
 /// Whether `s` is one of the pin starters (`pinpair`, `pins`, `pinp`).
 pub fn is_pin_starter(s: &Starter) -> bool {
@@ -404,6 +323,8 @@ pub fn pin_count(doc: &Document, c: DeviceId, d: &Drawn) -> usize {
 /// How pins are named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Names {
+    /// The family's own names for the pin count ([`FamilyRules::usual_names`]), else numbers.
+    Usual,
     Numbers,
     Letters,
     List(Vec<String>),
@@ -455,6 +376,16 @@ pub(crate) fn check_list(names: &[String]) -> Result<(), CmdError> {
     Ok(())
 }
 
+impl Names {
+    /// These names for `n` pins of `family`: its usual ones as the list they are.
+    pub fn of(self, family: &ConnectorFamily, n: usize) -> Names {
+        match self {
+            Names::Usual => family.usual_names(n).map_or(Names::Numbers, Names::List),
+            other => other,
+        }
+    }
+}
+
 /// The names of `n` pins named `names`.
 ///
 /// # Errors
@@ -464,7 +395,7 @@ pub fn names_for(names: &Names, n: usize) -> Result<Vec<String>, CmdError> {
         return Err(CmdError::refused(format!("A connector has 1 to {MAX_PINS} pins.")));
     }
     match names {
-        Names::Numbers => Ok((1..=n).map(|i| i.to_string()).collect()),
+        Names::Usual | Names::Numbers => Ok((1..=n).map(|i| i.to_string()).collect()),
         Names::Letters => {
             if n > 26 {
                 return Err(CmdError::refused("Letters name at most 26 pins. Use Numbers or a list."));
@@ -483,7 +414,7 @@ pub fn names_for(names: &Names, n: usize) -> Result<Vec<String>, CmdError> {
 
 /// Every pin connector `c` has, in name order: those drawn, then the ones its pin count and
 /// naming imply (numbers 1…n, or letters A…).
-pub(crate) fn pins_of(doc: &Document, c: DeviceId, d: &Drawn) -> Vec<String> {
+pub fn pins_of(doc: &Document, c: DeviceId, d: &Drawn) -> Vec<String> {
     // A typed list: its names in order, then any other pin drawn.
     if let Some(mut list) = pin_names(doc, c) {
         for x in &d.order {
@@ -587,13 +518,10 @@ pub fn half_goto(doc: &Document, c: DeviceId, side: Side) -> Option<Representati
     crate::symbols::reps::goto(doc, c, Some(side))
 }
 
-/// The family of half `side`: its whole-half symbol's, else the connector's definition's (a
-/// pin's: none, then `Plain`).
+/// The family of half `side`: the connector's, unless the half is drawn with another family's symbol.
 pub fn half_family(doc: &Document, c: DeviceId, side: Side) -> ConnectorFamily {
-    if let Some(f) = whole_halves(doc, c).into_iter().find(|(_, s, _)| *s == side).and_then(|(_, _, s)| family_of(s)) {
-        return f;
-    }
-    connector_of(doc, c).map_or(ConnectorFamily::Plain, |x| x.family)
+    let drawn = whole_halves(doc, c).into_iter().find(|(_, s, _)| *s == side).and_then(|(_, _, s)| family_of(s));
+    families::of_half(connector_of(doc, c), drawn)
 }
 
 // ---------------------------------------------------------------- planning
@@ -668,22 +596,35 @@ pub fn symbol_ops(
     Ok((rep, item, shown))
 }
 
+/// What a new connector is made with, besides its symbol.
+#[derive(Debug, Clone, Default)]
+pub struct NewConnector<'a> {
+    pub pins: Option<usize>,
+    /// Its pin names in pin order, where they are not just numbers or letters.
+    pub names: Option<&'a [String]>,
+    /// Its family (`None`: its symbol's).
+    pub family: Option<&'a ConnectorFamily>,
+}
+
 /// Plan a new connector made by `starter` (its definition `def`): `CreateDevice` with its tag
-/// (`tag`, else the next automatic one), no description (lists show the symbol's name) and `pins`.
+/// (`tag`, else the next automatic one), no description (lists show the symbol's name) and what `new` says.
 ///
 /// # Errors
 /// No tag number left.
 pub fn create_ops(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut crate::devices::tags::TagHigh, starter: &Starter, def: DefinitionId,
-    tag: Option<ecad_model::naming::tag::Entry>, pins: Option<usize>, names: Option<&[String]>, ops: &mut Vec<Op>,
+    tag: Option<ecad_model::naming::tag::Entry>, new: &NewConnector<'_>, ops: &mut Vec<Op>,
 ) -> Result<(DeviceId, String), CmdError> {
     let doc = ledger.document();
     let tag = high.given(ledger, tag, &crate::devices::prefix_for(doc, starter))?;
     let c: DeviceId = ids.fresh();
     let mut device_type = starter.device_type();
     if let DeviceType::Connector(x) = &mut device_type {
-        x.pins = pins.and_then(|n| u8::try_from(n).ok()).and_then(ecad_model::objects::devices::PinCount::new);
-        x.pin_names = typed_names(names.unwrap_or_default())?;
+        x.pins = new.pins.and_then(|n| u8::try_from(n).ok()).and_then(ecad_model::objects::devices::PinCount::new);
+        x.pin_names = typed_names(new.names.unwrap_or_default())?;
+        if let Some(f) = new.family {
+            x.family = f.clone();
+        }
     }
     ops.push(Op::CreateDevice {
         id: c,
@@ -847,18 +788,52 @@ pub(crate) fn typed_names(names: &[String]) -> Result<Vec<ecad_model::objects::d
     names.iter().map(|n| ecad_model::objects::devices::PinName::new(n).map_err(|e| CmdError::refused(format!("Pin name {n}: {e}")))).collect()
 }
 
-/// Whether `key` is one of a connector's own fields' `setprop` keys: `pins`, `pin_names`,
+/// Pin `pin` and what it carries, as stored (`None` for a blank text).
+///
+/// # Errors
+/// A pin name or a text the field refuses.
+pub(crate) fn described_pin(pin: &str, text: Option<&str>) -> Result<(PinName, Option<PinDescription>), CmdError> {
+    let pin = pin.trim();
+    check_name(pin)?;
+    let name = PinName::new(pin).map_err(|e| CmdError::refused(format!("Pin name {pin}: {e}")))?;
+    let text = text.map(str::trim).filter(|t| !t.is_empty()).map(PinDescription::new).transpose();
+    Ok((name, text.map_err(|e| CmdError::refused(format!("The description of pin {pin}: {e}.")))?))
+}
+
+/// The `setprop` key of what pin `pin` carries.
+pub fn pin_description_key(pin: &str) -> String {
+    format!("pin.{pin}.description")
+}
+
+/// What connection point `t`'s connector pin carries, when somebody said.
+pub fn pin_description(doc: &Document, t: ConnectionPointId) -> Option<&str> {
+    side_of(doc, t)?;
+    let p = doc.connection_points().get(&t)?;
+    connector_of(doc, p.device()?)?.pin_description(p.label.as_ref()?)
+}
+
+/// What connection point `t`'s pin prints after its name: its description, where the connector shows them.
+pub(crate) fn described_label(doc: &Document, t: ConnectionPointId) -> Option<&str> {
+    let text = pin_description(doc, t)?;
+    let c = doc.connection_points().get(&t)?.device()?;
+    ecad_model::registry::resolve(doc, &crate::defaults::connectors::PIN_DESCRIPTIONS, Scope::component(c)).flag().then_some(text)
+}
+
+/// Whether `key` is one of a connector's own fields' `setprop` keys: `pins`, `pin_names`, `pin.<name>.description`,
 /// `half.<s|p>.<field>`. (The retired `half.<s|p>.location` is the location
 /// override `location.socket` / `location.plug`: [`crate::locations::commands::locations::aspect_property`].)
 pub(crate) fn is_field_key(key: &str) -> bool {
-    key == PINS_KEY || key == PIN_NAMES_KEY || (key.starts_with(HALF_PREFIX) && !key.ends_with(".location"))
+    key == PINS_KEY
+        || key == PIN_NAMES_KEY
+        || Connector::pin_described(key).is_some()
+        || (key.starts_with(HALF_PREFIX) && !key.ends_with(".location"))
 }
 
 /// Connector `d` (named `tag` in refusals) with the field `setprop`'s `key` names set to `value`
 /// (`None`, or blank, clears it).
 ///
 /// # Errors
-/// Not a connector; a pin count out of range; a bad pin name list; an unknown side or half
+/// Not a connector; a pin count out of range; a bad pin name list or pin description; an unknown side or half
 /// field; text a field refuses.
 pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Result<Device, CmdError> {
     let mut out = d.clone();
@@ -881,6 +856,11 @@ pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Resu
         x.pin_names = match value {
             None => Vec::new(),
             Some(v) => typed_names(&parse_list(v)?)?,
+        };
+    } else if let Some(pin) = Connector::pin_described(key) {
+        match described_pin(pin, value)? {
+            (name, Some(text)) => x.pin_descriptions.insert(name, text),
+            (name, None) => x.pin_descriptions.remove(&name),
         };
     } else if let Some(rest) = key.strip_prefix(HALF_PREFIX) {
         let (letter, field) = rest.split_once('.').unwrap_or((rest, ""));
@@ -927,19 +907,16 @@ pub(crate) fn half_size(doc: &Document, c: DeviceId, side: Side, d: &Drawn) -> u
     whole_halves(doc, c).into_iter().find(|(_, s, _)| *s == side).and_then(|(_, _, s)| size_of(s)).unwrap_or_else(|| pin_count(doc, c, d))
 }
 
-/// The BOM description a half gets from the registry (`D-sub socket, 9-way`): ECAD's words while no level sets it.
-pub(crate) fn default_description(doc: &Document, family: ConnectorFamily, side: Side, n: usize) -> Sentence {
-    let fam = match family {
-        ConnectorFamily::Dsub | ConnectorFamily::M12 => family,
-        _ => ConnectorFamily::Plain,
-    };
-    let Some(e) = crate::defaults::connectors::description_entry(fam.word(), side.word()) else { return Sentence::none() };
+/// The BOM description a half gets (`D-sub socket, 9-way`): the registry's for a family that has one there, else the family's
+/// own ([`FamilyRules::description`]). ECAD's words while no level sets it.
+pub(crate) fn default_description(doc: &Document, family: &ConnectorFamily, side: Side, n: usize) -> Sentence {
+    let Some(e) = crate::defaults::connectors::description_entry(family.word(), side.word()) else { return family.description(side, n) };
     crate::language::setting(doc, e, |t| Sentence::new(t).with("n", n), |t| Sentence::subject(t.replace("{n}", &n.to_string())))
 }
 
 /// What half `side` of connector `c` is called while its part has no words of its own.
 pub(crate) fn half_words(doc: &Document, c: DeviceId, side: Side, d: &Drawn) -> Option<Sentence> {
-    Some(default_description(doc, half_family(doc, c, side), side, half_size(doc, c, side, d))).filter(|w| !w.is_empty())
+    Some(default_description(doc, &half_family(doc, c, side), side, half_size(doc, c, side, d))).filter(|w| !w.is_empty())
 }
 
 /// One row per drawn half of connector `c`: its half tag, own fields or the
@@ -1300,6 +1277,14 @@ pub fn hover_words(doc: &Document, c: DeviceId, side: Side) -> Option<String> {
     })
 }
 
+/// The hover lines of what each pin drawn by `here` carries (`3: CAN H`), each pin once.
+pub(crate) fn pin_lines(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<String> {
+    let (Some(x), Some(r)) = (connector_of(doc, c), doc.representations().get(&here)) else { return Vec::new() };
+    let mut seen = BTreeSet::new();
+    let names = r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref());
+    names.filter(|n| seen.insert(n.to_string())).filter_map(|n| Some(format!("{n}: {}", x.pin_description(n)?))).collect()
+}
+
 // ---------------------------------------------------------------- the index
 
 /// The connector index: which connectors have a symbol on each page, and which
@@ -1316,10 +1301,10 @@ pub struct Index {
     pages_of: BTreeMap<DeviceId, BTreeSet<PageId>>,
 }
 
-/// The naming keys a connector may hold.
-fn naming_keys() -> [&'static str; 3] {
+/// The keys a connector may hold that its symbols print by.
+fn naming_keys() -> [&'static str; 4] {
     use crate::defaults::connectors as dc;
-    [dc::SEPARATOR.key, dc::SIDE_SOCKET.key, dc::SIDE_PLUG.key]
+    [dc::SEPARATOR.key, dc::SIDE_SOCKET.key, dc::SIDE_PLUG.key, dc::PIN_DESCRIPTIONS.key]
 }
 
 impl Index {

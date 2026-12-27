@@ -48,6 +48,7 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
             crate::symbols::Side::Plug => &[crate::symbols::Side::Plug],
         };
         lines.extend(sides.iter().filter_map(|s| crate::connectors::hover_words(doc, c, *s)));
+        lines.extend(crate::connectors::pin_lines(doc, c, here));
     }
     // A terminal's sides and its strip's positions.
     if crate::terminal_strips::strip_of(doc, c).is_some() {
@@ -161,6 +162,9 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Hover
         .into(),
         format!("of component {of}").into(),
     ];
+    if let Some(text) = crate::connectors::pin_description(doc, t) {
+        lines.push(format!("Description: {text}").into());
+    }
     let ends = doc.ends_at(t);
     if ends.is_empty() {
         lines.push("Wires: none".into());
