@@ -146,7 +146,7 @@ The columns are always equally wide, so make the panel wider for long names; a c
 | ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
 | ● | Assigned | All assigned |
 
-The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
+The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: filled in detail, empty as an outline. A row without one is not drawn.
 
 SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one, and is open until you close it. A long message takes as many lines as the panel's
 width needs; scroll when the panel is too low for them. Drag a panel to the
@@ -316,10 +316,10 @@ commands.
   place, so an export is refused: import it from the folder.
 
 **Detailed or outline.** Each device is drawn with every line seen from the front, and the door, the plate, rails and trunking as plain outlines.
-To change that, click a row in **Devices** and press **Detail/Outline**: ⬢ becomes ⬡, or ⬡ becomes ⬢. It is kept with
+To change that, click a row in **Devices** and press **Detail/Outline**: the filled hexagon becomes an empty one, or the empty one a filled one. It is kept with
 the device in the design and is one undo step.
 
-A part with too many lines to pass to the plugin at once is exported as its outline, has ⬡ whatever you chose, and the message names it. To have its lines, choose **Export to
+A part with too many lines to pass to the plugin at once is exported as its outline, has the empty hexagon whatever you chose, and the message names it. To have its lines, choose **Export to
 ECADCraft with options** in the Plugins menu and give the exchange folder there.
 
 ### Limits and refusals
