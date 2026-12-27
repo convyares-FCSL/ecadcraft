@@ -4,11 +4,13 @@
 use serde_json::{Value, json};
 
 use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
-use crate::bindings::craft::plugin::ui::{self, Column, Declarations, DockZone, Layout, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget};
+use crate::bindings::craft::plugin::ui::{
+    self, Column, Declarations, DockZone, Layout, ListSpec, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget,
+};
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{dialog_provider, entry, ui_provider};
-use crate::list::Row;
-use crate::panels::{self, MESSAGES, PANEL, Shown, UI, Zone};
+use crate::list::{Lists, Pane, Row};
+use crate::panels::{self, MESSAGES, Shown, UI, Zone};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
@@ -18,11 +20,10 @@ struct Guest;
 
 /// Where the table of each panel reads its rows.
 const ROWS: &str = "/rows";
-/// Where the panel reads the one row of the table under its list.
-const STATUS: &str = "/status/0";
-/// The keys of what is kept in the plugin's settings: for the design that is open, and for the window.
+/// The keys of what is kept in the plugin's settings: for the design that is open, for the window, and for every design.
 const KEPT: &str = "pick";
 const SHOWN: &str = "panels";
+const SEATS: &str = "seats";
 
 /// SolidCraft's own id of the design that is open.
 fn open_design() -> Result<Value, Error> {
@@ -41,24 +42,18 @@ fn cell(path: String, text: &str) -> Datum {
     Datum { path, value: Cell::Text(text.to_string()) }
 }
 
-fn cells_of(rows: &[Row]) -> Vec<Datum> {
-    let cells = rows.iter().enumerate();
-    cells
-        .flat_map(|(i, r)| {
-            let indent = Datum { path: format!("{ROWS}/{i}/indent"), value: Cell::Integer(r.indent()) };
-            let [device, part] = r.cells();
-            [cell(format!("{ROWS}/{i}/id"), &r.id()), cell(format!("{ROWS}/{i}/device"), &device), cell(format!("{ROWS}/{i}/part"), &part), indent]
-        })
-        .collect()
+fn cells_of(lists: &Lists, pane: Pane) -> Vec<Datum> {
+    let row = |(i, r): (usize, &Row)| {
+        let id = cell(format!("{ROWS}/{i}/id"), &lists.id(pane, r));
+        let indent = Datum { path: format!("{ROWS}/{i}/indent"), value: Cell::Integer(r.indent()) };
+        let shown = panels::columns(pane).iter().zip(r.cells());
+        shown.map(|(c, text)| cell(format!("{ROWS}/{i}/{}", c.key), &text)).chain([id, indent]).collect::<Vec<_>>()
+    };
+    lists.of(pane).iter().enumerate().flat_map(row).collect()
 }
 
 fn put_messages(message: &str) {
-    let lines = crate::message_lines(message);
-    let cells = lines.iter().enumerate();
-    fill(
-        MESSAGES,
-        &cells.flat_map(|(i, l)| [cell(format!("{ROWS}/{i}/id"), &i.to_string()), cell(format!("{ROWS}/{i}/text"), l)]).collect::<Vec<_>>(),
-    );
+    fill(MESSAGES, &[cell(format!("{ROWS}/0/label"), message)]);
 }
 
 fn from_host(e: PluginError) -> Error {
@@ -126,10 +121,10 @@ impl Host for Guest {
         put_messages(message);
     }
 
-    fn show(&mut self, status: &str, rows: &[Row]) {
-        let mut cells = cells_of(rows);
-        cells.extend([cell(format!("{STATUS}/id"), "status"), cell(format!("{STATUS}/text"), status)]);
-        fill(PANEL, &cells);
+    fn show(&mut self, lists: &Lists) {
+        for pane in Pane::ALL {
+            fill(pane.panel(), &cells_of(lists, pane));
+        }
     }
 
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
@@ -160,6 +155,14 @@ impl Host for Guest {
         Ok(kept.filter(|k| k["design"] == design).map(|mut k| k["value"].take()))
     }
 
+    fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
+        user_storage::set(SEATS, &seats.to_string()).map_err(from_host)
+    }
+
+    fn seats(&mut self) -> Result<Option<Value>, Error> {
+        Ok(user_storage::get(SEATS).map_err(from_host)?.and_then(|text| serde_json::from_str(&text).ok()))
+    }
+
     fn note(&mut self, cause: &str) {
         log::log(log::Level::Info, cause);
     }
@@ -180,8 +183,8 @@ impl entry::Guest for Plugin {
 }
 
 impl dialog_provider::Guest for Plugin {
-    fn update_fields(entry: String, _values: String) -> Result<String, PluginError> {
-        crate::fields(&mut Guest, &entry).map_err(to_host)
+    fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
+        crate::fields(&mut Guest, &entry, &values).map_err(to_host)
     }
 }
 
@@ -219,12 +222,12 @@ fn declared() -> Declarations {
     let widget = |w: &panels::Widget| match w {
         panels::Widget::Group(of) => Widget::Group(of.to_vec()),
         panels::Widget::Text(text) => Widget::Text((*text).into()),
+        panels::Widget::ItemList(l) => Widget::ItemList(ListSpec { bind: l.bind.into(), on_select: maybe(l.on_select) }),
         panels::Widget::Table(t) => Widget::Table(TableSpec {
             bind: t.bind.into(),
             row_id: t.row_id.into(),
             columns: t.columns.iter().map(column).collect(),
             select: match t.select {
-                panels::Pick::None => SelectionMode::None,
                 panels::Pick::Single => SelectionMode::Single,
             },
             on_select: maybe(t.on_select),

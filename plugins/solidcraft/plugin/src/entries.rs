@@ -117,7 +117,7 @@ fn refreshed(host: &mut dyn Host, panel: &Value) -> Result<Value, Error> {
     let at = panel["location"].as_str().unwrap_or("?");
     let Some(place) = Place::kept(&panel["place"]) else {
         let words = format!("The list was read again. Panel {at} was imported as text, so there is no export of it to look for.");
-        return Ok(json!({"changed": false, "status": "List read again", "message": words}));
+        return Ok(json!({"changed": false, "message": words}));
     };
     let file = place.file(EXPORT);
     let read = host.read_file(GRANT, &file).and_then(|bytes| exchange::read(&bytes));
@@ -129,7 +129,7 @@ fn refreshed(host: &mut dyn Host, panel: &Value) -> Result<Value, Error> {
     let words = format!(
         "The list was read again, but the export of panel {at} was not found: `{file}` could not be read ({why}). Press Export for 3D in ECADCraft; if that does not help, the folder approved here is not the one ECADCraft shows under Panels > 3D."
     );
-    Ok(json!({"changed": false, "status": "Export not found", "message": words}))
+    Ok(json!({"changed": false, "message": words}))
 }
 
 /// Each device of the record `panel` by its id, with what the person calls it.
@@ -199,11 +199,6 @@ fn bring_in(host: &mut dyn Host, x: &Exchange, place: Option<Place>) -> Result<V
         Some(_) if !changed => format!("Panel {at} is up to date: ECADCraft has nothing new."),
         Some(_) => format!("Panel {at} is brought up to date, with {devices}. Nothing in 3D was changed."),
     };
-    let status = match &before {
-        None => format!("{at} imported"),
-        Some(_) if !changed => "Nothing new".to_string(),
-        Some(_) => "Brought up to date".to_string(),
-    };
     for (what, which) in [("New in ECADCraft", &new), ("No longer in ECADCraft", &gone), ("Another tag", &retagged)] {
         if !which.is_empty() {
             words.push_str(&format!(" {what}: {}.", some_of(which)));
@@ -220,7 +215,6 @@ fn bring_in(host: &mut dyn Host, x: &Exchange, place: Option<Place>) -> Result<V
         "new": new,
         "gone_from_ecad": gone,
         "retagged": retagged,
-        "status": status,
         "message": words,
     }))
 }

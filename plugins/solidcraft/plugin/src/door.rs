@@ -3,7 +3,7 @@
 //! # Semantics
 //! - A door that is shut lies along the front of the enclosure. One that stands open is turned about an upright line at the end of it
 //!   that is nearest to a front corner of the enclosure: that end has the hinges.
-//! - What is on the door turns with it: every device in front of it or behind it and at most
+//! - A part stands on an open door ([`Open::carries`]) when it is in front of it or behind it and at most
 //!   [`REACH_MM`](crate::standing::REACH_MM) clear of it.
 //! - A door that is tilted, or stands away from the enclosure's corners, is not guessed at: the person is told to shut it.
 //!

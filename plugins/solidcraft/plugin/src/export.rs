@@ -3,8 +3,8 @@
 //! # Semantics
 //! - Everything is measured as it is now: the plate and the door, each rail and trunking run, each device of the export, and the holes that
 //!   are ECAD's cut-outs. What is left out is in the file by its name with why.
-//! - A device has one place: on the plate or the door (`standing`), the one ECAD has it on when it reaches both, or else on the wall
-//!   of the enclosure it is at. A run is on the plate or the door.
+//! - A device, and each rail and trunking run, is on the face it is located at (`location`), wherever it stands: inside is the plate. One
+//!   that stands well off that face (`standing`) is exported all the same and named. What is located on a face that is not in 3D is left out.
 //! - A device that is a plain box is its rectangle. Any other part is drawn once and kept (`kept`): its view is exported again until its
 //!   faces and edges have changed. Where that cannot be told, nothing is written and the form of `export-with` opens, which names the parts
 //!   and asks.
@@ -12,7 +12,7 @@
 //!   there.
 //! - `ecad.drawn` on a part's component says how it is drawn, as the person chose: a device in detail unless it says `outline`, the plate and
 //!   the door as an outline unless it says `detailed`.
-//! - The rails and trunking are what lies in a component named for them (`role`). Each gets an id worked out from the enclosure's id and its
+//! - The rails and trunking are what the components assigned as them hold (`rails`). Each gets an id worked out from the enclosure's id and its
 //!   own place in the design's list, so it is the same at every export and a copy has another.
 //! - Without a mounting plate assigned nothing can be measured, and nothing is exported.
 //! - The design is only read, and drawn from between a checkpoint and its restore (`studio`). New views are kept in it as one undo step;
@@ -24,21 +24,23 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::block::Block;
 use crate::design::{self, Body, Built, Design};
 use crate::door::{self, Open};
 use crate::entries::{GRANT, MADE_BY, count, granted};
-use crate::exchange::Face;
+
 use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
 use crate::kept::{Found, Kept};
+use crate::location::{self, Locations};
 use crate::panel_drawing::{self, lengths, rounded, text};
 use crate::part_view::{Hole, Line, Mm, PartView, Region};
+use crate::rails::{self, Run, is_square};
 use crate::record;
-use crate::role::{PLATE_RUNS, Role};
+use crate::role::Role;
 use crate::shape::{Counted, Same, Shape};
-use crate::standing::{self, REACH_MM, Sheet};
+use crate::sheet::{Sheet, Sheets};
+use crate::standing;
 use crate::stood::{self, Stood, left_off};
 use crate::studio::{Studio, Subject, Swing};
 use crate::waiting::Place;
@@ -52,16 +54,11 @@ const FOLDER: &str = "folder";
 const VIEW_FILE: &str = "part-view.svg";
 /// How far, in millimetres, a body has to stand in front of the door to be drawn.
 const IN_FRONT_MM: f64 = 1.0;
-/// How far a part may stand clear of the outside of a wall it is on: far less than the room a box with no place in ECAD is given beside
-/// the cabinet.
-const WALL_MM: f64 = 3.0;
+
 /// Room round a body that is cut, so the cut takes all behind the door.
 const CUT_ROOM_MM: f64 = 5.0;
 /// How far a hole's size, and one that was not moved, may be from the cut-out's.
 const HOLE_MM: f64 = 0.05;
-/// How far a rail's section may be from its profile's.
-const SECTION_MM: f64 = 1.0;
-
 /// What to do with a part that may have changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NotSure {
@@ -102,25 +99,13 @@ struct Part {
     detailed: bool,
 }
 
-/// One rail or trunking run.
-struct Run {
-    id: String,
-    side: Side,
-    flat: Flat,
-    horizontal: bool,
-    word: Option<String>,
-    is_rail: bool,
-}
-
 /// Why a component is not placed, as the file says it.
 struct LeftOut {
     name: String,
     why: &'static str,
     device: Option<String>,
-}
-
-fn is_square(r: &Rotation) -> bool {
-    r.iter().flatten().all(|v| v.abs() < 1e-6 || (v.abs() - 1.0).abs() < 1e-6)
+    /// Why, for the person, where the file's word does not say it.
+    words: Option<&'static str>,
 }
 
 pub(crate) fn sizes<const N: usize>(v: &Value) -> Option<[f64; N]> {
@@ -150,14 +135,15 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
         )
     })?;
     host.progress(0.0, "Measuring the design");
-    let mut design = design::read(host, panel["enclosure"].as_str().unwrap_or_default())?;
+    let mut design = design::read(host, panel["enclosure"].as_str().unwrap_or_default(), &Locations::of(&document))?;
     let opened = open_door(host, &design)?;
     let mut desk = Desk { studio: None, place, folder };
     if let Some(open) = opened {
         let studio = desk.studio(host)?;
         shut(host, studio, &mut design, &open)?;
     }
-    let mut run = Exporting { panel: &panel, design, kept: Kept::open(&document, folder.is_some()), notes: Vec::new(), left_out: Vec::new() };
+    let sheets = Sheets::of(&design.built);
+    let mut run = Exporting { panel: &panel, design, sheets, kept: Kept::open(&document, folder.is_some()), notes: Vec::new(), left_out: Vec::new() };
     let found = run.find()?;
     let drawn = run.views(host, &found, not_sure, &mut desk);
     let asked = match drawn {
@@ -199,7 +185,6 @@ pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error
         "views": file["views"].as_object().map_or(0, serde_json::Map::len),
         "views_drawn_now": views.drawn_now,
         "left_out": file["left_out"],
-        "status": "Panel exported",
         "message": words,
     }))
 }
@@ -220,7 +205,6 @@ fn ask(host: &mut dyn Host, parts: &[(String, String)], params: &Value) -> Value
     json!({
         "files": [],
         "not_sure": names,
-        "status": "Answer the form",
         "message": format!(
             "Nothing was exported yet: it cannot be told whether {names} changed shape since the last drawing ({}). Choose in the form: draw again, or keep the last drawing.",
             left_off(parts)
@@ -229,7 +213,7 @@ fn ask(host: &mut dyn Host, parts: &[(String, String)], params: &Value) -> Value
 }
 
 /// How the door stands open, if it does.
-fn open_door(host: &mut dyn Host, design: &Design) -> Result<Option<Open>, Error> {
+pub(crate) fn open_door(host: &mut dyn Host, design: &Design) -> Result<Option<Open>, Error> {
     let Some(door) = design.built.iter().find(|c| c.role == Role::Door && !c.bodies.is_empty()) else { return Ok(None) };
     let parts: Vec<Block> = door.bodies.iter().map(|b| b.block.clone()).collect();
     let looks_shut = Sheet::of("door", &parts).block().is_some();
@@ -237,12 +221,12 @@ fn open_door(host: &mut dyn Host, design: &Design) -> Result<Option<Open>, Error
     door::open(host, door, enclosure.as_ref(), looks_shut)
 }
 
-/// Shut the door for this run, with all that is on it.
+/// Shut the door for this run, with all that is located on it.
 fn shut(host: &mut dyn Host, studio: &Studio, design: &mut Design, open: &Open) -> Result<(), Error> {
     let on_it = |c: &Built| match c.role {
-        Role::Door | Role::Runs(Face::Door) => true,
-        Role::Device => c.block().is_some_and(|b| open.carries(&b)),
-        _ => false,
+        Role::Door => true,
+        Role::Device | Role::Rails | Role::Trunking => c.location.side == Side::Door,
+        Role::Plate | Role::Enclosure => false,
     };
     let moved: Vec<usize> = design.built.iter().enumerate().filter(|(_, c)| on_it(c)).map(|(i, _)| i).collect();
     let paths: Vec<Vec<Value>> = moved.iter().filter_map(|i| design.built.get(*i)).map(|c| c.path.clone()).collect();
@@ -268,10 +252,6 @@ fn shut(host: &mut dyn Host, studio: &Studio, design: &mut Design, open: &Open) 
 
 /// Where everything is.
 struct Placed {
-    plate: Block,
-    door: Option<Block>,
-    /// The enclosure's outer box, when it is in 3D.
-    enclosure: Option<Block>,
     /// Those with a view: the plate, the door, then each device placed.
     parts: Vec<Part>,
     runs: Vec<Run>,
@@ -296,80 +276,20 @@ enum Views {
 struct Exporting<'a> {
     panel: &'a Value,
     design: Design,
+    sheets: Sheets,
     kept: Kept,
     /// What else the person should know.
     notes: Vec<String>,
     left_out: Vec<LeftOut>,
 }
 
-fn role_blocks(built: &[Built], role: Role) -> Vec<Block> {
-    built.iter().filter(|c| c.role == role).flat_map(|c| c.bodies.iter().map(|b| b.block.clone())).collect()
-}
-
-/// The plate and the door as they stand now.
-pub(crate) fn sheets(built: &[Built]) -> (Sheet, Sheet) {
-    let has_door = built.iter().any(|c| c.role == Role::Door && !c.bodies.is_empty());
-    let door = if has_door { Sheet::of("door", &role_blocks(built, Role::Door)) } else { Sheet::Absent };
-    (Sheet::of("mounting plate", &role_blocks(built, Role::Plate)), door)
-}
-
-/// One rail or trunking run in 3D.
-struct RunIn3d<'a> {
-    id: String,
-    name: String,
-    block: Block,
-    /// The face its folder is for.
-    face: Face,
-    holder: &'a Built,
-}
-
-/// The rails and trunking of the enclosure `enclosure`: each body or component in the folders for them.
-fn runs_in<'a>(enclosure: &str, built: &'a [Built]) -> Vec<RunIn3d<'a>> {
-    let mut runs = Vec::new();
-    let id_from = |of: [&str; 2]| {
-        let hash = Sha256::digest([enclosure, of[0], of[1]].join("\n").as_bytes());
-        format!("pni-{}", hash.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
-    };
-    for c in built {
-        let Role::Runs(face) = c.role else { continue };
-        // A model placed here is one run whatever it is made of; a body drawn here is one by itself.
-        let mut groups: BTreeMap<String, (String, Vec<&Body>)> = BTreeMap::new();
-        for b in &c.bodies {
-            let key = b.path.get(c.path.len()).map_or_else(|| format!("body {}", b.name()), |o| format!("placement {o}"));
-            groups.entry(key).or_insert_with(|| (b.name().to_string(), Vec::new())).1.push(b);
-        }
-        let boxes: Vec<(String, String, Block)> = (groups.into_iter())
-            .filter_map(|(key, (name, of))| Some((key, name.clone(), Block::around(&name, of.iter().map(|b| &b.block))?)))
-            .collect();
-        let within = |a: &Block, b: &Block| (0..3).all(|k| a.min[k] >= b.min[k] - 0.02 && a.max[k] <= b.max[k] + 0.02);
-        for (i, (key, name, b)) in boxes.iter().enumerate() {
-            // A lid or a base inside another is a piece of that.
-            let piece = boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b)));
-            if !piece {
-                runs.push(RunIn3d { id: id_from([&json!(c.path).to_string(), key]), name: name.clone(), block: b.clone(), face, holder: c });
-            }
-        }
+/// Why what is located on `side` is not placed, when that is not in 3D.
+fn not_there(side: Side) -> &'static str {
+    match side {
+        Side::Plate => "is located inside and no mounting plate is assigned",
+        Side::Door => "is located on the door and no door is assigned",
+        Side::Left | Side::Right | Side::Top | Side::Bottom => "is located on a wall and no enclosure is assigned",
     }
-    runs
-}
-
-fn side_of(face: Face) -> Side {
-    match face {
-        Face::Plate => Side::Plate,
-        Face::Door => Side::Door,
-    }
-}
-
-/// The wall of the enclosure that `b` is at: the nearest that it touches ([`WALL_MM`]), in front of whose face its middle lies.
-fn wall_of(b: &Block, enclosure: &Block) -> Option<Side> {
-    let clear = |side: Side| {
-        let (part, wall) = (side.flat_box(b), side.flat_box(enclosure));
-        let middle = part.centre();
-        let within = (0..2).all(|k| middle[k] >= wall.min[k] && middle[k] <= wall.max[k]);
-        let off = (part.min[2] - wall.max[2]).max(wall.max[2] - part.max[2]).max(0.0);
-        (within && off <= WALL_MM).then_some((side, off))
-    };
-    [Side::Left, Side::Right, Side::Top, Side::Bottom].into_iter().filter_map(clear).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(s, _)| s)
 }
 
 /// The turn the part `c` stands at on `side`, given what the export says of its device, and its box there.
@@ -399,52 +319,44 @@ fn on_sheet(c: &Built, sheet: &Block) -> Vec<usize> {
 }
 
 impl Exporting<'_> {
-    fn leave(&mut self, name: &str, why: &'static str, device: Option<String>) {
-        self.left_out.push(LeftOut { name: text(name).unwrap_or_else(|| "part".into()), why, device });
+    fn leave(&mut self, name: &str, why: &'static str, device: Option<String>, words: Option<&'static str>) {
+        self.left_out.push(LeftOut { name: text(name).unwrap_or_else(|| "part".into()), why, device, words });
     }
 
     /// Where every part stands.
     fn find(&mut self) -> Result<Placed, Error> {
-        let (plate, door) = sheets(&self.design.built);
-        let has_door = door != Sheet::Absent;
-        let stood = stood::stand(self.panel, &self.design.built, &plate, &door);
-        let plate_box = plate.block().cloned().ok_or_else(|| {
-            Error::Unsupported(if self.design.built.iter().any(|c| c.role == Role::Plate && !c.bodies.is_empty()) {
-                "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part".into()
+        let stood = stood::stand(self.panel, &self.design.built);
+        if self.sheets.plate.block().is_none() {
+            return Err(Error::Unsupported(if self.design.built.iter().any(|c| c.role == Role::Plate && !c.bodies.is_empty()) {
+                "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part"
+                    .into()
             } else {
-                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in the list and press Assign/Unassign".into()
-            })
-        })?;
-        if let Sheet::Unknown(why) = &door {
+                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in Devices and press Assign/Unassign".into()
+            }));
+        }
+        if let Sheet::Unknown(why) = &self.sheets.door {
             return Err(Error::Unsupported(format!("{why}, so nothing can be measured from it: assign the right part as Door")));
         }
-        if !has_door && self.panel["has_door"] == true {
+        if self.sheets.door == Sheet::Absent && self.panel["has_door"] == true {
             self.notes.push("no door is assigned, so the panel is exported as having none".into());
         }
-        let walls = role_blocks(&self.design.built, Role::Enclosure);
-        let area = |b: &Block| {
-            let [x, y, z] = b.size();
-            (x * z).max(x * y).max(y * z)
-        };
-        let largest = walls.iter().map(area).fold(0.0, f64::max);
-        let enclosure = Block::around("enclosure", walls.iter().filter(|w| area(w) >= largest / 10.0));
-        let mut found =
-            Placed { plate: plate_box, door: door.block().cloned(), enclosure, parts: Vec::new(), runs: Vec::new(), stood, devices: BTreeMap::new() };
-        for (role, side, block) in [(Role::Plate, Side::Plate, Some(found.plate.clone())), (Role::Door, Side::Door, found.door.clone())] {
+        let mut found = Placed { parts: Vec::new(), runs: Vec::new(), stood, devices: BTreeMap::new() };
+        for (role, side) in [(Role::Plate, Side::Plate), (Role::Door, Side::Door)] {
             let face = self.design.built.iter().enumerate().find(|(_, c)| c.role == role && !c.bodies.is_empty());
-            let (Some((i, c)), Some(block)) = (face, block) else { continue };
-            let pose = Pose { side, turn: 0, flat: side.flat_box(&block) };
+            let (Some((i, c)), Some(block)) = (face, self.sheets.face(side)) else { continue };
+            let pose = Pose { side, turn: 0, flat: side.flat_box(block) };
             let detailed = c.says.drawn.as_deref() == Some("detailed");
             let name = if role == Role::Plate { "the mounting plate" } else { "the door" };
-            found.parts.push(Part { key: role.word().into(), name: name.into(), built: i, pose, door: None, bodies: on_sheet(c, &block), detailed });
+            found.parts.push(Part { key: role.word().into(), name: name.into(), built: i, pose, door: None, bodies: on_sheet(c, block), detailed });
         }
-        self.find_runs(&mut found, &plate, &door);
+        self.find_runs(&mut found);
         self.find_devices(&mut found);
+        self.name_well_off(&found);
         if found.runs.is_empty() {
-            self.notes.push(format!("no rails or trunking were found: to export them, put their parts in one component named `{PLATE_RUNS}`"));
+            self.notes.push("no rails or trunking are assigned: to export them, select their components, click Rails or Trunking in Devices and press Assign/Unassign".into());
         }
         for name in std::mem::take(&mut self.design.loose) {
-            self.leave(&name, "no_device", None);
+            self.leave(&name, "no_device", None, None);
         }
         for (list, n) in [("devices", found.devices.len()), ("rails and trunking runs", found.runs.len()), ("parts left out", self.left_out.len())] {
             if n > panel_drawing::MAX_ITEMS {
@@ -454,29 +366,33 @@ impl Exporting<'_> {
         Ok(found)
     }
 
-    /// The rails and trunking ([`runs_in`]), each on its face or left out.
-    fn find_runs(&mut self, found: &mut Placed, plate: &Sheet, door: &Sheet) {
+    /// The rails and trunking (`rails`), each on its face or left out.
+    fn find_runs(&mut self, found: &mut Placed) {
         let enclosure = self.panel["enclosure"].as_str().unwrap_or_default();
-        let mut off = Vec::new();
-        for RunIn3d { id, name, block: b, face: folder, holder: c } in runs_in(enclosure, &self.design.built) {
-            let on = standing::faces_of(&b, plate, door);
-            let Some(face) = on.iter().find(|f| **f == folder).or(on.first()).filter(|_| is_square(&c.rotation)) else {
-                off.push(name);
-                continue;
-            };
-            let side = side_of(*face);
-            let flat = side.flat_box(&b);
-            let [w, h, depth] = flat.size();
-            let (width, horizontal) = if w >= h { (h, true) } else { (w, false) };
-            let near = |a: f64, b: f64| (a - b).abs() <= SECTION_MM;
-            let by_section = [("ts35x7.5", 35.0, 7.5), ("ts35x15", 35.0, 15.0), ("ts15", 15.0, 5.5)];
-            let section = by_section.iter().find(|(_, w, d)| near(width, *w) && near(depth, *d)).map(|(word, _, _)| (*word).to_string());
-            let is_rail = (near(width, 35.0) || near(width, 15.0)) && depth <= 16.0;
-            let word = section.filter(|_| is_rail);
-            found.runs.push(Run { id, side, flat, horizontal, word, is_rail });
+        for r in rails::runs_in(enclosure, &self.design.built) {
+            match self.sheets.face(r.side) {
+                Some(_) if r.is_square => found.runs.push(r),
+                Some(_) => self.leave(&r.called, "off_face", None, Some("does not stand square")),
+                None => self.leave(&r.called, "off_face", None, Some(not_there(r.side))),
+            }
         }
-        for name in off {
-            self.leave(&name, "off_face", None);
+    }
+
+    /// Name what stands well off the face it is located at.
+    fn name_well_off(&mut self, found: &Placed) {
+        let is_off = |b: &Block, side: Side| standing::is_well_off(b, side, &self.sheets);
+        let of = |name: &str, side: Side| format!("{name} ({})", location::name(side));
+        let devices = found.devices.values().filter_map(|i| {
+            let p = found.parts.get(*i)?;
+            let b = self.design.built.get(p.built)?.block()?;
+            is_off(&b, p.pose.side).then(|| of(&p.name, p.pose.side))
+        });
+        let runs = found.runs.iter().filter(|r| is_off(&r.block, r.side)).map(|r| of(&format!("`{}`", r.called), r.side));
+        let mut off: Vec<String> = devices.chain(runs).collect();
+        if !off.is_empty() {
+            off.sort_by(|a, b| crate::links::in_order(a, b));
+            self.notes
+                .push(format!("exported where it is located, though it stands well off that: {}. Move it, or set its Location", off.join(", ")));
         }
     }
 
@@ -484,30 +400,30 @@ impl Exporting<'_> {
     fn find_devices(&mut self, found: &mut Placed) {
         let exported: BTreeMap<&str, &Value> =
             self.panel["devices"].as_array().into_iter().flatten().filter_map(|d| Some((d["id"].as_str()?, d))).collect();
-        let mut out: Vec<(String, &'static str, Option<String>)> = Vec::new();
+        let mut out: Vec<(String, &'static str, Option<String>, Option<&'static str>)> = Vec::new();
         for s in &found.stood {
             let carriers: Vec<&Built> =
                 self.design.built.iter().filter(|c| c.role == Role::Device && c.device.as_deref() == Some(&s.id) && !c.bodies.is_empty()).collect();
             let Some(device) = exported.get(s.id.as_str()) else {
-                out.extend(carriers.iter().map(|c| (c.name.clone(), "no_device", None)));
+                out.extend(carriers.iter().map(|c| (c.name.clone(), "no_device", None, None)));
                 continue;
             };
             if carriers.len() > 1 {
-                out.push((s.name.clone(), "used_twice", Some(s.id.clone())));
+                out.push((s.name.clone(), "used_twice", Some(s.id.clone()), None));
             }
-            let Some((i, c, b)) = s.component.and_then(|i| self.design.built.get(i).and_then(|c| Some((i, c, c.block()?)))) else { continue };
-            let asked = device["exported"]["placement"]["face"].as_str();
-            let on_face = s.faces.as_ref().ok().and_then(|f| f.iter().find(|f| Some(f.word()) == asked).or(f.first())).map(|f| side_of(*f));
-            let on_wall = || found.enclosure.as_ref().and_then(|e| wall_of(&b, e));
-            let Some(side) = on_face.or_else(on_wall) else {
-                out.push((c.name.clone(), "off_face", Some(s.id.clone())));
+            let Some((i, c, b)) = s.component.as_ref().ok().and_then(|i| self.design.built.get(*i).and_then(|c| Some((*i, c, c.block()?)))) else {
                 continue;
             };
-            let front = found.door.as_ref().filter(|_| side == Side::Door).map(|d| d.min[1]);
+            let side = c.location.side;
+            let Some(face) = self.sheets.face(side) else {
+                out.push((s.name.clone(), "off_face", Some(s.id.clone()), Some(not_there(side))));
+                continue;
+            };
+            let front = (side == Side::Door).then_some(face.min[1]);
             let seen = |b: &Body| front.is_none_or(|f| b.block.min[1] < f - IN_FRONT_MM);
             let bodies: Vec<usize> = c.bodies.iter().enumerate().filter(|(_, b)| seen(b)).map(|(i, _)| i).collect();
             if bodies.is_empty() {
-                out.push((c.name.clone(), "behind_door", Some(s.id.clone())));
+                out.push((c.name.clone(), "behind_door", Some(s.id.clone()), None));
                 continue;
             }
             found.devices.insert(s.id.clone(), found.parts.len());
@@ -521,8 +437,8 @@ impl Exporting<'_> {
                 detailed: c.says.drawn.as_deref() != Some("outline"),
             });
         }
-        for (name, why, device) in out {
-            self.leave(&name, why, device);
+        for (name, why, device, words) in out {
+            self.leave(&name, why, device, words);
         }
     }
 
@@ -718,20 +634,13 @@ impl Exporting<'_> {
             let [w, h, _] = p.pose.size();
             faces.insert(word, json!({"size": lengths(&[w, h]), "view": name_of(&view)}));
         }
-        if let Some(on) = self.panel["cut_outs"].as_array().filter(|_| found.door.is_none()) {
+        if let Some(on) = self.panel["cut_outs"].as_array().filter(|_| self.sheets.door.block().is_none()) {
             let lost = on.iter().filter(|c| c["face"] == "door").count();
             if lost > 0 {
                 self.notes.push(format!("{} of the door {} not exported", count(lost, "cut-out", "cut-outs"), if lost == 1 { "is" } else { "are" }));
             }
         }
-        let origin = |side: Side| -> Option<Flat> {
-            let of = match side {
-                Side::Plate => Some(&found.plate),
-                Side::Door => found.door.as_ref(),
-                _ => found.enclosure.as_ref(),
-            };
-            of.map(|b| side.flat_box(b))
-        };
+        let origin = |side: Side| -> Option<Flat> { self.sheets.face(side).map(|b| side.flat_box(b)) };
         let at = |side: Side, p: Mm| origin(side).map(|o| lengths(&[p[0] - o.min[0], p[1] - o.min[1]]));
         let enclosure = &self.panel["enclosure"];
         let runs: Vec<Value> = found.runs.iter().map(|r| run_json(r, enclosure, &at)).collect();
@@ -765,7 +674,7 @@ impl Exporting<'_> {
             }
             devices.push(out);
         }
-        let outer = found.enclosure.as_ref().map(|b| b.size());
+        let outer = self.sheets.enclosure.as_ref().map(|b| b.size());
         let (size, size_from) = match outer {
             Some([w, d, h]) => (lengths(&[w, h, d]), "measured"),
             None => (sizes::<3>(&self.panel["size"]).map_or(Value::Null, |s| lengths(&s)), "worked_out"),
@@ -871,13 +780,12 @@ impl Exporting<'_> {
         });
         let why = |w: &str| match w {
             "no_device" => "has no device of this panel assigned",
-            "off_face" => "stands on no face of the enclosure",
             "used_twice" => "is in 3D more than once",
             _ => "has nothing in front of the door",
         };
-        let mut off: Vec<(String, String)> = self.left_out.iter().map(|l| (l.name.clone(), why(l.why).to_string())).collect();
-        let gone = found.stood.iter().filter(|s| s.component.is_none() && !self.left_out.iter().any(|l| l.device.as_deref() == Some(&s.id)));
-        off.extend(gone.filter_map(|s| Some((s.name.clone(), s.faces.as_ref().err()?.clone()))));
+        let mut off: Vec<(String, String)> = self.left_out.iter().map(|l| (l.name.clone(), l.words.unwrap_or(why(l.why)).to_string())).collect();
+        let gone = found.stood.iter().filter(|s| s.component.is_err() && !self.left_out.iter().any(|l| l.device.as_deref() == Some(&s.id)));
+        off.extend(gone.filter_map(|s| Some((s.name.clone(), s.component.as_ref().err()?.clone()))));
         if !off.is_empty() {
             words.push_str(&format!("; not placed: {}", left_off(&off)));
         }
@@ -911,9 +819,9 @@ fn agreed(d: &Value) -> Option<Value> {
 
 /// One run as the file has it.
 fn run_json(r: &Run, enclosure: &Value, at: &dyn Fn(Side, Mm) -> Option<Value>) -> Value {
-    let [w, h, depth] = r.flat.size();
+    let [length, width, depth] = r.sizes();
     let [x, y] = r.flat.centre();
-    let (length, width, from) = if r.horizontal { (w, h, [r.flat.min[0], y]) } else { (h, w, [x, r.flat.min[1]]) };
+    let from = if r.horizontal { [r.flat.min[0], y] } else { [x, r.flat.min[1]] };
     let mut out = json!({
         "id": r.id,
         "enclosure": enclosure,
@@ -932,20 +840,9 @@ fn run_json(r: &Run, enclosure: &Value, at: &dyn Fn(Side, Mm) -> Option<Value>) 
     out
 }
 
-/// The rail the device stands on: one under its middle, with its back no further from it than the reach of a face; of several the one
-/// the export has it on, else the nearest.
+/// The rail the device stands on ([`Run::carries`]): of several the one the export has it on, else the nearest.
 fn rail_of(p: &Part, runs: &[Run], exported: Option<&str>) -> Option<String> {
-    let centre = p.pose.flat.centre();
-    let under = runs.iter().filter(|r| r.is_rail && r.side == p.pose.side).filter_map(|r| {
-        let (along, across) = if r.horizontal { (0, 1) } else { (1, 0) };
-        let line = r.flat.centre()[across];
-        let is_along = centre[along] >= r.flat.min[along] && centre[along] <= r.flat.max[along];
-        let covers = line >= p.pose.flat.min[across] && line <= p.pose.flat.max[across];
-        // On the door's inside a part stands out backwards.
-        let clear = (p.pose.flat.min[2] - r.flat.max[2]).max(r.flat.min[2] - p.pose.flat.max[2]);
-        (is_along && covers && clear <= REACH_MM).then_some((r, (line - centre[across]).abs()))
-    });
-    let under: Vec<(&Run, f64)> = under.collect();
+    let under: Vec<(&Run, f64)> = runs.iter().filter(|r| r.side == p.pose.side).filter_map(|r| Some((r, r.carries(&p.pose.flat)?))).collect();
     let own = under.iter().find(|(r, _)| Some(r.id.as_str()) == exported);
     own.or_else(|| under.iter().min_by(|a, b| a.1.total_cmp(&b.1))).map(|(r, _)| r.id.clone())
 }

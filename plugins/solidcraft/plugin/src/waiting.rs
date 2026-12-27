@@ -4,7 +4,7 @@
 //! # Semantics
 //! - The list is read, never the folder: SolidCraft gives a plugin no list of a folder's files.
 //! - It is newest first, so the first entry is what an import with no file name takes.
-//! - While the design holds no panel, the plugin's own list shows the panels waiting instead of the devices.
+//! - While the design holds no panel, the plugin's list of devices shows the panels waiting instead, and its other two lists are empty.
 //! - A list that is not there or holds no panel names the folder looked in, as it may not be the one ECADCraft writes to.
 //!
 //! Excludes: the panel exchange files themselves (`exchange`).
@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::entries::{GRANT, granted};
-use crate::list::{self, PANEL_ROW, Row};
+use crate::list::{Lists, PANEL_ROW, Row};
 use crate::{Error, Host};
 
 /// The list, in the root of the exchange folder.
@@ -121,13 +121,11 @@ pub(crate) fn approved_folder(host: &mut dyn Host) -> String {
 pub(crate) struct NoList {
     /// In whole sentences but for the last full stop.
     pub(crate) why: String,
-    /// The line under the list.
-    brief: &'static str,
 }
 
 impl NoList {
-    fn new(why: impl Into<String>, brief: &'static str) -> NoList {
-        NoList { why: why.into(), brief }
+    fn new(why: impl Into<String>) -> NoList {
+        NoList { why: why.into() }
     }
 }
 
@@ -139,7 +137,7 @@ fn none_waiting(host: &mut dyn Host) -> NoList {
     let why = format!(
         "No panel is waiting in {folder}. That must be the folder ECADCraft shows under Panels > 3D. If it is, press Export for 3D there. If it is not: {REINSTALL}"
     );
-    NoList::new(why, "None waiting")
+    NoList::new(why)
 }
 
 /// The panels waiting, newest first: `Ok(Err(_))` when there is no list to be had.
@@ -163,10 +161,10 @@ fn unread(bytes: &[u8]) -> NoList {
     let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
     if v["format"] == FORMAT && v["version"].is_u64() && v["version"] != VERSION {
         let why = "The list of panels waiting was written for another version of this plugin: install the one that belongs to your ECADCraft";
-        NoList::new(why, "Wrong version")
+        NoList::new(why)
     } else {
         let why = "The list of panels waiting is damaged: press Export for 3D in ECADCraft, which writes it again";
-        NoList::new(why, "Export again")
+        NoList::new(why)
     }
 }
 
@@ -180,15 +178,15 @@ pub(crate) fn file_of(row: &str) -> Option<&str> {
 /// # Errors
 /// As [`panels`].
 pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
-    let (panels, said, status) = match panels(host)? {
+    let (panels, said) = match panels(host)? {
         Ok(panels) => {
-            let (said, status) = match panels.len() {
-                1 => ("1 panel is waiting. Press Import/Refresh to bring its devices into this design.".to_string(), "Ready to import".to_string()),
-                n => (format!("{n} panels are waiting. Click one, then press Import/Refresh."), "Click a panel".to_string()),
+            let said = match panels.len() {
+                1 => "1 panel is waiting. Press Import/Refresh to bring its devices into this design.".to_string(),
+                n => format!("{n} panels are waiting. Click one, then press Import/Refresh."),
             };
-            (panels, said, status)
+            (panels, said)
         }
-        Err(none) => (Vec::new(), format!("{}.", none.why), none.brief.to_string()),
+        Err(none) => (Vec::new(), format!("{}.", none.why)),
     };
     let waiting = panels.iter().map(|p| Row::Waiting {
         file: p.file.clone(),
@@ -196,7 +194,7 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
         project: project_word(p.project.title.as_deref()).to_string(),
         devices: usize::try_from(p.devices).unwrap_or(usize::MAX),
     });
-    host.show(&status, &list::filled(waiting.collect()));
+    host.show(&Lists::of_devices(waiting.collect()));
     let waiting: Vec<Value> = panels
         .iter()
         .map(|p| json!({"project": project_word(p.project.title.as_deref()), "panel": p.designation, "devices": p.devices, "exported": p.exported_at(), "file": p.file}))

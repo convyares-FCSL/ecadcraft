@@ -116,12 +116,16 @@ Both exchange files get a new version, once.
 
 What the plugin does:
 
-- **Tells inside from outside.** What stands more than 1 mm out of a wall's outer face is outside. What is wholly within, at most 20 mm from the wall, is inside.
-  When a part reaches both, ECAD's face decides. The plugin's rule for walls has no such test: a part that touches the inside of a wall is taken as on its outside.
+- **Takes the face from the location the person sees and sets.** Each device, rail component and trunking component has one in the plugin's list. A device starts at
+  the face ECAD has it on, and an export writes the location as the face and measures nothing to find it. With walls the locations are the twelve faces, so inside or
+  outside of a wall is chosen, never worked out.
+- **Auto locate proposes, when pressed**, and leaves what was set by hand. What stands more than 1 mm out of a wall's outer face is outside. What is wholly within, at most
+  20 mm from the wall, is inside. When a part fits both, the face ECAD has it on decides.
 - **Front rule.** `front` is how far the foremost point stands from the face, towards whoever looks at it. Of a part on an outside only what stands out of the
   wall is drawn and the rest is cut off, as on the door.
 - **Draws one outline from the left** for each different part, and keeps it until the shape changes.
-- **Rails on walls** stay in `Rails and trunking`; where each stands says which wall. A fitted plate is assigned from the list, as the door is.
+- **Rails and trunking on walls** are assigned as those on the plate are, in a component for each face, whose location says which. A fitted plate is assigned from the
+  list, as the door is.
 
 What must hold while ECAD has walls and the exchange files do not:
 

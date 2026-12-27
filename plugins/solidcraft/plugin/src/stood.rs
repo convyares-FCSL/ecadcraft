@@ -1,31 +1,27 @@
-//! Which component each device of the panel is, as `export` reads it, and the faces it stands on.
+//! Which component each device of the panel is, as `export` reads it.
 //!
-//! Excludes: the faces themselves (`standing`).
+//! Excludes: where each is located (`location`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
 use crate::design::Built;
-use crate::exchange::Face;
 use crate::record;
 use crate::role::Role;
-use crate::standing::{self, Sheet};
 
-/// One device of the panel and where it stands in 3D now.
+/// One device of the panel and what it is in 3D now.
 #[derive(Debug, Clone)]
 pub(crate) struct Stood {
     pub(crate) id: String,
     /// Its tag, or its id with none.
     pub(crate) name: String,
-    /// The one component that is this device, by its place in the list read.
-    pub(crate) component: Option<usize>,
-    /// The faces it is on, none when it is clear of both, or why no one component is it.
-    pub(crate) faces: Result<&'static [Face], String>,
+    /// The one component that is this device, by its place in the list read, or why there is no such one.
+    pub(crate) component: Result<usize, String>,
 }
 
-/// Every device of the record `panel`, then any other that a part carries, each with where it stands.
-pub(crate) fn stand(panel: &Value, built: &[Built], plate: &Sheet, door: &Sheet) -> Vec<Stood> {
+/// Every device of the record `panel`, then any other that a part carries.
+pub(crate) fn stand(panel: &Value, built: &[Built]) -> Vec<Stood> {
     let mut devices: Vec<(String, String)> =
         record::devices(panel).filter_map(|d| d["id"].as_str().map(|id| (id.to_string(), d["tag"].as_str().unwrap_or(id).to_string()))).collect();
     let mut holders: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -39,14 +35,14 @@ pub(crate) fn stand(panel: &Value, built: &[Built], plate: &Sheet, door: &Sheet)
     let mut stood = Vec::new();
     for (id, name) in devices {
         let carriers = holders.get(id.as_str()).map(Vec::as_slice).unwrap_or_default();
-        let boxes: Vec<_> = carriers.iter().filter_map(|i| Some((*i, built.get(*i)?.block()?))).collect();
-        let (component, faces) = match boxes.as_slice() {
-            [(i, b)] => (Some(*i), Ok(standing::faces_of(b, plate, door))),
-            [] if carriers.is_empty() => (None, Err("has no part assigned".to_string())),
-            [] => (None, Err("has no body in 3D".to_string())),
-            several => (None, Err(format!("is in 3D {} times", several.len()))),
+        let with_body: Vec<usize> = carriers.iter().copied().filter(|i| built.get(*i).is_some_and(|c| !c.bodies.is_empty())).collect();
+        let component = match with_body.as_slice() {
+            [i] => Ok(*i),
+            [] if carriers.is_empty() => Err("has no part assigned".to_string()),
+            [] => Err("has no body in 3D".to_string()),
+            several => Err(format!("is in 3D {} times", several.len())),
         };
-        stood.push(Stood { id, name, component, faces });
+        stood.push(Stood { id, name, component });
     }
     stood
 }
