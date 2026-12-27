@@ -1,5 +1,5 @@
 //! An item's fill and its place from back to front come back the same from a record, an item without them has neither word
-//! in its record, and a fill an item cannot have is a read error.
+//! in its record, and a fill an item cannot have is a read error. The same for a trunking run or a cut-out of a panel layout page.
 
 use crate::common::style;
 use ecad_file::records::Op as Rec;
@@ -49,4 +49,17 @@ fn a_fill_an_item_cannot_have_is_a_read_error() {
     assert!(!reads(&record(Item { fill: fill(0.0), ..circle() }).1), "lines on each other");
     let line = ItemKind::Primitive(Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(1.0, 0.0) });
     assert!(!reads(&record(Item { fill: fill(2.0), kind: line, ..circle() }).1), "a line has no inside");
+}
+
+#[test]
+fn the_look_of_a_panel_item_comes_back_from_its_pages_record() {
+    let own = ItemFill::Own(ShapeFill { pattern: FillPattern::Dots { spacing: 2.5 }, color: Color::Rgb(0xD9_D9D9) });
+    let looks = [(PanelItemId(1), ItemLook { fill: own, order: -1 }), (PanelItemId(2), ItemLook { fill: ItemFill::None, order: 0 })];
+    let page = Page { panel_looks: looks.into_iter().collect(), ..Page::titled("Panel").unwrap() };
+    let op = Op::AddPage { id: PAGE, page, index: 0 };
+    let v = serde_json::to_value(Rec::from(&op)).unwrap();
+    assert!(v.to_string().contains(r#"{"fill":"none"}"#), "an order of 0 is left out: {v}");
+    assert_eq!(Op::try_from(serde_json::from_value::<Rec>(v).unwrap()).unwrap(), op);
+    let plain = serde_json::to_value(Rec::from(&Op::AddPage { id: PAGE, page: Page::titled("Panel").unwrap(), index: 0 })).unwrap();
+    assert!(!plain.to_string().contains("panel_looks"), "{plain}");
 }

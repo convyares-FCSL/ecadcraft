@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::state::{Ctx, Obj};
 use crate::objects::devices::{DESCRIPTION_KEY, Description};
 use crate::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, OwnLabel, PanelLabels};
+use crate::objects::panel_looks::{ItemFill, ItemLook, PanelLooks};
 use crate::{Document, Word};
 
 /// One object's merge in progress: the context, the object, its words (`-K01`, `Page 3`) and the prefix of its
@@ -135,6 +136,41 @@ pub(crate) fn panel_labels(f: &mut Fields<'_, '_, '_>, a: &PanelLabels, t: &Pane
         own.extend(label.map(|l| (k, l)));
     }
     PanelLabels { tag, bom_ref, own }
+}
+
+/// How the trunking runs and cut-outs of a panel layout page look (`with`): the fill and the place of each on its own.
+pub(crate) fn panel_looks(f: &mut Fields<'_, '_, '_>, a: &PanelLooks, t: &PanelLooks, s: &PanelLooks) -> PanelLooks {
+    let keys: BTreeSet<crate::PanelItemId> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
+    let mut out = PanelLooks::new();
+    for k in keys {
+        let of = super::state::name_of(&f.docs(), Obj::PanelItem(k));
+        let [a, t, s] = [a, t, s].map(|v| v.get(&k).copied().unwrap_or_default());
+        let fill = f.value(&format!("looks.{}.fill", k.hex()), &format!("the fill of {of}"), &a.fill, &t.fill, &s.fill, |v, _| {
+            match v {
+                ItemFill::Usual => "as it is drawn by itself",
+                ItemFill::None => "none",
+                ItemFill::Own(f) => match f.pattern {
+                    crate::FillPattern::Solid => "solid",
+                    crate::FillPattern::Lines { .. } => "lines",
+                    crate::FillPattern::Dots { .. } => "dots",
+                },
+            }
+            .into()
+        });
+        let order = f.value(&format!("looks.{}.order", k.hex()), &format!("what lies on top of {of}"), &a.order, &t.order, &s.order, |v, _| {
+            match v.signum() {
+                0 => "in its usual place",
+                1 => "in front",
+                _ => "behind",
+            }
+            .into()
+        });
+        let look = ItemLook { fill, order };
+        if look != ItemLook::default() {
+            out.insert(k, look);
+        }
+    }
+    out
 }
 
 /// A device's description (`with`): merged as a property is, so a conflict offers a value typed in place of both.

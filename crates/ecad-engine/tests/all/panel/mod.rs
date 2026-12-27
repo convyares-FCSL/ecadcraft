@@ -7,6 +7,7 @@ mod busbar;
 mod draw;
 mod drilling;
 mod edits;
+mod fills;
 mod forms;
 mod many_devices;
 mod notes;

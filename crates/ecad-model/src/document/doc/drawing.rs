@@ -16,6 +16,7 @@ use crate::naming::text::Text;
 use super::Properties;
 use super::text_places::TextPlaces;
 use crate::objects::panel_labels::PanelLabels;
+use crate::objects::panel_looks::PanelLooks;
 use crate::objects::role::Role;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::End;
@@ -68,6 +69,10 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "PanelLabels::is_default")]
     #[merge(with = crate::merge::fields::panel_labels)]
     pub panel_labels: PanelLabels,
+    /// How the trunking runs and cut-outs of a panel layout page look where that differs; a page of any other kind has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::panel_looks)]
+    pub panel_looks: PanelLooks,
     /// Its values of a page's user fields; left out while it has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[merge(with = crate::merge::fields::user)]
@@ -92,6 +97,7 @@ impl Page {
             location: None,
             function: None,
             panel_labels: PanelLabels::default(),
+            panel_looks: PanelLooks::new(),
             user: Default::default(),
             display: Properties::new(),
         }
@@ -117,6 +123,7 @@ impl Page {
             location: self.location != after.location,
             function: self.function != after.function,
             panel_labels: self.panel_labels != after.panel_labels,
+            panel_looks: self.panel_looks != after.panel_looks,
             display,
         }
     }
@@ -142,6 +149,7 @@ pub struct PageChange<'a> {
     pub location: bool,
     pub function: bool,
     pub panel_labels: bool,
+    pub panel_looks: bool,
     /// The display keys whose value changed.
     pub display: Vec<&'a str>,
 }
@@ -471,6 +479,13 @@ pub enum FillPattern {
     },
 }
 
+impl ShapeFill {
+    /// Whether its lines or dots are far enough apart.
+    pub fn is_drawable(&self) -> bool {
+        self.pattern.spacing().is_none_or(|s| s.is_finite() && s >= FillPattern::MIN_SPACING)
+    }
+}
+
 impl FillPattern {
     /// The closest its lines or dots may be, in mm.
     pub const MIN_SPACING: f64 = 0.1;
@@ -508,8 +523,7 @@ impl Item {
     /// Whether its fill is one it can have.
     pub(crate) fn fill_fits(&self) -> bool {
         let Some(fill) = self.fill else { return true };
-        let spaced = fill.pattern.spacing().is_none_or(|s| s.is_finite() && s >= FillPattern::MIN_SPACING);
-        spaced && matches!(&self.kind, ItemKind::Primitive(p) if p.takes_fill())
+        fill.is_drawable() && matches!(&self.kind, ItemKind::Primitive(p) if p.takes_fill())
     }
 }
 

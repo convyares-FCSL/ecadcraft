@@ -1,5 +1,5 @@
 //! `panellabel` sets how a panel layout page's labels look, where one stands and which are shown; `panelautoplace` says
-//! which labels the whole page shows. [`labels_follow`] takes the labels of what is gone off their pages.
+//! which labels the whole page shows. [`labels_follow`] takes the labels and looks of what is gone off their pages.
 //!
 //! # Semantics
 //! - With devices or panel items named, a change is theirs alone; with none it is the page's rule, for everything on it.
@@ -360,7 +360,7 @@ impl Generic for Panelautoplace {
     }
 }
 
-/// The ops that take the labels of footprints and panel items `ops` left the project without off their pages, on the
+/// The ops that take the labels and looks of footprints and panel items `ops` left the project without off their pages, on the
 /// document after `ops`: a pass of every edit and every merge ([`ecad_model::Passes`]).
 pub fn labels_follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let may_leave_one =
@@ -375,10 +375,11 @@ pub fn labels_follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     };
     doc.pages()
         .iter()
-        .filter(|(_, p)| p.panel_labels.own.keys().any(|k| !there(k.of)))
+        .filter(|(_, p)| p.panel_labels.own.keys().any(|k| !there(k.of)) || p.panel_looks.keys().any(|i| !there(Labelled::Item(*i))))
         .map(|(id, p)| {
             let mut after = p.clone();
             after.panel_labels.own.retain(|k, _| there(k.of));
+            after.panel_looks.retain(|i, _| there(Labelled::Item(*i)));
             Op::ModifyPage { id: *id, before: p.clone(), after }
         })
         .collect()

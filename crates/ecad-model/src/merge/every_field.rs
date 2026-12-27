@@ -302,7 +302,8 @@ fn a_page_and_a_folder() {
         unset: serde_json::to_value(Page::titled("Page").unwrap()).unwrap(),
         set: json!({
             "title": "Motors", "number": "100", "folder": id(2), "kind": {"generated": "cover"}, "page_type": "custom_a", "sheet": sheet(), "title_block": "custom_b",
-            "location": id(3), "function": id(4), "panel_labels": {"tag": null, "bom_ref": "balloon"}, "user": user(), "display": {"remark": "typed"}
+            "location": id(3), "function": id(4), "panel_labels": {"tag": null, "bom_ref": "balloon"},
+            "panel_looks": {(id(5).as_str().unwrap_or_default()): {"fill": "none", "order": 1}}, "user": user(), "display": {"remark": "typed"}
         }),
         same: &[],
         asks: &[],

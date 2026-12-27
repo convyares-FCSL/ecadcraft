@@ -7,6 +7,7 @@ mod background;
 mod clear_texts_on_the_demo;
 mod delete_enclosure;
 mod devices;
+mod fills_on_the_demo;
 mod first_location;
 mod footprint_select;
 mod from_3d;
