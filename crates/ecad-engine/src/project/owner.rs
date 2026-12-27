@@ -271,7 +271,7 @@ impl DocumentOwner for Project {
         for (t, rep, at) in ecad_model::connectivity::derive::connection_point_positions(doc, page) {
             let form = doc.representations().get(&rep).map(|r| &r.form);
             let goes = match form {
-                Some(Form::Drawn | Form::Slash { .. }) => view.map.marker(rep, t).is_some_and(|h| dragged.contains(&h)),
+                Some(Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. }) => view.map.marker(rep, t).is_some_and(|h| dragged.contains(&h)),
                 Some(Form::Symbol) => doc
                     .representations()
                     .get(&rep)

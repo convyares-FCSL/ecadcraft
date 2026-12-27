@@ -603,6 +603,8 @@ Each field is left out while empty.
   which of its shields are earthed at that end (`none`, `overall`, `pairs`, `overall+pairs`), left out while nobody said.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
+- A cable reference's representation has the `form` `{"cable_end": {"direction": "to"}}` (`to` or `from`), with `link`, the ID of the
+  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the

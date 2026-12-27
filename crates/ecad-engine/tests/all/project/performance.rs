@@ -57,7 +57,7 @@ fn ops_that_read_no_reference_touch_no_cable() {
 }
 
 /// A cable slashed on page Supply with a reference there, and its other end on page Field:
-/// (harness, cable, Supply, Field). The other end is written as `cablecontinue` writes it
+/// (harness, cable, Supply, Field). The other end is written as `addreference` writes it
 /// ([`H::reference_end`]): these tests are about the references, not the wires that would leave
 /// the page through them.
 fn paired_cable(seed: u64) -> (H, ecad_model::CableId, ecad_model::PageId, ecad_model::PageId) {
@@ -67,7 +67,7 @@ fn paired_cable(seed: u64) -> (H, ecad_model::CableId, ecad_model::PageId, ecad_
         h.run("wire", json!({"points": [[0.0, y], [60.0, y]]})).unwrap();
     }
     let c1: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [28, -3], "to": [32, 18], "tag": "C1"})).unwrap(), "cable");
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [65, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(field);
     h.reference_end(c1, field, (20.0, 5.0));
@@ -118,7 +118,7 @@ fn a_page_s_markers_equal_those_of_every_reference() {
     }
 }
 
-/// `cablecontinue`, with its cores named and with all of them, and its undo: a cable of four times the cores has four times
+/// `addreference`, with its cores named and with all of them, and its undo: a cable of four times the cores has four times
 /// the cores and lines gone through, not sixteen.
 #[test]
 fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
@@ -131,14 +131,19 @@ fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
             h.run("wire", json!({"points": [[0.0, y], [60.0, y]]})).unwrap();
         }
         let cable: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [28, -3], "to": [32, 5 * cores], "tag": "C1"})).unwrap(), "cable");
-        h.run("cablereference", json!({"cable": cable.hex(), "at": [65, 5]})).unwrap();
+        h.run("addreference", json!({"cable": cable.hex(), "direction": "to", "at": [65, 5]})).unwrap();
         let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
         h.activate(field);
         let lines: Vec<String> = h.doc().cables()[&cable].cores.iter().filter_map(|c| Some(c.route()?.hex())).collect();
         let counted = || ecad_model::document::doc::cable::cores_searched() + ecad_model::connectivity::wire_order::nets_walked();
         let before = counted();
         for members in [json!(lines), json!(null)] {
-            let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 5], "toward": [60, 5], "members": members})).unwrap();
+            let v = h
+                .run(
+                    "addreference",
+                    json!({"cable": cable.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [60, 5], "members": members}),
+                )
+                .unwrap();
             assert_eq!(v["routes"].as_array().unwrap().len(), cores);
             h.run("undo", json!({})).unwrap();
         }

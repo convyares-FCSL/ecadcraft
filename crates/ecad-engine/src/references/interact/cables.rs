@@ -1,49 +1,18 @@
-//! The interactive forms of the cable reference commands: Cable
-//! Reference, Continue Cable and Go to Reference. Like every ECAD form they only collect and
-//! resolve values; each commit runs the command's JSON form, so the
-//! interactive and JSON forms record identical transactions.
+//! The interactive form of Go to Reference, for every reference: a cable's end, a wire's arrow, a contact or a coil.
 
 use crate::ProjectError;
 use std::collections::BTreeSet;
 
 use crate::references::commands::cables::{Cablegoto, CablegotoParams};
-use ecad_canvas::doc::{Entity, EntityKind, Handle};
+use ecad_canvas::doc::Handle;
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
-use ecad_electrical::commands::input::Point;
-use ecad_electrical::references::commands::cables::{CableReferenceParams, Cablecontinue, CablecontinueParams, Cablereference};
-use ecad_model::connectivity::derive::CableReference;
-use ecad_model::{CableId, Document, Op, PageId, Pt, RepresentationId};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_model::RepresentationId;
 
-use crate::cables::interact::view::{NOTHING_THERE, cable_named};
-use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
-use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pt, read};
 use crate::project::{Mapped, Project};
 use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
-use {ecad_electrical::references::cables::ORPHAN_ACI, ecad_electrical::references::cables::REFERENCE_ACI};
-
-/// The ring of a reference in a preview, in screen pixels (`ecad.ref-size`).
-const RING: f64 = ecad_electrical::references::cables::RING_PX as f64;
-/// `ecad.preview-text` height in screen pixels.
-const PREVIEW_TEXT_PX: f64 = 12.0;
-
-/// The cables the current selection names (slashes, fan lines, member wires, reference ends).
-fn selected_cables(s: &Session) -> Vec<CableId> {
-    let sel = s.selection();
-    read(s, |p, page| {
-        let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Ok(Vec::new()) };
-        let doc = p.ledger.document();
-        let mut seen = BTreeSet::new();
-        Ok(sel
-            .iter()
-            .take(crate::commands::MAX_HANDLES)
-            .filter_map(|h| map.get(*h).and_then(|m| cable_named(doc, m).ok()))
-            .filter(|k| seen.insert(*k))
-            .collect())
-    })
-    .unwrap_or_default()
-}
 
 /// The reference a mapped object is part of: its point item or its derived text.
 fn reference_named(p: &Project, m: Mapped) -> Option<RepresentationId> {
@@ -55,384 +24,19 @@ fn reference_named(p: &Project, m: Mapped) -> Option<RepresentationId> {
     }
 }
 
-/// The ring and text a reference preview shows at `at`.
-/// `left`: the text goes left of the ring (the wires run to the right), as it will be drawn.
-fn ring_and_text(s: &Session, at: Pt, text: &str, orphan: bool, left: bool) -> Vec<Entity> {
-    let Some(px) = pixel(s) else { return Vec::new() };
-    let aci = if orphan { ORPHAN_ACI } else { REFERENCE_ACI };
-    let mut out: Vec<Entity> = [RING - 1.0, RING, RING + 1.0].into_iter().map(|d| preview_entity(s, ring_kind(at, d, px), aci)).collect();
-    // The preview text is left-aligned; its width is estimated from its characters.
-    let width = text.chars().count() as f64 * PREVIEW_TEXT_PX * 0.8 * px;
-    let x = if left { at.x - RING * px - width } else { at.x + RING * px };
-    out.push(preview_text(s, Pt::new(x, at.y - 4.0 * px), px, text.to_string(), aci));
-    out
-}
+// ---------------------------------------------------------------- Go to Reference
 
-// ---------------------------------------------------------------- Cable Reference
-
-/// `cablereference`: pick a cable (or take the selected one), then click where it leaves this page.
-pub(crate) fn cablereference(s: &Session) -> R<Box<dyn Interactive>> {
+/// `cablegoto`: jump at once for a selected reference, else click one; with several other ends, the one chosen.
+pub(crate) fn cablegoto(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(CableRef::default())))
+    Ok(Box::new(Safe(Goto::default())))
 }
 
 #[derive(Default)]
-struct CableRef {
-    cable: Option<CableId>,
-    /// Step 1 was shown (so `U` goes back to it).
-    asked: bool,
+struct Goto {
+    /// The arrow chosen and its other ends with their words, when it has several.
+    ends: Option<(RepresentationId, Vec<(String, RepresentationId)>)>,
 }
-
-impl CableRef {
-    fn choose(s: &Session, k: CableId) -> Result<(), ProjectError> {
-        read(s, |p, page| ecad_electrical::references::cables::check_reference(p.ledger.document(), page, k).map_err(ProjectError::from))
-    }
-
-    fn place(&mut self, s: &mut Session, k: CableId, at: Pt) -> R<Step> {
-        let params = CableReferenceParams { cable: k, at: Point(at) };
-        let orphan = crate::commands::call::<Cablereference>(s, params).map_err(|e| other(e.to_string()))?.orphan;
-        let line = read(s, |p, page| {
-            let doc = p.ledger.document();
-            Ok(format!(
-                "Reference for cable {} placed on {}.",
-                ecad_electrical::cables::cable_title(doc, k),
-                ecad_electrical::references::cables::page_number_words(doc, page)
-            ))
-        })
-        .unwrap_or_else(|_| "Reference placed.".into());
-        s.echo(line);
-        if orphan {
-            s.echo("It has no other end yet: open the other page and click Cable from Reference.");
-        }
-        Ok(Step::Done)
-    }
-
-    fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        match (i, self.cable) {
-            (Input::Point(p), _) if !in_range(p) => Err(other(OUT_OF_RANGE)),
-            (Input::Point(p), None) => {
-                let h = pick(s, p).ok_or_else(|| other(NOTHING_THERE))?;
-                let k = read(s, |proj, page| {
-                    let m = proj
-                        .pages
-                        .get(&page)
-                        .and_then(|v| v.map.get(h))
-                        .ok_or(crate::cables::interact::view::NOT_A_CABLE)
-                        .map_err(ProjectError::refused)?;
-                    cable_named(proj.ledger.document(), m).map_err(ProjectError::refused)
-                })
-                .map_err(other)?;
-                Self::choose(s, k).map_err(other)?;
-                self.cable = Some(k);
-                Ok(Step::Continue)
-            }
-            (Input::Point(p), Some(k)) => self.place(s, k, pt(p)),
-            (Input::Keyword(k), Some(_)) if k == "Undo" && self.asked => {
-                self.cable = None;
-                Ok(Step::Continue)
-            }
-            (Input::Enter, _) => Ok(Step::Done),
-            (Input::Text(t), _) => Err(not_a_point(&t)),
-            _ => Ok(Step::Continue),
-        }
-    }
-}
-
-impl Interactive for CableRef {
-    fn name(&self) -> &'static str {
-        "CABLEREF"
-    }
-    /// Step 0: one selected cable goes straight to the reference point.
-    fn begin(&mut self, s: &mut Session) -> R<Step> {
-        safely(s, "cablereference", |s| {
-            self.asked = true;
-            match selected_cables(s).as_slice() {
-                [] => {}
-                [k] => match Self::choose(s, *k) {
-                    Ok(()) => {
-                        self.cable = Some(*k);
-                        self.asked = false;
-                    }
-                    Err(e) => s.echo(e.to_string()),
-                },
-                _ => s.echo("Select one cable only."),
-            }
-            Ok(Step::Continue)
-        })
-    }
-    fn prompt(&self, _s: &Session) -> Prompt {
-        match self.cable {
-            None => Prompt::new("Select a cable to reference", Accept::POINT),
-            Some(_) if self.asked => Prompt::new("Specify reference point", Accept::POINT).kw(&["Undo"]),
-            Some(_) => Prompt::new("Specify reference point", Accept::POINT),
-        }
-    }
-    fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        safely(s, "cablereference", |s| self.step(s, i))
-    }
-    /// Step 2: the ring at the cursor and the text the reference will show.
-    fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
-        let Some(k) = self.cable else { return Vec::new() };
-        if !in_range(cursor) {
-            return Vec::new();
-        }
-        let Ok((text, orphan)) = read(s, |p, page| Ok(ecad_electrical::references::cables::next_text(p.ledger.document(), page, k))) else {
-            return Vec::new();
-        };
-        ring_and_text(s, pt(cursor), &text, orphan, false)
-    }
-}
-
-// ---------------------------------------------------------------- Continue Cable
-
-/// `cablecontinue`: name the cable (Enter takes the one waiting most recently), click where it
-/// arrives, then which way its wires run.
-pub(crate) fn cablecontinue(s: &Session) -> R<Box<dyn Interactive>> {
-    can_start(s)?;
-    let default = read(s, |p, _| Ok(latest_orphan(p))).ok().flatten();
-    Ok(Box::new(Safe(Continue { default, from: None, cable: None, at: None })))
-}
-
-struct Continue {
-    /// The orphan reference made most recently, its cable and that cable's name.
-    default: Option<(RepresentationId, CableId, String)>,
-    /// The reference it goes on from, when the default was taken.
-    from: Option<RepresentationId>,
-    cable: Option<CableId>,
-    at: Option<Pt>,
-}
-
-/// The orphan reference linked most recently, with its cable: the
-/// latest transaction in the history that linked a reference which is an orphan now.
-fn latest_orphan(p: &Project) -> Option<(RepresentationId, CableId, String)> {
-    let doc = p.ledger.document();
-    let orphans: Vec<CableReference> = ecad_electrical::references::cables::all(doc).into_iter().filter(|r| r.orphan).collect();
-    if orphans.is_empty() {
-        return None;
-    }
-    let ids: BTreeSet<RepresentationId> = orphans.iter().map(|r| r.reference).collect();
-    let latest = p.ledger.log().iter().rev().find_map(|tx| {
-        tx.ops.iter().rev().find_map(|op| match op {
-            Op::LinkRepresentation { id, .. } if ids.contains(id) => Some(*id),
-            _ => None,
-        })
-    });
-    let r = match latest {
-        Some(id) => orphans.iter().find(|r| r.reference == id),
-        None => orphans.last(),
-    }?;
-    Some((r.reference, r.cable, ecad_electrical::cables::cable_title(doc, r.cable)))
-}
-
-/// Most orphan references `List` shows.
-const MAX_LISTED: usize = 20;
-
-/// The checks of step 1 for `cable` on `page`, without any geometry.
-fn check_continue(doc: &Document, page: PageId, cable: CableId, from: Option<RepresentationId>) -> Result<(), ProjectError> {
-    ecad_electrical::references::cables::plan_continue(
-        doc,
-        page,
-        cable,
-        from,
-        None,
-        Pt::new(0.0, 0.0),
-        Pt::new(1.0, 0.0),
-        0.0,
-        &crate::styles::draw::LOOK,
-    )
-    .map(|_| ())
-    .map_err(ProjectError::from)
-}
-
-impl Continue {
-    fn list(s: &mut Session) {
-        let lines = read(s, |p, _| {
-            let doc = p.ledger.document();
-            let orphans: Vec<CableReference> = ecad_electrical::references::cables::all(doc).into_iter().filter(|r| r.orphan).collect();
-            let mut out: Vec<String> = orphans
-                .iter()
-                .take(MAX_LISTED)
-                .map(|r| {
-                    format!(
-                        "{} on {} ({}): {}",
-                        ecad_electrical::cables::cable_title(doc, r.cable),
-                        ecad_electrical::references::cables::page_number_words(doc, r.page),
-                        r.locator(),
-                        ecad_electrical::cables::slash::wires(r.wires_here)
-                    )
-                })
-                .collect();
-            if orphans.len() > MAX_LISTED {
-                out.push(format!("and {} more.", orphans.len() - MAX_LISTED));
-            }
-            if orphans.is_empty() {
-                out.push("None waiting.".into());
-            }
-            Ok(out)
-        })
-        .unwrap_or_default();
-        for l in lines {
-            s.echo(l);
-        }
-    }
-
-    fn pick_cable(&mut self, s: &mut Session, k: CableId, from: Option<RepresentationId>) -> R<Step> {
-        read(s, |p, page| check_continue(p.ledger.document(), page, k, from)).map_err(other)?;
-        (self.cable, self.from) = (Some(k), from);
-        Ok(Step::Continue)
-    }
-
-    fn finish(&mut self, s: &mut Session, k: CableId, at: Pt, toward: Pt) -> R<Step> {
-        let params = CablecontinueParams { cable: k, at: Point(at), toward: Point(toward), from: self.from, members: None };
-        let r = crate::commands::call::<Cablecontinue>(s, params).map_err(|e| other(e.to_string()))?;
-        for l in r.messages {
-            s.echo(l);
-        }
-        Ok(Step::Done)
-    }
-
-    fn tolerance(s: &Session) -> f64 {
-        read(s, |p, _| Ok(p.tolerance)).unwrap_or(1e-6)
-    }
-
-    fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        match (self.cable, self.at) {
-            (None, _) => match i {
-                Input::Enter => match self.default {
-                    Some((r, k, _)) => self.pick_cable(s, k, Some(r)),
-                    None => {
-                        s.echo("No cable reference is waiting for its other end; place one with Cable Reference first.");
-                        Ok(Step::Done)
-                    }
-                },
-                Input::Keyword(k) if k == "List" => {
-                    Self::list(s);
-                    Ok(Step::Continue)
-                }
-                Input::Text(t) | Input::Keyword(t) => {
-                    if matches!(t.trim().to_ascii_lowercase().as_str(), "l" | "list") {
-                        Self::list(s);
-                        return Ok(Step::Continue);
-                    }
-                    let named = |p: &crate::Project| ecad_electrical::cables::commands::cables::cable_named(p.ledger.document(), &t);
-                    let k = read(s, |p, _| named(p).map_err(ProjectError::from)).map_err(other)?;
-                    self.pick_cable(s, k, None)
-                }
-                _ => Ok(Step::Continue),
-            },
-            (Some(_), None) => match i {
-                Input::Point(p) if !in_range(p) => Err(other(OUT_OF_RANGE)),
-                Input::Point(p) => {
-                    self.at = Some(pt(p));
-                    Ok(Step::Continue)
-                }
-                Input::Enter => Ok(Step::Done),
-                Input::Text(t) => Err(not_a_point(&t)),
-                _ => Ok(Step::Continue),
-            },
-            (Some(k), Some(at)) => match i {
-                Input::Point(p) if !in_range(p) => Err(other(OUT_OF_RANGE)),
-                Input::Point(p) if pt(p).near(at, Self::tolerance(s)) => Ok(Step::Continue),
-                Input::Point(p) => self.finish(s, k, at, pt(p)),
-                Input::Keyword(w) if w == "Undo" => {
-                    self.at = None;
-                    Ok(Step::Continue)
-                }
-                Input::Enter => Ok(Step::Done),
-                Input::Text(t) => Err(not_a_point(&t)),
-                _ => Ok(Step::Continue),
-            },
-        }
-    }
-
-    /// The plan a click at `toward` would commit (the JSON form's own planning).
-    fn plan(&self, s: &Session, k: CableId, at: Pt, toward: Pt) -> Option<ecad_electrical::references::cables::Plan> {
-        read(s, |p, page| {
-            Ok(ecad_electrical::references::cables::plan_continue(
-                p.ledger.document(),
-                page,
-                k,
-                self.from,
-                None,
-                at,
-                toward,
-                p.tolerance,
-                &crate::styles::draw::LOOK,
-            )
-            .ok())
-        })
-        .ok()
-        .flatten()
-    }
-}
-
-impl Interactive for Continue {
-    fn name(&self) -> &'static str {
-        "CABLECONTINUE"
-    }
-    fn prompt(&self, _s: &Session) -> Prompt {
-        match (self.cable, self.at) {
-            (None, _) => {
-                let p = Prompt::new("Enter cable to continue", Accept::TEXT).kw(&["List"]);
-                match &self.default {
-                    Some((_, _, name)) => p.default(name.clone()),
-                    None => p,
-                }
-            }
-            (Some(_), None) => Prompt::new("Specify reference point", Accept::POINT),
-            (Some(_), Some(at)) => Prompt::new("Specify direction and length of the wires", Accept::POINT).kw(&["Undo"]).base(v2(at)),
-        }
-    }
-    fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        safely(s, "cablecontinue", |s| self.step(s, i))
-    }
-    /// Step 3: the stubs and the slash as they will be drawn.
-    fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        let (Some(k), Some(at)) = (self.cable, self.at) else { return Vec::new() };
-        if !in_range(cursor) {
-            return Vec::new();
-        }
-        let Some(plan) = self.plan(s, k, at, pt(cursor)) else { return vec![line_kind(at, pt(cursor))] };
-        let mut out: Vec<EntityKind> = plan.stubs.iter().take(500).map(|st| line_kind(st.a, st.b)).collect();
-        out.push(line_kind(plan.slash.0, plan.slash.1));
-        out
-    }
-    /// Step 3: how many wires continue.
-    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
-        let (k, at) = (self.cable?, self.at.filter(|_| in_range(cursor))?);
-        let plan = self.plan(s, k, at, pt(cursor))?;
-        let n = plan.stubs.len();
-        let mut text = format!("-> {} continue", if n == 1 { "1 wire".to_string() } else { format!("{n} wires") });
-        if !plan.skipped.is_empty() {
-            text.push_str(&format!(", {} skipped", plan.skipped.len()));
-        }
-        Some(Says { text, refused: false })
-    }
-    /// The ring and the live text this end will show: at the cursor in step 2, at the point in step 3.
-    fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
-        let Some(k) = self.cable else { return Vec::new() };
-        if !in_range(cursor) {
-            return Vec::new();
-        }
-        let Ok((text, orphan)) = read(s, |p, page| Ok(ecad_electrical::references::cables::next_text(p.ledger.document(), page, k))) else {
-            return Vec::new();
-        };
-        match self.at {
-            None => ring_and_text(s, pt(cursor), &text, orphan, false),
-            Some(at) => ring_and_text(s, at, &text, orphan, cursor.x > at.x),
-        }
-    }
-}
-
-// ---------------------------------------------------------------- Go to Reference
-
-/// `cablegoto`: jump at once for a selected reference, else click one.
-pub(crate) fn cablegoto(s: &Session) -> R<Box<dyn Interactive>> {
-    can_start(s)?;
-    Ok(Box::new(Safe(Goto)))
-}
-
-struct Goto;
 
 /// What Go to Reference found (it goes beyond cables).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -445,7 +49,7 @@ enum Found {
 
 const NOT_A_REFERENCE: &str = "That is not a reference: click a cable reference, a contact, a coil or a contact table row.";
 const NOTHING_TO_GO: &str = "Nothing there. Click a cable reference, a contact or a coil.";
-const ORPHAN: &str = "This reference has no other end (orphan); continue the cable on another page with Cable from Reference.";
+const ORPHAN: &str = "This reference has no other end (orphan); add its other end on another page with Add reference.";
 
 impl Goto {
     /// The reference under a handle: a cable reference end and whether it has another end, else
@@ -463,12 +67,20 @@ impl Goto {
         })
     }
 
-    fn go(s: &mut Session, f: Found) -> R<Step> {
+    fn go(&mut self, s: &mut Session, f: Found) -> R<Step> {
         match f {
+            Found::Device(r, None) if self.several(s, r) => Ok(Step::Continue),
             Found::Cable(_, true) => Err(other(ORPHAN)),
             Found::Cable(r, false) => Self::jump(s, r),
             Found::Device(r, t) => crate::references::interact::devices::jump(s, r, t),
         }
+    }
+
+    /// Whether arrow `r` has several other ends: then they are asked for.
+    fn several(&mut self, s: &Session, r: RepresentationId) -> bool {
+        let ends = read(s, |p, _| Ok(ecad_electrical::continuations::end_choices(p.ledger.document(), r))).unwrap_or_default();
+        self.ends = (ends.len() > 1).then_some((r, ends));
+        self.ends.is_some()
     }
 
     fn jump(s: &mut Session, r: RepresentationId) -> R<Step> {
@@ -497,11 +109,21 @@ impl Goto {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        if let Some((source, ends)) = &self.ends {
+            let typed = match i {
+                Input::Text(t) | Input::Keyword(t) => t,
+                Input::Enter => ends.first().map(|(w, _)| w.clone()).unwrap_or_default(),
+                _ => return Ok(Step::Continue),
+            };
+            let end = ends.iter().find(|(w, _)| *w == typed || w.split("  ").next() == Some(typed.trim()));
+            let to = end.map(|(_, r)| *r).ok_or_else(|| other("Pick one of the ends shown."))?;
+            return crate::references::interact::devices::jump(s, *source, Some(to));
+        }
         match i {
             Input::Point(p) if !in_range(p) => Err(other(OUT_OF_RANGE)),
             Input::Point(p) => {
                 let f = Self::under(s, p).map_err(other)?;
-                Self::go(s, f)
+                self.go(s, f)
             }
             Input::Enter => Ok(Step::Done),
             Input::Text(t) => Err(not_a_point(&t)),
@@ -525,13 +147,20 @@ impl Interactive for Goto {
                     s.echo(ORPHAN);
                     Ok(Step::Continue)
                 }
-                Some(f @ Found::Device(..)) if found.len() == 1 => Self::go(s, *f),
+                Some(f @ Found::Device(..)) if found.len() == 1 => self.go(s, *f),
                 _ => Ok(Step::Continue),
             }
         })
     }
     fn prompt(&self, _s: &Session) -> Prompt {
-        Prompt::new("Select a cable reference", Accept::POINT)
+        match &self.ends {
+            Some((_, ends)) => {
+                let words: Vec<String> = ends.iter().map(|(w, _)| w.clone()).collect();
+                let first = words.first().cloned().unwrap_or_default();
+                Prompt::new("Go to which end?", Accept::TEXT).offer(words).default(first)
+            }
+            None => Prompt::new("Select a reference", Accept::POINT),
+        }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "cablegoto", |s| self.step(s, i))

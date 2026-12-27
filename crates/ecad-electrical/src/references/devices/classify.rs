@@ -148,7 +148,7 @@ pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) 
     match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
         (Form::Symbol, Some((_, pl))) if pl.is_valid() => shown.into_iter().map(|(t, p)| (t, pl.apply(p))).filter(|(_, p)| p.is_finite()).collect(),
         (Form::Symbol, _) => Vec::new(),
-        (Form::Drawn | Form::Slash { .. }, _) => shown,
+        (Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. }, _) => shown,
         (Form::Footprint(_), _) => Vec::new(),
     }
 }

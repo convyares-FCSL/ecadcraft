@@ -447,7 +447,7 @@ pub fn verify_page_pending(
         match &r.form {
             // A footprint draws no items and shows no connection points.
             Form::Footprint(_) => {}
-            Form::Drawn | Form::Slash { .. } => {
+            Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
                 for (t, at) in &r.connection_points {
                     expected_markers.push(*at);
                     v.connection_points += 1;

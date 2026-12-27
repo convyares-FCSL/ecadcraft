@@ -98,7 +98,7 @@ fn a_slashed_loose_line_gets_its_wire_when_extended_to_a_point() {
 
 /// The continued fixture: on the first page a device point and a loose line from it slashed into
 /// cable `-C1` with a reference; a second page with a device point. Returns the pages, the
-/// cable, its line, the points and `cablecontinue`'s result on the second page.
+/// cable, its line, the points and `addreference`'s result on the second page.
 struct Continued {
     h: H,
     pages: [PageId; 2],
@@ -114,14 +114,14 @@ fn continued(seed: u64) -> Continued {
     let (a, line) = loose_line(&mut h);
     let r = h.run("cableslash", json!({"from": [30, -3], "to": [30, 3], "tag": "C1"})).unwrap();
     let cable: CableId = id(&r, "cable");
-    h.run("cablereference", json!({"cable": cable.hex(), "at": [65, 0]})).unwrap();
+    h.run("addreference", json!({"cable": cable.hex(), "direction": "to", "at": [65, 0]})).unwrap();
     let second: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(second);
-    let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 0], "toward": [40, 0]})).unwrap();
+    let v = h.run("addreference", json!({"cable": cable.hex(), "direction": "from", "link": "auto", "at": [20, 0], "toward": [40, 0]})).unwrap();
     Continued { h, pages: [first, second], cable, line, a, v }
 }
 
-/// Workflow 3: `cablecontinue` of a cable whose core sits on a loose line works as the slash does: the
+/// Workflow 3: `addreference` of a cable whose core sits on a loose line works as the slash does: the
 /// core stays on the line (no wire yet); connecting the line on its own page forms the wire and
 /// moves the core onto it.
 #[test]

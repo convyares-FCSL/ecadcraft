@@ -47,7 +47,7 @@ fn fixture(name: &str) -> F {
     // The fixture's cores run over loose wires on purpose; ticked Not used, they are no open-core
     // errors, and the release gate reads only this fixture's own.
     not_used(&mut h, c1, &["1", "2", "3"]);
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [120, 5]})).unwrap();
     // Revs by letter (A, B …), as these contracts name their folders.
     h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1001", "rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
@@ -109,7 +109,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     let c1: CableId = id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 12], "tag": "C1"})).unwrap(), "cable");
     // Kept from here on.
     assert!(orphans(&mut h).is_empty());
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [120, 5]})).unwrap();
     assert_eq!(orphans(&mut h), ["-C01 /?"]);
     kept_is_built(&mut h);
     let row = h.cfg(|p| p.checks().rows().find(|c| c.kind == Kind::OrphanReference).cloned()).unwrap();
@@ -119,7 +119,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     assert_eq!(v["total"], 1, "{v}");
     assert_eq!(v["checks"][0]["which"], "-C01 /?");
     assert!(v["checks"][0]["object"]["reference"].is_string(), "{v}");
-    // Its other end on another page: the end has a partner. Written as `cablecontinue` writes
+    // Its other end on another page: the end has a partner. Written as `addreference` writes
     // it (`H::reference_end`): a continuation needs wires leaving the page through the reference,
     // which this test does not draw.
     let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
@@ -893,7 +893,7 @@ fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
     for l in ["1", "2", "3"] {
         h.run("setprop", json!({"cable": c1, "key": format!("unused.{l}"), "value": "yes"})).unwrap();
     }
-    h.run("cablereference", json!({"cable": c1, "at": [120, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1, "direction": "to", "at": [120, 5]})).unwrap();
     h.run("projectprops", json!({"title": "Pump panel", "drawing_number": drawing_number, "rev_scheme": {"stages": [{"kind": "letters"}]}})).unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
     h.run("issuerevision", json!({"date": "2026-11-01"})).unwrap();

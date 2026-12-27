@@ -13,7 +13,11 @@ fn aids_come_back_from_the_snapshot_and_the_log() {
     let dir = TempDir::new("072f-aids");
     let mut f = fixture();
     let (a, b): (AidId, AidId) = (f.ids.fresh(), f.ids.fresh());
-    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: Some(Caption::new("To the PSU").unwrap()) };
+    let arrow = Aid::Continuation {
+        name: Some(ContinuationName::new("24V").unwrap()),
+        caption: Some(Caption::new("To the PSU").unwrap()),
+        direction: Some(ecad_model::objects::aid::ReferenceDirection::To),
+    };
     let boxed = Aid::Box(LocationBox { panel_temperature: Some(geometry::units::Celsius(35.0)), ..LocationBox::default() });
     f.ledger.commit(Author::User, "aids", vec![Op::CreateAid { id: a, aid: arrow }, Op::CreateAid { id: b, aid: boxed.clone() }]).unwrap();
     let after = Aid::Box(LocationBox { panel_temperature: Some(geometry::units::Celsius(40.0)), ..LocationBox::default() });

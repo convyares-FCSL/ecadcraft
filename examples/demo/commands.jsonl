@@ -73,7 +73,7 @@
 {"command":"wire","params":{"points":[[50,165],[50,105]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,165],[55,105]],"potential":"L3"}}
 {"command":"cableslash","params":{"from":[38,128],"to":[62,132],"tag":"-W01"},"as":"w1"}
-{"command":"cablereference","params":{"cable":"$w1.cable","at":[50,100]}}
+{"command":"addreference","params":{"cable":"$w1.cable","direction":"to","at":[50,100]}}
 {"command":"setprop","params":{"device":"$q11.device","key":"description","value":"Pump motor breaker"}}
 {"command":"partset","params":{"device":"$q11.device","manufacturer":"Generic","manufacturer_part_no":"MPCB-2.5-4A"}}
 {"command":"setprop","params":{"device":"$q11.device","key":"rating","value":"2.5–4 A, 50 kA"}}
@@ -113,13 +113,13 @@
 {"command":"setprop","params":{"device":"$h1.device","key":"description","value":"Pump running"}}
 
 // ---------------------------------------------------------------- page 4: Field
-// -W01 continues here: its page-2 lines end loose at the reference; `cablecontinue` lands them on named points and
+// -W01 continues here: its page-2 lines end loose at the reference; `addreference` lands them on named points and
 // draws three stubs from this page's reference, which run on to -X02 in junction box +JB1 and the motor.
 // The contactor's NC contact, on this page, shows "pump stopped". -S01 is left without a part, so it has no BOM row
 // and Checks lists it (Device with no part).
 {"command":"newpage","params":{"title":"Field"}}
 {"command":"pageprops","params":{"location":"+FIELD"}}
-{"command":"cablecontinue","params":{"cable":"$w1.cable","at":[50,265],"toward":[50,245]}}
+{"command":"addreference","params":{"cable":"$w1.cable","direction":"from","link":"auto","at":[50,265],"toward":[50,245]}}
 {"command":"place","params":{"symbol":"terminal_block","at":[45,215],"tag":"X02"},"as":"x2a"}
 {"command":"place","params":{"symbol":"terminal_block","at":[50,215],"tag":"X02"},"as":"x2b"}
 {"command":"place","params":{"symbol":"terminal_block","at":[55,215],"tag":"X02"},"as":"x2c"}

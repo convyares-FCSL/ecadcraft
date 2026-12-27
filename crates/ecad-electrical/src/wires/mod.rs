@@ -128,7 +128,7 @@ pub fn continuation_aid(name: &str, caption: Option<&str>) -> Result<Aid, CmdErr
         Some(c) => Some(ecad_model::objects::aid::Caption::new(&c).map_err(|_| CmdError::refused(crate::continuations::CAPTION_RULE))?),
         None => None,
     };
-    Ok(Aid::Continuation { name: Some(name), caption })
+    Ok(Aid::Continuation { name: Some(name), caption, direction: None })
 }
 
 /// A continuation name as typed, checked: trimmed, 1-16 letters, digits or `+ - / . _`.
