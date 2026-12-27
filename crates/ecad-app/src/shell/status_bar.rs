@@ -694,8 +694,6 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 ui.add(egui::Label::new(egui::RichText::new(&auto).small().color(ecad_widgets::color(s.text_3))).wrap());
             }
         }
-        ui.separator();
-        ui.add(egui::Label::new(egui::RichText::new(tr!("shell.theme.menu_note")).small().color(ecad_widgets::color(s.text_3))).wrap());
     });
 
     // ---- The quick toggles, left of the view: Grid, Snap, Ortho and Points.
