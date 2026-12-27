@@ -97,7 +97,9 @@
     "connectors.list.n_pin": {
       "one": "{n} pin",
       "other": "{n} pins"
-    }
+    },
+    "cmd.partfield": "Set part field",
+    "printed.consumables_at": "Consumables, {location}"
   },
   "fr": {
     "cmd.report": "Rapport",
@@ -197,7 +199,9 @@
     "connectors.list.n_pin": {
       "one": "{n} broche",
       "other": "{n} broches"
-    }
+    },
+    "cmd.partfield": "Définir un champ d'article",
+    "printed.consumables_at": "Consommables, {location}"
   },
   "de": {
     "cmd.report": "Bericht",
@@ -297,6 +301,8 @@
     "connectors.list.n_pin": {
       "one": "{n} Pin",
       "other": "{n} Pins"
-    }
+    },
+    "cmd.partfield": "Artikelfeld festlegen",
+    "printed.consumables_at": "Verbrauchsmaterial, {location}"
   }
 }

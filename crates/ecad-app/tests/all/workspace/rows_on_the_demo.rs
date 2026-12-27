@@ -207,20 +207,22 @@ fn a_cable_is_duplicated_and_the_copy_deleted() {
 /// screen has, folds away where there is no room for it. A button used now and then may be in its group's list instead.
 #[test]
 fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
+    use ecad_app::commands::ribbon;
     let (_tmp, mut h, _) = demo("rows-ribbons");
     let mut missing = Vec::new();
     for list in ListsView::ALL {
         h.state_mut().show_project_tab(list);
         h.run_steps(6);
         let (workspace, tab) = list.home();
-        // The demo has a page of its cables, so their list offers Update page.
-        let groups = match list {
-            ListsView::Cables => ecad_app::commands::ribbon::CABLES_ON_PAGE,
-            _ => ecad_app::commands::ribbon::groups(workspace, tab, Default::default()),
-        };
         let on_screen = |h: &H, label: &str| {
             let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
             h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named))
+        };
+        // A list that a page of the book shows offers Update page where the others have Add to project.
+        let groups = match list {
+            ListsView::Wires if on_screen(&h, "Update page") => ribbon::WIRES_ON_PAGE,
+            ListsView::Cables if on_screen(&h, "Update page") => ribbon::CABLES_ON_PAGE,
+            _ => ribbon::groups(workspace, tab, Default::default()),
         };
         for g in groups.iter().filter(|g| g.caption != "Editors") {
             for b in g.buttons.iter().filter(|b| !matches!(b.run, ecad_app::commands::ribbon::Run::Off(_))) {
