@@ -79,6 +79,33 @@ fn where_folders_cannot_be_flushed_a_new_file_is_saved_and_the_work_is_in_the_fi
     assert_ne!(h.doc(), left_in_one, "what was not in the old file yet went to the new one");
 }
 
+/// The old file is let go of on a thread of its own, which can take long on a drive. Its journal still goes, and is not
+/// taken for another session's.
+#[test]
+fn the_old_files_journal_goes_while_the_old_file_is_still_being_let_go_of() {
+    let (drive, mut k) = on_a_drive("drive-let-go", 416);
+    let one = k.path.clone();
+    let two = PathBuf::from(&one).with_file_name("two.ecad");
+    // The journal is still being written while the new file is made, so it turns to the new one only once the old file's
+    // lock is on its way out.
+    let (writes, lock) = (drive.hold(Held::JournalWrites), drive.hold(Held::LocksLetGo));
+    let made = two.clone();
+    let later = std::thread::spawn(move || {
+        while !made.exists() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        for hold in [writes, lock] {
+            std::thread::sleep(Duration::from_millis(500));
+            drop(hold);
+        }
+    });
+    k.wire(1);
+    let said = k.h.run("saveas", json!({"path": two.display().to_string()})).unwrap();
+    later.join().unwrap();
+    assert!(!said.to_string().contains("was left there"), "{said}");
+    assert!(!beside(&one).exists(), "the old file's journal is gone");
+}
+
 #[test]
 fn after_a_save_as_that_cannot_be_confirmed_the_new_file_still_has_the_newest_work() {
     let (drive, mut k) = on_a_drive("drive-unconfirmed", 402);
