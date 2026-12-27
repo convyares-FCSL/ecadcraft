@@ -2,6 +2,7 @@
 //! at the page's scale and on one level, a fixed gap of paper apart. The top and the bottom stand above and below: their insides at the
 //! plate, their outsides at the door. The block is centred in the frame's drawing area (above the title block's keep-out) with the room its
 //! overall dimensions and captions take, so those stay in the drawing area too. A view the enclosure lacks (its door) takes no room.
+//! A depth view takes the enclosure's depth by its height, and beside the door what stands out of it.
 //!
 //! A page of one face may be its drilling drawing: then the room beside it is that of its running dimensions.
 //!
@@ -14,7 +15,7 @@
 
 use ecad_model::Pt;
 use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
-use ecad_model::objects::panel::{Axis, CableEntry, Crop, Face, FacePt, PanelView, Scale, Shows, View, ViewSet};
+use ecad_model::objects::panel::{Axis, CableEntry, Crop, DepthFrom, Face, FacePt, PanelView, Scale, Shows, Size2, View, ViewSet};
 use ecad_model::{Document, Enclosure, PageId, PageKind, PanelItemKind, Word};
 
 use crate::panel::geometry::Rect;
@@ -41,6 +42,8 @@ pub const HOLE_ROOM: f64 = 24.0;
 /// The room round a drilling drawing's face where nothing is written, and that of the lines under it, paper millimetres.
 const HOLE_EDGE: f64 = 4.0;
 pub const HOLE_CAPTION: f64 = 18.0;
+/// The room kept below a depth view's caption for what it says of the gap, paper millimetres, where the sheet has it.
+pub const FINDING_ROOM: f64 = 14.0;
 /// How far a cropped view reaches past its rail and the devices on it, face millimetres.
 pub const CROP_MARGIN: f64 = 15.0;
 
@@ -68,6 +71,8 @@ pub struct FaceLayout {
     pub shown: Option<Window>,
     /// The page's drawing area, paper millimetres: (left, bottom, right, top) ([`drawing_area`]).
     pub area: Area,
+    /// How far a device stands out of the door of a depth view, paper millimetres; 0 with no such view.
+    out: f64,
     /// Paper millimetres to drawing units (1, or 1/25.4 in an inch project).
     unit: f64,
 }
@@ -92,23 +97,43 @@ pub fn drawing_area(doc: &Document, page: PageId) -> Area {
     (m.left, m.bottom + keep_out(doc, page), f64::from(spec.width) - m.right, f64::from(spec.height) - m.top)
 }
 
+/// How many columns the views stand in.
+const COLUMNS: usize = 10;
+
 /// Where a view stands among its neighbours: its column, from the left, and in it above, in or below the row they share.
-fn place_of(face: Face) -> (usize, std::cmp::Ordering) {
+fn place_of(view: View) -> (usize, std::cmp::Ordering) {
     use std::cmp::Ordering::{Equal, Greater, Less};
-    match face {
-        Face::LeftInside => (0, Equal),
-        Face::TopInside => (1, Greater),
-        Face::Plate => (1, Equal),
-        Face::BottomInside => (1, Less),
-        Face::RightInside => (2, Equal),
-        Face::DoorInside => (3, Equal),
-        Face::LeftOutside => (4, Equal),
-        Face::TopOutside => (5, Greater),
-        Face::DoorOutside => (5, Equal),
-        Face::BottomOutside => (5, Less),
-        Face::RightOutside => (6, Equal),
-        Face::BackOutside => (7, Equal),
+    match view {
+        View::Depth(DepthFrom::Left) => (0, Equal),
+        View::Face(Face::LeftInside) => (1, Equal),
+        View::Face(Face::TopInside) => (2, Greater),
+        View::Face(Face::Plate) => (2, Equal),
+        View::Face(Face::BottomInside) => (2, Less),
+        View::Face(Face::RightInside) => (3, Equal),
+        View::Depth(DepthFrom::Right) => (4, Equal),
+        View::Face(Face::DoorInside) => (5, Equal),
+        View::Face(Face::LeftOutside) => (6, Equal),
+        View::Face(Face::TopOutside) => (7, Greater),
+        View::Face(Face::DoorOutside) => (7, Equal),
+        View::Face(Face::BottomOutside) => (7, Less),
+        View::Face(Face::RightOutside) => (8, Equal),
+        View::Face(Face::BackOutside) => (9, Equal),
     }
+}
+
+/// How large `view` of `enc` is: a face's size, or the enclosure's depth by its height; `None` for a door it lacks.
+pub fn view_size(enc: &Enclosure, view: View) -> Option<Size2> {
+    match view {
+        View::Face(f) => enc.face(f),
+        View::Depth(_) => Some(Size2 { width: enc.size.depth, height: enc.size.height }),
+    }
+}
+
+/// How far the devices of enclosure `e` stand out of its door, millimetres.
+fn out_of_door(doc: &Document, e: ecad_model::EnclosureId) -> f64 {
+    let out = |d: ecad_model::DeviceId| Some(doc.devices().get(&d)?.datasheet.size?.depth?.0);
+    let on_door = crate::panel::placed(doc, e).into_iter().filter(|(_, face)| *face == Face::DoorOutside);
+    on_door.filter_map(|(d, _)| out(d)).fold(0.0, f64::max)
 }
 
 /// The views of a page side by side, before the block they make is placed on it: paper millimetres.
@@ -124,32 +149,38 @@ struct Block {
     right: f64,
 }
 
-/// The whole faces `views` of `enc` side by side at `scale`.
-fn block(enc: &Enclosure, views: ViewSet, scale: Scale) -> Block {
+/// The views `views` of `enc` side by side at `scale`, its devices standing `out` of its door by so many millimetres.
+fn block(enc: &Enclosure, views: ViewSet, scale: Scale, out: f64) -> Block {
     use std::cmp::Ordering::{Equal, Greater, Less};
     let n = scale.n();
-    let shown = || views.iter().filter_map(|v| enc.face(v.face()).map(|s| (v.face(), s.width.0 / n, s.height.0 / n)));
-    let mut wide = [0.0_f64; 8];
+    let shown = || views.iter().filter_map(|v| view_size(enc, v).map(|s| (v, s.width.0 / n, s.height.0 / n)));
+    // How far each column reaches to the left and the right of its middle.
+    let mut wide = [(0.0_f64, 0.0_f64); COLUMNS];
     let mut row = 0.0_f64;
-    for (face, w, h) in shown() {
-        let (column, at) = place_of(face);
+    for (view, w, h) in shown() {
+        let (column, at) = place_of(view);
+        let (left, right) = match view {
+            View::Depth(DepthFrom::Left) => (0.0, out / n),
+            View::Depth(DepthFrom::Right) => (out / n, 0.0),
+            View::Face(_) => (0.0, 0.0),
+        };
         if let Some(c) = wide.get_mut(column) {
-            *c = c.max(w);
+            *c = (c.0.max(w / 2.0 + left), c.1.max(w / 2.0 + right));
         }
         if at == Equal {
             row = row.max(h);
         }
     }
-    let mut middles = [0.0_f64; 8];
+    let mut middles = [0.0_f64; COLUMNS];
     let mut last: Option<(f64, f64)> = None;
-    for (middle, w) in middles.iter_mut().zip(wide).filter(|(_, w)| *w > 0.0) {
-        *middle = last.map_or(w / 2.0, |(m, before)| m + ((before + w) / 2.0 + FACE_GAP).max(CAPTION_ROOM));
-        last = Some((*middle, w));
+    for (middle, (left, right)) in middles.iter_mut().zip(wide).filter(|(_, w)| w.1 > 0.0) {
+        *middle = last.map_or(left, |(m, before)| m + (before + left + FACE_GAP).max(CAPTION_ROOM));
+        last = Some((*middle, right));
     }
-    let mut out = Block { corners: Corners::default(), width: last.map_or(0.0, |(m, w)| m + w / 2.0), up: row / 2.0, down: row / 2.0, right: 0.0 };
+    let mut out = Block { corners: Corners::default(), width: last.map_or(0.0, |(m, right)| m + right), up: row / 2.0, down: row / 2.0, right: 0.0 };
     for (corner, view) in out.corners.iter_mut().zip(View::ALL) {
-        let Some((face, w, h)) = shown().find(|(f, ..)| *f == view.face()) else { continue };
-        let (column, at) = place_of(face);
+        let Some((_, w, h)) = shown().find(|(v, ..)| *v == view) else { continue };
+        let (column, at) = place_of(view);
         let y = match at {
             Equal => -h / 2.0,
             Greater => row / 2.0 + BELOW_FACES,
@@ -157,7 +188,7 @@ fn block(enc: &Enclosure, views: ViewSet, scale: Scale) -> Block {
         };
         out.up = out.up.max(y + h);
         out.down = out.down.max(-y);
-        if face != Face::Plate && at == Equal {
+        if view != View::Face(Face::Plate) && at == Equal {
             out.right = LEFT_OF_FACES;
         }
         *corner = Some((middles.get(column).copied().unwrap_or_default() - w / 2.0, y));
@@ -256,10 +287,10 @@ fn note_room(doc: &Document, enc: &Enclosure, view: PanelView) -> (f64, f64) {
     (room(at_left), room(at_right))
 }
 
-/// The one face `view` shows, with the part of it that shows; `None` when it shows several.
+/// The one face `view` shows, with the part of it that shows; `None` when it shows several, or a depth view alone.
 fn one_face(doc: &Document, enc: &Enclosure, view: PanelView) -> Option<(Face, Option<Window>)> {
     match view.shows {
-        Shows::Whole { views, .. } => views.iter().next().filter(|_| views.len() == 1).map(|v| (v.face(), None)),
+        Shows::Whole { views, .. } => views.iter().next().filter(|_| views.len() == 1).and_then(View::face).map(|f| (f, None)),
         Shows::Part { face, crop } => {
             let window = match crop {
                 Crop::Rail(r) => rail_window(doc, enc, r),
@@ -295,10 +326,10 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
             let (above, below) = (room(corner.is_top()), room(!corner.is_top()) + HOLE_CAPTION);
             let extent = (left + size.width.0 / n + right, below + size.height.0 / n + above);
             let at = ((a.0 + a.2 - extent.0) / 2.0 + left, (a.1 + a.3 - extent.1) / 2.0 + below);
-            for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| v.face() == face) {
+            for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| *v == View::Face(face)) {
                 *corner = Some(at);
             }
-            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), unit, view, window: None, shown: Some(whole), area: a });
+            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), out: 0.0, unit, view, window: None, shown: Some(whole), area: a });
         }
         let sides = id_of(doc, enc).map(|e| crate::panel::notes::targets(doc, e, &view, Some(w))).unwrap_or_default();
         let has_left = lists(doc, view) || sides.iter().any(|t| t.side == Side::Left);
@@ -314,22 +345,28 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
         let (bw, bh) = (ww + LEFT_OF_FACES + left + right, wh + BELOW_FACES);
         let x = (a.0 + a.2 - bw) / 2.0 + LEFT_OF_FACES + left;
         let y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0 - wh / 2.0;
-        for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| v.face() == face) {
+        for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| *v == View::Face(face)) {
             // The face's corner, so that the window's low corner lands at (x, y).
             *corner = Some((x - w.lo.x.0 / n, y - w.lo.y.0 / n));
         }
-        return Some(FaceLayout { scale, corners, fits: fits_in(a, (bw, bh)), unit, view, window, shown: Some(w), area: a });
+        return Some(FaceLayout { scale, corners, fits: fits_in(a, (bw, bh)), out: 0.0, unit, view, window, shown: Some(w), area: a });
     }
-    let block = block(enc, view.views()?, scale);
+    let has_depth = view.shows_depth();
+    let out = id_of(doc, enc).filter(|_| has_depth).map_or(0.0, |e| out_of_door(doc, e));
+    let block = block(enc, view.views()?, scale, out);
     let notes = note_room(doc, enc, view);
-    let extent = block.extent(notes);
+    let mut extent = block.extent(notes);
+    let fits = fits_in(a, extent);
+    let roomy = (extent.0, extent.1 + FINDING_ROOM);
+    let findings = if has_depth && fits_in(a, roomy) { FINDING_ROOM } else { 0.0 };
+    extent.1 += findings;
     // The block of faces, dimensions and captions is centred.
     let x0 = (a.0 + a.2 - extent.0) / 2.0 + LEFT_OF_FACES + notes.0;
-    let middle = (a.1 + a.3 - extent.1) / 2.0 + BELOW_FACES + block.down;
+    let middle = (a.1 + a.3 - extent.1) / 2.0 + findings + BELOW_FACES + block.down;
     for (corner, at) in corners.iter_mut().zip(block.corners) {
         *corner = at.map(|(x, y)| (x0 + x, middle + y));
     }
-    Some(FaceLayout { scale, corners, fits: fits_in(a, extent), unit, view, window: None, shown: None, area: a })
+    Some(FaceLayout { scale, corners, fits, out: out / n, unit, view, window: None, shown: None, area: a })
 }
 
 /// Whether what `view` shows of `enc` fits `page`'s drawing area at `scale`.
@@ -379,7 +416,12 @@ impl FaceLayout {
 
     /// The faces shown that the enclosure has, in the order they stand.
     pub fn faces(&self) -> impl Iterator<Item = Face> + '_ {
-        View::ALL.into_iter().zip(self.corners).filter(|(_, at)| at.is_some()).map(|(v, _)| v.face())
+        View::ALL.into_iter().zip(self.corners).filter(|(_, at)| at.is_some()).filter_map(|(v, _)| v.face())
+    }
+
+    /// Every view shown, the depth views too, in the order they stand.
+    pub fn views(&self) -> impl Iterator<Item = View> + '_ {
+        View::ALL.into_iter().zip(self.corners).filter(|(_, at)| at.is_some()).map(|(v, _)| v)
     }
 
     /// Whether the page shows `face`.
@@ -392,28 +434,64 @@ impl FaceLayout {
         if self.has(Face::Plate) { Some(Face::Plate) } else { self.faces().next() }
     }
 
-    /// The side of `face` its overall height is written at: the plate's at its left, the outermost views' on the outside, the others',
-    /// which are as high as a neighbour, nowhere. The depth of a top or bottom, and the height on a page of one view, is at the left.
-    pub fn height_at(&self, face: Face) -> Option<HeightAt> {
-        let upright = |f: &Face| place_of(*f).1.is_eq();
-        if face == Face::Plate || !upright(&face) || self.shown.is_some() {
+    /// The side of `view` its overall height is written at: the plate's at its left, the outermost views' on the outside, the others',
+    /// which are as high as a neighbour, nowhere. The depth of a top or bottom, and the height on a page of one view, is at the left. A
+    /// depth view's is at the back of the cabinet, clear of what stands out of the door.
+    pub fn height_at(&self, view: View) -> Option<HeightAt> {
+        let upright = |v: &View| place_of(*v).1.is_eq();
+        if view == View::Face(Face::Plate) || !upright(&view) || self.shown.is_some() {
             return Some(HeightAt::Left);
         }
-        if self.faces().filter(upright).last() == Some(face) {
-            return Some(HeightAt::Right);
+        let (first, last) = (self.views().find(upright) == Some(view), self.views().filter(upright).last() == Some(view));
+        match view {
+            View::Depth(from) => (first || last).then_some(if from == DepthFrom::Left { HeightAt::Left } else { HeightAt::Right }),
+            View::Face(_) if last => Some(HeightAt::Right),
+            View::Face(_) => first.then_some(HeightAt::Left),
         }
-        (self.faces().find(upright) == Some(face)).then_some(HeightAt::Left)
     }
 
-    /// How wide the caption of `face` of `enc` may be to stay clear of its neighbours', page units.
-    pub fn caption_width(&self, enc: &Enclosure, face: Face) -> f64 {
-        let own = enc.face(face).map_or(0.0, |s| s.width.0 / self.scale.n());
+    /// How wide the caption of `view` of `enc` may be to stay clear of its neighbours', page units.
+    pub fn caption_width(&self, enc: &Enclosure, view: View) -> f64 {
+        let own = view_size(enc, view).map_or(0.0, |s| s.width.0 / self.scale.n());
         self.paper((own + FACE_GAP).max(CAPTION_ROOM) - 2.0)
     }
 
     /// The bottom-left corner of `face`, paper millimetres; `None` for a face the page does not show.
     fn corner(&self, face: Face) -> Option<(f64, f64)> {
-        View::ALL.iter().zip(self.corners).find(|(v, _)| v.face() == face).and_then(|(_, at)| at)
+        self.corner_of(View::Face(face))
+    }
+
+    fn corner_of(&self, view: View) -> Option<(f64, f64)> {
+        View::ALL.iter().zip(self.corners).find(|(v, _)| **v == view).and_then(|(_, at)| at)
+    }
+
+    /// The page position of point `p` of `view`, millimetres from its bottom-left corner; `None` for a view the page does not show.
+    pub fn view_to_page(&self, view: View, p: FacePt) -> Option<Pt> {
+        let (x0, y0) = self.corner_of(view)?;
+        let n = self.scale.n();
+        Some(Pt::new((x0 + p.x.0 / n) * self.unit, (y0 + p.y.0 / n) * self.unit))
+    }
+
+    /// The box on the page that `r` of `view` is drawn as; `None` for a view the page does not show.
+    pub fn view_box(&self, view: View, r: &Rect) -> Option<crate::panel::labels::Box2> {
+        Some((self.view_to_page(view, FacePt::new(r.x0, r.y0))?, self.view_to_page(view, FacePt::new(r.x1, r.y1))?))
+    }
+
+    /// The box on the page of depth view `from` of `enc`, with what stands out of its door.
+    pub fn depth_box(&self, enc: &Enclosure, from: DepthFrom) -> Option<crate::panel::labels::Box2> {
+        let whole = Rect { x0: 0.0, y0: 0.0, x1: enc.size.depth.0, y1: enc.size.height.0 };
+        let (lo, hi) = self.view_box(View::Depth(from), &whole)?;
+        let out = self.paper(self.out);
+        Some(match from {
+            DepthFrom::Left => (lo, Pt::new(hi.x + out, hi.y)),
+            DepthFrom::Right => (Pt::new(lo.x - out, lo.y), hi),
+        })
+    }
+
+    /// Whether page position `at` is over a depth view, where nothing is placed or moved.
+    pub fn is_over_depth(&self, enc: &Enclosure, at: Pt) -> bool {
+        let boxes = <DepthFrom as Word>::ALL.iter().filter_map(|from| self.depth_box(enc, *from));
+        boxes.into_iter().any(|(lo, hi)| at.x >= lo.x && at.x <= hi.x && at.y >= lo.y && at.y <= hi.y)
     }
 
     /// The box on the page that `r` of `face` is drawn as; `None` for a face the page does not show.
@@ -423,9 +501,7 @@ impl FaceLayout {
 
     /// The page position of point `p` on `face`; `None` for a face the page does not show.
     pub fn to_page(&self, face: Face, p: FacePt) -> Option<Pt> {
-        let (x0, y0) = self.corner(face)?;
-        let n = self.scale.n();
-        Some(Pt::new((x0 + p.x.0 / n) * self.unit, (y0 + p.y.0 / n) * self.unit))
+        self.view_to_page(View::Face(face), p)
     }
 
     /// Page position `at` in `face`'s millimetres, wherever it is (past the face's edges too); `None` for a face the page does not show.
@@ -480,9 +556,9 @@ impl FaceLayout {
         }
         let mut lo = Pt::new(f64::INFINITY, f64::INFINITY);
         let mut hi = Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
-        for face in self.faces() {
-            let Some(s) = enc.face(face) else { continue };
-            for p in [FacePt::new(0.0, 0.0), FacePt::new(s.width.0, s.height.0)].iter().filter_map(|p| self.to_page(face, *p)) {
+        for view in self.views() {
+            let Some(s) = view_size(enc, view) else { continue };
+            for p in [FacePt::new(0.0, 0.0), FacePt::new(s.width.0, s.height.0)].iter().filter_map(|p| self.view_to_page(view, *p)) {
                 lo = Pt::new(lo.x.min(p.x), lo.y.min(p.y));
                 hi = Pt::new(hi.x.max(p.x), hi.y.max(p.y));
             }

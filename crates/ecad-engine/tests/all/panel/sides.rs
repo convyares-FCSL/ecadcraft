@@ -31,7 +31,7 @@ fn kind(t: &mut Panel, page: PageId) -> (Scale, PanelView) {
 }
 
 fn faces(v: &PanelView) -> Vec<Face> {
-    v.views().unwrap().iter().map(View::face).collect()
+    v.views().unwrap().iter().filter_map(View::face).collect()
 }
 
 /// The page with the right side beside the plate and the door.

@@ -483,7 +483,7 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`; then its power values, those that
+/// `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
 /// apply to its group ([`power_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
@@ -504,6 +504,14 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
     let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), mounting, Row::rw("cut_out", "Cut-out (mm)", cut)];
+    let through = || {
+        let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
+        let there = place.is_some_and(|p| crate::panel::depth::goes_through(s.mounting, p.face, p.rail.is_some()));
+        there || matches!(s.mounting, Some(Mounting::Door | Mounting::Wall))
+    };
+    if s.behind.is_some() || through() {
+        rows.push(Row::rw("behind", "Depth behind (mm)", s.behind.map(|b| n(b.0)).unwrap_or_default()));
+    }
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
         rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }

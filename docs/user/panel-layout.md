@@ -77,6 +77,34 @@ it stays on the enclosure. The last tick cannot be cleared.
   the device in it: connectors are wired from inside. It is one hole; change it on the side it was drawn on. Nothing else shows through.
 - **A device in a wall** has the mounting `wall`, as one in a door has `door`; its cut-out is then the hole it needs.
 
+### Depth: does the door shut?
+
+Tick **From the left** or **From the right** under **Depth**, the last group of Views, to see the cabinet cut open from that side: the plate, the
+door and what stands on both, worked out from their sizes. It needs no 3D. The one from the left is the first view on the page, the one from the
+right stands after the right inside.
+
+Two lengths make it work, both from a datasheet:
+
+- **Plate to door (mm)** in the enclosure's **Identity**: from the front of the mounting plate to the shut door.
+- **Depth behind (mm)** in the **Datasheet values** of a device in a door or a wall: how far it reaches behind, which datasheets call the installation
+  depth. Type 0 for a device with nothing behind. The depth in its size is then what stands in front.
+
+Each device is a box of its size, on its rail or on its face, and the nearest one covers the rest. Under the view stands **the smallest gap** between the plate's
+side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here.
+
+What is not known is dashed and marked `depth?`, and the caption names what is missing (`Not checked: no depth for -K04`). The gap is then the
+smallest of what is known.
+
+Things that meet are in [Checks](checks/panel.md#things-meet-with-the-door-shut) too, whether a page shows a depth view or not. The view also says when a device in
+the door reaches the mounting plate itself. Not worked out: the swing of the door, the room wires need to bend, and clearance for heat.
+
+A click on a device selects it, as on its own side. Nothing is placed or moved in a depth view: do that on the plate or the door and it follows.
+
+- `enclosure {"location":"+CP1","room":180}` sets the plate to door and `setprop {"device":"<id>","key":"behind","value":"48"}` a depth behind; `null`
+  and an empty value clear them.
+
+### More pages and the words
+
 **New page with these views** makes another layout page of the enclosure with the views ticked now, such as one for the side walls: clear
 and tick there what it is to show. The first page stays the overview.
 
@@ -84,7 +112,7 @@ and tick there what it is to show. The first page stays the overview.
 - `newpage {"location":"+CP1","views":["left-outside","right-outside"]}` makes a page of those views at the first scale at which they fit.
 
 The words are `plate`, `door-outside`, `door-inside`, `left-outside`, `left-inside`, `right-outside`, `right-inside`, `top-outside`,
-`top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`. The door's are refused while the enclosure has none. In 3D the plate and the
+`top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`, and `depth-left` and `depth-right` for the two depth views. The door's are refused while the enclosure has none. In 3D the plate and the
 outside of the door are carried so far; what is on the other sides stays in ECAD ([Panel layout in 3D](panel-3d.md#other-sides)).
 
 ## Fitted plates
@@ -229,7 +257,7 @@ whole.
 
 A device's footprint comes from its datasheet values, typed in its Properties, its size and mounting also in
 [the Devices list](devices.md#find-and-list-devices), or set with `setprop` (see [Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door`, `wall` or
-`elsewhere`, which is not on this enclosure), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
+`elsewhere`, which is not on this enclosure), `cut_out` (`22.5` or `92x92`), `behind` (`48`, on a device in a door or a wall: [how far it reaches behind](#depth-does-the-door-shut)) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
 another type loses it). A strip with a pitch is as wide as its positions times the pitch; one that came from 3D takes the width of its model
 there, end brackets included, while its positions stay the same, and its numbers stand in the middle of it.
 
@@ -419,7 +447,7 @@ door after the door is taken away is listed too (`-S01 is on the door (outside),
 ## The right panel
 
 With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
-and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H), **Views** ([the sides the page shows](#sides)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
+and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut)), **Views** ([the sides the page shows](#sides)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**). Select a rail, trunking run, busbar, cut-out or fitted plate to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
@@ -438,8 +466,8 @@ value that does not read is refused under the section in the command's words (`S
 and writes nothing. An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
 (`Enclosure 600 × 800 × 250`).
 
-A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm)
-and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm),
+on a device in a door or a wall Depth behind (mm), and, on a terminal strip, Pitch (mm): each the `setprop` key of the same name. Its rating rows say their units too
 (**Rated current (A)**, **Rated power (W)**).
 
 ## In 3D

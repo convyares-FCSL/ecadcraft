@@ -563,6 +563,8 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.fittedplate` | `sheet.ink`, 0.25 mm, solid on the side it is on, `ECAD_DASHED` and mirrored on the other; behind what stands on it; its name over its left end in the Description style | Fitted plates | yes |
 | `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside a face | yes |
 | `ecad.panel.caption` | `sheet.ink`, Description style, 16 mm under the face | `Mounting plate 530 × 730`, `Door (outside) 600 × 800`; on two lines under a view narrower than that | yes |
+| `ecad.panel.depth` | The cabinet `sheet.ink`, 0.25 mm, its plate a bar 2.5 mm thick, its door 0.35 mm; the devices as footprints; the room 6 mm above its foot as a dimension; caption lines 1.6 text heights apart, what meets and what is not checked in `sheet.missing_data` | Depth views | yes |
+| `ecad.panel.depth-unknown` | `sheet.missing_data`, `ECAD_DASHED`, 40 mm deep (less in a shallow cabinet), with `depth?` | In a depth view, a length nobody typed | yes (missing data) |
 | `ecad.panel.placeholder` | `sheet.missing_data`, `ECAD_DASHED`, with `size?` | A footprint with no size | yes (missing data) |
 | `ecad.panel.orphan` | `ecad.orphan`, `?` at the end that is still there | A dimension that lost an end | yes |
 

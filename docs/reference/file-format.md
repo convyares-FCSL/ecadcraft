@@ -468,7 +468,7 @@ breaks a rule here is a read error, naming the field.
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
 - `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
-  `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+  `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
   `boost`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
@@ -649,6 +649,7 @@ Each field is left out while empty.
 
 ### Panel layout
 
+- An **enclosure**'s `room` (left out until typed) is the length from the front of its plate to its shut door, in mm.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
 - An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
@@ -672,7 +673,7 @@ Each field is left out while empty.
 - The page's `view` (left out for an overview of the plate and the outside of the door) has, each left out at its default, `shows`, `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
   `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and
   `holes_from` (`bottom-left`, `bottom-right`, `top-left` or `top-right`: the corner the holes are dimensioned from while the page shows one whole face; left out when they are not).
-  `shows` is `{"whole": {"views": ["plate", "right-outside"], "overview": true}}`, whole faces in their fixed order, of which one page of an enclosure is
+  `shows` is `{"whole": {"views": ["plate", "right-outside"], "overview": true}}`, views in their fixed order, each a face or `depth-left` or `depth-right` (the cabinet cut open from that side), of which one page of an enclosure is
   the `overview`, or `{"part": {"face": "plate", "crop": …}}`, with `crop` one of `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
   `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its
   high one. A part is never the overview. A `rails` crop is the band of the face across its whole width holding two different rails and what lies between

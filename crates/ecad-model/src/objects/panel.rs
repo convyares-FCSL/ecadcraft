@@ -33,7 +33,7 @@
 //! - What a 3D program last said of a footprint, a panel item or an enclosure is kept beside ECAD's own values, in its
 //!   `in_3d` ([`in_3d`]).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
-//!   mounts, its door cut-out and, for a terminal strip, its pitch.
+//!   mounts, its door cut-out, its depth behind a door or wall and, for a terminal strip, its pitch.
 //!
 //! This module excludes how a panel layout page is drawn, what Checks says about it
 //! (ecad-electrical's `panel`), and the commands that edit it.
@@ -268,6 +268,15 @@ impl RailProfile {
             RailProfile::Ts15 => Mm(15.0),
         }
     }
+
+    /// How far its front stands from what it is screwed to: a device on it starts there.
+    pub fn height(self) -> Mm {
+        match self {
+            RailProfile::Ts35x7_5 => Mm(7.5),
+            RailProfile::Ts35x15 => Mm(15.0),
+            RailProfile::Ts15 => Mm(5.5),
+        }
+    }
 }
 
 crate::word_enum! {
@@ -352,22 +361,38 @@ crate::word_enum! {
     }
 }
 
+crate::word_enum! {
+    /// The side of the cabinet a depth view looks from, left and right as seen from the front.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum DepthFrom {
+        /// The door is at the right of the view.
+        Left,
+        /// The door is at the left of the view.
+        Right,
+    }
+}
+
 /// One view of an enclosure that a panel layout page may show.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum View {
     /// A whole face.
     Face(Face),
+    /// The cabinet cut open, seen from one side: the plate, the door and what stands on both. It is worked out from the other views;
+    /// nothing is placed in one.
+    Depth(DepthFrom),
 }
 
 impl View {
     /// Every view, in the order a page has them from left to right, as the cabinet opens out. The top and the bottom stand above
     /// and below: the insides at the plate, the outsides at the door.
-    pub const ALL: [View; 12] = [
+    pub const ALL: [View; 14] = [
+        View::Depth(DepthFrom::Left),
         View::Face(Face::LeftInside),
         View::Face(Face::TopInside),
         View::Face(Face::Plate),
         View::Face(Face::BottomInside),
         View::Face(Face::RightInside),
+        View::Depth(DepthFrom::Right),
         View::Face(Face::DoorInside),
         View::Face(Face::LeftOutside),
         View::Face(Face::TopOutside),
@@ -377,14 +402,40 @@ impl View {
         View::Face(Face::BackOutside),
     ];
 
-    /// The face it shows.
-    pub fn face(self) -> Face {
-        let View::Face(f) = self;
-        f
+    /// The face it shows; `None` for a depth view.
+    pub fn face(self) -> Option<Face> {
+        match self {
+            View::Face(f) => Some(f),
+            View::Depth(_) => None,
+        }
+    }
+
+    /// Its word in a file and a command: the face's, or `depth-left` and `depth-right`.
+    pub fn word(self) -> &'static str {
+        match self {
+            View::Face(f) => crate::Word::word(f),
+            View::Depth(DepthFrom::Left) => "depth-left",
+            View::Depth(DepthFrom::Right) => "depth-right",
+        }
     }
 
     fn bit(self) -> u16 {
         View::ALL.iter().position(|v| *v == self).map_or(0, |i| 1 << i)
+    }
+}
+
+impl Serialize for View {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> Deserialize<'de> for View {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        let words = || View::ALL.map(View::word);
+        let found = View::ALL.into_iter().find(|v| v.word() == text);
+        found.ok_or_else(|| serde::de::Error::custom(crate::naming::words::unknown_word_message(&text, "View", &words())))
     }
 }
 
@@ -436,13 +487,13 @@ impl FromIterator<View> for ViewSet {
 
 impl Serialize for ViewSet {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(self.iter().map(View::face))
+        s.collect_seq(self.iter())
     }
 }
 
 impl<'de> Deserialize<'de> for ViewSet {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Ok(Vec::<Face>::deserialize(d)?.into_iter().map(View::Face).collect())
+        Ok(Vec::<View>::deserialize(d)?.into_iter().collect())
     }
 }
 
@@ -455,8 +506,8 @@ impl schemars::JsonSchema for ViewSet {
         "ViewSet".into()
     }
 
-    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        Vec::<Face>::json_schema(g)
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "array", "items": {"type": "string", "enum": View::ALL.map(View::word)}})
     }
 }
 
@@ -617,7 +668,7 @@ impl PanelView {
     /// part of one.
     pub fn drilling(&self) -> Option<(Face, FaceCorner)> {
         let views = self.views().filter(|v| v.len() == 1)?;
-        Some((views.iter().next()?.face(), self.holes_from?))
+        Some((views.iter().next()?.face()?, self.holes_from?))
     }
 
     /// The part of a face it shows; `None` for whole faces.
@@ -634,6 +685,11 @@ impl PanelView {
             Shows::Whole { views, .. } => views.has(View::Face(face)),
             Shows::Part { face: f, .. } => f == face,
         }
+    }
+
+    /// Whether it shows a depth view.
+    pub fn shows_depth(&self) -> bool {
+        self.views().is_some_and(|v| v.iter().any(|v| v.face().is_none()))
     }
 
     /// Whether every field is its default (left out of the page's record).
@@ -839,6 +895,10 @@ pub struct Enclosure {
     pub plate: Size2,
     /// Its door; `None` for an enclosure without one.
     pub door: Option<Size2>,
+    /// From the front of the plate to the shut door, by the enclosure's datasheet: the room inside. `None` while nobody typed it;
+    /// then nothing on the plate is judged against the door.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Mm>,
     /// Its own part, for the BOM ([`PartLine`]: every field may be blank).
     #[serde(default, skip_serializing_if = "PartLine::is_blank")]
     pub part: PartLine,
@@ -856,7 +916,17 @@ pub struct Enclosure {
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None, user: Default::default(), in_3d: None }
+        Enclosure {
+            location,
+            size,
+            plate,
+            door: Some(size.front()),
+            room: None,
+            part: PartLine::default(),
+            heat: None,
+            user: Default::default(),
+            in_3d: None,
+        }
     }
 
     /// The part views its `in_3d` names.
@@ -886,6 +956,9 @@ impl Enclosure {
         }
         if self.door.is_some_and(|d| !d.ok()) {
             return Some("its door must be more than 0 and at most 100000 mm each way".into());
+        }
+        if self.room.is_some_and(|r| !size_ok(r)) {
+            return Some("its plate to door must be more than 0 and at most 100000 mm".into());
         }
         self.heat.as_ref().and_then(|h| h.problem()).or_else(|| self.in_3d.as_ref().and_then(|d| d.problem()))
     }
@@ -1151,6 +1224,11 @@ pub struct Datasheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "cut-out")]
     pub cut_out: Option<CutOutShape>,
+    /// How far a device that goes through a door or a wall reaches behind it: the installation depth. 0 is a device with nothing
+    /// behind; its `size`'s depth is what stands in front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "depth behind")]
+    pub behind: Option<Mm>,
     /// A terminal strip's width per position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<Mm>,
@@ -1173,6 +1251,9 @@ impl Datasheet {
         }
         if self.cut_out.is_some_and(|c| !c.ok()) {
             return Some("its cut-out must be more than 0 and at most 100000 mm".into());
+        }
+        if self.behind.is_some_and(|b| b.0 != 0.0 && !size_ok(b)) {
+            return Some("its depth behind must be 0 to 100000 mm".into());
         }
         if self.pitch.is_some_and(|p| !size_ok(p)) {
             return Some("its pitch must be more than 0 and at most 100000 mm".into());

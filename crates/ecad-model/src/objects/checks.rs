@@ -493,6 +493,8 @@ check_kinds! {
     OffFace = "off-face", Panel, Warning, "Off its side";
     /// A face of an enclosure with something on it that no page shows (one row per face).
     FaceNotShown = "face-not-shown", Panel, Warning, "Side on no page";
+    /// Two things on different faces of an enclosure that would be in one place with its door shut, or one that reaches through the door.
+    DepthClash = "depth-clash", Panel, Warning, "Things meet with the door shut";
     /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
     FootprintOverlap = "footprint-overlap", Panel, Warning, "Footprints overlap";
     /// A footprint whose device has another location than its enclosure.

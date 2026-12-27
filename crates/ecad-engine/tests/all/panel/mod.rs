@@ -4,6 +4,7 @@
 mod bom;
 mod box_inside;
 mod busbar;
+mod depth;
 mod draw;
 mod drilling;
 mod edits;

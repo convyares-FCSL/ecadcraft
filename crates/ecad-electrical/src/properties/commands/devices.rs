@@ -225,13 +225,15 @@ pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
 
 /// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
 /// terminal strip's) pitch, and its power values.
-pub(crate) const DATASHEET_KEYS: [&str; 11] =
-    ["size", "mounting", "cut_out", "pitch", "heat_loss", "current_drawn", "inrush", "boost", "derating", "climate", "diversity_group"];
+pub(crate) const DATASHEET_KEYS: [&str; 12] =
+    ["size", "mounting", "cut_out", "behind", "pitch", "heat_loss", "current_drawn", "inrush", "boost", "derating", "climate", "diversity_group"];
 
 /// The refusal of a size that does not read.
 pub(crate) const SIZE_WORDS: &str = "Size is width x height in mm, with the depth when it is known: 45x90x75, or 45x90.";
 /// The refusal of a cut-out that does not read.
 pub(crate) const CUT_OUT_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
+/// The refusal of a depth behind that does not read.
+pub(crate) const BEHIND_WORDS: &str = "Depth behind is one length in mm, e.g. 48: how far the device reaches behind the door or wall; 0 for nothing.";
 /// The refusal of a pitch that does not read.
 pub(crate) const PITCH_WORDS: &str = "Pitch is the width of one position in mm, e.g. 5.2.";
 /// The refusal of a pitch on a device that is not a terminal strip.
@@ -241,13 +243,13 @@ pub(crate) const DERATING_WORDS: &str = "A derating is the temperature it starts
 /// The refusal of a fan or heater that does not read.
 pub(crate) const CLIMATE_WORDS: &str = "Cooling or heating is a fan's airflow or a heater's power, e.g. fan 100 (m³/h) or heater 150 (W).";
 
-/// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `pitch`
+/// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `behind` `48`, `pitch`
 /// `5.2`, `heat_loss` `12` W, `current_drawn`, `inrush` and `boost` in A, `derating` `40C
 /// 2.5%/K`, `climate` `fan 100` or `heater 150`, `diversity_group` a name; null clears it), read through the
 /// model's one reader and stored typed: one `ModifyDevice`.
 ///
 /// # Errors
-/// A value that does not read, in words ([`SIZE_WORDS`], [`CUT_OUT_WORDS`], [`PITCH_WORDS`],
+/// A value that does not read, in words ([`SIZE_WORDS`], [`CUT_OUT_WORDS`], [`BEHIND_WORDS`], [`PITCH_WORDS`],
 /// [`DERATING_WORDS`], [`CLIMATE_WORDS`], the mounting words); a pitch on a device that is not a terminal
 /// strip ([`PITCH_STRIPS_ONLY`]); a power value out of its range.
 pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
@@ -281,6 +283,11 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
                 .transpose()?;
         }
         "cut_out" => sheet.cut_out = value.map(|v| CutOutShape::read(v).ok_or_else(|| CmdError::refused(CUT_OUT_WORDS))).transpose()?,
+        "behind" => {
+            let zero = |v: &str| v.trim_end_matches("mm").trim().parse::<f64>().is_ok_and(|n| n == 0.0).then_some(0.0);
+            let read = |v: &str| zero(v).or_else(|| read_mm(v, 1)?.first().copied()).ok_or_else(|| CmdError::refused(BEHIND_WORDS));
+            sheet.behind = value.map(read).transpose()?.map(ecad_model::geometry::units::Mm);
+        }
         "pitch" => {
             if value.is_some() && !matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
                 return Err(CmdError::refused(PITCH_STRIPS_ONLY));

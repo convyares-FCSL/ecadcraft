@@ -381,6 +381,7 @@ calculate is in [circuits.md](circuits.md).
 | [Devices overlap on a rail](checks/panel.md#devices-overlap-on-a-rail) | `rail-overlap` | Warning |
 | [Off its side](checks/panel.md#off-its-side) | `off-face` | Warning |
 | [Side on no page](checks/panel.md#side-on-no-page) | `face-not-shown` | Warning |
+| [Things meet with the door shut](checks/panel.md#things-meet-with-the-door-shut) | `depth-clash` | Warning |
 | [Footprints overlap](checks/panel.md#footprints-overlap) | `footprint-overlap` | Warning |
 | [Placed in another location's panel](checks/panel.md#placed-in-another-locations-panel) | `footprint-location` | Warning |
 | [Placed device with no size](checks/panel.md#placed-device-with-no-size) | `no-size` | Note |

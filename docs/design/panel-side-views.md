@@ -4,8 +4,9 @@ A panel layout page shows any side of a cabinet, outside and inside, and the cab
 clears what stands behind it.
 
 **Partly built.** This is the approved design; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
-built ([Panel layout](../user/panel-layout.md#sides)). So are fitted plates, by hand ([Fitted plates](../user/panel-layout.md#fitted-plates)). The depth view and its check,
-walls and fitted plates to and from 3D, and true outlines are not.
+built ([Panel layout](../user/panel-layout.md#sides)). So are fitted plates, by hand ([Fitted plates](../user/panel-layout.md#fitted-plates)), and the
+depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates to and from 3D, and true
+outlines in the depth views, are not.
 
 ![An A3 layout page with a depth view, the plate, the door and the right side, the list that chooses them, and the depth view from sizes and from 3D](../images/panel-side-views.png)
 

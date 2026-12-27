@@ -170,7 +170,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<Datasheet>(),
         set: json!({
-            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "pitch": 5.0,
+            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
             "power": {"heat_loss": 5.0}
         }),
         same: &[],
@@ -335,13 +335,13 @@ fn an_enclosure_and_a_loose_part() {
         unset: layout,
         set: json!({
             "location": id(3), "size": {"width": 2.0, "height": 2.0, "depth": 3.0}, "plate": {"width": 2.0, "height": 2.0},
-            "door": {"width": 1.0, "height": 1.0}, "part": part_line(), "heat": {"installation": {"stand": "wall", "left": "free", "right": "free"},
+            "door": {"width": 1.0, "height": 1.0}, "room": 2.5, "part": part_line(), "heat": {"installation": {"stand": "wall", "left": "free", "right": "free"},
             "ambient": 40.0}, "user": user(),
             "in_3d": {"taken": "0a".repeat(32), "size": {"width": 2.0, "height": 2.0, "depth": 3.0},
                 "plate": {"size": {"width": 2.0, "height": 2.0}, "view": "0b".repeat(32)}}
         }),
         same: &[],
-        asks: &["location", "size", "plate", "door", "part"],
+        asks: &["location", "size", "plate", "door", "room", "part"],
         object: Obj::Enclosure(EnclosureId(ID)),
         put: |d, v: Enclosure| {
             d.enclosures.insert(EnclosureId(ID), v);

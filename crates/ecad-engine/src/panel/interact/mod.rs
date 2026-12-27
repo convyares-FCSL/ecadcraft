@@ -97,9 +97,13 @@ impl PanelPage {
     }
 
     /// An input point on `face`, wherever it is: a click in that face's millimetres (past its edges too), a
-    /// typed point as it is.
+    /// typed point as it is. `None` for a click in a depth view, where nothing is placed.
     pub(crate) fn on(&self, s: &Session, p: Vec2, face: Face) -> Option<FacePt> {
-        if from_cursor(s, p) { self.layout.on_face(face, pt(p)).map(|at| self.snapped(s, at)) } else { Some(FacePt::new(p.x, p.y)) }
+        if !from_cursor(s, p) {
+            return Some(FacePt::new(p.x, p.y));
+        }
+        let at = if self.layout.is_over_depth(&self.enclosure, pt(p)) { None } else { self.layout.on_face(face, pt(p)) };
+        at.map(|at| self.snapped(s, at))
     }
 
     /// The cursor on `face`, unsnapped (previews follow the snapped point the session gives).

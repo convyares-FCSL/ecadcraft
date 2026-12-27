@@ -9,7 +9,7 @@ use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
 use ecad_model::objects::panel::{Face, FaceCorner, Shows, View};
 use ecad_model::{PageId, PageKind};
-use eframe::egui::vec2;
+use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
@@ -49,7 +49,7 @@ fn page() -> (H, PageId) {
 
 fn shown(h: &mut H, page: PageId) -> Vec<Face> {
     match doc(h).pages()[&page].kind {
-        PageKind::PanelLayout { view, .. } => view.views().unwrap().iter().map(View::face).collect(),
+        PageKind::PanelLayout { view, .. } => view.views().unwrap().iter().filter_map(View::face).collect(),
         _ => panic!("not a panel page"),
     }
 }
@@ -105,7 +105,7 @@ fn a_new_page_takes_the_views_ticked_and_the_first_stays_the_overview() {
         .collect();
     assert_eq!(panels.len(), 2);
     for (id, view) in panels {
-        assert!(view.views().unwrap().iter().map(View::face).eq(want.iter().copied()));
+        assert!(view.views().unwrap().iter().filter_map(View::face).eq(want.iter().copied()));
         assert_eq!(matches!(view.shows, Shows::Whole { overview: true, .. }), id == first);
     }
 }
@@ -136,4 +136,58 @@ fn a_page_of_one_view_dimensions_its_holes_from_the_corner_picked() {
     h.get_by_id(HOLES).click();
     h.run_steps(4);
     assert_eq!(from(&mut h), None);
+}
+
+/// The depth views are ticked in the same list; the plate to door is typed in the enclosure's Identity, and cleared by emptying it.
+#[test]
+fn a_depth_view_is_ticked_and_its_room_typed() {
+    let (mut h, page) = page();
+    let before = head(&mut h);
+    tick(&mut h, "depth-left");
+    let views = |h: &mut H| match doc(h).pages()[&page].kind {
+        PageKind::PanelLayout { view, .. } => view.views().unwrap().iter().map(View::word).collect::<Vec<_>>(),
+        _ => panic!("not a panel page"),
+    };
+    assert_eq!(views(&mut h), ["depth-left", "plate", "door-outside"]);
+    assert_eq!(head(&mut h), before + 1);
+    let room = format!("{}.room", ecad_app::workspace::detail::DETAIL_FIELD);
+    for (typed, want) in [("180", Some(180.0)), ("", None)] {
+        h.get_by_id(&room).focus();
+        h.run_steps(1);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.key_press(egui::Key::Backspace);
+        h.get_by_id(&room).type_text(typed);
+        h.run_steps(1);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        let d = doc(&mut h);
+        assert_eq!(d.enclosures().values().next().unwrap().room.map(|r| r.0), want);
+    }
+    // A depth view alone has no holes to dimension.
+    tick(&mut h, "plate");
+    tick(&mut h, "door-outside");
+    h.get_by_id(HOLES).click();
+    h.run_steps(4);
+    assert!(matches!(doc(&mut h).pages()[&page].kind, PageKind::PanelLayout { view, .. } if view.holes_from.is_none()));
+}
+
+/// Depth behind is asked of a device that goes through the door, not of one on the plate.
+#[test]
+fn a_device_in_the_door_asks_for_its_depth_behind() {
+    let (mut h, page) = page();
+    let k = run(&mut h, "place", json!({"symbol": "coil", "at": [150, 100]}));
+    let id = ecad_model::DeviceId::parse(k["device"].as_str().unwrap()).unwrap();
+    let asks = |h: &mut H| {
+        let d = doc(h);
+        let of = std::collections::BTreeSet::from([id]);
+        let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &of, None);
+        s.rows.iter().any(|r| r.key.as_str() == "behind")
+    };
+    assert!(!asks(&mut h));
+    run(&mut h, "placefootprint", json!({"device": k["device"], "page": page.hex(), "face": "door-outside", "at": [200, 200]}));
+    assert!(asks(&mut h));
+    run(&mut h, "panelmove", json!({"device": k["device"], "by": [0, 0], "face": "plate"}));
+    assert!(!asks(&mut h));
+    run(&mut h, "setprop", json!({"device": k["device"], "key": "mounting", "value": "wall"}));
+    assert!(asks(&mut h));
 }
