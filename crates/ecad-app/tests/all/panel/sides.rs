@@ -138,6 +138,47 @@ fn a_page_of_one_view_dimensions_its_holes_from_the_corner_picked() {
     assert_eq!(from(&mut h), None);
 }
 
+/// A fitted plate is listed under the views with its drilling drawing, which is made there, opens again from there and has the corner
+/// to pick; Delete on its page in the Browser takes the page, not the enclosure.
+#[test]
+fn a_fitted_plates_drilling_drawing_is_made_and_opened_from_the_list() {
+    use ecad_app::panels::views::PLATE;
+    let (mut h, page) = page();
+    let v = run(&mut h, "fittedplate", json!({"location": "+CP1", "face": "bottom-outside", "at": [150, 100], "size": "200x100"}));
+    let plate = v["item"].as_str().unwrap().to_string();
+    let row = format!("{PLATE}.{plate}");
+    assert!(h.query_by_label("Gland plate 1").is_some());
+    h.get_by_id(&row).click();
+    h.run_steps(6);
+    let own = h.state().panel.active.unwrap();
+    assert_ne!(own, page);
+    let from = |h: &mut H| match doc(h).pages()[&own].kind {
+        PageKind::PanelLayout { view, .. } => (view.plate().map(|p| p.hex().to_string()), view.holes_from),
+        _ => panic!("not a panel page"),
+    };
+    assert_eq!(from(&mut h), (Some(plate), Some(FaceCorner::BottomLeft)));
+    assert!(h.query_by_id(HOLES).is_none(), "it is always the drilling drawing");
+    h.get_by_id(HOLES_FROM).click();
+    h.run_steps(4);
+    h.get_by_label("Top right").click();
+    h.run_steps(4);
+    assert_eq!(from(&mut h).1, Some(FaceCorner::TopRight));
+
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    let steps = head(&mut h);
+    h.get_by_id(&row).click();
+    h.run_steps(6);
+    assert_eq!(h.state().panel.active, Some(own), "the same button opens the page there is");
+    assert_eq!(head(&mut h), steps);
+
+    let enclosures = doc(&mut h).enclosures().len();
+    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::DeletePages(vec![own]));
+    h.run_steps(4);
+    let d = doc(&mut h);
+    assert_eq!((d.pages().contains_key(&own), d.enclosures().len()), (false, enclosures));
+}
+
 /// The depth views are ticked in the same list; the plate to door is typed in the enclosure's Identity, and cleared by emptying it.
 #[test]
 fn a_depth_view_is_ticked_and_its_room_typed() {

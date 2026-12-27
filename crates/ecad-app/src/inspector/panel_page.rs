@@ -2,7 +2,7 @@
 //! selected: that item's section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
-//! its part; a cut-out's size, centre and note; a fitted plate's use, size, centre, note and part; what a rail, a run and a cut-out
+//! its part; a cut-out's size, centre and note; a fitted plate's use, size, centre, note, drilling drawing and part; what a rail, a run and a cut-out
 //! stand on ([`on_row`], shown where the side has a fitted plate); a run's and a cut-out's fill on the page and what lies on top
 //! ([`crate::inspector::shapes::rows`]), also for several of them picked at once ([`SEVERAL`]); a dimension's ends, direction, offset and text ([`dimension`]).
 //!
@@ -32,6 +32,7 @@ use eframe::egui;
 use serde_json::{Value, json};
 
 use crate::inspector::widgets as w;
+use crate::panels::views::PlateDrawing;
 use crate::shell::app::App;
 
 /// The sections' ids (their headers' stable ids are [`crate::inspector::widgets::section_name`] of them).
@@ -62,6 +63,8 @@ pub struct ItemView {
     pub sizes: Vec<(f64, f64)>,
     /// A dimension: what its ends can hold on to and what it measures.
     pub dimension: Option<dimension::DimensionView>,
+    /// A fitted plate: its drilling drawing.
+    pub drilling: Option<PlateDrawing>,
     /// A trunking run or a cut-out: its fill on the page.
     pub fill: Option<crate::inspector::shapes::Picked>,
 }
@@ -164,12 +167,13 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
             let dimension = matches!(it.kind, PanelItemKind::Dimension { .. }).then(|| dimension::DimensionView::of(doc, eid, &it, &names));
             let plates = if it.stands_on_plates() { plates_on(doc, eid, it.face) } else { Vec::new() };
-            Some(ItemView { id, item: it, name, used, plates, sizes, dimension, fill })
+            let drilling = it.is_fitted_plate().then(|| PlateDrawing::of(doc, &panel::checks::code(doc, &enclosure), id));
+            Some(ItemView { id, item: it, name, used, plates, sizes, dimension, drilling, fill })
         }
         _ => None,
     };
     let several = if items.len() > 1 { Some(crate::inspector::shapes::Picked::on_panel(doc, page, &items)?) } else { None };
-    let views = view.views().filter(|_| items.is_empty()).map(|v| crate::panels::views::Views::of(doc, page, eid, &enclosure, v, view.holes_from));
+    let views = if items.is_empty() { crate::panels::views::Views::of(doc, page, eid, &enclosure, &view) } else { None };
     Some(PanelView {
         page,
         views,
@@ -527,6 +531,12 @@ fn item(
                 let label = tr!("commands.actions.note");
                 if let Some(t) = w::row(ui, label, |ui| ed.entry(ui, label, &format!("ecad.{FITTED_PLATE}.note"), &n, None, ui.available_width())) {
                     todo.push(("fittedplate", with("note", json!(t))));
+                }
+                if let Some(d) = &i.drilling {
+                    let id = format!("ecad.{FITTED_PLATE}.drilling");
+                    if w::row(ui, tr!("commands.actions.drilling_drawing"), |ui| d.button(ui, &id, ed.writable)) {
+                        todo.push(d.ask());
+                    }
                 }
                 if let Some((field, t)) = ed.part(ui, &format!("ecad.{FITTED_PLATE}.part"), part, &described, true) {
                     todo.push(("fittedplate", with(field, t)));

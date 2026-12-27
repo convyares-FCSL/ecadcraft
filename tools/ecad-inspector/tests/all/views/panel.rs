@@ -37,7 +37,7 @@ fn panel_records_are_shown_raw_and_readable() {
     let mut after = before.clone();
     after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     let index = l.document().page_order().len();
-    let (gland, hole): (PanelItemId, PanelItemId) = (ids.fresh(), ids.fresh());
+    let (gland, hole, plate_page): (PanelItemId, PanelItemId, PageId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let mut labels = PanelLabels { bom_ref: Some(LabelLook::Balloon), ..PanelLabels::default() };
     let fill = ShapeFill { pattern: FillPattern::Dots { spacing: 1.5 }, color: Color::Index(8) };
     let dragged = LabelPlace::ByHand(Offset { x: Mm(12.0), y: Mm(-8.0) });
@@ -148,6 +148,19 @@ fn panel_records_are_shown_raw_and_readable() {
                         plate: Some(gland),
                         in_3d: None,
                     },
+                },
+                // The plate's drilling drawing.
+                Op::AddPage {
+                    id: plate_page,
+                    page: Page {
+                        kind: PageKind::PanelLayout {
+                            enclosure: e,
+                            scale: Scale::S1,
+                            view: PanelView::of_plate(gland, ecad_model::objects::panel::FaceCorner::TopLeft),
+                        },
+                        ..Page::titled("Panel +CP1 gland plate").unwrap()
+                    },
+                    index: index + 2,
                 },
                 // A page of the band holding both rails.
                 Op::AddPage {
@@ -273,6 +286,9 @@ fn panel_records_are_shown_raw_and_readable() {
         // The gland plate, and the hole that names it.
         "\"fitted_plate\":{\"at\":{\"x\":150,\"y\":100},\"size\":{\"height\":100,\"width\":200},\"use\":\"gland\"}",
         &format!("\"plate\":\"{}\"", gland.hex()),
+        // The plate's own page and the corner it is measured from.
+        &format!("\"shows\":{{\"plate\":\"{}\"}}", gland.hex()),
+        "\"holes_from\":\"top-left\"",
         // A page of two walls.
         "\"shows\":{\"whole\":{\"views\":[\"right-inside\",\"left-outside\"]}}",
         // The page's labels: the rule for each, and the one dragged.

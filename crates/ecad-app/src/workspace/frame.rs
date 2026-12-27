@@ -4,9 +4,7 @@
 //! at the right) and over one foot (what the colours mean, and the table's counts). The right panel shows only the
 //! selected item ([`crate::workspace::detail`]).
 //!
-//! UI only: every view is an existing one (the tables, the PLC list, the reports). What is not built yet is a
-//! placeholder that says so: Import (no importer), the cable
-//! drawing, lengths and glands (the cable manager), and the report generator's settings.
+//! UI only: every view is an existing one (the tables, the PLC list, the reports).
 //!
 //! **Update map.** Each tab's view keeps its own (named in its module); the head's counts are
 //! taken with Reports' tab counts, only when the report models' revision changed. The workspace
@@ -47,8 +45,6 @@ pub const EXPORT: &str = "Export";
 pub const ADD_TO_PROJECT: &str = "Add to project";
 /// Project ▸ Cables opens as a list; Details opens the selected cable below it.
 pub const DETAILS: &str = "Details";
-/// Why the report generator's buttons are greyed (it is not built yet).
-pub(crate) const REPORTS_COME: &str = "The report generator comes later.";
 
 pub(crate) const LEGEND_READ: &str = "read from the drawing, go to its page to change it";
 

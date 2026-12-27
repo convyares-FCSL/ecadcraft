@@ -195,6 +195,19 @@ fn english_two_ids_share_is_still_translated_through_the_rekey_map() {
     assert!(untranslated.is_empty(), "{untranslated:?}");
 }
 
+/// What is not built is not shown, so no message says that a thing comes later (docs/design/ui.md).
+#[test]
+fn no_message_says_a_thing_comes_later() {
+    let later =
+        ["come later", "comes later", "them later", "come with", "comes with", "(coming)", "not available yet", "not built", "for now", "until then"];
+    let said: Vec<String> = text::messages("en")
+        .into_iter()
+        .filter(|(_, words)| later.iter().any(|w| words.to_lowercase().contains(w)))
+        .map(|(id, words)| format!("{id}: {words}"))
+        .collect();
+    assert!(said.is_empty(), "take the control off, with its words; its roadmap row brings it back: {said:#?}");
+}
+
 /// Every check kind's words (the Show list's, and a row's text when it says no sentence of its own) are the English
 /// of message `checks.kind.<its name>`, so the checks read in the language shown.
 #[test]

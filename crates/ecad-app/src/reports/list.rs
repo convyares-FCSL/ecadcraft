@@ -3,8 +3,7 @@
 //!
 //! Each other report is its workspace's own table (Terminals, PLC, Wiring), put in the book with
 //! that workspace's Add to project. [`REPORTS`] still names them for Properties and for the page
-//! the parts list makes. The report generator is not built: its layout and place in the book show
-//! a dash or are greyed.
+//! the parts list makes.
 //!
 //! **Update map.** Nothing of its own; the hosted window keeps its own.
 

@@ -1,7 +1,7 @@
 //! The Text panel: over the right panel, closed by default, opened by Ctrl+/ or the
 //! status bar's Commands button. Its **Commands** tab is today's Developer section
 //! ([`crate::developer`]): the ECAD command field with the exact command names and JSON MCP uses,
-//! the debugger, Inspect Project, Agent access and the primitives page. The Ask tab comes later.
+//! the debugger, Inspect Project, Agent access and the primitives page.
 //!
 //! One shell command is answered here: `ui.agentpanel` (`on`, `off`, alone to flip, or
 //! `{"show": seq}`) opens or closes the Agent panel or shows one of the agent's changes.

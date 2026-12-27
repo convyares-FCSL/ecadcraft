@@ -73,7 +73,7 @@ pub(super) fn boxes(doc: &Document, parts: &[PanelPart]) -> Vec<(String, (Pt, Pt
 }
 
 /// The figures of the page's running dimensions along x or y: each with where its line meets the edge line.
-fn figures(parts: &[PanelPart], upright: bool) -> Vec<(f64, Pt)> {
+pub(super) fn figures(parts: &[PanelPart], upright: bool) -> Vec<(f64, Pt)> {
     let face = texts(parts).into_iter().filter(|(p, _)| matches!(p.of, PanelObject::Face(..)));
     let figures = face.filter_map(|(_, t)| Some((t.value.parse::<f64>().ok()?, t))).filter(|(_, t)| (t.rotation != 0.0) == upright);
     figures.map(|(v, t)| (v, t.align_pt.map(|a| Pt::new(a.x, a.y)).unwrap_or_default())).collect()
@@ -179,17 +179,23 @@ fn printed(pdf: &[u8]) -> (Vec<((f64, f64), (f64, f64))>, (f64, f64)) {
     (lines, paper)
 }
 
-#[test]
-fn a_door_printed_at_true_size_measures_as_it_is() {
-    let mut t = door();
+/// The straight lines of `page` as the PDF prints it, and the paper's size, in millimetres.
+pub(super) fn page_printed(t: &mut Panel, page: ecad_model::PageId) -> (Vec<((f64, f64), (f64, f64))>, (f64, f64)) {
     let doc = t.h.doc();
     let tol = t.h.p(|p| p.tolerance);
     let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
-    let (d, sheets) = printbook::build(&doc, &[t.page], &BTreeSet::new(), tol, Some(&reports)).unwrap();
+    let (d, sheets) = printbook::build(&doc, &[page], &BTreeSet::new(), tol, Some(&reports)).unwrap();
     let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));
     let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false };
     let pdf = pdf::write(&sheets, look, &mut |_, _| Ok(Rc::clone(&drawn))).unwrap();
-    let (lines, paper) = printed(&pdf);
+    printed(&pdf)
+}
+
+#[test]
+fn a_door_printed_at_true_size_measures_as_it_is() {
+    let mut t = door();
+    let page = t.page;
+    let (lines, paper) = page_printed(&mut t, page);
     let close = |a: f64, b: f64| (a - b).abs() < 0.05;
     assert!(close(paper.0, 420.0) && close(paper.1, 297.0), "an A3 sheet: {paper:?}");
     let corner = t.layout().to_page(Face::DoorOutside, FacePt::new(0.0, 0.0)).unwrap();

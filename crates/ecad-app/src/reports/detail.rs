@@ -41,24 +41,14 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
-        sections: vec![
-            Section {
-                title: tr!("reports.detail.contents"),
-                props: vec![
-                    read(tr!("reports.detail.reads"), crate::text::label(rep.reads)),
-                    read(tr!("reports.detail.group_by"), by),
-                    read(tr!("reports.to_page.sort"), sorted),
-                    later(tr!("agent.busy.merge"), crate::text::label(crate::workspace::frame::REPORTS_COME)),
-                ],
-                ..Section::default()
-            },
-            Section {
-                title: tr!("reports.detail.output"),
-                // Its place in the book, its layout and when it updates: one row until they are built.
-                props: vec![later(tr!("reports.detail.in_the_book"), crate::text::label(crate::workspace::frame::REPORTS_COME))],
-                note: Some(tr!("reports.detail.export_csv_from_the_preview")),
-                ..Section::default()
-            },
-        ],
+        sections: vec![Section {
+            title: tr!("reports.detail.contents"),
+            props: vec![
+                read(tr!("reports.detail.reads"), crate::text::label(rep.reads)),
+                read(tr!("reports.detail.group_by"), by),
+                read(tr!("reports.to_page.sort"), sorted),
+            ],
+            ..Section::default()
+        }],
     })
 }

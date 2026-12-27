@@ -299,6 +299,11 @@ fn one_face(doc: &Document, enc: &Enclosure, view: PanelView) -> Option<(Face, O
             };
             Some((face, window))
         }
+        Shows::Plate(plate) => {
+            let it = doc.panel_items().get(&plate)?;
+            let r = crate::panel::geometry::item_rect(&it.kind)?;
+            Some((it.face, Some(Window { face: it.face, lo: FacePt::new(r.x0, r.y0), hi: FacePt::new(r.x1, r.y1) })))
+        }
     }
 }
 
@@ -324,12 +329,12 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
             let room = |has: bool| if has { HOLE_ROOM } else { HOLE_EDGE };
             let (left, right) = (room(!corner.is_right()), room(corner.is_right()));
             let (above, below) = (room(corner.is_top()), room(!corner.is_top()) + HOLE_CAPTION);
-            let extent = (left + size.width.0 / n + right, below + size.height.0 / n + above);
-            let at = ((a.0 + a.2 - extent.0) / 2.0 + left, (a.1 + a.3 - extent.1) / 2.0 + below);
+            let extent = (left + (w.hi.x.0 - w.lo.x.0) / n + right, below + (w.hi.y.0 - w.lo.y.0) / n + above);
+            let at = ((a.0 + a.2 - extent.0) / 2.0 + left - w.lo.x.0 / n, (a.1 + a.3 - extent.1) / 2.0 + below - w.lo.y.0 / n);
             for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| *v == View::Face(face)) {
                 *corner = Some(at);
             }
-            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), out: 0.0, unit, view, window: None, shown: Some(whole), area: a });
+            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), out: 0.0, unit, view, window, shown: Some(w), area: a });
         }
         let sides = id_of(doc, enc).map(|e| crate::panel::notes::targets(doc, e, &view, Some(w))).unwrap_or_default();
         let has_left = lists(doc, view) || sides.iter().any(|t| t.side == Side::Left);

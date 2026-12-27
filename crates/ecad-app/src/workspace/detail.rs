@@ -3,8 +3,7 @@
 //! selected row of the tab shown, from the view's own copy (no project read), and lays it out as
 //! follows: the item's name and where it is, a go-to, its checks, then folding sections of
 //! label and value. Grey text is read from the drawing; a boxed value is set here. A Devices row
-//! keeps the shared property editor (the same `setprop` the page runs). What is not built yet (the part
-//! catalogue, the cable manager's ends, the report generator's settings) says so, greyed.
+//! keeps the shared property editor (the same `setprop` the page runs).
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
@@ -48,8 +47,6 @@ pub enum Selected {
 pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 /// What the panel says with nothing selected.
 pub const NOTHING: &str = "Select a row to see it here.";
-/// The greyed parts buttons' reason.
-pub(crate) const CATALOGUE_COMES: &str = "The part catalogue comes later.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
 /// A cross-section's unit.
@@ -119,8 +116,6 @@ pub(crate) struct Prop {
     pub(crate) hint: String,
     /// Read from the drawing (grey, no box) or set here (boxed).
     pub(crate) set: bool,
-    /// Not built yet: greyed with this reason.
-    pub(crate) later: Option<&'static str>,
     /// Its unit (`mm²`), whether it is the key identity value (bold), its colour swatch, and
     /// whether it is one of a list (a chevron).
     pub(crate) unit: &'static str,
@@ -160,35 +155,11 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
-    Prop {
-        label: label.into(),
-        value: value.into(),
-        hint: String::new(),
-        set: false,
-        later: None,
-        unit: "",
-        bold: false,
-        swatch: None,
-        choice: false,
-    }
+    Prop { label: label.into(), value: value.into(), hint: String::new(), set: false, unit: "", bold: false, swatch: None, choice: false }
 }
 
 pub(crate) fn set(label: &'static str, value: impl Into<String>, hint: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, later: None, unit: "", bold: false, swatch: None, choice: false }
-}
-
-pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
-    Prop {
-        label: label.into(),
-        value: crate::reports::report::DASH.into(),
-        hint: String::new(),
-        set: false,
-        later: Some(why),
-        unit: "",
-        bold: false,
-        swatch: None,
-        choice: false,
-    }
+    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, unit: "", bold: false, swatch: None, choice: false }
 }
 
 /// What a section's last button did, in words.
@@ -717,16 +688,9 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
 
 /// One value row: the label, the value (boxed when set here), its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
-    let kind = match (p.later.is_some(), p.set) {
-        (true, _) => panel::ValueKind::Later,
-        (false, true) => panel::ValueKind::Set,
-        (false, false) => panel::ValueKind::Read,
-    };
+    let kind = if p.set { panel::ValueKind::Set } else { panel::ValueKind::Read };
     let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
-    let resp = panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
-    if let Some(why) = p.later {
-        resp.on_hover_text(why);
-    }
+    panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
 }
 
 /// A section's head: its title and fold mark, its hint at the right. Returns whether it is open.
@@ -1091,18 +1055,12 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         out.extend(part_fields(ui, parts, l, "ecad.project.detail.part", &[], store, can));
     }
     if let Some(c) = device {
-        let why = crate::text::label(CATALOGUE_COMES);
-        out.extend(part_buttons(ui, c, &parts.lines, (tr!("workspace.detail.add_blank"), tr!("workspace.detail.add_catalogue"), why), store, can));
+        out.extend(part_buttons(ui, c, &parts.lines, tr!("workspace.detail.add_blank"), store, can));
     }
-    // Not a device: the same two buttons in their place, greyed.
+    // Not a device: the same button in its place, greyed.
     if device.is_none() && !parts.lines.is_empty() {
         ui.add_space(space::S);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = space::XS;
-            let why = tr!("workspace.detail.one_part_line_here");
-            ui.add(prim::Button::new(tr!("workspace.detail.add_blank")).small().disabled(why));
-            ui.add(prim::Button::new(tr!("workspace.detail.add_catalogue")).small().disabled(crate::text::label(CATALOGUE_COMES)));
-        });
+        ui.add(prim::Button::new(tr!("workspace.detail.add_blank")).small().disabled(tr!("workspace.detail.one_part_line_here")));
     }
     if let Some(e) = store.error.as_ref().filter(|_| store.wrote.is_none()) {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
@@ -1385,12 +1343,11 @@ fn cable_bom(ui: &mut egui::Ui, name: &str, l: &PartLine, can: bool) -> Option<c
 /// The unit a stock length is typed in.
 const METRE: &str = "m";
 
-/// The buttons under device `c`'s part lines: add a line (picked, to be typed), add one from the catalogue (`words`:
-/// both names, and why the second does nothing yet), and take the picked accessory off.
-fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str, &str, &str), store: &mut FieldStore, can: bool) -> Vec<Out> {
+/// The buttons under device `c`'s part lines: add a line (called `add`; picked, to be typed), make the picked
+/// accessory the main part, and take it off.
+fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], add: &str, store: &mut FieldStore, can: bool) -> Vec<Out> {
     use ecad_electrical::reports::commands::bom;
     let run = |p: &bom::PartlineParams| ecad_engine::commands::line::<bom::Partline>(p).map_or_else(Out::Refused, Out::Line);
-    let (add, catalogue, why) = words;
     let mut out = Vec::new();
     ui.add_space(space::S);
     ui.horizontal_wrapped(|ui| {
@@ -1404,7 +1361,6 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
             out.push(run(&bom::PartlineParams { device: Some(c.into()), add: Some(bom::AddParam::One(Box::new(line))), ..Default::default() }));
             store.pick(lines.len());
         }
-        ui.add(prim::Button::new(catalogue).small().disabled(why));
         if let Some(l) = lines.get(store.picked).filter(|l| l.can_be_main) {
             let r = ui.add_enabled(can, prim::Button::new(tr!("workspace.detail.make_main_part")).small());
             prim::author_id(&r, "ecad.project.detail.part.make_main");
@@ -1435,8 +1391,7 @@ pub(crate) fn device_part(
     if let Some(l) = parts.lines.get(store.picked_of(c, parts.lines.len())) {
         out.extend(part_fields(ui, &parts, l, crate::inspector::PART, skip, store, can));
     }
-    let words = (tr!("devices.detail.accessory"), tr!("devices.detail.from_catalogue"), crate::text::label(CATALOGUE_COMES));
-    out.extend(part_buttons(ui, c, &parts.lines, words, store, can));
+    out.extend(part_buttons(ui, c, &parts.lines, tr!("devices.detail.accessory"), store, can));
     if let Some(e) = &store.error {
         ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(ecad_widgets::SHELL.error))).wrap());
     }

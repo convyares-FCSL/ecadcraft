@@ -521,4 +521,3 @@ which turns the drawing into a project symbol you can place again ([Library](lib
 - On a panel layout page, the Devices panel's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
 - A strip's undrawn terminals and a PLC slot's undrawn channels are not offered by the Devices list.
-- The inspector's **From catalogue** under Parts does nothing yet.

@@ -1016,9 +1016,9 @@ pub(crate) fn fixture() -> Fixture {
         };
         let item = PanelItem { enclosure, face: Face::RightOutside, kind, note: None, plate: None, in_3d: None };
         f.commit("Side walls page", vec![Op::CreatePanelItem { id: hole, item }, Op::AddPage { id: walls, page, index: index + 1 }]);
-        // A gland plate in the bottom with a hole in it, and the drilling page of that side.
+        // A gland plate in the bottom with a hole in it, and the drilling pages of that side and of the plate by itself.
         use ecad_model::objects::panel::{CutOutShape, FaceCorner, PanelItemKind, PlateUse, Size2};
-        let (plate, gland, drilling): (PanelItemId, PanelItemId, PageId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+        let (plate, gland, drilling, own): (PanelItemId, PanelItemId, PageId, PageId) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
         let on_bottom = |on, kind| PanelItem { enclosure, face: Face::BottomOutside, kind, note: None, plate: on, in_3d: None };
         let at = FacePt::new(150.0, 100.0);
         let part = ecad_model::objects::parts::PartLine { manufacturer_part_no: Some("GP-1".parse().unwrap()), ..Default::default() };
@@ -1027,12 +1027,15 @@ pub(crate) fn fixture() -> Fixture {
         let shows = Shows::Whole { views: [View::Face(Face::BottomOutside)].into_iter().collect(), overview: false };
         let view = PanelView { shows, holes_from: Some(FaceCorner::BottomLeft), ..Default::default() };
         let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S5, view }, ..Page::titled("Panel +CP1 drilling").unwrap() };
+        let view = PanelView::of_plate(plate, FaceCorner::TopLeft);
+        let by_itself = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S1, view }, ..Page::titled("Panel +CP1 gland plate").unwrap() };
         f.commit(
             "Gland plate and its drilling page",
             vec![
                 Op::CreatePanelItem { id: plate, item: on_bottom(None, fitted) },
                 Op::CreatePanelItem { id: gland, item: on_bottom(Some(plate), entry) },
                 Op::AddPage { id: drilling, page, index: index + 2 },
+                Op::AddPage { id: own, page: by_itself, index: index + 3 },
             ],
         );
     }

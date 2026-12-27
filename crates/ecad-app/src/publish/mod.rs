@@ -9,8 +9,8 @@
 //!   its place is said on hover.
 //! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
 //!   each sheet's own) or **DXF** (colour or black, the DXF version, the folder; one file per
-//!   sheet), and **Print** ([`to_printer`]); revision clouds and
-//!   numbering are placeholders; the watermark, its words and the print date are set here alone (Settings does not show
+//!   sheet), and **Print** ([`to_printer`]); the pages keep their
+//!   numbers in the book. The watermark, its words and the print date are set here alone (Settings does not show
 //!   them), for the project or for the set shown. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!

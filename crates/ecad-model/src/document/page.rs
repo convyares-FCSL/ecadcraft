@@ -165,6 +165,14 @@ impl PageKind {
         }
     }
 
+    /// The fitted plate it is the drilling drawing of, if it is one.
+    pub fn plate(self) -> Option<crate::PanelItemId> {
+        match self {
+            PageKind::PanelLayout { view, .. } => view.plate(),
+            PageKind::Drawn | PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Report { .. } => None,
+        }
+    }
+
     /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale and view and
     /// the report a report page shows may differ (a `ModifyPage` may change only those).
     pub fn same_kind(self, other: PageKind) -> bool {

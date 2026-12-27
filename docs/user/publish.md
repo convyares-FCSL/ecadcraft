@@ -224,6 +224,5 @@ An agent cannot give a `folder`: without one, `exportdxf` returns each file as d
   read it back as pages.
 - In a DXF only a symbol's tag is an attribute, its other texts are plain; everything is in model space (no
   layouts); there is no DWG or binary DXF.
-- Page numbering options are greyed: they come later.
 - The page a title block or a panel detail names is not a link.
-- Pages print in book order only: reordering comes with output sets.
+- Pages print in book order only.

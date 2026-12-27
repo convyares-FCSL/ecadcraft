@@ -159,5 +159,5 @@ at most 255.
 
 ## Limits
 
-- **From catalogue** under Parts and **Variant** under Placement are shown but do nothing yet.
+- **Variant** under Placement is read only.
 - A contact not drawn yet shows as "not used yet", with no button to place it.
