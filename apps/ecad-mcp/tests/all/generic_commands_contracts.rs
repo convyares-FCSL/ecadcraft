@@ -418,6 +418,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"aspect": "function", "tag": "=SPARE"})
     }),
     ("folderprops", |_, f| json!({"folder": f.folder, "start": "10"})),
+    ("deviceoutline", |c, _| {
+        c.exec("place", json!({"symbol": "coil", "at": [75, 95], "tag": "-K77"}));
+        json!({"tag": "-K77", "corners": [[10, 10], [80, 60]]})
+    }),
     ("locationbox", |_, _| json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]})),
     ("movefolder", |c, f| {
         let parent = s(&c.exec("newfolder", json!({"name": "Power"})), "folder");

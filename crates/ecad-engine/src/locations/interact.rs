@@ -3,18 +3,24 @@
 //! location, a function or both; a designation typed before the first corner (`+CP1`, `=F1`, `=F1+CP1`) says it at once.
 //! Live, the device symbols the outline would hold get a ring (`ecad.check-warning` for one with another value). Esc at
 //! any step writes nothing; the commit is the `locationbox` JSON form, one transaction.
+//!
+//! The Device Outline tool draws the same frame round what belongs to one device: the one device selected when it starts,
+//! else the one whose symbol is clicked or whose tag is typed. It commits the `deviceoutline` JSON form.
 
-use ecad_canvas::doc::{Entity, EntityKind};
+use ecad_canvas::doc::{Entity, EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
-use ecad_model::{Primitive, Pt, Subject};
+use ecad_model::{DeviceId, Primitive, Pt, Subject};
 
 use crate::convert::kind_for_primitive;
-use crate::pointer::pick::{can_start, in_range, pick_radius, pt, read};
+use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pt, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
+use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, commit_of, other, safely};
-use ecad_electrical::commands::input::OUT_OF_RANGE;
+use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point};
+use ecad_electrical::locations::commands::outlines::{Deviceoutline, DeviceoutlineParams};
 use ecad_electrical::locations::designations::{self, Aspect};
+use ecad_electrical::locations::outlines;
 use ecad_electrical::reports::commands::boxes;
 
 /// `ecad.check-warning`.
@@ -25,9 +31,43 @@ pub(crate) fn locationbox(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // The project's default: the drawing mode last chosen.
     let polyline = read(s, |p, _| Ok(p.defaults.box_polyline)).unwrap_or(false);
-    let mut tool = LocationBox { says: Says::default(), mode: Mode::Start, polyline, points: Vec::new(), anchors: Vec::new() };
+    let mut tool = Frame { of: Of::Place(Says::default()), mode: Mode::Start, polyline, points: Vec::new(), anchors: Vec::new() };
     tool.load_anchors(s);
     Ok(Box::new(Safe(tool)))
+}
+
+/// `deviceoutline`: the click-based form.
+pub(crate) fn deviceoutline(s: &Session) -> R<Box<dyn Interactive>> {
+    can_start(s)?;
+    let polyline = read(s, |p, _| Ok(p.defaults.box_polyline)).unwrap_or(false);
+    // The one device of what is selected is the one the person picked.
+    let picked: std::collections::BTreeSet<DeviceId> = s.selection().iter().filter_map(|h| device_at(s, *h)).collect();
+    let device = if picked.len() == 1 { picked.first().copied() } else { None };
+    Ok(Box::new(Safe(Frame { of: Of::Device(device), mode: Mode::Start, polyline, points: Vec::new(), anchors: Vec::new() })))
+}
+
+/// The device whose symbol or tag is drawn as `h` on the active page.
+fn device_at(s: &Session, h: Handle) -> Option<DeviceId> {
+    read(s, |p, page| {
+        let doc = p.ledger.document();
+        let rep = match p.pages.get(&page).and_then(|v| v.map.get(h)) {
+            Some(Mapped::Item(i)) => doc.representation_of_item(i).map(|(_, r)| r),
+            Some(Mapped::Tag(r) | Mapped::Marker(r, _)) => doc.representations().get(&r),
+            _ => None,
+        };
+        Ok(rep.and_then(|r| if let Subject::Device(c) = r.subject { Some(c) } else { None }))
+    })
+    .ok()
+    .flatten()
+}
+
+/// What the frame is drawn for.
+#[derive(Debug, Clone, PartialEq)]
+enum Of {
+    /// A location box, and what was typed for it; nothing: Properties says it.
+    Place(Says),
+    /// A device's outline, and the device once it is chosen.
+    Device(Option<DeviceId>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,9 +100,8 @@ impl Says {
     }
 }
 
-struct LocationBox {
-    /// What was typed for the box; nothing: Properties says it.
-    says: Says,
+struct Frame {
+    of: Of,
     mode: Mode,
     /// The drawing mode a first point starts (the project's default, changed by a keyword).
     polyline: bool,
@@ -71,7 +110,7 @@ struct LocationBox {
     anchors: Vec<(Pt, Says)>,
 }
 
-impl LocationBox {
+impl Frame {
     fn load_anchors(&mut self, s: &Session) {
         self.anchors = read(s, |p, page| {
             let doc = p.ledger.document();
@@ -105,19 +144,25 @@ impl LocationBox {
 
     /// Draw the box of `shape` and leave it selected, for Properties.
     fn finish(&mut self, s: &mut Session, shape: boxes::Shape) -> R<Step> {
-        let bounded = |v: Vec<Pt>| ecad_electrical::commands::input::Bounded(v.into_iter().map(ecad_electrical::commands::input::Point).collect());
-        let mut params = boxes::LocationboxParams { location: self.says.location.clone(), function: self.says.function.clone(), ..Default::default() };
-        match shape {
-            boxes::Shape::Corners(a, b) => params.corners = Some(ecad_electrical::commands::input::Bounded(vec![
-                ecad_electrical::commands::input::Point(a),
-                ecad_electrical::commands::input::Point(b),
-            ])),
-            boxes::Shape::Points(v) => params.points = Some(bounded(v)),
-            boxes::Shape::Item(id) => params.item = Some(id),
-        }
-        match commit_of::<boxes::Locationbox>(s, &params) {
-            Ok(made) => {
-                select_item(s, made.item);
+        let (corners, points, item) = match shape {
+            boxes::Shape::Corners(a, b) => (Some(Bounded(vec![Point(a), Point(b)])), None, None),
+            boxes::Shape::Points(v) => (None, Some(Bounded(v.into_iter().map(Point).collect())), None),
+            boxes::Shape::Item(id) => (None, None, Some(id)),
+        };
+        let made = match &self.of {
+            Of::Place(Says { location, function }) => {
+                let (location, function) = (location.clone(), function.clone());
+                commit_of::<boxes::Locationbox>(s, &boxes::LocationboxParams { location, function, corners, points, item, ..Default::default() })
+                    .map(|made| made.item)
+            }
+            Of::Device(device) => {
+                commit_of::<Deviceoutline>(s, &DeviceoutlineParams { device: *device, corners, points, item, ..Default::default() })
+                    .map(|made| made.item)
+            }
+        };
+        match made {
+            Ok(item) => {
+                select_item(s, item);
                 Ok(Step::Done)
             }
             Err(e) => {
@@ -142,13 +187,29 @@ impl LocationBox {
 
     fn close(&mut self, s: &mut Session) -> R<Step> {
         if self.points.len() < 3 {
-            s.echo("A location box needs at least three points.");
+            s.echo("A box needs at least three points.");
             return Ok(Step::Continue);
         }
         self.finish(s, boxes::Shape::Points(self.points.clone()))
     }
 
+    /// The device chosen by a click on its symbol or by its tag.
+    fn choose(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        let device = match i {
+            Input::Cancel | Input::Enter => return Ok(Step::Cancel),
+            Input::Point(p) => pick(s, p).and_then(|h| device_at(s, h)).ok_or_else(|| other("Nothing there. Click a symbol of the device.")),
+            Input::Pick(hs) => hs.first().and_then(|h| device_at(s, *h)).ok_or_else(|| other("That is not a device's symbol.")),
+            Input::Text(t) | Input::Keyword(t) => read(s, |p, _| Ok(outlines::device_named(p.ledger.document(), None, Some(&t))?)).map_err(other),
+            Input::Deferred(_) => return Ok(Step::Continue),
+        }?;
+        self.of = Of::Device(Some(device));
+        Ok(Step::Continue)
+    }
+
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        if self.of == Of::Device(None) {
+            return self.choose(s, i);
+        }
         match i {
             Input::Cancel => Ok(Step::Cancel),
             Input::Keyword(k) | Input::Text(k) => match (self.mode, k.trim().to_ascii_lowercase().as_str()) {
@@ -171,13 +232,11 @@ impl LocationBox {
                     Ok(Step::Continue)
                 }
                 (Mode::Polyline, "c" | "close") => self.close(s),
-                _ if self.points.is_empty() => match Says::typed(&k) {
-                    Some(says) => {
-                        self.says = says;
-                        Ok(Step::Continue)
-                    }
-                    None => Err(other("Click a corner, or type a location (+CP1) or a function (=F1).")),
-                },
+                _ if self.points.is_empty() && matches!(self.of, Of::Place(_)) => {
+                    let says = Says::typed(&k).ok_or_else(|| other("Click a corner, or type a location (+CP1) or a function (=F1)."))?;
+                    self.of = Of::Place(says);
+                    Ok(Step::Continue)
+                }
                 _ => Err(other(format!("\"{}\" is not an option here.", k.trim()))),
             },
             Input::Enter => match self.mode {
@@ -246,12 +305,18 @@ fn corner_or_words(message: String) -> Prompt {
     Prompt::new(message, Accept { text: true, ..Accept::POINT })
 }
 
-impl Interactive for LocationBox {
+impl Interactive for Frame {
     fn name(&self) -> &'static str {
-        "LOCATIONBOX"
+        match self.of {
+            Of::Place(_) => "LOCATIONBOX",
+            Of::Device(_) => "DEVICEOUTLINE",
+        }
     }
     /// The ask alone: the prompt adds the default (`<Rectangle>`) and the keywords (`or [Polyline/…]`).
     fn prompt(&self, _s: &Session) -> Prompt {
+        if self.of == Of::Device(None) {
+            return Prompt::new("Select a symbol of the device, or type its tag", Accept { text: true, ..Accept::POINT });
+        }
         match (self.mode, self.points.len()) {
             (Mode::Start, _) => {
                 let mode = if self.polyline { "Polyline" } else { "Rectangle" };
@@ -271,7 +336,11 @@ impl Interactive for LocationBox {
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        safely(s, "locationbox", |s| self.step(s, i))
+        let command = match self.of {
+            Of::Place(_) => "locationbox",
+            Of::Device(_) => "deviceoutline",
+        };
+        safely(s, command, |s| self.step(s, i))
     }
     fn preview(&self, _s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let v = self.outline(Some(pt(cursor)));
@@ -285,13 +354,14 @@ impl Interactive for LocationBox {
         if v.len() < 3 {
             return Vec::new();
         }
+        let Of::Place(says) = &self.of else { return Vec::new() };
         let r = pick_radius(s).unwrap_or(1.0) * 1.5;
         let another = |ours: &Option<String>, own: &Option<String>| ours.is_some() && own.is_some() && ours != own;
         self.anchors
             .iter()
             .filter(|(a, _)| ecad_electrical::locations::contains(&v, *a))
             .map(|(a, own)| {
-                let other = another(&self.says.location, &own.location) || another(&self.says.function, &own.function);
+                let other = another(&says.location, &own.location) || another(&says.function, &own.function);
                 let aci = if other { WARNING_ACI } else { ATTACHED_ACI };
                 preview_entity(s, kind_for_primitive(&Primitive::Circle { center: *a, radius: r }), aci)
             })

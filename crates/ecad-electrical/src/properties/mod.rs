@@ -44,6 +44,8 @@ pub enum Target {
 pub enum SectionKind {
     Page,
     Box,
+    /// A device's outline.
+    Outline,
     Device,
     Continuation,
     Wire,
@@ -62,6 +64,7 @@ impl SectionKind {
         match self {
             SectionKind::Page => "page",
             SectionKind::Box => "box",
+            SectionKind::Outline => "outline",
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
@@ -361,6 +364,25 @@ pub fn box_section(
         target: Some(Target::Aids(vec![b])),
         rows,
         note,
+        buttons: Vec::new(),
+    }
+}
+
+/// A device's outline: the device it goes round, by its tag (editable), and what it is of.
+pub fn outline_section(doc: &Document, a: ecad_model::AidId) -> Section {
+    use crate::locations::outlines;
+    let device = outlines::outline_values(doc, a).map(|o| o.device);
+    let words = device.map(|c| outlines::device_words(doc, c)).unwrap_or_default();
+    let mut rows = vec![Row::rw(outlines::DEVICE_KEY, "Device", words.clone())];
+    if let Some(d) = device.and_then(|c| doc.devices().get(&c)).and_then(|d| d.description.as_ref()) {
+        rows.push(Row::ro("description", "Description", d.to_string()));
+    }
+    Section {
+        title: format!("ECAD · DEVICE OUTLINE {words}"),
+        kind: SectionKind::Outline,
+        target: Some(Target::Aids(vec![a])),
+        rows,
+        note: None,
         buttons: Vec::new(),
     }
 }

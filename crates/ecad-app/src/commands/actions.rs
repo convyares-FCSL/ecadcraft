@@ -9,9 +9,8 @@
 //! # Semantics
 //! - **Tool groups** (Select, Draw, Text | Device, Terminal, PLC | Wire, Cable |
 //!   Location; on a panel layout page Select, Draw, Text | Device, Rail, Trunking | Cut-out,
-//!   Dimension) are the actions with a `group`, in flyout order: tools, window actions (a view or
-//!   a dialog) and, where an item has no command yet, a placeholder
-//!   ([`App::Coming`]) that stays greyed in place. A group with a key (V D T W C) picks its
+//!   Dimension) are the actions with a `group`, in flyout order: tools and window actions (a view or
+//!   a dialog). A group with a key (V D T W C) picks its
 //!   last-used tool and steps.
 //! - **The wheel** of a kind is the actions naming that kind in `wheel`, at their slot. Slots mean
 //!   the same on every wheel: [`Slot::Bottom`] deletes, [`Slot::Right`] goes to what the
@@ -374,8 +373,7 @@ pub enum App {
     Continuation,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
-    /// A flyout item whose tool does not exist yet. It never runs: it
-    /// is greyed, and its hover says so ([`COMING`]).
+    /// What is not built yet. It never runs: it is greyed, and its hover says so ([`COMING`]).
     Coming,
 }
 
@@ -585,13 +583,8 @@ fn has_reference(c: &Context) -> Enabled {
     }
 }
 
-/// Why a flyout item whose tool does not exist yet ([`App::Coming`]) is greyed.
+/// Why what is not built yet ([`App::Coming`]) is greyed.
 pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
-
-/// Never runs: the tool does not exist yet.
-fn coming(_: &Context) -> Enabled {
-    Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
-}
 
 /// A cable reference end can be previewed.
 fn is_cable_reference(c: &Context) -> Enabled {
@@ -618,23 +611,6 @@ const fn tool(
         search,
         searchable: true,
         enabled: write,
-    }
-}
-
-/// A flyout item whose tool does not exist yet: greyed in place ([`App::Coming`]).
-const fn coming_tool(id: &'static str, label: &'static str, icon: Icon, group: ToolGroup, order: u8) -> Action {
-    Action {
-        id,
-        command: "",
-        params: Params::App(App::Coming),
-        label,
-        icon,
-        group: Some((group, order)),
-        wheel: &[],
-        key: None,
-        search: &[],
-        searchable: false,
-        enabled: coming,
     }
 }
 
@@ -669,8 +645,7 @@ use ecad_electrical::devices::kinds::ObjectKind;
 
 /// Every action, in table order.
 pub const ACTIONS: &[Action] = &[
-    // ---- Tool groups. An item with no command yet
-    // is a placeholder (`coming_tool`), greyed in place.
+    // ---- Tool groups.
     Action {
         id: "select",
         command: "",
@@ -811,7 +786,15 @@ pub const ACTIONS: &[Action] = &[
         0,
         &["location box", "function box", "location", "function", "+", "="],
     ),
-    coming_tool("box.outline", "Device or PLC outline", Icon::Rectangle, ToolGroup::Location, 1),
+    tool(
+        "box.outline",
+        "deviceoutline",
+        "Device or PLC outline",
+        Icon::Box,
+        ToolGroup::Location,
+        1,
+        &["device outline", "plc outline", "frame", "boundary", "dash-dot"],
+    ),
     tool("text.text", "text", "Text", Icon::Text, ToolGroup::Text, 0, &["free text", "note", "several lines"]),
     Action {
         group: Some((ToolGroup::Text, 1)),

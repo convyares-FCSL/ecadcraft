@@ -119,7 +119,8 @@ fn a_default_box_reads_as_dash_dot_on_a_short_side() {
 fn a_box_is_drawn_from_two_corners_and_said_in_properties() {
     let mut h = H::new(0x72f_c220);
     let before: std::collections::BTreeSet<_> = h.doc().aids().keys().copied().collect();
-    let new = |h: &mut H, seen: &std::collections::BTreeSet<ecad_model::AidId>| h.doc().aids().keys().copied().find(|a| !seen.contains(a)).expect("a box");
+    let new =
+        |h: &mut H, seen: &std::collections::BTreeSet<ecad_model::AidId>| h.doc().aids().keys().copied().find(|a| !seen.contains(a)).expect("a box");
     h.s.start("locationbox").unwrap();
     for corner in ["20,40", "120,140"] {
         h.s.cmdline(corner).unwrap();

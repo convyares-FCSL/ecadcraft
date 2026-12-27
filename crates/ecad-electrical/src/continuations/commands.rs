@@ -6,8 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{Aid, AidId, Document, IdAllocator, LocationBox, Op};
 use ecad_model::objects::aid::BoxShows;
+use ecad_model::{Aid, AidId, Document, IdAllocator, LocationBox, Op};
 
 use crate::continuations::{self as k, CAPTION_KEY, NAME_KEY, SYMBOL_KEY};
 use schemars::JsonSchema;
@@ -98,11 +98,16 @@ fn box_keys(key: &str) -> CmdError {
     ))
 }
 
+/// The refusal of a key a device's outline does not have.
+fn outline_keys(key: &str) -> CmdError {
+    CmdError::refused(format!("A device's outline has a `{}`, not `{key}`.", crate::locations::outlines::DEVICE_KEY))
+}
+
 /// `setprop {aids, key, value}`, one `ModifyAid` per aid that changes: a
 /// continuation's `name` (checked, required) or `caption` (checked; `None` removes it); a location
 /// box's `function` or `location` (a tag, as [`crate::locations::commands::locations::plan_box_set`], without its
 /// proposals), `shows` (`tag`, `description` or `both`; `None` clears it: the project's), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
-/// name or ID; `None` or empty clears it: the project's).
+/// name or ID; `None` or empty clears it: the project's); a device's outline's `device` (its tag).
 ///
 /// # Errors
 /// No aid named, an id that is no aid, a key the aid's kind does not have, or a value the rules
@@ -116,6 +121,9 @@ pub(crate) fn plan_aid_prop(
     if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
         if aids.iter().any(|a| matches!(doc.aids().get(a), Some(Aid::Continuation { .. }))) {
             return Err(continuation_keys(key));
+        }
+        if aids.iter().any(|a| crate::locations::outlines::outline_values(doc, *a).is_some()) {
+            return Err(outline_keys(key));
         }
         return Ok(crate::locations::commands::locations::plan_box_set(doc, ids, aids, a, value)?.ops);
     }
@@ -151,6 +159,13 @@ pub(crate) fn plan_aid_prop(
                 continue;
             }
             Some(Aid::Box(_)) => return Err(box_keys(key)),
+            Some(Aid::Outline(_)) if key == crate::locations::outlines::DEVICE_KEY => {
+                let tag = value.map(str::trim).filter(|v| !v.is_empty()).ok_or(CmdError::refused("An outline goes round a device: name one."))?;
+                let device = crate::locations::outlines::device_named(doc, None, Some(tag))?;
+                ops.extend(crate::locations::outlines::device_op(doc, *a, device));
+                continue;
+            }
+            Some(Aid::Outline(_)) => return Err(outline_keys(key)),
             Some(Aid::Continuation { .. }) => {}
         }
         match key {

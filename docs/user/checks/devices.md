@@ -214,6 +214,22 @@ stays: `-E01 has additional main symbols but no main symbol`.
 
 **Settings.** None of its own.
 
+## Outline of a device that is gone
+
+**What it means.** A frame on a page was drawn round one device, and that device is no longer in the project. Its label
+is `?`, so the page shows a frame that says nothing.
+
+**The rule.** The device a **Device or PLC outline** names is not in the project.
+
+**What it leaves out.** What stands inside the outline: it is not compared with the device.
+
+**Fine.** The outline of `-A01` after its tag became `-A05`: it is the same device. **Not fine.** The outline of `-A01` after `-A01` was
+deleted.
+
+**To put it right.** Select the outline and type the tag of the device it belongs to in **Device**, or delete the outline.
+
+**Settings.** None of its own.
+
 ## Location box outline crosses itself
 
 **What it means.** The outline is a figure of eight, so it is not clear what is inside it.

@@ -318,6 +318,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             ops.push(Op::ModifyDevice { id: s, before: d.clone(), after: ecad_model::Device { part_of, ..d.clone() } });
         }
     }
+    // Its outlines go round the device it becomes.
+    ops.extend(doc.outlines_of(from).into_iter().filter_map(|a| crate::locations::outlines::device_op(doc, a, into)));
     ops.push(Op::DeleteDevice { id: from, device: from_c });
     Ok(Merged { ops, parts: said.join(" ") })
 }
@@ -383,11 +385,11 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
     }
     let gone: BTreeSet<RepresentationId> = erased.iter().map(|(id, _)| *id).collect();
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    // A location box and a revision cloud go with their outline.
+    // A location box, a device's outline and a revision cloud go with their frame.
     let outlined: BTreeSet<ecad_model::AidId> = erased
         .iter()
         .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
-        .filter(|a| doc.aids().get(a).is_some_and(|a| matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Cloud(_))))
+        .filter(|a| doc.aids().get(a).is_some_and(|a| matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_))))
         .collect();
     for a in outlined {
         if doc.representations_of(Subject::Aid(a)).all(|(id, _)| gone.contains(&id))

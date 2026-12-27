@@ -425,6 +425,9 @@ pub(crate) fn aid_checks(doc: &Document, a: ecad_model::AidId) -> Vec<Check> {
     if let Some(b) = crate::locations::box_values(doc, a) {
         return box_checks(doc, a, b);
     }
+    if let Some(o) = crate::locations::outlines::outline_values(doc, a) {
+        return outline_checks(doc, a, o);
+    }
     let Some(_) = crate::continuations::continuation(doc, a) else { return Vec::new() };
     let mut out = Vec::new();
     if let Some(t) = doc
@@ -471,6 +474,15 @@ pub(super) fn box_checks(doc: &Document, a: ecad_model::AidId, b: &ecad_model::L
             fix: Some(Fix::ShowDesignations),
         })
         .collect()
+}
+
+/// Outline `a`'s row: the device it goes round is gone. The row points at its frame.
+fn outline_checks(doc: &Document, a: ecad_model::AidId, o: &ecad_model::objects::aid::DeviceOutline) -> Vec<Check> {
+    if doc.devices().contains_key(&o.device) {
+        return Vec::new();
+    }
+    let (page, at) = doc.representations_of(Subject::Aid(a)).next().map_or((None, None), |(_, r)| (Some(r.page), crate::locations::anchor(doc, r)));
+    vec![Check { kind: Kind::OutlineAlone, page, at, object: Object::Aid(a), said: Sentence::none(), fix: None }]
 }
 
 /// Connection point `t` and, for a terminal's side, its other sides: one point electrically.

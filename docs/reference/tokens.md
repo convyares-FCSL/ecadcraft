@@ -476,7 +476,7 @@ themed: on a light interface ACI cyan and green keep their poor contrast, a know
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ecad.location-box` | ACI 7, ByLayer on `ECAD-LOCATIONS`, linetype `DASHED`, lineweight `ecad.wire-weight` | Location boxes |
+| `ecad.location-box` | ACI 7, ByLayer on `ECAD-LOCATIONS`, linetype `DASHED`, lineweight `ecad.wire-weight` | Location boxes and devices' outlines |
 | `ecad.function-box.linetype` | `DASHDOT`, our own definition | Outline of a box that carries a function (a function box, or a box with both a function and a location) |
 
 ## Reports

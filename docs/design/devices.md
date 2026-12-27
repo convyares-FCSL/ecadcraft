@@ -148,3 +148,8 @@ on a page (`locationbox`). One drawn with neither yet is labelled `?` and propos
 nothing. Its label is derived from its entries. Containment is point
 in polygon, with a small tolerance on the edge; the innermost box is the smallest by area. Boxes only
 propose; they never own a device.
+
+A device's outline (`deviceoutline`) is an aid of its own kind, drawn as a box is. It names the device a person chose.
+Its subject is the aid and not the device, so nothing that reads a device's symbols (numbering, the head, contact tables,
+reports) meets it. Its label is derived from the device's tag. A merge gives it to the device that stays; a deleted
+device leaves it with a row in Checks.

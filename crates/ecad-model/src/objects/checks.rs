@@ -242,6 +242,8 @@ check_kinds! {
     BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
+    /// A device's outline whose device is no longer in the project.
+    OutlineAlone = "outline-alone", Devices, Warning, "Outline of a device that is gone";
     /// Two location boxes overlap without nesting.
     BoxesOverlap = "boxes-overlap", Devices, Note, "Location boxes overlap without nesting";
     /// A location box inside a box of another branch of the project's locations.

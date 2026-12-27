@@ -15,6 +15,8 @@
 //!   `location`, a `function` or both, drawn as one closed polyline item (layer [`LAYER`])
 //!   of a drawn representation with role [`ecad_model::Role::LocationBox`]. Its
 //!   label is derived.
+//! - A **device's outline** ([`ecad_model::Aid::Outline`], [`outlines`]) is drawn as a box is, on the same layer and in the
+//!   same style, and says the device a person chose. It gives nothing to what stands inside it.
 //! - Containment ([`contains`]) is point in polygon by the even-odd rule; a point within
 //!   [`EDGE_TOL`] of the outline counts as inside. Innermost is the smallest polygon area, ties by
 //!   aid ID.
@@ -28,6 +30,7 @@
 
 pub mod commands;
 pub mod designations;
+pub mod outlines;
 use std::collections::BTreeMap;
 
 use crate::CmdError;
@@ -60,7 +63,7 @@ pub(crate) const MAX_VERTICES: usize = 10_000;
 /// The label of a box that says neither a location nor a function yet.
 pub(crate) const UNSAID: &str = "?";
 /// Refusal of a too small outline.
-pub(crate) const TOO_SMALL: &str = "A location box needs at least 10 x 10 mm.";
+pub(crate) const TOO_SMALL: &str = "A box needs at least 10 x 10 mm.";
 /// Refusal of an item that is not a closed polyline.
 pub const NOT_CLOSED: &str = "Pick a closed polyline (an open one can be closed with PEDIT first).";
 
@@ -675,27 +678,19 @@ pub fn located_tag(loc: &str, tag: &str) -> String {
 /// The label of a box at its top-left vertex (greatest y, then least x): `+CP1`, `=F1`, or both
 /// (`=F1 +CP1`); a key with no entry shows its sign and `?`.
 pub fn label_of(b: &LocBox) -> (String, Pt) {
-    let tl = b.vertices.iter().copied().max_by(|p, q| p.y.total_cmp(&q.y).then(q.x.total_cmp(&p.x))).unwrap_or(b.lo);
     let part = |a: Aspect| b.key(a).map(|_| b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string));
     let text = [part(Aspect::Function), part(Aspect::Location)].into_iter().flatten().collect::<Vec<_>>().join(" ");
-    (if text.is_empty() { UNSAID.into() } else { text }, Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET))
+    (if text.is_empty() { UNSAID.into() } else { text }, top_left(&b.vertices, b.lo))
 }
 
-/// The style of box `b` on layer `layer`: ECAD's dash-dot when it carries a function (`ecad.function-box.linetype`),
-/// and a new box stores it too (a box is drawn in its location style either way).
-fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
-    let mut s = box_style(layer);
-    if b.function.is_some() {
-        s.linetype = ecad_model::text!(ecad_model::LinetypeName, FUNCTION_LINETYPE);
-    }
-    s
+/// Where a label sits that has no place of its own: inside the top-left of the corners `vertices` (`or`: there are none).
+fn top_left(vertices: &[Pt], or: Pt) -> Pt {
+    let tl = vertices.iter().copied().max_by(|p, q| p.y.total_cmp(&q.y).then(q.x.total_cmp(&p.x))).unwrap_or(or);
+    Pt::new(tl.x + LABEL_INSET, tl.y - LABEL_INSET)
 }
 
-/// The linetype of a box carrying a function: ECAD's dash-dot.
-pub(crate) const FUNCTION_LINETYPE: &str = ecad_model::palette::line::DASHDOT;
-
-/// The style of a box outline on layer `layer`.
-fn box_style(layer: LayerId) -> Style {
+/// The style of a frame's outline on layer `layer`: dash-dot (it is drawn in the location style either way).
+fn frame_style(layer: LayerId) -> Style {
     Style {
         layer,
         color: Color::ByLayer,
@@ -719,10 +714,10 @@ fn layer_ops(doc: &Document, ids: &mut IdAllocator) -> (LayerId, Vec<Op>) {
 /// Fewer than three points, a non-finite point, too many points, or too small.
 pub(crate) fn check_outline(v: &[Pt]) -> Result<(), CmdError> {
     if v.len() < 3 {
-        return Err(CmdError::refused("A location box needs at least three points."));
+        return Err(CmdError::refused("A box needs at least three points."));
     }
     if v.len() > MAX_VERTICES {
-        return Err(CmdError::refused(format!("A location box has at most {MAX_VERTICES} points.")));
+        return Err(CmdError::refused(format!("A box has at most {MAX_VERTICES} points.")));
     }
     if v.iter().any(|p| !p.is_finite()) {
         return Err(CmdError::refused("Every point must be a finite [x, y]."));
@@ -769,39 +764,63 @@ fn new_box(
 pub(crate) fn plan_box_with(
     doc: &Document, ids: &mut IdAllocator, page: PageId, values: &[(Aspect, &str)], vertices: Vec<Pt>,
 ) -> Result<Planned, CmdError> {
+    let mut pending = designations::Pending::default();
+    let mut list_ops = Vec::new();
+    page_takes(doc, page, &vertices)?;
+    let values = new_box(doc, ids, values, &mut pending, &mut list_ops)?;
+    let planned = plan_frame(doc, ids, page, vertices, Framed { aid: Aid::Box(values), role: ecad_model::Role::LocationBox, first: list_ops })?;
+    Ok(Planned { added: pending.words(), ..planned })
+}
+
+/// Whether a frame with corners `vertices` can be drawn on `page`.
+///
+/// # Errors
+/// No such page, or as [`check_outline`].
+fn page_takes(doc: &Document, page: PageId, vertices: &[Pt]) -> Result<(), CmdError> {
     if !doc.pages().contains_key(&page) {
         return Err(CmdError::NotFound(ecad_model::Noun::Page));
     }
-    check_outline(&vertices)?;
-    let mut pending = designations::Pending::default();
-    let mut list_ops = Vec::new();
-    let values = new_box(doc, ids, values, &mut pending, &mut list_ops)?;
+    check_outline(vertices)
+}
+
+/// What a new frame is: its aid, the role its outline has, and the ops that go before it.
+pub(crate) struct Framed {
+    pub aid: Aid,
+    pub role: ecad_model::Role,
+    pub first: Vec<Op>,
+}
+
+/// The representation of aid `aid` drawn as `item` on `page`.
+fn frame_rep(aid: AidId, page: PageId, role: ecad_model::Role, item: ItemId) -> Representation {
+    Representation {
+        texts: Default::default(),
+        description: None,
+        subject: Subject::Aid(aid),
+        page,
+        form: Form::Drawn,
+        role,
+        items: vec![item],
+        connection_points: BTreeMap::new(),
+        locked: false,
+    }
+}
+
+/// The ops that draw a new frame on `page` with outline `vertices`.
+///
+/// # Errors
+/// No such page, or as [`check_outline`].
+pub(crate) fn plan_frame(doc: &Document, ids: &mut IdAllocator, page: PageId, vertices: Vec<Pt>, framed: Framed) -> Result<Planned, CmdError> {
+    page_takes(doc, page, &vertices)?;
     let (layer, mut ops) = layer_ops(doc, ids);
-    ops.extend(list_ops);
+    ops.extend(framed.first);
     let aid: AidId = ids.fresh();
     let item: ItemId = ids.fresh();
     let rep: RepresentationId = ids.fresh();
-    let style = box_style_for(layer, &values);
-    ops.push(Op::CreateAid { id: aid, aid: Aid::Box(values) });
-    ops.push(Op::AddItem {
-        id: item,
-        item: Item::new(page, style, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT })),
-    });
-    ops.push(Op::LinkRepresentation {
-        id: rep,
-        rep: Representation {
-            texts: Default::default(),
-            description: None,
-            subject: Subject::Aid(aid),
-            page,
-            form: Form::Drawn,
-            role: ecad_model::Role::LocationBox,
-            items: vec![item],
-            connection_points: BTreeMap::new(),
-            locked: false,
-        },
-    });
-    Ok(Planned { aid, rep, item, ops, added: pending.words() })
+    ops.push(Op::CreateAid { id: aid, aid: framed.aid });
+    let kind = ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, frame_style(layer), kind) });
+    ops.push(Op::LinkRepresentation { id: rep, rep: frame_rep(aid, page, framed.role, item) });
+    Ok(Planned { aid, rep, item, ops, added: None })
 }
 
 /// The ops that turn the existing closed polyline `item` into a box carrying `values`.
@@ -809,6 +828,19 @@ pub(crate) fn plan_box_with(
 /// # Errors
 /// Not a closed polyline, part of another object, or as [`plan_box_with`].
 pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: ItemId, values: &[(Aspect, &str)]) -> Result<Planned, CmdError> {
+    plain_outline(doc, item)?;
+    let mut pending = designations::Pending::default();
+    let mut list_ops = Vec::new();
+    let values = new_box(doc, ids, values, &mut pending, &mut list_ops)?;
+    let planned = plan_frame_of(doc, ids, item, Framed { aid: Aid::Box(values), role: ecad_model::Role::LocationBox, first: list_ops })?;
+    Ok(Planned { added: pending.words(), ..planned })
+}
+
+/// Item `item`, when it is a closed polyline of no object that a frame can take as its outline.
+///
+/// # Errors
+/// Not a closed polyline, part of another object, or as [`check_outline`].
+fn plain_outline(doc: &Document, item: ItemId) -> Result<&Item, CmdError> {
     let it = doc.items().get(&item).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     if let Some((_, r)) = doc.representation_of_item(item) {
         let who = match r.subject {
@@ -817,44 +849,36 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             Subject::Cable(_) => "a cable".into(),
             Subject::Aid(a) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
                 Some(ecad_model::AidKind::Box) => "another location box".to_string(),
+                Some(ecad_model::AidKind::Outline) => "a device's outline".to_string(),
                 Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
                 Some(ecad_model::AidKind::Continuation) | None => "a continuation".into(),
             },
         };
         return Err(CmdError::refused(format!("That outline belongs to {who}; draw a box instead.")));
     }
-    let vertices = match &it.kind {
-        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) => vertices.clone(),
-        _ => return Err(CmdError::refused(NOT_CLOSED)),
-    };
-    check_outline(&vertices)?;
-    let mut pending = designations::Pending::default();
-    let mut list_ops = Vec::new();
-    let values = new_box(doc, ids, values, &mut pending, &mut list_ops)?;
+    match &it.kind {
+        ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) => check_outline(vertices).map(|()| it),
+        _ => Err(CmdError::refused(NOT_CLOSED)),
+    }
+}
+
+/// The ops that make the closed polyline `item` the outline of a new frame.
+///
+/// # Errors
+/// As [`plain_outline`].
+pub(crate) fn plan_frame_of(doc: &Document, ids: &mut IdAllocator, item: ItemId, framed: Framed) -> Result<Planned, CmdError> {
+    let it = plain_outline(doc, item)?;
     let (layer, mut ops) = layer_ops(doc, ids);
-    ops.extend(list_ops);
+    ops.extend(framed.first);
     let aid: AidId = ids.fresh();
     let rep: RepresentationId = ids.fresh();
-    let after = Item { style: box_style_for(layer, &values), ..it.clone() };
-    ops.push(Op::CreateAid { id: aid, aid: Aid::Box(values) });
+    let after = Item { style: frame_style(layer), ..it.clone() };
+    ops.push(Op::CreateAid { id: aid, aid: framed.aid });
     if after != *it {
         ops.push(Op::ModifyItem { id: item, before: it.clone(), after });
     }
-    ops.push(Op::LinkRepresentation {
-        id: rep,
-        rep: Representation {
-            texts: Default::default(),
-            description: None,
-            subject: Subject::Aid(aid),
-            page: it.page,
-            form: Form::Drawn,
-            role: ecad_model::Role::LocationBox,
-            items: vec![item],
-            connection_points: BTreeMap::new(),
-            locked: false,
-        },
-    });
-    Ok(Planned { aid, rep, item, ops, added: pending.words() })
+    ops.push(Op::LinkRepresentation { id: rep, rep: frame_rep(aid, it.page, framed.role, item) });
+    Ok(Planned { aid, rep, item, ops, added: None })
 }
 
 /// The box a [`Planned`] box will be, read from its ops (for proposals before it is committed).
@@ -921,17 +945,21 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
 pub fn reshape_refusal(doc: &Document, id: ItemId, after: &Item) -> Option<String> {
     let (_, r) = doc.representation_of_item(id)?;
     let Subject::Aid(c) = r.subject else { return None };
-    if r.role != ecad_model::Role::LocationBox || box_values(doc, c).is_none() {
+    if !matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline) {
         return None;
     }
     let ok = matches!(&after.kind, ItemKind::Primitive(Primitive::Polyline { vertices, closed: true, .. }) if vertices.len() >= 3);
     if ok {
         return None;
     }
-    let loc = boxes_on(doc, r.page).into_iter().find(|b| b.aid == c).map_or_else(|| "+?".to_string(), |b| label_of(&b).0);
+    let loc = match doc.aids().get(&c)? {
+        Aid::Outline(o) => outlines::device_words(doc, o.device),
+        _ => boxes_on(doc, r.page).into_iter().find(|b| b.aid == c).map_or_else(|| "+?".to_string(), |b| label_of(&b).0),
+    };
+    let what = if r.role == ecad_model::Role::DeviceOutline { "The outline of" } else { "Location box" };
     Some(format!(
-        "Location box {loc} is a closed outline of at least three points, so it cannot be opened or cut down to a line. \
-         To use a plain polyline instead, erase the box (its outline or its {loc} label; U brings it back) and draw the polyline."
+        "{what} {loc} is a closed outline of at least three points, so it cannot be opened or cut down to a line. \
+         To use a plain polyline instead, erase it (its outline or its {loc} label; U brings it back) and draw the polyline."
     ))
 }
 
@@ -1000,11 +1028,8 @@ pub struct BoxLabelText {
 }
 
 /// The label of box `b` as drawn: for each aspect its tag, its entry's description, or the description after the tag
-/// (`+CP1 - Control panel`), as [`LocBox::shows`] says; the tag where there is no description. It sits inside the box at its stored anchor ([`LABEL_INSET`] in from the edges; default the top-left corner),
-/// upright or reading upwards. The anchor's side or corner of the box is where the text's box sits, so a label on
-/// the right edge turned a quarter runs up along that edge.
+/// (`+CP1 - Control panel`), as [`LocBox::shows`] says; the tag where there is no description.
 pub fn drawn_label(b: &LocBox) -> BoxLabelText {
-    use ecad_model::{Compass8, TextHAlign as H, TextTurn, TextVAlign as V};
     let part = |a: Aspect, description: &Option<String>| {
         b.key(a).map(|_| {
             let tag = b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
@@ -1020,21 +1045,29 @@ pub fn drawn_label(b: &LocBox) -> BoxLabelText {
         .flatten()
         .collect::<Vec<_>>()
         .join("  ");
-    let text = if text.is_empty() { UNSAID.into() } else { text };
-    let Some(l) = b.label else {
-        let (_, at) = label_of(b);
-        return BoxLabelText { rep: b.rep, text, at, halign: H::Left, valign: V::Top, rotation: TextTurn::Upright };
+    placed_label(b.rep, if text.is_empty() { UNSAID.into() } else { text }, &b.vertices, b.label)
+}
+
+/// `text` as the label of the frame `rep` with corners `vertices`: at its stored place `label` ([`LABEL_INSET`]
+/// in from the edges), else inside the frame's top-left corner; upright or reading upwards. The anchor's side or corner
+/// of the frame is where the text's box sits, so a label on the right edge turned a quarter runs up along that edge.
+fn placed_label(rep: RepresentationId, text: String, vertices: &[Pt], label: Option<ecad_model::BoxLabel>) -> BoxLabelText {
+    use ecad_model::{Compass8, TextHAlign as H, TextTurn, TextVAlign as V};
+    let (lo, hi) = bounds(vertices);
+    let Some(l) = label else {
+        let at = top_left(vertices, lo);
+        return BoxLabelText { rep, text, at, halign: H::Left, valign: V::Top, rotation: TextTurn::Upright };
     };
     let (dx, dy) = Compass8::step(l.anchor);
     let x = match dx {
-        1 => b.hi.x - LABEL_INSET,
-        -1 => b.lo.x + LABEL_INSET,
-        _ => (b.lo.x + b.hi.x) / 2.0,
+        1 => hi.x - LABEL_INSET,
+        -1 => lo.x + LABEL_INSET,
+        _ => (lo.x + hi.x) / 2.0,
     };
     let y = match dy {
-        1 => b.hi.y - LABEL_INSET,
-        -1 => b.lo.y + LABEL_INSET,
-        _ => (b.lo.y + b.hi.y) / 2.0,
+        1 => hi.y - LABEL_INSET,
+        -1 => lo.y + LABEL_INSET,
+        _ => (lo.y + hi.y) / 2.0,
     };
     // The text's box goes inward from the point: (left, right, centre) × (top, bottom, middle) on the page, which
     // for a text turned a quarter is its own (top, bottom, middle) × (right, left, centre).
@@ -1064,12 +1097,14 @@ pub fn drawn_label(b: &LocBox) -> BoxLabelText {
             },
         ),
     };
-    BoxLabelText { rep: b.rep, text, at: Pt::new(x, y), halign, valign, rotation: l.rotation }
+    BoxLabelText { rep, text, at: Pt::new(x, y), halign, valign, rotation: l.rotation }
 }
 
-/// The labels of the boxes on `page`, as drawn.
+/// The labels of the boxes and the devices' outlines on `page`, as drawn.
 pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<BoxLabelText> {
-    boxes_on(doc, page).iter().map(drawn_label).collect()
+    let mut out: Vec<BoxLabelText> = boxes_on(doc, page).iter().map(drawn_label).collect();
+    out.extend(outlines::outlines_on(doc, page).iter().map(|o| outlines::drawn_label(doc, o)));
+    out
 }
 
 /// The polyline item on `page` whose outline passes within `tol` of `at` (any, closed or not:

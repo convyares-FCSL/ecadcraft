@@ -38,6 +38,20 @@ pub enum Shape {
 }
 
 impl Shape {
+    /// The one outline given to a command.
+    ///
+    /// # Errors
+    /// As [`Shape::one_of`].
+    pub(crate) fn given(
+        corners: Option<Bounded<Point, 2, 2>>, points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>, item: Option<ItemId>,
+    ) -> Result<Shape, CmdError> {
+        let corners = corners.and_then(|c| match c.0.as_slice() {
+            [a, b] => Some((a.0, b.0)),
+            _ => None,
+        });
+        Shape::one_of(corners, points.map(|v| v.0.into_iter().map(|p| p.0).collect()), item)
+    }
+
     /// The one outline given.
     ///
     /// # Errors
@@ -264,12 +278,7 @@ impl BoxInput {
     /// device was moved.
     fn run(self, cx: &mut Cx<'_>, page: Option<PageId>, proposal: Option<proposals::ProposalWord>) -> Result<Outcome<BoxReply>, CmdError> {
         let mode = crate::pages::commands::sheets::proposal_mode(proposal);
-        let corners = self.corners.and_then(|c| match c.0.as_slice() {
-            [a, b] => Some((a.0, b.0)),
-            _ => None,
-        });
-        let points = self.points.map(|v| v.0.into_iter().map(|p| p.0).collect());
-        let shape = Shape::one_of(corners, points, self.item)?;
+        let shape = Shape::given(self.corners, self.points, self.item)?;
         let page = page.or(cx.page).ok_or(CmdError::refused("no active page"))?;
         let mut plan = plan_box(cx.doc, cx.ids, page, self.function.as_deref(), self.location.as_deref(), shape, &mode)?;
         let ops = std::mem::take(&mut plan.ops);

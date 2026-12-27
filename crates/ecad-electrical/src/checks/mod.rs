@@ -856,6 +856,8 @@ impl Scope {
                 }
             }
             Effect::Device { id, before, after } => {
+                // The outlines round it, which name one that is there or gone.
+                self.aids.extend(doc.outlines_of(*id));
                 for device in before.iter().chain(after.iter()) {
                     self.tag_holders(doc, device.tag_key());
                 }

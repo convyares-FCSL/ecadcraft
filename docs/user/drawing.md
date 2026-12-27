@@ -26,7 +26,7 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
 | Wire | W | Wire, Bridge, Continuation |
 | Cable | C | Cable slash, Continue cable |
-| Location | – | Function and location box |
+| Location | – | Function and location box, Device or PLC outline |
 
 A group key starts the group's last-used tool; pressed again while that tool runs, it steps to
 the group's next tool.

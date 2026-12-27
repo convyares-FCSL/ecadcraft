@@ -631,6 +631,8 @@ Each field is left out while empty.
   `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
 - A location box's `shows` is what its label shows of its location and its function: `tag`, `description` or `both`. Left
   out, it is as the project's `tags.box_shows` says. A box with neither `location` nor `function` says neither yet.
+- A device's outline is the aid `{"outline": {"device": id}}`, with a `label` as a location box's. Its representation has the
+  role `outline`, the aid as its subject, and one closed outline. The device may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
   common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
   is `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`.

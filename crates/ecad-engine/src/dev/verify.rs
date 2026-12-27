@@ -287,9 +287,10 @@ pub fn verify_page_pending(
         // A location box outline drawn in its location style reads back as its item;
         // A wire route drawn in its wire type's line type and weight likewise.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
-            && doc
-                .representation_of_item(id)
-                .is_some_and(|(_, r)| r.role == ecad_model::Role::LocationBox || matches!(r.subject, ecad_model::Subject::Route(_)))
+            && doc.representation_of_item(id).is_some_and(|(_, r)| {
+                matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline)
+                    || matches!(r.subject, ecad_model::Subject::Route(_))
+            })
             && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
         {
             e.common.color = own.common.color;

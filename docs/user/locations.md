@@ -194,6 +194,23 @@ Selecting a box's outline or label shows its section in the inspector: **Functio
 **Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in
 Settings ▸ Standards ▸ **Location boxes**.
 
+## Outline of a device or a PLC card
+
+An outline is a frame round what belongs to one device on a page: a drive drawn in pieces, or the channels of a PLC card.
+It carries the device's tag. It is the same device's frame, not a second device: it adds nothing to the parts list, the
+contact table or the tag's count, and it gives no location to what stands inside it.
+
+Select a symbol of the device, then **Device or PLC outline** in the **Location** group, and drag the frame as for a box.
+With nothing selected it first asks for the device: click a symbol of it, or type its tag. You choose the device; ECAD
+does not work it out from what stands inside.
+
+**Device** in Properties shows whose outline it is; type another tag there to give it to another device. The label shows
+the tag as a symbol at the frame's first corner would (`-A01` where the page or a box already says `+CP1`), and it moves
+round the frame as a box's label does. The frame is drawn in the project's location box style. Change the
+device's tag and the label follows. Make the device part of another, and the outline goes round that one. Delete the
+device and its outline stays, labelled `?`, with a row in Checks
+([Outline of a device that is gone](checks/devices.md#outline-of-a-device-that-is-gone)).
+
 ## Proposals and the conflict list
 
 A box, a page or the project proposes its location (or function) where you place or move a symbol:
@@ -235,6 +252,8 @@ locationbox {"function": "=F1", "points": [[x, y], ...]}
 setprop {"aids": ["<aid>"], "key": "location", "value": "+CP2"}
 setprop {"aids": ["<aid>"], "key": "shows", "value": "description"}
 setdefault {"key": "tags.box_shows", "value": "tag"}
+deviceoutline {"tag": "-A01", "corners": [[60, 40], [180, 160]]}
+setprop {"aids": ["<aid>"], "key": "device", "value": "-A02"}
 setprop {"aids": ["<aid>"], "key": "panel_temperature", "value": "45"}
 pageprops {"location": "+FIELD"}
 conflicts {}
@@ -251,10 +270,11 @@ designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}
 designationremove {"aspect": "location", "tag": "+R1", "children": true}
 ```
 
-`locationbox` takes a `location`, a `function`, both or neither. It also takes `item` (a closed polyline to take the outline from), `page` and
-`proposal` (`propose`, the default, `move` or `keep`). `place`, `pageprops` and `projectprops` take
+`locationbox` takes a `location`, a `function`, both or neither. It also takes `item` (a closed polyline to take the
+outline from), `page` and `proposal` (`propose`, the default, `move` or `keep`). `deviceoutline` takes the device by
+`tag` or `device` (its id), and `corners`, `points` or `item`. `place`, `pageprops` and `projectprops` take
 `location` and `function` too. JSON calls never prompt: `conflicts {}` lists what waits.
 
 ## Limits
 
-- **Device or PLC outline** is greyed in the Location group: not available yet.
+- An outline is not checked against what stands inside it.
