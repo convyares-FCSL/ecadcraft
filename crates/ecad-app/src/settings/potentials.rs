@@ -282,6 +282,8 @@ pub struct Potentials {
     pub refusal: Option<String>,
     /// A rename refused because the new name is a potential already: from, to.
     pub merge: Option<(String, String)>,
+    /// The potential to pick once the rows are read.
+    pub(crate) pending: Option<String>,
     seen: Option<u64>,
     /// The project, its lists and its Power figures as [`PotentialsSource::on_it`] was read from them.
     read_from: Option<(u64, Option<u64>, u64)>,
@@ -310,6 +312,7 @@ impl Default for Potentials {
             focus_new: false,
             refusal: None,
             merge: None,
+            pending: None,
             seen: None,
             read_from: None,
             ask_add: false,
@@ -718,6 +721,15 @@ impl Potentials {
 
     /// Bring the copy up to date (after each commit) from `wiresettings {}`.
     pub fn refresh(&mut self, count: u64, rows: impl FnOnce() -> Option<Vec<PotentialSetting>>) {
+        self.read(count, rows);
+        let wanted = self.pending.take();
+        if let Some(k) = wanted.and_then(|name| self.source.rows.iter().position(|r| r.name.as_str().eq_ignore_ascii_case(&name))) {
+            self.table.selection.set([k]);
+            self.table.reveal(&[k]);
+        }
+    }
+
+    fn read(&mut self, count: u64, rows: impl FnOnce() -> Option<Vec<PotentialSetting>>) {
         if self.seen == Some(count) {
             return;
         }

@@ -110,8 +110,10 @@ Select a terminal block or its strip:
   row: its two clamps have their own numbers anyway. Each change is one undo step, with the wire numbers it moves.
 - **Show plan** opens Project ▸ Terminals with the strip picked and its terminal plan under it.
 
-A terminal block's wheel (right-click) has **Edit label**, **Jumper bar**, **Go to strip plan**, **Show row**
-and **Accessory**. The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
+A terminal block's wheel (right-click) has **Edit label**, which asks in a small box, **Jumper bar** with **Accessory** beside it,
+**Go to strip plan**, and **Show row**, which picks its row there. At the top left stands **New number after** on a terminal that
+one wire number goes through, and **One number through** on one that gives the wires after it a new number: one click turns it
+over, for this terminal alone (the strip's own setting is in its Properties). The Terminal group's list has **Swap top and bottom**, for the terminal selected on the page, and
 **Reorder the strip…**, which opens the Terminals table to drag its rows.
 
 ## Project ▸ Terminals (the terminal manager)
@@ -222,7 +224,7 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+Space, or **Accessory** on a terminal block's wheel): pick a
+- **Strip accessory** (search with Ctrl+Space, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of

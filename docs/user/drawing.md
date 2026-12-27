@@ -146,6 +146,12 @@ table the list is in brackets.
 | Tag of a device | Edit | Position (the eight places round its symbol) | Go to contacts | Show row | Properties, of its device | Hide | Scoot, straight up, down, left or right (Move text, Reset) | Align |
 | Number of a wire | Edit number (Fix number or Free number) | Inline, or Above where it is inline (Copy number) | Show net | Show row | Properties, of its wire | Hide | Scoot, along its wire (Reset) | Align |
 | Text you typed | Edit | – | – | – | Properties | Delete | Move | – |
+| Terminal | Edit label | Jumper bar (Accessory) | Go to strip plan | Show row | Properties | Delete | Scoot | New number after, or One number through |
+| Line of a jumper bar | – | – | Go to strip plan | – | Properties | Hide jumper bar | – | – |
+| Arrow to another page, or its text | Edit name | Preview | Go to the other end | Show row, of its potential | Properties | Delete | Scoot | Arrow head |
+| Mark of a cable that goes to another page | Edit tag | Preview | Go to the other end | Show row, of its cable | Properties | Delete | Scoot | – |
+| Place printed at a contact or a coil | – | Preview | Go to the other end | Show row, of its device | Properties | – | Scoot (Move text, Reset) | Position |
+| Location or function box | – | – | – | – | Properties | Delete | Move | – |
 | Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | – |
 | Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
 | Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
@@ -153,7 +159,7 @@ table the list is in brackets.
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
-from the Properties of its device or wire. Terminal blocks and references have wheels of their own; a page button in the bottom bar or
+from the Properties of its device or wire. A page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.
 
 ## Picking and selecting

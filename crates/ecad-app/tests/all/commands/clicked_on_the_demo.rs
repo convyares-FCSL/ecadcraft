@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 use crate::canvas::mouse::{doc, screen};
-use crate::shell::on_the_demo::{button, demo, ribbon as press_ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{demo, ribbon as press_ribbon, ribbon_greyed};
 
 type H = Harness<'static, App>;
 

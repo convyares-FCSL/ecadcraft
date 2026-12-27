@@ -1,25 +1,40 @@
 {
   "en": {
+    "commands.actions.edit_name": "Edit name",
+    "commands.actions.go_to_the_other_end": "Go to the other end",
+    "commands.actions.new_number_after": "New number after",
+    "commands.actions.one_number_through": "One number through",
     "commands.ribbon.draw_as_text": "Draw as text",
     "commands.ribbon.draw_with_a_slash": "Draw with a slash",
     "commands.ribbon.twist_or_screen_mark": "Twist or screen mark",
     "shell.name_box.pick_the_object_first": "Pick it on the page first.",
+    "shell.wheel.no_potential_on_it": "{name} carries no potential.",
     "shell.wheel.no_wire_there": "There is no wire there.",
     "shell.wheel.pick_symbols_to_lock": "Pick the symbols first."
   },
   "fr": {
+    "commands.actions.edit_name": "Modifier le nom",
+    "commands.actions.go_to_the_other_end": "Aller à l'autre extrémité",
+    "commands.actions.new_number_after": "Nouveau numéro après",
+    "commands.actions.one_number_through": "Un seul numéro de part et d'autre",
     "commands.ribbon.draw_as_text": "Dessiner en texte",
     "commands.ribbon.draw_with_a_slash": "Dessiner avec une barre",
     "commands.ribbon.twist_or_screen_mark": "Marque de torsade ou de blindage",
     "shell.name_box.pick_the_object_first": "Sélectionnez-le d'abord sur la page.",
+    "shell.wheel.no_potential_on_it": "{name} ne porte aucun potentiel.",
     "shell.wheel.no_wire_there": "Il n'y a pas de fil ici.",
     "shell.wheel.pick_symbols_to_lock": "Sélectionnez d'abord les symboles."
   },
   "de": {
+    "commands.actions.edit_name": "Namen bearbeiten",
+    "commands.actions.go_to_the_other_end": "Zum anderen Ende",
+    "commands.actions.new_number_after": "Neue Nummer danach",
+    "commands.actions.one_number_through": "Eine Nummer durchgehend",
     "commands.ribbon.draw_as_text": "Als Text zeichnen",
     "commands.ribbon.draw_with_a_slash": "Mit Schrägstrich zeichnen",
     "commands.ribbon.twist_or_screen_mark": "Verdrillungs- oder Schirmzeichen",
     "shell.name_box.pick_the_object_first": "Zuerst auf der Seite auswählen.",
+    "shell.wheel.no_potential_on_it": "{name} führt kein Potential.",
     "shell.wheel.no_wire_there": "Dort ist kein Draht.",
     "shell.wheel.pick_symbols_to_lock": "Zuerst die Symbole auswählen."
   }

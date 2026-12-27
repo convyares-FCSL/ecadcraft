@@ -68,7 +68,7 @@ pub struct PreviewImage {
     pub rgba: Vec<u8>,
 }
 
-/// The other end of the cable reference `reference`: its page and point.
+/// The other end of the reference `reference` (a cable's, an arrow, a contact's or a coil's): its page and point.
 ///
 /// # Errors
 /// In words, as Preview Reference says them: not a reference, an orphan, or an end that cannot
@@ -80,6 +80,11 @@ pub fn other_end(p: &Project, reference: RepresentationId) -> Result<(PageId, Pt
             Subject::Cable(k) => k,
             _ => return Err(ProjectError::refused(NOT_A_REFERENCE)),
         },
+        // As Go to goes.
+        Some(r) if matches!(r.subject, Subject::Device(_) | Subject::Aid(_)) => {
+            let there = ecad_electrical::references::commands::devices::goto(doc, p.reference(), reference, None, None);
+            return there.map(|j| (j.page, j.at)).map_err(|e| ProjectError::refused(e.to_string()));
+        }
         _ => return Err(ProjectError::refused(NOT_A_REFERENCE)),
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([cable]));
@@ -91,7 +96,7 @@ pub fn other_end(p: &Project, reference: RepresentationId) -> Result<(PageId, Pt
 }
 
 /// Said when Preview Reference has no cable reference to work on.
-pub const NOT_A_REFERENCE: &str = "Select a cable reference (its point or text), then click Preview Reference.";
+pub const NOT_A_REFERENCE: &str = "Select a reference (an arrow, a cable's mark or its text), then click Preview.";
 /// Said when the selected reference is an orphan.
 pub(crate) const ORPHAN: &str = "This reference has no other end (orphan).";
 
@@ -250,7 +255,11 @@ pub fn selected_reference(p: &Project, uid: u64, handles: &[ecad_canvas::doc::Ha
     handles.iter().find_map(|h| match map.get(*h)? {
         crate::project::Mapped::RefText(r) => Some(r),
         crate::project::Mapped::Item(i) => {
-            doc.representation_of_item(i).filter(|(_, r)| ecad_electrical::references::cables::is_reference(r)).map(|(id, _)| id)
+            let reference = |r: &ecad_model::Representation| {
+                ecad_electrical::references::cables::is_reference(r)
+                    || matches!(r.subject, Subject::Aid(a) if doc.aids().get(&a).is_some_and(|x| x.kind() == ecad_model::AidKind::Continuation))
+            };
+            doc.representation_of_item(i).filter(|(_, r)| reference(r)).map(|(id, _)| id)
         }
         _ => None,
     })

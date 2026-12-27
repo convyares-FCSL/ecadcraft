@@ -288,6 +288,10 @@ pub enum IdOf {
 pub enum BoxOf {
     /// The tag of the cable (`cableedit`).
     CableTag,
+    /// The label of the terminal (`terminalblocklabel`).
+    TerminalLabel,
+    /// The name of the reference, which it has in common with its other ends (`setprop`).
+    ReferenceName,
 }
 
 /// What the window itself does for an [`Params::App`] action.
@@ -313,8 +317,14 @@ pub enum App {
     DeviceRow,
     /// Wiring ▸ Wires, with the wire's row picked.
     WireRow,
-    /// Lists ▸ Terminal plan.
+    /// Terminals, with the plan of the terminal's strip.
+    TerminalStripPlan,
+    /// The same, with the terminal's row picked.
     TerminalStripRow,
+    /// Whether this terminal gives the wires after it a new number, or one number goes through it.
+    NewNumberAfter(bool),
+    /// The row of what a reference is of: its cable, its potential, or the device it is beside.
+    ReferenceRow,
     /// Swap which clamps the wires of the terminal clicked land on.
     SwapTerminal,
     /// Wiring ▸ Cables, with the cable's row picked.
@@ -325,7 +335,7 @@ pub enum App {
     MakeBusbar,
     /// Go to the cable's reference on another page.
     CableReference,
-    /// Preview a cable reference's other end without leaving the page.
+    /// Preview a reference's other end without leaving the page.
     PreviewReference,
     /// Edit a text: a tag in Device Properties, a wire label in Fix number, free text in place.
     EditText,
@@ -599,16 +609,6 @@ pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
 /// Never runs: the tool does not exist yet.
 fn coming(_: &Context) -> Enabled {
     Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
-}
-
-/// A cable reference end can be previewed.
-fn is_cable_reference(c: &Context) -> Enabled {
-    match c.target {
-        Some(t) if t.cable.is_none() => {
-            Enabled::Greyed { why: tr!("commands.actions.only_a_cable_reference_has_a").into(), next: Some("reference.goto") }
-        }
-        _ => Enabled::Ok,
-    }
 }
 
 const fn tool(
@@ -1092,7 +1092,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Delete",
         icon: Icon::Delete,
         group: None,
-        wheel: &[(K::Mixed, S::BottomLeft), (K::TerminalBlock, S::BottomLeft), (K::Aid, S::BottomLeft)],
+        wheel: &[(K::Mixed, S::BottomLeft), (K::TerminalBlock, S::BottomLeft), (K::Aid, S::BottomLeft), (K::Reference, S::BottomLeft)],
         key: Some(Key::Delete),
         search: &["erase", "remove"],
         searchable: true,
@@ -1191,10 +1191,37 @@ pub const ACTIONS: &[Action] = &[
     slot("wireend.connect", "connect", Params::StartAt, "Connect", Icon::Connect, &[(K::WireEnd, S::Top)], write),
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
-    slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
+    slot(
+        "terminal_block.label",
+        "terminalblocklabel",
+        Params::App(App::EditBox(BoxOf::TerminalLabel)),
+        "Edit label",
+        Icon::Edit,
+        &[(K::TerminalBlock, S::Top)],
+        write,
+    ),
     slot("terminal_block.jumper", "jumperbar", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
-    slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
+    slot(
+        "terminal_block.plan",
+        "stripplan",
+        Params::App(App::TerminalStripPlan),
+        "Go to strip plan",
+        Icon::GoTo,
+        &[(K::TerminalBlock, S::Right)],
+        ok,
+    ),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
+    // The wheel has one of the two: what the terminal does not do now.
+    slot(
+        "terminal_block.newnumber",
+        "setprop",
+        Params::App(App::NewNumberAfter(true)),
+        "New number after",
+        Icon::Number,
+        &[(K::TerminalBlock, S::TopLeft)],
+        write,
+    ),
+    slot("terminal_block.onenumber", "setprop", Params::App(App::NewNumberAfter(false)), "One number through", Icon::Number, &[], write),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[], write),
     // On a jumper bar's line only ([`wheel_for`]).
     Action {
@@ -1255,15 +1282,41 @@ pub const ACTIONS: &[Action] = &[
         write,
     ),
     // ---- Reference.
-    slot("reference.goto", "refgoto", Params::Id(IdOf::Source), "Go to target", Icon::GoTo, &[(K::Reference, S::Right), (K::Aid, S::Right)], ok),
+    slot(
+        "reference.editname",
+        "setprop",
+        Params::App(App::EditBox(BoxOf::ReferenceName)),
+        "Edit name",
+        Icon::Edit,
+        &[(K::Aid, S::Top), (K::Reference, S::Top)],
+        on_arrow,
+    ),
+    slot(
+        "reference.row",
+        "",
+        Params::App(App::ReferenceRow),
+        "Show row",
+        Icon::ShowRow,
+        &[(K::Aid, S::BottomRight), (K::Reference, S::BottomRight)],
+        ok,
+    ),
+    slot(
+        "reference.goto",
+        "refgoto",
+        Params::Id(IdOf::Source),
+        "Go to the other end",
+        Icon::GoTo,
+        &[(K::Reference, S::Right), (K::Aid, S::Right)],
+        ok,
+    ),
     slot(
         "reference.preview",
         "",
         Params::App(App::PreviewReference),
-        "Preview reference",
+        "Preview",
         Icon::Eye,
         &[(K::Reference, S::TopRight), (K::Aid, S::TopRight)],
-        is_cable_reference,
+        ok,
     ),
     // ---- Empty page and page row.
     slot(
@@ -1865,11 +1918,25 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let text = target.kind == ObjectKind::Text;
     let own: &[(Slot, Option<&str>)] = if target.jumper_bar.is_some() {
         // The line of the bar, which stands on no one terminal.
-        &[(Slot::BottomLeft, Some("jumper.hide")), (Slot::Top, None), (Slot::Left, None)]
+        &[
+            (Slot::BottomLeft, Some("jumper.hide")),
+            (Slot::Top, None),
+            (Slot::TopRight, None),
+            (Slot::BottomRight, None),
+            (Slot::Left, None),
+            (Slot::TopLeft, None),
+        ]
     } else if target.wires {
         &[(Slot::Left, Some("wire.inline")), (Slot::TopLeft, Some("wire.busbar")), (Slot::TopRight, None)]
     } else if target.kind == ObjectKind::Aid && target.arrow.is_none() {
-        &[(Slot::Left, Some("edit.move")), (Slot::TopRight, None), (Slot::Right, None), (Slot::TopLeft, None)]
+        &[
+            (Slot::Left, Some("edit.move")),
+            (Slot::Top, None),
+            (Slot::TopRight, None),
+            (Slot::Right, None),
+            (Slot::BottomRight, None),
+            (Slot::TopLeft, None),
+        ]
     } else if text && target.free_text {
         // What a person typed on the page is deleted, not hidden.
         &[
@@ -1893,10 +1960,10 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         // The words of a location box: nothing of a device.
         &[(Slot::Right, None), (Slot::BottomRight, None)]
     } else if target.kind == ObjectKind::Reference && target.cable.is_some() {
-        &[(Slot::TopLeft, None)]
+        &[(Slot::Top, Some("cable.edittag")), (Slot::TopLeft, None)]
     } else if target.kind == ObjectKind::Reference && target.arrow.is_none() {
         // A device's cross-reference stands beside its symbol.
-        &[(Slot::Left, Some("text.scoot")), (Slot::TopLeft, Some("text.position"))]
+        &[(Slot::Top, None), (Slot::BottomLeft, None), (Slot::Left, Some("text.scoot")), (Slot::TopLeft, Some("text.position"))]
     } else {
         &[]
     };

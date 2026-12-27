@@ -20,6 +20,7 @@ use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, Wires
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
 use ecad_model::connectivity::wiring::LabelForm;
+use ecad_model::objects::devices::TerminalNumbering;
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
 use ecad_widgets::wheel::{Event, Row, SlotSpec, Wheel};
@@ -177,6 +178,14 @@ impl crate::shell::app::App {
                 *slot = actions::find("wire.above");
             }
         }
+        // A terminal is offered what it does not do now; a pin of a connector has no numbering of its own.
+        if let Some(slot) = slots.iter_mut().find(|s| s.is_some_and(|a| a.id == "terminal_block.newnumber")) {
+            *slot = match self.numbering_at(&target) {
+                Some((_, _, TerminalNumbering::PassThrough)) => *slot,
+                Some((_, _, TerminalNumbering::NewNumber)) => actions::find("terminal_block.onenumber"),
+                None => None,
+            };
+        }
         if self.is_text_switched_off(&target) {
             for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "text.hide")) {
                 *slot = actions::find("text.show");
@@ -278,6 +287,20 @@ impl crate::shell::app::App {
             .collect()
         })
         .unwrap_or_default()
+    }
+
+    /// The strip and the label of the terminal of `target`, and how it numbers the wires through it.
+    fn numbering_at(&mut self, target: &Target) -> Option<(ecad_model::DeviceId, String, TerminalNumbering)> {
+        let p = self.project.clone()?;
+        let read = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let (strip, point) = terminal_clicked(doc, target)?;
+            let label = ecad_electrical::terminal_strips::terminal_blocks::position_label(doc, point);
+            let plan =
+                ecad_electrical::terminal_strips::strip_of(doc, strip).filter(|_| ecad_electrical::connectors::connector_of(doc, strip).is_none())?;
+            Some((strip, label.clone(), plan.numbering_of(&label)))
+        });
+        read.ok().flatten()
     }
 
     /// Whether `target` is a hidden text, drawn while hidden texts are shown.
@@ -757,7 +780,35 @@ impl crate::shell::app::App {
                 Some(cable) => self.show_cores(cable),
                 None => self.show_list(ListsView::Cables),
             },
-            App::TerminalStripRow => self.show_list(ListsView::TerminalBlocks),
+            App::TerminalStripPlan | App::TerminalStripRow => {
+                let found = target.and_then(|t| self.numbering_at(t)).map(|(strip, label, _)| (strip, label));
+                self.show_plan(found.as_ref().map(|(strip, _)| *strip).or(target.and_then(|t| t.component)));
+                if let Some(r) = self.dialogs.reports.as_mut().filter(|_| app == App::TerminalStripRow) {
+                    r.connection_points.pick = found;
+                }
+            }
+            App::NewNumberAfter(new) => {
+                let at = target.and_then(|t| self.numbering_at(t));
+                let (strip, label, _) = at.ok_or_else(|| AppError::refused(tr!("commands.actions.select_a_terminal_first")))?;
+                let value =
+                    <TerminalNumbering as ecad_model::Word>::word(if new { TerminalNumbering::NewNumber } else { TerminalNumbering::PassThrough });
+                let key = format!("{}{label}", ecad_electrical::terminal_strips::numbering::NUMBERING_PREFIX);
+                self.cad.run("setprop", json!({"device": strip.hex(), "key": key, "value": value})).map_err(AppError::from)?;
+            }
+            App::ReferenceRow => {
+                let t = target.ok_or_else(|| AppError::refused(tr!("shell.name_box.pick_the_object_first")))?;
+                if let Some(cable) = t.cable {
+                    self.show_cores(cable);
+                } else if let Some(device) = t.component {
+                    self.show_device_row(device);
+                } else {
+                    let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                    let name = p.read(&mut self.cad.session, |p, _| potential_of(p.ledger.document(), t))?;
+                    let name = name.ok_or_else(|| AppError::refused(tr!("shell.wheel.no_potential_on_it", name = t.name.to_string())))?;
+                    self.open_potentials();
+                    self.settings.potentials.pending = Some(name);
+                }
+            }
             App::PlcNodes => self.show_list(ListsView::Plc),
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
             App::Continuation => {
@@ -942,10 +993,10 @@ impl crate::shell::app::App {
             }
             App::Background => {
                 if !self.choose_background()? {
-                    self.type_template(a, target);
+                    self.type_template(a);
                 }
             }
-            App::Template => self.type_template(a, target),
+            App::Template => self.type_template(a),
         }
         Ok(())
     }
@@ -976,8 +1027,8 @@ impl crate::shell::app::App {
     }
 
     /// The command field with `a`'s command typed, for the person to fill in.
-    fn type_template(&mut self, a: &Action, target: Option<&Target>) {
-        let line = template(a, target, &self.picked());
+    fn type_template(&mut self, a: &Action) {
+        let line = template(a, &self.picked());
         self.command.text = line;
         self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
         self.command.focus = true;
@@ -1017,9 +1068,9 @@ fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     })
 }
 
-/// The Text panel's line for a template action (no form exists yet): the object's IDs filled in,
+/// The Text panel's line for a template action (no form exists yet): the picked objects' IDs filled in,
 /// the rest as `<placeholders>`.
-fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools::Picked) -> String {
+fn template(a: &Action, picked: &crate::commands::tools::Picked) -> String {
     let tool = match a.command {
         "setprop" => "ecad.setprop",
         "cableadd" => "ecad.cableadd",
@@ -1035,10 +1086,7 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         ("underlay", _) => return r#"underlay {"path":"<drawing>.dxf"}"#.to_string(),
         _ => {}
     }
-    match target.and_then(|t| t.connection_point) {
-        Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
-        None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
-    }
+    format!("{} {{}}", a.command)
 }
 
 /// The connector pin whose symbol is `t` (of a half drawn as one symbol, the pin nearest the point clicked), and its name.
@@ -1059,9 +1107,24 @@ fn pin_of(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::Connect
     Some((point, doc.connection_points().get(&point)?.label.as_ref()?.to_string()))
 }
 
+/// The potential the reference clicked carries: that of the wire on it, else the one of its name.
+fn potential_of(doc: &ecad_model::Document, t: &Target) -> Option<String> {
+    let on_wire = || {
+        let point = doc.representations().get(&t.representation?)?.connection_points.keys().next().copied()?;
+        let conn = doc.connectivity();
+        ecad_model::connectivity::wiring::net_potential(doc, conn.net(conn.net_of_connection_point(point)?)?).name
+    };
+    let named = || {
+        let name = ecad_electrical::continuations::name_of(doc, t.arrow?)?;
+        let rows = &doc.settings().wiring.potentials;
+        rows.iter().any(|p| p.name.as_str().eq_ignore_ascii_case(&name)).then_some(name)
+    };
+    on_wire().or_else(named)
+}
+
 /// The strip and connection point of the terminal clicked: the point itself, any point its symbol shows, or the one the
 /// clicked end of a wire is on.
-fn terminal_clicked(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::DeviceId, ecad_model::ConnectionPointId)> {
+pub(crate) fn terminal_clicked(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::DeviceId, ecad_model::ConnectionPointId)> {
     let on_symbol = || doc.representations().get(&t.representation?)?.connection_points.keys().next().copied();
     let on_end = || match doc.routes().get(&t.route?)?.ends[usize::from(t.end? == ecad_model::End::B)] {
         ecad_model::RouteEnd::Point(p) => Some(p),

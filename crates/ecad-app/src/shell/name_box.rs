@@ -1,5 +1,5 @@
 //! The name box: New Page, Rename Page, and the one text the wheel's Top edits on an object (a pin's name, a cable's
-//! tag).
+//! tag, a terminal's label, a reference's name).
 
 use crate::AppError;
 use crate::commands::actions::BoxOf;
@@ -13,6 +13,7 @@ use ecad_engine::pointer::kind::Target;
 use ecad_model::PageId;
 use ecad_text_macros::tr;
 use eframe::egui::{self};
+use serde_json::json;
 
 impl App {
     pub fn open_new_page_box(&mut self) {
@@ -56,6 +57,14 @@ impl App {
                     let tag = doc.cables().get(&cable)?.tag().unwrap_or_default().to_string();
                     Some((NameBoxKind::CableTag(cable), tag))
                 }
+                BoxOf::TerminalLabel => {
+                    let (_, point) = crate::shell::wheel::terminal_clicked(doc, t)?;
+                    Some((NameBoxKind::TerminalLabel(point), ecad_electrical::terminal_strips::terminal_blocks::position_label(doc, point)))
+                }
+                BoxOf::ReferenceName => {
+                    let arrow = t.arrow?;
+                    Some((NameBoxKind::ReferenceName(arrow), ecad_electrical::continuations::name_of(doc, arrow).unwrap_or_default()))
+                }
             }
         })?;
         let (kind, text) = found.ok_or_else(none)?;
@@ -88,6 +97,12 @@ impl App {
                 let set = CablenewParams { tag: Some(Some(TextOrNumber::Text(b.text.clone()))), ..Default::default() };
                 self.run_typed::<Cableedit>(&CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false })
             }
+            NameBoxKind::TerminalLabel(point) => {
+                self.run_line(&format!("terminalblocklabel {}", json!({"connection_point": point.hex(), "position": b.text})))
+            }
+            NameBoxKind::ReferenceName(arrow) => {
+                self.run_line(&format!("setprop {}", json!({"aids": [arrow.hex()], "key": "name", "value": b.text})))
+            }
         };
         match refused {
             None => {
@@ -118,6 +133,8 @@ impl App {
             NameBoxKind::Rename(_) => (tr!("shell.name_box.rename_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
             NameBoxKind::CableTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),
+            NameBoxKind::TerminalLabel(_) => (tr!("commands.actions.edit_label"), tr!("terminal_strips.plan.label")),
+            NameBoxKind::ReferenceName(_) => (tr!("commands.actions.edit_name"), tr!("history.panel.name")),
         };
         let mut enter = false;
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique("ecad.page_name_box"), heading, "ecad.page_name_box").small().show(

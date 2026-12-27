@@ -72,6 +72,10 @@ pub enum NameBoxKind {
     Pin(ecad_model::ConnectionPointId),
     /// `cableedit` of this cable with the typed tag.
     CableTag(ecad_model::CableId),
+    /// `terminalblocklabel` of this terminal with the typed label.
+    TerminalLabel(ecad_model::ConnectionPointId),
+    /// `setprop` of this reference with the typed name.
+    ReferenceName(ecad_model::AidId),
 }
 
 /// The small name box opened by the New Page tool, Rename Page, the Project

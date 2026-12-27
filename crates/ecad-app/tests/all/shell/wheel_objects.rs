@@ -62,7 +62,7 @@ fn properties_opens(h: &mut H, target: &Target) {
         if shut {
             h.state_mut().close_card(Card::Device);
         } else {
-            h.state_mut().open_inspector(RightTab::Checks);
+            h.state_mut().open_inspector(RightTab::Agent);
         }
         h.run_steps(3);
         act(h, "object.properties", target);
@@ -236,4 +236,100 @@ fn a_text_a_person_typed_is_deleted_and_moved() {
     let t = text(&mut h, "Spare words");
     let names: Vec<&str> = slots(&mut h, &t).iter().map(|x| x.0).collect();
     assert_eq!(names, ["Edit", "", "", "", "Properties", "Delete", "Move", ""]);
+}
+
+#[test]
+fn a_terminal() {
+    let (_tmp, mut h, _) = demo("wheel-terminal");
+    let d = doc(&mut h);
+    let (strip, plan) = d
+        .devices()
+        .keys()
+        .filter(|c| ecad_electrical::connectors::connector_of(&d, **c).is_none())
+        .find_map(|c| ecad_electrical::terminal_strips::strip_of(&d, *c).filter(|s| s.blocks().count() > 2).map(|s| (*c, s.clone())))
+        .expect("the demo has a strip");
+    let (point, page, place) = d
+        .connection_points_of(strip)
+        .find_map(|(p, x)| {
+            plan.block(x.label.as_deref()?)?;
+            let (rep, r) = d.representations_of(ecad_model::Subject::Device(strip)).find(|(_, r)| r.connection_points.contains_key(&p))?;
+            let _ = rep;
+            let all = ecad_model::connectivity::derive::connection_point_positions(&d, r.page);
+            Some((p, r.page, all.into_iter().find(|(q, _, _)| *q == p)?.2))
+        })
+        .expect("a terminal of it is drawn");
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    let mut t = at(&mut h, place.x, place.y);
+    // The right-click may land on the wire's end there: the terminal is meant.
+    if t.kind != ObjectKind::TerminalBlock {
+        t = Target {
+            kind: ObjectKind::TerminalBlock,
+            component: Some(strip),
+            connection_point: Some(point),
+            conductor: None,
+            route: None,
+            end: None,
+            ..t
+        };
+    }
+    let label = |h: &mut H| doc(h).connection_points()[&t.connection_point.unwrap()].label.as_ref().unwrap().to_string();
+    let s = slots(&mut h, &t);
+    let names: Vec<&str> = s.iter().map(|x| x.0).collect();
+    assert_eq!(names[..7], ["Edit label", "Jumper bar", "Go to strip plan", "Show row", "Properties", "Delete", "Scoot"]);
+    assert_eq!(s[1].1, ["Accessory"]);
+
+    // One number through, or a new number after: whichever it is not, and one click turns it over, for this terminal alone.
+    let own = |h: &mut H| doc(h).devices().get(&strip).and_then(|_| ecad_electrical::terminal_strips::strip_of(&doc(h), strip).cloned()).unwrap();
+    let was = own(&mut h).numbering_of(&label(&mut h));
+    let (offered, id) = match was {
+        ecad_model::objects::devices::TerminalNumbering::PassThrough => ("New number after", "terminal_block.newnumber"),
+        ecad_model::objects::devices::TerminalNumbering::NewNumber => ("One number through", "terminal_block.onenumber"),
+    };
+    assert_eq!(names[7], offered);
+    let strips_own = own(&mut h).numbering;
+    act(&mut h, id, &t);
+    let at_label = label(&mut h);
+    assert_ne!(own(&mut h).numbering_of(&at_label), was);
+    assert_eq!(own(&mut h).numbering, strips_own, "the strip's own setting stays");
+    assert_ne!(slots(&mut h, &t)[7].0, offered, "turned over");
+
+    act(&mut h, "terminal_block.row", &t);
+    assert_eq!(h.state().table_shown(), Some(ListsView::TerminalBlocks));
+    let picked = h.state().dialogs.reports.as_ref().unwrap().connection_points.table.selection.keys().len();
+    assert!(picked > 0, "its row is picked");
+    act(&mut h, "terminal_block.label", &t);
+    type_in_the_box(&mut h, "T77");
+    assert_eq!(label(&mut h), "T77");
+}
+
+#[test]
+fn an_arrow_to_another_page() {
+    let (_tmp, mut h, _) = demo("wheel-arrow");
+    new_page(&mut h);
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "24V"}));
+    new_page(&mut h);
+    run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "Z1"}));
+    let t = at(&mut h, 100.0, 98.0);
+    assert_eq!(t.kind, ObjectKind::Aid, "{}", t.name);
+    let names: Vec<&str> = slots(&mut h, &t).iter().map(|x| x.0).collect();
+    assert_eq!(names, ["Edit name", "Preview", "Go to the other end", "Show row", "Properties", "Delete", "Scoot", "Arrow head"]);
+    let head = &actions::find("arrow.head").unwrap();
+    assert!(matches!(head.params, actions::Params::Choose(_)), "its heads are a list");
+    act(&mut h, "reference.editname", &t);
+    type_in_the_box(&mut h, "24V");
+    let arrow = t.arrow.unwrap();
+    assert_eq!(ecad_electrical::continuations::name_of(&doc(&mut h), arrow).as_deref(), Some("24V"));
+    act(&mut h, "reference.preview", &t);
+    assert!(h.state().dialogs.preview.is_some(), "the other end's page in a window");
+    h.state_mut().dialogs.preview = None;
+    act(&mut h, "reference.row", &t);
+    let p = &h.state().settings.potentials;
+    let picked: Vec<&str> = p.table.selection.keys().iter().map(|k| p.source.rows[*k].name.as_str()).collect();
+    assert_eq!((h.state().potentials_shown(), picked), (true, vec!["24V"]));
+    let here = *doc(&mut h).page_order().last().unwrap();
+    h.state_mut().show_page(here).unwrap();
+    h.run_steps(3);
+    act(&mut h, "reference.goto", &t);
+    assert_ne!(h.state().panel.active, Some(here));
 }
