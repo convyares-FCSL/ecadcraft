@@ -16,6 +16,7 @@
 //!   what changed alone, in a later frame or before an agent's answer.
 //! - The report models are no part of a commit. [`Views::reports`] brings them up to date when they are read, whole, so
 //!   nobody can read old ones; [`Views::last_reports`] is what sheet counts and page numbers go by in between.
+//!   A commit does not free the ones they replace either: that is done on a thread of its own.
 //!
 //! Every derived view has one way in: this set. Another document state (an
 //! issued or finalised revision) is read through [`Views::detached`].
@@ -94,7 +95,7 @@ impl<T> Default for Whole<T> {
     }
 }
 
-impl<T> Whole<T> {
+impl<T: Send + 'static> Whole<T> {
     /// The model as the document is.
     fn read(&self, build: impl FnOnce() -> T) -> &T {
         self.now.get_or_init(build)
@@ -105,11 +106,19 @@ impl<T> Whole<T> {
         self.now.get().or(self.last.as_ref())
     }
 
-    /// The document changed.
+    /// The document changed. The model before the last is let go of here, but not at the edit's cost ([`free_apart`]).
     fn stale(&mut self) {
         if let Some(was) = self.now.take() {
-            self.last = Some(was);
+            free_apart(self.last.replace(was));
         }
+    }
+}
+
+/// Free `old` on a thread of its own: a model of a large project is very many small pieces, and giving them back takes
+/// far longer than the edit that made it old. Where no thread can be started it is freed here.
+fn free_apart<T: Send + 'static>(old: Option<T>) {
+    if let Some(old) = old {
+        let _ = std::thread::Builder::new().name("ecad-free".into()).spawn(move || drop(old));
     }
 }
 
@@ -783,5 +792,45 @@ where
             continue;
         }
         view.note(cx, effect, scope);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{Sender, channel};
+    use std::thread::{ThreadId, current};
+
+    use super::Whole;
+
+    /// A model that says which it is and on which thread it is freed.
+    struct Model(u32, Sender<(u32, ThreadId)>);
+
+    impl Drop for Model {
+        fn drop(&mut self) {
+            let _ = self.1.send((self.0, current().id()));
+        }
+    }
+
+    /// An edit works no model out and frees none itself, however large; the last one stays for what goes by it.
+    #[test]
+    fn an_edit_neither_builds_nor_frees_a_model() {
+        let (tx, freed) = channel();
+        let mut kept = Whole::default();
+        let mut built = 0;
+        for edit in 1..=3 {
+            built += 1;
+            kept.read(|| Model(built, tx.clone()));
+            kept.read(|| unreachable!("it is up to date"));
+            kept.stale();
+            // Another edit with nothing read between.
+            kept.stale();
+            assert_eq!(kept.last().map(|m| m.0), Some(edit), "the last one read is still there");
+            if edit > 1 {
+                let (which, on) = freed.recv().unwrap();
+                assert_eq!(which, edit - 1);
+                assert_ne!(on, current().id(), "the edit's own thread freed it");
+            }
+            assert!(freed.try_recv().is_err(), "nothing else is freed");
+        }
     }
 }
