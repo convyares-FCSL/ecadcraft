@@ -11,9 +11,9 @@
 //! - A continuation is a tagless component made from the starter definition `continuation`,
 //!   with one connection point keyed `1`.
 //! - Labels use the project's label height and colour style (wiring settings) and are placed so
-//!   none touches another label or another wire (`labels_on_page_with`). Each place tried looks
-//!   only at the lines and labels filed near it (`label_grid`), so laying out a page grows with
-//!   its labels, not with their square.
+//!   none touches a symbol, a continuation arrow, another text or another wire while its wire has a free place
+//!   (`label_places`). Each place tried looks only at what is filed near it (`label_grid`), so laying out a page
+//!   grows with its labels, not with their square.
 //! - A page's wires read the project's wire types once for the whole page
 //!   ([`crate::styles::wire::WireDraws`], passed to every per-wire loop), so the size of the
 //!   wire type table costs nothing per wire. In the same way each net on the page is read once for all its lines
@@ -45,6 +45,7 @@ pub mod incoming;
 pub mod joining;
 pub mod kept_number;
 pub mod label_grid;
+pub(crate) mod label_places;
 pub mod label_rule;
 pub mod labels;
 pub mod minimum;

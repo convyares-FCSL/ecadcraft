@@ -638,11 +638,12 @@ pub(crate) fn project_page_kept(
     // A head's contact table is one object: its parts are one selectable group, so a click picks the whole table and
     // a drag moves it (`translate`).
     let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
-    for part in crate::references::draw::devices::parts_on_page(doc, page) {
+    let references = crate::references::draw::devices::parts_on_page(doc, page);
+    for part in &references {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        let mut e = device_reference_entity(&draw, &part, h);
+        let mut e = device_reference_entity(&draw, part, h);
         // A continuation's other-end text in the sheet's Ink 2.
-        crate::continuations::draw::colour(doc, &part, &mut e, colours);
+        crate::continuations::draw::colour(doc, part, &mut e, colours);
         ents.push(e);
         map.insert_device_reference(part.rep, part.index, h);
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
@@ -671,9 +672,10 @@ pub(crate) fn project_page_kept(
         map.insert_device_reference(part.rep, part.index, h);
     }
     // The headings over groups of connection points, derived the same way.
-    for part in ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK) {
+    let headings = ecad_electrical::devices::commands::point_heading::headings_on_page(doc, page, &texts, &crate::styles::draw::LOOK);
+    for part in &headings {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        ents.push(device_reference_entity(&draw, &part, h));
+        ents.push(device_reference_entity(&draw, part, h));
         map.insert_device_reference(part.rep, part.index, h);
     }
     // Jumper bar lines: derived on every draw, never stored.
@@ -782,7 +784,9 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
-    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, Some(&texts), &draws) {
+    let drawn =
+        ecad_electrical::wires::labels::Drawn { texts: Some(&texts), references: Some(&references), headings: Some(&headings), cables: Some(&fans) };
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, drawn, &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }

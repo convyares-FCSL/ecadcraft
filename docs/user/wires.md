@@ -424,6 +424,12 @@ potential on a wire with an automatic number numbers it in that potential's sequ
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
+**Where a number stands.** The program puts a number at the middle of its wire's longest straight, and never on a symbol, a
+continuation arrow or another text while the wire has a free place: it goes to the other side of the wire, further along it, or to
+another straight of the same line. When a number put inline has no room, the number beside it moves along its own wire.
+Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
+it, whatever is there.
+
 **Numbers in a row.** **Align** slides wire numbers along their wires until they are level with one you click
 ([Line tags up](styles.md#line-tags-up)).
 
@@ -462,9 +468,7 @@ drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the
 **Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the wire breaks and
 the number stands in the gap, about 1 mm clear at each end, with the cross-section and colour in smaller text just below it
 (right of an upward-reading wire), the size towards its start and the colour towards its end. Only the drawing has the gap:
-the wire is still one wire. The number stands on the wire's longest straight, clear of symbols, other labels, texts and wires,
-and the label beside it moves along its own wire when there is no room for both; one you placed by hand stays where you put
-it. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
+the wire is still one wire. Where there is no room for the gap on any straight of the wire, the number is written beside the wire. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
 the project's. **Box round an inline number**, beside it, draws a box round every inline number of the project, at least 10 mm
 long. It is off by default, because a box in a wire reads as a resistor or a fuse. Typed:
 `setdefault {"key": "wiring.label_box", "value": "yes"}`.

@@ -76,7 +76,7 @@ impl Command for Cloudchanges {
             let doc = p.ledger.document();
             let arc = clouds::SQUARE_MM * unit_scale(doc.settings().length_unit);
             let (lines, draws, none) = (LineWires::new(doc), WireDraws::new(doc), BTreeSet::new());
-            let labels = |page| crate::wires::draw::labels_on_page_with(doc, &lines, page, &none, None, &draws);
+            let labels = |page| crate::wires::draw::labels_on_page_with(doc, &lines, page, &none, Default::default(), &draws);
             let mut round = clouds::round_changes(doc, &compare::rows(&from.doc, doc), labels);
             round.retain(|(page, _)| ecad_electrical::pages::generated::kind_of(doc, *page).is_none());
             let (mut ops, mut pages, mut drawn) = (Vec::new(), BTreeSet::new(), 0);
