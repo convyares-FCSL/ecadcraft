@@ -20,12 +20,12 @@ ecad-canvas = { workspace = true }
 # The MCP protocol, and the client's end of the channel to an ECAD window.
 craft-mcp-server = { workspace = true }
 craft-control = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 # The tests name the electrical rules they check.
 ecad-electrical = { workspace = true }
-serde = { workspace = true }
 # The tests read text styles' replies as their types.
 ecad-drawing-style = { workspace = true }
 # The bridge tests run the MCP server against the real window.

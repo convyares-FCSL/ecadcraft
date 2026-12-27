@@ -22,7 +22,7 @@ program is `target/release/ecad-mcp` (`ecad-mcp.exe` on Windows).
 
 ```
 ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
-         [--launch] [--create] [<project.ecad>]
+         [--launch] [--create] [--script <file> [--keep-going]] [<project.ecad>]
 ```
 
 | Option | Does |
@@ -35,6 +35,7 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | `--agent <name>` | record the agent's changes under this name instead of the client's own |
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
+| `--script <file>`, `--keep-going` | run the commands of a file, or of stdin, instead of serving a client, and end: [Scripts](scripts.md) |
 | `--help`, `--version` | usage; the version |
 
 Register it with Claude Code, headless on one file:

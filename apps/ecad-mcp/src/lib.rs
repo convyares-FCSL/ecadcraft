@@ -16,6 +16,8 @@
 //! - **caps**: request size ([`MAX_REQUEST_BYTES`]), batch length ([`MAX_BATCH`]) and
 //!   transactions per call (`MAX_TRANSACTIONS_PER_CALL`).
 //!
+//! **Scripts** ([`script`]): with `--script` the commands come from a file or stdin instead of a client, one `execute` call each.
+//!
 //! No tool takes typed command lines or scripts, or opens a file: typed lines could reach file commands and several
 //! commands per call.
 //!
@@ -33,11 +35,12 @@ pub mod args;
 pub mod bridge;
 pub mod demo;
 pub mod launch;
+pub mod script;
 
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
-use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
 use craft_mcp_server::{Contents, Info, Server, Tools};
@@ -612,14 +615,38 @@ impl EcadMcp {
 
     /// Tell the window this server is going (`ecad.bye`, best effort). Called when input closes.
     pub fn bye(&mut self) {
-        if let Ok(mut s) = self.state_mut() {
-            if let Some(l) = s.local.as_mut()
-                && let Err(e) = l.project.write_rest(&mut l.session)
-            {
-                eprintln!("ecad-mcp: {}", l.project.left_with(&mut l.session, &e));
-            }
-            if let Some(l) = s.link.as_mut() {
-                l.bye();
+        if let Err(e) = self.leave() {
+            eprintln!("ecad-mcp: {e}");
+        }
+    }
+
+    /// Write what the project's file lacks, and say `ecad.bye` when bridged.
+    ///
+    /// # Errors
+    /// The file could not take the changes, in words that say where they are.
+    pub(crate) fn leave(&mut self) -> Result<(), String> {
+        let mut s = self.state_mut()?;
+        let written = match s.local.as_mut() {
+            Some(l) => l.project.write_rest(&mut l.session).map_err(|e| l.project.left_with(&mut l.session, &e)),
+            None => Ok(()),
+        };
+        if let Some(l) = s.link.as_mut() {
+            l.bye();
+        }
+        written
+    }
+
+    /// The next line of `lines` and whether it was too long, `None` at the end; the project's file is written while waiting.
+    pub(crate) fn next_line(&mut self, lines: &Receiver<ReadLine>) -> std::io::Result<Option<(Vec<u8>, bool)>> {
+        loop {
+            let next = match self.write_when_due() {
+                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(again) => lines.recv_timeout(again),
+            };
+            match next {
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
+                Ok(read) => return read,
             }
         }
     }
@@ -631,33 +658,9 @@ impl EcadMcp {
     ///
     /// # Errors
     /// Reading `input` or writing `output` failed.
-    pub fn serve(&mut self, mut input: impl BufRead + Send + 'static, mut output: impl Write) -> std::io::Result<()> {
-        // One line read ahead at most.
-        let (tx, lines) = sync_channel(0);
-        std::thread::Builder::new().name("ecad-mcp-input".into()).spawn(move || {
-            loop {
-                let mut line = Vec::new();
-                let read = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES).map(|(read, over)| (read > 0).then_some((line, over)));
-                let more = matches!(read, Ok(Some(_)));
-                if tx.send(read).is_err() || !more {
-                    return;
-                }
-            }
-        })?;
-        loop {
-            let next = match self.write_when_due() {
-                None => lines.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                Some(again) => lines.recv_timeout(again),
-            };
-            let (line, over) = match next {
-                Err(RecvTimeoutError::Timeout) => continue,
-                Ok(Ok(Some(line))) => line,
-                Ok(Err(e)) => return Err(e),
-                Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => {
-                    self.bye();
-                    return Ok(());
-                }
-            };
+    pub fn serve(&mut self, input: impl BufRead + Send + 'static, mut output: impl Write) -> std::io::Result<()> {
+        let lines = read_ahead(input)?;
+        while let Some((line, over)) = self.next_line(&lines)? {
             let reply = if over {
                 Some(error(Value::Null, INVALID_REQUEST, format!("request too large (over {MAX_REQUEST_BYTES} bytes)")).to_string())
             } else {
@@ -672,6 +675,8 @@ impl EcadMcp {
                 output.flush()?;
             }
         }
+        self.bye();
+        Ok(())
     }
 
     /// A new request line starts: it is one call for the transaction cap, batches included.
@@ -779,6 +784,25 @@ impl EcadMcp {
             _ => self.inner.handle(msg),
         }
     }
+}
+
+/// A line read from the input and whether it was too long, or `None` at its end.
+pub(crate) type ReadLine = std::io::Result<Option<(Vec<u8>, bool)>>;
+
+/// The lines of `input`, read on a thread of its own, one line ahead at most.
+pub(crate) fn read_ahead(mut input: impl BufRead + Send + 'static) -> std::io::Result<Receiver<ReadLine>> {
+    let (tx, lines) = sync_channel(0);
+    std::thread::Builder::new().name("ecad-mcp-input".into()).spawn(move || {
+        loop {
+            let mut line = Vec::new();
+            let read = read_line_capped(&mut input, &mut line, MAX_REQUEST_BYTES).map(|(read, over)| (read > 0).then_some((line, over)));
+            let more = matches!(read, Ok(Some(_)));
+            if tx.send(read).is_err() || !more {
+                return;
+            }
+        }
+    })?;
+    Ok(lines)
 }
 
 /// Read one line into `buf` (newline included), keeping at most `max` bytes: a longer line is

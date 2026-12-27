@@ -621,7 +621,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | AGT-1 W | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Built: control passes with its first change, and comes back when it is done, quiet for a minute or gone | Owner |
 | AGT-2 W | An agent gets typed replies, and a refusal as a kind as well as a sentence | Built: a failed call has a kind from a closed list of eight beside its sentence, and every command offered has the schema of its reply. A rule that has only a sentence is `not_allowed` | Design |
 | AGT-3 ✓ | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
-| AGT-7 | A command line for scripts, under the same rule: one program writes at a time | Agents run headless; one at a time | Owner |
+| AGT-7 W | A command line for scripts, under the same rule: one program writes at a time | Built: `ecad-mcp --script` runs a list of commands from a file or stdin, answers in JSON lines, and its exit code says how it ended | Owner |
 
 **Files, history and format**
 

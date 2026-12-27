@@ -218,3 +218,67 @@ fn pictures_of_the_control_bar() {
     h.run_steps(5);
     shot(&h, "4-narrow-window.png");
 }
+
+/// A script in the window's project goes by the same rule: its change is refused once control is taken back, and it stops there.
+#[test]
+fn a_script_stops_when_control_is_taken_back() {
+    let (mut h, port) = live_app();
+    let (tx, answers) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (to, lines) = std::sync::mpsc::channel::<Vec<u8>>();
+    let script = std::thread::spawn(move || {
+        let opts = ecad_mcp::Options { write: true, agent: Some("script".into()) };
+        let mut s = ecad_mcp::EcadMcp::connect(port, false, ecad_mcp::opener(None, false, true), opts).unwrap();
+        s.run_script(std::io::BufReader::new(Lines(lines, Vec::new())), Answers(tx), false).unwrap()
+    });
+    let ask = |h: &mut H, y: f64| {
+        to.send(format!("wire {}\n", wire(y)).into_bytes()).unwrap();
+        let (mut said, start) = (Vec::new(), std::time::Instant::now());
+        while !said.ends_with(b"\n") {
+            assert!(start.elapsed() < crate::window::bridge::GUARD);
+            h.run_steps(1);
+            said.extend(answers.try_iter().flatten());
+        }
+        serde_json::from_slice::<serde_json::Value>(&said).unwrap()
+    };
+    assert_eq!(ask(&mut h, 0.0)["ok"], json!(true));
+    assert!(bar(&h).unwrap().starts_with("script is changing this project"));
+    key(&mut h);
+    let refused = ask(&mut h, 5.0);
+    assert_eq!((&refused["ok"], &refused["kind"], &refused["error"]), (&json!(false), &json!("read_only"), &json!(TAKEN_BACK)));
+    // It says goodbye to the window as it ends.
+    while !script.is_finished() {
+        h.run_steps(1);
+    }
+    let done = script.join().unwrap();
+    assert_eq!((done.ran, done.refused, done.stopped_at), (1, 1, Some(2)));
+    assert_eq!(conductors(&mut h), 1);
+}
+
+/// What a script reads: each message sent, until the sender goes.
+struct Lines(std::sync::mpsc::Receiver<Vec<u8>>, Vec<u8>);
+
+impl std::io::Read for Lines {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.1.is_empty() {
+            self.1 = self.0.recv().unwrap_or_default();
+        }
+        let n = buf.len().min(self.1.len());
+        buf[..n].copy_from_slice(&self.1[..n]);
+        self.1.drain(..n);
+        Ok(n)
+    }
+}
+
+/// Where a script writes its answers.
+struct Answers(std::sync::mpsc::Sender<Vec<u8>>);
+
+impl std::io::Write for Answers {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.send(buf.to_vec()).map_err(std::io::Error::other)?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
