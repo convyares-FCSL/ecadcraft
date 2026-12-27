@@ -245,6 +245,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-84 W | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
 | DEV-85 W | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Mended: the test holds the write of the file back until Merge, and a second test covers a branch that is in the file already. The app was right: it says a branch was saved only when it had to save it; the guide says so now | Found in wave 5 |
 | DEV-86 W | A page of the device list shows its Size and Mounting columns | Built: off until they are ticked, on the page and in its CSV and Excel files | Found building PAN-3 |
+| DEV-87 | The connector builder's saved starting values are written the way the app's other project changes are: `only_listed_files_change_the_project_outside_a_command` | The test fails: `shell/connector.rs` calls `configure` and is not on the test's list. Either it goes through a command, or its place on the list is agreed | Found building PAN-33 |
 
 **Terminals**
 
