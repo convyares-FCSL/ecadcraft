@@ -375,7 +375,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-88 W | The Cables list sorts every cable by the column clicked, over all its pages | Built: every cable is sorted, as on its report page, and one page bar under the table turns the pages | Found building REP-10 |
 | WIR-89 W | In the cable types list, a type's manufacturer, part number and supplier are the ones its cables agree on, and it says when they differ | Built: the cell reads `differ: Copperline, Fieldbus Co`; a cable that names none does not count | Found building REP-10 |
 | WIR-90 W | A wire's number never stands on a symbol, a continuation arrow or another text while its wire has a free place: on either side of it, further along it, or on another straight of the line | Built. Where nothing is free it takes the place that covers least. An inline number with no room on its wire is written beside it. One moved by hand stays | Building WIR-87 |
-| WIR-91 | An inline number on a wire of two colours has its gap in both of them | On a green and yellow wire the second colour's dashes run on through the gap and the number: they are drawn over it | Found building WIR-90 |
+| WIR-91 W | An inline number on a wire of two colours has its gap in both of them | Built. The number and its gap lie over the second colour's dashes, on screen and in print; so does the cover of a T | Found building WIR-90 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**

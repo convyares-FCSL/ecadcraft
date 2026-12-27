@@ -484,7 +484,8 @@ drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the
 
 **Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the wire breaks and
 the number stands in the gap, about 1 mm clear at each end, with the cross-section and colour in smaller text just below it
-(right of an upward-reading wire), the size towards its start and the colour towards its end. Only the drawing has the gap:
+(right of an upward-reading wire), the size towards its start and the colour towards its end. A wire of two colours has the gap in
+both, on screen, in print, in a PDF and in a DXF. Only the drawing has the gap:
 the wire is still one wire. Where there is no room for the gap on any straight of the wire, the number is written beside the wire. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
 the project's. **Box round an inline number**, beside it, draws a box round every inline number of the project, at least 10 mm
 long. It is off by default, because a box in a wire reads as a resistor or a fuse. Typed:

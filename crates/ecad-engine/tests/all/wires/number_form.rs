@@ -49,6 +49,26 @@ fn a_lines_own_word_wins_and_only_a_difference_is_kept() {
     h.check();
 }
 
+/// The gap of an inline number lies over the wire and over the second colour's dashes, so neither runs through the number, also
+/// when the colour comes after the number.
+#[test]
+fn an_inline_numbers_gap_covers_both_colours_of_its_wire() {
+    use ecad_canvas::doc::EntityKind;
+    let mut h = H::new(0x1F04);
+    let page = h.first_page();
+    let (w, _) = wired(&mut h);
+    h.run("wirelabelform", json!({"wires": [w.hex()], "form": "inline"})).unwrap();
+    for colour in ["GNYE", "BUWH"] {
+        h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": colour})).unwrap();
+        let shown = h.pv(|p, pg| pg.entities_of(p, page));
+        let gap = shown.iter().position(|e| matches!(e.kind, EntityKind::Wipeout(_))).expect("the number has its gap");
+        let dashes = shown.iter().enumerate().filter(|(_, e)| e.common.layer == ecad_electrical::wires::DASH_LAYER);
+        let last = dashes.map(|(i, _)| i).max().expect("the wire has its second colour");
+        assert!(gap > last, "{colour}: the gap at {gap}, a dash at {last}");
+    }
+    h.check();
+}
+
 #[test]
 fn a_copy_and_both_parts_of_a_split_line_keep_it() {
     let mut h = H::new(0x1F02);
@@ -64,4 +84,19 @@ fn a_copy_and_both_parts_of_a_split_line_keep_it() {
     assert!(h.doc().routes().contains_key(&line));
     assert_eq!(forms(&mut h), [Some(LabelForm::Inline); 3]);
     h.check();
+}
+
+/// What is printed and written to a DXF is in the same order: the gap after both colours.
+#[test]
+fn the_gap_lies_over_both_colours_in_a_dxf_too() {
+    let mut h = H::new(0x1F05);
+    let (w, _) = wired(&mut h);
+    h.run("wirelabelform", json!({"wires": [w.hex()], "form": "inline"})).unwrap();
+    h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": "GNYE"})).unwrap();
+    let v = h.run("exportdxf", json!({"colour": "colour"})).unwrap();
+    let raw = String::from_utf8(crate::export::dxf::b64(v["files"][0]["data"].as_str().unwrap())).unwrap();
+    let entities: Vec<&str> = raw.lines().map(str::trim).skip_while(|l| *l != "ENTITIES").take_while(|l| *l != "OBJECTS").collect();
+    let gap = entities.iter().position(|l| *l == "WIPEOUT").expect("the number has its gap");
+    let last = entities.iter().rposition(|l| *l == ecad_electrical::wires::DASH_LAYER).expect("the wire has its second colour");
+    assert!(gap > last, "the gap at line {gap}, a dash at {last}");
 }
