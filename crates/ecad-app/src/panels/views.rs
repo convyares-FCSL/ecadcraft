@@ -75,7 +75,7 @@ impl PlateDrawing {
     /// Its button, with the stable id `id`: the page it is on, else one that makes it.
     pub(crate) fn button(&self, ui: &mut egui::Ui, id: &str, writable: bool) -> bool {
         let (words, hint) = match &self.page {
-            Some((_, n)) => (tr!("panels.views.plate_page", n = n.clone()), tr!("panels.views.plate_page_hint")),
+            Some((_, n)) => (tr!("shell.status_bar.page_n", n = n.clone()), tr!("panels.views.plate_page_hint")),
             None => (tr!("commands.actions.new_page").to_string(), tr!("panels.views.plate_new_hint")),
         };
         let r = ui.add_enabled(writable || self.page.is_some(), prim::Button::new(&words).small()).on_hover_text(hint);

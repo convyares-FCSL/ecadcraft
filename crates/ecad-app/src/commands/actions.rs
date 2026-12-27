@@ -1667,7 +1667,7 @@ pub const ACTIONS: &[Action] = &[
     },
     Action {
         searchable: false,
-        ..slot("panelitem.drilling", "", Params::App(App::DrillingDrawing), "Drilling drawing", Icon::NewPage, &[(K::PanelItem, S::Right)], ok)
+        ..slot("panelitem.drilling", "", Params::App(App::DrillingDrawing), "Drilling drawing", Icon::GoTo, &[(K::PanelItem, S::Right)], ok)
     },
     slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),
     slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopRight), (K::PanelItem, S::TopRight)], write),
