@@ -15,7 +15,7 @@ use ecad_model::objects::power::{
 };
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
-    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op, PointRole, Polarity,
+    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListTag, Location, LocationId, Op, PointRole, Polarity,
     StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
@@ -29,7 +29,7 @@ fn power_values_are_shown_raw_and_readable() {
     let (loc, e, g, t): (LocationId, EnclosureId, DeviceId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let project_before = l.document().project().clone();
     let mut project_after = project_before.clone();
-    project_after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    project_after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     let settings_before = l.document().settings().clone();
     let mut settings_after = settings_before.clone();
     settings_after.power.groups.push(DiversityGroup { name: Text::new("Valves").unwrap(), on: OnAtOnce::Count(4) });

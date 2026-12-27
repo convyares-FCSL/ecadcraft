@@ -280,7 +280,7 @@ pub(crate) struct PartLine {
     pub(crate) half: Option<ecad_electrical::reports::bom::HalfOf>,
     pub(crate) serves: String,
     pub(crate) can_serve: bool,
-    /// A loose item: its tag, where it goes and what it is for, as their codes, and where it goes with none typed.
+    /// A loose item: its tag, where it goes and what it is for, as their tags, and where it goes with none typed.
     pub(crate) tag: String,
     pub(crate) location: String,
     pub(crate) function: String,
@@ -354,11 +354,11 @@ fn on_bom_text(on: Option<OnBom>) -> &'static str {
 impl PartLine {
     /// Loose item `p`'s part, its quantity as it is typed (`3 m`).
     pub(crate) fn of_item(doc: &ecad_model::Document, p: &ecad_model::objects::loose_part::LoosePart) -> PartLine {
-        use ecad_electrical::locations::designations::{code_of, default_key};
+        use ecad_electrical::locations::designations::{default_key, designation_of};
         use ecad_model::objects::loose_part::ItemUnit;
         let own = |v: Option<&str>| v.unwrap_or_default().to_string();
         let metres = p.unit() == ItemUnit::Metres;
-        let code = |a, id: Option<String>| id.and_then(|k| code_of(doc, a, &k)).unwrap_or_default();
+        let tag = |a, id: Option<String>| id.and_then(|k| designation_of(doc, a, &k)).unwrap_or_default();
         PartLine {
             n: 0,
             qty: if metres { format!("{} m", p.qty()) } else { p.qty().to_string() },
@@ -375,9 +375,9 @@ impl PartLine {
             stock_length: p.part.stock_length.map(|l| l.to_string()).unwrap_or_default(),
             metres,
             tag: own(p.tag.as_ref().map(|t| t.as_str())),
-            location: code(Aspect::Location, p.location.map(|l| l.hex())),
-            function: code(Aspect::Function, p.function.map(|f| f.hex())),
-            default_location: code(Aspect::Location, default_key(doc.project(), Aspect::Location)),
+            location: tag(Aspect::Location, p.location.map(|l| l.hex())),
+            function: tag(Aspect::Function, p.function.map(|f| f.hex())),
+            default_location: tag(Aspect::Location, default_key(doc.project(), Aspect::Location)),
             ..PartLine::default()
         }
     }
@@ -393,7 +393,7 @@ pub(crate) enum PartsOwner {
     Device(DeviceId),
     /// A cable: its one line is the cable's own manufacturer, part number and description (`cableedit`).
     Cable(ecad_model::CableId),
-    /// An enclosure: its one line is its own part (`enclosure`, by its location's code).
+    /// An enclosure: its one line is its own part (`enclosure`, by its location's tag).
     Enclosure(ecad_model::EnclosureId, String),
     /// A loose item: its one line is its own part (`bomitem`).
     Item(ecad_model::LoosePartId),
@@ -427,11 +427,11 @@ pub(crate) struct Parts {
 pub(crate) enum FieldOn {
     /// A device: `setprop`.
     Device(DeviceId),
-    /// The enclosure of the location with this code: `enclosure`.
+    /// The enclosure of the location with this tag: `enclosure`.
     Enclosure(ecad_model::EnclosureId, String),
     /// An enclosure's panel layout page: `pageprops`. Its fields are kept with the enclosure's.
     PanelPage(ecad_model::EnclosureId, ecad_model::PageId),
-    /// Whether the enclosure of the location with this code has a door: `enclosure` with its door `none`,
+    /// Whether the enclosure of the location with this tag has a door: `enclosure` with its door `none`,
     /// or the size given here (the enclosure's outer width and height).
     Door(ecad_model::EnclosureId, String, String),
     /// A location's or function's description, `key` its language: `designationedit`.
@@ -644,11 +644,11 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     }
     // Panels: the picked location's enclosure, or the enclosure of the layout page shown.
     if t.panels_shown() {
-        let (id, code) = t.panels_picked()?;
+        let (id, tag) = t.panels_picked()?;
         let enc = t.shell.panels.picked_enclosure.as_ref()?;
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
         let heat = crate::power::heat_form::section(t, id);
-        let mut d = crate::panels::enclosure_detail(id, &code, enc, heat, None, page);
+        let mut d = crate::panels::enclosure_detail(id, &tag, enc, heat, None, page);
         d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
         return Some(d);
     }
@@ -683,7 +683,7 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
     let on = match owner {
         Some(PartsOwner::Device(c)) => FieldOn::Device(c),
         Some(PartsOwner::Cable(c)) => FieldOn::Cable(c),
-        Some(PartsOwner::Enclosure(e, code)) => FieldOn::Enclosure(e, code),
+        Some(PartsOwner::Enclosure(e, tag)) => FieldOn::Enclosure(e, tag),
         Some(PartsOwner::Item(i)) => FieldOn::Item(i),
         Some(PartsOwner::Terminal(..)) => return d,
         Some(PartsOwner::Read) | None => match device {

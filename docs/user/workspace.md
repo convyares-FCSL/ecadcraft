@@ -53,7 +53,7 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
 - **Devices** lists the devices with a search and a grouping (**None**, **Location**,
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
-  place and its fold under the new code. A click goes to the device's first symbol and selects its symbols
+  place and its fold under the new tag. A click goes to the device's first symbol and selects its symbols
   on that page; a device on no page, or drawn in part, is placed from here by click or drag
   ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens Project ▸ Devices ([Devices](devices.md)).
 - **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,

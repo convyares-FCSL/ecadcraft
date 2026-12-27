@@ -82,7 +82,7 @@ fn an_enclosure_holds_the_devices_under_its_location_down_to_the_next_enclosure(
 
 /// `n` terminals of part TB-1 at `location`, in packs of 10.
 fn terminals(h: &mut H, location: &str, n: u32) {
-    h.run("designationadd", json!({"aspect": "location", "code": location})).ok();
+    h.run("designationadd", json!({"aspect": "location", "tag": location})).ok();
     let part = json!({"description": "Terminal", "manufacturer": "Generic", "manufacturer_part_no": "TB-1", "qty": n, "pack_size": "10", "location": location});
     h.run("bomitem", part).unwrap();
 }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// A panel layout page of `location` with one rail of part RAIL-35 for each length.
 fn rails(h: &mut H, location: &str, lengths: &[f64]) -> Vec<PanelItemId> {
-    h.run("designationadd", json!({"aspect": "location", "code": location})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "tag": location})).unwrap();
     h.run("newpage", json!({"location": location})).unwrap();
     let rail = |h: &mut H, (i, l): (usize, &f64)| {
         let from = [10.0, 100.0 + 80.0 * i as f64];

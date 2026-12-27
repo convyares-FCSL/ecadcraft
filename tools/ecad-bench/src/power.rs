@@ -86,16 +86,16 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
             let point = ecad_electrical::circuits::load_tree::sources(doc)
                 .first()
                 .and_then(|(k, _)| doc.connection_points_of(k.device).find_map(|(_, x)| x.label.as_ref().map(|l| (k.device, l.to_string(), x.role))));
-            let mut codes: Vec<String> = doc.project().locations.iter().take(2).filter_map(|l| doc.project().location_designation(l.id)).collect();
-            if codes.len() < 2 {
-                codes = vec!["BENCH1".into(), "BENCH2".into()];
+            let mut tags: Vec<String> = doc.project().locations.iter().take(2).filter_map(|l| doc.project().location_designation(l.id)).collect();
+            if tags.len() < 2 {
+                tags = vec!["BENCH1".into(), "BENCH2".into()];
             }
             // The Checks list kept, as when it is shown.
             let _ = p.checks().rows().count();
-            (load, point, codes)
+            (load, point, tags)
         })
         .map_err(|e| e.to_string())?;
-    let (device, point, codes) = device;
+    let (device, point, tags) = device;
     out.tree_ms = median(&mut tree);
     out.budget_ms = median(&mut budget);
     out.heat_ms = median(&mut heat);
@@ -126,7 +126,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
     }
     out.net_ms = median(&mut edits);
     let mut edits = Vec::new();
-    if let (Some(c), [a, b]) = (device, codes.as_slice()) {
+    if let (Some(c), [a, b]) = (device, tags.as_slice()) {
         for i in 0..runs.max(1) {
             let value = if i % 2 == 0 { a } else { b };
             let t = Instant::now();

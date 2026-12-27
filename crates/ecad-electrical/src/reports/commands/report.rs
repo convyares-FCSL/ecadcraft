@@ -63,7 +63,7 @@ pub enum PlaceParam {
     /// The whole project.
     Project,
     /// This location and all in it: the wires with both ends in it, the cables with one, the connectors with either
-    /// half, the terminals of its strips, the channels of its PLC nodes. A code (`+CP1`) or a location's key.
+    /// half, the terminals of its strips, the channels of its PLC nodes. A tag (`+CP1`) or a location's key.
     Location(String),
     /// The wires that run from one cabinet to another in no cable: a wire list alone.
     BetweenCabinets,
@@ -250,10 +250,10 @@ pub fn plan_new(doc: &Document, ids: &mut IdAllocator, p: &ReportParams) -> Resu
     let mut wanted = made.name.to_string();
     if p.name.is_none() {
         let at = match made.place {
-            Place::Location(l) => designations::code_of(doc, Aspect::Location, &l.hex()),
+            Place::Location(l) => designations::designation_of(doc, Aspect::Location, &l.hex()),
             Place::Project | Place::BetweenCabinets => None,
         };
-        let named = at.map(|code| format!("{base} {code}")).filter(|n| ReportName::new(n).is_ok()).unwrap_or(base);
+        let named = at.map(|tag| format!("{base} {tag}")).filter(|n| ReportName::new(n).is_ok()).unwrap_or(base);
         made.name = free_name(doc, &named)?;
         wanted = named;
     }

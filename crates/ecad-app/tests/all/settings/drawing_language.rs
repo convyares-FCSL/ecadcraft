@@ -221,7 +221,7 @@ fn a_location_prints_its_description_in_the_drawing_language() {
     let mut d = doc(&mut h);
     let says = |language: Option<&str>, d: &mut Document, words: &[(ecad_model::Language, &str)]| {
         d.edit_parts(|parts| {
-            let field = parts.project.locations.iter_mut().find(|l| l.code.as_str() == "+FIELD").expect("+FIELD");
+            let field = parts.project.locations.iter_mut().find(|l| l.tag.as_str() == "+FIELD").expect("+FIELD");
             field.descriptions = words.iter().map(|(l, w)| (*l, w.parse().unwrap())).collect();
             parts.display.remove("print.language");
             if let Some(l) = language {

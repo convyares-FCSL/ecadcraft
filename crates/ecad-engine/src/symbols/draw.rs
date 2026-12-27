@@ -15,7 +15,7 @@ use ecad_electrical::symbols::proposals::*;
 /// the proposal's follow.
 ///
 /// # Errors
-/// A mode or a typed code that is not valid.
+/// A mode or a typed tag that is not valid.
 pub(crate) fn plan_place(
     p: &mut crate::project::Project, base: &[ecad_model::Op], mut modes: [Mode; 2], c: DeviceId, page: PageId, at: Pt,
     half: Option<ecad_electrical::symbols::Side>,

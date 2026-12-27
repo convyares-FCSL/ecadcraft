@@ -63,7 +63,7 @@ fn a_tag_block_turned_a_quarter_reads_upwards_beside_its_symbol() {
 #[test]
 fn a_location_box_label_gives_the_description_and_goes_up_its_right_edge() {
     let (_tmp, mut t) = demo_app("box");
-    t.cad.run("designationedit", json!({"aspect": "location", "code": "JB1", "description": "Junction box"})).unwrap();
+    t.cad.run("designationedit", json!({"aspect": "location", "tag": "JB1", "description": "Junction box"})).unwrap();
     let d = doc(&mut t);
     let b = d
         .page_order()

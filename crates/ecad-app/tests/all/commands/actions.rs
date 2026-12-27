@@ -36,6 +36,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "cabletakeoff",
     "place",
     "symbols",
+    "deviceoutline",
     "devices",
     "tagsettings",
     "deviceprops",
@@ -226,7 +227,6 @@ const ECAD_COMMANDS: &[&str] = &[
     "designationmove",
     "designationremove",
     "conflicts",
-    "functionbox",
     // PLC tags, export and import, card types.
     "plcmakevariables",
     "plcexport",
@@ -387,7 +387,7 @@ fn a_kind_with_fewer_actions_leaves_its_slots_empty() {
 }
 
 #[test]
-fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
+fn tool_groups_list_tools_and_window_actions_and_none_is_greyed() {
     // The tool strip's order and its flyouts.
     let names: Vec<Vec<&str>> = ToolGroup::ALL.iter().map(|g| g.tools().iter().map(|a| a.label).collect()).collect();
     assert_eq!(
@@ -401,7 +401,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
             vec!["Wire", "Multi-wire", "Bridge", "Continuation", "Potential", "Turn"],
             vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
-            vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
+            vec!["Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
             vec!["TS35 × 7.5", "TS35 × 15", "TS15"],
             vec!["Slotted", "Closed", "Tray"],
@@ -417,15 +417,15 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
     let command = |id: &str| actions::find(id).map(|a| a.command);
     assert_eq!(command("terminal_block.jumper_bar"), Some("jumperbar"));
     assert_eq!(command("wire.bridge"), Some("bridge"));
-    // An item is a tool, a window action, or a placeholder that never runs (greyed in place).
+    // An item is a tool or a window action, and each can run.
     let cx = actions::Context { target: None, writable: true };
     for g in ToolGroup::ALL {
         for a in g.tools() {
-            let placeholder = a.params == Params::App(actions::App::Coming);
             // The edit tools of Modify begin on what is selected.
             let on_selection = g == ToolGroup::Modify && matches!(a.params, Params::Selected | Params::SelectedWith(_));
             assert!(a.is_tool() || on_selection || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
-            assert_eq!(placeholder, matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{}: only a placeholder is greyed", a.id);
+            assert_ne!(a.params, Params::App(actions::App::Coming), "{}", a.id);
+            assert!(!matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{} is greyed", a.id);
         }
     }
     // Only these groups have a key.

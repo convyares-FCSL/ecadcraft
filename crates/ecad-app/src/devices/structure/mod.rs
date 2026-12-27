@@ -1,6 +1,6 @@
 //! Devices ▸ Structure: the project's locations (`+CP1`) and functions (`=PUMP`), each list a panel on the backdrop, side
-//! by side. An entry shows its own code, and stands under the entry it is in; an entry with others under it folds. A code
-//! and a description are typed in their cells: a code changes that level only, a path makes its levels.
+//! by side. An entry shows its own tag, and stands under the entry it is in; an entry with others under it folds. A tag
+//! and a description are typed in their cells: a tag changes that level only, a path makes its levels.
 //! The description is the one in the language the project prints in; Properties has those in its other languages too.
 //!
 //! # Changing the tree
@@ -39,13 +39,13 @@ use crate::reports::report::DASH;
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::workspace::panels::Stack;
-use list::{CODE, DESCRIPTION, EntryId, Housing, List};
+use list::{DESCRIPTION, EntryId, Housing, List, TAG};
 
 /// What is being given over a list, for the entry it is about.
 #[derive(Debug, Clone, PartialEq)]
 enum Asking {
-    /// A new entry's code, typed; `under` an entry, or at the top level.
-    Add { under: Option<EntryId>, code: String },
+    /// A new entry's tag, typed; `under` an entry, or at the top level.
+    Add { under: Option<EntryId>, tag: String },
     /// Where an entry goes, picked from the list.
     MoveTo { entry: EntryId, opening: bool },
     /// The entry it is merged into, picked from the list.
@@ -231,7 +231,7 @@ impl StructureView {
 }
 
 fn edit(a: Aspect, key: &str) -> EditParams {
-    EditParams { aspect: a, key: Some(key.to_string()), code: None, to: None, new_code: None, description: None, language: None }
+    EditParams { aspect: a, key: Some(key.to_string()), tag: None, to: None, new_tag: None, description: None, language: None }
 }
 
 impl App {
@@ -250,7 +250,7 @@ impl App {
         self.set_workspace(crate::shell::Workspace::Devices);
         self.shell.state.set_tab(crate::shell::Tab::Structure);
         if let Some(a) = add {
-            self.shell.structure.ask(a, Asking::Add { under: None, code: String::new() });
+            self.shell.structure.ask(a, Asking::Add { under: None, tag: String::new() });
         }
     }
 
@@ -282,8 +282,8 @@ impl App {
         v.asking = None;
         let a = ASPECTS[v.focus];
         let change = match run {
-            StructureRun::AddLocation => return v.ask(Aspect::Location, Asking::Add { under: None, code: String::new() }),
-            StructureRun::AddFunction => return v.ask(Aspect::Function, Asking::Add { under: None, code: String::new() }),
+            StructureRun::AddLocation => return v.ask(Aspect::Location, Asking::Add { under: None, tag: String::new() }),
+            StructureRun::AddFunction => return v.ask(Aspect::Function, Asking::Add { under: None, tag: String::new() }),
             StructureRun::RemoveUnused => Change::RemoveUnused,
             _ => {
                 let Some(id) = v.picked_id() else { return };
@@ -296,10 +296,10 @@ impl App {
                 let key_of = |to: Option<EntryId>| to.and_then(|p| list.row(p)).map(|p| p.key.clone());
                 let moved = |to: Result<Option<EntryId>, Greyed>| to.ok().map(|to| Change::Move { entry: r.key.clone(), under: key_of(to) });
                 let change = match run {
-                    StructureRun::AddUnder => return v.ask(a, Asking::Add { under: Some(id), code: String::new() }),
+                    StructureRun::AddUnder => return v.ask(a, Asking::Add { under: Some(id), tag: String::new() }),
                     StructureRun::AddBeside => {
                         let under = r.parent.as_deref().and_then(ecad_model::hex_id);
-                        return v.ask(a, Asking::Add { under, code: String::new() });
+                        return v.ask(a, Asking::Add { under, tag: String::new() });
                     }
                     StructureRun::MoveTo => return v.ask(a, Asking::MoveTo { entry: id, opening: true }),
                     StructureRun::Merge => return v.ask(a, Asking::MergeInto { entry: id, opening: true }),
@@ -307,8 +307,8 @@ impl App {
                     StructureRun::MoveUnder => moved(list.under(id)),
                     StructureRun::MakeDefault => Some(Change::Default(r.designation.clone())),
                     StructureRun::ShowDevices => {
-                        let code = r.designation.clone();
-                        return self.show_devices_of(&code);
+                        let tag = r.designation.clone();
+                        return self.show_devices_of(&tag);
                     }
                     // What goes with it is shown while it is asked.
                     StructureRun::Remove if list.index(id).is_some_and(|i| list.branch(i).len() > 1) => {
@@ -351,18 +351,18 @@ impl App {
                 Some(r.key)
             }),
             Change::Merge { entry, into } => self.call::<Designationmerge>(MergeParams { aspect: a, from: entry, into }).map(|r| {
-                // The two picked are what was asked for; the entries under them that shared a code are said.
+                // The two picked are what was asked for; the entries under them that shared a tag are said.
                 let others: Vec<String> = r.merged.iter().skip(1).map(|p| format!("{} \u{2192} {}", p.from, p.into)).collect();
                 note = (!others.is_empty()).then(|| tr!("devices.structure.also_merged", list = others.join(", ")));
                 Some(r.key)
             }),
             Change::Remove { entry, with_all } => {
                 let children = with_all.then_some(true);
-                let p = RemoveParams { aspect: Some(a), key: Some(entry), code: None, children, unused: None };
+                let p = RemoveParams { aspect: Some(a), key: Some(entry), tag: None, children, unused: None };
                 self.call::<Designationremove>(p).map(|_| None)
             }
             Change::RemoveUnused => {
-                let p = RemoveParams { aspect: Some(a), key: None, code: None, children: None, unused: Some(true) };
+                let p = RemoveParams { aspect: Some(a), key: None, tag: None, children: None, unused: Some(true) };
                 self.call::<Designationremove>(p).map(|_| None)
             }
             Change::Default(name) => {
@@ -435,10 +435,10 @@ impl App {
         }
     }
 
-    /// Devices ▸ Devices, searched for `code`: the devices with that location or function.
-    pub fn show_devices_of(&mut self, code: &str) {
+    /// Devices ▸ Devices, searched for `tag`: the devices with that location or function.
+    pub fn show_devices_of(&mut self, tag: &str) {
         self.shell.state.set_tab(crate::shell::Tab::Devices);
-        self.panel.devices.filter = code.to_string();
+        self.panel.devices.filter = tag.to_string();
     }
 
     /// The picked entry, as Properties shows it: a grouping, its Identity and what has it.
@@ -462,7 +462,7 @@ impl App {
         let devices = format!("{} {}", r.devices, tr!("devices.structure.devices"));
         let mut sections = vec![Section {
             title: tr!("cables.editor.identity"),
-            props: vec![set(en!("settings.designations.code"), r.code.clone(), tr!("plc.detail.set_in_the_table")).bold()],
+            props: vec![set(en!("settings.designations.tag"), r.tag.clone(), tr!("plc.detail.set_in_the_table")).bold()],
             fields: vec![described(v.language, tr!("cables.editor.description"), r.description.as_deref().unwrap_or_default())],
             ..Section::default()
         }];
@@ -616,8 +616,8 @@ fn rows(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Todo
                 let Some(r) = v.lists[i].row(key) else { continue };
                 let typed = value.trim().to_string();
                 let edit = edit(a, &r.key);
-                if col == CODE && !typed.is_empty() && typed != r.code && typed != r.designation {
-                    todo.push(Todo::Change(a, Change::Edit(EditParams { code: Some(typed), ..edit })));
+                if col == TAG && !typed.is_empty() && typed != r.tag && typed != r.designation {
+                    todo.push(Todo::Change(a, Change::Edit(EditParams { tag: Some(typed), ..edit })));
                 } else if col == DESCRIPTION && typed != r.description.clone().unwrap_or_default() {
                     let description = Some(Some(typed).filter(|d| !d.is_empty()));
                     todo.push(Todo::Change(a, Change::Edit(EditParams { description, ..edit })));
@@ -654,7 +654,7 @@ fn place_of(ui: &mut egui::Ui, a: Aspect, others: &[Entry], current: &str, b: Tr
     .inner
 }
 
-/// What is being asked over `a`'s list: a new code to type, an entry to pick, or whether a branch goes.
+/// What is being asked over `a`'s list: a new tag to type, an entry to pick, or whether a branch goes.
 fn asked(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Todo>) {
     let i = at(a);
     let Some((_, asking)) = v.asking.as_mut().filter(|(x, _)| *x == a) else { return };
@@ -666,12 +666,12 @@ fn asked(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Tod
     ui.horizontal(|ui| {
         ui.set_min_height(ecad_widgets::tokens::size::CONTROL);
         match asking {
-            Asking::Add { under, code } => {
+            Asking::Add { under, tag } => {
                 let say = match under {
-                    Some(id) => tr!("devices.structure.new_code_under_name", name = name(*id)),
-                    None => tr!("devices.structure.new_code_then_enter").to_string(),
+                    Some(id) => tr!("devices.structure.new_tag_under_name", name = name(*id)),
+                    None => tr!("devices.structure.new_tag_then_enter").to_string(),
                 };
-                let r = ecad_widgets::control::TextEntry::new(code, &say)
+                let r = ecad_widgets::control::TextEntry::new(tag, &say)
                     .author_id("ecad.structure.entry")
                     .placeholder(ecad_electrical::locations::designations::example(a))
                     .width(140.0)
@@ -681,11 +681,11 @@ fn asked(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Tod
                 }
                 words(ui, &say, ecad_widgets::SHELL.text_3);
                 if r.lost_focus() {
-                    let typed = code.trim().to_string();
+                    let typed = tag.trim().to_string();
                     let entered = ui.input(|i| i.key_pressed(egui::Key::Enter)) && !typed.is_empty();
                     over =
                         Some(entered.then(|| {
-                            Change::Add(AddParams { aspect: a, code: typed, parent: under.and_then(key), description: None, language: None })
+                            Change::Add(AddParams { aspect: a, tag: typed, parent: under.and_then(key), description: None, language: None })
                         }));
                 }
             }

@@ -38,13 +38,13 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     let mut commit = entry.commit;
     // An unset function or location offers the selected symbol's
     // context as **Use +CP1**.
-    if let Some((code, from)) = &row.proposal {
+    if let Some((tag, from)) = &row.proposal {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(w::LABEL_W);
-            let r = ecad_widgets::control::link(ui, &tr!("inspector.fields.use_code", code = code.to_string())).on_hover_text(from.as_str());
+            let r = ecad_widgets::control::link(ui, &tr!("inspector.fields.use_tag", tag = tag.to_string())).on_hover_text(from.as_str());
             ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.{}.use", row.key));
             if r.clicked() {
-                commit = Some(code.clone());
+                commit = Some(tag.clone());
             }
         });
     }
@@ -187,8 +187,8 @@ pub(crate) fn shown_value(v: &str) -> String {
     if let Some(sheet) = v.strip_prefix("Project (").and_then(|r| r.strip_suffix(')')) {
         return tr!("inspector.fields.project_sheet", sheet = sheet.to_string());
     }
-    if let Some(code) = v.strip_suffix(" (project)") {
-        return tr!("inspector.fields.from_project", value = code.to_string());
+    if let Some(tag) = v.strip_suffix(" (project)") {
+        return tr!("inspector.fields.from_project", value = tag.to_string());
     }
     if let Some(figure) = v.strip_suffix(ecad_electrical::properties::WORKED_OUT) {
         return tr!("inspector.fields.worked_out", value = figure.to_string());
@@ -271,8 +271,8 @@ pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current
         .iter()
         .map(|e| ecad_widgets::control::TreeItem {
             depth: u16::try_from(e.depth).unwrap_or(u16::MAX),
-            above: e.designation.strip_suffix(e.code.as_str()).unwrap_or_default().to_string(),
-            code: e.code.clone(),
+            above: e.designation.strip_suffix(e.tag.as_str()).unwrap_or_default().to_string(),
+            tag: e.tag.clone(),
             note: e.description.clone().unwrap_or_default(),
         })
         .collect();

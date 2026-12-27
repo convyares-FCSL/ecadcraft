@@ -12,7 +12,7 @@ use ecad_model::objects::panel::{
 };
 use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
-    Device, DeviceId, Document, EnclosureId, Form, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    Device, DeviceId, Document, EnclosureId, Form, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
     RepresentationId, Role, Subject,
 };
 use serde_json::{Value, json};
@@ -114,7 +114,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
     let devices = stands();
     let pictures: Vec<Option<AssetHash>> = devices.iter().map(|d| d.view.as_ref().map(&mut keep)).collect();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap())];
         let mut enc = Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
         enc.in_3d = Some(Box::new(EnclosureIn3d {
             link: LinkTo3d::default(),

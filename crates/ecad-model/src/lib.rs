@@ -59,7 +59,7 @@ pub use crate::document::ledger::{Ledger, Pass, Passes};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
-    CustomField, Descriptions, DesignationEntry, Function, HighMark, InfoField, Language, ListCode, ListDescription, ListEntry, Location, Project,
+    CustomField, Descriptions, DesignationEntry, Function, HighMark, InfoField, Language, ListDescription, ListEntry, ListTag, Location, Project,
     ProjectInfo, RevField, RevValue, Revision,
 };
 pub use crate::document::rev::{

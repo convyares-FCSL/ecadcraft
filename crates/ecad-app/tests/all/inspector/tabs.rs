@@ -320,7 +320,7 @@ fn the_location_drop_down_searches_and_sets_the_location() {
     let d = doc(&mut h);
     let k1 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.ends_with("K01"))).map(|(id, _)| *id).expect("-K01");
     let now = ecad_electrical::locations::resolve(&d, k1).value;
-    let other = designations::entries(&d, Aspect::Location).into_iter().map(|e| e.code).find(|c| Some(c) != now.as_ref()).expect("another location");
+    let other = designations::entries(&d, Aspect::Location).into_iter().map(|e| e.tag).find(|c| Some(c) != now.as_ref()).expect("another location");
     select_coil(&mut h, RightTab::Device);
     let field = h.get_by_id("ecad.props.device.location").rect();
     let chevron = h

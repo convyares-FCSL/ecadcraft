@@ -223,7 +223,7 @@ fn placing_from_the_list_butts_rail_devices_and_asks_before_moving_another_locat
     let doc = t.h.doc();
     assert!(footprint_of(&doc, t.other).is_some());
     let loc = doc.devices()[&t.other].location.id().unwrap();
-    assert_eq!(doc.project().location(loc).unwrap().code.to_string(), "+CP2", "Leave keeps +CP2");
+    assert_eq!(doc.project().location(loc).unwrap().tag.to_string(), "+CP2", "Leave keeps +CP2");
 
     // A device already on the panel is refused by tag.
     t.typed("Tag");

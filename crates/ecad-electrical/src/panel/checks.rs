@@ -34,7 +34,7 @@ use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
 use crate::panel::{Footprint, footprint_area, footprint_size, footprints, page_of, rail_use, to_place};
 use ecad_model::document::effect::Effect;
 
-/// The location code of enclosure `enc` (`+CP1`).
+/// The location tag of enclosure `enc` (`+CP1`).
 pub fn code(doc: &Document, enc: &Enclosure) -> String {
     doc.project().location_designation(enc.location).unwrap_or_else(|| enc.location.short())
 }

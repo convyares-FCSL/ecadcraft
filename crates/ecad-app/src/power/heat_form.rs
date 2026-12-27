@@ -120,11 +120,11 @@ fn inside_words(f: &HeatFacts) -> Option<String> {
 
 /// What the temperature inside rests on: `36.7 °C, from 226 W and +CAB1's surface; 3 devices have no heat loss typed`.
 pub(crate) fn rests_on(f: &HeatFacts) -> Option<String> {
-    let (inside, heat, code) = (inside_words(f)?, watts(f.budget.heat_loss), f.code.clone());
+    let (inside, heat, tag) = (inside_words(f)?, watts(f.budget.heat_loss), f.tag.clone());
     let from = if f.budget.fans.is_empty() {
-        tr!("heat.from_surface", inside = inside, heat = heat, code = code)
+        tr!("heat.from_surface", inside = inside, heat = heat, tag = tag)
     } else {
-        tr!("heat.from_surface_and_fans", inside = inside, heat = heat, code = code)
+        tr!("heat.from_surface_and_fans", inside = inside, heat = heat, tag = tag)
     };
     let blank = f.budget.no_heat_loss();
     Some(if blank == 0 { from } else { format!("{from}; {}", tr!("heat.n_no_heat_loss", n = blank as u64)) })
@@ -143,7 +143,7 @@ pub(crate) fn rated_at(f: &HeatFacts) -> Option<String> {
 impl HeatForm {
     /// A call of `enclosure` on it, with nothing changed yet.
     fn call(&self) -> EnclosureParams {
-        EnclosureParams { location: self.facts.code.clone(), ..EnclosureParams::default() }
+        EnclosureParams { location: self.facts.tag.clone(), ..EnclosureParams::default() }
     }
 
     fn loads(&self) -> Vec<OtherLoadParams> {

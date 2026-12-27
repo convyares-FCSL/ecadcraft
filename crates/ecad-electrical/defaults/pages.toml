@@ -10,7 +10,7 @@
 "front.cover.wire_colours" = "yes"
 "front.cover.symbol_legend" = "yes"
 "front.cover.revisions" = "yes"
-"front.cover.structure_codes" = "no"
+"front.cover.structure_tags" = "no"
 "front.cover.customer_site" = "yes"
 "front.cover.heading" = "Electrical documentation"
 # The cover's sizes on A3.

@@ -44,7 +44,7 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
-  texts and images come along. Cables, continuation arrows, location boxes and the background drawing are not
+  texts and images come along. Cables, continuation arrows, location boxes, device outlines and the background drawing are not
   copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
 - **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
@@ -166,7 +166,7 @@ The kinds:
 
 | Kind | Shows |
 | --- | --- |
-| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure codes |
+| Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure tags |
 | Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | Parts list | The BOM, one block per location (see [Reports](reports.md)) |
@@ -237,7 +237,7 @@ renamepage {"page": "<page id>", "title": "Supply"}
 pageprops {"number": "105", "title": "Supply", "sheet": "A2"}
 projectprops {"title": "Pump station", "drawing_number": "D-100", "sheet": "A3", "page_number_step": 1}
 projectprops {"props": {"cover.notes": "..."}}
-setdefault {"key": "front.cover.structure_codes", "level": "project", "value": "yes"}
+setdefault {"key": "front.cover.structure_tags", "level": "project", "value": "yes"}
 newfolder {"name": "Schematic"}
 folderprops {"folder": "<folder id>", "start": "100"}
 renumberpages {}

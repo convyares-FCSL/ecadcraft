@@ -16,7 +16,7 @@ use crate::panel::heat::{EnclosureBudget, UaFrom, budgets};
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct HeatParams {
-    /// One enclosure, by its location code (`+CAB1`).
+    /// One enclosure, by its location tag (`+CAB1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enclosure: Option<String>,
 }
@@ -24,7 +24,7 @@ pub struct HeatParams {
 /// One enclosure's card.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct EnclosureRow {
-    /// Its location code (`+CAB1`).
+    /// Its location tag (`+CAB1`).
     pub enclosure: String,
     /// Its outer size and installation: `800 × 1200 × 300, wall`.
     pub size: String,
@@ -107,8 +107,8 @@ impl Request for Heat {
     type Reply = HeatReply;
 }
 
-/// Enclosure `e`'s location code.
-pub fn enclosure_code(doc: &Document, e: EnclosureId) -> String {
+/// Enclosure `e`'s location tag.
+pub fn enclosure_tag(doc: &Document, e: EnclosureId) -> String {
     let loc = doc.enclosures().get(&e).map(|x| x.location);
     loc.and_then(|l| doc.project().location_designation(l)).unwrap_or_else(|| e.hex())
 }
@@ -148,7 +148,7 @@ pub fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
         format!("{} \u{d7} {} \u{d7} {}, {stand}", n(e.size.width), n(e.size.height), n(e.size.depth))
     });
     EnclosureRow {
-        enclosure: enclosure_code(doc, b.enclosure),
+        enclosure: enclosure_tag(doc, b.enclosure),
         size,
         heat_loss: b.heat_loss,
         at_least: b.at_least(),
@@ -218,7 +218,7 @@ impl Generic for Heat {
         let want = text.trim();
         let b = all
             .iter()
-            .find(|b| enclosure_code(doc, b.enclosure).eq_ignore_ascii_case(want))
+            .find(|b| enclosure_tag(doc, b.enclosure).eq_ignore_ascii_case(want))
             .ok_or_else(|| CmdError::not_found("enclosure", format!("No enclosure at {want}.")))?;
         let tag = |c| crate::devices::tags::tag_words(doc, c);
         let sources = b.sources.iter().map(|s| source_row(doc, s)).collect();

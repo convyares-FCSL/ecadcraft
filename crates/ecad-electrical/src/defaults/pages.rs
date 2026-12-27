@@ -18,7 +18,7 @@ pub static NOTES: Entry = toggle("front.cover.notes", "Notes");
 pub static WIRE_COLOURS: Entry = toggle("front.cover.wire_colours", "Wire colours");
 pub static SYMBOL_LEGEND: Entry = toggle("front.cover.symbol_legend", "Symbol legend");
 pub static REVISIONS: Entry = toggle("front.cover.revisions", "Revisions");
-pub static STRUCTURE_CODES: Entry = toggle("front.cover.structure_codes", "Structure codes");
+pub static STRUCTURE_TAGS: Entry = toggle("front.cover.structure_tags", "Structure tags");
 pub static CUSTOMER_SITE: Entry = toggle("front.cover.customer_site", "Customer and site");
 /// What an empty cover heading is stored as: the cover shows the title alone.
 pub const NO_HEADING: &str = "none";
@@ -103,7 +103,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRE_COLOURS,
     &SYMBOL_LEGEND,
     &REVISIONS,
-    &STRUCTURE_CODES,
+    &STRUCTURE_TAGS,
     &CUSTOMER_SITE,
     &HEADING,
     &COVER_LINE,

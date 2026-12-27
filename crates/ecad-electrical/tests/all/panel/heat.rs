@@ -10,7 +10,7 @@ use ecad_model::objects::panel::{Datasheet, Size2, Size3};
 use ecad_model::objects::power::{Climate, EnclosureHeat, HeatTransfer, HeaterNeed, PowerValues};
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
-    Device, DeviceId, Document, Enclosure, EnclosureId, ListCode, Location, LocationId, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
+    Device, DeviceId, Document, Enclosure, EnclosureId, ListTag, Location, LocationId, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
 const LOC: LocationId = LocationId(0x10);
@@ -36,7 +36,7 @@ fn project() -> Document {
     .apply(&mut doc)
     .unwrap();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CAB1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CAB1").unwrap())];
         let mut e = Enclosure::new(LOC, Size3::new(800.0, 1200.0, 300.0), Size2::new(730.0, 1130.0));
         e.heat = Some(EnclosureHeat {
             ambient: Some(Celsius(35.0)),
@@ -200,7 +200,7 @@ fn an_other_load_counts_whole_and_the_higher_temperature_is_the_one_used() {
     let f = facts(&doc);
     assert_eq!((f.inside(), f.typed.celsius, f.typed.on_box, f.rated_at_worked_out()), (Some(40.0), 40.0, false, false));
     assert_eq!(
-        (f.code.as_str(), f.transfer.as_str(), f.entries.as_slice()),
+        (f.tag.as_str(), f.transfer.as_str(), f.entries.as_slice()),
         ("+CAB1", "Test steel (made up)", ["Test steel (made up)".to_string()].as_slice())
     );
     device(&mut doc, DeviceId(3), PowerValues { heat_loss: Some(Watts(11.88)), ..PowerValues::default() });

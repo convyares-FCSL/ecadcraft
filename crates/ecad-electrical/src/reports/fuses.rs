@@ -57,7 +57,7 @@ pub struct FuseRow {
     /// Who it is ordered from, and its number there (the supplier part number).
     pub supplier: String,
     pub supplier_part: String,
-    /// The code of its location (`+CP1`).
+    /// The tag of its location (`+CP1`).
     pub location: String,
 }
 
@@ -149,12 +149,12 @@ pub fn rows_with(doc: &Document, tree: Option<&LoadTree>) -> Vec<FuseRow> {
     out
 }
 
-/// A location code with its entry's description after ` - ` (`+CP1 - Control panel`); the code alone when it has none.
-fn with_description(doc: &Document, code: &str) -> String {
+/// A location tag with its entry's description after ` - ` (`+CP1 - Control panel`); the tag alone when it has none.
+fn with_description(doc: &Document, tag: &str) -> String {
     use crate::locations::designations::{Aspect, find};
-    match find(doc, Aspect::Location, code).and_then(|e| crate::language::description(doc, Aspect::Location, &e.key)) {
-        Some(d) => format!("{code} - {}", d.trim()),
-        None => code.to_string(),
+    match find(doc, Aspect::Location, tag).and_then(|e| crate::language::description(doc, Aspect::Location, &e.key)) {
+        Some(d) => format!("{tag} - {}", d.trim()),
+        None => tag.to_string(),
     }
 }
 

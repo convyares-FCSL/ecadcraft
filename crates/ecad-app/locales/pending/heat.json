@@ -13,8 +13,8 @@
     "heat.remove_load": "Remove this load",
     "heat.not_watts": "{text} is not a number of watts.",
     "heat.not_a_temperature": "{text} is not a temperature in °C.",
-    "heat.from_surface": "{inside}, from {heat} and {code}'s surface",
-    "heat.from_surface_and_fans": "{inside}, from {heat}, {code}'s surface and its fans",
+    "heat.from_surface": "{inside}, from {heat} and {tag}'s surface",
+    "heat.from_surface_and_fans": "{inside}, from {heat}, {tag}'s surface and its fans",
     "heat.n_no_heat_loss": {
       "one": "{n} device has no heat loss typed",
       "other": "{n} devices have no heat loss typed"
@@ -51,8 +51,8 @@
     "heat.remove_load": "Retirer cette charge",
     "heat.not_watts": "{text} n'est pas un nombre de watts.",
     "heat.not_a_temperature": "{text} n'est pas une température en °C.",
-    "heat.from_surface": "{inside}, d'après {heat} et la surface de {code}",
-    "heat.from_surface_and_fans": "{inside}, d'après {heat}, la surface de {code} et ses ventilateurs",
+    "heat.from_surface": "{inside}, d'après {heat} et la surface de {tag}",
+    "heat.from_surface_and_fans": "{inside}, d'après {heat}, la surface de {tag} et ses ventilateurs",
     "heat.n_no_heat_loss": {
       "one": "{n} appareil sans pertes thermiques saisies",
       "other": "{n} appareils sans pertes thermiques saisies"
@@ -89,8 +89,8 @@
     "heat.remove_load": "Diese Last entfernen",
     "heat.not_watts": "{text} ist keine Zahl in Watt.",
     "heat.not_a_temperature": "{text} ist keine Temperatur in °C.",
-    "heat.from_surface": "{inside}, aus {heat} und der Oberfläche von {code}",
-    "heat.from_surface_and_fans": "{inside}, aus {heat}, der Oberfläche von {code} und seinen Lüftern",
+    "heat.from_surface": "{inside}, aus {heat} und der Oberfläche von {tag}",
+    "heat.from_surface_and_fans": "{inside}, aus {heat}, der Oberfläche von {tag} und seinen Lüftern",
     "heat.n_no_heat_loss": {
       "one": "{n} Gerät ohne eingegebene Verlustleistung",
       "other": "{n} Geräte ohne eingegebene Verlustleistung"

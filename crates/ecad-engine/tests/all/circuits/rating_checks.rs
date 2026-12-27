@@ -556,7 +556,7 @@ fn a_location_temperature_follows_the_entry_when_its_code_is_renamed() {
     };
     let before = panel(&mut f.h, f.l2);
     assert_eq!(before["from"], json!("location +CAB1"), "{before}");
-    f.h.run("designationedit", json!({"aspect": "location", "code": "+CAB1", "to": "+CAB9"})).unwrap();
+    f.h.run("designationedit", json!({"aspect": "location", "tag": "+CAB1", "to": "+CAB9"})).unwrap();
     let after = panel(&mut f.h, f.l2);
     assert_eq!(after["factor"], before["factor"], "{after}");
     assert_eq!(after["from"], json!("location +CAB9"), "{after}");

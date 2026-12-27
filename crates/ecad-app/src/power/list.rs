@@ -40,7 +40,7 @@ pub(crate) const HEAT_CHECK: ColumnId = ColumnId(7);
 /// The tables' salts (their egui ids).
 pub const TABLE: &str = "ecad.project.power.table";
 pub const HEAT_SOURCES: &str = "ecad.project.power.heat.sources";
-/// A card's stable id (its author id): this, a dot, its location code.
+/// A card's stable id (its author id): this, a dot, its location tag.
 pub const CARD: &str = "ecad.project.power.heat.card";
 
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
@@ -501,7 +501,7 @@ impl PowerView {
             let heat_rows: Vec<(String, EnclosureId, DeviceId, HeatSourceRow, HeatSource)> = heat
                 .iter()
                 .flat_map(|e| {
-                    let code = heat_command::enclosure_code(doc, e.enclosure);
+                    let code = heat_command::enclosure_tag(doc, e.enclosure);
                     e.sources
                         .iter()
                         .map(move |s| (code.clone(), e.enclosure, s.device, heat_command::source_row(doc, s), s.clone()))

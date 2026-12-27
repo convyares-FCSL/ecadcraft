@@ -8,7 +8,7 @@ use ecad_model::objects::panel::{
     PlateUse, QuarterTurn, RailProfile, Scale, Shows, Size2, Size3, TrunkingStyle, View, ViewSet,
 };
 use ecad_model::{
-    Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListCode, Location, LocationId, Op, Page, PageId,
+    Author, Device, DeviceId, DeviceType, Document, EnclosureId, Form, IdAllocator, Ledger, ListTag, Location, LocationId, Op, Page, PageId,
     PageKind, PanelItemId, Representation, RepresentationId, Role, Subject,
 };
 
@@ -30,8 +30,8 @@ fn fx(seed: u64) -> Fx {
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(cp1, ListCode::new("+CP1").unwrap()));
-    after.locations.push(Location::new(cp2, ListCode::new("+CP2").unwrap()));
+    after.locations.push(Location::new(cp1, ListTag::new("+CP1").unwrap()));
+    after.locations.push(Location::new(cp2, ListTag::new("+CP2").unwrap()));
     l.commit(
         Author::User,
         "setup",

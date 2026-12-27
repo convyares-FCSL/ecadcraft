@@ -53,7 +53,7 @@ pub fn keys(layout: &TitleBlockLayout) -> (BTreeSet<String>, BTreeSet<String>) {
 /// input: every key read is present (empty when unset), so a change to it is seen.
 pub fn read(doc: &Document, layout: &TitleBlockLayout) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let (pk, rk) = keys(layout);
-    // A function or location is an entry key of the project's list, shown by its code.
+    // A function or location is an entry key of the project's list, shown by its tag.
     let project = pk
         .into_iter()
         .map(|k| {

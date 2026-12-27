@@ -171,11 +171,11 @@ pub struct DeviceProps {
     pub manufacturer: Option<String>,
     /// Its part number.
     pub manufacturer_part_no: Option<String>,
-    /// Its location, as its code.
+    /// Its location, as its tag.
     pub location: Option<String>,
     /// Its location as stored.
     pub location_key: Option<String>,
-    /// Its function, as its code.
+    /// Its function, as its tag.
     pub function: Option<String>,
     /// Its function as stored.
     pub function_key: Option<String>,
@@ -296,7 +296,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
         })
         .collect();
     reps.sort_by_key(|(n, rid, _)| (*n, *rid));
-    // A function or location shows its code; its stored value is `<key>_key`.
+    // A function or location shows its tag; its stored value is `<key>_key`.
     let shown = |key: &str| comp.value(key).map(|x| crate::locations::designations::display(doc, key, &x));
     let loc = crate::locations::resolve_with(doc, c, &mut boxes);
     DeviceProps {

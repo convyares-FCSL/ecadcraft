@@ -216,7 +216,7 @@ pub struct RailParams {
     /// The rail to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new rail.
+    /// The enclosure's location, by its tag (`+CP1`), for a new rail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -331,7 +331,7 @@ pub struct TrunkingParams {
     /// The run to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new run.
+    /// The enclosure's location, by its tag (`+CP1`), for a new run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -447,7 +447,7 @@ pub struct CutoutParams {
     /// The cut-out to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new cut-out.
+    /// The enclosure's location, by its tag (`+CP1`), for a new cut-out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.
@@ -553,7 +553,7 @@ pub struct DimensionParams {
     /// The dimension to change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<PanelItemId>,
-    /// The enclosure's location, by its code (`+CP1`), for a new dimension.
+    /// The enclosure's location, by its tag (`+CP1`), for a new dimension.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
     /// The face.

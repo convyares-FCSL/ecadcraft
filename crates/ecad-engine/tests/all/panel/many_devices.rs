@@ -14,7 +14,7 @@ use ecad_model::objects::panel::{
     Size3, TrunkingStyle,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset};
-use ecad_model::{Device, Document, Form, ListCode, Location, Page, PageKind, PanelItemId, Representation, Role, Subject};
+use ecad_model::{Device, Document, Form, ListTag, Location, Page, PageKind, PanelItemId, Representation, Role, Subject};
 use serde_json::{Value, json};
 
 /// Devices in a row.
@@ -34,7 +34,7 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
     let (wide, high) = (f64::from(ACROSS) * 50.0 + 60.0, f64::from(rows) * 170.0 + 80.0);
     let mut doc = Document::default();
     doc.edit_parts(|p| {
-        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.project.locations = vec![Location::new(LOC, ListTag::new("+CP1").unwrap())];
         p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(wide + 70.0, high + 70.0, 250.0), Size2::new(wide, high)));
         let mut page = Page { kind: PageKind::PanelLayout { enclosure: ENC, scale, view: Default::default() }, ..Page::titled("Panel").unwrap() };
         for row in 0..rows {

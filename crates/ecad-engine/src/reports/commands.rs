@@ -1,6 +1,6 @@
 //! The commands that need the session: `printbook` (the PDF of the project's pages, through the
 //! Print Book) and `reports` (opens the Reports window). The report lists (`bom`, `wirelist`, `wiretypes`,
-//! `cablelist`) and the boxes (`locationbox`, `functionbox`) are generic commands in
+//! `cablelist`) and the box (`locationbox`) are generic commands in
 //! [`ecad_electrical::reports::commands`].
 
 use ecad_canvas::{CommandSpec, Session};

@@ -65,7 +65,7 @@ fn a_hole_put_on_a_plate_the_other_side_moved_is_on_no_plate() {
     let at = FacePt::new(150.0, 100.0);
     let kind = PanelItemKind::FittedPlate { usage: PlateUse::Gland, at, size: Size2::new(200.0, 100.0), part: Default::default() };
     let mut a = doc_with(&[]);
-    let on_list = crate::ListCode::new("+CP1").unwrap();
+    let on_list = crate::ListTag::new("+CP1").unwrap();
     a.project.locations = vec![crate::Location::new(LocationId(0x10), on_list)];
     a.enclosures.insert(EnclosureId(0x20), Enclosure::new(LocationId(0x10), Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
     a.panel_items.insert(plate, item(None, kind));

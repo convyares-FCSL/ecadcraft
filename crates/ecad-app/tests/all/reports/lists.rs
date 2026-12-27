@@ -207,7 +207,7 @@ fn a_bank_output_takes_its_insert_s_type_and_part_and_the_location_shows_its_des
     .unwrap();
     run(&mut h, "partline", json!({"device": bank.hex(), "add": {"description": "2 A cartridge fuse", "manufacturer_part_no": "INS-2", "for": "3"}}))
         .unwrap();
-    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP9", "description": "Control Panel"})).unwrap();
+    run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP9", "description": "Control Panel"})).unwrap();
     run(&mut h, "setlocation", json!({"device": bank.hex(), "value": "+CP9"})).unwrap();
     run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.2", "value": "F02"})).unwrap();
     assert!(run(&mut h, "setprop", json!({"device": bank.hex(), "key": "mark.9", "value": "F09"})).is_err(), "an output the bank lacks");

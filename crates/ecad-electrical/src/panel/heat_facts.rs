@@ -26,8 +26,8 @@ pub struct Typed {
 /// An enclosure's heat, as its form shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeatFacts {
-    /// The code of its location (`+CAB1`).
-    pub code: String,
+    /// The tag of its location (`+CAB1`).
+    pub tag: String,
     pub budget: EnclosureBudget,
     /// Its heat transfer as it is typed: an entry's name, or `11.9 W/K`; empty with none.
     pub transfer: String,
@@ -85,5 +85,5 @@ fn from(doc: &Document, e: EnclosureId, budget: EnclosureBudget) -> Option<HeatF
     let project = || ecad_model::registry::resolve(doc, &crate::defaults::rating::PANEL_TEMPERATURE, ecad_model::registry::Scope::project()).number();
     let typed = Typed { celsius: hottest.unwrap_or_else(project), on_box: hottest.is_some() };
     let entries = crate::styles::heattransfer::names(doc);
-    Some(HeatFacts { code: crate::circuits::heat_command::enclosure_code(doc, e), budget, transfer, entries, typed })
+    Some(HeatFacts { tag: crate::circuits::heat_command::enclosure_tag(doc, e), budget, transfer, entries, typed })
 }

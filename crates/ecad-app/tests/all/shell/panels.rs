@@ -195,7 +195,7 @@ fn a_renamed_location_keeps_its_group_and_fold() {
     h.get_by_label_contains("Group +CAB1").click();
     h.run_steps(3);
     assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "folded");
-    crate::pages::project_panel::ok(&mut h, r#"designationedit {"aspect":"location","code":"+CAB1","to":"+CAB9"}"#);
+    crate::pages::project_panel::ok(&mut h, r#"designationedit {"aspect":"location","tag":"+CAB1","to":"+CAB9"}"#);
     h.run_steps(4);
     assert!(h.query_by_label_contains("Group +CAB9").is_some(), "the group shows the new code");
     assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "and stays folded");

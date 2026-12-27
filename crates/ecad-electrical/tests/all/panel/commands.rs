@@ -3,11 +3,11 @@
 
 use ecad_electrical::panel::commands::{EnclosureParams, plan_enclosure};
 use ecad_model::objects::panel::{CutOutShape, Size2, Size3};
-use ecad_model::{Document, IdAllocator, ListCode, Location, LocationId, Op};
+use ecad_model::{Document, IdAllocator, ListTag, Location, LocationId, Op};
 
 fn project() -> Document {
     let mut doc = Document::default();
-    doc.edit_parts(|p| p.project.locations = vec![Location::new(LocationId(0x10), ListCode::new("+CP1").unwrap())]);
+    doc.edit_parts(|p| p.project.locations = vec![Location::new(LocationId(0x10), ListTag::new("+CP1").unwrap())]);
     doc
 }
 

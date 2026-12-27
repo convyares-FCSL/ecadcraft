@@ -124,16 +124,16 @@ A part merges field by field, and accessories one by one: a supplier set on main
 kept. Where one side chose another part and the other changed the supplier, the pack or the description of the old one, the
 dialog asks for the whole part, so an order number never ends up on the wrong part.
 
-### One code on both branches
+### One tag on both branches
 
-A project never has two locations, or two functions, with one code under the same parent.
+A project never has two locations, or two functions, with one tag under the same parent.
 
 - **Both branches added `+CP1`**, or one added it and the other renamed an entry to it: they are the same place, so the merge
   makes them one entry with the devices, pages and boxes of both. Under **After the merge** the dialog says
   `+CP1 is on both branches: the merge makes one of the two.` What is under them is made one the same way. A description typed on
   both sides in one language, and not alike, is a conflict; in two languages both are kept.
 - **Each branch renamed or moved another entry to `+CP1`:** these are two places, so it is a conflict. The side you keep has the
-  code; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
+  tag; the other entry gets its old one back. To make them one after all, use **Merge into…** in Devices ▸ Structure.
 
 ### One panel on both branches
 

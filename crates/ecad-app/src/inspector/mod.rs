@@ -504,7 +504,7 @@ pub fn shows_word(t: &mut App) -> &'static str {
         None | Some(SectionKind::Page) => tr!("cables.detail.page"),
         Some(SectionKind::Wire) => tr!("cables.list.wire"),
         Some(SectionKind::Cable | SectionKind::Reference) => tr!("cables.list.cable"),
-        Some(SectionKind::Box) => tr!("inspector.box"),
+        Some(SectionKind::Box | SectionKind::Outline) => tr!("inspector.box"),
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
         Some(_) => RightTab::Device.label(),

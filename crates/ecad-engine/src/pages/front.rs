@@ -184,7 +184,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         wires,
         row1,
         revs,
-        codes,
+        tags,
         row3,
         legend,
         cells,
@@ -342,11 +342,11 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
             }
             outline(&mut d, rect, DERIVED_ACI, lang.say("from History"), caption);
         }
-        if on(Block::StructureCodes) {
+        if on(Block::StructureTags) {
             let rect = (bl + 2.0 * third + gap * 1.5, bottom, br, top);
-            let yy = title(&mut d, rect, lang.say("Structure codes"), heading_draw, s);
+            let yy = title(&mut d, rect, lang.say("Structure tags"), heading_draw, s);
             let cw = (rect.2 - rect.0 - 8.0 * s) / 2.0;
-            for (j, list) in [&codes.0, &codes.1].into_iter().enumerate() {
+            for (j, list) in [&tags.0, &tags.1].into_iter().enumerate() {
                 let x = rect.0 + 4.0 * s + cw * j as f64;
                 for (i, c) in list.iter().take(8).enumerate() {
                     d.text((x, yy - line_h * i as f64), small, c, HAlign::Left, None, Some(cw - 2.0 * s));

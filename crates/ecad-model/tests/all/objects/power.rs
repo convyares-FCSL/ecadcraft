@@ -180,14 +180,14 @@ fn an_enclosures_heat_merges_apart_from_its_size() {
     use ecad_model::geometry::units::Celsius;
     use ecad_model::objects::panel::{Enclosure, Size2, Size3};
     use ecad_model::objects::power::EnclosureHeat;
-    use ecad_model::{EnclosureId, ListCode, Location, LocationId};
+    use ecad_model::{EnclosureId, ListTag, Location, LocationId};
     let mut ids = IdAllocator::seeded(6);
     let (loc, e): (LocationId, EnclosureId) = (ids.fresh(), ids.fresh());
     let enc = Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
     let mut l = Ledger::new(1);
     let before = l.document().project().clone();
     let mut after = before.clone();
-    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    after.locations.push(Location::new(loc, ListTag::new("+CP1").unwrap()));
     l.commit(Author::User, "p", Op::of_project(&before, &after)).unwrap();
     let base = [Op::of_project(&before, &after), vec![Op::CreateEnclosure { id: e, enclosure: enc.clone() }]].concat();
     let modify = |f: fn(&mut Enclosure)| {

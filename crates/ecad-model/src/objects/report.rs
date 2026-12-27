@@ -9,7 +9,7 @@
 //!   project. The project stores one only once it is changed; without its record it is as shipped ([`report`]).
 //! - The reports are kept in `Document.reports`: `CreateReport` and `DeleteReport` record a whole report, `ModifyReport` its
 //!   choices before and after. Deleting the record of a ready-made one brings back what is shipped.
-//! - A report names a location by its id, so it follows a new code. One that is no longer in the project lists nothing.
+//! - A report names a location by its id, so it follows a new tag. One that is no longer in the project lists nothing.
 //!
 //! This module excludes working the rows out (`ecad-electrical`'s `reports`).
 
@@ -702,7 +702,7 @@ crate::word_enum! {
         /// Whether its address was typed.
         Typed,
         Drawn,
-        /// The code of its signal's kind: `DI`.
+        /// The tag of its signal's kind: `DI`.
         ChannelType,
         NotUsed,
         /// Where its terminals are read from.
