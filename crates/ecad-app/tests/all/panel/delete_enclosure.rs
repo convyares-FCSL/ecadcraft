@@ -93,9 +93,12 @@ fn says(h: &H, words: &str) -> bool {
     h.query_all_by_label_contains(words).next().is_some()
 }
 
-/// The ribbon's Delete enclosure: the highest of that name.
-fn press_ribbon(h: &mut H) {
-    let at = named(h).first().copied().expect("the ribbon's button");
+/// Delete enclosure in the panel of the ribbon's group `group`: the one that is there only while the panel is open.
+fn press_ribbon(h: &mut H, group: &'static str) {
+    let closed = named(h);
+    h.state_mut().ribbon.open = Some(group);
+    h.run_steps(3);
+    let at = named(h).into_iter().find(|p| !closed.contains(p)).expect("in the group's panel");
     crate::common::click(h, at);
     h.run_steps(3);
 }
@@ -118,7 +121,7 @@ fn the_question_counts_what_goes_and_what_stays_and_cancel_changes_nothing() {
     let (_dir, mut h, page) = panel(&Deltas::default());
     let (before, was) = (doc(&mut h), head(&mut h));
     for by_key in [false, true] {
-        press_ribbon(&mut h);
+        press_ribbon(&mut h, "This panel");
         h.run_steps(3);
         assert!(says(&h, "Delete +CP1's enclosure and its layout page?"));
         assert!(says(&h, "11 devices stay in the project, off the panel."));
@@ -141,7 +144,7 @@ fn the_question_counts_what_goes_and_what_stays_and_cancel_changes_nothing() {
 fn delete_is_one_step_that_one_undo_takes_back() {
     let (_dir, mut h, page) = panel(&Deltas::default());
     let (before, was) = (doc(&mut h), head(&mut h));
-    press_ribbon(&mut h);
+    press_ribbon(&mut h, "This panel");
     h.run_steps(3);
     press_id(&mut h, DELETE);
     assert!(!asks(&h));
@@ -200,13 +203,12 @@ fn every_way_in_asks_the_same_question() {
     h.state_mut().choose_workspace(Workspace::Panels);
     h.state_mut().shell.state.set_tab(Tab::PanelsManager);
     h.run_steps(5);
-    // The ribbon's is above the right panel's.
-    for (n, by) in ["the ribbon", "the right panel"].into_iter().enumerate() {
-        let all = named(&h);
-        let at = *all.get(n).unwrap_or_else(|| panic!("{by}: {all:?}"));
-        crate::common::click(&mut h, at);
-        asked(&mut h, by);
-    }
+    press_ribbon(&mut h, "Locations");
+    asked(&mut h, "the ribbon");
+    let right = named(&h);
+    assert_eq!(right.len(), 1, "the ribbon's panel is closed: {right:?}");
+    crate::common::click(&mut h, right[0]);
+    asked(&mut h, "the right panel");
     assert_eq!(head(&mut h), was, "asking records nothing");
 }
 
