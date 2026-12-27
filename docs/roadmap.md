@@ -592,7 +592,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
 | UI-2 ✓ | No dead buttons: what is not built is not shown, and its own row brings it back. A button is greyed only when it does not apply just then, and says why. On a report page, **Row of this line** opens the list at the line picked | Built. The ribbon, Home, the left panels, the wheels and the title bar show nothing that waits for a later release, and a test fails on a ribbon entry that runs nothing. A line of a report page lights when pointed at, a click picks it, and **Row of this line** (the ribbon, the wheel, a double-click) opens its list at that row. No message anywhere says that a thing comes later, and a test fails on one that does | Review |
 | UI-3 ✓ | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
-| UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
+| UI-7 | Home: the projects in a list at the left, each with a small picture, its folder and when it was last worked on, and the picked one at the right with a large picture of the page it was left on, its checks and **Carry on drawing**. A star keeps a project at the top, fifty are listed, work a crash kept out of its file is named, and a file that has moved can be found again or taken off the list. Samples stays; Help stands under What's new and About ECAD at the bottom | Partly | Owner |
 | UI-10 ✓ | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
 | UI-11 ✓ | Panel sections stay pinned after a restart | Built | Use |
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
@@ -729,7 +729,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |
 | SYM-17 | Cordsets: a cable with its connectors as one part | Not built | Owner |
-| SYM-19 | A house border and five example projects: motor, power with drives, 24 V with UPS, PLC, safety | One sample | Owner |
+| SYM-19 | A house border and five example projects, opened from **Samples** on Home: a motor with its safety circuit first, then power with drives, 24 V with UPS, PLC, safety | One sample | Owner |
 | PLC-44 | Every PLC card of the library drawn and looked at sheet by sheet against the manufacturer's own terminals, Siemens and Beckhoff first, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
@@ -769,6 +769,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
+| UI-36 | A learning path: short lessons in the app, one after the other, from a first circuit to a finished panel, on the sample projects (SYM-19) | Not built; Quick start and the guides | Owner |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 
 **Routing**
@@ -789,6 +790,7 @@ One after the other. It needs more of the panel layout than there is today, so n
 | FIL-4 | Older and newer files: an older one is called older, never damaged, and is brought up to date; one from a newer app opens safely or says why not ([brief](briefs/forward-compatibility.md)). Sample files of each released version are kept to test it | Not built | Owner |
 | FIL-19 | A written statement of what is fixed in the file format from this release on, with the words inside the file settled | Not built | Design |
 | FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
+| FIL-49 | **New project from an existing one**: its pages, standard and devices in a project of its own, with no history or revisions of the old one. What is emptied (job number, customer, dates) is agreed first | New project copies another's standard only; a file saved under another name stays the same project to ECAD | Owner |
 | FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 
 **Reports and issue**
