@@ -194,7 +194,8 @@ its first connection point. A point on the outline counts as inside. So a symbol
 that holds that point, however much of it sticks out.
 
 Selecting a box's outline or label shows its section in the inspector: **Function**, **Location**,
-**Shows**, **Panel temperature (°C)** (used by the [rating checks](circuits.md)), **Style**, **Vertices** and
+**Shows**, **Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says
+when the temperature worked out is used instead), **Style**, **Vertices** and
 **Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in
 Settings ▸ Standards ▸ **Location boxes**.
 

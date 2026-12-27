@@ -176,3 +176,34 @@ fn a_power_supply_with_no_roles_and_a_fed_by_that_is_gone_are_rows() {
     let gone = rows(&doc, Kind::PowerFedByMissing);
     assert!(gone.len() == 1 && gone[0].ends_with("is fed by a device that is no longer in the project"), "{gone:?}");
 }
+
+/// What the person typed as another load is heat like a device's, and what the temperature rests on is said with the
+/// temperature its wires are rated at.
+#[test]
+fn an_other_load_counts_whole_and_the_higher_temperature_is_the_one_used() {
+    use ecad_electrical::circuits::load_tree;
+    use ecad_electrical::panel::heat_facts;
+    use ecad_model::objects::power::OtherLoad;
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.remove(&DeviceId(2));
+        if let Some(h) = p.enclosures.get_mut(&ENC).and_then(|e| e.heat.as_mut()) {
+            h.other_loads =
+                vec![OtherLoad { what: Some("Modem".parse().unwrap()), heat_loss: Watts(30.0) }, OtherLoad { what: None, heat_loss: Watts(9.4) }];
+        }
+    });
+    let b = &budgets(&doc)[0];
+    assert!(close(b.heat_loss, 59.4), "20 W of a device and 39.4 W typed: {}", b.heat_loss);
+    assert_eq!(b.other_loads, [("Modem".to_string(), 30.0), (String::new(), 9.4)]);
+    // 35 + 59.4 / 11.88 = 40 °C, which is not above the 40 °C the project gives.
+    let facts = |doc: &Document| heat_facts::of(doc, &load_tree::tree(doc), ENC).unwrap();
+    let f = facts(&doc);
+    assert_eq!((f.inside(), f.typed.celsius, f.typed.on_box, f.rated_at_worked_out()), (Some(40.0), 40.0, false, false));
+    assert_eq!(
+        (f.tag.as_str(), f.transfer.as_str(), f.entries.as_slice()),
+        ("+CAB1", "Test steel (made up)", ["Test steel (made up)".to_string()].as_slice())
+    );
+    device(&mut doc, DeviceId(3), PowerValues { heat_loss: Some(Watts(11.88)), ..PowerValues::default() });
+    let f = facts(&doc);
+    assert_eq!((f.inside(), f.rated_at_worked_out()), (Some(41.0), true));
+}

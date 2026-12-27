@@ -26,17 +26,21 @@ level) in **Show**, **On its page** (the page the picked source is drawn on) and
   fold shows the rows that apply to its group (current drawn only where it has no current in its rating,
   inrush on loads, motors and power supplies, boost and derating on sources, the diversity
   group on loads) and its summary adds the heat loss (`45 × 90 × 75 · 12 W`). Each row is typed as
-  `setprop` takes it: `fan 100`, `heater 150`, `40C 2.5%/K`.
+  `setprop` takes it (`40C 2.5%/K`), but a fan and a heater, which are a number each: **Fan airflow (m³/h)** and **Heater
+  power (W)**. A device is one or the other, so typing one takes the place of the other.
 - **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
-  a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Typed:
+  a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Set them in
+  **Settings ▸ Panel, power and ratings ▸ Diversity groups**: a line per group with its name, **On at once** and how many
+  loads it has. A name and a number on the blank line add one; a name typed over renames it and its loads follow; the cross
+  removes it and its loads leave it. A load joins its group in its Properties, under **Diversity group**, and **On at once** under
+  it says how many of the group count. Typed:
   `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`) makes or changes one;
   `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` puts devices in it (`"group": null` takes
   them out); `{"rename": "Valves", "to": "Solenoids"}` renames it and its members follow;
   `{"remove": "Valves"}` removes it and its members leave it. Each is one step to undo.
-- **An enclosure's heat conditions** (the panel layout makes the enclosure): how it is
-  installed (on a wall or free-standing, each side free or against a neighbour), its ambient and
-  inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
-  enclosure) and, when heated, its minimum ambient and minimum inside temperature.
+- **The warn level**, the ambient and the inside limit an enclosure without its own takes, and the project's starts, in **Settings ▸
+  Panel, power and ratings**. **Set in Settings** under a source's **Warn level** and **Diversity** goes there.
+- **An enclosure's heat conditions**, typed in one place, its Properties ([Heat of an enclosure](#heat-of-an-enclosure)).
 
 A PLC slot's heat loss is typed like every other device's.
 
@@ -188,7 +192,7 @@ layout is drawn.
   (`× load²`); everything else **fixed**. A power supply with no heat loss and an efficiency typed
   loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
   having no heat loss typed.
-
+- The enclosure's **other loads** are added whole: heat of what is not a device of the project.
 - A supply's or breaker's load may rest on the loads whose current is known only ("A load with no current" above). Its
   load and heat loss, the enclosure's heat loss and its inside temperature then read `at least 38 W`, with `known loads only`,
   on the card, in the table and its CSV, in Properties, in Panels and on a location box. What is over already is found
@@ -210,8 +214,35 @@ layout is drawn.
   inside** (`36.7 from Heat`), under its **Panel temperature**. Panel wires are rated
   at the panel temperature (the box's own, else the project's), or at the computed one where that is higher; the box's
   section then says so in a warning.
+- What is typed on the box wins over the project's. For the wires the higher of that and the computed one is used, so that none is
+  rated for cooler air than it has; a supply's derating takes the box's as it is typed.
 - When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
   devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
+
+### Heat of an enclosure
+
+What is typed of an enclosure's heat is in its Properties, in the section **Heat**. It is the same section wherever Properties shows
+the enclosure: in **Panels**, on its layout page with nothing selected, and beside its card in **Calculations ▸ Heat**.
+
+- **Mounting** (on a wall or free-standing), **Left side** and **Right side** (in free air, or against a wall or a neighbour).
+- **Ambient (°C)** and **Inside limit (°C)**, the warmest its inside may be. Left blank they are the project's, shown faint.
+- **Heat transfer**: an entry of the heat-transfer table, picked or typed, or a value for the whole enclosure such as
+  `11.9 W/K`. **Surface heat transfer** under it is what its surface loses for each kelvin.
+- **Minimum ambient (°C)** and **Minimum inside (°C)**, for a heated enclosure only. It needs both; with one cleared it is not heated.
+- **Other loads**: heat in it that no device of the project gives off, each with a few words of what it is and its watts
+  (0–10 000 W, up to 100 of them). Watts on the blank line add one; the cross, or its watts cleared, removes it.
+
+Each is one step to undo. Once the heat transfer is given, the section says what comes of it:
+
+- the temperature inside and what it rests on: `36.7 °C, from 20 W and +CAB1's surface; 3 devices have no heat loss typed`. A device
+  with none typed counts as 0 W, so the enclosure may be warmer than that;
+- the **Panel temperature** typed, on the location box or for the project, and which of the two the panel wires are rated at: the higher.
+  A wire rated at the computed one says so in its **Rating**, with what it rests on;
+- when heated, the heating it needs and what its heaters give.
+
+With no heat transfer nothing is worked out and nothing is said.
+
+### The Heat tab
 
 **Power ▸ Heat** shows one card per enclosure: its location, size and installation; its heat loss against
 its capacity (`Heat loss 120 W, capacity 227 W`, or `Heat loss 120 W; no heat transfer chosen`),
@@ -227,13 +258,9 @@ Tab reaches the cards; Enter or Space selects one. The foot counts the selected 
 placed, its heat loss and the devices with no heat loss typed (only where the enclosure has heat data, as
 Checks counts them), or every card's with none selected. The right panel on a selected card lists its rows
 from the Checks list, then its **Enclosure** (size, free surface, and each face counted on a line of
-its own), **Conditions** (ambient, inside limit, heat transfer, and what its surface loses for each kelvin, **Surface heat transfer**, in W/K; `default`
-beside a value it has none of its own for),
+its own), **Heat** ([above](#heat-of-an-enclosure)),
 **Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
-**Result** (heat loss, capacity, inside). The size (**W x H x D**, typed as `600x800x250`), **Mounting**,
-**Ambient**, **Inside limit** and **Heat transfer** (an entry's name, or a value for the whole enclosure such
-as `11.9 W/K`) are typed in Properties; each is written with `enclosure` (below). **Plate**, **Door** and
-**Part** are shown greyed: they are set on the panel layout page for now.
+**Result** (heat loss, capacity, inside). The size (**W x H x D**, typed as `600x800x250`), the plate, the door and the part are typed there too.
 
 A card shows the enclosure's size and how it stands, a bar of its heat loss against its capacity with the
 watts after it (`20 W of 45 W`), and its inside temperature against the limit with its cooling (`no fan`).
@@ -246,11 +273,12 @@ others in [properties](properties.md)). The enclosure's conditions are keys of `
 `enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40,
 "transfer": "Test steel (made up)"}` (`installation` is `wall` or `free_standing`, each side `free` or
 `against`; `transfer` is an entry's name or ID, or `"11.9 W/K"` for the whole enclosure), and
-`"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
+`"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. `"other_loads": [{"what": "Modem", "heat_loss": 40}]` is all of
+its other loads: the list replaces the one it has. Null clears a value; an enclosure with
 none follows the project's defaults. `heat {}` lists every enclosure with its `heat_loss`, its `capacity`, its `load` (%), its inside
 temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
 `heater short`, `no load data`), `at_least` when a load's current is not known; `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, `rated_heat_loss`, `load`, scaling,
-`heat_loss`), the faces counted, its fans and its heaters.
+`heat_loss`), the faces counted, its fans, its heaters and its other loads.
 
 ## Checks
 

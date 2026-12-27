@@ -11,8 +11,10 @@ use super::orders::{click, picture};
 use crate::canvas::mouse::Deltas;
 use crate::common::ById as _;
 use crate::pages::project_panel::doc;
-use crate::plc::counts_on_the_demo::{H, demo};
+use crate::plc::counts_on_the_demo::{H, demo, run};
 use crate::plc::iolist_on_the_demo::nodes;
+use egui_kittest::kittest::Queryable as _;
+use serde_json::json;
 
 fn show(h: &mut H, v: ListsView) {
     h.state_mut().show_project_tab(v);
@@ -95,6 +97,50 @@ fn devices_go_to_a_page_with_the_columns_ticked_and_what_only_the_screen_has_is_
     let of = report::report(&d, d.pages()[&page].kind.report().unwrap()).unwrap();
     let report::Lists::Devices(c) = &of.lists else { panic!("{of:?}") };
     assert_eq!(c.group.as_ref().map(|g| g.field), Some(report::DeviceColumn::Location));
+}
+
+/// Size and Mounting are on no page until they are ticked on the list; then the page and its files have them.
+#[test]
+fn size_and_mounting_ticked_on_the_devices_list_go_along_to_its_page_and_files() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let k = doc(&mut h).components_tagged("-K01")[0];
+    for (key, value) in [("size", "45x90x75"), ("mounting", "rail")] {
+        run(&mut h, "setprop", json!({"device": k.hex(), "key": key, "value": value})).unwrap();
+    }
+    let size = "Size W \u{d7} H \u{d7} D (mm)";
+    let sheet = |h: &mut H, page: PageId| {
+        let d = doc(h);
+        let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        // What Export writes, as CSV and as Excel.
+        ecad_electrical::releases::release::page_table(&d, page, &o).unwrap().1
+    };
+    show(&mut h, ListsView::Devices);
+    click(&mut h, PUSH);
+    let usual = last_page(&mut h);
+    assert!(!sheet(&mut h, usual).headers.iter().any(|c| [size, "Mounting"].contains(c)), "off as it comes");
+    show(&mut h, ListsView::Devices);
+    h.get_all_by_label("Columns").last().unwrap().click();
+    h.run_steps(4);
+    for title in [size, "Mounting"] {
+        h.get_all_by_label(title).last().unwrap().click();
+        h.run_steps(3);
+    }
+    h.get_by_label("Done").click();
+    h.run_steps(4);
+    click(&mut h, PUSH);
+    assert!(h.state().dialogs.to_page.as_ref().unwrap().left_out.is_empty());
+    click(&mut h, GO);
+    let page = last_page(&mut h);
+    let table = sheet(&mut h, page);
+    let at = |name: &str| table.headers.iter().position(|c| *c == name).unwrap_or_else(|| panic!("{name}: {:?}", table.headers));
+    let row = table.rows.iter().find(|r| r[at("Tag")].text == "-K01").unwrap();
+    assert_eq!((&*row[at(size)].text, &*row[at("Mounting")].text), ("45 \u{d7} 90 \u{d7} 75", "rail"));
+    assert!(ecad_electrical::reports::csv(&table, true).lines().next().unwrap().contains(size));
+    h.state_mut().choose_workspace(Workspace::Draw);
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(20);
+    picture(&h, &deltas, "device-page-size-mounting.png");
 }
 
 /// The pictures of the lists and of their pages.

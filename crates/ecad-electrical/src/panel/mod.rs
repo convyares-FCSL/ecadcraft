@@ -39,6 +39,7 @@ pub mod exchange_names;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;
+pub mod heat_facts;
 pub mod holes;
 pub mod labels;
 pub mod layout;

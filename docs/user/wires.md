@@ -160,6 +160,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   Wire tool lands on the side you click.)
 - Of the runs that are clear it takes the one with the fewest corners, then the shortest; the mouse breaks a tie.
   A clear straight run stays straight.
+- It keeps 2.5 mm from a wire that runs beside it, and has no jog shorter than that, wherever there is another way. A wire drawn
+  again because a symbol moved follows the same rules when its old shape no longer fits.
 - With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
   wire bends, or `via` points for `connectpoints`, set the run yourself.
 - The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
@@ -173,7 +175,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   that a file holds with wires on both (`arrow-landed-twice`).
   An arrow's other-end reference text and its group's caption go past the arrow's free end, never onto the wire: past the
   tip normally, past the tail when the wire runs on the way the arrow points (it lands on the tip, or the arrow lies
-  along its wire). `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places the reference text beside
+  along its wire). Where the reference would leave the sheet's frame there, it stands beside the arrow and its wire, on the side
+  that is freer. `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places the reference text beside
   the arrow like a device's tag (`at`, `rotation`, `shown:false` and `reset` as for a tag); the caption follows its run.
   An arrow's head is a symbol: the built-in `continuation` (open head) or `continuation_filled` (solid head), or a
   project symbol made with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it). The
@@ -210,6 +213,20 @@ changes, and no wire bends.
 
 Typed: `scoot {"representations": ["<id>"], "by": 10}`: to the right or up, or below 0 to the left or down. A wire's number:
 `textplace` with `at` (below, "Wire numbers").
+
+## Tidy wires
+
+**Tidy wires** draws wires again: off symbols and other wires, 2.5 mm from the wires beside them, without jogs, and with as few
+corners as that takes. No page is tidied unless you ask.
+
+- Select the wires, click **Modify** on the ribbon, then **Tidy wires**; or type `tidy` in the search. With none selected, click the
+  wires one at a time, and press **Esc** to stop.
+- It says what it did: `Tidied 5 wires; 2 were tidy already.` All the wires selected are one step to undo.
+- The ends of a wire and the junctions on it stay where they are. So do the connections, the order of the wires on each terminal, and
+  the numbers. A wire whose better run would change that order is left as you drew it, and the message says so.
+- A wire number placed by hand keeps its place on its piece of the wire.
+
+Typed: `tidywires {"routes": ["<id>", "<id>"]}`, the wires' lines on the active page.
 
 ## Join, connect and disconnect
 

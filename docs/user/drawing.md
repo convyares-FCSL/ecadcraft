@@ -200,6 +200,7 @@ step to undo.
   Their wires follow as with Grab. It is refused when two would land on each other.
 - **Array** copies what is selected in rows and columns, or round a circle. A copied device is a new device with the next free tag,
   as Duplicate makes it.
+- **Tidy wires** draws the selected wires again, clear and with fewer corners: see [Wires](wires.md#tidy-wires).
 - **Match properties** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
   the words themselves are never copied.
 

@@ -413,7 +413,7 @@ fn opening_a_box_outline_is_refused_with_the_way_out() {
     let hd = h.handle_of(page, item);
     let head = h.head();
     let e = h.run("pedit", json!({"handle": hd.hex(), "option": "open"})).unwrap_err();
-    assert!(e.contains("cannot be opened") && e.contains("erase the box"), "{e}");
+    assert!(e.contains("cannot be opened") && e.contains("erase it") && e.contains("+JB1"), "{e}");
     assert_eq!(h.head(), head, "nothing recorded");
     assert_eq!(ctx(&h.doc(), k), (s("+JB1"), "box"));
     assert_eq!(loc(&h.doc(), k), (s("+JB1"), "device"));

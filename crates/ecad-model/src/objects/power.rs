@@ -340,6 +340,21 @@ pub struct HeaterNeed {
     pub min_inside: Celsius,
 }
 
+/// Most characters of what an other load is.
+pub const MAX_LOAD_WORDS: usize = 80;
+/// Most other loads an enclosure has.
+pub const MAX_OTHER_LOADS: usize = 100;
+
+/// Heat in an enclosure that no device of the project gives off, typed with a few words of what it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OtherLoad {
+    /// `Customer's modem`; left out when not said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<crate::naming::text::Text<MAX_LOAD_WORDS>>,
+    pub heat_loss: Watts,
+}
+
 /// An enclosure's heat conditions. What is not typed follows the project's `power` defaults.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Merge3)]
 #[serde(default, deny_unknown_fields)]
@@ -355,6 +370,10 @@ pub struct EnclosureHeat {
     /// Set when the enclosure is heated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heater: Option<HeaterNeed>,
+    /// Heat of what is not a device of the project, added to its devices'.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[merge(label = "other loads")]
+    pub other_loads: Vec<OtherLoad>,
 }
 
 impl EnclosureHeat {
@@ -366,6 +385,7 @@ impl EnclosureHeat {
                 "ambient" => v.ambient = None,
                 "inside limit" => v.inside_limit = None,
                 "heat transfer" => v.transfer = None,
+                "other loads" => v.other_loads = Vec::new(),
                 _ => v.heater = None,
             }
         }
@@ -389,6 +409,9 @@ impl EnclosureHeat {
         if one(EnclosureHeat { heater: self.heater, ..only() }) {
             out.push("heater");
         }
+        if one(EnclosureHeat { other_loads: self.other_loads.clone(), ..only() }) {
+            out.push("other loads");
+        }
         out
     }
 
@@ -403,6 +426,12 @@ impl EnclosureHeat {
             && !(k.is_finite() && k > 0.0 && k <= MAX_WATTS_PER_KELVIN)
         {
             return Some(format!("its heat transfer must be more than 0 and at most {MAX_WATTS_PER_KELVIN} W/K"));
+        }
+        if self.other_loads.len() > MAX_OTHER_LOADS {
+            return Some(format!("it has at most {MAX_OTHER_LOADS} other loads"));
+        }
+        if self.other_loads.iter().any(|l| !(l.heat_loss.0.is_finite() && (0.0..=MAX_WATTS).contains(&l.heat_loss.0))) {
+            return Some(format!("the heat loss of each other load must be 0 to {MAX_WATTS} W"));
         }
         None
     }

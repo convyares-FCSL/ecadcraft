@@ -1,8 +1,9 @@
 {
   "en": {
     "commands.actions.fitted_plate": "Fitted plate",
+    "cmd.fittedplate": "Fitted Plate",
     "inspector.panel_page.on": "On",
-    "inspector.panel_page.use": "Use",
+    "inspector.panel_page.use": "Used for",
     "inspector.panel_page.gland_plate": "Gland plate",
     "inspector.panel_page.connector_plate": "Connector plate",
     "inspector.panel_page.side_mounting_plate": "Side mounting plate",
@@ -23,6 +24,7 @@
   },
   "fr": {
     "commands.actions.fitted_plate": "Plaque rapportée",
+    "cmd.fittedplate": "Plaque rapportée",
     "inspector.panel_page.on": "Sur",
     "inspector.panel_page.use": "Usage",
     "inspector.panel_page.gland_plate": "Plaque passe-câbles",
@@ -45,6 +47,7 @@
   },
   "de": {
     "commands.actions.fitted_plate": "Einbauplatte",
+    "cmd.fittedplate": "Einbauplatte",
     "inspector.panel_page.on": "Auf",
     "inspector.panel_page.use": "Verwendung",
     "inspector.panel_page.gland_plate": "Flanschplatte",

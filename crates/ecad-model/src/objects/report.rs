@@ -591,6 +591,10 @@ crate::word_enum! {
         Rating,
         /// What it gives off at its rated load, in watts.
         HeatLoss,
+        /// Its own size, width by height by depth.
+        Size,
+        /// What it is mounted on.
+        Mounting,
         /// Whether the parts list has its main part.
         InPartsList,
         Symbol,

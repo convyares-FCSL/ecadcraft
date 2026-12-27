@@ -397,29 +397,12 @@ impl<'a> Near<'a> {
 /// The boxes of the texts of `page` but its wire labels.
 fn texts_on(doc: &Document, lines: &LineWires<'_>, page: PageId, drawn: Drawn<'_>, m: &dyn Look) -> Vec<Bbox> {
     let mut out = written_on(doc, page, m);
-    // Tags, point labels and names.
-    let texts = drawn.texts.map_or_else(|| crate::devices::texts::all_texts_measured(doc, page, None, m).into(), Cow::Borrowed);
-    out.extend(texts.iter().filter(|t| t.shown).map(|t| crate::devices::text_place::drawn_box(doc, &t.text, m)));
-    // Where a contact, a coil and an arrow go on, contact tables, and headings over points.
+    // Where a contact, a coil and an arrow go on, contact tables, and headings over points; tags, point labels and names.
     let references = drawn.references.map_or_else(|| table::parts_on_page_measured(doc, page, m).into(), Cow::Borrowed);
+    let texts = drawn.texts.map_or_else(|| crate::devices::texts::texts_beside(doc, page, None, &references, m).into(), Cow::Borrowed);
+    out.extend(texts.iter().filter(|t| t.shown).map(|t| crate::devices::text_place::drawn_box(doc, &t.text, m)));
     let headings = drawn.headings.map_or_else(|| point_heading::headings_on_page(doc, page, &texts, m).into(), Cow::Borrowed);
-    out.extend(references.iter().chain(headings.iter()).filter_map(|part| match &part.shape {
-        table::Shape::Text { kind, at, value, height, halign, valign, rotation } => {
-            let w = m.width(doc, *kind, TextStyle { height: *height, ..m.text_style(doc, *kind) }, value);
-            let x = match halign {
-                table::HAlign::Left => 0.0,
-                table::HAlign::Center => -w / 2.0,
-                table::HAlign::Right => -w,
-            };
-            let y = match valign {
-                table::VAlign::Baseline | table::VAlign::Bottom => 0.0,
-                table::VAlign::Middle => -height / 2.0,
-                table::VAlign::Top => -height,
-            };
-            Some(turned(*at, *rotation, (x, y), w, *height))
-        }
-        table::Shape::Line(..) => None,
-    }));
+    out.extend(references.iter().chain(headings.iter()).filter_map(|part| part_box(doc, part, m)));
     // A cable's tag, its cores' labels and its references.
     let measure = |text: &str| m.stroke_width(text, 1.0);
     let cables = drawn
@@ -434,6 +417,23 @@ fn texts_on(doc: &Document, lines: &LineWires<'_>, page: PageId, drawn: Drawn<'_
         _ => None,
     }));
     out
+}
+
+/// The box round `part` when it is a text.
+pub(crate) fn part_box(doc: &Document, part: &Part, m: &dyn Look) -> Option<Bbox> {
+    let table::Shape::Text { kind, at, value, height, halign, valign, rotation } = &part.shape else { return None };
+    let w = m.width(doc, *kind, TextStyle { height: *height, ..m.text_style(doc, *kind) }, value);
+    let x = match halign {
+        table::HAlign::Left => 0.0,
+        table::HAlign::Center => -w / 2.0,
+        table::HAlign::Right => -w,
+    };
+    let y = match valign {
+        table::VAlign::Baseline | table::VAlign::Bottom => 0.0,
+        table::VAlign::Middle => -height / 2.0,
+        table::VAlign::Top => -height,
+    };
+    Some(turned(*at, *rotation, (x, y), w, *height))
 }
 
 /// The box round a text `w` long and `h` high whose lower left corner is `from` its point `at`, turned `rotation` about it.
@@ -462,7 +462,7 @@ pub(super) struct Wanted {
     pub(super) first: Vec<Spot>,
     /// The straights it may slide along when none of those is clear, its own first; none for one that has only those places.
     pub(super) straights: Vec<Straight>,
-    /// Whether it keeps off symbols: all but where a wire goes, which is written at the symbol.
+    /// Whether it stays off symbols: all but where a wire goes, which is written at the symbol when it has no place off them.
     pub(super) off_symbols: bool,
 }
 
@@ -503,7 +503,8 @@ impl Placed {
     fn find(&self, wanted: &Wanted, near: &Near<'_>) -> Option<Found> {
         let clear = |s: &&Spot| near.is_clear(&s.bx, wanted.rep, wanted.off_symbols) && self.is_clear(&s.bx, None);
         let alone = |s: Spot| (s, Vec::new());
-        if let Some(s) = wanted.first.iter().find(clear) {
+        let off_all = |s: &&Spot| near.is_clear_of_symbols(&s.bx) && clear(s);
+        if let Some(s) = wanted.first.iter().find(off_all).or_else(|| wanted.first.iter().find(clear)) {
             return Some(alone(*s));
         }
         let mut tried = wanted.first.clone();

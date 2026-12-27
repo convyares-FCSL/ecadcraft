@@ -10,7 +10,7 @@ use crate::naming::id::{ConnectionPointId, DefinitionId, DeviceId, FolderId, Fun
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::panel::{CutOutShape, DeviceSize, Mounting};
-use crate::objects::power::{Climate, Derating, HeatTransfer, HeaterNeed, Installation};
+use crate::objects::power::{Climate, Derating, HeatTransfer, HeaterNeed, Installation, OtherLoad};
 use crate::objects::route::RouteEnd;
 use crate::objects::styles::StyleRef;
 use crate::objects::wire::{CableInputs, Colours, FuseOf, ProtectedBy, WireInputs, WireNumber, WireSize};
@@ -291,6 +291,16 @@ impl Shown for HeatTransfer {
             HeatTransfer::Entry(r) => r.text(),
             HeatTransfer::Typed(w) => format!("{w} W/K"),
         }
+    }
+}
+
+impl Shown for Vec<OtherLoad> {
+    fn shown(&self, _: &[&Document]) -> String {
+        let one = |l: &OtherLoad| match &l.what {
+            Some(what) => format!("{what} {}", l.heat_loss),
+            None => l.heat_loss.to_string(),
+        };
+        self.iter().map(one).collect::<Vec<_>>().join(", ")
     }
 }
 

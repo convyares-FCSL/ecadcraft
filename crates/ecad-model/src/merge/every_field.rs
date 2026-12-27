@@ -353,7 +353,8 @@ fn an_enclosure_and_a_loose_part() {
         unset: unset::<EnclosureHeat>(),
         set: json!({
             "installation": {"stand": "free_standing", "left": "against", "right": "against"}, "ambient": 40.0, "inside_limit": 55.0,
-            "transfer": {"typed": 5.0}, "heater": {"min_ambient": -10.0, "min_inside": 5.0}
+            "transfer": {"typed": 5.0}, "heater": {"min_ambient": -10.0, "min_inside": 5.0},
+            "other_loads": [{"what": "Modem", "heat_loss": 40.0}]
         }),
         same: &[],
         asks: &[],

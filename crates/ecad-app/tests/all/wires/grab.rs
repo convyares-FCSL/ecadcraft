@@ -14,7 +14,7 @@ use crate::pages::project_panel::{doc, head, ok, pointer, take};
 use crate::shell::on_the_demo::{H, demo};
 
 /// Each wire: its ends, its place in its net, and its number.
-fn wires(d: &Document) -> BTreeMap<WireId, String> {
+pub(crate) fn wires(d: &Document) -> BTreeMap<WireId, String> {
     d.wires().iter().map(|(id, w)| (*id, format!("{w:?} {:?}", ecad_model::connectivity::wiring::wire_number(d, *id)))).collect()
 }
 
@@ -25,7 +25,7 @@ fn joined(before: &Document, after: &Document) -> bool {
 }
 
 /// What each line lands on, without where a T lies.
-fn landings(d: &Document) -> BTreeMap<RouteId, [String; 2]> {
+pub(crate) fn landings(d: &Document) -> BTreeMap<RouteId, [String; 2]> {
     let word = |e: &RouteEnd| match e {
         RouteEnd::On { route, .. } => format!("on {route}"),
         e => format!("{e:?}"),

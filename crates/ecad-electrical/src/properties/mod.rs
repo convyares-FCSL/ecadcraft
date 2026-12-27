@@ -556,13 +556,16 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
         Some(Climate::Heater { power }) => format!("heater {}", n(power.0)),
         None => String::new(),
     };
-    let mut c = Row::rw("climate", "Cooling or heating", climate);
-    c.choices = vec!["fan 100".into(), "heater 100".into()];
+    let c = Row::rw("climate", "Cooling or heating", climate);
     rows.push(c);
     if load {
         let mut g = Row::rw("diversity_group", "Diversity group", p.diversity_group.as_ref().map(ToString::to_string).unwrap_or_default());
         g.choices = doc.settings().power.groups.iter().map(|x| x.name.to_string()).collect();
         rows.push(g);
+        // How many of the group are on at once is the group's, the same for every load in it.
+        if let Some(on) = p.diversity_group.as_ref().and_then(|g| doc.settings().power.group(g.as_str())) {
+            rows.push(Row::ro("on_at_once", "On at once", on.on.shown()));
+        }
     }
     rows
 }

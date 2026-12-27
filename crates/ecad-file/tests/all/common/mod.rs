@@ -1603,6 +1603,10 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             ambient: Some(Celsius(35.0)),
             transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
             heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+            other_loads: vec![
+                ecad_model::objects::power::OtherLoad { what: Some("Modem".parse().unwrap()), heat_loss: Watts(40.0) },
+                ecad_model::objects::power::OtherLoad { what: None, heat_loss: Watts(2.5) },
+            ],
             ..Default::default()
         }),
         user: Default::default(),

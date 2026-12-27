@@ -225,13 +225,16 @@ pub struct PanelsView {
     contents_table: Table<usize>,
     picture: Picture,
     pub(crate) stack: Stack,
-    seen: Option<(u64, Option<usize>)>,
+    /// The project's change count, whether its loads were known, and the row picked, of the copy kept.
+    seen: Option<((u64, bool), Option<usize>)>,
     /// The picked row's enclosure, as Properties shows it.
     pub(crate) picked_enclosure: Option<ecad_model::Enclosure>,
     /// The items on it, for what Checks says of them.
     pub(crate) picked_items: std::collections::BTreeSet<ecad_model::PanelItemId>,
     /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
     pub(crate) on_page: Option<EnclosureId>,
+    /// Its heat, as Properties shows it.
+    pub(crate) heat: crate::power::heat_form::Kept,
     pub(crate) three_d: three_d::ThreeD,
     /// The ribbon's Views was clicked: the form of the page's enclosure opens on its list of views.
     pub(crate) open_views: bool,
@@ -273,6 +276,7 @@ impl Default for PanelsView {
             picked_enclosure: None,
             picked_items: Default::default(),
             on_page: None,
+            heat: Default::default(),
             three_d: three_d::ThreeD::default(),
             open_views: false,
             delete: None,
@@ -604,19 +608,20 @@ impl App {
     /// Bring Panels ▸ Panels' copy up to date.
     fn panels_sync(&mut self) {
         let Some(p) = self.project.clone() else { return };
-        let Ok(at) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };
+        let Ok(count) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };
+        // The loads are worked out with the first Checks list: until then no heat is said.
+        let at = (count, !self.panel.checks.building);
         let picked = self.shell.panels.picked_key();
         if self.shell.panels.seen == Some((at, picked)) {
             return;
         }
         let rows_changed = self.shell.panels.seen.map(|(a, _)| a) != Some(at);
-        // Heat is Calculations' result: read from its copy when it has one.
-        let heat: std::collections::BTreeMap<EnclosureId, (f64, bool)> = self
-            .dialogs
-            .reports
-            .as_ref()
-            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.load.map(|u| (*id, (u / 100.0, row.at_least)))).collect())
-            .unwrap_or_default();
+        let heat: std::collections::BTreeMap<EnclosureId, (f64, bool)> = if rows_changed && at.1 {
+            let budgets = p.configure(&mut self.cad.session, |p| p.power(|doc, view| ecad_electrical::panel::heat_facts::all(doc, view.tree())));
+            budgets.unwrap_or_default().iter().filter_map(|b| Some((b.enclosure, (b.load()?, b.at_least())))).collect()
+        } else {
+            Default::default()
+        };
         let mut view = std::mem::take(&mut self.shell.panels);
         let _ = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
@@ -881,9 +886,10 @@ pub(crate) struct OnPage<'a> {
 }
 
 /// An enclosure as Properties shows it wherever Panels shows one: a bought part, so its Identity (its sizes,
-/// typed here and written with `enclosure`) and its Parts (BOM) line; on its layout page, the page's scale.
+/// typed here and written with `enclosure`), its Heat and its Parts (BOM) line; on its layout page, the page's scale.
 pub(crate) fn enclosure_detail(
-    id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, page: Option<OnPage<'_>>, go: Option<PageId>,
+    id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, heat: Option<crate::workspace::detail::Section>, page: Option<OnPage<'_>>,
+    go: Option<PageId>,
 ) -> crate::workspace::detail::Detail {
     use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Parts, PartsOwner, Section, kind_line, parts_section, read};
     use ecad_model::Word;
@@ -919,6 +925,7 @@ pub(crate) fn enclosure_detail(
         }
         on
     });
+    sections.extend(heat);
     sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));
     if let Some(on) = page {
         sections.extend(on.in_3d.map(|s| s.section(id)));

@@ -9,16 +9,16 @@
 //! - A change after which a page's views no longer fit its drawing area at its scale steps the
 //!   page down to the first scale at which they do, in the same transaction, and says so. A change that makes
 //!   them smaller keeps the page's scale.
-//! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums) are kept
+//! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums, other loads) are kept
 //!   while any is typed; clearing the last leaves the enclosure with none, following the project's `power`
 //!   defaults.
 
 use crate::reports::commands::parts::web_address;
-use ecad_model::geometry::units::Celsius;
+use ecad_model::geometry::units::{Celsius, Watts};
 use ecad_model::objects::panel::{Size2, Size3};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::parts::{DATASHEET, LINK};
-use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
+use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, MAX_LOAD_WORDS, OtherLoad, SideFit, Stand};
 use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageId, PageKind, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,8 @@ pub const ROOM_WORDS: &str = "Plate to door is one length in mm, e.g. 180: from 
 /// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away. `room` is the plate to the shut door in mm; null clears it.
 /// An empty part field clears it. Its heat conditions: `installation` (`wall`, `free_standing`), `left` and
 /// `right` (`free`, `against`), `ambient` and `inside_limit` in °C, `transfer` (a heat-transfer entry by name
-/// or ID, or `"11.9 W/K"` for the whole enclosure) and `heater` (`{"min_ambient": -10, "min_inside": 5}`);
+/// or ID, or `"11.9 W/K"` for the whole enclosure), `heater` (`{"min_ambient": -10, "min_inside": 5}`) and
+/// `other_loads`, heat of what is no device (`[{"what": "Modem", "heat_loss": 40}]`, all of them each time);
 /// null clears a value. Temperatures are -60 to 120 °C.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -114,6 +115,21 @@ pub struct EnclosureParams {
     /// The coldest around it and the least its inside may fall to, when heated; null: not heated.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub heater: Option<Option<HeaterParams>>,
+    /// Heat in it that no device of the project gives off, all of it: the list replaces the one it has; null or an empty one
+    /// clears it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub other_loads: Option<Option<Vec<OtherLoadParams>>>,
+}
+
+/// One load of an enclosure that is no device.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct OtherLoadParams {
+    /// What it is, in a few words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// What it gives off, in watts: 0 to 10 000.
+    pub heat_loss: f64,
 }
 
 /// How an enclosure stands.
@@ -201,6 +217,17 @@ fn with_heat(doc: &Document, e: &mut Enclosure, p: &EnclosureParams) -> Result<(
     }
     if let Some(v) = p.heater {
         h.heater = v.map(|x| HeaterNeed { min_ambient: Celsius(x.min_ambient), min_inside: Celsius(x.min_inside) });
+    }
+    if let Some(v) = &p.other_loads {
+        let words = |w: &str| {
+            let long = |_| CmdError::refused(format!("What an other load is, is one line of at most {MAX_LOAD_WORDS} characters."));
+            w.parse().map_err(long)
+        };
+        let one = |l: &OtherLoadParams| {
+            let what = l.what.as_deref().map(str::trim).filter(|w| !w.is_empty()).map(words).transpose()?;
+            Ok(OtherLoad { what, heat_loss: Watts(l.heat_loss) })
+        };
+        h.other_loads = v.iter().flatten().map(one).collect::<Result<_, CmdError>>()?;
     }
     e.heat = (h != EnclosureHeat::default()).then_some(h);
     Ok(())
