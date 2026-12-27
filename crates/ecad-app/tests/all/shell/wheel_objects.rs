@@ -67,6 +67,7 @@ fn properties_opens(h: &mut H, target: &Target) {
         h.run_steps(3);
         act(h, "object.properties", target);
         assert!(h.state().card_is_open(Card::Device), "{} (shut: {shut})", target.name);
+        assert_eq!(h.state().shell.state.right_tab, RightTab::Device, "{} (shut: {shut})", target.name);
     }
 }
 
@@ -179,7 +180,11 @@ fn a_devices_tag_and_a_wires_number() {
     assert_eq!(tag.component, Some(coil));
     let s = slots(&mut h, &tag);
     let names: Vec<&str> = s.iter().map(|x| x.0).collect();
-    assert_eq!(names, ["Edit", "Position", "Go to contacts", "Show row", "Properties", "Hide", "Scoot", "Align"], "a tag is hidden, never deleted");
+    assert_eq!(
+        names,
+        ["Edit tag", "Position", "Go to contacts", "Show row", "Properties", "Hide", "Scoot", "Align"],
+        "a tag is hidden, never deleted"
+    );
     assert_eq!(s[6].1, ["Move text", "Reset"]);
 
     // Scoot goes straight, on the axis the pointer went further on, and Reset puts it back.
@@ -231,9 +236,10 @@ fn at_selection(h: &mut H) -> Target {
 fn a_text_a_person_typed_is_deleted_and_moved() {
     let (_tmp, mut h, _) = demo("wheel-text");
     new_page(&mut h);
-    run(&mut h, "text", json!({"at": [100, 100], "text": "Spare words"}));
+    run(&mut h, "text", json!({"at": [100, 100], "text": "Words"}));
     h.run_steps(3);
-    let t = text(&mut h, "Spare words");
+    // On a letter: the middle of the words is the space between them.
+    let t = text(&mut h, "Words");
     let names: Vec<&str> = slots(&mut h, &t).iter().map(|x| x.0).collect();
     assert_eq!(names, ["Edit", "", "", "", "Properties", "Delete", "Move", ""]);
 }
@@ -401,4 +407,140 @@ fn a_device_and_the_items_of_a_panel() {
         };
         assert_eq!((names[0], names[3]), (top, row), "{}", t.name);
     }
+}
+
+/// The ribbon's Add to cable with wires picked asks for the cable's tag: one there is, or a new one.
+#[test]
+fn add_to_cable_asks_for_a_tag() {
+    let (_tmp, mut h, _) = demo("wheel-into-cable");
+    let (_, wire) = wired(&mut h);
+    let line = at(&mut h, 160.0, 95.0);
+    h.state_mut().cad.session.set_selection(line.handles.clone());
+    let a = actions::find("cable.add").unwrap();
+    h.state_mut().run_action(a, None, None).unwrap();
+    type_in_the_box(&mut h, "-W95");
+    let cable = doc(&mut h).cables_tagged("-W95")[0];
+    assert_eq!(doc(&mut h).cables_of(wire), [cable]);
+    h.state_mut().cad.session.set_selection(Vec::new());
+    assert!(h.state_mut().run_action(a, None, None).is_err(), "no wire is picked");
+}
+
+/// Every object's wheel on the demo opens at a right-click; `ECAD_TESTER_SHOTS` takes the picture of each, and where its
+/// middle is beside it.
+#[test]
+fn the_wheel_of_every_object_opens() {
+    use crate::canvas::mouse::{Deltas, screen};
+    use eframe::egui::{Event, Modifiers, PointerButton};
+    let deltas = Deltas::default();
+    let mut h = crate::pages::project_workspace::harness(deltas.clone());
+    let dir = tempfile::Builder::new().prefix("ecad wheels ").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(dir.path());
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(3);
+    // What the demo has none of.
+    let d = doc(&mut h);
+    let strip = d
+        .devices()
+        .keys()
+        .find(|c| ecad_electrical::terminal_strips::strip_of(&d, **c).is_some_and(|s| s.blocks().count() > 2))
+        .expect("the demo has a strip");
+    run(&mut h, "jumperbar", json!({"strip": strip.hex(), "positions": "1-2"}));
+    let panel = d.page_order().iter().copied().find(|p| {
+        d.pages()[p].kind != ecad_model::PageKind::Drawn
+            && d.representations().values().any(|r| r.page == *p && matches!(r.form, ecad_model::Form::Footprint(_)))
+    });
+    h.state_mut().show_page(panel.expect("the demo has a panel")).unwrap();
+    h.run_steps(3);
+    run(&mut h, "cutout", json!({"location": "+CP1", "at": [250, 450], "size": "60x40"}));
+    new_page(&mut h);
+    run(&mut h, "text", json!({"at": [200, 150], "text": "Words"}));
+    h.run_steps(3);
+    let d = doc(&mut h);
+    let mut left: Vec<&str> = vec![
+        "device",
+        "plc-card",
+        "wire",
+        "cable",
+        "device-tag",
+        "wire-tag",
+        "terminal",
+        "reference",
+        "cable-reference",
+        "contact-place",
+        "panel-device",
+        "rail",
+        "trunking",
+        "cut-out",
+        "wire-end",
+        "typed-text",
+        "location-box",
+        "jumper-bar",
+    ];
+    let called = |d: &ecad_model::Document, t: &Target| -> Option<&'static str> {
+        use ecad_model::objects::panel::PanelItemKind;
+        Some(match t.kind {
+            ObjectKind::Device if t.plc_slot => "plc-card",
+            ObjectKind::Device if !t.drawn && t.representation.is_some() => "device",
+            ObjectKind::Wire if t.conductor.is_some() => "wire",
+            ObjectKind::Cable => "cable",
+            ObjectKind::Text if t.free_text => "typed-text",
+            ObjectKind::Text if t.component.is_some() => "device-tag",
+            ObjectKind::Text if t.conductor.is_some() => "wire-tag",
+            ObjectKind::TerminalBlock if t.jumper_bar.is_some() => "jumper-bar",
+            ObjectKind::TerminalBlock if ecad_electrical::connectors::connector_of(d, t.component?).is_none() => "terminal",
+            ObjectKind::Aid if t.arrow.is_some() => "reference",
+            ObjectKind::Aid => "location-box",
+            ObjectKind::Reference if t.cable.is_some() => "cable-reference",
+            ObjectKind::Reference if t.component.is_some() => "contact-place",
+            ObjectKind::Footprint => "panel-device",
+            ObjectKind::PanelItem => match d.panel_items().get(&t.panel_item?)?.kind {
+                PanelItemKind::Rail { .. } => "rail",
+                PanelItemKind::Trunking { .. } => "trunking",
+                PanelItemKind::CutOut { .. } => "cut-out",
+                _ => return None,
+            },
+            ObjectKind::WireEnd => "wire-end",
+            _ => return None,
+        })
+    };
+    for page in d.page_order().to_vec() {
+        h.state_mut().show_page(page).unwrap();
+        h.run_steps(4);
+        let wide = h.state().cad.canvas.rect.unwrap();
+        // Off the middle of a line too, where its number does not stand.
+        let places: Vec<(f64, f64)> = {
+            let doc = h.state().cad.session.doc().unwrap();
+            let boxes = doc.model.iter().map(|e| ecad_canvas::doc::entity_bounds(doc, e, 0));
+            boxes.flat_map(|b| [0.5, 0.3, 0.0].map(|k| (b.min.x + (b.max.x - b.min.x) * k, b.min.y + (b.max.y - b.min.y) * k))).collect()
+        };
+        for (x, y) in places {
+            let Ok(t) = ecad_engine::pointer::kind::under_cursor(&h.state().cad.session, ecad_canvas::geom::Vec2::new(x, y)) else { continue };
+            let Some(name) = called(&d, &t).filter(|n| left.contains(n)) else { continue };
+            // Where the whole wheel has room beside the object.
+            let p = screen(&h, x, y);
+            if !wide.shrink2(eframe::egui::vec2(240.0, 160.0)).contains(p) {
+                continue;
+            }
+            for pressed in [true, false] {
+                h.event(Event::PointerMoved(p));
+                h.event(Event::PointerButton { pos: p, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+                h.run_steps(2);
+            }
+            let Some(open) = h.state().shell.tools.wheel.as_ref() else { continue };
+            assert!(open.slots.iter().flatten().count() >= 3, "{name}: {}", open.target.name);
+            let c = open.widget.center;
+            h.event(Event::PointerMoved(c));
+            h.run_steps(20);
+            let _ = crate::pages::project_panel::take(&h, &deltas, &format!("whole-{name}.png"));
+            if let Some(dir) = crate::pages::project_panel::shots() {
+                std::fs::write(dir.join(format!("whole-{name}.txt")), format!("{} {}", c.x, c.y)).unwrap();
+            }
+            left.retain(|n| *n != name);
+            h.state_mut().shell.tools.wheel = None;
+            h.run_steps(2);
+        }
+    }
+    assert!(left.is_empty(), "the demo has no {left:?} with room for a wheel");
 }

@@ -50,11 +50,19 @@ impl App {
     /// The object has no such text.
     pub(crate) fn open_box_of(&mut self, of: BoxOf, target: Option<&Target>) -> Result<(), AppError> {
         let none = || AppError::refused(tr!("shell.name_box.pick_the_object_first"));
+        if of == BoxOf::IntoCable {
+            if self.picked_wires().is_empty() {
+                return Err(AppError::refused(tr!("wires.numbers.pick_wires_first")));
+            }
+            self.open_name_box(NameBoxKind::IntoCable, String::new());
+            return Ok(());
+        }
         let t = target.ok_or_else(none)?;
         let p = self.project.clone().ok_or_else(none)?;
         let found = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             match of {
+                BoxOf::IntoCable => None,
                 BoxOf::CableTag => {
                     let cable = t.cable?;
                     let tag = doc.cables().get(&cable)?.tag().unwrap_or_default().to_string();
@@ -113,6 +121,7 @@ impl App {
                 let set = CablenewParams { tag: Some(Some(TextOrNumber::Text(b.text.clone()))), ..Default::default() };
                 self.run_typed::<Cableedit>(&CableeditParams { cable: cable.hex(), set: Some(set), swap_ends: false })
             }
+            NameBoxKind::IntoCable => self.into_cable(b.text.trim()),
             NameBoxKind::TerminalLabel(point) => {
                 self.run_line(&format!("terminalblocklabel {}", json!({"connection_point": point.hex(), "position": b.text})))
             }
@@ -143,6 +152,21 @@ impl App {
         }
     }
 
+    /// Put the picked wires in the cable tagged `tag`, or in a new one of that tag: the refusal, if any.
+    fn into_cable(&mut self, tag: &str) -> Option<String> {
+        if tag.is_empty() {
+            return Some(tr!("shell.name_box.type_its_tag").to_string());
+        }
+        let wires: Vec<String> = self.picked_wires().iter().map(|w| w.hex()).collect();
+        let p = self.project.clone()?;
+        let found = p.read(&mut self.cad.session, |p, _| p.ledger.document().cables_tagged(tag).first().copied()).ok().flatten();
+        let params = match found {
+            Some(cable) => json!({"wires": wires, "cable": cable.hex()}),
+            None => json!({"wires": wires, "tag": tag}),
+        };
+        self.run_line(&format!("cableadd {params}"))
+    }
+
     /// Cancel in the name box: nothing is written.
     pub fn cancel_name_box(&mut self) {
         self.dialogs.name_box = None;
@@ -155,6 +179,7 @@ impl App {
             NameBoxKind::Rename(_) => (tr!("shell.name_box.rename_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
             NameBoxKind::CableTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),
+            NameBoxKind::IntoCable => (tr!("commands.actions.add_to_cable"), tr!("shell.name_box.cable_or_a_new_tag")),
             NameBoxKind::TerminalLabel(_) => (tr!("commands.actions.edit_label"), tr!("terminal_strips.plan.label")),
             NameBoxKind::DeviceTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),
             NameBoxKind::PanelLength(..) => (tr!("commands.actions.edit_length"), tr!("shell.name_box.length_mm")),

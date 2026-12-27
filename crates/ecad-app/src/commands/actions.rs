@@ -290,6 +290,8 @@ pub enum IdOf {
 pub enum BoxOf {
     /// The tag of the cable (`cableedit`).
     CableTag,
+    /// The cable the picked wires go in: the tag of one there is, or of a new one (`cableadd`).
+    IntoCable,
     /// The label of the terminal (`terminalblocklabel`).
     TerminalLabel,
     /// The tag of the device (`setprop`).
@@ -939,7 +941,7 @@ pub const ACTIONS: &[Action] = &[
         id: "edit.mirror",
         command: "mirror",
         params: Params::SelectedWith("left_right"),
-        label: "Mirror",
+        label: "Mirror X",
         icon: Icon::Mirror,
         group: None,
         wheel: &[],
@@ -1518,7 +1520,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.jointool", "cablefan", Params::Start, "Cable join", Icon::Junction, &["fan", "trunk"]),
     search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),
     search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
-    search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
+    search_only("cable.add", "cableadd", Params::App(App::EditBox(BoxOf::IntoCable)), "Add to cable", Icon::Cable, &["group wires"]),
     search_only("wire.takeoffcable", "cabletakeoff", Params::Id(IdOf::Conductors), "Take off cable", Icon::Disconnect, &["remove from cable"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
     search_only(
@@ -1884,7 +1886,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("ratings", "a read; the Rating sections show the same results"),
     // The cable manager on Wiring ▸ Cables.
     ("cablenew", "Wiring ▸ Cables: the ribbon's Add cable"),
-    ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
     ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
 ];
@@ -2000,6 +2001,9 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     } else if text && target.component.is_none() {
         // The words of a location box: nothing of a device.
         &[(Slot::Right, None), (Slot::BottomRight, None)]
+    } else if text {
+        // A device's tag is its device's.
+        &[(Slot::Top, Some("device.edittag"))]
     } else if target.kind == ObjectKind::Reference && target.cable.is_some() {
         &[(Slot::Top, Some("cable.edittag")), (Slot::TopLeft, None)]
     } else if target.kind == ObjectKind::Reference && target.arrow.is_none() {

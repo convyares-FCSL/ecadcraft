@@ -348,7 +348,7 @@ fn slots_mean_the_same_on_every_wheel() {
                 Slot::BottomLeft => {
                     assert!(a.icon == Icon::Delete || ["text.hide", "device.unlinksymbols"].contains(&a.id), "{k:?} bottom left is {}", a.id)
                 }
-                Slot::Left => assert!(a.icon == Icon::Move || ["edit.scoot", "wire.inline"].contains(&a.id), "{k:?} left is {}", a.id),
+                Slot::Left => assert!(a.icon == Icon::Move || ["Scoot", "Inline"].contains(&a.label), "{k:?} left is {}", a.id),
                 Slot::Right => assert!(a.icon == Icon::GoTo && !a.writes(), "{k:?} right is {}, not a go-to", a.id),
                 Slot::BottomRight => assert!(a.icon == Icon::ShowRow && a.label.starts_with("Show"), "{k:?} bottom right is {}", a.id),
                 _ => assert_ne!(a.icon, Icon::Delete, "{k:?}: a delete off the bottom left slot ({})", a.id),

@@ -63,7 +63,8 @@ Right-click the slash for the cable's wheel:
   that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
   picks. A core marked **Spare** is left open on purpose: it is never
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
-  click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
+  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in the panel of the ribbon's **Cable** asks for the
+  tag: that of a cable there is, or a new one. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
 - **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
   its number and its lines stay; its core is spare again and leaves the slash. Typed:

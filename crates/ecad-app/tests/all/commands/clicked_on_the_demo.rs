@@ -95,6 +95,7 @@ const CLICKED_ELSEWHERE: &[(&str, Place)] = &[
     ("device.deleteany", Else("Delete, and each wheel's own")),
     ("object.setprop", Else("the Device panel's fields")),
     ("wire.above", Else("a wire's wheel, where the number is inline and another has Inline")),
+    ("terminal_block.onenumber", Else("a terminal's wheel, where another has New number after")),
     ("text.show", Else("a hidden text's wheel, where another has Hide")),
     ("text.hidden", Ribbon("Display", "Show hidden text")),
     ("wire.order", Ribbon("Wire", "Wire order")),
@@ -162,6 +163,63 @@ fn every_action_has_a_place_to_click() {
     }
 }
 
+/// The commands a person has no place for yet, each with the row of the roadmap that gives it one.
+const NO_PLACE_YET: &[(&str, &str)] = &[("powergroup", "PAN-13"), ("panelnote", "PAN-6"), ("panelbusbar", "PAN-6")];
+
+/// What is only on a wheel, as it is of the object clicked.
+const ON_ITS_OBJECT: &[&str] = &[
+    // Its row in a list, where it goes on, and its fields.
+    "cable.row",
+    "device.row",
+    "page.row",
+    "reference.row",
+    "wire.row",
+    "wire.net",
+    "reference.goto",
+    "reference.preview",
+    "page.open",
+    "page.preview",
+    "page.properties",
+    // Its own words.
+    "text.edit",
+    "terminal_block.label",
+    "connector.renamepin",
+    "wire.potential",
+    // Delete, as the Delete key does, named for what it is of.
+    "device.delete",
+    "footprint.remove",
+    "panelitem.delete",
+    "device.unlinksymbols",
+    // Of one symbol.
+    "symbol.make",
+    "component.addpoint",
+    "device.mainsymbol",
+];
+
+/// A command with nowhere to click is named in [`NO_PLACE_YET`], and what is on a wheel is on a ribbon too, or is of the object
+/// clicked alone ([`ON_ITS_OBJECT`]).
+#[test]
+fn nothing_is_left_with_no_place_or_a_wheel_alone() {
+    let none: Vec<&str> = actions::PROGRAMMATIC_ONLY.iter().filter(|(_, why)| why.starts_with("None yet")).map(|(c, _)| *c).collect();
+    let named: Vec<&str> = NO_PLACE_YET.iter().map(|(c, _)| *c).collect();
+    assert_eq!(none, named, "a command with no place to click: give it one, or name the row it waits for");
+
+    let mut on_ribbon: Vec<_> = Vec::new();
+    for g in ribbon::all() {
+        on_ribbon
+            .extend(g.buttons.iter().flat_map(|b| of_run(b.run).into_iter().chain(b.run.more().map_or_else(Vec::new, |m| of_run(Run::Menu(m))))));
+        on_ribbon.extend(g.tools.iter().flat_map(|t| t.tools().into_iter().chain(t.link())).map(of_action));
+    }
+    let on_a_wheel = |a: &&actions::Action| !a.wheel.is_empty() || ALSO.iter().any(|(_, ids)| ids.contains(&a.id));
+    let alone: BTreeSet<&str> =
+        (ACTIONS.iter().filter(on_a_wheel).filter(|a| a.key.is_none() && !on_ribbon.contains(&of_action(a)))).map(|a| a.id).collect();
+    let listed: BTreeSet<&str> = ON_ITS_OBJECT.iter().copied().collect();
+    let missing: Vec<_> = alone.difference(&listed).collect();
+    assert!(missing.is_empty(), "on a wheel alone: put them in a group's panel: {missing:#?}");
+    let stale: Vec<_> = listed.difference(&alone).collect();
+    assert!(stale.is_empty(), "on the ribbon now, or on no wheel: {stale:#?}");
+}
+
 /// Choose `row` in the list beside the wheel's slot `slot`.
 fn choose(h: &mut H, slot: &str, row: &str) {
     open_list(h, slot);
@@ -222,7 +280,7 @@ fn a_copied_number_is_blue_and_the_number_itself_is_not() {
     assert_eq!(own.len(), 1, "{own:?}");
     for x in [185.0, 115.0] {
         wheel_at(&mut h, x, 95.0);
-        assert_eq!(offered(&h, "Edit number"), ["Free number", "Copy number"]);
+        assert_eq!(offered(&h, "Edit number"), ["Free number", "Copy number", "Align"]);
         choose(&mut h, "Edit number", "Copy number");
     }
     let is_blue = |c: Color| matches!(c.resolve(Color::Index(7), Color::Index(7)), ecad_canvas::doc::color::Rgb(r, _, b) if b > r);
@@ -409,7 +467,7 @@ fn drawn_lines_are_made_a_symbol_from_the_library_ribbon() {
     assert_eq!(doc(&mut h).devices().len(), before + 1);
     look_at(&mut h, 105.0, 100.0);
     wheel_at(&mut h, 90.0, 100.0);
-    assert_eq!(offered(&h, "Make symbol"), ["Scoot", "Add connection point"]);
+    assert_eq!(offered(&h, "Make symbol"), ["Add connection point"]);
 }
 
 /// The buttons used now and then are in the panels at any width, and never take the place of a daily one. Those at the right

@@ -131,6 +131,7 @@ pub const fn of_app(app: App) -> Reach {
         App::Lock(_) => Command("locksymbols"),
         App::EditBox(of) => match of {
             BoxOf::CableTag => Command("cableedit"),
+            BoxOf::IntoCable => Command("cableadd"),
             BoxOf::TerminalLabel => Command("terminalblocklabel"),
             BoxOf::ReferenceName | BoxOf::DeviceTag => Command("setprop"),
             BoxOf::PanelLength => Command("rail"),

@@ -143,7 +143,7 @@ table the list is in brackets.
 | Device | Edit tag | Rotate (Mirror X, Mirror Y, Duplicate, Lock in place or Unlock). A PLC card has Flip here | Go to contacts | Show row | Properties | Delete device | Scoot (Move, Grab) | Edit symbol, or Make symbol on a drawn device (what else can be done to it, such as Link symbols) |
 | Wire | Edit number (Fix number or Free number, Copy number, Align) | Add to cable, or Take off cable on a wire in one | Show net | Show row | Properties | Delete | Inline, or Above where the number is inline | Set potential |
 | Cable | Edit tag (Core labels) | Cable view | Go to reference | Show row | Properties | Delete | Scoot | Reference (Join) |
-| Tag of a device | Edit | Position (the eight places round its symbol) | Go to contacts | Show row | Properties, of its device | Hide | Scoot, straight up, down, left or right (Move text, Reset) | Align |
+| Tag of a device | Edit tag | Position (the eight places round its symbol) | Go to contacts | Show row | Properties, of its device | Hide | Scoot, straight up, down, left or right (Move text, Reset) | Align |
 | Number of a wire | Edit number (Fix number or Free number) | Inline, or Above where it is inline (Copy number) | Show net | Show row | Properties, of its wire | Hide | Scoot, along its wire (Reset) | Align |
 | Text you typed | Edit | – | – | – | Properties | Delete | Move | – |
 | Terminal | Edit label | Jumper bar (Accessory) | Go to strip plan | Show row | Properties | Delete | Scoot | New number after, or One number through |

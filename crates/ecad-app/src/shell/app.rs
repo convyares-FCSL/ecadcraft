@@ -72,6 +72,8 @@ pub enum NameBoxKind {
     Pin(ecad_model::ConnectionPointId),
     /// `cableedit` of this cable with the typed tag.
     CableTag(ecad_model::CableId),
+    /// `cableadd` of the picked wires, to the cable of the typed tag or to a new one.
+    IntoCable,
     /// `terminalblocklabel` of this terminal with the typed label.
     TerminalLabel(ecad_model::ConnectionPointId),
     /// `setprop` of this device with the typed tag.
