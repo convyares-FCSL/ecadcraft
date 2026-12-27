@@ -349,6 +349,9 @@ fn affects_everything(path: &str, workspace: &str) -> bool {
 const READ_BY: &[(&str, &str)] = &[
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
+    // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
+    ("docs/user/", "ecad-app"),
+    ("docs/images/guides/", "ecad-app"),
 ];
 
 /// The workspace members whose tests to run after `changed` (paths relative to the repository
@@ -391,6 +394,11 @@ fn crates_to_test(meta: &Value, repo: &str, changed: &[String], with_dependents:
     }
     let mut hit: BTreeSet<&str> = BTreeSet::new();
     for path in changed.iter().map(|p| norm(p)) {
+        let read_by = path.strip_prefix(workspace.as_str()).and_then(|rest| READ_BY.iter().find(|(folder, _)| rest.starts_with(folder)));
+        if let Some((_, reader)) = read_by {
+            hit.extend(local.iter().find(|(_, name, _)| name == reader).map(|(id, _, _)| id));
+            continue;
+        }
         if path.ends_with(".md") {
             continue;
         }
@@ -401,15 +409,6 @@ fn crates_to_test(meta: &Value, repo: &str, changed: &[String], with_dependents:
         let owner = local.iter().filter(|(_, _, dir)| path.starts_with(dir.as_str())).max_by_key(|(_, _, dir)| dir.len());
         if let Some((id, _, _)) = owner {
             hit.insert(id);
-        } else if let Some(rest) = path.strip_prefix(workspace.as_str()) {
-            // A folder read into a package at build time.
-            for (folder, reader) in READ_BY {
-                if rest.starts_with(folder)
-                    && let Some((id, _, _)) = local.iter().find(|(_, name, _)| name == reader)
-                {
-                    hit.insert(id);
-                }
-            }
         }
     }
     // With dependents: everything that depends on a selected package, to a fixed point (the
@@ -799,7 +798,11 @@ mod tests {
             ]
         );
         assert_eq!(pick("crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
-        assert!(pick("docs/user/quick-start.md").is_empty());
+        assert!(pick("docs/developer/build.md").is_empty());
+        // The guides and their pictures are embedded by ecad-app.
+        for guide in ["docs/user/quick-start.md", "docs/images/guides/quick-start-circuit.png"] {
+            assert_eq!(pick(guide), pick("crates/ecad-app/src/lib.rs"), "{guide}");
+        }
         // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("examples/demo/commands.jsonl"), ["ecad-bench", "ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));

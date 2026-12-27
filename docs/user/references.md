@@ -59,7 +59,7 @@ normally-open power pole (`1/2`). Place the output with the input's device and i
 shows where its input is, while the input's table lists the output. A part whose output points are named otherwise
 offers them as one power pole, `L/T P`: the output then takes points `L` and `T`, joined or placed first with the offer.
 
-- **Contacts offered** (inspector, Device tab) is what the part has: `3P+1NO+1NC`, or contacts with
+- **Contacts offered** (the Device panel) is what the part has: `3P+1NO+1NC`, or contacts with
   their own labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO` (`1CO`, or `11/12/14 CO`: common, NC side, NO side):
   it is one row in the table, with its three labels. Poles the part offers that nobody has drawn yet show as grey
   rows with `—`. A contact drawn beyond the offer shows as a red row, and Checks lists **More contacts
@@ -69,12 +69,12 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   marked alike keep them, so an emergency stop offered `1/2 NC, 1/2 NC` is drawn 1-2 and 1-2. A contact past the
   offer takes the next free numbers. The offer can come with the device's first symbol, which then takes its numbers from it: at
   Place Symbol's insertion point type the offer in the Device panel, or choose **Contacts**, before clicking
-  ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
+  ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the Device panel's **Contacts offered**.
 - **Contacts from the part.** Each part under **Parts (BOM)** has **Contacts** too: what one of it has, written the same way. The
   device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
   Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
   for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back.
-- **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
+- **Contact table** (the Symbol panel) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
   Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
   box's edge it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
@@ -82,7 +82,7 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+Space, pick the head, then click the new place). One of its lines or
   texts on its own cannot be moved. The table moves with its head after that.
-- Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a
+- Selecting the head lists its **Contacts** in the Device panel, each with a **Go to** button; selecting a
   contact shows its **Coil** with **Go to coil**.
 - A switch worked by hand (a push button, an emergency stop, a selector) has no head: its contact blocks are the
   device. Its first block in book order **leads**, and each block on another page prints the lead's place under it
@@ -205,7 +205,7 @@ An arrow too near the sheet's frame for that shows them beside itself and its wi
   Potentials with its potential picked, and **Arrow head** changes how the arrow is drawn.
 - A **caption** (`TO CONTROL SUPPLY`) says where the arrows go. Arrows on one page with the same caption
   and direction, close together, share one bracket with the caption under it. The caption joins
-  nothing. Set it in the inspector or with **Caption References** (`contcaption`): select the arrows,
+  nothing. Set it in the Symbol panel or with **Caption References** (`contcaption`): select the arrows,
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
 - The reference text goes with its arrow, so deleting it is refused: hide it or move it ([below](#move-a-reference)).
 

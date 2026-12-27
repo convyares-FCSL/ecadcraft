@@ -99,7 +99,8 @@ cargo xtask test-changed --with-dependents  # also every crate that depends on t
 - The default base is the branch's upstream, so it tests what was not pushed yet; a branch never pushed is
   compared with `origin/dev`. Committed, staged, unstaged and untracked files all count.
 - A changed file selects the innermost crate whose folder holds it. Markdown files and files in no crate (docs,
-  CI) select nothing; `examples/` selects `ecad-mcp`, which embeds the demo's commands. The workspace
+  CI) select nothing; `examples/` selects `ecad-mcp`, which embeds the demo's commands, and `docs/user/` and
+  `docs/images/guides/` select `ecad-app`, which embeds the guides. The workspace
   manifest and lock file, the repository root manifest, cargo configuration and the toolchain file select every
   crate.
 - It runs `cargo test --all-features` for those crates, never the slow set.

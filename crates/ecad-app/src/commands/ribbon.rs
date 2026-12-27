@@ -6,7 +6,7 @@
 //!
 //! A group has a fixed row of buttons on the ribbon and a panel under its caption with the rest of it: the buttons that
 //! are never in the row ([`Stand::Panel`]), those a narrow window sent there, and the tools of the tool groups it lists.
-//! What stands in the row of Draw ▸ Schematic fits at 1920 x 1080. When the ribbon is too narrow, buttons go into
+//! What stands in the row of every tab fits at 1920 x 1080. When the ribbon is too narrow, buttons go into
 //! their groups' panels in the order of their [`Stand::Until`], then groups fold into their caption button in the order of
 //! their `fold` (lowest first), and nothing is cut. A group that [`STAYS`] keeps the rest of its row at any width.
 //! The groups used all day fold last.
@@ -151,6 +151,8 @@ pub enum Menu {
     Export,
     /// The Parts list as a file, CSV or Excel.
     ExportParts,
+    /// The rows of the report page shown, as CSV or Excel.
+    ExportReport,
     /// The ways to mirror, under Mirror X's own click.
     Mirror,
     /// Another page of a list that has one, under Update page's own click.
@@ -175,6 +177,10 @@ impl Menu {
             Menu::ExportParts => match last {
                 TableExport::Copy => g("Export", 0, &[PARTS_CSV, PARTS_EXCEL], &[]),
                 TableExport::Excel => g("Export", 0, &[PARTS_EXCEL, PARTS_CSV], &[]),
+            },
+            Menu::ExportReport => match last {
+                TableExport::Copy => g("Export", 0, &[REPORT_CSV, REPORT_EXCEL], &[]),
+                TableExport::Excel => g("Export", 0, &[REPORT_EXCEL, REPORT_CSV], &[]),
             },
             Menu::Mirror => g("Mirror", 0, MIRRORS, &[]),
             Menu::AnotherPage => g("Page", 0, &[ADD_PAGE], &[]),
@@ -315,8 +321,6 @@ pub enum RevisionRun {
     Reopen,
     /// Open the picked revision's release folder.
     OpenFolder,
-    /// Go to Release's Revisions tab.
-    Tab,
     /// List and mark what changed since the picked revision, or since the last one issued.
     Compare,
     /// Draw revision clouds round what changed since the last one issued.
@@ -460,8 +464,8 @@ pub enum PublishRun {
 /// What a Calculations ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalcRun {
-    /// Show the Peak column and count peaks against the limit.
-    Peak,
+    /// Show the Inrush column.
+    Inrush,
     /// Count groups of loads that are never all on at once.
     Diversity,
     /// Show only the sources above the warn level.
@@ -591,9 +595,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
     Group { caption, buttons, tools, fold }
 }
 
-const SPLIT: Button = b("Split", Icon::Table, None, Run::Shell(ShellRun::Split));
-const EDITORS: Group = g("Editors", 1, &[SPLIT], &[]);
-
 const MODIFY: Group = g(
     "Modify",
     STAYS,
@@ -720,10 +721,10 @@ const SINGLE_LINE: &[Group] = &[
 /// Draw ▸ Report: a generated page; nothing draws.
 const REPORT: &[Group] = &[
     g(
-        "Manager",
+        "Go to",
         2,
         &[
-            b("Its manager", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List))),
+            b("Open its list", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List))),
             b("Row of this line", Icon::GoTo, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Row))),
         ],
         &[],
@@ -739,15 +740,7 @@ const REPORT: &[Group] = &[
         &[],
     ),
     g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks))], &[]),
-    g(
-        "Data",
-        1,
-        &[
-            b("Export CSV", Icon::Share, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Export(TableExport::Copy)))),
-            b("Export Excel", Icon::Share, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Export(TableExport::Excel)))),
-        ],
-        &[],
-    ),
+    g("Data", 1, &[b("Export", Icon::Share, None, Run::Menu(Menu::ExportReport))], &[]),
 ];
 
 /// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
@@ -786,8 +779,8 @@ const LAYOUT: &[Group] = &[
         &[
             b("Dimension", Icon::Polyline, Some("tool.dimension"), Run::Group(ToolGroup::Dimension)),
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
-            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            next_early("Image", Icon::Image, Run::Action("draw.image")),
+            more("Line", Icon::Pencil, Run::Action("draw.line")),
+            more("Image", Icon::Image, Run::Action("draw.image")),
         ],
         &[ToolGroup::Dimension, ToolGroup::Text, ToolGroup::Draw],
     ),
@@ -799,21 +792,28 @@ const LAYOUT: &[Group] = &[
             b("Copy", Icon::Duplicate, None, Run::Action("panel.copy")),
             b("Array on panel", Icon::DeviceGrid, None, Run::Action("panel.array")),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
-            b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-            b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
-            b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+            in_panel(b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror"))),
+            more("Mirror Y", Icon::Mirror, Run::Action("edit.mirror_y")),
+            in_panel(b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties))),
             more("Close up", Icon::Collapse, Run::Action("footprint.closeup")),
+            more("Mirror in a line", Icon::Mirror, Run::Action("edit.mirror_line")),
+            more("Trim", Icon::Disconnect, Run::Action("edit.trim")),
+            more("Extend", Icon::Line, Run::Action("edit.extend")),
+            more("Align in a row", Icon::TerminalBlock, Run::Action("edit.align_row")),
+            more("Align in a column", Icon::TerminalBlockPin, Run::Action("edit.align_column")),
+            more("Array", Icon::DeviceGrid, Run::Action("edit.array")),
+            more("Match properties", Icon::Properties, Run::Action("edit.match")),
         ],
-        &[ToolGroup::Modify],
+        &[],
     ),
     g(
         "This panel",
         1,
         &[
-            next_early("In Panels", Icon::Table, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
             next_early("Other views", Icon::GoTo, Run::Action("footprint.goto")),
-            early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
+            more("In Panels", Icon::Table, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            more("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],
     ),
@@ -858,6 +858,17 @@ const PAGES: &[Group] = &[
     ),
 ];
 
+/// One check after another.
+const STEP: Group = g(
+    "Go",
+    3,
+    &[
+        b("Previous", Icon::ChevronLeft, Some("check.previous"), Run::Shell(ShellRun::StepCheck(false))),
+        b("Next", Icon::ChevronRight, Some("check.next"), Run::Shell(ShellRun::StepCheck(true))),
+    ],
+    &[],
+);
+
 /// Draw ▸ Check.
 const CHECK: &[Group] = &[
     g(
@@ -866,15 +877,7 @@ const CHECK: &[Group] = &[
         &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::PageChecks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
         &[],
     ),
-    g(
-        "Go",
-        3,
-        &[
-            b("Next", Icon::ChevronRight, Some("check.next"), Run::Shell(ShellRun::StepCheck(true))),
-            b("Previous", Icon::ChevronLeft, Some("check.previous"), Run::Shell(ShellRun::StepCheck(false))),
-        ],
-        &[],
-    ),
+    STEP,
     g(
         "Show",
         2,
@@ -942,14 +945,12 @@ const VIEW: &[Group] = &[
         ],
         &[],
     ),
-    EDITORS,
+    g("Editors", 1, &[b("Split", Icon::Table, None, Run::Shell(ShellRun::Split))], &[]),
 ];
 
 const ADD_ROW: Button = b("Add", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add)));
 const DUPLICATE_ROW: Button = b("Duplicate", Icon::Duplicate, Some("action.duplicate"), Run::Shell(ShellRun::Row(RowRun::Duplicate)));
 const DELETE_ROW: Button = b("Delete", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete)));
-/// A list's row tools, on the row picked in it.
-const ROWS: Group = g("Rows", 4, &[ADD_ROW, DUPLICATE_ROW, DELETE_ROW], &[]);
 /// The Devices list's row tools: Place draws what the device picked has still to draw.
 const DEVICE_ROWS: Group =
     g("Rows", 4, &[ADD_ROW, b("Place", Icon::Pin, None, Run::Shell(ShellRun::Row(RowRun::Place))), DUPLICATE_ROW, DELETE_ROW], &[]);
@@ -959,26 +960,27 @@ const SHOW: Group = g(
     &[b("Group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)), b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))],
     &[],
 );
+/// [`SHOW`] of a list that is grouped from its own head, or not at all.
+const SHOW_COLUMNS: Group = g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
 /// The shown rows as a file: its list has CSV and Excel.
 const EXPORT: Button = b("Export", Icon::Share, None, Run::Menu(Menu::Export));
 const TABLE_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::TableExport(TableExport::Copy)));
 const TABLE_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::TableExport(TableExport::Excel)));
 const PARTS_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Copy))));
 const PARTS_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Excel))));
+const REPORT_CSV: Button = b("CSV", Icon::Share, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Export(TableExport::Copy))));
+const REPORT_EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Export(TableExport::Excel))));
+/// A list that only goes out.
 const DATA: Group = g("Data", 2, &[EXPORT], &[]);
 /// An I/O list comes in here as well as going out.
 const IO_DATA: Group = g("Data", 2, &[b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))), EXPORT], &[]);
 /// A device list comes in here as well as going out.
 const DEVICE_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))), EXPORT], &[]);
-const GO_TO: Group = g(
-    "Go to",
-    3,
-    &[
-        b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Row(RowRun::ItsPage))),
-        b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
-    ],
-    &[],
-);
+const ITS_PAGE: Button = b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Row(RowRun::ItsPage)));
+const ON_PANEL: Button = b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel)));
+const GO_TO: Group = g("Go to", 3, &[ITS_PAGE, ON_PANEL], &[]);
+/// [`GO_TO`] of a list whose rows are on no panel: wires, cables and checks.
+const GO_TO_PAGE: Group = g("Go to", 3, &[ITS_PAGE], &[]);
 /// A table as a page of the book: this is its report.
 const REPORT_GROUP: Group = g("Report", 1, &[ADD_PAGE, LABELS], &[]);
 const ADD_PAGE: Button = b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage));
@@ -986,9 +988,17 @@ const ADD_PAGE: Button = b("Add to project", Icon::NewPage, None, Run::Shell(She
 const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, None, Run::Shell(ShellRun::TableUpdatePage)), LABELS], &[]);
 /// The labels of the whole project, for the label printer.
 const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
-const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
-/// [`TABLE`] of Devices once a page shows the device list.
-pub const DEVICES_ON_PAGE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+
+// Every list has its groups in one order, so that a button is found in the same place on each: Rows, Go to, the list's own,
+// Show, Data, Report. A list that a page shows already has a second set, with Update page.
+
+/// Devices ▸ Devices.
+const DEVICES: &[Group] = &[DEVICE_ROWS, GO_TO, SHOW, DEVICE_DATA, REPORT_GROUP];
+/// [`DEVICES`] once a page shows the device list.
+pub const DEVICES_ON_PAGE: &[Group] = &[DEVICE_ROWS, GO_TO, SHOW, DEVICE_DATA, REPORT_UPDATE];
+
+/// Release ▸ Checks: a check is found, not made, and is on no page of the book.
+const CHECK_LIST: &[Group] = &[STEP, GO_TO_PAGE, SHOW, DATA];
 
 /// The groups of `tab` in `workspace`, on a page of `page` type (Draw's first tab).
 pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group] {
@@ -1021,14 +1031,34 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Library, Tab::Images) => IMAGES,
         (Workspace::Library, _) => LIBRARY,
         (Workspace::Terminals, Tab::Strips) => TERMINALS,
-        (Workspace::Terminals, Tab::Connectors | Tab::TerminalList) | (Workspace::Plc, Tab::IoList) => PLAIN,
-        _ => TABLE,
+        (Workspace::Release, Tab::Checks) => CHECK_LIST,
+        (Workspace::Terminals, _) => PLAIN,
+        (Workspace::Plc, _) => IO_LIST,
+        _ => DEVICES,
     }
 }
 
-/// Terminals ▸ Strips: a new strip, the row picked (a strip or a terminal of it), its links and accessories, then the
-/// tables' own.
+/// Terminals ▸ Strips: the row picked (a strip or a terminal of it), the strip, its links and accessories. What is for
+/// terminals of more than one level, or is seldom done, is in the panels.
 const TERMINALS: &[Group] = &[
+    g(
+        "Rows",
+        4,
+        &[
+            b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
+            DUPLICATE_ROW,
+            DELETE_ROW,
+            b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
+            b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
+            in_panel(b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste)))),
+            more("Swap top and bottom", Icon::Mirror, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
+            more("Promote", Icon::ChevronsLeft, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
+            more("Demote", Icon::ChevronsRight, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
+            more("Make strip position", Icon::TerminalBlock, Run::Shell(ShellRun::Terminals(TerminalsRun::ToPosition))),
+        ],
+        &[],
+    ),
+    GO_TO,
     g(
         "Strip",
         5,
@@ -1039,51 +1069,34 @@ const TERMINALS: &[Group] = &[
         &[],
     ),
     g(
-        "Rows",
-        4,
-        &[
-            b("Insert", Icon::Plus, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Insert))),
-            b("Paste", Icon::Paste, Some("action.paste"), Run::Shell(ShellRun::Terminals(TerminalsRun::Paste))),
-            DUPLICATE_ROW,
-            DELETE_ROW,
-            b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
-            b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
-            b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
-            b("Promote", Icon::ChevronsLeft, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
-            b("Demote", Icon::ChevronsRight, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
-            early("Make strip position", Icon::TerminalBlock, Run::Shell(ShellRun::Terminals(TerminalsRun::ToPosition))),
-        ],
-        &[],
-    ),
-    g(
         "Connect",
         3,
         &[
             b("Jumper bar", Icon::Connect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::JumperBar))),
-            b("Remove jumper bar", Icon::Disconnect, None, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
             b("Accessory", Icon::Pin, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Accessory))),
-            b("Place by rule", Icon::Checks, None, Run::Shell(ShellRun::Terminals(TerminalsRun::PlaceByRule))),
+            more("Remove jumper bar", Icon::Disconnect, Run::Shell(ShellRun::Terminals(TerminalsRun::RemoveJumperBar))),
+            more("Place by rule", Icon::Checks, Run::Shell(ShellRun::Terminals(TerminalsRun::PlaceByRule))),
         ],
         &[],
     ),
     SHOW,
     DATA,
     g("Report", 1, &[LABELS], &[]),
-    GO_TO,
-    EDITORS,
 ];
 
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
-const PARTS_LIST: &[Group] = &[
-    g("Rows", 4, &[b("Item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]),
-    g("Show", 3, &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group)))], &[]),
-    g("Data", 2, &[b("Export", Icon::Share, None, Run::Menu(Menu::ExportParts))], &[]),
-    REPORT_GROUP,
-    EDITORS,
-];
+const PARTS_LIST: &[Group] = &[PARTS_ROWS, PARTS_SHOW, PARTS_DATA, REPORT_GROUP];
+/// [`PARTS_LIST`] once a page shows the list.
+pub const PARTS_LIST_ON_PAGE: &[Group] = &[PARTS_ROWS, PARTS_SHOW, PARTS_DATA, REPORT_UPDATE];
+const PARTS_ROWS: Group = g("Rows", 4, &[b("Add item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]);
+const PARTS_SHOW: Group = g("Show", 3, &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group)))], &[]);
+const PARTS_DATA: Group = g("Data", 2, &[b("Export", Icon::Share, None, Run::Menu(Menu::ExportParts))], &[]);
 
-/// Wiring ▸ Wires: wires are drawn, not added here, so Add and Duplicate are greyed and say so.
-const WIRES: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// Wiring ▸ Wires: a wire is drawn, so none is added or duplicated here.
+const WIRES: &[Group] = &[WIRE_ROWS, GO_TO_PAGE, WIRES_NUMBER, SHOW_COLUMNS, WIRES_DATA, REPORT_GROUP];
+/// [`WIRES`] once a page shows the wire list.
+pub const WIRES_ON_PAGE: &[Group] = &[WIRE_ROWS, GO_TO_PAGE, WIRES_NUMBER, SHOW_COLUMNS, WIRES_DATA, REPORT_UPDATE];
+const WIRE_ROWS: Group = g("Rows", 4, &[DELETE_ROW], &[]);
 const WIRES_NUMBER: Group = g(
     "Number",
     4,
@@ -1093,87 +1106,75 @@ const WIRES_NUMBER: Group = g(
     ],
     &[],
 );
-const WIRES_SHOW: Group = g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
 const WIRES_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]);
 
-/// [`WIRES`] once a page shows the wire list.
-pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
-
-/// [`CABLES`] once a page shows the cable list.
-pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
-
-/// A list that is read only (Terminals ▸ Connectors and Terminal list, PLC ▸ I/O list): the list, its page and its row's
-/// drawing.
-const PLAIN: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// A list that is read only (Terminals ▸ Connectors and Terminal list): its row's drawing, the list and its page.
+const PLAIN: &[Group] = &[GO_TO, SHOW_COLUMNS, DATA, REPORT_GROUP];
 /// [`PLAIN`] once a page shows the list.
-pub const PLAIN_ON_PAGE: &[Group] = &[CABLES_SHOW, LIST_DATA, REPORT_UPDATE, GO_TO, EDITORS];
-/// A list that only goes out.
-const LIST_DATA: Group = g("Data", 1, &[EXPORT], &[]);
+pub const PLAIN_ON_PAGE: &[Group] = &[GO_TO, SHOW_COLUMNS, DATA, REPORT_UPDATE];
+/// PLC ▸ I/O list: [`PLAIN`], and an I/O list comes in here too.
+const IO_LIST: &[Group] = &[GO_TO, SHOW_COLUMNS, IO_DATA, REPORT_GROUP];
+/// [`IO_LIST`] once a page shows the list.
+pub const IO_LIST_ON_PAGE: &[Group] = &[GO_TO, SHOW_COLUMNS, IO_DATA, REPORT_UPDATE];
 
-/// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
-const CABLES: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_GROUP, GO_TO, EDITORS];
+/// Wiring ▸ Cables: the cable picked, or a new one.
+const CABLES: &[Group] = &[CABLE, GO_TO_PAGE, SHOW_COLUMNS, CABLES_DATA, REPORT_GROUP];
+/// [`CABLES`] once a page shows the cable list.
+pub const CABLES_ON_PAGE: &[Group] = &[CABLE, GO_TO_PAGE, SHOW_COLUMNS, CABLES_DATA, REPORT_UPDATE];
 const CABLE: Group = g(
     "Cable",
     4,
     &[
         b("Add cable", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add))),
-        DUPLICATE_ROW,
         b("Assign", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Assign))),
         b("Add core", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::AddCore))),
         b("Remove", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete))),
-        b("Mark spare", Icon::Minus, None, Run::Shell(ShellRun::Cable(CableRun::Spare))),
+        in_panel(DUPLICATE_ROW),
+        more("Mark spare", Icon::Minus, Run::Shell(ShellRun::Cable(CableRun::Spare))),
+        more("Swap ends", Icon::Mirror, Run::Shell(ShellRun::Cable(CableRun::Swap))),
     ],
     &[],
 );
-const CABLES_DETAIL: Group = g("Detail", 2, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]);
-const CABLES_SHOW: Group = g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
 const CABLES_DATA: Group = g("Data", 1, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))), EXPORT], &[]);
 
 /// Wiring ▸ Potentials: add and remove; its cells are typed in the table.
-const POTENTIALS: &[Group] = &[
+const POTENTIALS: &[Group] = &[g(
+    "Potential",
+    2,
+    &[
+        b("Add potential", Icon::Plus, None, Run::Shell(ShellRun::Potential(true))),
+        b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Potential(false))),
+    ],
+    &[],
+)];
+
+/// Calculations ▸ Power: where to go, what the table counts and shows, then the tables' own.
+const POWER: &[Group] = &[
     g(
-        "Potential",
-        2,
+        "Go to",
+        3,
         &[
-            b("Add potential", Icon::Plus, None, Run::Shell(ShellRun::Potential(true))),
-            b("Remove", Icon::Delete, None, Run::Shell(ShellRun::Potential(false))),
+            b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))),
+            b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::SourceOnPanel))),
         ],
         &[],
     ),
-    EDITORS,
-];
-
-/// Calculations ▸ Power: what the table counts and shows, where to go, then the tables' own.
-const POWER: &[Group] = &[
     g(
         "Show",
         4,
         &[
-            b("Peak", Icon::Eye, None, Run::Shell(ShellRun::Calc(CalcRun::Peak))),
+            b("Inrush", Icon::Eye, None, Run::Shell(ShellRun::Calc(CalcRun::Inrush))),
             b("Diversity", Icon::Number, None, Run::Shell(ShellRun::Calc(CalcRun::Diversity))),
             b("Above warn", Icon::Filter, None, Run::Shell(ShellRun::Calc(CalcRun::AboveWarn))),
         ],
         &[],
     ),
-    g(
-        "Go",
-        3,
-        &[
-            b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))),
-            b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::SourceOnPanel))),
-        ],
-        &[],
-    ),
-    g("Data", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), EXPORT], &[]),
-    EDITORS,
+    CALC_DATA,
 ];
+const CALC_DATA: Group = g("Data", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), EXPORT], &[]);
 
 /// Calculations ▸ Heat: where to go, then the tables' own.
-const HEAT: &[Group] = &[
-    g("Go", 3, &[b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::GoPanel)))], &[]),
-    g("Data", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), EXPORT], &[]),
-    EDITORS,
-];
+const HEAT: &[Group] = &[g("Go to", 3, &[b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::GoPanel)))], &[]), CALC_DATA];
 
 /// PLC: the node, its slots, their channels, the PLC project's tags, then the tables' own.
 const PLC: &[Group] = &[
@@ -1193,17 +1194,10 @@ const PLC: &[Group] = &[
             b("Add slot", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddSlot))),
             b("Make its page", Icon::NewPage, None, Run::Shell(ShellRun::Plc(PlcRun::MakePage))),
             b("Go to its page", Icon::GoTo, None, Run::Shell(ShellRun::Plc(PlcRun::GoPage))),
-        ],
-        &[],
-    ),
-    // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
-    g(
-        "Rows",
-        5,
-        &[
-            DUPLICATE_ROW,
-            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Row(RowRun::Delete))),
-            b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
+            // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
+            in_panel(DUPLICATE_ROW),
+            more("Delete", Icon::Delete, Run::Shell(ShellRun::Row(RowRun::Delete))),
+            in_panel(ON_PANEL),
         ],
         &[],
     ),
@@ -1225,10 +1219,9 @@ const PLC: &[Group] = &[
         ],
         &[],
     ),
-    g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
+    SHOW_COLUMNS,
     IO_DATA,
     REPORT_GROUP,
-    EDITORS,
 ];
 
 /// Panels ▸ Panels: the picked location's enclosure and its pages. Rails, trunking and devices are drawn on
@@ -1240,7 +1233,7 @@ const PANELS_MANAGER: &[Group] = &[
         &[
             b("Location", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Location))),
             b("Enclosure", Icon::Rectangle, None, Run::Shell(ShellRun::Panels(PanelsRun::Enclosure))),
-            early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
+            more("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],
     ),
@@ -1250,12 +1243,11 @@ const PANELS_MANAGER: &[Group] = &[
         &[
             b("Panel page", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Page))),
             b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::OnItsPage))),
-            b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
+            more("Drawing from 3D", Icon::Cube, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
         ],
         &[],
     ),
     REPORT_GROUP,
-    EDITORS,
 ];
 
 /// Panels ▸ 3D: a panel's way to its 3D design and back onto its layout page.
@@ -1310,7 +1302,6 @@ const STRUCTURE: &[Group] = &[
         ],
         &[],
     ),
-    EDITORS,
 ];
 
 /// PLC ▸ Network: the node, the networks and their connections, then the tables' own.
@@ -1326,9 +1317,8 @@ const NETWORK: &[Group] = &[
         ],
         &[],
     ),
-    g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[EXPORT], &[]),
-    EDITORS,
+    SHOW_COLUMNS,
+    DATA,
 ];
 
 const OUTPUT: &[Group] = &[
@@ -1357,14 +1347,12 @@ const OUTPUT: &[Group] = &[
         4,
         &[
             b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
+            b("Print", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::Print))),
             b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),
             LABELS,
-            b("Print", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::Print))),
         ],
         &[],
     ),
-    // Release and Compare are Publish \u{25b8} Revisions'.
-    g("Revision", 1, &[b("Revisions", Icon::History, None, Run::Shell(ShellRun::Revision(RevisionRun::Tab)))], &[]),
 ];
 
 /// Publish \u{25b8} Revisions: the pending revision is typed in its row; these act on it or on the picked one.
@@ -1481,16 +1469,16 @@ const TITLE_BLOCKS: &[Group] = &[
             b("Copy", Icon::Duplicate, None, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Copy)))),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Rotate)))),
             b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorX)))),
-            early("Mirror Y", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorY)))),
-            early("Mirror in a line", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorLine)))),
+            more("Mirror Y", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorY)))),
+            more("Mirror in a line", Icon::Mirror, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::MirrorLine)))),
             next_early("Trim", Icon::Disconnect, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Trim)))),
             next_early("Extend", Icon::Line, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Extend)))),
-            early("Align in a row", Icon::TerminalBlock, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignRow)))),
-            early("Align in a column", Icon::TerminalBlockPin, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignColumn)))),
-            early("Array", Icon::DeviceGrid, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Array)))),
-            early("Match properties", Icon::Properties, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Match)))),
-            early("Fillet", Icon::Arc, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Fillet)))),
-            early("Chamfer", Icon::Polyline, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Chamfer)))),
+            more("Align in a row", Icon::TerminalBlock, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignRow)))),
+            more("Align in a column", Icon::TerminalBlockPin, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::AlignColumn)))),
+            more("Array", Icon::DeviceGrid, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Array)))),
+            more("Match properties", Icon::Properties, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Match)))),
+            more("Fillet", Icon::Arc, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Fillet)))),
+            more("Chamfer", Icon::Polyline, Run::Shell(ShellRun::Library(LibraryRun::Tool(Tool::Chamfer)))),
         ],
         &[],
     ),
@@ -1516,7 +1504,10 @@ pub fn all() -> impl Iterator<Item = &'static Group> {
         PAGES,
         CHECK,
         VIEW,
-        TABLE,
+        DEVICES,
+        CHECK_LIST,
+        PLAIN,
+        IO_LIST,
         TERMINALS,
         PLC,
         PANELS_MANAGER,

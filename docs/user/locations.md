@@ -9,7 +9,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Set a device's location and function
 
-Select a device. In the inspector's Device tab, type in **Location** (`+CP1`) or **Function** (`=F1`).
+Select a device. In the Device panel, type in **Location** (`+CP1`) or **Function** (`=F1`).
 A new tag is added to the project's list in the same step (`New location +CP1 added to the project's
 list.`); one undo removes both. The chevron at the box's right opens the project's list (see
 [Pick from the list](#pick-from-the-list)). A device with none shows `?`. When the selected symbol sits inside a box,
@@ -193,7 +193,7 @@ is inside stays where it is unless you pick it too.
 its first connection point. A point on the outline counts as inside. So a symbol lying across the edge belongs to the box
 that holds that point, however much of it sticks out.
 
-Selecting a box's outline or label shows its section in the inspector: **Function**, **Location**,
+Selecting a box's outline or label shows its section in the Device panel: **Function**, **Location**,
 **Shows**, **Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says
 when the temperature worked out is used instead), **Style**, **Vertices** and
 **Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in

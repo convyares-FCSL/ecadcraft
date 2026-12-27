@@ -27,7 +27,7 @@ that opened read-only (for example, one open in another window). With writes off
 `save` is refused and nothing is recorded.
 
 **Live**: the ECAD window decides, in the Agent panel (click the agent icon) or in **Settings ▸
-Agent access** (project menu ▸ Settings ▸ Agent access). Both have the same controls, and they work in
+Agent access** (**File ▸ Settings**). Both have the same controls, and they work in
 every state, with or without an agent connected:
 
 - **Agent access**: a switch. Off (the default) is one click: nothing listens and no agent can

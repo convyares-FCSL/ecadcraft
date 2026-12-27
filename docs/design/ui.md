@@ -87,7 +87,8 @@ it. It has no menus of its own, and letters typed while no command runs start no
 The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon.rs`). In Draw the first tab
 is named after the open page's type (Schematic, Single-line, Report) and holds its tools; Pages, Check and View
 follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
-last-used tool, and the group's caption opens the rest of it, every tool the old flyouts listed. Snap, Grid
+last-used tool, and the group's caption opens the rest of it. On every list the groups stand in one order: Rows, Go to, the list's own, Show,
+Data, Report; a button that could never do anything on a list is not on its ribbon. Snap, Grid
 and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
 button, in a set order, and nothing is cut. What is not built is
 not shown; its roadmap row brings it. A button that does not apply just now stays in place, greyed, with its hover saying why.

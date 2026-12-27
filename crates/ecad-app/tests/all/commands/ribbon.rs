@@ -54,6 +54,149 @@ fn every_tab_has_captioned_groups() {
     }
 }
 
+/// A tab's groups with what stands in the row and what in the panel of each.
+fn rows(groups: &'static [ribbon::Group]) -> Vec<(&'static str, String, String)> {
+    let of = |g: &'static ribbon::Group, panel: bool| {
+        g.buttons.iter().filter(|b| (b.stand == Stand::Panel) == panel).map(|b| b.label).collect::<Vec<_>>().join(", ")
+    };
+    groups.iter().map(|g| (g.caption, of(g, false), of(g, true))).collect()
+}
+
+/// Which command stands on which tab, in its group's row or in its panel.
+#[test]
+fn what_stands_on_each_list() {
+    use ecad_app::shell::Tab;
+    type Row = (&'static str, &'static str, &'static str);
+    const REPORT: Row = ("Report", "Add to project, Labels", "");
+    const COLUMNS: Row = ("Show", "Columns", "");
+    const BOTH: Row = ("Go to", "Its page, On panel", "");
+    let want: &[(Workspace, Tab, &[Row])] = &[
+        (
+            Workspace::Devices,
+            Tab::Devices,
+            &[("Rows", "Add, Place, Duplicate, Delete", ""), BOTH, ("Show", "Group, Columns", ""), ("Data", "Import, Export", ""), REPORT],
+        ),
+        (Workspace::Devices, Tab::PartsList, &[("Rows", "Add item", ""), ("Show", "By part", ""), ("Data", "Export", ""), REPORT]),
+        (
+            Workspace::Terminals,
+            Tab::Strips,
+            &[
+                ("Rows", "Insert, Duplicate, Delete, Move up, Move down", "Paste, Swap top and bottom, Promote, Demote, Make strip position"),
+                BOTH,
+                ("Strip", "New strip, Renumber", ""),
+                ("Connect", "Jumper bar, Accessory", "Remove jumper bar, Place by rule"),
+                ("Show", "Group, Columns", ""),
+                ("Data", "Export", ""),
+                ("Report", "Labels", ""),
+            ],
+        ),
+        (Workspace::Terminals, Tab::TerminalList, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
+        (Workspace::Terminals, Tab::Connectors, &[BOTH, COLUMNS, ("Data", "Export", ""), REPORT]),
+        (
+            Workspace::Plc,
+            Tab::Cards,
+            &[
+                ("Node", "Add node, Addresses", ""),
+                ("Slots", "Add slot, Make its page, Go to its page", "Duplicate, Delete, On panel"),
+                ("Channels", "Not used, Make PLC variables", ""),
+                ("PLC project", "Import PLC variables, Export PLC variables", ""),
+                COLUMNS,
+                ("Data", "Import I/O list, Export", ""),
+                REPORT,
+            ],
+        ),
+        (Workspace::Plc, Tab::IoList, &[BOTH, COLUMNS, ("Data", "Import I/O list, Export", ""), REPORT]),
+        (
+            Workspace::Wiring,
+            Tab::Wires,
+            &[
+                ("Rows", "Delete", ""),
+                ("Go to", "Its page", ""),
+                ("Number", "Number wires, Renumber", ""),
+                COLUMNS,
+                ("Data", "Import, Export", ""),
+                REPORT,
+            ],
+        ),
+        (
+            Workspace::Wiring,
+            Tab::Cables,
+            &[
+                ("Cable", "Add cable, Assign, Add core, Remove", "Duplicate, Mark spare, Swap ends"),
+                ("Go to", "Its page", ""),
+                COLUMNS,
+                ("Data", "Import, Export", ""),
+                REPORT,
+            ],
+        ),
+        (
+            Workspace::Calculations,
+            Tab::Power,
+            &[("Go to", "Its page, In Panels", ""), ("Show", "Inrush, Diversity, Above warn", ""), ("Data", "Columns, Export", "")],
+        ),
+        (
+            Workspace::Release,
+            Tab::Checks,
+            &[("Go", "Previous, Next", ""), ("Go to", "Its page", ""), ("Show", "Group, Columns", ""), ("Data", "Export", "")],
+        ),
+        (
+            Workspace::Panels,
+            Tab::PanelsManager,
+            &[("Locations", "Location, Enclosure", "Delete enclosure"), ("Pages", "Panel page, On its page", "Drawing from 3D"), REPORT],
+        ),
+    ];
+    for (w, tab, groups) in want {
+        let groups: Vec<_> = groups.iter().map(|(g, r, p)| (*g, r.to_string(), p.to_string())).collect();
+        assert_eq!(rows(ribbon::groups(*w, *tab, PageType::Schematic)), groups, "{w:?} {tab:?}");
+    }
+}
+
+/// Once a page of the book shows a list, Update page stands where Add to project does, and nothing else moves.
+#[test]
+fn a_list_on_a_page_differs_in_update_page_alone() {
+    use ecad_app::shell::Tab;
+    for (w, tab, on_page) in [
+        (Workspace::Devices, Tab::Devices, ribbon::DEVICES_ON_PAGE),
+        (Workspace::Devices, Tab::PartsList, ribbon::PARTS_LIST_ON_PAGE),
+        (Workspace::Wiring, Tab::Wires, ribbon::WIRES_ON_PAGE),
+        (Workspace::Wiring, Tab::Cables, ribbon::CABLES_ON_PAGE),
+        (Workspace::Terminals, Tab::TerminalList, ribbon::PLAIN_ON_PAGE),
+        (Workspace::Plc, Tab::IoList, ribbon::IO_LIST_ON_PAGE),
+    ] {
+        let mut want = rows(ribbon::groups(w, tab, PageType::Schematic));
+        want.last_mut().unwrap().1 = "Update page, Labels".into();
+        assert_eq!(rows(on_page), want, "{w:?} {tab:?}");
+    }
+}
+
+/// The rows of Panels ▸ Layout and what is in their panels, the groups that are the same in Draw left out.
+#[test]
+fn the_fixed_row_of_a_panel_layout() {
+    use ecad_app::shell::Tab;
+    let layout = rows(ribbon::groups(Workspace::Panels, Tab::Layout, PageType::Panel));
+    let of = |caption: &str| layout.iter().find(|g| g.0 == caption).map(|g| (g.1.as_str(), g.2.as_str())).unwrap();
+    assert_eq!(of("Place"), ("From list, By tag", ""));
+    assert_eq!(of("Annotate"), ("Dimension, Text", "Line, Image"));
+    let (row, panel) = of("Modify");
+    assert_eq!(row, "Move, Copy, Array on panel, Rotate");
+    assert!(panel.starts_with("Mirror X, Mirror Y, Edit, Close up") && !panel.contains("Tidy wires"), "{panel}");
+    assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "In Panels, Delete enclosure"));
+}
+
+/// Split stands on View and nowhere else, and View is one and the same in every workspace.
+#[test]
+fn split_stands_on_view_alone() {
+    use ecad_app::shell::Tab;
+    for w in Workspace::ALL {
+        for tab in w.tabs() {
+            for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                let split = ribbon::groups(w, *tab, page).iter().flat_map(|g| g.buttons).filter(|b| b.label == "Split").count();
+                assert_eq!(split, usize::from(*tab == Tab::View), "{w:?} {tab:?}");
+            }
+        }
+    }
+}
+
 /// When the ribbon is too narrow, what is used least goes first: on a schematic page the groups fold from the right, and
 /// Wire and Modify stay.
 #[test]

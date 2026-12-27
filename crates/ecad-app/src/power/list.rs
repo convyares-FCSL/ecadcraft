@@ -293,7 +293,7 @@ pub struct PowerView {
     pub tags: BTreeMap<DeviceId, String>,
     /// Each enclosure's panel layout page, where it has one.
     pub pages: BTreeMap<EnclosureId, ecad_model::PageId>,
-    pub peak: bool,
+    pub inrush: bool,
     pub diversity: bool,
     pub current: CurrentSource,
     pub table: Table<usize>,
@@ -330,7 +330,7 @@ impl Default for PowerView {
             derating: BTreeMap::new(),
             tags: BTreeMap::new(),
             pages: BTreeMap::new(),
-            peak: true,
+            inrush: true,
             diversity: true,
             current: CurrentSource { cols: CurrentSource::columns(true), ..CurrentSource::default() },
             table,
@@ -461,7 +461,7 @@ impl PowerView {
         self.table.name = tr!("power.list.power_sources");
         self.table.empty = crate::text::label(EMPTY);
         self.heat_table.name = tr!("power.list.heat_sources");
-        let current = CurrentSource::columns(self.peak);
+        let current = CurrentSource::columns(self.inrush);
         if titles(&current) != titles(&self.current.cols) {
             self.current.cols = current;
             self.table.update(&self.current, Changed::All);
@@ -475,19 +475,19 @@ impl PowerView {
 
     /// Bring the copy up to date with the project (only when it changed or a toggle did).
     pub fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
-        let key = (serial, p.change_count(), self.peak, self.diversity);
+        let key = (serial, p.change_count(), self.inrush, self.diversity);
         if self.seen == Some(key) {
             return;
         }
         self.seen = Some(key);
         self.copies += 1;
-        let (peak, diversity) = (self.peak, self.diversity);
+        let (inrush, diversity) = (self.inrush, self.diversity);
         let (lines, budget, heat, warn, cards, (tags, unreached)) = p.power(|doc, view| {
             use ecad_electrical::circuits::{budget, heat_command, power_command};
             let opts = Options { diversity, all_start: ecad_electrical::defaults::power::all_start(doc) };
             let warn = ecad_electrical::defaults::power::warn_level(doc);
             let (b, heat) = budget::derated(doc, view.tree(), opts);
-            let rows = power_command::source_rows(doc, view.tree(), &b, warn, peak);
+            let rows = power_command::source_rows(doc, view.tree(), &b, warn, inrush);
             let depths: Vec<usize> = rows.iter().map(|(_, r)| r.depth).collect();
             let lines: Vec<SourceLine> = rows
                 .into_iter()
@@ -535,7 +535,7 @@ impl PowerView {
         self.current.folded.retain(|k| keep.contains(k));
         self.current.lines = lines;
         self.current.warn = warn;
-        self.current.cols = CurrentSource::columns(peak);
+        self.current.cols = CurrentSource::columns(inrush);
         self.current.refold();
         self.budget = budget;
         let (heat, heat_rows) = heat;

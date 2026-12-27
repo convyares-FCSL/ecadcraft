@@ -89,7 +89,9 @@ impl<'a> RibbonButton<'a> {
             let cap = self.key.map_or(0.0, |k| crate::prim::keycap_width(ui, k, KeycapSize::Mini) + space::XS);
             label + cap + size::TOOL_ICON + 3.0 * BUTTON_PAD
         } else {
-            (label + 2.0 * BUTTON_PAD).max(BUTTON_MIN_W)
+            // The icon and its cap side by side at the least, so a key of two caps stays on its own button.
+            let cap = self.key.map_or(0.0, |k| size::TOOL_ICON + space::S + crate::prim::keycap_width(ui, k, KeycapSize::Mini) + 2.0 * space::XS);
+            (label + 2.0 * BUTTON_PAD).max(BUTTON_MIN_W).max(cap)
         }
     }
 
@@ -125,7 +127,10 @@ impl<'a> RibbonButton<'a> {
         let icon_at = if self.one_row {
             pos2(rect.left() + BUTTON_PAD + size::TOOL_ICON / 2.0, rect.center().y)
         } else {
-            pos2(rect.center().x, rect.top() + 6.0 + size::TOOL_ICON / 2.0)
+            // Over the middle of the label, or further left when the cap beside it would run over the button's edge.
+            let cap = self.key.map_or(0.0, |k| crate::prim::keycap_width(ui, k, KeycapSize::Mini) + space::S + space::XS);
+            let x = rect.center().x.min(rect.right() - cap - size::TOOL_ICON / 2.0);
+            pos2(x, rect.top() + 6.0 + size::TOOL_ICON / 2.0)
         };
         let icon = Rect::from_center_size(icon_at, vec2(size::TOOL_ICON, size::TOOL_ICON));
         icons::paint(p, icon, self.icon, color(icon_ink));

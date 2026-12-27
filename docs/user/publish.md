@@ -1,6 +1,6 @@
-# Publish: Print Book, PDF and DXF
+# Publish: print, PDF and DXF
 
-Print Book prints the project's pages, generated pages included, as one PDF: each page on its own
+Publish prints the project's pages, generated pages included, as one PDF: each page on its own
 sheet with its frame and title block, in book order. The same pages can be exported as DXF, one
 file per page, for another CAD program. Printing and exporting read the project and record
 nothing. To issue a revision with its PDF and lists, use a release ([releases.md](releases.md)).
@@ -9,10 +9,9 @@ nothing. To issue a revision with its PDF and lists, use a release ([releases.md
 
 Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
 
-- **Ribbon ▸ Output**: **Tick all** ticks every page again; **Changed only** ticks the pages that are not as they were in the last
+- **The ribbon**: **Tick all** ticks every page again; **Changed only** ticks the pages that are not as they were in the last
   revision issued: those with a change on them, those added since, and each report whose content now differs (every
-  sheet of it). With nothing changed the ticks stay, and the bottom bar says so. **Release** opens the Release dialog for the
-  pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
+  sheet of it). With nothing changed the ticks stay, and the bottom bar says so. **PDF** and **DXF** export the ticked pages, as
   **Export PDF…** and **Export DXF…** at the right do, and show that format and its result there; they are
   greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**,
   **Rename** and **Delete** are for [output sets](#output-sets). **Print** opens the [Print window](#print-on-paper) on the ticked pages.
@@ -102,7 +101,7 @@ showing the drawing, on Windows) or is read-only, nothing is written and the err
 Close it and export again. The result line says how many pages and files were written, where, in
 which version and how large.
 
-Each file holds the page as Print Book prints it, at 1:1 in model space, with the sheet's
+Each file holds the page as it prints, at 1:1 in model space, with the sheet's
 lower-left corner at the origin, in the project's unit (millimetres or inches):
 
 - **Symbols** are blocks named by their symbol (`Coil`, `NO contact`), inserted where they are. Each has its device's tag

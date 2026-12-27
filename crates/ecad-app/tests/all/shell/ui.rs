@@ -70,6 +70,20 @@ fn the_shell_state_round_trips_and_a_corrupt_value_starts_with_defaults() {
     assert_eq!(lines, 1);
 }
 
+/// A stored tab the ribbon does not have is left out: its workspace opens on its first tab, and nothing else is lost.
+#[test]
+fn a_stored_tab_the_ribbon_does_not_have_opens_the_first() {
+    use ecad_app::shell::Tab;
+    let mut s = ShellState { workspace: Workspace::Terminals, grid: false, ..ShellState::default() };
+    s.tabs.insert(Workspace::Terminals, Tab::Connectors);
+    s.tabs.insert(Workspace::Wiring, Tab::Cables);
+    let stored = s.to_stored().replace("\"Connectors\"", "\"NoSuchTab\"");
+    assert!(stored.contains("NoSuchTab"));
+    let (back, line) = ShellState::from_stored(Some(&stored));
+    assert_eq!((back.workspace, back.tab(), back.tab_of(Workspace::Wiring), back.grid), (Workspace::Terminals, Tab::Strips, Tab::Cables, false));
+    assert_eq!(line, None);
+}
+
 #[test]
 fn page_views_are_kept_for_32_projects() {
     let mut v = Views::default();

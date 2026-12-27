@@ -8,7 +8,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Find and open pages
 
-- **The Book panel** (first button of the tool strip) lists the pages, by thumbnail or as a list (the
+- **The Browser** (the first panel at the left of the page) lists the pages, by thumbnail or as a list (the
   header switches). **Find a page** filters by number or title. Folders show their name, page count and
   a **+** for a new page in that folder; click a folder to fold it. The open page has a blue bar and a
   blue number. The panel can be pinned beside the drawing or float over it.
@@ -16,7 +16,7 @@ Words used here are in the [glossary](../reference/glossary.md).
   it on the left and the pages after it on the right (its own folder's pages, the other folders
   folded), and **+** (**Add a page after this one**). Hovering a page button shows a preview with
   its number, title and folder.
-- Keys in the Book: Up and Down move, Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
+- Keys in the Browser: Up and Down move, Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
   page; dragging a row moves it too.
 - A page row's wheel (right-click) has **Open**, **Rename**, **Preview**, **New page**,
   **Duplicate** and **Page properties**. **Preview** shows another page read-only, without leaving the one you are on.
@@ -25,9 +25,9 @@ Undo and redo bring the page they change to the front.
 
 ## Add, rename, number and move pages
 
-**+** (in the page well, the Book header or a folder row) opens the list of page types, with the number
+**+** (in the page well, the Browser's header or a folder row) opens the list of page types, with the number
 the page will get. The page goes right after the open page (or last in the folder) and opens with its
-title ready to type. The Book footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
+title ready to type. The Browser footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
 the project's locations (`+CP1 · Control panel`, with its page number when it has one) and **New location…**,
 which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-the-page).
 
@@ -35,13 +35,13 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
   12 letters, digits or `_` (`105`, `105a`). A number another page has is refused. A page keeps its
   number when it moves, so references do not change.
-- **Folders**: **New folder** in the Book footer or the menu of the empty space under the pages. Drag
+- **Folders**: **New folder** in the Browser's footer or the menu of the empty space under the pages. Drag
   pages onto a folder. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
   a level.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
-  and **Renumber pages**. The Book header's number button renumbers every folder from its start number
+  and **Renumber pages**. The Browser header's number button renumbers every folder from its start number
   and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it.
-- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
+- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Browser's footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
   texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
@@ -71,7 +71,7 @@ A page's type is its own, else its page kind's (a cover, revision history or con
 sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
 Schematic.
 
-**Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
+**File ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
 zones and page count. The right panel edits the selected type. **+ Page type** copies it. **Checks and
 references** off means the type's pages get no electrical checks, no cross-references and no device or
 wire numbering; the built-in **Plain** type, for imported drawings and notes, has it off. The project's
@@ -146,14 +146,13 @@ sheet differs from its frame's; the frame wins** (with **Clear the page's sheet*
 ## Generated pages
 
 ECAD never adds a generated page by itself: placing a PLC node, a terminal strip or a device adds none.
-Add one from **+** (Cover sheet and Report list their kinds), **New page ▾**, or **Add to project** in
-the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Power, Reports). Add to
-project opens on that tab's kind (PLC nodes in PLC, the terminal plan in Terminal strips, the cable
-schedule in Cables, the parts list in Devices, the contents in Wires and Power) and asks:
+Add one from **+** (Cover sheet and Report list their kinds), from **New page ▾** in the Browser, or with **Add to
+project** on a list's ribbon, which adds that list ([From a list to its page](reports.md#from-a-list-to-its-page)). On **PLC ▸
+PLC** it opens the box New page ▾ opens, on PLC nodes, and asks:
 
 - **Page**: the kind; any kind can be picked.
 - **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.
-- **Folder**: no folder, a folder of the Book, or **New folder…** with its name and **Start number**,
+- **Folder**: no folder, a folder of the book, or **New folder…** with its name and **Start number**,
   filled in with the next free hundred above every page number in use (`01`, `100`–`155`, `600`, `700`
   offer `800`).
 - **Page number**: the number the page will get there, which you may change. A new folder's first
@@ -182,14 +181,14 @@ The kinds:
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
 from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
-more sheets of the same page. Each sheet is a page of the book: its own row in the Book (`401  Terminal plan`), its own
+more sheets of the same page. Each sheet is a page of the book: its own row in the Browser (`401  Terminal plan`), its own
 number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
 it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
 before or after. Go-to from a list or Checks opens the right sheet.
-Print Book prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
+Printing prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
 Page numbers and the book's total count every sheet.
 
-**The cover**: with nothing selected on it, the inspector's page tab shows **On this page** (a row per
+**The cover**: with nothing selected on it, the Page panel shows **On this page** (a row per
 cover block with its summary, **Edit…** and an on/off switch), **Generated pages** (Revision history and
 Contents on or off: off removes the page, undo brings it back) and **Sheet** (the type and title block).
 **Edit…** opens the table editor: Notes are typed (add, remove, reorder); Wire colours and Symbol legend

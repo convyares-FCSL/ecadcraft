@@ -216,13 +216,6 @@ impl App {
         }
         // What the list never does comes first: picking a row would not change it.
         match (self.shell.lists, run) {
-            (ListsView::Wires, RowRun::Add) => return Err(tr!("workspace.rows.a_wire_is_drawn")),
-            (ListsView::Wires, RowRun::Duplicate) => return Err(tr!("workspace.rows.a_wire_is_not_duplicated")),
-            (ListsView::Wires, RowRun::OnPanel) => return Err(tr!("workspace.rows.a_wire_is_on_no_panel")),
-            (ListsView::Cables, RowRun::OnPanel) => return Err(tr!("workspace.rows.a_cable_is_on_no_panel")),
-            (ListsView::Checks, RowRun::Add | RowRun::Duplicate | RowRun::Delete | RowRun::OnPanel) => {
-                return Err(tr!("workspace.rows.a_check_is_found"));
-            }
             (v, RowRun::Add | RowRun::Duplicate | RowRun::Delete) if let Some(words) = self.plain_words(v) => return Err(words.read_only),
             _ => {}
         }
@@ -400,6 +393,32 @@ impl App {
     pub(crate) fn show_pages(&mut self) {
         if self.shell.state.companion.is_none() {
             self.set_workspace(Workspace::Draw);
+        }
+    }
+
+    /// Whether the list shown is grouped by a column.
+    pub(crate) fn list_is_grouped(&self) -> bool {
+        match (self.shell.lists, self.dialogs.reports.as_ref()) {
+            (ListsView::Checks, _) => self.panel.checks.table.view.group_by().is_some(),
+            (ListsView::TerminalBlocks, Some(r)) if r.strips_focus => r.strip_list.table.view.group_by().is_some(),
+            (ListsView::TerminalBlocks, Some(r)) => r.connection_points.table.view.group_by().is_some(),
+            _ => self.panel.devices.table.view.group_by().is_some(),
+        }
+    }
+
+    /// Group the list shown by its next column that takes groups, then by none. In Terminals that is the list clicked last.
+    pub(crate) fn group_next(&mut self) {
+        match (self.shell.lists, self.dialogs.reports.as_mut()) {
+            (ListsView::Checks, _) => {
+                let c = &mut self.panel.checks;
+                c.table.view.group_next(&c.source);
+            }
+            (ListsView::TerminalBlocks, Some(r)) if r.strips_focus => r.strip_list.table.view.group_next(&r.strip_list.source),
+            (ListsView::TerminalBlocks, Some(r)) => r.connection_points.table.view.group_next(&r.connection_points.source),
+            _ => {
+                let d = &mut self.panel.devices;
+                d.table.view.group_next(&d.source);
+            }
         }
     }
 

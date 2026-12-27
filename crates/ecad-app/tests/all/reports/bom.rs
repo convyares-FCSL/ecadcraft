@@ -92,15 +92,10 @@ fn columns_menu_writes_the_article_column_and_nested_layout() {
 fn add_item_takes_its_description_over_the_list_and_the_row_reads_metres() {
     let mut h = fixture(None);
     let n = head(&mut h);
-    // Devices ▸ Parts list's ribbon Item (the table has an Item column too): a line over the list takes the
+    // Devices ▸ Parts list's ribbon Add item: a line over the list takes the
     // description, with the keys; the command line (a developer panel) stays closed.
-    {
-        use egui_kittest::kittest::NodeT;
-        let item =
-            h.query_all_by_label("Item").find(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).expect("the ribbon's Item");
-        item.click();
-        h.run_steps(3);
-    }
+    h.get_by_label("Add item").click();
+    h.run_steps(3);
     assert!(!h.state().shell.state.text_panel, "the command line stays closed");
     let entry = h.get_by_id(panel::ITEM_ENTRY);
     assert!(entry.is_focused(), "the line takes the keys");

@@ -29,7 +29,7 @@ the rating fields some device has a value for; another shows there once a device
 device's Properties, under Rating); **Part type** shows what each part is on its device; a [user field](properties.md#user-fields) with a name has a tick too: one
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). A cable's own are columns of the [cable schedule](#change-what-a-report-lists) you can add. The
-ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
+ribbon has **Add item** (an item on no page), **By part** (group by part and not by location), **Export**
 (CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book).
 
 ## Missing values
@@ -70,7 +70,7 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "manufacturer", "value": "Generic"}` (also
   `manufacturer_part_no`, `supplier`, `supplier_part_no`). `"qty": "2"` and `"unit": "m"` say how many of it
   the device takes, as on a part line; with none given, one. The quantity is also the **Qty** field under Parts in the
-  device's panel, in Draw and in Project ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
+  device's panel, in Draw and in Devices ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
@@ -160,7 +160,7 @@ memory card, fuse inserts. Each is an **accessory** (a part line) with a manufac
 supplier part number, pack sizes, quantity, unit, stock length, the ticks **Include in BOM** and **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
-Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Project ▸ Devices' right panel
+Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Devices ▸ Devices' right panel
 (**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
 bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
 device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
@@ -185,7 +185,7 @@ none; `partline {"device":"-K01"}` answers the lines and the type of each, and `
 
 Material that belongs to no device (trunking and DIN rail in metres, crimps, cable ties) is an
 **item**: one part, a quantity, a unit (pieces or metres), a location (its own, else the
-project's) and, when it has them, a function (what it is for) and a tag. It is on no page. In Devices ▸ Parts list, **Item** opens a line over the list: type what the
+project's) and, when it has them, a function (what it is for) and a tag. It is on no page. In Devices ▸ Parts list, **Add item** opens a line over the list: type what the
 item is and press Enter (or **Add**) to add it, one step (left blank, it is added without a description and Checks
 lists it with the required-blank row for an item's description until one is typed); Esc or **Cancel** closes the line. A row
 that is one item shows that item in Properties: its part, with Qty (`3 m` counts metres), Pack size, Stock length and the ticks
@@ -309,7 +309,7 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
   shows `?`; a cable core leaves the number empty, as cores carry none, unless the project numbers them (**Number cable
   cores**). In the Reports window **Group** ▸ **By wire type** shows the wire types instead of each wire.
 - **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
-  built in Project ▸ Cables that are not in the drawing yet.
+  built in Wiring ▸ Cables that are not in the drawing yet.
 - **Terminals** shows the terminal plan, per strip or all; see
   [terminal-strips.md](terminal-strips.md).
 
@@ -338,7 +338,7 @@ the window.
 
 ## Report pages
 
-A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
+A report can be a page of the book, drawn by ECAD and kept up to date: in the Browser, **New
 page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Device list**, **Terminal plan**, **Terminal list**, **Connector plan**, **Cable
 schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
@@ -358,13 +358,13 @@ history** (see [pages.md](pages.md)).
 - **Groups stay together** on the BOM page: a group (a location, a function, …) that fits on one sheet starts on the next
   rather than breaking off. One longer than a sheet runs on, its heading repeated as `+CP1 (cont.)`.
 - The cable list is a ruled table, its header row on every sheet.
-- **Each sheet is a page of the Book.** The Book lists every sheet of a report as a page row of its own, by its own
+- **Each sheet is a page of the book.** The Browser lists every sheet of a report as a page row of its own, by its own
   number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
   sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
   bottom shows the page's number and its place among the book's pages (`402 · 8 of 14`), with a button for each other
   sheet; the Page card, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
   list or Checks shows the right sheet.
-- Print Book prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
+- Printing prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
   field prints that sheet (`401`), and a range runs over sheets (`400-402`).
 
 Typed: `newpage {"generated":"contents"}`, `openpage {"page":"<id>","sheet":2}` (1 for the first;
@@ -622,14 +622,14 @@ It has a page, files, **Add to project** and **Update page** as the parts list h
 
 With a report page shown, Draw's first ribbon tab is about that page:
 
-- **Its manager** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
-  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Pages panel for the contents.
+- **Open its list** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
+  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Browser for the contents.
 - **Row of this line** opens that list at one line of the page. Point at a line and it lights; click it and it is picked. Then
   **Row of this line**, on the ribbon or on the right-click wheel, opens the list with that row picked and in view. A
   double-click on the line does the same. A line that counts several things, as a wire type or a cable type does, picks all of
   its wires or cables. On a terminal plan drawn as a strip, a line is a terminal with its leads; on the node overview it is a
   slot, and on the network page a device. A heading, a row that only the page has at its end, and a cover have no row.
-- **Export CSV** puts the page's rows on the clipboard, and **Export Excel** saves them as a workbook, under the names the
+- **Export ▸ CSV** puts the page's rows on the clipboard, and **Export ▸ Excel** saves them as a workbook, under the names the
   project gives its fields. They are the rows of the release's list of that kind; a page of one strip gives that strip's.
   A cover and a network page have no rows.
 - **Columns**, **Group** and **Filter** go to that line in the Properties of a [wire list page](#from-a-list-to-its-page). On the

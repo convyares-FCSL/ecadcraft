@@ -822,7 +822,7 @@
     "fields.rated_current": "Bemessungsstrom",
     "commands.actions.import_list": "Datei ▸ Liste importieren…, Geräte ▸ Geräte: Importieren und Projekt ▸ SPS ▸ E/A-Liste importieren",
     "commands.actions.plc_import_variables": "Projekt ▸ SPS ▸ SPS-Variablen importieren",
-    "plc.list.import_variables": "SPS-Variablen importieren",
+    "plc.list.import_variables": "Variablen importieren",
     "cmd.plcimport_variables": "SPS-Variablen importieren",
     "lists.import.one_row_is": "Eine Zeile ist",
     "lists.import.a_device": "Ein Gerät",
