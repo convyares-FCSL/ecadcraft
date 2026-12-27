@@ -208,9 +208,9 @@ fn mismatched_halves_and_refusals() {
     let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "device");
     let e = h.run("place", json!({"symbol": "plug4", "device": k.hex(), "at": [0, 0]})).unwrap_err();
     assert!(e.contains("is not a connector") && e.contains("Enter for a new one"), "{e}");
-    // A size that is not one of the type's.
-    let e = h.run("connector", json!({"family": "dsub", "pins": 10, "layout": "row", "at": [0, 0]})).unwrap_err();
-    assert_eq!(e, "A D-sub has 9, 15 or 25 pins. Pick one, or draw pin by pin with Pins.");
+    // A type that is not on the list.
+    let e = h.run("connector", json!({"family": "dsub9", "pins": 9, "layout": "row", "at": [0, 0]})).unwrap_err();
+    assert!(e.contains("No connector type") && e.contains("custom:"), "{e}");
     // Names: count and characters.
     let e = h.run("connector", json!({"pins": 4, "names": ["L", "N", "PE"], "layout": "row", "at": [0, 0]})).unwrap_err();
     assert_eq!(e, "Give 4 pin names; got 3.");
@@ -1312,18 +1312,13 @@ fn refusals_name_a_way_forward() {
     c.h.check();
 }
 
-/// Argument refusals: a row size the type does not have, a name list of the wrong count, a bad
+/// Argument refusals: a type that is not on the list, a name list of the wrong count, a bad
 /// name, letters past 26, more than 64 pins, no `at`/`line`/`wire`.
 #[test]
 fn argument_refusals() {
     let mut c = fixture_c(0x7044_0031);
     let at = json!([100, 100]);
-    refused(
-        &mut c.h,
-        "connector",
-        json!({"family": "dsub", "pins": 10, "layout": "row", "at": at}),
-        &["A D-sub has 9, 15 or 25 pins.", "draw pin by pin with Pins"],
-    );
+    refused(&mut c.h, "connector", json!({"family": "round", "pins": 10, "layout": "row", "at": at}), &["No connector type", "custom:"]);
     refused(&mut c.h, "connector", json!({"pins": 4, "names": ["L", "N", "PE"], "layout": "row", "at": at}), &["Give 4 pin names; got 3."]);
     refused(&mut c.h, "connector", json!({"pins": 2, "names": ["P E", "N"], "layout": "row", "at": at}), &["cannot contain spaces", "\"P E\""]);
     for bad in ["A,B", "A:B", "TOOLONGNM", ""] {
@@ -1661,7 +1656,7 @@ fn side_names_and_separator_from_the_registry() {
 }
 
 /// The registry lists the `connector` area's keys; the description defaults reach the BOM
-/// rows that have no own description; the maker's first answers come from the registry.
+/// rows that have no own description; the builder's first answers come from the registry.
 #[test]
 fn registry_area_and_description_defaults() {
     let mut c = fixture_c(0x7044_0061);
@@ -1674,11 +1669,12 @@ fn registry_area_and_description_defaults() {
         "connector.plain.socket.description",
         "connector.dsub.plug.description",
         "connector.m12.socket.description",
-        "connector.maker.halves",
-        "connector.maker.family",
-        "connector.maker.pins",
-        "connector.maker.names",
-        "connector.maker.layout",
+        "connector.pin.descriptions",
+        "connector.builder.halves",
+        "connector.builder.family",
+        "connector.builder.pins",
+        "connector.builder.names",
+        "connector.builder.layout",
         "symbol.pinpair.prefix",
     ] {
         assert!(keys.iter().any(|x| x == k), "registry lists {k}: {keys:?}");
@@ -1693,9 +1689,9 @@ fn registry_area_and_description_defaults() {
     assert_eq!(s(&bom_rows(&mut c.h, "-X01.S")[0]["description"]), "Buchse 4-polig");
     step(&mut c.h, "setprop", json!({"device": x.hex(), "key": "half.s.description", "value": "Own socket"}));
     assert_eq!(s(&bom_rows(&mut c.h, "-X01.S")[0]["description"]), "Own socket", "own description beats the registry");
-    // The maker's answers: a project default of 6 pins, plug only.
-    step(&mut c.h, "setdefault", json!({"key": "connector.maker.pins", "level": "project", "value": 6}));
-    step(&mut c.h, "setdefault", json!({"key": "connector.maker.halves", "level": "project", "value": "plug"}));
+    // The builder's answers: a project default of 6 pins, plug only.
+    step(&mut c.h, "setdefault", json!({"key": "connector.builder.pins", "level": "project", "value": 6}));
+    step(&mut c.h, "setdefault", json!({"key": "connector.builder.halves", "level": "project", "value": "plug"}));
     let y = conn_of(&c.h.run("connector", json!({"family": "plain", "layout": "row", "at": [250, 100]})).unwrap());
     let d = c.h.doc();
     assert_eq!(side_labels(&d, y, ".p").len(), 6, "registry pins and halves");
@@ -1706,7 +1702,7 @@ fn registry_area_and_description_defaults() {
 
 // ------------------------------------------------------------------------------- BOM
 
-/// One BOM row per drawn half with that half's description, maker, part and location;
+/// One BOM row per drawn half with that half's description, manufacturer, part and location;
 /// a lone half one row, and its mate one once it has a part; a bulkhead one row; a part of the connector's own is one row more.
 #[test]
 fn bom_one_row_per_drawn_half() {
@@ -1736,7 +1732,7 @@ fn bom_one_row_per_drawn_half() {
     assert_eq!((bom_rows(&mut c.h, "-X01.S").len(), bom_rows(&mut c.h, "-X01.P").len()), (1, 1), "and its halves keep theirs");
     assert_eq!(bom_rows(&mut c.h, "-X02.S").len(), 1);
     assert_eq!(bom_rows(&mut c.h, "-X02.P").len(), 1);
-    assert_eq!(s(&bom_rows(&mut c.h, "-X02.S")[0]["description"]), "Socket, 4-pin", "pin-by-pin half counts `pins_json` (no family is stored)");
+    assert_eq!(s(&bom_rows(&mut c.h, "-X02.S")[0]["description"]), "M12 socket, 4-pin", "a half drawn pin by pin is of the type chosen");
     // A lone half: one row.
     let lone = conn_of(
         &c.h.run("connector", json!({"halves": "plug", "family": "dsub", "pins": 15, "layout": "row", "at": [100, 100], "page": c.p102.hex()}))

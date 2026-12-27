@@ -69,6 +69,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "1.5=2.9",
                 // An incoming supply.
                 "24 V DC",
+                // A connector type.
+                "m12a",
                 // A user field column.
                 "device.user_1",
                 // A wire number.

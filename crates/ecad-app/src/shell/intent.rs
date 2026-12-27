@@ -162,7 +162,7 @@ impl App {
             .corner_radius(ecad_widgets::style::corner(ecad_widgets::tokens::radius::POPOVER))
             .shadow(ecad_widgets::style::shadow())
             .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8));
-        // Beside the picker, its chip or the connector maker when one shows.
+        // Beside the picker, its chip or the connector builder when one shows.
         let left = self.shell.tools.panel_right.map_or(rect.left() + space::XXL, |r| r + space::XL);
         let max_w = (rect.right() - space::XXL - left).max(200.0);
         let last = ui.ctx().memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent")));
@@ -235,7 +235,7 @@ impl App {
         self.shell.tools.intent_text = text;
         if let Some(k) = keyword {
             if let Some(p) = self.cad.session.current_prompt() {
-                self.shell.tools.maker.sent = Some((p.message.trim().to_string(), k.clone()));
+                self.shell.tools.builder.sent = Some((p.message.trim().to_string(), k.clone()));
             }
             let _ = self.cad.session.input(Input::Keyword(k));
             self.after_logic();

@@ -139,8 +139,8 @@ fn a_connector_s_data_is_shown() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(75);
     let c: DeviceId = ids.fresh();
-    let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::M12))), ..Device::default() };
-    let mut x = Connector::of_family(ConnectorFamily::M12);
+    let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::listed("m12")))), ..Device::default() };
+    let mut x = Connector::of_family(ConnectorFamily::listed("m12"));
     x.pins = PinCount::new(5);
     x.socket =
         PartLine { supplier: "Shop".parse().ok(), supplier_part_no: "S-9-X".parse().ok(), ..PartLine::one("Acme".parse().ok(), "S-9".parse().ok()) };
@@ -157,12 +157,13 @@ fn a_connector_s_data_is_shown() {
 /// A connector's `mating` shows in the readable log and the Readable row
 /// view, and the Raw view is the stored bytes.
 #[test]
-fn a_connector_s_mating_is_shown_raw_and_readable() {
+fn a_connector_s_mating_and_pin_descriptions_are_shown_raw_and_readable() {
     use ecad_model::objects::devices::{Connector, ConnectorFamily};
-    let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::M12))), ..Device::default() };
-    let x = Connector { mating: true, ..Connector::of_family(ConnectorFamily::M12) };
+    let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::listed("m12")))), ..Device::default() };
+    let mut x = Connector { mating: true, ..Connector::of_family(ConnectorFamily::listed("m12")) };
+    x.pin_descriptions.insert("3".parse().unwrap(), "CAN H".parse().unwrap());
     let after = Device { device_type: DeviceType::Connector(Box::new(x)), ..before.clone() };
-    shown_raw_and_readable("072b-mating", 83, before, after, &["connector", "m12", "mating"], "mating");
+    shown_raw_and_readable("072b-mating", 83, before, after, &["connector", "m12", "mating", "CAN H"], "CAN H");
 }
 
 /// A switching device's typed contacts and table placement show in the

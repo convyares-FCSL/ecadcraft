@@ -250,6 +250,7 @@ The BOM row's words come from the size or profile unless the part has its own de
 | --- | --- | --- |
 | Tag | typed (identity) | identity |
 | Halves, pins and their names | typed | identity |
+| Pin description (what the pin carries) | typed | no |
 | Family, size, location per half | typed | no |
 | Part per half | typed (as Device, in pieces) | no |
 | Main part, accessories | typed (as Device) | as Device |

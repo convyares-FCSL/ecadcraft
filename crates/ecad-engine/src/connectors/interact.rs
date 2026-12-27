@@ -6,15 +6,15 @@ use crate::ProjectError;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
-use ecad_model::{DeviceId, Pt, Word};
+use ecad_model::{DeviceId, Pt};
 
-use crate::connectors::commands::{Connector, ConnectorParams, NamesParam};
+use crate::connectors::commands::{Connector, ConnectorParams, NamesParam, PiecesParam};
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, safely};
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, Said};
 use ecad_electrical::connectors::{self as cn, FamilyRules};
-use ecad_electrical::defaults::connectors::{ConnectorSide, MakerLayout};
+use ecad_electrical::defaults::connectors::{BuilderLayout, ConnectorSide};
 use ecad_electrical::defaults::{self};
 use ecad_electrical::symbols::Side;
 use ecad_model::geometry::units::Degrees;
@@ -26,19 +26,17 @@ pub(crate) fn connector(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     let first = read(s, |p, _| {
         let doc = p.ledger.document();
-        let dc = &defaults::connectors::MAKER_HALVES;
+        let dc = &defaults::connectors::BUILDER_HALVES;
         let halves = match ecad_model::registry::resolve(doc, dc, Scope::project()).word() {
             "socket" => Side::Socket,
             "plug" => Side::Plug,
             _ => Side::Both,
         };
-        let family = ConnectorFamily::of_typed(ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_FAMILY, Scope::project()).word())
-            .unwrap_or(ConnectorFamily::Plain);
-        let n = ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_PINS, Scope::project()).number();
-        let pins = if n.is_finite() && (1.0..=cn::MAX_PINS as f64).contains(&n) { n as usize } else { 4 };
-        let names = ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_NAMES, Scope::project()).word().to_string();
-        let pins_layout = ecad_model::registry::resolve(doc, &defaults::connectors::MAKER_LAYOUT, Scope::project()).choice()
-            == Some(defaults::connectors::MakerLayout::Pins);
+        let family = cn::commands::family(doc, None)?;
+        let pins = cn::commands::first_pins(doc, &family);
+        let names = ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_NAMES, Scope::project()).word().to_string();
+        let pins_layout = ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_LAYOUT, Scope::project()).choice()
+            == Some(defaults::connectors::BuilderLayout::Pins);
         let next = p
             .indexes
             .tag_high
@@ -70,6 +68,8 @@ enum Stage {
     Device,
     Halves,
     Type,
+    /// The name of a family of one's own.
+    Custom,
     Pins,
     Names,
     List,
@@ -78,8 +78,11 @@ enum Stage {
 }
 
 const HALF_WORDS: &[&str] = &["Socket", "Plug", "Both"];
-const TYPE_WORDS: &[&str] = &["Plain", "Dsub", "M12", "RJ45", "USBA", "USBB"];
-const NAME_WORDS: &[&str] = &["Numbers", "Letters", "List"];
+/// The type prompt's words: some of the families, as every listed one can be typed or picked in the builder.
+const TYPE_WORDS: &[&str] = &["Plain", "M8", "M12", "D-sub", "RJ45", CUSTOM_WORD];
+/// The type prompt's word for a family of one's own.
+const CUSTOM_WORD: &str = "Custom";
+const NAME_WORDS: &[&str] = &["Usual", "Numbers", "Letters", "List"];
 const DRAW_WORDS: &[&str] = &["Row", "Pins"];
 
 /// How far right of its wire a half's name stands while the line is drawn, in pixels.
@@ -143,19 +146,33 @@ impl PlaceConnector {
         let names = match (&self.list, self.names.as_str()) {
             (Some(l), _) => NamesParam::List(l.clone()),
             (None, "letters") => NamesParam::Word("letters".into()),
+            (None, "usual") => NamesParam::Word("usual".into()),
             _ => NamesParam::Word("numbers".into()),
         };
         // Joining a connector keeps its family and pin count.
         let joining = self.device.as_ref().map(|(c, _)| c.hex());
         ConnectorParams {
             halves: Some(Said(halves)),
-            family: joining.is_none().then_some(Said(self.family)),
+            family: joining.is_none().then(|| cn::families::typed(&self.family)),
             pins: joining.is_none().then(|| u64::try_from(self.pins).unwrap_or(u64::MAX)),
-            layout: Some(if self.pins_on_wires() { MakerLayout::Pins } else { MakerLayout::Row }),
+            layout: Some(if self.pins_on_wires() { BuilderLayout::Pins } else { BuilderLayout::Row }),
             names: Some(names),
             device: joining,
             ..ConnectorParams::default()
         }
+    }
+
+    /// [`PlaceConnector::params`] with what the builder's table and ticks say, for the first placement: the pins and the
+    /// halves it names.
+    fn built(&self, s: &Session) -> R<ConnectorParams> {
+        let mut params = self.params();
+        if self.drawn == 0 && !self.bulkhead() {
+            let choice = read(s, |p, _| Ok(p.defaults.connector.clone())).map_err(other)?;
+            let halves = params.halves.as_ref().map_or(ConnectorSide::Both, |h| h.0);
+            params.parts = PiecesParam::of(&choice.parts, halves);
+            params.descriptions = choice.descriptions;
+        }
+        Ok(params)
     }
 
     fn choose_device(&mut self, s: &Session, text: &str) -> R<Step> {
@@ -211,13 +228,26 @@ impl PlaceConnector {
     }
 
     fn choose_type(&mut self, text: &str) -> R<Step> {
-        self.family = ConnectorFamily::of_typed(text).ok_or_else(|| other(format!("Type one of {}.", TYPE_WORDS.join(", "))))?;
+        if text.trim().eq_ignore_ascii_case(CUSTOM_WORD) {
+            self.stage = Stage::Custom;
+            return Ok(Step::Continue);
+        }
+        self.chosen_type(cn::families::read(text).map_err(other)?)
+    }
+
+    fn choose_custom(&mut self, name: &str) -> R<Step> {
+        self.chosen_type(cn::families::read(&format!("{}{name}", cn::families::CUSTOM)).map_err(other)?)
+    }
+
+    fn chosen_type(&mut self, family: ConnectorFamily) -> R<Step> {
+        self.family = family;
         if self.bulkhead() {
             self.pins_layout = false;
             self.stage = Stage::Point;
         } else {
-            if !self.family.sizes().contains(&self.pins)
-                && let Some(n) = self.family.sizes().first()
+            let sizes = self.family.sizes();
+            if !sizes.contains(&self.pins)
+                && let Some(n) = sizes.first()
             {
                 self.pins = *n;
             }
@@ -236,10 +266,15 @@ impl PlaceConnector {
         Ok(Step::Continue)
     }
 
+    /// The names prompt's words: `Usual` only for a type that has names of its own for this pin count.
+    fn name_words(&self) -> &'static [&'static str] {
+        if self.family.usual_names(self.pins).is_some() { NAME_WORDS } else { NAME_WORDS.get(1..).unwrap_or(NAME_WORDS) }
+    }
+
     fn choose_names(&mut self, text: &str) -> R<Step> {
         let w = text.trim().to_ascii_lowercase();
         match w.as_str() {
-            "numbers" | "letters" => {
+            "usual" | "numbers" | "letters" => {
                 if w == "letters" && self.pins > 26 {
                     return Err(other("Letters name at most 26 pins. Use Numbers or a list."));
                 }
@@ -248,7 +283,7 @@ impl PlaceConnector {
                 self.stage = Stage::Draw;
             }
             "list" => self.stage = Stage::List,
-            _ => return Err(other("Type Numbers, Letters or List.")),
+            _ => return Err(other("Type Usual, Numbers, Letters or List.")),
         }
         Ok(Step::Continue)
     }
@@ -269,21 +304,18 @@ impl PlaceConnector {
             "pins" | "p" => true,
             _ => return Err(other("Type Row or Pins.")),
         };
-        if !self.pins_layout && self.device.is_none() && !self.family.sizes().contains(&self.pins) {
-            return Err(other(self.family.size_refusal()));
-        }
         self.stage = Stage::Point;
         Ok(Step::Continue)
     }
 
     fn row(&mut self, s: &mut Session, at: Pt) -> R<Step> {
-        let params = ConnectorParams { at: Some(Point(at)), rotation: Some(Degrees(self.rotation)), swap: Some(self.swap), ..self.params() };
+        let params = ConnectorParams { at: Some(Point(at)), rotation: Some(Degrees(self.rotation)), swap: Some(self.swap), ..self.built(s)? };
         commit_of::<Connector>(s, &params)?;
         Ok(Step::Done)
     }
 
     fn line(&mut self, s: &mut Session, a: Pt, b: Pt) -> R<Step> {
-        let mut params = ConnectorParams { rotation: Some(Degrees(self.rotation)), swap: Some(self.swap), ..self.params() };
+        let mut params = ConnectorParams { rotation: Some(Degrees(self.rotation)), swap: Some(self.swap), ..self.built(s)? };
         if a.near(b, 1e-9) {
             let w = read(s, |p, page| {
                 let doc = p.ledger.document();
@@ -350,7 +382,9 @@ impl PlaceConnector {
             (Stage::Device, Input::Keyword(k) | Input::Text(k)) => self.choose_device(s, &k),
             (Stage::Halves, Input::Enter) => self.choose_halves(ecad_electrical::symbols::graphics::side_word(self.halves)),
             (Stage::Halves, Input::Keyword(k) | Input::Text(k)) => self.choose_halves(&k),
-            (Stage::Type, Input::Enter) => self.choose_type(self.family.word()),
+            (Stage::Type, Input::Enter) => self.chosen_type(self.family.clone()),
+            (Stage::Custom, Input::Keyword(k) | Input::Text(k)) => self.choose_custom(&k),
+            (Stage::Custom, Input::Enter) => Err(other("Type the connector type's name.")),
             (Stage::Type, Input::Keyword(k) | Input::Text(k)) => self.choose_type(&k),
             (Stage::Pins, Input::Enter) => self.choose_pins(&self.pins.to_string()),
             (Stage::Pins, Input::Keyword(k) | Input::Text(k)) => self.choose_pins(&k),
@@ -412,14 +446,16 @@ impl Interactive for PlaceConnector {
         match self.stage {
             Stage::Device => with("Connector", &["New"], self.next.clone()),
             Stage::Halves => with("Halves", HALF_WORDS, ecad_electrical::symbols::graphics::side_word(self.halves).to_string()),
-            Stage::Type => with("Type", TYPE_WORDS, self.family.keyword().to_string()),
+            Stage::Type => with("Type", TYPE_WORDS, self.family.name().to_string()),
+            Stage::Custom => Prompt::new("Type name", text),
             Stage::Pins => {
                 let sizes: Vec<String> = self.family.sizes().iter().map(ToString::to_string).collect();
                 let references: Vec<&str> = sizes.iter().map(String::as_str).collect();
                 with("Pins", &references, self.pins.to_string())
             }
-            Stage::Names => with("Pin names", NAME_WORDS, {
-                let mut w = self.names.clone();
+            Stage::Names => with("Pin names", self.name_words(), {
+                // A type without names of its own numbers its pins.
+                let mut w = if self.names == "usual" && self.name_words().len() < NAME_WORDS.len() { "numbers".into() } else { self.names.clone() };
                 if let Some(c) = w.get_mut(..1) {
                     c.make_ascii_uppercase();
                 }

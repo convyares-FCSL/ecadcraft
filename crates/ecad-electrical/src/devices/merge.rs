@@ -325,7 +325,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
 }
 
 /// Gives connector `after` (`into` as it was) what the halves `from` draws bring: each half's own part and, when it is
-/// elsewhere, its place, where `into` has none for that half; and the pins, their names and the ratings `into` leaves blank.
+/// elsewhere, its place, where `into` has none for that half; and the pins, their names, their descriptions and the ratings `into` leaves blank.
 fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut Device) {
     use crate::symbols::Side;
     let Some(theirs) = doc.devices().get(&from) else { return };
@@ -334,6 +334,9 @@ fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut 
     own.pins = own.pins.or(their_type.pins);
     if own.pin_names.is_empty() {
         own.pin_names.clone_from(&their_type.pin_names);
+    }
+    for (pin, text) in &their_type.pin_descriptions {
+        own.pin_descriptions.entry(pin.clone()).or_insert_with(|| text.clone());
     }
     own.rated_current = own.rated_current.or(their_type.rated_current);
     own.rated_voltage = own.rated_voltage.or(their_type.rated_voltage);

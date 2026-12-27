@@ -134,7 +134,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
             ("connector", json!({"device": x1, "halves": "plug", "layout": "row", "at": [250, 150]}), "already has a plug half"),
             ("place", json!({"symbol": "pins", "device": x2, "pin": "2", "at": [300, 150]}), "is drawn on"),
             ("place", json!({"symbol": "socket4", "device": k, "at": [300, 150]}), "is not a connector."),
-            ("connector", json!({"family": "dsub", "pins": 10, "layout": "row", "at": [250, 150]}), "A D-sub has 9, 15 or 25 pins."),
+            ("connector", json!({"family": "round", "pins": 10, "layout": "row", "at": [250, 150]}), "No connector type \"round\"."),
             ("connector", json!({"pins": 4, "names": ["L", "N", "PE"], "layout": "row", "at": [250, 150]}), "Give 4 pin names; got 3."),
             ("connector", json!({"pins": 4, "layout": "row"}), "connector needs at"),
             ("connector", json!({"pins": 100_000, "layout": "pins", "line": [[90, 200], [130, 200]]}), ""),

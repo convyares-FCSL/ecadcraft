@@ -1,5 +1,5 @@
 //! The Library browser (Library ▸ Symbols): the Library's
-//! tabs (Symbols, Snippets, Parts, Makers, Title blocks; only Symbols has data today, the others
+//! tabs (Symbols, Snippets, Parts, Builders, Title blocks; only Symbols has data today, the others
 //! say what comes) with the search and New symbol, the filters across the top, the category tree
 //! at the left with the sources under it, the tiles in the centre grouped by category, and the
 //! selected symbol in the right panel. Project symbols and drafts are listed with the built-ins;
@@ -7,7 +7,7 @@
 //! lineage shows its newest version only.
 //!
 //! Filters that need data the symbols do not carry yet (poles, contact kind, the US standard,
-//! the maker) are drawn greyed with their reason; Source (All, Built-in, Project) filters.
+//! the manufacturer) are drawn greyed with their reason; Source (All, Built-in, Project) filters.
 
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
@@ -63,21 +63,21 @@ pub enum LibraryTab {
     Symbols,
     Snippets,
     Parts,
-    Makers,
+    Builders,
     TitleBlocks,
     Images,
 }
 
 impl LibraryTab {
     pub const ALL: [LibraryTab; 6] =
-        [LibraryTab::Symbols, LibraryTab::Snippets, LibraryTab::Parts, LibraryTab::Makers, LibraryTab::TitleBlocks, LibraryTab::Images];
+        [LibraryTab::Symbols, LibraryTab::Snippets, LibraryTab::Parts, LibraryTab::Builders, LibraryTab::TitleBlocks, LibraryTab::Images];
 
     pub fn label(self) -> &'static str {
         match self {
             LibraryTab::Symbols => tr!("library.browser.symbols"),
             LibraryTab::Snippets => tr!("library.browser.snippets"),
             LibraryTab::Parts => tr!("devices.detail.parts"),
-            LibraryTab::Makers => tr!("library.browser.makers"),
+            LibraryTab::Builders => tr!("library.browser.builders"),
             LibraryTab::TitleBlocks => tr!("library.browser.title_blocks"),
             LibraryTab::Images => tr!("library.images.tab"),
         }
@@ -98,7 +98,7 @@ impl LibraryTab {
             LibraryTab::Parts => {
                 tr!("library.browser.parts_hold_manufacturer_data_part_numbers")
             }
-            LibraryTab::Makers => tr!("library.browser.makers_build_a_device_from_a"),
+            LibraryTab::Builders => tr!("library.browser.builders_make_a_device_from_a"),
             LibraryTab::TitleBlocks => tr!("library.browser.title_blocks_and_frames_you_can"),
         }
     }
@@ -515,7 +515,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
                 }
             }
             divider(ui);
-            chip(ui, tr!("library.browser.maker_any"), false, false, tr!("library.browser.makers_come_with_parts"));
+            chip(ui, tr!("library.browser.maker_any"), false, false, tr!("library.browser.builders_come_with_parts"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(tr!("library.browser.count_of_total_shown", count = shown.len().to_string(), total = total.to_string()))

@@ -70,7 +70,7 @@ fn every_pin_has_a_row_with_what_lands_on_each_half() {
     assert_eq!([&rows[2][0], &rows[2][2]], ["", "loose end"], "a line that lands nowhere is no blank");
     assert_eq!(l.headings.iter().map(|(i, c)| (*i, c.text.as_str())).collect::<Vec<_>>(), [(0, "-X10")]);
     let middle = l.table.headers.iter().position(|c| *c == "Pin").unwrap();
-    assert_eq!(middle * 2 + 1, l.table.headers.len(), "the pin is in the middle: {:?}", l.table.headers);
+    assert_eq!(middle * 2 + 2, l.table.headers.len(), "the pin and its description are in the middle: {:?}", l.table.headers);
 }
 
 #[test]
