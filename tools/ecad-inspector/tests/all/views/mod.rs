@@ -2,6 +2,7 @@
 mod aids;
 mod box_label;
 mod cables;
+mod connector_types;
 mod consumables;
 mod devices;
 mod every_op;

@@ -190,6 +190,7 @@ const ECAD_COMMANDS: &[&str] = &[
     // Standards and styles.
     "standard",
     "setstyle",
+    "connectortype",
     "customtype",
     "deletestyle",
     "promote",

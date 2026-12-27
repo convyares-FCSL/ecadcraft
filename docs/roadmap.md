@@ -494,7 +494,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-3 | Connector builder, called that: more families, hoods and housings, pin descriptions, saving a type | Built but for saving a type: a connector built once cannot be picked again by a name of its own | Design |
+| SYM-3 W | Connector builder, called that: more families, hoods and housings, pin descriptions, saving a type | Built: a type saved in a project is picked first there; sharing one between projects is SYM-4 | Design |
 
 ## Release 0.2.12: panel, power and 3D
 
@@ -584,7 +584,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-31 | The ribbon looked at tab by tab with an electrical engineer, Draw ▸ Schematic first: which buttons stand on it, which go in the group's list below it, how they are grouped, and in what order they come. What stands on it fits at 1920 x 1080 with no group folded, and a new tool names the place it takes | **Draw ▸ Schematic** is done: each group has a row that fits at 1920 x 1080 and a panel with the rest, and Wire and Move stay at any width. The other tabs are not looked at yet | Owner |
-| UI-32 W | Every command is checked against the ribbon and the right-click wheels: a person finds it where they look for it, and never in the search alone. The wheel keeps the same places for every object: **Properties** at the bottom, which opens the panel when it is closed or hidden; the other fixed places are agreed with UI-31. A terminal's wheel turns it between one wire number through it and a new number after it | Built. A test fails on a command with no place to click, or on a wheel alone, but for those that wait for a row: diversity groups (PAN-13), a panel item's note and a busbar (PAN-6). Not on the wheels yet: the wires in a trunking (PAN-4) | Owner |
+| UI-32 W | Every command is checked against the ribbon and the right-click wheels: a person finds it where they look for it, and never in the search alone. The wheel keeps the same places for every object: **Properties** at the bottom, which opens the panel when it is closed or hidden; the other fixed places are agreed with UI-31. A terminal's wheel turns it between one wire number through it and a new number after it | Built. A test fails on a command with no place to click, or on a wheel alone, but for two that wait for a row: a panel item's note and a busbar (PAN-6). Not on the wheels yet: the wires in a trunking (PAN-4) | Owner |
 | UI-33 W | The arrow that carries a wire or a cable to another page is called **Reference** everywhere: the ribbon, the wheels, Help and the messages. The search also finds it as cross-reference, continue and off-page | Built. Files, commands and settings keys keep `continuation` | Owner |
 | UI-35 W | **Add reference** and **Go to reference**, the same two for a wire and a cable. Adding one asks for To or From, what it is linked to (an end still waiting, one there is, or none yet) and its place; the link shows in Properties and can be changed there. Going to one shows the other end | Built: one command, `addreference`. The app joins two ends only by the link the person chose | Owner |
 | UI-34 W | A dimension's **Centre**, **Offset** and **Point** use the messages the catalog already has | Built | Found building REP-10 |

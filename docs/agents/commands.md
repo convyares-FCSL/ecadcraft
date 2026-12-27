@@ -94,6 +94,9 @@ type, and any other word is refused with the list. `partline` with the devices a
 `customtype {"device", "line", "save_as"}` gives the line that name and puts it on the list. `setstyle` with `rename` renames a saved type wherever it is used; `deletestyle`
 leaves the accessories its name, or gives them the type `replace_with` names.
 
+`connectortype` saves a connector as a type: a drawn one (`device`), or what it is built from, in `connector`'s own words. `connector` takes
+its name or id as `family`; `styles` with the catalogue `connector` lists them.
+
 ## Notes and texts
 
 `text` draws one text of one line or several (`\n` in `text` starts a new line). `modifytext` changes what it says, its

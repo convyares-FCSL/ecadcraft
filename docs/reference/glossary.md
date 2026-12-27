@@ -245,6 +245,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **pin** | One contact position of a connector (`1`, `A`, `PE`); one connection point on each half that draws it. |
 | **mate** | The pin of the same name on the other half; mated pins are one net. |
 | **family** | Plain, D-sub, M12, RJ45 bulkhead, USB-A or USB-B bulkhead; both halves of a connector have one. |
+| **saved connector type** | A connector kept under a name in the project, as a pattern to make others from; `SavedConnector` in code. A connector takes a copy of it. |
 | **pin pair** | A symbol showing one pin on both halves at once (socket cup over plug pin), as drawn in wire runs. |
 | **bulkhead** | A one-piece through-panel connector: one point per pin that wires reach from both sides; it has no halves. |
 

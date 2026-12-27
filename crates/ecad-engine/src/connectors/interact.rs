@@ -6,15 +6,20 @@ use crate::ProjectError;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
-use ecad_model::{DeviceId, Pt};
+use ecad_model::objects::parts::Accessory;
+use ecad_model::objects::styles::ConnectorLayout;
+use ecad_model::{DeviceId, Pt, StyleRef};
 
-use crate::connectors::commands::{Connector, ConnectorParams, NamesParam, PiecesParam};
+use crate::connectors::commands::{Connector, ConnectorParams, Connectortype, ConnectortypeParams, NamesParam, PiecesParam};
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
+use crate::project::{ConnectorChoice, SAVE_TYPE, SavedPiece, SavedType};
 use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, safely};
+use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, Said};
-use ecad_electrical::connectors::{self as cn, FamilyRules};
-use ecad_electrical::defaults::connectors::{BuilderLayout, ConnectorSide};
+use ecad_electrical::connectors::saved::Chosen;
+use ecad_electrical::connectors::{self as cn, FamilyRules, Names};
+use ecad_electrical::defaults::connectors::ConnectorSide;
 use ecad_electrical::defaults::{self};
 use ecad_electrical::symbols::Side;
 use ecad_model::geometry::units::Degrees;
@@ -32,26 +37,30 @@ pub(crate) fn connector(s: &Session) -> R<Box<dyn Interactive>> {
             "plug" => Side::Plug,
             _ => Side::Both,
         };
-        let family = cn::commands::family(doc, None)?;
+        let (family, saved) = match cn::saved::first(doc)? {
+            Chosen::Family(f) => (f, None),
+            Chosen::Saved(id) => (ConnectorFamily::Plain, Some((cn::saved::name(doc, &id), id))),
+        };
         let pins = cn::commands::first_pins(doc, &family);
         let names = ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_NAMES, Scope::project()).word().to_string();
-        let pins_layout = ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_LAYOUT, Scope::project()).choice()
-            == Some(defaults::connectors::BuilderLayout::Pins);
+        let pins_layout =
+            ecad_model::registry::resolve(doc, &defaults::connectors::BUILDER_LAYOUT, Scope::project()).choice() == Some(ConnectorLayout::Pins);
         let next = p
             .indexes
             .tag_high
             .peek_auto(doc, &ecad_electrical::devices::prefix_for(doc, ecad_electrical::devices::json::starter("socket4")?))
             .unwrap_or_else(|_| "-X?".into());
-        Ok((halves, family, pins, names, pins_layout, next))
+        Ok((halves, family, saved, pins, names, pins_layout, next))
     })
     .map_err(other)?;
-    let (halves, family, pins, names, pins_layout, next) = first;
+    let (halves, family, saved, pins, names, pins_layout, next) = first;
     Ok(Box::new(Safe(PlaceConnector {
         stage: Stage::Device,
         device: None,
         next,
         halves,
         family,
+        saved,
         pins,
         names,
         list: None,
@@ -96,6 +105,8 @@ struct PlaceConnector {
     next: String,
     halves: Side,
     family: ConnectorFamily,
+    /// The saved type chosen, or first offered: its name and its id. `family` is then what it is of.
+    saved: Option<(String, StyleRef)>,
     pins: usize,
     names: String,
     list: Option<Vec<String>>,
@@ -151,11 +162,16 @@ impl PlaceConnector {
         };
         // Joining a connector keeps its family and pin count.
         let joining = self.device.as_ref().map(|(c, _)| c.hex());
+        let layout = Some(if self.pins_on_wires() { ConnectorLayout::Pins } else { ConnectorLayout::Row });
+        // A saved type says its pins itself.
+        if let (Some((_, id)), None) = (&self.saved, &joining) {
+            return ConnectorParams { halves: Some(Said(halves)), family: Some(id.text()), layout, ..ConnectorParams::default() };
+        }
         ConnectorParams {
             halves: Some(Said(halves)),
             family: joining.is_none().then(|| cn::families::typed(&self.family)),
             pins: joining.is_none().then(|| u64::try_from(self.pins).unwrap_or(u64::MAX)),
-            layout: Some(if self.pins_on_wires() { BuilderLayout::Pins } else { BuilderLayout::Row }),
+            layout,
             names: Some(names),
             device: joining,
             ..ConnectorParams::default()
@@ -170,7 +186,9 @@ impl PlaceConnector {
             let choice = read(s, |p, _| Ok(p.defaults.connector.clone())).map_err(other)?;
             let halves = params.halves.as_ref().map_or(ConnectorSide::Both, |h| h.0);
             params.parts = PiecesParam::of(&choice.parts, halves);
-            params.descriptions = choice.descriptions;
+            // Said even when blank for a saved type: what was cleared stays cleared.
+            params.descriptions = (choice.from.is_some() || !choice.descriptions.is_empty()).then_some(choice.descriptions);
+            params.leave_out = choice.leave_out;
         }
         Ok(params)
     }
@@ -227,20 +245,60 @@ impl PlaceConnector {
         Ok(Step::Continue)
     }
 
-    fn choose_type(&mut self, text: &str) -> R<Step> {
+    fn choose_type(&mut self, s: &mut Session, text: &str) -> R<Step> {
         if text.trim().eq_ignore_ascii_case(CUSTOM_WORD) {
             self.stage = Stage::Custom;
             return Ok(Step::Continue);
         }
-        self.chosen_type(cn::families::read(text).map_err(other)?)
+        match read(s, |p, _| Ok(cn::saved::read(p.ledger.document(), text)?)).map_err(other)? {
+            Chosen::Family(f) => self.chosen_type(s, f),
+            Chosen::Saved(id) => self.chosen_saved(s, id),
+        }
     }
 
-    fn choose_custom(&mut self, name: &str) -> R<Step> {
-        self.chosen_type(cn::families::read(&format!("{}{name}", cn::families::CUSTOM)).map_err(other)?)
+    /// Take saved type `id`: its pins, what they carry, its pieces and how it is drawn are answered, and shown in the builder to
+    /// change before the connector is placed.
+    fn chosen_saved(&mut self, s: &mut Session, id: StyleRef) -> R<Step> {
+        let (family, pins, name, layout) = crate::commands::in_project(s, |p, _, _| {
+            let doc = p.ledger.document();
+            let from = cn::saved::get(doc, &id).ok_or(CmdError::refused("That connector type is not in the project."))?;
+            let name = cn::saved::name(doc, &id);
+            let pins = from.pins();
+            let taken = (from.connector.family.clone(), pins.clone(), name.clone(), from.layout);
+            let piece = |a: &Accessory| SavedPiece { half: a.half, name: a.line.named(), piece: cn::commands::piece_of(doc, a) };
+            p.defaults.connector = ConnectorChoice {
+                descriptions: from.connector.pin_descriptions.iter().map(|(pin, text)| (pin.to_string(), text.to_string())).collect(),
+                from: Some(SavedType { id: id.clone(), name, pins, pieces: from.accessories.iter().map(piece).collect() }),
+                ..ConnectorChoice::default()
+            };
+            Ok(taken)
+        })
+        .map_err(other)?;
+        // Its names go on to the next line's pins, as a list typed here does.
+        (self.names, self.list) = match cn::saved::names_of(pins.clone()) {
+            Names::List(v) => (self.names.clone(), Some(v)),
+            Names::Letters => ("letters".into(), None),
+            Names::Numbers | Names::Usual => ("numbers".into(), None),
+        };
+        (self.family, self.pins, self.saved) = (family, pins.len(), Some((name, id)));
+        self.pins_layout = layout.map_or(self.pins_layout, |l| l == ConnectorLayout::Pins);
+        self.stage = Stage::Draw;
+        Ok(Step::Continue)
     }
 
-    fn chosen_type(&mut self, family: ConnectorFamily) -> R<Step> {
+    fn choose_custom(&mut self, s: &mut Session, name: &str) -> R<Step> {
+        self.chosen_type(s, cn::families::read(&format!("{}{name}", cn::families::CUSTOM)).map_err(other)?)
+    }
+
+    fn chosen_type(&mut self, s: &mut Session, family: ConnectorFamily) -> R<Step> {
+        // Nothing stays of a saved type chosen for a connector that was not placed.
+        crate::commands::in_project(s, |p, _, _| {
+            p.defaults.connector = ConnectorChoice::default();
+            Ok(())
+        })
+        .map_err(other)?;
         self.family = family;
+        self.saved = None;
         if self.bulkhead() {
             self.pins_layout = false;
             self.stage = Stage::Point;
@@ -295,6 +353,17 @@ impl PlaceConnector {
         }
         self.list = Some(v);
         self.stage = Stage::Draw;
+        Ok(Step::Continue)
+    }
+
+    /// Save the connector as it is built so far as a type, under the name the builder gives, and go on asking.
+    fn save_type(&mut self, s: &mut Session) -> R<Step> {
+        let asked = crate::commands::in_project(s, |p, _, _| Ok(p.defaults.connector.save.take())).map_err(other)?;
+        let Some((name, replace)) = asked else { return Ok(Step::Continue) };
+        let built = self.built(s)?;
+        let ConnectorParams { family, pins, names, descriptions, parts, leave_out, layout, .. } = built;
+        let params = ConnectortypeParams { name, replace, device: None, family, pins, names, descriptions, parts, leave_out, layout };
+        commit_of::<Connectortype>(s, &params)?;
         Ok(Step::Continue)
     }
 
@@ -382,16 +451,20 @@ impl PlaceConnector {
             (Stage::Device, Input::Keyword(k) | Input::Text(k)) => self.choose_device(s, &k),
             (Stage::Halves, Input::Enter) => self.choose_halves(ecad_electrical::symbols::graphics::side_word(self.halves)),
             (Stage::Halves, Input::Keyword(k) | Input::Text(k)) => self.choose_halves(&k),
-            (Stage::Type, Input::Enter) => self.chosen_type(self.family.clone()),
-            (Stage::Custom, Input::Keyword(k) | Input::Text(k)) => self.choose_custom(&k),
+            (Stage::Type, Input::Enter) => match self.saved.clone() {
+                Some((_, id)) => self.chosen_saved(s, id),
+                None => self.chosen_type(s, self.family.clone()),
+            },
+            (Stage::Custom, Input::Keyword(k) | Input::Text(k)) => self.choose_custom(s, &k),
             (Stage::Custom, Input::Enter) => Err(other("Type the connector type's name.")),
-            (Stage::Type, Input::Keyword(k) | Input::Text(k)) => self.choose_type(&k),
+            (Stage::Type, Input::Keyword(k) | Input::Text(k)) => self.choose_type(s, &k),
             (Stage::Pins, Input::Enter) => self.choose_pins(&self.pins.to_string()),
             (Stage::Pins, Input::Keyword(k) | Input::Text(k)) => self.choose_pins(&k),
             (Stage::Names, Input::Enter) => self.choose_names(&self.names.clone()),
             (Stage::Names, Input::Keyword(k) | Input::Text(k)) => self.choose_names(&k),
             (Stage::List, Input::Keyword(k) | Input::Text(k)) => self.choose_list(&k),
             (Stage::List, Input::Enter) => Err(other(format!("Type {} pin names, comma-separated (L,N,PE).", self.pins))),
+            (Stage::Draw | Stage::Point, Input::Keyword(k)) if k == SAVE_TYPE && self.drawn == 0 => self.save_type(s),
             (Stage::Draw, Input::Enter) => self.choose_draw(if self.pins_layout { "pins" } else { "row" }),
             (Stage::Draw, Input::Keyword(k) | Input::Text(k)) => self.choose_draw(&k),
             (Stage::Point, Input::Keyword(k) | Input::Text(k)) if k.trim().eq_ignore_ascii_case("r") => {
@@ -446,7 +519,7 @@ impl Interactive for PlaceConnector {
         match self.stage {
             Stage::Device => with("Connector", &["New"], self.next.clone()),
             Stage::Halves => with("Halves", HALF_WORDS, ecad_electrical::symbols::graphics::side_word(self.halves).to_string()),
-            Stage::Type => with("Type", TYPE_WORDS, self.family.name().to_string()),
+            Stage::Type => with("Type", TYPE_WORDS, self.saved.as_ref().map_or_else(|| self.family.name().to_string(), |(name, _)| name.clone())),
             Stage::Custom => Prompt::new("Type name", text),
             Stage::Pins => {
                 let sizes: Vec<String> = self.family.sizes().iter().map(ToString::to_string).collect();

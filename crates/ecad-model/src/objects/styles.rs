@@ -19,6 +19,7 @@ use crate::Properties;
 use crate::naming::id::{LibraryId, StandardId};
 
 pub mod cable;
+pub mod connector;
 pub mod frame;
 pub mod gland;
 pub mod heat;
@@ -30,6 +31,7 @@ pub mod wire;
 
 pub use crate::objects::slot_terminals::PlcPart;
 pub use cable::CableType;
+pub use connector::{ConnectorLayout, SavedConnector};
 pub use frame::FrameStyle;
 pub use gland::GlandType;
 pub use heat::HeatTransferEntry;
@@ -92,6 +94,7 @@ crate::word_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum StyleCatalogue {
         Cable,
+        Connector,
         Frame,
         Gland,
         #[strum(serialize = "heattransfer")]
@@ -280,6 +283,7 @@ impl StyleRecord {
         match &self.body {
             StyleBody::Frame(f) => f.title_block.as_ref(),
             StyleBody::Cable(_)
+            | StyleBody::Connector(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
@@ -299,6 +303,8 @@ impl StyleRecord {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StyleBody {
     Cable(CableType),
+    /// A connector saved to make others from.
+    Connector(Box<SavedConnector>),
     Frame(FrameStyle),
     Gland(GlandType),
     #[serde(rename = "heattransfer")]
@@ -321,6 +327,7 @@ impl StyleBody {
     pub fn empty(catalogue: StyleCatalogue) -> StyleBody {
         match catalogue {
             StyleCatalogue::Cable => StyleBody::Cable(CableType::default()),
+            StyleCatalogue::Connector => StyleBody::Connector(Box::default()),
             StyleCatalogue::Frame => StyleBody::Frame(FrameStyle::default()),
             StyleCatalogue::Gland => StyleBody::Gland(GlandType::default()),
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
@@ -338,6 +345,7 @@ impl StyleBody {
     pub fn catalogue(&self) -> StyleCatalogue {
         match self {
             StyleBody::Cable(_) => StyleCatalogue::Cable,
+            StyleBody::Connector(_) => StyleCatalogue::Connector,
             StyleBody::Frame(_) => StyleCatalogue::Frame,
             StyleBody::Gland(_) => StyleCatalogue::Gland,
             StyleBody::Location(_) => StyleCatalogue::Location,
@@ -355,6 +363,7 @@ impl StyleBody {
     pub fn entries(&self) -> Vec<(String, String)> {
         match self {
             StyleBody::Cable(c) => c.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            StyleBody::Connector(c) => c.entries(),
             StyleBody::Gland(g) => g.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Page(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::PartType(ListedPartType {}) => Vec::new(),
@@ -372,6 +381,7 @@ impl StyleBody {
     pub fn is_empty(&self) -> bool {
         match self {
             StyleBody::Cable(c) => *c == CableType::default(),
+            StyleBody::Connector(c) => **c == SavedConnector::default(),
             StyleBody::Gland(g) => *g == GlandType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
             StyleBody::PartType(ListedPartType {}) => true,
@@ -394,7 +404,8 @@ impl StyleBody {
     pub fn cable(&self) -> Option<&CableType> {
         match self {
             StyleBody::Cable(c) => Some(c),
-            StyleBody::Frame(_)
+            StyleBody::Connector(_)
+            | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
@@ -412,6 +423,7 @@ impl StyleBody {
         match self {
             StyleBody::Frame(f) => Some(f),
             StyleBody::Cable(_)
+            | StyleBody::Connector(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
@@ -429,6 +441,7 @@ impl StyleBody {
         match self {
             StyleBody::Page(p) => Some(p),
             StyleBody::Cable(_)
+            | StyleBody::Connector(_)
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Gland(_)
@@ -446,6 +459,7 @@ impl StyleBody {
         match self {
             StyleBody::Text(t) => Some(t),
             StyleBody::Cable(_)
+            | StyleBody::Connector(_)
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)
@@ -463,11 +477,17 @@ impl StyleBody {
         if let StyleBody::PlcPart(p) = self { Some(p) } else { None }
     }
 
+    /// Its saved connector, if it is one.
+    pub fn connector(&self) -> Option<&SavedConnector> {
+        if let StyleBody::Connector(c) = self { Some(c) } else { None }
+    }
+
     /// Its wire type, if it is one.
     pub fn wire(&self) -> Option<&WireType> {
         match self {
             StyleBody::Wire(w) => Some(w),
             StyleBody::Cable(_)
+            | StyleBody::Connector(_)
             | StyleBody::Frame(_)
             | StyleBody::Location(_)
             | StyleBody::Page(_)

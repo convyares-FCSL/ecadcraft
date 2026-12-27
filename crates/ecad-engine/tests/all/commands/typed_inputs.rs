@@ -85,9 +85,12 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "each"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"text"|"wire""#),
+        (
+            "setstyle",
+            r#"catalogue: "cable"|"connector"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"text"|"wire""#,
+        ),
         ("setstyle", r#"layer?: "project"|"standard""#),
-        ("styles", r#"catalogue?: "cable"|"frame""#),
+        ("styles", r#"catalogue?: "cable"|"connector"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
         ("textstyle", r#"weight?: "regular"|"bold""#),
         ("textstyle", r#"show?: "yes"|"no"|"first""#),
@@ -498,7 +501,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -510,13 +513,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -533,7 +536,7 @@ fn the_style_commands_keep_their_rule_words() {
         ("standard", json!({"name": "S"}), STANDARD_FIRST),
         ("standard", json!({"remove": true}), STANDARD_FIRST),
         ("standard", json!({"new": " "}), NEEDS_NAME),
-        ("setstyle", json!({"catalogue": "nope", "id": "tag"}), "`catalogue` must be one of \"cable\", \"frame\""),
+        ("setstyle", json!({"catalogue": "nope", "id": "tag"}), "`catalogue` must be one of \"cable\", \"connector\", \"frame\""),
         ("setstyle", json!({"catalogue": "text"}), "Name the style: `id` or `name`."),
         ("setstyle", json!({"catalogue": "text", "id": "tag"}), "Give `fields` to set, `rename`, or `new: true`."),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 3}}), STANDARD_FIRST),
@@ -549,7 +552,7 @@ fn the_style_commands_keep_their_rule_words() {
         ("promote", json!({"key": "no.such"}), "No default \"no.such\"."),
         ("promote", json!({"id": "tag"}), "`catalogue` is required:"),
         ("promote", json!({"catalogue": "text", "id": "tag"}), STANDARD_FIRST),
-        ("styles", json!({"catalogue": "nope"}), "`catalogue` must be one of \"cable\", \"frame\""),
+        ("styles", json!({"catalogue": "nope"}), "`catalogue` must be one of \"cable\", \"connector\", \"frame\""),
     ];
     let mut h = H::new(7015);
     for (cmd, params, says) in rows {

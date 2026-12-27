@@ -36,6 +36,10 @@ fn the_demo_command_list_builds_the_control_panel() {
     // The sump sensor's plug is its sub-part, listed after the tagged devices.
     let want = ["-B01", "-F11", "-G01", "-H01", "-H02", "-K01", "-M01", "-Q01", "-Q02", "-Q03", "-Q11", "-S01", "-S02", "-X01", "-X02", "-B01 X01"];
     assert_eq!(tags, want, "{tags:?}");
+    // That plug says what its pins carry, and its unused pin nothing.
+    let plug = doc.devices().values().find_map(|d| d.device_type.as_connector()).expect("the sensor's plug");
+    let carries = ["1", "2", "3", "4"].map(|pin| plug.pin_description(pin));
+    assert_eq!(carries, [Some("Supply 24 V"), None, Some("Supply 0 V"), Some("Level signal")]);
     // -K01 is one device across pages 2 to 4: power contacts, coil, hold-in NO, the lamp's NO, and the NC; and its
     // footprint on the panel layout.
     let k1 = doc.components_tagged("-K01")[0];
