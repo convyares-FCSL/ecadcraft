@@ -709,6 +709,7 @@ impl App {
                 }
                 crate::workspace::ListAction::GoTo(page, at) => self.goto_place(page, at),
                 crate::workspace::ListAction::JoinEnd(open) => self.join_open_end(open),
+                crate::workspace::ListAction::Copied(cells) => self.terminals_copied(cells),
                 other => self.plc_action(other),
             }
         }

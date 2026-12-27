@@ -84,6 +84,8 @@ pub struct RibbonState {
     pub paste: bool,
     /// Rows a button made, as CSV with how many there are: they go on the clipboard at the next frame.
     pub copy: Option<(String, usize)>,
+    /// The terminals last copied from a strip.
+    pub copied: Option<crate::terminal_strips::edit::Copied>,
     /// What a button did or why it could not, for the bottom bar to say at the next frame.
     pub said: Option<String>,
 }

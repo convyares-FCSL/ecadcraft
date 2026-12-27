@@ -139,6 +139,7 @@ impl App {
             }
             Some(crate::reports::panel::Out::GotoAt(page, at)) => self.goto_place(page, at),
             Some(crate::reports::panel::Out::JoinEnd(open)) => self.join_open_end(open),
+            Some(crate::reports::panel::Out::Copied(cells)) => self.terminals_copied(cells),
             // Double-clicking a cable shows its cores.
             Some(crate::reports::panel::Out::Select(crate::reports::panel::Tab::Cables, i))
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_none()) =>

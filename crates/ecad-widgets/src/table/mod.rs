@@ -117,7 +117,7 @@ pub enum TableEvent<K> {
     Commit { key: K, col: ColumnId, value: String },
     /// A row was double-clicked outside a set cell, or Enter pressed on a cell with no target.
     Open(K),
-    /// Copy as CSV or Save as Excel was pressed.
+    /// Copy as CSV or Save as Excel was pressed, or Ctrl+C on the rows picked.
     Export(export::Export),
     /// Button `index` of a [`Cell::Buttons`] cell was pressed.
     Button { key: K, col: ColumnId, index: usize },
@@ -178,6 +178,8 @@ pub struct Table<K: Ord> {
     dropped: Option<(K, Option<K>)>,
     /// The row whose menu the keyboard opened, and whether it is still to be opened.
     key_menu: Option<(K, bool)>,
+    /// The rows picked are to be copied at the next frame.
+    copying: bool,
 }
 
 /// A caption over the columns from `first` to `last`.
@@ -295,6 +297,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             dropping: None,
             dropped: None,
             key_menu: None,
+            copying: false,
         }
     }
 
@@ -618,6 +621,19 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
     }
 
+    /// Copy the rows picked at the next frame, as Ctrl+C does while the table has the keys.
+    pub fn copy_picked(&mut self) {
+        self.copying = true;
+    }
+
+    /// The rows picked and shown, as cells for the clipboard; `None` with none picked.
+    fn cells<S: TableSource<Key = K>>(&self, ctx: &egui::Context, src: &S) -> Option<export::Export> {
+        let keys = self.selection.in_order(&self.view.visible_keys());
+        let columns: Vec<Column> = self.exported(src).into_iter().filter(|c| !c.title.is_empty()).collect();
+        let headings: Vec<&str> = columns.iter().map(|c| crate::i18n::t(ctx, if c.long.is_empty() { &c.title } else { c.long })).collect();
+        (!keys.is_empty()).then(|| export::Export::Cells(export::cells(src, &columns, &headings, &keys, self.view.words()), keys.len()))
+    }
+
     /// The ids of the columns the table shows, as last drawn, in order.
     pub fn columns_shown<S: TableSource<Key = K>>(&self, src: &S) -> Vec<ColumnId> {
         src.columns().iter().filter(|c| self.shows(c)).map(|c| c.id).collect()
@@ -702,7 +718,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             });
             if self.edit.is_none() {
                 self.keys(ui, src, &mut out);
+                self.copying |= ui.input(|i| i.events.contains(&egui::Event::Copy));
             }
+        }
+        if std::mem::take(&mut self.copying) {
+            out.extend(self.cells(ui.ctx(), src).map(TableEvent::Export));
         }
 
         if self.view.rows().is_empty() {
