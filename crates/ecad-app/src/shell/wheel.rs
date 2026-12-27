@@ -257,8 +257,10 @@ impl crate::shell::app::App {
                 "wire.formassetting" => own_form,
                 // One wire's number has it on its own wheel.
                 "text.aligntool" => target.wires,
+                "text.move" => target.kind == ObjectKind::Text,
+                "edit.move" | "edit.grab" => target.kind != ObjectKind::Text,
                 "wire.copynumberhere" => target.kind == ObjectKind::Wire,
-                "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
+                "edit.scoot" => !target.free_text && target.kind != ObjectKind::Aid && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {
                     target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
                 }
@@ -733,8 +735,8 @@ impl crate::shell::app::App {
                 Err(why) => return Err(AppError::refused(why.0)),
             },
             App::Properties => {
-                select(self);
-                self.open_card(crate::shell::cards::Card::Device);
+                self.select_what_it_is_of(target);
+                self.open_properties();
             }
             App::GotoOther => {
                 let t = target.ok_or(AppError::refused("no device"))?;
@@ -864,7 +866,7 @@ impl crate::shell::app::App {
                     self.show_page(pg)?;
                 }
                 self.cad.session.set_selection(Vec::new());
-                self.open_card(crate::shell::cards::Card::Device);
+                self.open_properties();
             }
             App::PageRow => {
                 self.set_left_tab(LeftTab::Pages);
@@ -946,6 +948,31 @@ impl crate::shell::app::App {
             App::Template => self.type_template(a, target),
         }
         Ok(())
+    }
+
+    /// Open the Device card on the section of what is picked: turned on when it is off, unfolded, and in front of its other
+    /// tabs.
+    fn open_properties(&mut self) {
+        self.open_card(crate::shell::cards::Card::Device);
+        self.open_inspector(crate::shell::RightTab::Device);
+    }
+
+    /// Pick what `target`'s Properties are of: a tag's symbol, a wire number's wire, else the object itself.
+    fn select_what_it_is_of(&mut self, target: Option<&Target>) {
+        let Some(t) = target else { return };
+        let text = t.kind == ObjectKind::Text;
+        if let Some(rep) = t.representation.filter(|_| (text && t.component.is_some()) || t.handles.is_empty()) {
+            return self.select_symbol(rep);
+        }
+        let of_wire = t.conductor.filter(|_| text).zip(t.page).zip(self.project.clone());
+        let line = of_wire.and_then(|((w, page), p)| {
+            let object = ecad_electrical::checks::Object::Wire(w);
+            p.read(&mut self.cad.session, |p, _| ecad_engine::checks::handles_of(p, page, object)).ok()
+        });
+        let handles = line.unwrap_or_else(|| t.handles.clone());
+        if !handles.is_empty() {
+            self.cad.session.set_selection(handles);
+        }
     }
 
     /// The command field with `a`'s command typed, for the person to fill in.

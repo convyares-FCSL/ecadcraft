@@ -343,10 +343,13 @@ fn slots_mean_the_same_on_every_wheel() {
         for (s, a) in Slot::ALL.iter().zip(actions::wheel(k)) {
             let Some(a) = a else { continue };
             match s {
-                Slot::Bottom => assert_eq!(a.icon, Icon::Delete, "{k:?} bottom is {}", a.id),
+                Slot::Bottom => assert_eq!(a.icon, Icon::Properties, "{k:?} bottom is {}", a.id),
+                // A text the project makes is hidden, and a link between symbols taken off: nothing else is deleted there.
+                Slot::BottomLeft => assert!(a.icon == Icon::Delete || ["text.hide", "device.unlinksymbols"].contains(&a.id), "{k:?} bottom left is {}", a.id),
+                Slot::Left => assert!(a.icon == Icon::Move || ["edit.scoot", "wire.inline"].contains(&a.id), "{k:?} left is {}", a.id),
                 Slot::Right => assert!(a.icon == Icon::GoTo && !a.writes(), "{k:?} right is {}, not a go-to", a.id),
                 Slot::BottomRight => assert!(a.icon == Icon::ShowRow && a.label.starts_with("Show"), "{k:?} bottom right is {}", a.id),
-                _ => assert_ne!(a.icon, Icon::Delete, "{k:?}: a delete off the bottom slot ({})", a.id),
+                _ => assert_ne!(a.icon, Icon::Delete, "{k:?}: a delete off the bottom left slot ({})", a.id),
             }
         }
     }
