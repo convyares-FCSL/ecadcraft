@@ -157,8 +157,11 @@ pub fn verify_store(store: &ecad_file::Store, base: u64, log: &[Transaction], pe
                 lines.push(format!("the file ends at transaction {head}, before the saved position {persisted}"));
             }
             let mut differ = None;
+            let first = log.first().map_or(1, |t| t.seq);
+            // Read together: steps packed in one block are unpacked once.
+            let mut stored = r.stored_steps(branch, first..=head.min(persisted)).unwrap_or_default().into_iter();
             for tx in log.iter().filter(|t| t.seq <= head.min(persisted)) {
-                let step = r.step(branch, tx.seq).ok().flatten();
+                let step = stored.next().and_then(Result::ok).filter(|step| step.seq == tx.seq);
                 let same = step.is_some_and(|step| {
                     serde_json::from_slice::<Value>(&step.record)
                         .ok()
