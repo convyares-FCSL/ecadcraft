@@ -504,7 +504,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
         c.exec("setprop", json!({"device": f.coil, "key": "mounting", "value": "rail"}));
         c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [200, 600]}));
-        json!({"from": f.coil, "to": f.coil, "manufacturer_part_no": "BB-1"})
+        json!({"from": f.coil, "to": f.coil})
     }),
     ("deletepanelitem", |c, _| {
         enclosure(c);
