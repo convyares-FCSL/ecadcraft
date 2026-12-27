@@ -1,7 +1,7 @@
 //! A polyline's arc segments (a revision cloud) come back the same from a record, a straight polyline's record
 //! has no `bulges`, and a hostile bulge is a read error.
 
-use crate::common::style;
+use crate::common::{op_record, read_op, style};
 use ecad_model::*;
 
 const PAGE: PageId = PageId(0x51);
@@ -13,16 +13,14 @@ fn cloud() -> Primitive {
 }
 
 fn record(prim: Primitive) -> (Op, serde_json::Value) {
-    use ecad_file::records::Op as Rec;
     let op = Op::AddItem { id: ItemId(0x53), item: Item::new(PAGE, style(LAYER), ItemKind::Primitive(prim)) };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
+    let v = op_record(&op);
     (op, v)
 }
 
 /// Whether the record reads: it decodes, and the project it makes keeps the document's rules.
 fn reads(v: &serde_json::Value) -> bool {
-    use ecad_file::records::Op as Rec;
-    let Some(op) = serde_json::from_value::<Rec>(v.clone()).ok().and_then(|r| Op::try_from(r).ok()) else { return false };
+    let Some(op) = read_op(v, &Document::default()).ok() else { return false };
     let mut doc = Document::default();
     let setup = [
         Op::AddPage { id: PAGE, page: Page::titled("Cloud").unwrap(), index: 0 },
@@ -36,10 +34,9 @@ fn reads(v: &serde_json::Value) -> bool {
 
 #[test]
 fn a_clouds_arcs_come_back_from_its_record() {
-    use ecad_file::records::Op as Rec;
     let (op, v) = record(cloud());
     assert!(reads(&v), "{v}");
-    let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v.clone()).unwrap()).unwrap();
+    let back = read_op(&v, &Document::default()).unwrap();
     assert_eq!(back, op);
 }
 

@@ -66,7 +66,7 @@ fn the_link_record_is_strict() {
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
     let v = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
     assert_eq!(v["ops"][2]["link"]["kind"], "auxiliary_block", "{v}");
-    assert_eq!(ecad_file::record::decode_tx(&v).unwrap().ops, tx.ops);
+    assert_eq!(ecad_file::record::decode_tx(&v).unwrap(), ecad_file::record::recorded(&tx).unwrap());
     let mut bad = v.clone();
     bad["ops"][2]["link"]["kind"] = "glued".into();
     assert!(ecad_file::record::decode_tx(&bad).is_err());

@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Document;
 use crate::error::Result;
-use crate::{Ledger, Transaction};
+use crate::{Ledger, RecordedTx};
 
 /// The run-time switch, set by the program ([`set_verify_invariants`]).
 static SWITCH: AtomicBool = AtomicBool::new(false);
@@ -90,7 +90,7 @@ impl Ledger {
     ///
     /// # Errors
     /// As [`Ledger::replay`].
-    pub fn replay_verified(log: Vec<Transaction>, seed: u64) -> Result<Self> {
+    pub fn replay_verified(log: Vec<impl Into<RecordedTx>>, seed: u64) -> Result<Self> {
         Self::rebuild(Document::default(), 0, log, seed, true)
     }
 
@@ -99,7 +99,7 @@ impl Ledger {
     ///
     /// # Errors
     /// As [`Ledger::replay`].
-    pub fn replay_verified_from(doc: Document, log: Vec<Transaction>, seed: u64) -> Result<Self> {
+    pub fn replay_verified_from(doc: Document, log: Vec<impl Into<RecordedTx>>, seed: u64) -> Result<Self> {
         Self::rebuild(doc, 0, log, seed, true)
     }
 }

@@ -32,34 +32,39 @@ fn a_cables_shield_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
 
 #[test]
 fn a_hostile_modify_cable_record_is_a_read_error() {
-    use ecad_file::records::Op as Rec;
     let k = CableId(0x72d);
     let before = Cable::default();
     let after = Cable { shield: Some(Shield::Overall), ..Cable::default() };
     let op = Op::ModifyCable { id: k, before: before.clone(), after: after.clone() };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
-    assert_eq!(v["ModifyCable"]["after"]["shield"], "overall", "{v}");
-    let back: Op = Rec::try_into(serde_json::from_value::<Rec>(v.clone()).unwrap()).unwrap();
-    assert_eq!(back, op);
+    let v = op_record(&op);
+    // Only what changed is in the record.
+    assert_eq!(v["ModifyCable"]["changes"], serde_json::json!([{"field": ["shield"], "to": "overall"}]), "{v}");
+    let mut doc = Document::default();
+    Op::CreateCable { id: k, cable: before.clone() }.apply(&mut doc).unwrap();
+    assert_eq!(read_op(&v, &doc).unwrap(), op);
     let mutate = |f: &dyn Fn(&mut serde_json::Value)| {
         let mut x = v.clone();
         f(&mut x);
         x
     };
     let hostile = [
-        mutate(&|x| x["ModifyCable"]["after"]["shield"] = serde_json::json!("tartan")),
-        mutate(&|x| x["ModifyCable"]["after"]["shield"] = serde_json::json!(7)),
-        mutate(&|x| x["ModifyCable"]["after"]["colour"] = serde_json::json!("red")),
+        mutate(&|x| x["ModifyCable"]["changes"][0]["to"] = serde_json::json!("tartan")),
+        mutate(&|x| x["ModifyCable"]["changes"][0]["to"] = serde_json::json!(7)),
+        mutate(&|x| x["ModifyCable"]["changes"][0]["field"][0] = serde_json::json!("colour")),
         mutate(&|x| x["ModifyCable"]["index"] = serde_json::json!(0)),
         mutate(&|x| {
-            x["ModifyCable"].as_object_mut().map(|o| o.remove("before"));
+            x["ModifyCable"].as_object_mut().map(|o| o.remove("changes"));
         }),
-        mutate(&|x| x["ModifyCable"]["after"]["cores"] = serde_json::json!([{"label": "1"}])),
+        mutate(&|x| x["ModifyCable"]["changes"] = serde_json::json!([{"field": ["cores"], "runs": [{"index": 0, "in": [{"label": "1"}]}]}])),
+        // An old value the cable does not have, a place past its list, a run of cores it does not hold.
+        mutate(&|x| x["ModifyCable"]["changes"][0]["from"] = serde_json::json!("pairs")),
+        mutate(&|x| x["ModifyCable"]["changes"] = serde_json::json!([{"field": ["cores"], "runs": [{"index": 5}]}])),
+        mutate(&|x| x["ModifyCable"]["changes"] = serde_json::json!([{"field": ["cores"], "runs": [{"index": 0, "out": [{}]}]}])),
     ];
     for h in hostile {
-        assert!(serde_json::from_value::<Rec>(h.clone()).is_err(), "must not read: {h}");
+        assert!(read_op(&h, &doc).is_err(), "must not read: {h}");
     }
     // The member ops are gone from the format.
     let old = serde_json::json!({"AddCableMember": {"cable": v["ModifyCable"]["id"], "index": 0, "member": {}}});
-    assert!(serde_json::from_value::<Rec>(old).is_err());
+    assert!(read_op(&old, &doc).is_err());
 }

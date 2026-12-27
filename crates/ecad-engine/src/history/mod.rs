@@ -42,7 +42,7 @@ use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::Request;
 use ecad_file::chunks::{ChunkKey, ModelKind};
 use ecad_file::schema::{BranchId, BranchRecord, BranchStatus, RowKind};
-use ecad_model::{Document, Op, Transaction};
+use ecad_model::{Document, Op, RecordedTx, Transaction};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -173,21 +173,21 @@ fn unsaved_description(p: &Project, name: &PointName) -> Option<String> {
 }
 
 /// Transaction `seq` of `branch`: from the ledger for the branch shown (unsaved steps too), else
-/// read from the file for display.
-fn tx_at(p: &Project, branch: BranchId, seq: u64) -> Option<Transaction> {
+/// read from the file for display, its ops as recorded.
+fn tx_at(p: &Project, branch: BranchId, seq: u64) -> Option<RecordedTx> {
     if seq == 0 {
         return None;
     }
     if branch == current(p)
         && let Some(t) = p.ledger.transaction(seq)
     {
-        return Some(t.clone());
+        return Some(t.clone().into());
     }
     p.storage.file.project()?.tx_display(branch, seq, seq).ok()?.into_iter().next()
 }
 
-/// Steps `from..=to` of `branch`, oldest first.
-pub(crate) fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<Vec<Transaction>, ProjectError> {
+/// Steps `from..=to` of `branch`, oldest first, for display: the ops of a saved one are as recorded.
+fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<Vec<RecordedTx>, ProjectError> {
     if from > to {
         return Ok(Vec::new());
     }
@@ -204,12 +204,32 @@ pub(crate) fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<V
         }
         for s in from.max(base + 1)..=to {
             if let Some(t) = p.ledger.transaction(s) {
-                out.push(t.clone());
+                out.push(t.clone().into());
             }
         }
         return Ok(out);
     }
     p.storage.file.project().ok_or(ProjectError::refused("this branch is not in a file"))?.tx_display(branch, from, to).map_err(ProjectError::from)
+}
+
+/// Steps `from..=to` of `branch`, oldest first and whole, one at a time to `visit`. `before` is the state before `from`, for a caller
+/// that holds it; without it, it is read when a step is the file's.
+///
+/// # Errors
+/// The history could not be read.
+pub(crate) fn whole_steps(
+    p: &Project, branch: BranchId, from: u64, to: u64, before: Option<&Document>, visit: &mut dyn FnMut(&Transaction),
+) -> Result<(), ProjectError> {
+    // The ones after the branch shown's base are in memory; the ones before are the file's.
+    let base = if branch == current(p) { p.ledger.base() } else { to };
+    if from <= to.min(base) {
+        let file = p.storage.file.project().ok_or(ProjectError::refused("this branch is not in a file"))?;
+        file.whole_steps(branch, from, to.min(base), before.cloned(), visit)?;
+    }
+    for t in (from.max(base.saturating_add(1))..=to).filter_map(|s| p.ledger.transaction(s)) {
+        visit(t);
+    }
+    Ok(())
 }
 
 /// The local zone's offset from UTC at `ms`, in seconds (the graph and the
@@ -510,12 +530,12 @@ impl Command for History {
     }
 }
 
-/// Steps of `branch` newest first, `limit` of them, before `before` (exclusive; default after
+/// Steps of `branch` newest first, for display, `limit` of them, before `before` (exclusive; default after
 /// the head).
 ///
 /// # Errors
 /// The history could not be read.
-pub fn steps(p: &Project, branch: BranchId, before: Option<u64>, limit: u64) -> Result<Vec<Transaction>, ProjectError> {
+pub fn steps(p: &Project, branch: BranchId, before: Option<u64>, limit: u64) -> Result<Vec<RecordedTx>, ProjectError> {
     let head = if branch == current(p) { p.ledger.head() } else { find_branch(p, &branch.hex())?.1.head.seq };
     let to = before.map_or(head, |b| b.saturating_sub(1).min(head));
     if to == 0 {

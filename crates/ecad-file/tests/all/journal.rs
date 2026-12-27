@@ -66,7 +66,7 @@ fn what_is_written_reads_back_after_the_files_head() {
     assert_eq!(w.head(), head);
     // Saved through 4 after the journal started: only 5.. are offered.
     let r = journal::read(&path, &head_at(&l, 4)).unwrap().unwrap();
-    assert_eq!(r.txs, l.log().iter().filter(|t| t.seq > 4).cloned().collect::<Vec<_>>());
+    assert_eq!(r.txs, recorded(&l.log()[4..]));
     assert_eq!(r.cut, None);
     // No journal: nothing.
     assert_eq!(journal::read(&dir.path("none.journal"), &head_at(&l, 4)).unwrap(), None);
@@ -125,7 +125,7 @@ fn a_damaged_frame_is_cut_with_its_reason() {
         b[at] ^= 0x5a;
         let r = journal::check(&b, &head).unwrap();
         assert!((r.txs.len() as u64) < l.head(), "flip at {at}");
-        assert_eq!(r.txs[..], l.log()[..r.txs.len()], "flip at {at}");
+        assert_eq!(r.txs, recorded(&l.log()[..r.txs.len()]), "flip at {at}");
     }
 }
 
@@ -202,7 +202,7 @@ fn writing_resumes_after_the_transactions_kept() {
     assert_eq!(w.head(), 2);
     w.append(l.log()).unwrap();
     let again = journal::read(&path, &head_at(&l, 1)).unwrap().unwrap();
-    assert_eq!(again.txs, l.log().iter().filter(|t| t.seq > 1).cloned().collect::<Vec<_>>());
+    assert_eq!(again.txs, recorded(&l.log()[1..]));
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
     w.reopen().unwrap();
     w.append(l.log()).unwrap();
     let r = journal::read(&path, &head_at(&l, 0)).unwrap().unwrap();
-    assert_eq!(r.txs, l.log().to_vec(), "every transaction once, nothing lost");
+    assert_eq!(r.txs, recorded(l.log()), "every transaction once, nothing lost");
     assert_eq!(r.cut, None);
 }
 
@@ -259,9 +259,10 @@ fn whatever_part_of_an_unflushed_tail_reached_the_disk_the_flushed_changes_read_
     }
     let whole = std::fs::read(&path).unwrap();
     let from = head_at(&l, 0);
+    let log = recorded(l.log());
     let read = |b: &[u8]| {
         let r = journal::check(b, &from).unwrap();
-        assert!(r.txs.len() >= 2 && l.log().starts_with(&r.txs), "a run from the first, with all that was flushed");
+        assert!(r.txs.len() >= 2 && log.starts_with(&r.txs), "a run from the first, with all that was flushed");
         r.cut
     };
     for at in (flushed..whole.len()).step_by(41) {

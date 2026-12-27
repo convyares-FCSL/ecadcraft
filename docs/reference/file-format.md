@@ -118,7 +118,8 @@ a project setting (`Project::set_snapshot_every`).
 7. A row's body is the transaction's [record](#transaction-records), in [canonical JSON](#canonical-json),
    with its `prev`, compressed when that is smaller. The row also stores its own chain value `C(seq)`; a
    reader checks it against the decompressed record and the record's `prev` against the row before. A row
-   decodes alone, and its chain value is its content address.
+   decodes alone (what an object was, where a change does not say it, is read from the state before the row), and its
+   chain value is its content address.
 
 ### `versions`
 
@@ -296,15 +297,39 @@ The list in code is `OP_NAMES` in `ecad-file/src/record.rs`; the fields of each 
 
 ### Recorded values and inverses
 
-Every op carries the value it adds, removes or replaces, so it is its own record of intent and its inverse can be
-computed from the op alone:
+Every op records what it adds, removes or changes, and nothing that stayed. Its inverse follows from the record and
+the state the op applied to:
 
 - **Add and remove pairs** (`Add…` ⇄ `Remove…`, `Create…` ⇄ `Delete…`, `Link…` ⇄ `Unlink…`, `EmbedDefinition` ⇄
   `RemoveDefinition`, `NameVersion` ⇄ `UnnameVersion`) carry the whole value. Removing must name the value that
   is there.
-- **Modify and set ops** carry `before` and `after`; the inverse swaps them.
-- Replay checks every recorded `before` against the document. Replay never snaps, searches, infers or allocates
-  IDs.
+- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`)
+  carries it as `before` and `after`; the inverse swaps them.
+- **An op that changes an object** (every `Modify…`, `SetProjectSettings`, `SetStyle`, `SetStandard`, `SetFieldRule`,
+  `SetOutputPage`) says which object and carries `changes`: [the fields that changed](#changed-fields).
+- Replay checks every recorded old value against the document, and an op that does not fit it is refused as damage.
+  Replay never snaps, searches, infers or allocates IDs.
+
+### Changed fields
+
+`changes` is a list, applied in order (and taken back from its end). It is worked out from the object's own record
+before and after, the same way for every kind of object, so a field has a place in it as soon as the object's record has
+the field. An element is one of two:
+
+```
+{"field": ["datasheet", "size", "width"], "from": 10, "to": 12}
+{"field": ["cores"], "runs": [{"index": 1, "out": [<entry>], "in": [<entry>, <entry>]}]}
+```
+
+- `field` is the way to the value from the object: a field's name or a map's key as text, a place in a list as a number
+  from 0. `[]` is the object itself, for one that can be missing (a style, the standard, a field's rule).
+- **`from` and `to`** are the value before and after. A side is left out when the field was not there; `null` is a value.
+  Only a value without parts is changed this way (text, a number, a word, a point `[x, y]`), or one that comes, goes or
+  becomes another sort of value. A record or a map inside the object is changed field by field and entry by entry.
+- **`runs`** are the entries of a list that go (`out`) and come (`in`), each left out when none, at `index`: the place in
+  the list as it was. Runs are in order and never overlap. An entry is known by its `id` when it has one, else by what it
+  is. An entry that stays and changes has elements of its own in front of the runs, its place that in the list as it was.
+- An op's record grows with what changed, never with the object or the project.
 
 ### Versions and revisions as data
 
@@ -408,8 +433,8 @@ breaks a rule here is a read error, naming the field.
   every parent is there, none is inside itself, no two entries under one parent have the same tag (ignoring case), it is
   at most 8 levels deep and it holds at most 10,000 entries.
 - `AddDesignation` and `RemoveDesignation` carry `{"location": <entry>}` or `{"function": <entry>}`, `ModifyDesignation`
-  one of those as `before` and as `after`, of the same id. `ModifyProject` carries the trees as they are and is refused
-  when it changes one.
+  the entry's id as `of` (`{"location": <id>}`) and its `changes`. `ModifyProject` is refused when it changes one of the
+  trees.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
   built-in `WB`. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
@@ -430,8 +455,8 @@ breaks a rule here is a read error, naming the field.
   `bar_length`, `marker_card`.
 - `fields` (left out while empty), on the settings and the standard: the required-field rules,
   `{"part.supplier_part_no": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
-  characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field`, `before` and
-  `after` (a rule or `null`); at `standard` the project must have a standard, and an empty rule is never stored. The user
+  characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field` and the
+  rule's `changes`; at `standard` the project must have a standard, and an empty rule is never stored. The user
   fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item` and
   `page`; the rule of one has a `name` and never `required`.
 - `checks` (left out while empty), on the settings and the standard: a map from a check's name to `true` or `false`.

@@ -36,6 +36,7 @@ pub(crate) mod reports;
 pub mod rich;
 pub mod save_as;
 pub mod saves;
+pub mod sizes;
 pub(crate) mod strips;
 pub mod styles;
 pub mod symbols;
@@ -276,6 +277,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         "underlay" => underlay::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "release" => release::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "print" => release::whole_book(path, &scratch),
+        "sizes" => sizes::table(path),
         "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
         other => Err(format!("unknown part {other}")),

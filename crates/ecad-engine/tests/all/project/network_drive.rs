@@ -356,7 +356,8 @@ fn an_agents_change_is_on_the_disk_before_the_answer_and_waits_for_no_write_of_t
         k.frame(IDLE_AFTER);
         // The journal has all that the file has not. The file itself is locked while it is written.
         let journal = ecad_file::journal::read(&beside(&k.path), &file).unwrap().expect("a journal");
-        let missing: Vec<_> = k.h.p(|p| p.ledger.log().iter().filter(|t| t.seq > file.seq).cloned().collect());
+        let missing: Vec<_> =
+            k.h.p(|p| p.ledger.log().iter().filter(|t| t.seq > file.seq).map(|t| ecad_file::record::recorded(t).unwrap()).collect());
         assert_eq!(journal.txs, missing);
     }
     drop(busy);

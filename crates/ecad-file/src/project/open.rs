@@ -353,9 +353,12 @@ impl Start<'_> {
                 Some(m) => m.tag_high,
                 None => line_high(self.r, self.lineage, 0, seq).unwrap_or_default(),
             };
-            let failed = tail.iter().position(|tx| {
-                ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
-                tx.ops.iter().any(|op| op.apply(&mut doc).is_err())
+            let failed = tail.iter().position(|tx| match tx.clone().apply(&mut doc) {
+                Ok(tx) => {
+                    ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
+                    false
+                }
+                Err(_) => true,
             });
             match failed {
                 Some(i) => tail.truncate(i),

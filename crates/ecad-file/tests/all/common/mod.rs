@@ -1990,3 +1990,19 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     s.marker_card = Some(10);
     s
 }
+
+/// The record of `op`, as JSON.
+pub(crate) fn op_record(op: &Op) -> serde_json::Value {
+    serde_json::to_value(ecad_file::records::Op::of(op).unwrap()).unwrap()
+}
+
+/// The op the record `v` gives on `doc`, the state just before it.
+pub(crate) fn read_op(v: &serde_json::Value, doc: &Document) -> std::result::Result<Op, String> {
+    let rec: ecad_file::records::Op = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+    rec.recorded().map_err(|e| e.to_string())?.into_op(doc, OpSide::Before).map_err(|e| e.to_string())
+}
+
+/// `log` as the file records it.
+pub(crate) fn recorded(log: &[Transaction]) -> Vec<RecordedTx> {
+    log.iter().map(|t| ecad_file::record::recorded(t).unwrap()).collect()
+}

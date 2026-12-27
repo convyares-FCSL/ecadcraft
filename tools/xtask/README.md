@@ -17,7 +17,8 @@ A command works on the checkout cargo runs it from, else on the one around the c
   the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but the
   SolidCraft plugin's generated glue, no history in the comments of
   `src/` or `defaults/*.toml`).
-- `lint`, `ci`: fmt, clippy, tests (slow set included), layers (the QA gate's run).
+- `licences` (`src/licences.rs`): the licence of every package against `licenses/allowed.json`, and the notices `ATTRIBUTION.md` names.
+- `lint`, `ci`: fmt, clippy, tests (slow set included), layers, licences (the QA gate's run).
 - `doc`: the API docs, private items included, with every rustdoc warning an error (not in `lint` or `ci`).
 - `test-changed`: fast tests of the crates not pushed yet (`--with-dependents` adds their dependents).
 - `bench`, `demo`: the load benchmark and the demo session.

@@ -62,21 +62,26 @@ impl Stacks {
 
     /// Account for `tx`, after [`Stacks::admit`] accepted it.
     pub(super) fn push(&mut self, tx: &Transaction) {
-        match tx.kind {
+        self.push_kind(tx.kind, (tx.seq, tx.id));
+    }
+
+    /// [`Stacks::push`] for the transaction `entry` (its `seq` and ID), of `kind`.
+    fn push_kind(&mut self, kind: TxKind, entry: (u64, TxId)) {
+        match kind {
             TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
-                self.undo.push((tx.seq, tx.id));
+                self.undo.push(entry);
                 self.redo.clear();
                 self.redo_hidden = 0;
             }
             TxKind::Undo { .. } => {
                 let of = self.undo.pop();
-                self.note_about(tx.seq, of);
-                self.redo.push((tx.seq, tx.id));
+                self.note_about(entry.0, of);
+                self.redo.push(entry);
             }
             TxKind::Redo { .. } => {
                 let of = self.redo.pop();
-                self.note_about(tx.seq, of);
-                self.undo.push((tx.seq, tx.id));
+                self.note_about(entry.0, of);
+                self.undo.push(entry);
             }
         }
     }
@@ -163,8 +168,8 @@ pub(super) fn stacks_from<H: History + ?Sized>(h: &H, seq: u64) -> Result<(Vec<(
         while from <= seq {
             let to = seq.min(from.saturating_add(4_095));
             for tx in h.transactions(from, to)? {
-                s.admit(&tx)?;
-                s.push(&tx);
+                s.admit_kind(tx.kind, tx.id)?;
+                s.push_kind(tx.kind, (tx.seq, tx.id));
             }
             let Some(next) = to.checked_add(1) else { break };
             from = next;

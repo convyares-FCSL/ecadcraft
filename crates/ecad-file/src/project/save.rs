@@ -354,12 +354,12 @@ impl Project {
         for _ in 0..64 {
             // The step the undo at `at` undid: the undo stack's top just before it.
             let (x, _) = *self.stacks_at_ro(ledger, at.checked_sub(1)?).ok()?.undo.last()?;
-            let tx = match ledger.transaction(x) {
-                Some(t) => t.clone(),
-                None => self.history().transaction(x).ok()?,
+            let kind = match ledger.transaction(x) {
+                Some(t) => t.kind,
+                None => self.history().transaction(x).ok()?.kind,
             };
-            match tx.kind {
-                TxKind::Merge { .. } => return MergeRow::of(&tx.kind),
+            match kind {
+                TxKind::Merge { .. } => return MergeRow::of(&kind),
                 // A redo: the undo it redid is the redo stack's top just before it.
                 TxKind::Redo { .. } => at = self.stacks_at_ro(ledger, x.checked_sub(1)?).ok()?.redo.last()?.0,
                 TxKind::Edit | TxKind::Restore | TxKind::Undo { .. } => return None,

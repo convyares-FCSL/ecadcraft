@@ -125,7 +125,7 @@ nothing.
 **The QA gate** (pull requests into `main`, pushes to `main`, and by hand): the workspace on Linux and natively on Windows. CI runs what `cargo xtask ci` runs, split into parallel
 jobs:
 
-- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers`;
+- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers`, `licences`;
 - every test with all features, the slow set included, through cargo-nextest in three shards: `ecad-bench`'s
   tests except its slow translation test, and the rest (with that test) split in two;
 - the fast tests with default features, and the doctests (nextest does not run doctests);

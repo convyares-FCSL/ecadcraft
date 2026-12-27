@@ -21,8 +21,6 @@ static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The demo project at a path with a name of its own.
 fn demo() -> (tempfile::TempDir, H, Deltas) {
-    // Before any app is made: the first host stays.
-    ecad_app::shell::host::install(Host { system: "Linux, aarch64".into(), ..Host::default() });
     let tmp = tempfile::Builder::new().prefix("ecad-report-").tempdir().unwrap();
     let path = tmp.path().join("Brewery Pumps.ecad");
     std::fs::rename(demo_file(tmp.path()), &path).unwrap();
@@ -60,9 +58,28 @@ fn decoded(address: &str) -> String {
 }
 
 /// The Help menu opens the window; what was typed, the version, the system, the screen and the last error are in the text, and
-/// Open on GitHub and Copy take that text.
+/// Open on GitHub and Copy take that text. In a process of its own: the first host a process installs stays, and this test
+/// names the system through it.
 #[test]
 fn the_window_shows_the_text_that_goes() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .env("ECAD_TEST_CHILD", "1")
+        .args(["--exact", "shell::report_problem::child_reports_a_problem", "--ignored", "--nocapture", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && text.contains("1 passed"), "child failed:\n{text}");
+}
+
+#[test]
+#[ignore = "run by the_window_shows_the_text_that_goes in a child process"]
+fn child_reports_a_problem() {
+    // Only as a child of its test, which sets `ECAD_TEST_CHILD`; run directly, it does nothing.
+    if std::env::var_os("ECAD_TEST_CHILD").is_none() {
+        return;
+    }
+    // Before any app is made: the first host stays.
+    ecad_app::shell::host::install(Host { system: "Linux, aarch64".into(), ..Host::default() });
     let (_tmp, mut h, deltas) = demo();
     h.state_mut().files.open_web = |a| {
         OPENED.lock().unwrap().push(a.as_str().to_string());

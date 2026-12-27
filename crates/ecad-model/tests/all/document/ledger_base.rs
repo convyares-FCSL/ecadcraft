@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ecad_model::{
-    Author, Base, BranchPoint, Document, History, Layer, LayerId, Ledger, ModelError, ObjectRef, Op, Page, PageId, Passes, StepPoint, Transaction,
-    TxId, TxKind,
+    Author, Base, BranchPoint, Document, History, Layer, LayerId, Ledger, ModelError, ObjectRef, Op, Page, PageId, Passes, RecordedTx, StepPoint,
+    Transaction, TxId, TxKind,
 };
 
 /// The full log, counting reads.
@@ -18,12 +18,12 @@ struct Store {
 }
 
 impl History for Store {
-    fn transaction(&self, seq: u64) -> ecad_model::Result<Transaction> {
+    fn transaction(&self, seq: u64) -> ecad_model::Result<RecordedTx> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         if *self.fail.lock().map_err(|_| ModelError::CorruptLog("poisoned".into()))? {
             return Err(ModelError::CorruptLog("store unreadable".into()));
         }
-        self.log.get(seq as usize - 1).cloned().ok_or(ModelError::CorruptLog(format!("no {seq}")))
+        self.log.get(seq as usize - 1).cloned().map(Into::into).ok_or(ModelError::CorruptLog(format!("no {seq}")))
     }
 
     fn state_at(&self, seq: u64) -> ecad_model::Result<Document> {
@@ -73,7 +73,7 @@ fn based_capped(l: &Ledger, at: u64, cap: usize) -> (Ledger, Arc<Store>) {
         stack_cap: 1_024,
         history: store.clone(),
     };
-    let (b, failure) = Ledger::from_base(base, l.log()[at as usize..].to_vec(), 1).unwrap();
+    let (b, failure) = Ledger::from_base(base, l.log()[at as usize..].iter().cloned().map(Into::into).collect(), 1).unwrap();
     assert!(failure.is_none(), "{failure:?}");
     (b, store)
 }

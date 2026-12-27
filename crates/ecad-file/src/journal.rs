@@ -40,7 +40,7 @@ use std::sync::Arc;
 
 use ecad_store::disk::{self, AppendFile, FlushFile};
 
-use ecad_model::{ProjectId, Transaction};
+use ecad_model::{ProjectId, RecordedTx, Transaction};
 use serde_json::Value;
 
 use crate::chain::{self, Hash};
@@ -322,7 +322,7 @@ impl Writer {
 pub struct Recoverable {
     pub header: Header,
     /// The transactions after the file's head, in order (the valid prefix).
-    pub txs: Vec<Transaction>,
+    pub txs: Vec<RecordedTx>,
     /// Why reading stopped before the journal's end, when a frame was damaged; `None` when the
     /// journal read to its end or ended in a torn frame.
     pub cut: Option<String>,
@@ -481,7 +481,7 @@ fn whole_frame_follows(rest: &[u8]) -> bool {
 
 enum Frame {
     Good {
-        tx: Box<Transaction>,
+        tx: Box<RecordedTx>,
         chain: Hash,
         used: usize,
     },

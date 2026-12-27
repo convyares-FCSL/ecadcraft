@@ -79,7 +79,7 @@ impl Ledger {
     pub fn full_log(&self) -> Result<Vec<Transaction>> {
         let mut all = match (&self.history, self.base) {
             (_, 0) => Vec::new(),
-            (Some(h), base) => h.transactions(1, base)?,
+            (Some(h), base) => whole(h.state_at(0)?, h.transactions(1, base)?)?,
             (None, base) => {
                 return Err(ModelError::CorruptLog(format!("transactions 1 to {base} cannot be read: no history")));
             }
