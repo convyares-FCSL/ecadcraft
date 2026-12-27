@@ -68,7 +68,7 @@
     "heat.heater_power": "Puissance de chauffage (W)",
     "heat.group_on": "En même temps",
     "heat.groups": "Groupes de foisonnement",
-    "heat.groups_note": "Charges qui ne sont pas toutes en marche en même temps. Une charge rejoint son groupe dans ses Propriétés, sous Calibre et fiche technique.",
+    "heat.groups_note": "Charges jamais toutes en marche à la fois. Le groupe d'une charge se choisit dans ses Propriétés.",
     "heat.on_how": "4 ou 70 %",
     "heat.add_a_group": "Ajouter un groupe",
     "heat.remove_group": "Retirer ce groupe ; ses charges le quittent",
