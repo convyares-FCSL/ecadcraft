@@ -607,7 +607,6 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-13 W | Report a problem that goes somewhere | Built: **?** ▸ **Report a problem** shows the whole text first, with nothing of the project in it but what is typed, and opens it as an issue on GitHub or copies it | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
 | UI-21 ✓ | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | Built | Use |
-| UI-36 | The test that picks **Custom** for a cable's gland scrolls the list to it first (`cables::custom`) | The test fails: the list of glands is long enough to scroll now, and the test clicks **Custom** while it is below the part shown. By hand the list scrolls | Test |
 
 **Settings**
 

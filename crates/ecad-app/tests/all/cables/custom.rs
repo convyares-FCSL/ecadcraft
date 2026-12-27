@@ -28,6 +28,9 @@ fn click(h: &mut H, id: &str) {
 
 fn pick(h: &mut H, id: &str, item: &str) {
     click(h, id);
+    // A long list scrolls: what is under its lower edge is brought into sight first, as a person does with the wheel.
+    h.get_all_by_label(item).last().unwrap().scroll_to_me();
+    h.run_steps(4);
     h.get_all_by_label(item).last().unwrap().click();
     h.run_steps(6);
 }
