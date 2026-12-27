@@ -322,6 +322,8 @@ pub struct PartsTable {
     pub(crate) picked: Option<ecad_model::LoosePartId>,
     /// The part to pick once its row is there: its Manufacturer Part No and its manufacturer.
     pub(crate) wanted: Option<(String, String)>,
+    /// The row a line of a report page goes to: a row of that page.
+    pub(crate) wanted_row: Option<BomRow>,
 }
 
 impl Default for PartsTable {
@@ -338,6 +340,7 @@ impl Default for PartsTable {
             table,
             seen: None,
             wanted: None,
+            wanted_row: None,
             picked: None,
         }
     }
@@ -552,12 +555,18 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         }
         p.seen = Some(key);
     }
+    // A row asked for waits for the rows it is one of.
+    let read = r.models_shown().is_some();
     let p = &mut r.list.parts;
-    if let Some(part) = p.wanted.take()
+    if let Some(part) = p.wanted.take_if(|_| read)
         && let Some(k) = p.source.parts.iter().position(|x| x.as_ref() == Some(&part))
     {
         p.table.selection.set([k]);
         p.table.reveal(&[k]);
+    }
+    if let Some(row) = p.wanted_row.take_if(|_| read) {
+        let found: Vec<usize> = p.rows().iter().enumerate().filter(|(_, r)| r.counts_same(&row)).map(|(k, _)| k).collect();
+        p.table.go_to(&p.source, &found);
     }
     // Which list, how it is grouped, its columns and its page sit over the table; the ribbon has the rest.
     let mut click = None;

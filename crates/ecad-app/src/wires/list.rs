@@ -410,7 +410,7 @@ pub struct WiresView {
     pub own: Vec<(bool, bool)>,
     seen: Option<(u64, u64)>,
     /// The wire to pick once its row is there (Show row).
-    pub(crate) pending_select: Option<ecad_model::WireId>,
+    pub(crate) pending_select: Vec<ecad_model::WireId>,
     /// How many times the copy was taken (tests: the update map).
     pub copies: u64,
     /// The pages that show a wire list, and what each shows.
@@ -429,7 +429,7 @@ impl Default for WiresView {
             group_picked: false,
             gos: Vec::new(),
             own: Vec::new(),
-            pending_select: None,
+            pending_select: Vec::new(),
             seen: None,
             copies: 0,
             pages: Default::default(),
@@ -441,14 +441,10 @@ impl WiresView {
     /// Bring the copy up to date (only when the models were worked out again).
     pub fn sync(&mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, writable: bool) {
         self.read(serial, doc, o, writable);
-        if let Some(k) = self.pending_select.take().and_then(|w| self.source.ids.iter().position(|x| *x == w)) {
-            // A search may hide it.
-            if !self.table.query.is_empty() {
-                self.table.query.clear();
-                self.table.update(&self.source, Changed::All);
-            }
-            self.table.selection.set([k]);
-            self.table.reveal(&[k]);
+        let want: std::collections::BTreeSet<_> = std::mem::take(&mut self.pending_select).into_iter().collect();
+        if !want.is_empty() {
+            let found: Vec<usize> = self.source.ids.iter().enumerate().filter(|(_, w)| want.contains(w)).map(|(k, _)| k).collect();
+            self.table.go_to(&self.source, &found);
         }
     }
 

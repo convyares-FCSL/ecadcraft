@@ -176,6 +176,6 @@ keeps the branch open), `merge {"from":"main"}` on a branch (update from main), 
   count the new Checks rows: look at the Checks tab after the merge.
 - A redo of a merge whose undo was saved in an earlier session merges again but leaves the branch
   open; close it from History.
-- **Compare** takes issued revisions, not checkpoints, and the Changes filters other than **All** are not
-  available yet.
+- **Compare** takes issued revisions, not checkpoints.
+- **Changes** cannot be filtered.
 - Times are shown in local time; the file keeps UTC.

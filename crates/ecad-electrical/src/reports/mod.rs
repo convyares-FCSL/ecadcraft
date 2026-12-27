@@ -741,6 +741,22 @@ impl BomRow {
         })
     }
 
+    /// Whether it counts something `other` counts, so the two are the same row of two parts lists: a part line of a device,
+    /// a cable, wire of one size and colour, or terminals and accessories of the same strip that buy one part.
+    pub fn counts_same(&self, other: &BomRow) -> bool {
+        if !self.entries.is_empty() || !other.entries.is_empty() {
+            return self.entries.iter().any(|e| other.entries.contains(e));
+        }
+        if !self.cables.is_empty() || !other.cables.is_empty() {
+            return self.cables.iter().any(|c| other.cables.contains(c));
+        }
+        if self.supply.is_some() || other.supply.is_some() {
+            return self.supply == other.supply && self.part_key() == other.part_key();
+        }
+        let strip = self.devices.is_empty() || self.devices.iter().any(|d| other.devices.contains(d));
+        strip && self.accessory == other.accessory && self.part_key() == other.part_key()
+    }
+
     /// The part it buys ([`PartKey::of`]).
     fn part_key(&self) -> Option<PartKey> {
         let counts = Counts::of(self.metres, self.stock.as_ref().map(|s| s.length));

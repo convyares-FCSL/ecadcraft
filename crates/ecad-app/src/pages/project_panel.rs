@@ -649,6 +649,20 @@ impl ProjectPanel {
         self.reveal = self.index_of(page);
     }
 
+    /// Pick `page`'s row and scroll it into view on the next frame.
+    pub(crate) fn pick(&mut self, page: PageId) {
+        // A search may hide it, or a folded folder.
+        if let Some(i) = self.index_of(page).filter(|i| !self.visible.contains(&Vis::Page(*i))) {
+            self.find.clear();
+            self.folded.clear();
+            self.relayout();
+            debug_assert!(self.visible.contains(&Vis::Page(i)));
+        }
+        self.reveal(page);
+        self.cursor = self.index_of(page);
+        self.armed = true;
+    }
+
     /// The row the header's Move and Preview act on: the cursor row, else the active row.
     fn target(&self) -> Option<usize> {
         self.cursor.or_else(|| self.active.and_then(|a| self.index_of(a)))

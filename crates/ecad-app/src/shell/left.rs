@@ -651,7 +651,7 @@ fn more_menu(ui: &mut egui::Ui, card: Card, rect: Rect, now: (&str, bool, CardNo
         for (i, (words, off)) in items.iter().enumerate() {
             let b = ui.add_enabled(off.is_none(), egui::Button::new(words.as_str()));
             let b = match off {
-                Some(why) => b.on_disabled_hover_text(crate::shell::title_bar::not_in_release(why)),
+                Some(why) => b.on_disabled_hover_text(*why),
                 None => b,
             };
             if b.clicked() {

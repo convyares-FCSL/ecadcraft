@@ -358,6 +358,8 @@ pub enum App {
     PageProperties,
     /// The Pages tab with the page's row.
     PageRow,
+    /// The list a report page is made from, at the row of the line picked.
+    LineRow,
     /// The Print window, on the page shown.
     Print,
     /// Show the page.
@@ -411,8 +413,6 @@ pub enum App {
     PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
-    /// What is not built yet. It never runs: it is greyed, and its hover says so ([`COMING`]).
-    Coming,
 }
 
 /// Which wires [`App::NumberWires`] numbers.
@@ -615,9 +615,6 @@ fn has_reference(c: &Context) -> Enabled {
         _ => Enabled::Ok,
     }
 }
-
-/// Why what is not built yet ([`App::Coming`]) is greyed.
-pub(crate) const COMING: &str = "Not available yet: this tool comes later.";
 
 const fn tool(
     id: &'static str, command: &'static str, label: &'static str, icon: Icon, group: ToolGroup, order: u8, search: &'static [&'static str],
@@ -1359,6 +1356,7 @@ pub const ACTIONS: &[Action] = &[
         ok,
     ),
     slot("page.row", "", Params::App(App::PageRow), "Show page in Pages", Icon::ShowRow, &[(K::EmptyPage, S::BottomRight)], ok),
+    slot("page.linerow", "", Params::App(App::LineRow), "Row of this line", Icon::GoTo, &[(K::EmptyPage, S::Right)], ok),
     slot("page.print", "print", Params::App(App::Print), "Print…", Icon::WorkspaceRelease, &[(K::EmptyPage, S::TopLeft)], ok),
     slot(
         "page.new",

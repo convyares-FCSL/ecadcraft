@@ -6,8 +6,7 @@
 //!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9).
 //! - **Tabs:** the workspace's tabs; in Draw the first one is named after the open page's type.
 //! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
-//!   place, greyed, and its hover says why; one the design shows that is not built says "Not in
-//!   this release" and why.
+//!   place, greyed, and its hover says why. What is not built is not shown.
 //! - **Captions** open the group's panel: what is not in its row, and the tools of the tool groups it
 //!   lists, with their keys. A group with nothing more than its row has no panel.
 //! - **Folding:** when the groups do not fit, buttons go into the panels and then groups fold into their caption
@@ -583,14 +582,13 @@ impl From<&str> for Greyed {
 /// Whether button `b` can run now, and why not.
 pub(crate) fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
     match b.run {
-        Run::Off(why) => Err(Greyed::from(crate::shell::title_bar::not_in_release(crate::text::label(why)))),
         Run::Action(id) => match actions::find(id) {
             Some(a) => action_enabled(t, a),
-            None => Err(Greyed::from(crate::shell::title_bar::not_in_release(crate::text::label(crate::commands::actions::COMING)))),
+            None => Err(Greyed::from(id)),
         },
         Run::Group(g) => match g.tools().into_iter().find(|a| a.is_tool()) {
             Some(a) => action_enabled(t, a),
-            None => Err(Greyed::from(crate::text::label(crate::commands::actions::COMING))),
+            None => Err(Greyed::from(crate::text::label(g.name()))),
         },
         Run::Menu(_) if !t.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
         Run::Menu(_) => Ok(()),
@@ -1099,7 +1097,6 @@ impl App {
             self.shell.state.last_export = to;
         }
         match run {
-            Run::Off(_) => {}
             Run::Menu(m) => self.ribbon.open = Some(m.group(self.shell.state.last_export).caption),
             Run::Action(id) => {
                 if let Some(a) = actions::find(id) {

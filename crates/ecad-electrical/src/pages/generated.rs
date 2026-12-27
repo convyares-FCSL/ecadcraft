@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::naming::web::WebAddress;
-use ecad_model::{Document, Op, PageId, Pt};
+use ecad_model::{DeviceId, Document, Op, PageId, Pt};
 
 use crate::locations::designations::Aspect;
 use crate::reports::kept::ReportModels;
@@ -360,6 +360,29 @@ pub struct TRow {
     pub heading: bool,
     /// The terminal plan's marks.
     pub marks: Marks,
+    /// What it is a line of; `None` for a heading, a total and words said in place of rows.
+    pub of: Option<LineOf>,
+}
+
+/// What a line of a report page was made from. It names one row of the list the page is made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineOf {
+    /// Row `n` of the report the page shows, as [`crate::reports::kept::RowsOf`] has them.
+    Row(usize),
+    /// Level `row` of the terminals of `strip`, as its [`StripData`](crate::terminal_strips::strip_model::StripData) has them.
+    Terminal { strip: DeviceId, row: usize },
+    /// Accessory `nth` between the terminals of `strip`, counted from its start.
+    Accessory { strip: DeviceId, nth: usize },
+    /// Channel `index` of a PLC slot.
+    Channel { slot: DeviceId, index: u32 },
+    /// A PLC slot.
+    Slot(DeviceId),
+    /// A device on the networks.
+    OnNetwork(DeviceId),
+    /// A page of the book.
+    Page(PageId),
+    /// Issued revision `n`, the newest first.
+    Revision(usize),
 }
 
 /// Where a printed reference goes when it is clicked in a PDF.
@@ -453,6 +476,8 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
         if crate::defaults::print::revision_order(doc) == crate::defaults::print::RevisionOrder::Oldest {
             issued.reverse();
         }
+        // Counted from the newest, whichever way they are printed.
+        let nth = |r: &crate::releases::revisions::Revision| issued.iter().filter(|x| x.n > r.n).count();
         // Dates as the project prints them; a signature or its date not given reads `---`.
         let signed = |f: &str| crate::releases::revisions::SIGNED.iter().any(|(name, date)| f == *name || f == *date);
         issued
@@ -463,7 +488,7 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
                     .map(|col| if r.get(&col.field).is_empty() && signed(&col.field) { "---".to_string() } else { r.printed(doc, &col.field) })
                     .collect();
                 c.push(issued_cell(lang, r));
-                row(c)
+                TRow { of: Some(LineOf::Revision(nth(r))), ..row(c) }
             })
             .collect()
     };
@@ -527,7 +552,12 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                         // Its number and its title both go to the sheet.
                         let to = Goes::Page { page: *p, sheet, at: None };
                         let marks = Marks { goes: vec![(0, to.clone()), (3, to)], ..Marks::default() };
-                        TRow { cells: vec![n, rev.clone(), date.clone(), title.clone(), path.clone()], heading: false, marks }
+                        TRow {
+                            cells: vec![n, rev.clone(), date.clone(), title.clone(), path.clone()],
+                            heading: false,
+                            marks,
+                            of: Some(LineOf::Page(*p)),
+                        }
                     })
                 })
                 .collect();
@@ -540,10 +570,11 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             } else {
                 issued
                     .iter()
-                    .map(|r| {
+                    .enumerate()
+                    .map(|(n, r)| {
                         let mut c: Vec<String> = r.fields.iter().take(6).cloned().collect();
                         c.push(issued_cell(lang, r));
-                        row(c)
+                        TRow { of: Some(LineOf::Revision(n)), ..row(c) }
                     })
                     .collect()
             };
@@ -746,12 +777,13 @@ fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, 
         marks: Marks { ruled: true, header: true, ..Marks::default() },
         ..TRow::default()
     };
-    let laid = |lines: Vec<Vec<String>>, goes: &[(usize, Goes)]| -> Vec<TRow> {
+    let laid = |lines: Vec<Vec<String>>, goes: &[(usize, Goes)], of: Option<LineOf>| -> Vec<TRow> {
         let n = lines.iter().map(Vec::len).max().unwrap_or(1).max(1);
         let row = |i: usize| TRow {
             cells: lines.iter().map(|l| l.get(i).cloned().unwrap_or_default()).collect(),
             heading: false,
             marks: Marks { ruled: drawn.ruled, continues: i + 1 < n, goes: goes.to_vec(), ..Marks::default() },
+            of,
         };
         (0..n).map(row).collect()
     };
@@ -774,12 +806,14 @@ fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, 
                 *cell = lang.cell(said);
             }
         }
-        rows.extend(laid(report_lines(drawn, i, cells, &widths, lang), &goes));
+        rows.extend(laid(report_lines(drawn, i, cells, &widths, lang), &goes, Some(LineOf::Row(i))));
     }
     if let Some((heading, after)) = &drawn.after {
         rows.push(TRow { cells: vec![lang.cell(heading)], heading: true, ..TRow::default() });
         rows.extend(drawn.ruled.then(header));
-        rows.extend(after.iter().flat_map(|r| laid(report_lines(drawn, usize::MAX, r.iter().map(|c| lang.cell(c)).collect(), &widths, lang), &[])));
+        rows.extend(
+            after.iter().flat_map(|r| laid(report_lines(drawn, usize::MAX, r.iter().map(|c| lang.cell(c)).collect(), &widths, lang), &[], None)),
+        );
     } else if l.table.rows.is_empty() {
         rows.push(said(drawn.none));
     }
@@ -866,6 +900,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         // The cable each side's last line carried: a cable's name shows on its first line only.
         let mut last_cable: [Option<ecad_model::CableId>; 2] = [None, None];
         let bridge_lines = s.bridge_lines();
+        let mut accessories = 0;
         for item in s.plan(true) {
             let (ri, r) = match item {
                 crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
@@ -886,11 +921,14 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                             *c = v;
                         }
                     }
-                    rows.push(TRow { cells, heading: false, marks: Marks { spans, ..Marks::default() } });
+                    let of = Some(LineOf::Accessory { strip: s.component, nth: accessories });
+                    accessories += 1;
+                    rows.push(TRow { cells, heading: false, marks: Marks { spans, ..Marks::default() }, of });
                     last_cable = [None, None];
                     continue;
                 }
             };
+            let of = Some(LineOf::Terminal { strip: s.component, row: ri });
             let marker = if s.acc.markers.contains(&r.label) { " []" } else { "" };
             let joins: String = {
                 let at = s.jumper_bars_at(ri);
@@ -929,6 +967,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     cells,
                     heading: false,
                     marks: Marks { terminal_block_box: Some(TERMINAL_COLUMN), new_sheet: r.new_sheet, ..Marks::default() },
+                    of,
                 });
                 last_cable = [None, None];
                 continue;
@@ -979,7 +1018,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     goes: r.go.map(|to| (TERMINAL_BLOCK_COLUMNS.len() - 1, Goes::spot(to))).into_iter().collect(),
                     ..Marks::default()
                 };
-                rows.push(TRow { cells, heading: false, marks });
+                rows.push(TRow { cells, heading: false, marks, of });
             }
         }
     }
@@ -1055,13 +1094,13 @@ fn folded(cols: &[(String, f64)], rows: Vec<TRow>, scale: f64) -> Vec<TRow> {
             })
             .collect();
         let n = lines.iter().map(Vec::len).max().unwrap_or(1).max(1);
-        let more = row.marks.continues;
+        let (more, of) = (row.marks.continues, row.of);
         let carried = Marks { ruled: row.marks.ruled, cables: row.marks.cables.iter().map(|(c, _)| (*c, false)).collect(), ..Marks::default() };
         let mut marks = Some(row.marks);
         for i in 0..n {
             let mut m = marks.take().unwrap_or_else(|| carried.clone());
             m.continues = more || i + 1 < n;
-            out.push(TRow { cells: lines.iter().map(|l| l.get(i).cloned().unwrap_or_default()).collect(), heading: false, marks: m });
+            out.push(TRow { cells: lines.iter().map(|l| l.get(i).cloned().unwrap_or_default()).collect(), heading: false, marks: m, of });
         }
     }
     out
