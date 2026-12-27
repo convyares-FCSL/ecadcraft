@@ -478,7 +478,7 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
         out.push(Check { kind, page, at: None, object: Object::Enclosure(e), said, fix: Some(fix) })
     };
     let warn = crate::defaults::power::warn_level(doc);
-    if b.limit <= b.ambient {
+    if b.limit_out_of_reach() {
         row(
             Kind::HeatLimitBelowAmbient,
             Sentence::new("{code}'s limit {limit} °C is not above its {ambient} °C ambient")
@@ -535,8 +535,14 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
         }
     }
     if let Some(need) = b.heater_needed().filter(|need| b.heating() < *need) {
-        let heaters: Vec<String> = b.heaters.iter().map(|(c, _)| crate::devices::tags::tag_words(doc, *c)).collect();
-        let said = if heaters.is_empty() {
+        let tags = |counted: bool| -> Vec<String> {
+            let of = b.climate.iter().filter(|c| !c.cools() && c.heating.is_some() == counted);
+            of.map(|c| crate::devices::tags::tag_words(doc, c.device)).collect()
+        };
+        let (heaters, blank) = (tags(true), tags(false));
+        let said = if heaters.is_empty() && !blank.is_empty() {
+            Sentence::new("{code} needs {need} W of heating; {heaters} has no heater power typed").with("heaters", blank.join(", "))
+        } else if heaters.is_empty() {
             Sentence::new("{code} needs {need} W of heating; no heater is located there")
         } else {
             Sentence::new("{code} needs {need} W of heating; {heaters} gives {heat} W")

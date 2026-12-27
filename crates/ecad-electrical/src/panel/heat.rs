@@ -5,8 +5,15 @@
 //! - **Free surface** `A` (m²): every face of the outer size, less the back when on a wall, less the
 //!   floor when free-standing, less each side against a neighbour or a wall. Faces count whole.
 //! - **UA** (W/K): the typed W/K, else the chosen heat-transfer entry's W/m²K × `A`; none without either.
-//! - A **fan** removes `1.2 kg/m³ × 1005 J/(kg·K) × airflow / 3600` W/K (about 0.335 W/K per m³/h):
-//!   constants of air near 20 °C, not a standard's values. `G = UA + Σ fans`.
+//! - A **fan** or **filter fan** removes `1.2 kg/m³ × 1005 J/(kg·K) × airflow / 3600` W/K (about 0.335 W/K per m³/h):
+//!   constants of air near 20 °C, not a standard's values. A **heat exchanger** removes the W/K typed.
+//!   `G = UA + Σ fans + Σ exchangers`.
+//! - An **air conditioner** takes out `Q`, the cooling power typed, whatever the inside: a heat balance with the machine running
+//!   all the time, no thermostat. Its power is known only at the two temperatures its datasheet states, and is less in warmer
+//!   surroundings and for a cooler inside. So it counts only where the ambient is not above the stated one, it counts in the
+//!   capacity only where the limit is not below the stated inside, and the inside is never said to be cooler than the stated one
+//!   ([`EnclosureBudget::or_below`]).
+//! - A device whose figure is blank is not counted and says which ([`NotCounted`]); nothing is assumed in its place.
 //! - **Heat loss** `P` of an enclosure is the sum over every device in the enclosure ([`super::devices_of`]), placed or not. A
 //!   device's heat is its datasheet heat loss scaled by how loaded it is: **linear** for power
 //!   supplies and transformers (`loss × load`), **square** for protective devices, switching devices and
@@ -16,9 +23,9 @@
 //!   its present load. A device with neither gives 0 W and is counted as having no heat loss typed. The load may be that of the
 //!   loads whose current is known only: the heat is then at least that ([`HeatSource::at_least`]).
 //!   What the person typed as **other loads** of the enclosure is added whole.
-//! - **Inside** `T = T_ambient + P / G`; **capacity**, what it can lose, `G × (T_limit − T_ambient)`; a limit not above the
-//!   ambient has no budget. **Heater needed** `UA × (T_min_inside − T_min_ambient)`, the worst case
-//!   with devices and fans off. The temperatures are the enclosure's own, else the project's `power`
+//! - **Inside** `T = T_ambient + (P − Q) / G`; **capacity**, what it can lose, `G × (T_limit − T_ambient) + Q`; a limit not above
+//!   the ambient has a budget only by an air conditioner. **Heater needed** `UA × (T_min_inside − T_min_ambient)`, the worst case
+//!   with devices and coolers off. The temperatures are the enclosure's own, else the project's `power`
 //!   defaults. The result is the mean air temperature, not the top of the cabinet.
 //!
 //! - The panel wires in it are rated at that temperature where it is above the one typed ([`crate::circuits::circuit`]).
@@ -28,7 +35,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::objects::panel::{Enclosure, Face};
-use ecad_model::objects::power::{Climate, HeatTransfer, SideFit, Stand};
+use ecad_model::objects::power::{Climate, ClimateFigure, ClimateKind, HeatTransfer, SideFit, Stand};
 use ecad_model::{DeviceId, DeviceType, Document, EnclosureId, LocationId};
 
 use crate::circuits::budget::{self, Budget};
@@ -95,6 +102,76 @@ pub enum UaFrom {
     Entry { name: String, k: f64 },
 }
 
+/// Why a device that cools or heats is not counted.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NotCounted {
+    /// These figures of it are not typed.
+    NotTyped(Vec<ClimateFigure>),
+    /// Its cooling power is stated at this ambient, °C, and the enclosure's is above it: it gives less there.
+    WarmerAmbient(f64),
+}
+
+/// A device that cools or heats the enclosure, and what of it counts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClimateDevice {
+    pub device: DeviceId,
+    /// What it is, with the figures typed.
+    pub is: Climate,
+    /// What it removes for each kelvin the inside is above the ambient, W/K: a fan's air, or as typed.
+    pub per_kelvin: Option<f64>,
+    /// Its cooling power, W, and the inside it is stated at, °C.
+    pub cooling: Option<(f64, f64)>,
+    /// Its heater power, W.
+    pub heating: Option<f64>,
+    /// Why it, or its cooling power, is not counted.
+    pub not_counted: Option<NotCounted>,
+}
+
+impl ClimateDevice {
+    /// What `is` does in an enclosure with `ambient` around it.
+    fn of(device: DeviceId, is: Climate, ambient: f64) -> ClimateDevice {
+        use ClimateFigure as F;
+        let per_kelvin = is.figure(F::CoolingPerKelvin).or_else(|| is.figure(F::Airflow).map(|a| a * FAN_W_PER_K_PER_M3H));
+        let heating = is.figure(F::HeaterPower);
+        let mut missing: Vec<F> = is.figures().iter().copied().filter(|f| is.figure(*f).is_none()).collect();
+        // Something of one's own is given by either figure: one left out altogether is no blank.
+        if is.kind() == ClimateKind::Custom {
+            let power = [F::CoolingPower, F::CoolingInside, F::CoolingAmbient];
+            let some_power = power.iter().any(|f| is.figure(*f).is_some());
+            missing.retain(|f| match f {
+                F::CoolingPerKelvin => !some_power,
+                F::CoolingPower => some_power || per_kelvin.is_none(),
+                _ => some_power,
+            });
+        }
+        let stated = is.figure(F::CoolingPower).zip(is.figure(F::CoolingInside)).zip(is.figure(F::CoolingAmbient));
+        let warmer = stated.map(|(_, at)| at).filter(|at| ambient > *at);
+        let cooling = stated.filter(|_| warmer.is_none()).map(|(c, _)| c);
+        let not_counted = if missing.is_empty() { warmer.map(NotCounted::WarmerAmbient) } else { Some(NotCounted::NotTyped(missing)) };
+        ClimateDevice { device, is, per_kelvin, cooling, heating, not_counted }
+    }
+
+    /// Whether it is there to cool, counted or not.
+    pub fn cools(&self) -> bool {
+        self.is.kind() != ClimateKind::Heater
+    }
+
+    /// Whether some cooling of it is counted.
+    pub fn cooling_counts(&self) -> bool {
+        self.per_kelvin.is_some() || self.cooling.is_some()
+    }
+}
+
+/// How an inside temperature is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InsideReads {
+    Exactly,
+    /// Some of the heat rests on the loads whose current is known only.
+    AtLeast,
+    /// See [`EnclosureBudget::or_below`].
+    OrBelow,
+}
+
 /// An enclosure's heat budget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnclosureBudget {
@@ -104,10 +181,8 @@ pub struct EnclosureBudget {
     pub faces: Vec<(&'static str, f64)>,
     /// What its surface loses per kelvin, W/K, and from where.
     pub ua: Option<(f64, UaFrom)>,
-    /// Each fan's device, airflow (m³/h) and what it removes (W/K).
-    pub fans: Vec<(DeviceId, f64, f64)>,
-    /// Each heater's device and power, W.
-    pub heaters: Vec<(DeviceId, f64)>,
+    /// Each device in it that cools or heats, counted or not.
+    pub climate: Vec<ClimateDevice>,
     pub sources: Vec<HeatSource>,
     /// Each load typed for it that is no device: what it is (empty when not said) and its heat loss, W.
     pub other_loads: Vec<(String, f64)>,
@@ -122,25 +197,67 @@ pub struct EnclosureBudget {
 }
 
 impl EnclosureBudget {
-    /// What it loses per kelvin with its fans, W/K; `None` without a UA.
+    /// What it loses per kelvin with its fans and exchangers, W/K; `None` without a UA.
     pub fn conductance(&self) -> Option<f64> {
-        self.ua.as_ref().map(|(ua, _)| ua + self.fans.iter().map(|f| f.2).sum::<f64>())
+        self.ua.as_ref().map(|(ua, _)| ua + self.climate.iter().filter_map(|c| c.per_kelvin).sum::<f64>())
     }
 
-    /// Its inside temperature, °C; `None` without a UA.
+    /// The cooling power counted, W, and the warmest inside it is stated at; `None` with none.
+    fn cooling(&self) -> Option<(f64, f64)> {
+        self.climate.iter().filter_map(|c| c.cooling).reduce(|a, b| (a.0 + b.0, a.1.max(b.1)))
+    }
+
+    /// Its inside temperature with its coolers running, °C; `None` without a UA. Not below the inside its cooling power is
+    /// stated at: see [`Self::or_below`].
     pub fn inside(&self) -> Option<f64> {
-        self.conductance().filter(|g| *g > 0.0).map(|g| self.ambient + self.heat_loss / g)
+        self.balance().map(|(t, _)| t)
     }
 
-    /// Its capacity, W: what it can lose at its limit; `None` without a UA or with a limit not above its ambient.
+    /// Whether it may be cooler inside than [`Self::inside`]: there its cooling power is more than the heat, and what it gives
+    /// for a cooler inside is not stated.
+    pub fn or_below(&self) -> bool {
+        self.balance().is_some_and(|(_, below)| below)
+    }
+
+    /// How [`Self::inside`] is meant.
+    pub fn inside_reads(&self) -> InsideReads {
+        if self.or_below() {
+            InsideReads::OrBelow
+        } else if self.at_least() {
+            InsideReads::AtLeast
+        } else {
+            InsideReads::Exactly
+        }
+    }
+
+    fn balance(&self) -> Option<(f64, bool)> {
+        let g = self.conductance().filter(|g| *g > 0.0)?;
+        let warmest = self.ambient + self.heat_loss / g;
+        let Some((power, stated)) = self.cooling() else { return Some((warmest, false)) };
+        let cooled = warmest - power / g;
+        let known = stated.min(warmest);
+        Some(if cooled < known { (known, true) } else { (cooled, false) })
+    }
+
+    /// The coolers whose power is stated for a warmer inside than the limit, so that it is not in the capacity.
+    pub fn stated_above_limit(&self) -> impl Iterator<Item = (&ClimateDevice, f64, f64)> {
+        self.climate.iter().filter_map(|c| c.cooling.filter(|(_, stated)| *stated > self.limit).map(|(power, stated)| (c, power, stated)))
+    }
+
+    /// Its capacity, W: what it can lose at its limit; `None` without a UA, or where that is nothing.
     pub fn capacity(&self) -> Option<f64> {
-        let rise = self.limit - self.ambient;
-        self.conductance().filter(|_| rise > 0.0).map(|g| g * rise)
+        let power = self.climate.iter().filter_map(|c| c.cooling).filter(|(_, stated)| *stated <= self.limit).map(|c| c.0).sum::<f64>();
+        self.conductance().map(|g| g * (self.limit - self.ambient) + power).filter(|c| *c > 0.0)
+    }
+
+    /// Whether its limit cannot be held: it is not above the ambient, and no cooling power makes up for that.
+    pub fn limit_out_of_reach(&self) -> bool {
+        self.limit <= self.ambient && self.capacity().is_none() && (self.ua.is_some() || self.cooling().is_none())
     }
 
     /// Its load: the heat loss over the capacity, as a share.
     pub fn load(&self) -> Option<f64> {
-        self.capacity().filter(|c| *c > 0.0).map(|c| self.heat_loss / c)
+        self.capacity().map(|c| self.heat_loss / c)
     }
 
     /// The heating it needs, W; `None` when not heated or without a UA.
@@ -151,7 +268,7 @@ impl EnclosureBudget {
 
     /// The heaters' power together, W.
     pub fn heating(&self) -> f64 {
-        self.heaters.iter().map(|h| h.1).sum()
+        self.climate.iter().filter_map(|c| c.heating).sum()
     }
 
     /// Whether some of its heat rests on the loads whose current is known only: the heat and the inside temperature are at
@@ -243,8 +360,7 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         area,
         faces,
         ua,
-        fans: Vec::new(),
-        heaters: Vec::new(),
+        climate: Vec::new(),
         sources: Vec::new(),
         heat_loss: other_loads.iter().map(|l| l.1).sum(),
         other_loads,
@@ -255,11 +371,7 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
     };
     let devices = super::devices_of(doc, e);
     for (c, d) in devices.iter().filter_map(|c| Some((c, doc.devices().get(c)?))) {
-        match d.datasheet.power.usable().climate {
-            Some(Climate::Fan { airflow }) => out.fans.push((*c, airflow, airflow * FAN_W_PER_K_PER_M3H)),
-            Some(Climate::Heater { power }) => out.heaters.push((*c, power.0)),
-            None => {}
-        }
+        out.climate.extend(d.datasheet.power.usable().climate.map(|is| ClimateDevice::of(*c, is, out.ambient)));
         let scaling = scaling_of(&d.device_type);
         let load = load_of(b, *c);
         let loss = d.datasheet.power.usable().heat_loss.map(|w| w.0);
@@ -275,6 +387,8 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         out.heat_loss += heat;
         out.sources.push(HeatSource { device: *c, placed, rated_heat_loss: loss, load, scaling, heat_loss: heat, from_efficiency, at_least });
     }
+    // Named in the order of their tags.
+    out.climate.sort_by_cached_key(|c| crate::devices::tags::tag_words(doc, c.device));
     Some(out)
 }
 
