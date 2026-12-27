@@ -692,7 +692,6 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | FIL-5 | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/fil-5-compact-form.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Partly built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record as before. Not built: the sizes in the inspector | Owner |
 | FIL-42 ✓ | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | Built. On the large project the changes of objects take 8.1 MB of the file, 20.8 before (as readable text 9.4 and 40.6); the whole history takes 99.0 MB, 107.2 before. What is left is objects made and removed, and one record for each step. The file on the disk is as large as before (134.7 MB): what is saved is free room in it. Verify and a merge's first preview take longer; the figures are in [the benchmarks](reference/benchmarks.md#the-project-file-by-kind-of-record) | Owner |
 | FIL-48 ✓ | Undoing and redoing over a thousand steps after a power cut is as quick as it was | Built: each undo and redo searched the history again for the edit it is about, to tell a Restore or a merge from an edit; now each older step is read once. On the large project, reopened after 5,000 undos, a redo and the undo after it took 0.4 s each; now only the first step does, and those after it about 0.05 ms, 62 ms at worst. That first one took 0.2 ms before a Restore had a kind of its own | Found building FIL-42 |
-| FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 
 **Wiring and reports**
 
@@ -931,7 +930,8 @@ zones, rails and trunking at an angle, extend, offset and break, a separate wire
 its own went from the rows that held them.
 
 Dropped on 27 December 2026: a live link with SolidCraft (PAN-18: files both ways are enough), and room kept in the records for what later
-releases store (FIL-13: the file changes freely until 0.5.0).
+releases store (FIL-13: the file changes freely until 0.5.0), and snapshots kept apart from the program's own types (FIL-6: two copies of every
+type to keep in step; looked at again only if old files need it once they have to open).
 
 ## Joined
 
