@@ -111,7 +111,7 @@ Sizes: **S** is up to 1 day, **M** 2–4 days, **L** 5 days or more, for one wor
 
 ## Later (not this release)
 
-- **Power UI, the rest** ([power-design.md](power-design.md)): after B2's potentials and B6's ratings.
+- **Power UI, the rest** ([design](../archive/designs/power-and-potentials.md)): after B2's potentials and B6's ratings.
 - **Drawing from 3D, the rest** ([solidcraft-link-design.md](solidcraft-link-design.md)), and the live SolidCraft
   link.
 - **Pack gaps beyond the top ones:**

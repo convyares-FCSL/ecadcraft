@@ -11,7 +11,7 @@ use ecad_model::geometry::units::{Amps, Celsius, Percent, Watts};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::panel::{Datasheet, Enclosure, Size2, Size3};
 use ecad_model::objects::power::{
-    Climate, Derating, DiversityGroup, EnclosureHeat, HeatTransfer, HeaterNeed, Installation, OnAtOnce, PowerValues, SideFit, Stand,
+    Climate, Derating, DiversityGroup, EnclosureHeat, HeatTransfer, HeaterNeed, Installation, OnAtOnce, OtherLoad, PowerValues, SideFit, Stand,
 };
 use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
@@ -44,6 +44,7 @@ fn power_values_are_shown_raw_and_readable() {
         inside_limit: Some(Celsius(40.0)),
         transfer: Some(HeatTransfer::Typed(11.88)),
         heater: Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+        other_loads: vec![OtherLoad { what: Some(Text::new("Modem").unwrap()), heat_loss: Watts(40.0) }],
     });
     let power = PowerValues {
         heat_loss: Some(Watts(12.0)),
@@ -128,6 +129,7 @@ fn power_values_are_shown_raw_and_readable() {
         "\"inside_limit\":40",
         "\"transfer\":{\"typed\":11.88}",
         "\"min_ambient\":-10",
+        "\"other_loads\":[{\"heat_loss\":40,\"what\":\"Modem\"}]",
         "\"heattransfer\"",
         "\"k\":5.5",
         "\"source\":\"made up\"",

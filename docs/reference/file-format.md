@@ -650,7 +650,8 @@ Each field is left out while empty.
 ### Panel layout
 
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
-  temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
+  temperatures, the heat `transfer` (a `heattransfer` style or typed W/K), the `heater` minimums and the
+  `other_loads`: a list of a `heat_loss` in W and, when said, `what` it is (up to 80 characters), left out when empty.
 - An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
   beside ECAD's own values ([why](../design/panel-from-3d.md)). `panelfrom3d` writes them; `paneldetach` and `panelfollow` change an enclosure's `link`. All lengths are in mm.
   - An enclosure's is `{"link", "taken", "size", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,

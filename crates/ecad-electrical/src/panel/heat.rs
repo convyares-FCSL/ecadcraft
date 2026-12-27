@@ -15,6 +15,7 @@
 //!   power supply with no heat loss and an efficiency gives `P_out × (1/η − 1)`, its output power at
 //!   its present load. A device with neither gives 0 W and is counted as having no heat loss typed. The load may be that of the
 //!   loads whose current is known only: the heat is then at least that ([`HeatSource::at_least`]).
+//!   What the person typed as **other loads** of the enclosure is added whole.
 //! - **Inside** `T = T_ambient + P / G`; **capacity**, what it can lose, `G × (T_limit − T_ambient)`; a limit not above the
 //!   ambient has no budget. **Heater needed** `UA × (T_min_inside − T_min_ambient)`, the worst case
 //!   with devices and fans off. The temperatures are the enclosure's own, else the project's `power`
@@ -108,7 +109,9 @@ pub struct EnclosureBudget {
     /// Each heater's device and power, W.
     pub heaters: Vec<(DeviceId, f64)>,
     pub sources: Vec<HeatSource>,
-    /// The heat loss of its devices together, W.
+    /// Each load typed for it that is no device: what it is (empty when not said) and its heat loss, W.
+    pub other_loads: Vec<(String, f64)>,
+    /// The heat loss of its devices and other loads together, W.
     pub heat_loss: f64,
     pub ambient: f64,
     pub limit: f64,
@@ -233,6 +236,8 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         None => None,
     };
     let (default_ambient, default_limit) = crate::defaults::power::heat_defaults(doc);
+    let other_loads: Vec<(String, f64)> =
+        heat.other_loads.iter().map(|l| (l.what.as_ref().map(ToString::to_string).unwrap_or_default(), l.heat_loss.0)).collect();
     let mut out = EnclosureBudget {
         enclosure: e,
         area,
@@ -241,7 +246,8 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         fans: Vec::new(),
         heaters: Vec::new(),
         sources: Vec::new(),
-        heat_loss: 0.0,
+        heat_loss: other_loads.iter().map(|l| l.1).sum(),
+        other_loads,
         ambient: heat.ambient.map_or(default_ambient, |c| c.0),
         limit: heat.inside_limit.map_or(default_limit, |c| c.0),
         has_heat_data: enc.heat.is_some(),
@@ -276,7 +282,12 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
 /// Power ▸ Current before derating, by which it is at least that warm.
 pub(crate) fn inside_by_location(doc: &Document, b: &Budget) -> BTreeMap<LocationId, f64> {
     let known = doc.enclosures().iter().filter(|(_, e)| e.heat.as_ref().is_some_and(|h| h.transfer.is_some()));
-    known.filter_map(|(id, e)| Some((e.location, (enclosure_budget(doc, *id, b)?.inside()? * 10.0).round() / 10.0))).collect()
+    known.filter_map(|(id, e)| Some((e.location, shown(enclosure_budget(doc, *id, b)?.inside()?)))).collect()
+}
+
+/// A temperature to 0.1 °C, as it is shown.
+pub(crate) fn shown(celsius: f64) -> f64 {
+    (celsius * 10.0).round() / 10.0
 }
 
 /// Every enclosure's heat budget, in location order, with the loads of Power ▸ Current.

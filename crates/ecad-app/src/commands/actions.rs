@@ -1585,7 +1585,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ Power shows the same rows; the Settings potentials table renames.
     ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
     ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
-    ("powergroup", "None yet: commands and agents set diversity groups"),
+    ("powergroup", "Settings \u{25b8} Panel, power and ratings: Diversity groups; a load's Properties, Diversity group"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
     ("plcterminals", "a slot's Properties set its terminals"),
@@ -1606,7 +1606,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("contactdescription", "the Symbol panel's Description field sets it"),
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
-    ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
+    ("enclosure", "+ Page \u{25b8} Panel layout makes one; its Properties change it, its Heat section what is typed of its heat"),
     (
         "panelnote",
         "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's, and a dimension's Text field a dimension's",

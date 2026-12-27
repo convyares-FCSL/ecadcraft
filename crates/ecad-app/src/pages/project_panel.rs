@@ -265,6 +265,8 @@ pub enum Action {
     UpdateFrom3d(ecad_model::EnclosureId),
     /// Detach this enclosure from 3D, or let it follow 3D again.
     LinkTo3d(ecad_model::EnclosureId, ecad_model::objects::panel::in_3d::LinkTo3d),
+    /// The warning level and the diversity groups: Settings ▸ Panel, power and ratings.
+    OpenPowerSettings,
     /// **Open potentials**: Wiring ▸ Potentials.
     OpenPotentials,
 }

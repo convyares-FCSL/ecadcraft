@@ -58,6 +58,8 @@ impl ReportColumn for DeviceColumn {
             DeviceColumn::DeviceType => "Device type",
             DeviceColumn::Parts => "Parts",
             DeviceColumn::HeatLoss => "Heat loss",
+            DeviceColumn::Size => "Size W \u{d7} H \u{d7} D (mm)",
+            DeviceColumn::Mounting => "Mounting",
             DeviceColumn::InPartsList => "In the parts list",
             DeviceColumn::Symbol => "Symbol",
             DeviceColumn::Page => "Page",
@@ -130,6 +132,8 @@ impl ListRows for DeviceColumn {
                 let watts = device.and_then(|d| d.datasheet.power.heat_loss);
                 Cell::ok(watts.map(|w| ecad_model::geometry::units::number_text(w.0, "")).unwrap_or_default())
             }
+            DeviceColumn::Size => Cell::ok(device.and_then(|d| d.datasheet.size).map(|s| s.words()).unwrap_or_default()),
+            DeviceColumn::Mounting => device.and_then(|d| d.datasheet.mounting).map_or_else(Cell::default, |m| Cell::word(m.word())),
             DeviceColumn::InPartsList => {
                 let left_out = device.and_then(|d| d.main.as_deref()?.on_bom) == Some(OnBom::LeftOut);
                 Cell::word(if left_out { "no" } else { "yes" })
@@ -183,10 +187,10 @@ impl ListRows for DeviceColumn {
             DeviceColumn::Location | DeviceColumn::Function => 30.0,
             DeviceColumn::Manufacturer | DeviceColumn::Supplier | DeviceColumn::SupplierPartNo => 42.0,
             DeviceColumn::ManufacturerPartNo => 56.0,
-            DeviceColumn::Rating => 34.0,
+            DeviceColumn::Rating | DeviceColumn::Size => 34.0,
             DeviceColumn::Page | DeviceColumn::DeviceType | DeviceColumn::Symbol => 40.0,
             DeviceColumn::Datasheet | DeviceColumn::Link => 50.0,
-            DeviceColumn::Parts | DeviceColumn::HeatLoss | DeviceColumn::InPartsList => 20.0,
+            DeviceColumn::Parts | DeviceColumn::HeatLoss | DeviceColumn::Mounting | DeviceColumn::InPartsList => 20.0,
             DeviceColumn::User1 | DeviceColumn::User2 | DeviceColumn::User3 | DeviceColumn::User4 | DeviceColumn::User5 => 30.0,
         })
     }

@@ -94,8 +94,9 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
     h.get_by_label("Location (L)").click();
     h.run_steps(3);
     let prompt = |h: &H| h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
-    assert_eq!(prompt(&h), "Location for the box <+CP1>:", "the default shown once");
-    h.key_press(Key::Enter);
+    assert!(prompt(&h).starts_with("Click the first corner"), "{}", prompt(&h));
+    // What the box marks can be typed before it is drawn.
+    h.state_mut().cad.session.cmdline("+CP1").expect("a designation is taken");
     h.run_steps(3);
     assert!(prompt(&h).starts_with("Click the first corner"), "{}", prompt(&h));
     let at = |h: &H, x: f64, y: f64| h.state().cad.canvas.xf.expect("canvas laid out").to_screen(ecad_canvas::geom::Vec2::new(x, y));

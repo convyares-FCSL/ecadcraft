@@ -2,5 +2,6 @@
 
 - A device list kept in Excel comes in as devices: File ▸ Import a list…, or Import on the Devices list. It shows which column is which field and what each row makes or changes before anything is made, and one undo takes it all back.
 - An I/O list comes in the same way, from Import I/O list on the PLC ribbon: it fills the channels, adds the slots whose PLC type it gives, and makes the devices it names.
+- A page of the device list, and its CSV and Excel files, can have the list's **Size** and **Mounting** columns: tick them in the list's **Columns** and **Add to project** takes them along.
 - The PLC ribbon's import of a PLC project's variables is now called Import PLC variables.
 - A device with no symbol yet takes the type of the first symbol it is placed with.
