@@ -14,7 +14,7 @@ mod tests;
 pub(crate) mod types;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::Document;
 use crate::naming::id::IdAllocator;
@@ -71,6 +71,9 @@ pub struct Ledger {
     /// Transactions before `base` read so far: always the tops of the undo and redo stacks when
     /// they lie before `base` (read again after every step that exposes a new top).
     older: BTreeMap<u64, Transaction>,
+    /// The kinds of the steps before `base` read so far, for what an undo or a redo there is about. Shared by the copies of
+    /// a ledger: they have the same history before the same base.
+    earlier: Arc<Mutex<Earlier>>,
     persisted: u64,
     ids: IdAllocator,
     /// The undo/redo stacks derived from `log`, kept current.
