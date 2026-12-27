@@ -1,6 +1,7 @@
 //! The panel layout's generic commands: `enclosure` makes or changes the enclosure of a location; `rail`,
 //! `trunking`, `cutout` and `dimension` draw or change a panel item; `deletepanelitem` deletes one;
 //! `placefootprint`, `panelmove`, `panelrotate` and `removefootprint` place, move, turn and remove footprints;
+//! `panelcopy` and `panelarray` make more of what is there;
 //! `panellabel` and `panelautoplace` set the labels of a panel layout page;
 //! the panel layout page and deleting an enclosure are planned here for the engine's session commands.
 //!
@@ -9,12 +10,14 @@
 //!   face, over a run or past a rail's end is listed by Checks, never refused.
 //! - Positions and sizes are face millimetres, from the face's bottom-left corner.
 
+mod copies;
 mod enclosure;
 mod footprints;
 mod items;
 mod labels;
 mod page;
 
+pub use copies::*;
 pub use enclosure::*;
 pub use footprints::*;
 pub use items::*;

@@ -149,6 +149,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::commands::PlaceFootprintCmd>().interactive(crate::panel::interact::placefootprint),
     Entry::of::<ecad_electrical::panel::commands::PanelMoveCmd>().interactive(crate::panel::interact::panelmove),
     Entry::of::<ecad_electrical::panel::commands::PanelRotateCmd>().interactive(crate::panel::interact::panelrotate),
+    Entry::of::<ecad_electrical::panel::commands::Panelcopy>().interactive(crate::panel::interact::panelcopy),
+    Entry::of::<ecad_electrical::panel::commands::Panelarray>().interactive(crate::panel::interact::panelarray),
     Entry::of::<ecad_electrical::panel::commands::RemoveFootprintCmd>().interactive(crate::panel::interact::removefootprint),
     Entry::of::<ecad_electrical::panel::commands::CloseUpCmd>(),
     Entry::of::<ecad_electrical::panel::commands::Panellabel>(),

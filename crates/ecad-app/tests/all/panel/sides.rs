@@ -4,10 +4,10 @@
 use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
 use ecad_app::commands::ribbon::{Run, ShellRun};
-use ecad_app::panels::views::{NEW_PAGE, VIEW};
+use ecad_app::panels::views::{HOLES, HOLES_FROM, NEW_PAGE, VIEW};
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
-use ecad_model::objects::panel::{Face, Shows, View};
+use ecad_model::objects::panel::{Face, FaceCorner, Shows, View};
 use ecad_model::{PageId, PageKind};
 use eframe::egui::vec2;
 use egui_kittest::Harness;
@@ -108,4 +108,32 @@ fn a_new_page_takes_the_views_ticked_and_the_first_stays_the_overview() {
         assert!(view.views().unwrap().iter().map(View::face).eq(want.iter().copied()));
         assert_eq!(matches!(view.shows, Shows::Whole { overview: true, .. }), id == first);
     }
+}
+
+#[test]
+fn a_page_of_one_view_dimensions_its_holes_from_the_corner_picked() {
+    let (mut h, page) = page();
+    let from = |h: &mut H| match doc(h).pages()[&page].kind {
+        PageKind::PanelLayout { view, .. } => view.holes_from,
+        _ => panic!("not a panel page"),
+    };
+    let start = head(&mut h);
+    tick(&mut h, "plate");
+    h.get_by_id(HOLES).click();
+    h.run_steps(4);
+    assert_eq!(from(&mut h), Some(FaceCorner::BottomLeft));
+    h.get_by_id(HOLES_FROM).click();
+    h.run_steps(4);
+    h.get_by_label("Top right").click();
+    h.run_steps(4);
+    assert_eq!(from(&mut h), Some(FaceCorner::TopRight));
+    h.get_by_id(HOLES).click();
+    h.run_steps(4);
+    assert_eq!(from(&mut h), None);
+    assert_eq!(head(&mut h), start + 4, "one step each");
+    // On a page of two views the tick waits for one.
+    tick(&mut h, "plate");
+    h.get_by_id(HOLES).click();
+    h.run_steps(4);
+    assert_eq!(from(&mut h), None);
 }

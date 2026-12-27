@@ -268,6 +268,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "placefootprint",
     "panelmove",
     "panelrotate",
+    "panelcopy",
+    "panelarray",
     "removefootprint",
     "deleteenclosure",
     "closeup",

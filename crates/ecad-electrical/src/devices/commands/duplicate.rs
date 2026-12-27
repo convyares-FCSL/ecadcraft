@@ -290,6 +290,23 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
     Ok((to.ops, made))
 }
 
+/// The ops that make another device like `id`, and the device they make. Refused as `ecadduplicate` refuses.
+pub(crate) fn another(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, id: DeviceId) -> Result<(Vec<Op>, DeviceId), CmdError> {
+    let (ops, made) = duplicate_devices(ledger, ids, high, &asked(ledger.document(), [id])?)?;
+    let new = made.iter().find_map(|c| match c.made {
+        Made::Device(d) => Some(d),
+        Made::Cable(_) => None,
+    });
+    new.map(|d| (ops, d)).ok_or(CmdError::NotFound(Noun::Device))
+}
+
+/// The tag a copy of device `id` is to have, before it is made. Refused as `ecadduplicate` refuses.
+pub fn next_tag(doc: &Document, high: &TagHigh, id: DeviceId) -> Result<String, CmdError> {
+    let one = asked(doc, [id])?;
+    let prefix = one.first().map(|a| a.prefix.as_str()).ok_or(CmdError::NotFound(Noun::Device))?;
+    high.peek_auto(doc, prefix)
+}
+
 /// A copy, and what a person is told of it beside its tag.
 struct Copied {
     made: Made,
