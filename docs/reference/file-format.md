@@ -666,7 +666,8 @@ Each field is left out while empty.
 - A `face` is one of twelve words: `plate`, and `door`, `left`, `right`, `top` and `bottom` each with `-outside` or `-inside`, and
   `back-outside`. Left and right are the enclosure's as seen from its front. A position is from the bottom-left corner of the face as one sees it.
 - The page's `view` (left out for an overview of the plate and the outside of the door) has, each left out at its default, `shows`, `cable_entry` (`shown` or `hidden`: whether it prints the list of cables entering the enclosure),
-  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) .
+  `device_detail` (`automatic`, `on` or `off`: how much of a device's picture is drawn; `automatic` draws its lines down to 1:5) and
+  `holes_from` (`bottom-left`, `bottom-right`, `top-left` or `top-right`: the corner the holes are dimensioned from while the page shows one whole face; left out when they are not).
   `shows` is `{"whole": {"views": ["plate", "right-outside"], "overview": true}}`, whole faces in their fixed order, of which one page of an enclosure is
   the `overview`, or `{"part": {"face": "plate", "crop": …}}`, with `crop` one of `{"rail": "<id>"}`, `{"rails": {"first": "<id>", "last": "<id>"}}` or
   `{"rect": {"lo": {"x", "y"}, "hi": {"x", "y"}}}`. A crop shows one face; a rectangle's low corner is below and left of its

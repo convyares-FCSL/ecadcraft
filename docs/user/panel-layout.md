@@ -87,6 +87,25 @@ The words are `plate`, `door-outside`, `door-inside`, `left-outside`, `left-insi
 `top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`. The door's are refused while the enclosure has none. In 3D the plate and the
 outside of the door are carried so far; what is on the other sides stays in ECAD ([Panel layout in 3D](panel-3d.md#other-sides)).
 
+## Drilling drawing
+
+A page of one side can be the drawing somebody drills from. Leave one tick in **Page ▸ Views**, then tick **Dimension the holes** under the
+list and choose the corner in **Measured from** (Bottom left, Bottom right, Top left or Top right). The page then shows that side with its holes
+alone: the devices, rails, trunking, labels and notes are left out, and the dimensions you drew stay. Clear the tick for the layout again.
+
+- **What is a hole:** each cut-out on the side, and the **Cut-out** of each device in the door or the wall. The holes drawn from the other
+  side are there too, mirrored, since a door or a wall is drilled through. A cut-out drawn where its device has the same one is one hole.
+- **Where:** the middle of each hole, across and up from the corner, on one line along each edge: 0 at the corner, then every hole's place,
+  then the whole width or height. Holes in one row or column share a figure. Figures are in mm, to a hundredth.
+- **What:** each hole has its size (`Ø22.5` or `92 × 92`) with the device's tag over it, or the cut-out's note.
+- **What is missing:** a device in the door or the wall with no cut-out, and none drawn under it, is named under the drawing
+  (`No hole given for -H09`), so a hole is not forgotten.
+- **True size:** choose **1:1** in **Page ▸ Scale** and the PDF measures as the side does, printed at 100 %. The side has to fit the sheet at that
+  scale: a 600 × 800 door needs a larger sheet than A3 (the page's own **Sheet**).
+
+`pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` does it in one step; `"holes_from":null` ends it.
+Holes that ECAD does not hold are not on it, such as the fixing screws of a rail or of a device screwed to the plate: draw each as a cut-out.
+
 ## Labels
 
 The **Layout** tab's **Labels** group says how things on the page are labelled. Each label looks one of three ways:

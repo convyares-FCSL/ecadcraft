@@ -110,8 +110,12 @@ pub(crate) fn is_at_right(face: Face) -> bool {
 }
 
 /// The notes of enclosure `e` a page prints, with the part of an item each leads to and its margin: `view` what the page
-/// shows, and `shown` what a page of one view shows (its window or the whole face; `None` for several views).
+/// shows, and `shown` what a page of one view shows (its window or the whole face; `None` for several views). A drilling drawing prints
+/// a cut-out's note as its name, and no other.
 pub fn targets(doc: &Document, e: EnclosureId, view: &PanelView, shown: Option<Window>) -> Vec<Target> {
+    if view.drilling().is_some() {
+        return Vec::new();
+    }
     let items: Vec<(PanelItemId, &ecad_model::PanelItem, Rect)> = doc
         .panel_items()
         .iter()

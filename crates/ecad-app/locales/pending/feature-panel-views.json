@@ -61,7 +61,20 @@
     "checks.which.one_item_on_no_page": "{code}: 1 item on {face} is on no page",
     "checks.which.n_items_on_no_page": "{code}: {items} items on {face} are on no page",
     "checks.which.n_devices_on_no_page": "{code}: {n} devices on {face} are on no page",
-    "checks.which.devices_and_items_on_no_page": "{code}: {n} devices and {items} items on {face} are on no page"
+    "checks.which.devices_and_items_on_no_page": "{code}: {n} devices and {items} items on {face} are on no page",
+    "panels.views.holes": "Dimension the holes",
+    "panels.views.holes_hint": "The page becomes the drilling drawing of this side: the side with its holes alone, each with its place, its size and its device's tag.",
+    "panels.views.holes_one_view": "Holes are dimensioned on a page of one view: leave one ticked.",
+    "panels.views.holes_from": "Measured from",
+    "panels.views.bottom_left": "Bottom left",
+    "panels.views.bottom_right": "Bottom right",
+    "panels.views.top_left": "Top left",
+    "panels.views.top_right": "Top right",
+    "printed.holes_bottom_left": "Hole centres in mm from the bottom left corner",
+    "printed.holes_bottom_right": "Hole centres in mm from the bottom right corner",
+    "printed.holes_top_left": "Hole centres in mm from the top left corner",
+    "printed.holes_top_right": "Hole centres in mm from the top right corner",
+    "printed.no_hole_given": "No hole given for {tags}"
   },
   "fr": {
     "panels.views.title": "Vues",
@@ -125,7 +138,20 @@
     "checks.which.one_item_on_no_page": "{code} : 1 élément sur {face} ne figure sur aucune page",
     "checks.which.n_items_on_no_page": "{code} : {items} éléments sur {face} ne figurent sur aucune page",
     "checks.which.n_devices_on_no_page": "{code} : {n} appareils sur {face} ne figurent sur aucune page",
-    "checks.which.devices_and_items_on_no_page": "{code} : {n} appareils et {items} éléments sur {face} ne figurent sur aucune page"
+    "checks.which.devices_and_items_on_no_page": "{code} : {n} appareils et {items} éléments sur {face} ne figurent sur aucune page",
+    "panels.views.holes": "Coter les perçages",
+    "panels.views.holes_hint": "La page devient le plan de perçage de cette face : la face avec ses seuls perçages, chacun avec sa position, sa taille et le repère de son appareil.",
+    "panels.views.holes_one_view": "Les perçages sont cotés sur une page d'une seule vue : n'en laisser qu'une cochée.",
+    "panels.views.holes_from": "Mesurés depuis",
+    "panels.views.bottom_left": "En bas à gauche",
+    "panels.views.bottom_right": "En bas à droite",
+    "panels.views.top_left": "En haut à gauche",
+    "panels.views.top_right": "En haut à droite",
+    "printed.holes_bottom_left": "Centres des perçages en mm depuis l'angle en bas à gauche",
+    "printed.holes_bottom_right": "Centres des perçages en mm depuis l'angle en bas à droite",
+    "printed.holes_top_left": "Centres des perçages en mm depuis l'angle en haut à gauche",
+    "printed.holes_top_right": "Centres des perçages en mm depuis l'angle en haut à droite",
+    "printed.no_hole_given": "Aucun perçage indiqué pour {tags}"
   },
   "de": {
     "panels.views.title": "Ansichten",
@@ -189,6 +215,19 @@
     "checks.which.one_item_on_no_page": "{code}: 1 Element auf {face} steht auf keiner Zeichnungsseite",
     "checks.which.n_items_on_no_page": "{code}: {items} Elemente auf {face} stehen auf keiner Zeichnungsseite",
     "checks.which.n_devices_on_no_page": "{code}: {n} Geräte auf {face} stehen auf keiner Zeichnungsseite",
-    "checks.which.devices_and_items_on_no_page": "{code}: {n} Geräte und {items} Elemente auf {face} stehen auf keiner Zeichnungsseite"
+    "checks.which.devices_and_items_on_no_page": "{code}: {n} Geräte und {items} Elemente auf {face} stehen auf keiner Zeichnungsseite",
+    "panels.views.holes": "Löcher bemaßen",
+    "panels.views.holes_hint": "Die Seite wird zur Bohrzeichnung dieser Fläche: nur die Fläche mit ihren Löchern, jedes mit Lage, Größe und Betriebsmittelkennzeichen.",
+    "panels.views.holes_one_view": "Löcher werden auf einer Seite mit einer Ansicht bemaßt: nur eine angehakt lassen.",
+    "panels.views.holes_from": "Gemessen ab",
+    "panels.views.bottom_left": "Unten links",
+    "panels.views.bottom_right": "Unten rechts",
+    "panels.views.top_left": "Oben links",
+    "panels.views.top_right": "Oben rechts",
+    "printed.holes_bottom_left": "Lochmitten in mm ab der Ecke unten links",
+    "printed.holes_bottom_right": "Lochmitten in mm ab der Ecke unten rechts",
+    "printed.holes_top_left": "Lochmitten in mm ab der Ecke oben links",
+    "printed.holes_top_right": "Lochmitten in mm ab der Ecke oben rechts",
+    "printed.no_hole_given": "Kein Loch angegeben für {tags}"
   }
 }

@@ -55,7 +55,7 @@ Without a picture, a device in a depth view is a box: its height by its depth, s
 Face            plate | door-outside | door-inside | left-outside | left-inside | right-… | top-… | bottom-… | back-outside
 View          = Face(Face) | Depth(Left | Right)
 
-PanelView     { shows, cable_entry, device_detail }                             in place of faces and crop
+PanelView     { shows, cable_entry, device_detail, holes_from }                 in place of faces and crop
   shows       = Whole { views: set of View, overview: bool } | Part { face, crop }
 
 PanelItemKind + FittedPlate { use: gland | connector | mounting, at, size, part }
@@ -133,4 +133,4 @@ What must hold while ECAD has walls and the exchange files do not:
 - A view from above: the plate and the smallest gap already say what is needed.
 - The enclosure's own ribs, frame and feet: a wall is a rectangle.
 - A second door: an enclosure has one.
-- Holes at true size for drilling (PAN-2), and cabinets bolted together (PAN-34).
+- Cabinets bolted together (PAN-34).

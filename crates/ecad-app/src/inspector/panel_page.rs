@@ -143,7 +143,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         }
         _ => return None,
     };
-    let views = view.views().filter(|_| item.is_none()).map(|v| crate::panels::views::Views::of(doc, page, eid, &enclosure, v));
+    let views = view.views().filter(|_| item.is_none()).map(|v| crate::panels::views::Views::of(doc, page, eid, &enclosure, v, view.holes_from));
     Some(PanelView {
         page,
         views,

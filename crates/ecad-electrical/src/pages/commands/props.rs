@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::book::Book;
-use ecad_model::objects::panel::{PanelView, Scale, Shows, ViewSet};
+use ecad_model::objects::panel::{FaceCorner, PanelView, Scale, Shows, ViewSet};
 use ecad_model::{Document, Op, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,11 @@ pub struct PagepropsParams {
     /// alone at a smaller scale), `on` (always their lines) or `off` (outlines alone).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
+    /// The corner the holes of a panel layout page are dimensioned from (`bottom-left`, `bottom-right`, `top-left` or `top-right`), or
+    /// null for a page that does not dimension them. It works while the page shows one view: the face is then drawn with its holes
+    /// alone, each with its place across and up from that corner, its size and its device's tag.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub holes_from: Option<Option<FaceCorner>>,
     /// What a new function or location does to the page's device symbols: propose (default),
     /// move or keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -368,11 +373,10 @@ impl Generic for Pageprops {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
         let views = views_asked(doc, page, p.views, p.show, p.hide)?;
-        let scale = p.scale.map(|s| panel_scale(doc, page, s, views)).transpose()?;
-        let (scale, stepped) = match (scale, views) {
-            (None, Some(v)) => step_for(doc, page, v),
-            _ => (scale, None),
-        };
+        let asked = Asked { views, holes_from: p.holes_from };
+        let scale = p.scale.map(|s| panel_scale(doc, page, s, asked)).transpose()?;
+        let (scale, stepped) =
+            if scale.is_none() && (views.is_some() || p.holes_from.is_some()) { step_for(doc, page, asked) } else { (scale, None) };
         let on_panel = doc.pages().get(&page).is_some_and(|x| x.kind.enclosure().is_some());
         if p.cable_entry.is_some() && !on_panel {
             return Err(CmdError::refused(CABLE_ENTRY_PANEL_ONLY));
@@ -380,7 +384,10 @@ impl Generic for Pageprops {
         if p.device_detail.is_some() && !on_panel {
             return Err(CmdError::refused(DEVICE_DETAIL_PANEL_ONLY));
         }
-        let view = ViewChange { views, scale, cable_entry: p.cable_entry, device_detail: p.device_detail };
+        if p.holes_from.is_some() && !doc.pages().get(&page).is_some_and(|x| shows_whole(&x.kind)) {
+            return Err(CmdError::refused(VIEWS_WHOLE_ONLY));
+        }
+        let view = ViewChange { views, scale, cable_entry: p.cable_entry, device_detail: p.device_detail, holes_from: p.holes_from };
         let look = cx.look;
         // A panel layout page's answer names the notes it has no room for.
         let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
@@ -441,11 +448,31 @@ fn views_asked(
     Ok(Some(views))
 }
 
-/// The scale `page` steps to so that `views` fit it, with what is said: none while they fit at its own.
-fn step_for(doc: &Document, page: PageId, views: ViewSet) -> (Option<Scale>, Option<String>) {
+/// What is asked of a page's view that changes the room it takes.
+#[derive(Clone, Copy)]
+struct Asked {
+    views: Option<ViewSet>,
+    holes_from: Option<Option<FaceCorner>>,
+}
+
+impl Asked {
+    /// `view` as it will be.
+    fn on(self, view: PanelView) -> PanelView {
+        let view = self.views.map_or(view, |v| with_views(view, v));
+        PanelView { holes_from: self.holes_from.unwrap_or(view.holes_from), ..view }
+    }
+}
+
+/// Whether a page is a panel layout page of whole faces.
+fn shows_whole(kind: &ecad_model::PageKind) -> bool {
+    matches!(kind, ecad_model::PageKind::PanelLayout { view, .. } if view.views().is_some())
+}
+
+/// The scale `page` steps to so that what is `asked` fits it, with what is said: none while it fits at its own.
+fn step_for(doc: &Document, page: PageId, asked: Asked) -> (Option<Scale>, Option<String>) {
     let Some(ecad_model::PageKind::PanelLayout { enclosure, scale, view }) = doc.pages().get(&page).map(|x| x.kind) else { return (None, None) };
     let Some(enc) = doc.enclosures().get(&enclosure) else { return (None, None) };
-    let view = with_views(view, views);
+    let view = asked.on(view);
     if crate::panel::layout::fits_at(doc, page, enc, scale, view) {
         return (None, None);
     }
@@ -464,13 +491,13 @@ fn with_views(view: PanelView, views: ViewSet) -> PanelView {
     }
 }
 
-/// `scale` checked against `page`: a panel layout page's, at which what it shows (`views`, when they change with it) fits the drawing area
+/// `scale` checked against `page`: a panel layout page's, at which what it shows (with what is `asked` with it) fits the drawing area
 /// (else the refusal names the first scale that fits).
-fn panel_scale(doc: &Document, page: PageId, scale: Scale, views: Option<ViewSet>) -> Result<Scale, CmdError> {
+fn panel_scale(doc: &Document, page: PageId, scale: Scale, asked: Asked) -> Result<Scale, CmdError> {
     match doc.pages().get(&page).map(|x| x.kind) {
         Some(ecad_model::PageKind::PanelLayout { enclosure, view, .. }) => {
             let Some(enc) = doc.enclosures().get(&enclosure) else { return Ok(scale) };
-            let view = views.map_or(view, |v| with_views(view, v));
+            let view = asked.on(view);
             if crate::panel::layout::fits_at(doc, page, enc, scale, view) {
                 return Ok(scale);
             }
@@ -497,11 +524,12 @@ struct ViewChange {
     scale: Option<Scale>,
     cable_entry: Option<ecad_model::objects::panel::CableEntry>,
     device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
+    holes_from: Option<Option<FaceCorner>>,
 }
 
 impl ViewChange {
     fn writes(&self) -> bool {
-        self.views.is_some() || self.scale.is_some() || self.cable_entry.is_some() || self.device_detail.is_some()
+        self.views.is_some() || self.scale.is_some() || self.cable_entry.is_some() || self.device_detail.is_some() || self.holes_from.is_some()
     }
 
     fn set(&self, page: &mut ecad_model::Page) {
@@ -510,6 +538,7 @@ impl ViewChange {
             *view = self.views.map_or(*view, |v| with_views(*view, v));
             view.cable_entry = self.cable_entry.unwrap_or(view.cable_entry);
             view.device_detail = self.device_detail.unwrap_or(view.device_detail);
+            view.holes_from = self.holes_from.unwrap_or(view.holes_from);
         }
     }
 }
