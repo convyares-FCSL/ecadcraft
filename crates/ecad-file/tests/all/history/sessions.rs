@@ -2,10 +2,10 @@
 //! log: consecutive transactions by one agent form one group; the person's are one row each.
 
 use ecad_file::history::{self, SessionGroup};
-use ecad_model::{Author, Transaction, TxId, TxKind};
+use ecad_model::{Author, RecordedTx, TxId, TxKind};
 
-fn tx(seq: u64, author: &Author, minute: u64) -> Transaction {
-    Transaction {
+fn tx(seq: u64, author: &Author, minute: u64) -> RecordedTx {
+    RecordedTx {
         id: TxId(u128::from(seq)),
         seq,
         author: author.clone(),
@@ -17,10 +17,10 @@ fn tx(seq: u64, author: &Author, minute: u64) -> Transaction {
 }
 
 /// 3 person edits, 14 agent transactions, 2 person edits, newest first as the Steps list reads.
-fn log() -> Vec<Transaction> {
+fn log() -> Vec<RecordedTx> {
     let you = Author::User;
     let claude = Author::Agent("claude".into());
-    let mut v: Vec<Transaction> = (1..=3).map(|s| tx(s, &you, s)).collect();
+    let mut v: Vec<RecordedTx> = (1..=3).map(|s| tx(s, &you, s)).collect();
     v.extend((4..=17).map(|s| tx(s, &claude, s)));
     v.extend((18..=19).map(|s| tx(s, &you, s)));
     v.reverse();
@@ -60,7 +60,7 @@ fn two_agents_or_a_lone_agent_step_are_not_one_session() {
 fn two_sessions_of_one_agent_back_to_back_split_where_the_marked_session_starts() {
     let claude = Author::Agent("claude".into());
     // Newest first: the live session's 3 steps (seq 13..=11) on top of an ended one's 10.
-    let log: Vec<Transaction> = (1..=13).rev().map(|s| tx(s, &claude, s)).collect();
+    let log: Vec<RecordedTx> = (1..=13).rev().map(|s| tx(s, &claude, s)).collect();
     let live = |id: &TxId| id.0 >= 11;
     let groups = history::sessions_split(&log, live);
     assert_eq!(groups.iter().map(|g| g.seqs.len()).collect::<Vec<_>>(), [3, 10]);

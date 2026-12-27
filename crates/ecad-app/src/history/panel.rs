@@ -219,7 +219,7 @@ pub struct HistoryPanel {
     /// live session changes (its steps are a group of their own).
     groups: Vec<SessionGroup>,
     /// The Steps list's transactions without their ops, to regroup without reading the project.
-    step_txs: Vec<ecad_model::Transaction>,
+    step_txs: Vec<ecad_model::RecordedTx>,
     /// Session groups shown expanded, by their newest step.
     pub expanded: std::collections::BTreeSet<u64>,
     /// The live agent session, kept from the Agent panel's record ([`crate::shell::app::App::history_agent_sync`]).
@@ -389,7 +389,7 @@ impl HistoryPanel {
                 },
             })
             .collect();
-        self.step_txs = rows.into_iter().map(|t| ecad_model::Transaction { ops: Vec::new(), ..t }).collect();
+        self.step_txs = rows.into_iter().map(|t| ecad_model::RecordedTx { ops: Vec::new(), ..t }).collect();
         self.regroup();
         self.steps_for = Some(want);
     }
@@ -413,7 +413,11 @@ impl HistoryPanel {
         if let Some(n) = self.note.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(n).small().color(ecad_widgets::color(s.text_2)));
-                if (!has_file || read_only) && ui.small_button(tr!("history.panel.save_as")).clicked() {
+                if header.sample {
+                    if ui.small_button(tr!("shell.app.use_this_sample")).clicked() {
+                        out.push(Action::UseSample);
+                    }
+                } else if (!has_file || read_only) && ui.small_button(tr!("history.panel.save_as")).clicked() {
                     out.push(Action::History(Do::SaveAs));
                 }
             });
@@ -554,7 +558,7 @@ impl HistoryPanel {
             let y = rect.center().y;
             let live = b.status == BranchStatus::Open;
             if b.current {
-                p.rect_filled(rect, 0.0, c(s.accent_soft));
+                ecad_widgets::prim::picked(&p, rect, 0.0);
             } else if resp.hovered() {
                 p.rect_filled(rect, 0.0, c(s.hover));
             }
@@ -613,7 +617,7 @@ impl HistoryPanel {
         // Merged and archived branches are listed on request.
         ui.horizontal(|ui| {
             ui.add_space(INDENT);
-            if ui.checkbox(&mut self.show.archived, RichText::new(tr!("history.panel.show_merged_and_archived")).small()).changed() {
+            if ecad_widgets::prim::Checkbox::new(&mut self.show.archived, tr!("history.panel.show_merged_and_archived")).show(ui).changed() {
                 self.invalidate();
             }
         });
@@ -705,7 +709,10 @@ impl HistoryPanel {
             let x = ui.max_rect().left() + 10.0;
             ui.painter().line_segment(
                 [pos2(x, top), pos2(x, bottom)],
-                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)),
+                Stroke::new(
+                    ecad_widgets::tokens::line::EMPHASIS_PX,
+                    ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
+                ),
             );
         }
         // Show the rows already read first; past them, read the next page.
@@ -746,8 +753,7 @@ impl HistoryPanel {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
         let p = ui.painter_at(rect);
         if picked {
-            p.rect_filled(rect, 0.0, c(s.accent_soft));
-            p.rect_filled(egui::Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())), 0.0, c(s.accent));
+            ecad_widgets::prim::picked(&p, rect, 0.0);
         } else if resp.hovered() {
             p.rect_filled(rect, 0.0, c(s.hover));
         }
@@ -810,7 +816,7 @@ impl HistoryPanel {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
             let p = ui.painter_at(rect);
             if picked {
-                p.rect_filled(rect, 0.0, c(s.accent_soft));
+                ecad_widgets::prim::picked(&p, rect, 0.0);
             } else if resp.hovered() {
                 p.rect_filled(rect, 0.0, c(s.hover));
             }

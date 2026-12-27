@@ -15,9 +15,9 @@
 use egui::{Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2};
 use {crate::tokens::line, crate::tokens::radius, crate::tokens::size, crate::tokens::space, crate::tokens::ui_type};
 
+use crate::color;
 use crate::prim::{Look, accessible, author_id, galley};
 use crate::style::corner;
-use {crate::Theme, crate::color};
 
 /// A segmented control over `items`, the selected index in `selected`. Each segment is a radio
 /// button labelled with its text; the response reports `changed` when the selection changes.
@@ -133,13 +133,8 @@ impl<'a> Segmented<'a> {
         if visible {
             p.rect(outer, corner(radius::BUTTON), color(s.bg), Stroke::new(line::HAIRLINE_PX, color(s.line)), StrokeKind::Inside);
         }
-        // The chip is the raised surface that stands out from the track: `active` on Slate Dark,
-        // `raised` with a hairline edge on the light shell, where `active`
-        // is almost the track's own colour.
-        let (chip, chip_edge) = match crate::theme() {
-            Theme::Dark => (s.active, Stroke::NONE),
-            Theme::Light => (s.raised, Stroke::new(line::HAIRLINE_PX, color(s.line_strong))),
-        };
+        // The chip stands out from the track: `active` with an edge that can be seen on every theme's track.
+        let (chip, chip_edge) = (if s.dark { s.active } else { s.raised }, Stroke::new(line::HAIRLINE_PX, color(s.line_strong)));
         let sense = if enabled { Sense::click() } else { Sense::hover() };
         let mut x = outer.left() + inset;
         let before = *self.selected;

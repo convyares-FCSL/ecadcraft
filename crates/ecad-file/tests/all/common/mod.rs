@@ -95,6 +95,7 @@ impl Fixture {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             },
@@ -109,6 +110,7 @@ impl Fixture {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             },
@@ -366,6 +368,7 @@ pub(crate) fn fixture() -> Fixture {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         }],
@@ -688,6 +691,7 @@ pub(crate) fn fixture() -> Fixture {
                 protective_earth: false,
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: None,
             },
         });
@@ -944,13 +948,14 @@ pub(crate) fn fixture() -> Fixture {
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             });
         }
         f.commit("IO-Link port points", ops);
     }
-    // A busbar across the device on the rail (one device: at both ends), with its part and a note.
+    // The busbar laid across the device on the rail (one device: at both ends), with a note.
     {
         let doc = f.ledger.document();
         let (rail, enclosure) = doc.panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, it)| (*id, it.enclosure)).unwrap();
@@ -962,12 +967,15 @@ pub(crate) fn fixture() -> Fixture {
                 _ => None,
             })
             .unwrap();
-        let part =
-            ecad_model::objects::parts::PartLine { manufacturer: None, manufacturer_part_no: Some("BB-1".parse().unwrap()), ..Default::default() };
         let item = PanelItem {
             enclosure,
             face: ecad_model::objects::panel::Face::Plate,
-            kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
+            kind: ecad_model::objects::panel::PanelItemKind::Busbar {
+                device: bar,
+                rail,
+                ends: ecad_model::objects::panel::BusbarEnds::Between { from: device, to: device },
+                edge: ecad_model::objects::panel::BusbarEdge::Bottom,
+            },
             note: Some("Busbar".parse().unwrap()),
             plate: None,
             in_3d: None,
@@ -1575,14 +1583,20 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
-    // One of its points marked as an output and not used: a connection point's role, polarity and mark and the op that sets them.
+    // One of its points marked as an output and not used: a connection point's role, polarity, mark and place on the front, and the op that sets them.
     let (role_point, point_before) = doc
         .connection_points()
         .iter()
         .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
         .map(|(t, x)| (*t, x.clone()))
         .expect("a device's point");
-    let point_after = ConnectionPoint { role: Some(PointRole::Output), polarity: Some(Polarity::Plus), not_used: true, ..point_before.clone() };
+    let point_after = ConnectionPoint {
+        role: Some(PointRole::Output),
+        polarity: Some(Polarity::Plus),
+        not_used: true,
+        seat: Seat::new(DeviceEdge::Bottom, 2, 3),
+        ..point_before.clone()
+    };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings
@@ -1597,6 +1611,9 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),
+            shape: Some(DeviceShape::Custom {
+                blocks: vec![ShapeBlock::read("45x90 depth 44").unwrap(), ShapeBlock::read("45x45 at 0,22.5").unwrap()],
+            }),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             behind: Some(Mm(48.0)),
@@ -1666,6 +1683,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         plate: Size2::new(530.0, 730.0),
         door: Some(Size2::new(600.0, 800.0)),
         room: Some(Mm(180.0)),
+        ip_rating: ecad_model::objects::devices::IpCode::parse("IP65"),
         part: part(),
         heat: Some(ecad_model::objects::power::EnclosureHeat {
             ambient: Some(Celsius(35.0)),
@@ -1798,7 +1816,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     length: Mm(640.0),
                     width: Mm(40.0),
                     depth: Mm(80.0),
-                    style: TrunkingStyle::Slotted,
+                    trunking_type: TrunkingType::Slotted,
                     part_no: Some("TR-40-80".parse().unwrap()),
                 }),
                 ..at(PanelItemKind::Trunking {
@@ -1807,7 +1825,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     axis: Axis::Vertical,
                     width: Mm(60.0),
                     depth: Mm(80.0),
-                    style: TrunkingStyle::Closed,
+                    trunking_type: TrunkingType::parse("custom:Halogen-free").unwrap(),
                     part: part(),
                 })
             },
@@ -1989,4 +2007,35 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     s.bar_length = Some(10);
     s.marker_card = Some(10);
     s
+}
+
+/// The record of `op`, as JSON.
+pub(crate) fn op_record(op: &Op) -> serde_json::Value {
+    serde_json::to_value(ecad_file::records::Op::of(op).unwrap()).unwrap()
+}
+
+/// The op the record `v` gives on `doc`, the state just before it.
+pub(crate) fn read_op(v: &serde_json::Value, doc: &Document) -> std::result::Result<Op, String> {
+    let rec: ecad_file::records::Op = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+    rec.recorded().map_err(|e| e.to_string())?.into_op(doc, OpSide::Before).map_err(|e| e.to_string())
+}
+
+/// `log` as the file records it.
+pub(crate) fn recorded(log: &[Transaction]) -> Vec<RecordedTx> {
+    log.iter().map(|t| ecad_file::record::recorded(t).unwrap()).collect()
+}
+
+/// The steps of `branch` in the file `p` each in a row of its own, as they are before they are packed: a test that changes
+/// one step by its key needs them so.
+pub(crate) fn unpack_steps(p: &std::path::Path, branch: ecad_file::schema::BranchId) {
+    use ecad_file::schema::{TRANSACTIONS, tx_key, tx_value};
+    let steps = ecad_file::Store::open(p, false).unwrap().reader().unwrap().stored_steps(branch, 1..=u64::MAX).unwrap();
+    let db = redb::Database::open(p).unwrap();
+    let w = db.begin_write().unwrap();
+    for step in steps {
+        let step = step.unwrap();
+        let (flag, body) = ecad_file::pack::pack(&step.record);
+        w.open_table(TRANSACTIONS).unwrap().insert(tx_key(branch, step.seq), tx_value(flag, &step.chain, &body).as_slice()).unwrap();
+    }
+    w.commit().unwrap();
 }

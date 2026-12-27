@@ -286,7 +286,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     if let BlockItem::Field { label, .. } = &item {
                         ui.horizontal(|ui| {
                             let mut on = label.is_some();
-                            let r = ui.checkbox(&mut on, tr!("terminal_strips.plan.label"));
+                            let r = ecad_widgets::prim::Checkbox::new(&mut on, tr!("terminal_strips.plan.label")).show(ui);
                             ecad_widgets::prim::author_id(&r, LABEL);
                             let mut text = label.clone().unwrap_or_default();
                             let t = ui
@@ -319,7 +319,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     });
                     ui.horizontal(|ui| {
                         let mut b = draw.bold;
-                        let r = ui.checkbox(&mut b, tr!("settings.text_styles.bold"));
+                        let r = ecad_widgets::prim::Checkbox::new(&mut b, tr!("settings.text_styles.bold")).show(ui);
                         ecad_widgets::prim::author_id(&r, BOLD);
                         if r.changed() {
                             set_draw(d, &sel, |l| l.bold = b);
@@ -441,10 +441,13 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     let (mut rws, mut hd, mut nw) = (*rows, *header, usize::from(*newest == Newest::Bottom));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
-                        let r = ui.add(egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS));
+                        let r = ecad_widgets::control::number_drag(
+                            ui,
+                            egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS),
+                        );
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("inspector.layout_tab.rows")));
                         ecad_widgets::prim::author_id(&r, ROWS);
-                        let h = ui.checkbox(&mut hd, tr!("title_blocks.inspector.header"));
+                        let h = ecad_widgets::prim::Checkbox::new(&mut hd, tr!("title_blocks.inspector.header")).show(ui);
                         ecad_widgets::prim::author_id(&h, HEADER);
                     });
                     ui.horizontal(|ui| {
@@ -503,7 +506,7 @@ fn fmt(v: f64) -> String {
 
 /// A millimetre box named `name` (words) with the stable id `id`: typed values snap to 0.1 mm.
 fn num(ui: &mut egui::Ui, v: &mut f64, name: &str, id: &str) {
-    let r = ui.add(egui::DragValue::new(v).speed(0.5).range(0.0..=2400.0).suffix(" mm"));
+    let r = ecad_widgets::control::number_drag(ui, egui::DragValue::new(v).speed(0.5).range(0.0..=2400.0).suffix(" mm"));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
     ecad_widgets::prim::author_id(&r, id);
     *v = snap(*v, false);
@@ -644,9 +647,9 @@ fn block_panel(
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
         let (mut w, mut h) = d.now.layout.size;
-        let a = ui.add(egui::DragValue::new(&mut w).range(1.0..=2400.0).suffix(" mm"));
+        let a = ecad_widgets::control::number_drag(ui, egui::DragValue::new(&mut w).range(1.0..=2400.0).suffix(" mm"));
         ui.label("×");
-        let b = ui.add(egui::DragValue::new(&mut h).range(1.0..=400.0).suffix(" mm"));
+        let b = ecad_widgets::control::number_drag(ui, egui::DragValue::new(&mut h).range(1.0..=400.0).suffix(" mm"));
         a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("cables.list.size")));
         ecad_widgets::prim::author_id(&a, BLOCK_SIZE);
         if (a.changed() || b.changed()) && (w, h) != d.now.layout.size {

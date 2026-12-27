@@ -12,7 +12,7 @@ use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
     Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn,
-    RailProfile, Scale, Size2, Size3, TrunkingStyle,
+    RailProfile, Scale, Size2, Size3, TrunkingType,
 };
 use ecad_model::{
     Device, DeviceId, Document, EnclosureId, Form, ListTag, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
@@ -78,7 +78,7 @@ fn project() -> Document {
             axis: Axis::Horizontal,
             width: Mm(60.0),
             depth: Mm(80.0),
-            style: TrunkingStyle::Slotted,
+            trunking_type: TrunkingType::Slotted,
             part: Default::default(),
         };
         p.panel_items.insert(DUCT, item(Face::Plate, duct));

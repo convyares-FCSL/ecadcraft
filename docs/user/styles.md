@@ -18,7 +18,7 @@ along one chain, and the nearest level that holds a value wins:
 - Not every default allows every level: text heights have no page level, for example. A level the
   default does not allow is refused, and the refusal names the levels it does allow.
 
-To see the chain: open **Settings ▸ Standards** (project menu ▸ **Standards**, or click the
+To see the chain: open **Settings ▸ Standards** (**File ▸ Settings**, or click the
 standard's name in the bottom bar). The **All defaults** list shows each setting, its value, a badge
 for where the value comes from (Built-in, Standard, Project, Page, Object, Symbol) and its key.
 Search, group, or show only **Overridden** rows. Select a row to see its chain with the level
@@ -225,7 +225,7 @@ Built-in types:
 | 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |
 | Signal, Analogue | none | none | 0.5 | ink |
 
-**A wire's type** is its own (the wire's **Wire type** in Project ▸ Wires, or `wiretype`), else the type whose
+**A wire's type** is its own (the wire's **Wire type** in Wiring ▸ Wires, or `wiretype`), else the type whose
 potential is its net's, else the project's or standard's default type, else none. A wire's own
 colour and size override its type's, and a potential's [minimum size](wires.md#the-smallest-size-of-a-potentials-wires) a type's smaller one; with none of its own it shows the type's, named in grey.
 Choosing a type on a net with no potential also sets the type's potential; a net with another

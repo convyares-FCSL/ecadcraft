@@ -314,6 +314,7 @@ pub fn plan_place(
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
                         heading: None,
+                        seat: None,
                         role: crate::symbols::starts_on(device_type, def, td, label),
                     },
                 });
@@ -463,6 +464,7 @@ fn new_device_ops(
                 protective_earth: crate::symbols::seeds_pe(def, &td.key),
                 not_used: false,
                 heading: None,
+                seat: None,
                 role: crate::symbols::starts_on(
                     Some(&device_type),
                     def,

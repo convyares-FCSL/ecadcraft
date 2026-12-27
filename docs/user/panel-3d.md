@@ -377,7 +377,7 @@ reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes up
 
 ### Device detail
 
-A device that came from 3D is drawn with its lines. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
+A device that came from 3D is drawn with its lines, and one with a [shape](panel-layout.md#shape) with a line at each step. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
 down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
 (`pageprops {"page":"<id>","device_detail":"off"}`).
 

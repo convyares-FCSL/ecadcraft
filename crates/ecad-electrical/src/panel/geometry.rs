@@ -7,7 +7,7 @@
 //! width and height swapped when it is turned a quarter turn sideways.
 
 use ecad_model::Pt;
-use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, PanelPlacement, Size2};
+use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, Size2};
 
 /// An axis-aligned rectangle on a face, in face millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -108,14 +108,14 @@ fn run(from: FacePt, length: f64, axis: Axis, across: f64) -> Rect {
 }
 
 /// The rectangle a panel item covers on its face; `None` for a dimension, which covers nothing, and a busbar, which
-/// lies over its devices.
+/// lies where its devices are.
 pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
     match kind {
         PanelItemKind::Rail { from, length, axis, profile, .. } => Some(run(*from, length.0, *axis, profile.width().0)),
         PanelItemKind::Trunking { from, length, axis, width, .. } => Some(run(*from, length.0, *axis, width.0)),
         PanelItemKind::CutOut { at, shape, .. } => Some(Rect::centred(*at, shape.extent())),
         PanelItemKind::FittedPlate { at, size, .. } => Some(Rect::centred(*at, *size)),
-        // A busbar lies over its devices: [`crate::panel::busbar_span`] reads it from them.
+        // A busbar lies along its devices: [`crate::panel::busbar_span`] reads it from them.
         PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     }
 }
@@ -124,6 +124,25 @@ pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
 pub fn footprint_rect(size: Size2, place: &PanelPlacement) -> Rect {
     let size = if place.turn.is_sideways() { Size2::new(size.height.0, size.width.0) } else { size };
     Rect::centred(place.at, size)
+}
+
+/// The point `x` from the left and `y` from the bottom of a device of front size `size`, as the device reads, where it stands at
+/// `place`: the front turns with it.
+pub fn on_device(size: Size2, place: &PanelPlacement, x: f64, y: f64) -> FacePt {
+    let (dx, dy) = (x - size.width.0 / 2.0, y - size.height.0 / 2.0);
+    let (dx, dy) = match place.turn {
+        QuarterTurn::R0 => (dx, dy),
+        QuarterTurn::R90 => (-dy, dx),
+        QuarterTurn::R180 => (-dx, -dy),
+        QuarterTurn::R270 => (dy, -dx),
+    };
+    FacePt::new(place.at.x.0 + dx, place.at.y.0 + dy)
+}
+
+/// The rectangle that part `r` of a device's front covers, as [`on_device`] has its corners.
+pub fn rect_on_device(size: Size2, place: &PanelPlacement, r: &Rect) -> Rect {
+    let (a, b) = (on_device(size, place, r.x0, r.y0), on_device(size, place, r.x1, r.y1));
+    Rect { x0: a.x.0.min(b.x.0), y0: a.y.0.min(b.y.0), x1: a.x.0.max(b.x.0), y1: a.y.0.max(b.y.0) }
 }
 
 /// A named point of a panel item: a run's `Start` and `End` are the ends of its centre line, every other

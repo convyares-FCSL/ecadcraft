@@ -134,7 +134,7 @@ fn count(doc: &Document, plans: &Strips) -> Count {
     for (id, it) in doc.panel_items() {
         let Some(part) = panel::run_part(&it.kind) else { continue };
         let at = doc.enclosures().get(&it.enclosure).and_then(|e| code(doc, &e.location));
-        match (part.is_bought(), panel::cut_length(doc, it)) {
+        match (part.is_bought(), panel::cut_length(&it.kind)) {
             (true, Some(mm)) => {
                 // A run is a consumable by what it is; a cut is never shorter than it is drawn.
                 let on_bom = Some(part.on_bom.unwrap_or(OnBom::Consumables));
@@ -228,6 +228,21 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
             }
         }
         _ => match main {
+            // A busbar bought in metres is as long as the devices it lies across, and has no quantity while it lies across none.
+            // It is a consumable by what it is.
+            Some(m) if matches!(d.device_type, DeviceType::Busbar(_)) => {
+                let m = &PartLine { on_bom: Some(m.on_bom.unwrap_or(OnBom::Consumables)), ..m.clone() };
+                let laid = doc.panel_items().values().find(|it| it.busbar() == Some(c));
+                let length = laid.and_then(|it| panel::busbar_span(doc, it)).map(|s| s.length);
+                let mm = length.map_or(0.0, |mm| if m.stock_length.is_some() { mm.ceil() } else { mm.round() });
+                let qty = if m.counted_in() == ItemUnit::Metres { mm as u64 } else { m.count().0 };
+                let bought = out.needs.len();
+                out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, qty);
+                // On no panel there is nothing to cut yet.
+                if let (0, Some(n)) = (qty, out.needs.get_mut(bought)) {
+                    n.cuts.clear();
+                }
+            }
             Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
             None if off => {}
             // A PLC node is only its slots: it is nothing to buy, and `judge` asks that no row says it is.
@@ -409,6 +424,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
     for v in cut.values_mut().chain(to_cut.values_mut()) {
         v.sort_unstable();
     }
+    cut.retain(|_, v| !v.is_empty());
     to_cut.retain(|_, v| !v.is_empty());
     if cut != to_cut {
         return Err(format!("{what}: the cuts listed are {cut:?}, those needed {to_cut:?}"));
@@ -789,11 +805,12 @@ impl Hand {
             self.log.run(h, "placefootprint", json!({"device": d, "page": page, "at": [x, 800], "rail": rail}));
             ends.push(d);
         }
-        self.log.run(
-            h,
-            "panelbusbar",
-            json!({"from": ends[0], "to": ends[1], "manufacturer_part_no": "P-1", "manufacturer": "Acme", "stock_length": "1"}),
-        );
+        let laid = self.log.run(h, "panelbusbar", json!({"from": ends[0], "to": ends[1]})).and_then(|v| PanelItemId::parse(v["item"].as_str()?));
+        let bar = laid.and_then(|i: PanelItemId| h.p(|p| p.ledger.document().panel_items().get(&i)?.busbar()));
+        if let Some(bar) = bar {
+            let part = json!({"device": bar.hex(), "manufacturer_part_no": "P-1", "manufacturer": "Acme", "unit": "m", "stock_length": "1"});
+            self.log.run(h, "partset", part);
+        }
     }
 
     /// One edit at random.
@@ -956,9 +973,12 @@ impl Hand {
                     }
                     1 if !runs.is_empty() => {
                         let (i, cmd) = *self.r.one(&runs);
-                        // A busbar is as long as the devices it lies across.
-                        if let (true, Some(o)) = (cmd == "panelbusbar", p.as_object_mut()) {
-                            o.remove("length");
+                        // A busbar's part is its device's, and it is as long as the devices it lies across.
+                        if cmd == "panelbusbar" {
+                            p = json!({"edge": self.r.one(&["top", "bottom"])});
+                            if self.r.chance(50) {
+                                (p["from"], p["to"]) = (Value::Null, Value::Null);
+                            }
                         }
                         (cmd, Some(i))
                     }

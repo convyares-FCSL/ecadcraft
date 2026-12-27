@@ -377,37 +377,17 @@ impl Ledger {
     }
 
     /// The kind of the change `t` is about: its own, or for an undo or a redo that of the edit, Restore or merge it takes
-    /// back or makes again, followed through the steps it inverts.
+    /// back or makes again. Followed through the steps since the base as they are made; before the base through the
+    /// history, where each step is read once.
     ///
     /// # Errors
     /// A step before the base could not be read, or the history does not hold the one inverted.
     pub fn first_kind(&self, t: &Transaction) -> Result<TxKind> {
-        let (mut kind, mut seq) = (t.kind, t.seq);
-        while let TxKind::Undo { of } | TxKind::Redo { of } = kind {
-            (kind, seq) = self.before(seq, of)?;
-        }
-        Ok(kind)
-    }
-
-    /// The kind and place of transaction `id`, looked for backwards from the one before `seq`: in memory, then in the
-    /// history before the base.
-    fn before(&self, seq: u64, id: TxId) -> Result<(TxKind, u64)> {
-        /// How many transactions are read from the history at a time.
-        const READ: u64 = 64;
-        let of = |t: &Transaction| (t.kind, t.seq);
-        let held = self.log.iter().rev().skip_while(|t| t.seq >= seq).chain(self.older.values());
-        if let Some(t) = held.into_iter().find(|t| t.id == id && t.seq < seq) {
-            return Ok(of(t));
-        }
-        let mut to = self.base.min(seq.saturating_sub(1));
-        while let (Some(h), true) = (&self.history, to > 0) {
-            let from = to.saturating_sub(READ - 1).max(1);
-            if let Some(t) = h.transactions(from, to)?.iter().find(|t| t.id == id) {
-                return Ok(of(t));
-            }
-            to = from.saturating_sub(1);
-        }
-        Err(ModelError::CorruptLog(format!("the history holds no transaction {id} before {seq}")))
+        let first = self.stacks.about.get(&t.seq).and_then(|seq| self.tx(*seq)).unwrap_or(t);
+        let (TxKind::Undo { of } | TxKind::Redo { of }) = first.kind else { return Ok(first.kind) };
+        let h = self.history.as_ref().ok_or_else(|| ModelError::CorruptLog(format!("there is no history to read transaction {of} from")))?;
+        let mut earlier = self.earlier.lock().unwrap_or_else(PoisonError::into_inner);
+        earlier.first_kind(&**h, self.base, first.seq, of)
     }
 
     /// Reconstruct the document as it was after transaction `seq`, separately from the live

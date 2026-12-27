@@ -96,47 +96,43 @@ pub(super) fn enclosure_of_page(doc: &Document, page: PageId) -> Result<(Enclosu
 /// The proposal of enclosure `enc`'s location for device `d` after `base`, by `mode`: nothing for a device that is in
 /// that enclosure already, at a location under its own.
 fn propose(doc: &Document, base: &[Op], ids: &mut IdAllocator, d: DeviceId, page: PageId, enc: &Enclosure, mode: &Mode) -> Result<Planned, CmdError> {
-    let a = Aspect::Location;
     match mode {
         Mode::Keep => Ok(Planned::default()),
         Mode::Value(_) => {
             let spot = Spot { device: d, page, at: None };
             proposals::plan(doc, base, ids, &[spot], &[Mode::Keep, mode.clone()], &[], &mut Pending::default())
         }
-        Mode::Propose | Mode::Move | Mode::Half => {
-            let mut out = Planned::default();
-            let key = enc.location.hex();
-            let shown = code(doc, enc);
-            let stored = crate::devices::planned_device(doc, base, d).and_then(|x| designations::device_key(&x, a));
-            let within = stored.as_deref().and_then(ecad_model::hex_id).map(LocationId);
-            if within.is_some_and(|l| crate::panel::way_to_enclosure(doc, l).last() == Some(&enc.location)) {
-                return Ok(out);
-            }
-            if stored.is_some() {
-                let from = designations::shown_text(doc, a, stored.as_deref());
-                out.conflicts.push(Conflict {
-                    component: d,
-                    aspect: a,
-                    from,
-                    to: shown.clone(),
-                    to_key: key.clone(),
-                    all_symbols: false,
-                    half: None,
-                });
-                if *mode != Mode::Move {
-                    return Ok(out);
-                }
-                out.moved += 1;
-            }
-            crate::devices::edit_planned_on(doc, base, &mut out.ops, d, |x| *x = designations::with_device_key(x, a, Some(&key), false));
-            out.set.push((d, a, shown));
-            Ok(out)
-        }
+        Mode::Propose | Mode::Move | Mode::Half => Ok(propose_here(doc, base, d, enc, mode)),
     }
 }
 
+/// The proposal of enclosure `enc`'s location for device `d` after `base`: set where it has none, and with `mode` Move in place of
+/// another.
+pub(super) fn propose_here(doc: &Document, base: &[Op], d: DeviceId, enc: &Enclosure, mode: &Mode) -> Planned {
+    let a = Aspect::Location;
+    let mut out = Planned::default();
+    let key = enc.location.hex();
+    let shown = code(doc, enc);
+    let stored = crate::devices::planned_device(doc, base, d).and_then(|x| designations::device_key(&x, a));
+    let within = stored.as_deref().and_then(ecad_model::hex_id).map(LocationId);
+    if within.is_some_and(|l| crate::panel::way_to_enclosure(doc, l).last() == Some(&enc.location)) {
+        return out;
+    }
+    if stored.is_some() {
+        let from = designations::shown_text(doc, a, stored.as_deref());
+        out.conflicts.push(Conflict { component: d, aspect: a, from, to: shown.clone(), to_key: key.clone(), all_symbols: false, half: None });
+        if *mode != Mode::Move {
+            return out;
+        }
+        out.moved += 1;
+    }
+    crate::devices::edit_planned_on(doc, base, &mut out.ops, d, |x| *x = designations::with_device_key(x, a, Some(&key), false));
+    out.set.push((d, a, shown));
+    out
+}
+
 /// The echo of a proposal after `head` (`Placed -K01 on +CP1 plate.`).
-fn with_proposal(doc: &Document, head: String, d: DeviceId, enc: &Enclosure, p: &Planned) -> String {
+pub(super) fn with_proposal(doc: &Document, head: String, d: DeviceId, enc: &Enclosure, p: &Planned) -> String {
     if !p.set.is_empty() {
         return format!("{}; {} is now in {}.", head.trim_end_matches('.'), tag(doc, d), code(doc, enc));
     }
@@ -291,6 +287,9 @@ impl Generic for PlaceFootprintCmd {
         let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
         if let Some(f) = footprint_of(doc, d) {
             return Err(CmdError::refused(format!("{} is already on the panel ({}); use panelmove.", tag(doc, d), f.place.face.name())));
+        }
+        if crate::panel::busbar_place(doc, d).is_some() {
+            return Err(CmdError::refused(format!("{} already lies across devices on the panel; take it off there first.", tag(doc, d))));
         }
         if doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere)) {
             return Err(CmdError::refused(format!("{} mounts elsewhere; change its mounting to place it.", tag(doc, d))));
@@ -447,7 +446,7 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
             return Err(CmdError::refused("A dimension follows what it measures; change its offset with `dimension`."));
         }
         PanelItemKind::Busbar { .. } => {
-            return Err(CmdError::refused("A busbar follows its devices; move them, or change its ends with `panelbusbar`."));
+            return Err(CmdError::refused("A comb busbar follows its devices; move them, or change its ends with `panelbusbar`."));
         }
     }
     after.plate = match plate {

@@ -126,7 +126,7 @@ impl Prints for Language {
 
 /// The description a drawing of `doc` shows of the location or function with key `key`: the one in its language, else the
 /// first there is.
-pub(crate) fn description(doc: &Document, aspect: Aspect, key: &str) -> Option<String> {
+pub fn description(doc: &Document, aspect: Aspect, key: &str) -> Option<String> {
     let (id, language) = (raw(key)?, Language::of(doc));
     match aspect {
         Aspect::Function => doc.project().function(FunctionId(id))?.description(language),

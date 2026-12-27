@@ -58,7 +58,7 @@ fn rail(h: &mut H) -> PanelItemId {
 
 fn part(h: &mut H, id: PanelItemId) -> PartLine {
     match &doc(h).panel_items()[&id].kind {
-        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } | PanelItemKind::Busbar { part, .. } => part.clone(),
+        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } => part.clone(),
         other => panic!("{other:?} has no part"),
     }
 }

@@ -211,7 +211,7 @@ pub fn paint_picture(ui: &Ui, rect: Rect, picture: &crate::table::Picture) {
     let at = Rect::from_center_size(rect.center(), vec2(w * k, h * k));
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().rect_filled(at, 0.0, color(ecad_model::palette::sheet::PAPER.sheet));
-    ui.painter().image(picture.texture, at, whole, Color32::WHITE);
+    ui.painter().image(picture.texture, at, whole, crate::style::NO_TINT);
 }
 
 /// What a click in a cell asked for.

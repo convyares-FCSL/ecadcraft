@@ -38,8 +38,7 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
     let text = readable["ok"]["decoded"].to_string();
     for want in [
         "ModifyCable",
-        "before",
-        "after",
+        r#"{"field":["shield"],"to":"overall+pairs"}"#,
         "shield",
         "overall+pairs",
         "GNYE",
@@ -159,7 +158,8 @@ fn a_from_end_is_shown_raw_and_readable_and_on_the_cable_row() {
         assert!(text.contains(want), "{want} in the readable records: {text}");
     }
     let unquoted = text.replace('\\', "");
-    assert!(unquoted.contains(&format!("\"from_end\":\"{}\"", end.hex())), "the after side's From end: {text}");
+    let change = format!(r#"{{"field":["from_end"],"to":"{}"}}"#, end.hex());
+    assert!(unquoted.contains(&change), "the new From end: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
     let cables = ask(s, serde_json::json!({"op": "cables"}));

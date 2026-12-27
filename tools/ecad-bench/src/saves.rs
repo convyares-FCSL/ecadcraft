@@ -19,6 +19,8 @@ pub struct SaveRow {
     pub changes: usize,
     /// The whole write to the file, as one step.
     pub file_ms: f64,
+    /// The slowest of the runs' whole writes (one with a snapshot, whose steps are packed with it).
+    pub file_worst_ms: f64,
     /// Of it, the part the owner's thread does (the records and any snapshot), the rest being the disk's.
     pub prepare_ms: f64,
     /// The slowest of the runs' prepare parts (a run that wrote a snapshot).
@@ -63,8 +65,10 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Vec<SaveRow>,
             file.push(ms(t));
         }
         let prepare_worst_ms = prepare.iter().copied().fold(0.0, f64::max);
+        let file_worst_ms = file.iter().copied().fold(0.0, f64::max);
         out.push(SaveRow {
             changes,
+            file_worst_ms,
             file_ms: median(&mut file),
             prepare_ms: median(&mut prepare),
             prepare_worst_ms,

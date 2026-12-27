@@ -157,6 +157,8 @@ radians; commands take degrees and convert at the boundary.
 ## Ops change whole objects
 
 Typed objects change through whole-object ops (`ModifyDevice`, `ModifyWire`, `ModifyCable`,
-`ModifyPage`, `ModifyProject`, `ModifyAid`, `ModifyLoosePart`, `ModifyEnclosure`, `ModifyPanelItem`), each recording the object before
-and after. `SetProperty` remains only for display choices and per-object defaults. A new op is
+`ModifyPage`, `ModifyProject`, `ModifyAid`, `ModifyLoosePart`, `ModifyEnclosure`, `ModifyPanelItem`), each holding the object before
+and after. The file records only the fields that differ ([Changed fields](../reference/file-format.md#changed-fields)):
+one general comparison of the object's record does it for every kind, and reading a step back makes the op whole again from
+the state it applies to. `SetProperty` remains only for display choices and per-object defaults. A new op is
 added only when existing ops cannot express a change cleanly.

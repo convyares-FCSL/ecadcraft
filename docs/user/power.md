@@ -7,8 +7,8 @@ on this page is made up to show the arithmetic. What each word means
 (capacity, current drawn, load, heat loss, inrush, boost) is in the [glossary](../reference/glossary.md#power).
 
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
-table shows. Power's ribbon has **Peak** (the **Inrush** column), **Diversity** and **Above warn** (only the sources above the warn
-level) in **Show**, **On its page** (the page the picked source is drawn on) and **In Panels** (the source on its panel page) in **Go**, and **Columns** and
+table shows. Power's ribbon has **Its page** (the page the picked source is drawn on) and **In Panels** (the source on its panel page) in **Go to**, **Inrush** (its column), **Diversity** and **Above warn** (only the sources above the warn
+level) in **Show**, and **Columns** and
 **Export** (the rows shown, as CSV or Excel) in **Data**. The table's head has the filter and the counts.
 
 ## What Power reads
@@ -166,7 +166,7 @@ reads `loads draw 10.004 A; its capacity is 10 A`, and 80.3 % reads `80.3 %` nex
 source's branches; with the row's cursor on it, Left folds and Right unfolds): Source, Type, Potential, Capacity, Current drawn, Inrush, **Load (%)** (a bar of the current drawn against
 the capacity with a tick at the warn level, then the percent; it turns the warning colour above the warn level
 and the error colour over 100 %) and Check (a tick when fine, else `above 80 %`, `over`, `inrush over`, `no capacity`,
-`no load data`). **Peak** off hides the Inrush column; **Diversity** off counts every group all on.
+`no load data`). **Inrush** off hides the Inrush column; **Diversity** off counts every group all on.
 Both are the window's, not the project's. Clicking a column sorts by it and lists every row flat; a third
 click on it, or a click on Source, brings the tree back. The head counts the sources, those above the warn
 level and over (`none above 80 %` when there are none), and the loads that have no data. A selected row stays selected as the project changes, as

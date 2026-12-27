@@ -100,7 +100,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     } else {
         tr!("power.detail.all_on").to_string()
     })];
-    if v.peak {
+    if v.inrush {
         let hint = largest.map_or_else(String::new, |(s, who)| tr!("power.detail.largest_start_who_a", who = who, a = a(s)));
         drawn.push(read(tr!("power.inrush"), least(a(b.inrush))).hint_text(hint));
     }

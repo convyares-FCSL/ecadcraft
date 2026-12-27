@@ -39,6 +39,7 @@ mod history_check;
 pub mod journal;
 mod open;
 mod save_as;
+pub(crate) use open::Fresh;
 pub use open::Opening;
 mod owner;
 mod page_tree;

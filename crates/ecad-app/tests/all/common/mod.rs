@@ -259,6 +259,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     protective_earth: false,
                     not_used: false,
                     heading: None,
+                    seat: None,
                     role: None,
                 },
             });
@@ -426,7 +427,7 @@ pub(crate) fn sheet_colour(h: &mut Harness<'static, App>, meaning: ecad_model::p
 /// colour, set against the sheet.
 pub(crate) fn drawn_colour(h: &mut Harness<'static, App>) -> egui::Color32 {
     use ecad_canvas::doc::color::{aci_rgb, display_rgb};
-    let c = display_rgb(aci_rgb(7), true, ecad_engine::cables::draw::rgb(shown_sheet(h).sheet));
+    let c = display_rgb(aci_rgb(7), ecad_canvas::doc::color::Ground::Ink, ecad_engine::cables::draw::rgb(shown_sheet(h).sheet));
     egui::Color32::from_rgb(c.0, c.1, c.2)
 }
 

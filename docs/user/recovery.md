@@ -4,7 +4,7 @@ A crash, a power cut or a killed program does not lose your work. You do nothing
 
 ## After a crash
 
-Open the project again as usual. What was not yet in the file is put back, change by change, with who made it and
+Home names the project at the next start, and **Open it** opens it. You can also open it as usual. What was not yet in the file is put back, change by change, with who made it and
 with its undo history. A message over the page says how many changes were put back,
 and goes by itself. If you do not want them, undo them.
 
@@ -63,6 +63,7 @@ is on this computer only, so it does not replace a backup of your disk.
 | `<name>.ecad.journal` | Changes on their way into the file; gone when the file has them |
 | `<name>.ecad.journal.refused` | A journal, or a part of one, that could not be used, kept for inspection |
 | `recovery/<project ID>.journal` in the settings folder | The same for a project with no file yet, or whose folder cannot be written or whose drive is away |
+| `pictures/<number>.png` in the settings folder | The picture [Home](projects.md#recent) shows of each project on its list; gone when the project is taken off it |
 | `copies/<name>-<number>/<date>.ecad` in the settings folder | The [daily copies](#daily-copies) of one project, with `copies.json`, the list of them |
 
 Leave them where they are while ECAD runs. A `.refused` file can be deleted at any time.

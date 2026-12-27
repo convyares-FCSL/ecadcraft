@@ -2,6 +2,7 @@
 //! `SetStandard` and `SetProperty` on the standard through the op records, a project file's log
 //! and its snapshot chunks; hostile records are refused in words, never by a panic.
 
+use crate::common::op_record;
 use std::path::PathBuf;
 
 use crate::common::{PROJECT, SEED, WRITER};
@@ -103,8 +104,7 @@ fn style_ops_round_trip_through_a_project_file_and_its_snapshots() {
 fn hostile_style_records_are_refused_in_words() {
     let l = styled();
     let tx = l.full_log().unwrap().into_iter().nth(1).unwrap();
-    let prev = [0u8; 32];
-    let good = ecad_file::record::tx_value(&tx, &prev).unwrap();
+    let good = ecad_file::record::tx_value(&tx).unwrap();
     assert!(ecad_file::record::decode_tx(&good).is_ok());
     for (path, bad) in [
         ("id", serde_json::json!("Not A Word")),
@@ -183,7 +183,7 @@ fn a_wire_potential_stored_as_a_name_is_refused() {
         potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
     };
-    let v = serde_json::to_value(Rec::from(&Op::CreateWire { id: WireId(7), wire })).unwrap();
+    let v = op_record(&Op::CreateWire { id: WireId(7), wire });
     assert!(serde_json::from_value::<Rec>(v.clone()).is_ok());
     let mut bad = v;
     bad["CreateWire"]["wire"]["potential"] = serde_json::json!("24V");

@@ -179,7 +179,8 @@ impl App {
                     ecad_model::naming::tag::padding_note(value.as_deref()?, style)
                 })
                 .flatten()
-                .or(renumbered);
+                .or(renumbered)
+                .or_else(|| self.terminals_note(&target, &key, value.as_deref()).filter(|_| r.is_none()));
             // A clash box's choice (`tag#swap`) answers the Tag field's refusal.
             let key = key.split('#').next().unwrap_or_default().to_string();
             if let Ok(mut sh) = self.props.lock() {
@@ -213,6 +214,16 @@ impl App {
                 }
             }
         }
+    }
+
+    /// What of a line of terminals typed for `target` was not stored, in words.
+    fn terminals_note(&mut self, target: &ecad_electrical::properties::Target, key: &str, typed: Option<&str>) -> Option<String> {
+        use ecad_electrical::panel::terminals;
+        let ecad_electrical::properties::Target::Devices(devices) = target else { return None };
+        let typed = typed.filter(|_| terminals::edge_of(key).is_some())?;
+        let p = self.project.clone()?;
+        let left = p.read(&mut self.cad.session, |p, _| terminals::left_out(p.ledger.document(), devices, typed)).ok()?;
+        left.map(|s| crate::text::said(&s))
     }
 
     /// The issued rows' release folders, read from disk now.

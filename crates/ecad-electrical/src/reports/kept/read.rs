@@ -94,7 +94,7 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
         link: clean(part.link()),
         pack_size: part.pack_size.clone(),
         ratings: comp.device_type.rating_parts(),
-        qty: Qty(part.count().0),
+        qty: main_qty(doc, c, comp, part),
         metres: part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres,
         section,
         stock: part.stock_length.filter(|_| part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres).map(|q| Qty(q.0)),
@@ -230,33 +230,38 @@ pub(crate) fn enclosure(doc: &Document, id: ecad_model::EnclosureId) -> PanelRea
     PanelRead { entry, unbought: false }
 }
 
-/// A rail's, trunking run's or busbar's entry: its part, in metres of its cut length (a busbar's span), at its
-/// enclosure's location, a busbar's tagged with the devices it spans; a fitted plate's is one piece. Cut-outs and dimensions have none.
+/// A rail's or trunking run's entry: its part, in metres of its cut length, at its enclosure's location; a fitted plate's is one
+/// piece. Cut-outs and dimensions have none, nor has a busbar, which is on its device's row.
 pub(crate) fn panel_item(doc: &Document, id: ecad_model::PanelItemId) -> PanelRead {
     use crate::locations::designations::{Aspect, designation_of};
     let Some(it) = doc.panel_items().get(&id) else { return PanelRead::default() };
     let (Some(description), Some(part)) = (crate::panel::bom_description(&it.kind), crate::panel::run_part(&it.kind)) else {
         return PanelRead::default();
     };
-    let length = crate::panel::cut_length(doc, it);
-    if length.is_none() && !it.is_fitted_plate() {
-        return PanelRead::default();
-    }
+    let length = crate::panel::cut_length(&it.kind);
     // Nothing bought: no row, a Checks row instead.
     if !part.is_bought() {
         return PanelRead { entry: None, unbought: part.on_bom != Some(OnBom::LeftOut) };
     }
     let location = doc.enclosures().get(&it.enclosure).and_then(|e| designation_of(doc, Aspect::Location, &e.location.hex()));
-    // A cut from a stock length is never written shorter than it is drawn.
-    let qty = match (length, part.stock_length) {
-        (None, _) => Qty::ONE,
-        (Some(length), Some(_)) => cuts::drawn_cut(length),
-        (Some(length), None) => Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64),
-    };
-    let spans =
-        crate::panel::busbar_devices(doc, it).into_iter().map(|d| crate::devices::tags::tag_shown_of(doc, d).unwrap_or_else(|| "?".into())).collect();
-    let entry = panel_entry(Owner::PanelItem(id), location, description, part, qty, length.is_some()).map(|e| Entry { spans, ..e });
-    PanelRead { entry, unbought: false }
+    let qty = length.map_or(Qty::ONE, |mm| drawn_length(mm, part));
+    PanelRead { entry: panel_entry(Owner::PanelItem(id), location, description, part, qty, length.is_some()), unbought: false }
+}
+
+/// `mm` drawn, in metres of `part`: a cut from a stock length is never written shorter than it is drawn.
+fn drawn_length(mm: f64, part: &ecad_model::objects::parts::PartLine) -> Qty {
+    if part.stock_length.is_some() { cuts::drawn_cut(mm) } else { Qty(mm.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64) }
+}
+
+/// How many or how much of its main part `part` device `c` takes: as typed, but a busbar bought in metres is as long as the devices it
+/// lies across, and has no quantity while it lies across none.
+fn main_qty(doc: &Document, c: DeviceId, comp: &ecad_model::Device, part: &ecad_model::objects::parts::PartLine) -> Qty {
+    let metres = part.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres;
+    if !(metres && matches!(comp.device_type, ecad_model::DeviceType::Busbar(_))) {
+        return Qty(part.count().0);
+    }
+    let span = crate::panel::busbar_place(doc, c).and_then(|(_, it)| crate::panel::busbar_span(doc, it));
+    span.map_or(Qty(0), |s| drawn_length(s.length, part))
 }
 
 /// The panel objects of enclosure `e` with nothing bought, the enclosure first: each as a Checks row names it
@@ -274,9 +279,9 @@ pub(crate) fn panel_unbought(doc: &Document, e: ecad_model::EnclosureId, items: 
     }
     if !runs.is_empty() {
         let names: BTreeMap<_, _> = crate::panel::checks::run_names(doc, e).into_iter().collect();
-        out.extend(runs.into_iter().map(|id| {
-            let run = names.get(id).map_or_else(|| Sentence::new("a busbar"), |n| n.lower());
-            (Owner::PanelItem(*id), Sentence::new("{run} on {code}").with("run", run).with("code", crate::checks::Fill::own(tag.clone())))
+        out.extend(runs.into_iter().filter_map(|id| {
+            let run = names.get(id).map(|n| n.lower())?;
+            Some((Owner::PanelItem(*id), Sentence::new("{run} on {code}").with("run", run).with("code", crate::checks::Fill::own(tag.clone()))))
         }));
     }
     out

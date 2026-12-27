@@ -140,7 +140,7 @@ part is the type's. If it is not bought on this job, clear **Include in BOM**.
 never joins two.
 
 **The rule.** A part counted in metres with a **Stock length** is compared with its cut: a rail or a trunking run as long as it is drawn, a
-busbar as long as the devices it spans, a part line or a loose part by its quantity. A cut longer than the stock length is a row.
+comb busbar as long as the devices it spans, a part line or a loose part by its quantity. A cut longer than the stock length is a row.
 
 **What it leaves out.** A part with no stock length. The [saw cut's loss](../reports.md#parts-cut-from-stock).
 

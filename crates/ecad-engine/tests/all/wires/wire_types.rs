@@ -332,7 +332,7 @@ fn two_defaults_for_one_potential() {
         .expect("the record's wire type");
     // A record names a potential by its table row's id.
     rec.insert("potential".into(), serde_json::to_value(p24).unwrap());
-    let ops = decoded_ops(&tx);
+    let ops = decoded_ops(&tx, &h.doc());
     inject(&mut h, ops);
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let rows = checks_of(&mut h, "wire-type-potential-twice");

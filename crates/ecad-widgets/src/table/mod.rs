@@ -244,7 +244,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             let mut on = !hidden.contains(&c.id.0);
                             let last = on && shown <= 1;
                             let title = crate::i18n::t(ui.ctx(), if c.long.is_empty() { &c.title } else { c.long });
-                            if ui.add_enabled(!last, egui::Checkbox::new(&mut on, title)).changed() {
+                            if ui.add_enabled_ui(!last, |ui| prim::Checkbox::new(&mut on, title).show(ui)).inner.changed() {
                                 self.show_column(ui.ctx(), c, on);
                             }
                         }
@@ -1164,6 +1164,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 let p = ui.painter();
                                 if selected {
                                     p.rect_filled(rect, 0.0, color(s.accent_soft));
+                                    if i == 0 {
+                                        prim::picked_bar(p, rect);
+                                    }
                                 } else if hovered {
                                     p.rect_filled(rect, 0.0, color(s.hover));
                                 }

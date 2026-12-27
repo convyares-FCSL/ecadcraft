@@ -421,7 +421,7 @@ impl Default for WiresView {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.wires", "wires");
         table.toolbar = false;
-        table.empty = tr!("reports.panel.no_wires_yet");
+        table.empty = tr!("wires.list.no_wires_yet");
         Self {
             source: WiresSource::default(),
             table,

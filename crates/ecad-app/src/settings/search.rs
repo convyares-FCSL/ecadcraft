@@ -63,7 +63,8 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("settings.sheets.page_columns"), Section::Revisions),
         (tr!("settings.appearance.interface_language"), Section::Display),
         (tr!("settings.display.theme"), Section::Display),
-        (tr!("settings.display.sheet_colour"), Section::Display),
+        (tr!("settings.display.default_light"), Section::Display),
+        (tr!("settings.display.default_dark"), Section::Display),
         (tr!("settings.appearance.settings_opens"), Section::Display),
         (tr!("settings.appearance.long_lists"), Section::Display),
         (tr!("settings.appearance.auto_collapse"), Section::Display),
@@ -72,6 +73,8 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("settings.projects.daily_copies"), Section::Projects),
         (tr!("settings.projects.days_kept"), Section::Projects),
     ]);
+    // Each theme is found by its name.
+    rows.extend(ecad_widgets::Theme::all().map(|theme| (crate::shell::theme::name(theme), Section::Display)));
     rows
 }
 

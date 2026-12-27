@@ -961,7 +961,7 @@ impl App {
     fn open_agent_hold_dialog(&self) -> Option<Dialog> {
         if let Some(d) = &self.files.dialog {
             return Some(match d.kind {
-                crate::shell::app::DialogKind::Open => Dialog::Open,
+                crate::shell::app::DialogKind::Open | crate::shell::app::DialogKind::FindProject => Dialog::Open,
                 crate::shell::app::DialogKind::SaveAs => Dialog::SaveAs,
             });
         }

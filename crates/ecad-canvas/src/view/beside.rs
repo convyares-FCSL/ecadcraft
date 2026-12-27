@@ -8,7 +8,7 @@
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 
-use super::theme::{self, Tokens};
+use super::theme::{self, Colours};
 
 /// How far right of the pointer they start, how far above it the typing box ends, how far under it the notes start, and what
 /// is left between two of them.
@@ -64,14 +64,14 @@ fn places(room: Rect, at: Pos2, above: Option<Vec2>, under: &[Vec2]) -> (Option<
 
 /// Paints the notes under the pointer `at`, and gives back where a part of size `above` goes over it.
 pub(super) fn lay_out(p: &egui::Painter, at: Pos2, above: Option<Vec2>, notes: &[Note]) -> Option<Rect> {
-    let t = Tokens::get();
-    let ink = |n: &Note| if n.refused { t.refused } else { t.tip_text };
+    let t = Colours::get();
+    let ink = |n: &Note| if n.refused { t.refused } else { t.text };
     let words: Vec<_> = notes.iter().map(|n| p.layout_no_wrap(n.text.clone(), theme::small(), ink(n))).collect();
     let sizes: Vec<Vec2> = words.iter().map(|w| w.size() + 2.0 * PAD).collect();
     let (over, under) = places(p.clip_rect(), at, above, &sizes);
     for ((r, words), n) in under.into_iter().zip(words).zip(notes) {
-        p.rect_filled(r, 2.0, t.tip);
-        p.rect_stroke(r, 2.0, egui::Stroke::new(1.0, t.prompt_border), egui::StrokeKind::Inside);
+        p.rect_filled(r, 2.0, t.ground);
+        p.rect_stroke(r, 2.0, egui::Stroke::new(1.0, t.edge), egui::StrokeKind::Inside);
         p.galley(r.min + PAD, words, ink(n));
     }
     over

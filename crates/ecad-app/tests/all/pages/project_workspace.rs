@@ -103,11 +103,12 @@ fn each_table_is_its_workspaces_tab_with_one_head_and_foot() {
         h.run_steps(4);
         assert_eq!(h.state().shell.lists, v);
     }
-    // The ribbon's Data and Editors: Export, Import (greyed), and Split, which opens the page beside the table
-    // and, pressed again, closes it.
+    // The ribbon's Export and Import, and View's Split, which opens the page beside the table and, pressed again, closes it.
     show(&mut h, ListsView::Cables);
     assert!(h.query_all_by_label(frame::EXPORT).count() >= 1);
     assert!(h.query_all_by_label(frame::IMPORT).count() >= 1);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::View);
+    h.run_steps(4);
     h.get_by_label("Split").click();
     h.run_steps(4);
     assert!(h.state().shell.state.companion.is_some(), "the page opens beside the table");

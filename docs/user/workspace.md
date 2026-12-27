@@ -8,13 +8,14 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 From the left:
 
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
-  project, Open project…, Save As…, Close project; Import a list…; Release, Settings ([Projects](projects.md)). Then **Undo**
+  project, Open project…, Save As…, Close project; Import a list…; Print…, Release, Settings ([Projects](projects.md)). Then **Undo**
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
 - At the right: while an agent changes the project, who has control and **Take back control** (F6,
   [Agent access](agent-access.md#who-has-control)); the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
-  close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
+  close the Agent panel ([Agent access](agent-access.md)). Then the sun or moon, which switches between
+  your default light and dark [themes](drawing.md#themes), **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
   **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.2.7 · build 1a2b3c4d5`).
 
@@ -26,8 +27,8 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 
 | Workspace | Shows |
 | --- | --- |
-| **Draw** | The page, with the tool strip and the panels |
-| **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-project-workspace)) |
+| **Draw** | The page and the panels |
+| **Devices**, **Terminals**, **PLC**, **Wiring**, **Calculations** | Lists of the whole project, one tab each ([below](#the-lists)) |
 | **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
@@ -37,7 +38,7 @@ its status.
 
 ## The panels: Browser, Devices, Symbol library, History and Properties
 
-Eight panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
+Eight panels float over the page as cards. **Browser**, **Devices**, **Symbol library** and **History** start in the left
 column; the four of [Properties](#properties) (**Page**, **Device**, **Symbol** and **Checks**) in the right one. Open one from its
 header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
@@ -48,14 +49,14 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
 - **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. Properties'
   panels start closed, showing their headers, except the pinned ones.
 
-- **Book** lists the pages in folders, as thumbnails or a list, with **Find a page**, ticks for
+- **Browser** lists the pages in folders, as thumbnails or a list, with **Find a page**, ticks for
   several pages, **New page** and **New folder** ([Pages](pages.md)).
 - **Devices** lists the devices with a search and a grouping (**None**, **Location**,
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new tag. A click goes to the device's first symbol and selects its symbols
   on that page; a device on no page, or drawn in part, is placed from here by click or drag
-  ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens Project ▸ Devices ([Devices](devices.md)).
+  ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens the list in Devices ▸ Devices ([Devices](devices.md)).
 - **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
   Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
   name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
@@ -77,7 +78,7 @@ Four panels show what is selected, top to bottom ([The panels](panels.md)):
 - **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
   many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
-  that opens its row in Project ▸ Devices. Wires and cables show their own fields here
+  that opens its row in Devices ▸ Devices. Wires and cables show their own fields here
   ([Wires](wires.md), [Cables](cables.md)).
 - **Symbol**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
   style), **Connections**, the **Contact table** and **Line and colour**.
@@ -104,30 +105,30 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   preview; right-click it for the page's wheel.
 - **The toggles** left of the view: **Grid**, **Snap**, **Ortho** and **Points** (the connection points' rings),
   lit while on, as in View ▸ Display.
-- **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the sheet
-  colour menu, **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
+- **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the
+  [theme](drawing.md#themes) (Auto, Light, Dark or Full dark), **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
 - **Moving it:** drag the grip at its left up or down: it docks at the bottom or under the ribbon, or stays
   where you leave it; Esc during the drag puts it back, and a double-click sends it to the bottom. From the
   keyboard, Tab to the grip and press Up (under the ribbon) or Down (at the bottom).
 
-## The Project workspace
+## The lists
 
-**Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
-**Terminals**, **Terminal list**, **Connectors**, **PLC**, **I/O list** | **Wires**, **Cables**, **Power** | **Reports**.
+**Devices**, **Terminals**, **PLC**, **Wiring** and **Calculations** show the whole project as lists, one tab each, and
+Release ▸ **Checks** is one too.
 
-- The head has the filter, **Import**, **Copy as CSV** (copies the rows shown to the clipboard; the bottom bar says
-  how many) and **Open beside the page** (the page opens beside the table; press again to close it). When they do not fit beside
-  the tabs (a narrow window, a wide panel rail, or long words in another language), they move to a row
-  of their own under the tabs, and in very little room the tabs' padding shrinks: the tabs are never
-  covered.
-- The foot says what the colours mean and gives the tab's counts; while a filter is on, Devices counts what
+- A list's head has its filter and chips, and its counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
+- **View ▸ Split** opens the page beside the list; press it again to close it. View is the last tab of every workspace.
 - Click a row: Properties shows that item only, with where it is drawn (a go-to), its own
   checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
 
-The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, Terminals, Connectors, Wires, Cables and Checks.
-**Duplicate** and **Delete** take every row picked, in one undo step; the others take one row:
+The ribbon's groups stand in one order on every list: **Rows**, **Go to**, the list's own groups, **Show** (**Group**,
+**Columns**), **Data** (**Import**, **Export**) and **Report** (**Add to project** or **Update page**, **Labels**). A list has only the
+buttons that do something on it. A group whose name has a small arrow has more in its panel: click the name.
+
+**Rows** and **Go to** act on what is picked. **Duplicate** and **Delete** take every row picked, in one undo step; the
+others take one row:
 
 - **Add** makes a row: a device by placing its symbol, a cable or a terminal strip (**New strip**) before it is drawn.
 - **Place** (Devices) draws what the device has still to draw, on the page beside the list or on Draw's.
@@ -138,7 +139,7 @@ The ribbon's **Rows** and **Go to** act on what is picked, the same in Devices, 
   says it again afterwards.
 - **Its page** opens the page it is drawn on, **On panel** its place on the panel layout page.
 
-A button that does nothing for the row is greyed, and its tooltip says why: a wire is drawn, not duplicated. With a
+A button that does nothing for the row picked is greyed, and its tooltip says why. With a
 picked row hidden by the filter, or a drawn cable among several, nothing is deleted. The keys do not
 act on the list while you type in a cell or while the pointer is over the page beside it.
 
@@ -156,7 +157,7 @@ checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item
 
 ## Settings
 
-Settings is a place you visit, opened from the project menu. It is described in
+Settings is a place you visit, opened from **File** or the gear in the title bar. It is described in
 [Projects](projects.md#project-info-and-project-settings).
 
 ## Zoom
@@ -177,7 +178,7 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 ## Limits
 
 - Accounts are not built yet.
-- Book's **Delete** removes generated pages and pages holding only a background.
+- The Browser's **Delete** removes generated pages and pages holding only a background.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

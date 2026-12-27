@@ -4,7 +4,7 @@
 
 A label says one thing about one thing on one panel layout page.
 
-- **About:** a device (by its footprint), a busbar, a rail, a trunking run, or the enclosure.
+- **About:** a device (by its footprint), a comb busbar, a rail, a trunking run, or the enclosure.
 - **Shows:** the `Tag`, or the `BomRef`: its Item number on the BOM page. Only a device has a tag to show: a rail and a
   trunking run have their name and size on the page already.
 - **Look:** `Inline` (in the device), `Leader` (outside, with a line), `Balloon` (outside, in a circle, with a line).
@@ -59,7 +59,7 @@ Balloon leaves it where it was dragged.
   through trunking. They may stand just above the plate. Only when none of these has room do leaders slant.
 - The enclosure's: inline in the first face's caption, else off a corner of that face. A view cropped to a rail does not
   show it.
-- A busbar's, inline, follows its word (`BUSBAR · item 5`), a rail's its name, a trunking run's its size.
+- A comb busbar's, inline, follows its word (`BUSBAR · item 5`), a rail's its name, a trunking run's its size.
 
 ## The BOM ref
 
@@ -67,7 +67,7 @@ Balloon leaves it where it was dragged.
   row at each, and the device names the row of its own location. Regrouping the BOM changes the panel's numbers with it.
 - **With no BOM page** it is the number that page would print, from the same rows and settings (the ready-made **Parts list** report); the BOM table and its CSV show it too. Adding the page changes no number.
 - It names the device's main part. Accessories have rows of their own and are not on the label.
-- A device or busbar with no part has no row: its label is `?`, in the colour of missing data, as `size?` is. A rail, a
+- A device or comb busbar with no part has no row: its label is `?`, in the colour of missing data, as `size?` is. A rail, a
   trunking run or an enclosure with no part has no BOM ref. Nor has anything taken off the BOM on purpose (**Include in BOM**):
   its number is not missing.
 - A terminal strip is labelled as one device. Its BOM ref lists its terminals' rows: `7`, `7, 9`, `7–10`; the balloon widens.

@@ -307,6 +307,7 @@ impl App {
         let Some(d) = &mut self.files.dialog else { return };
         let (heading, verb) = match d.kind {
             DialogKind::Open => (tr!("shell.dialogs.open_project"), tr!("agent.busy.open")),
+            DialogKind::FindProject => (tr!("shell.home.find_file"), tr!("shell.home.it_is_this")),
             DialogKind::SaveAs => (tr!("shell.dialogs.save_project_as"), tr!("reports.panel.save")),
         };
         let mut enter = false;

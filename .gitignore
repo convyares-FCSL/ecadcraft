@@ -20,3 +20,5 @@ private/
 *.ecad.lock
 !/crates/ecad-file/tests/golden/*.ecad
 !/crates/ecad-file/tests/damaged/*.ecad
+# The sample projects given with the program.
+!/samples/*.ecad

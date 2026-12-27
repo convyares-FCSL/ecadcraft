@@ -29,47 +29,54 @@ const MAX_WINDOW_LOG: u32 = MAX_BODY.ilog2();
 /// The fewest bytes that are tried.
 const MIN_PACKED: usize = 64;
 
-/// The Zstandard level native builds write.
+/// The Zstandard level of steps, chunks and assets.
 pub const LEVEL: i32 = 1;
+/// The Zstandard level of a block of steps, written once and read often.
+pub const BLOCK_LEVEL: i32 = 3;
 
-/// A Zstandard frame of `bytes`.
-fn compress(bytes: &[u8]) -> Option<Vec<u8>> {
-    zstd::bulk::compress(bytes, LEVEL).ok()
-}
-
-/// The frame of `bytes`, when they are enough to try and it is smaller.
-fn smaller(bytes: &[u8]) -> Option<Vec<u8>> {
-    (bytes.len() >= MIN_PACKED).then(|| compress(bytes)).flatten().filter(|z| z.len() < bytes.len())
+/// The Zstandard frame of `bytes`, when they are enough to try and it is smaller.
+fn smaller(bytes: &[u8], level: i32) -> Option<Vec<u8>> {
+    let frame = (bytes.len() >= MIN_PACKED).then(|| zstd::bulk::compress(bytes, level).ok()).flatten();
+    frame.filter(|z| z.len() < bytes.len())
 }
 
 /// `bytes` as a stored body: the flag and the bytes, compressed when that is smaller.
 pub fn pack(bytes: &[u8]) -> (u8, Vec<u8>) {
-    smaller(bytes).map_or_else(|| (RAW, bytes.to_vec()), |z| (ZSTD, z))
+    pack_at(bytes, LEVEL)
+}
+
+/// The body of a block of steps as a stored body.
+pub(crate) fn pack_block(bytes: &[u8]) -> (u8, Vec<u8>) {
+    pack_at(bytes, BLOCK_LEVEL)
+}
+
+fn pack_at(bytes: &[u8], level: i32) -> (u8, Vec<u8>) {
+    smaller(bytes, level).map_or_else(|| (RAW, bytes.to_vec()), |z| (ZSTD, z))
 }
 
 /// The `bytes` of a file of the media type `media` as a stored body. One larger than a reader unpacks stays raw.
 pub(crate) fn pack_asset<'a>(media: &str, bytes: &'a [u8]) -> (u8, Cow<'a, [u8]>) {
     let is_packed = [ImageMedia::Png, ImageMedia::Jpeg].iter().any(|m| m.word() == media);
-    let tried = (!is_packed && bytes.len() <= MAX_BODY).then(|| smaller(bytes)).flatten();
+    let tried = (!is_packed && bytes.len() <= MAX_BODY).then(|| smaller(bytes, LEVEL)).flatten();
     tried.map_or((RAW, Cow::Borrowed(bytes)), |z| (ZSTD, Cow::Owned(z)))
 }
 
-/// Read all of `r`, refusing more than [`MAX_BODY`] bytes.
-fn read_capped(r: impl Read) -> Result<Vec<u8>, FileError> {
+/// Read all of `r`, refusing more than `most` bytes.
+fn read_capped(r: impl Read, most: usize) -> Result<Vec<u8>, FileError> {
     let mut out = Vec::new();
-    r.take(MAX_BODY as u64 + 1).read_to_end(&mut out).map_err(|e| FileError::Compressed(e.to_string()))?;
-    if out.len() > MAX_BODY {
-        return Err(FileError::Expands);
+    r.take(most as u64 + 1).read_to_end(&mut out).map_err(|e| FileError::Compressed(e.to_string()))?;
+    if out.len() > most {
+        return Err(FileError::Expands(most));
     }
     Ok(out)
 }
 
 /// The bytes of a Zstandard frame, counted as they come out: the size the frame claims is not relied on.
-fn read_frame(body: &[u8]) -> Result<Vec<u8>, FileError> {
+fn read_frame(body: &[u8], most: usize) -> Result<Vec<u8>, FileError> {
     let damaged = |e: std::io::Error| FileError::Compressed(e.to_string());
     let mut frame = zstd::stream::read::Decoder::new(body).map_err(damaged)?;
     frame.window_log_max(MAX_WINDOW_LOG).map_err(damaged)?;
-    read_capped(frame)
+    read_capped(frame, most)
 }
 
 thread_local! {
@@ -79,12 +86,12 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-fn decode(body: &[u8]) -> Result<Vec<u8>, FileError> {
+fn decode(body: &[u8], most: usize) -> Result<Vec<u8>, FileError> {
     let damaged = |e: &dyn std::fmt::Display| FileError::Compressed(e.to_string());
     match zstd::zstd_safe::get_frame_content_size(body) {
         // The frame says its size (every frame this build writes does): decode in one call.
         Ok(Some(n)) => {
-            let n = usize::try_from(n).ok().filter(|n| *n <= MAX_BODY).ok_or(FileError::Expands)?;
+            let n = usize::try_from(n).ok().filter(|n| *n <= most).ok_or(FileError::Expands(most))?;
             let run = |d: &mut zstd::bulk::Decompressor<'static>| d.decompress(body, n).map_err(|e| damaged(&e));
             let out = DCTX.with(|cell| match cell.try_borrow_mut() {
                 Ok(mut slot) => {
@@ -104,7 +111,7 @@ fn decode(body: &[u8]) -> Result<Vec<u8>, FileError> {
             Ok(out)
         }
         // A frame without its size (another writer): stream it, capped.
-        Ok(None) => read_frame(body),
+        Ok(None) => read_frame(body, most),
         Err(_) => Err(damaged(&"not a Zstandard frame")),
     }
 }
@@ -114,10 +121,18 @@ fn decode(body: &[u8]) -> Result<Vec<u8>, FileError> {
 /// # Errors
 /// An unknown flag, a damaged Zstandard frame, or a body larger than [`MAX_BODY`].
 pub fn unpack(flag: u8, body: &[u8]) -> Result<Vec<u8>, FileError> {
+    unpack_up_to(flag, body, MAX_BODY)
+}
+
+/// [`unpack`] for a body of at most `most` bytes.
+///
+/// # Errors
+/// As [`unpack`], the cap being `most`.
+pub(crate) fn unpack_up_to(flag: u8, body: &[u8], most: usize) -> Result<Vec<u8>, FileError> {
     match flag {
-        RAW if body.len() <= MAX_BODY => Ok(body.to_vec()),
-        RAW => Err(FileError::StoredTooLarge),
-        ZSTD => decode(body),
+        RAW if body.len() <= most => Ok(body.to_vec()),
+        RAW => Err(FileError::StoredTooLarge(most)),
+        ZSTD => decode(body, most),
         other => Err(FileError::Flag(other)),
     }
 }
@@ -129,7 +144,7 @@ pub fn unpack(flag: u8, body: &[u8]) -> Result<Vec<u8>, FileError> {
 pub(crate) fn unpack_asset(flag: u8, body: &[u8]) -> Result<Cow<'_, [u8]>, FileError> {
     match flag {
         RAW => Ok(Cow::Borrowed(body)),
-        ZSTD => read_frame(body).map(Cow::Owned),
+        ZSTD => read_frame(body, MAX_BODY).map(Cow::Owned),
         other => Err(FileError::Flag(other)),
     }
 }
@@ -212,12 +227,12 @@ mod tests {
         let block = 128 << 10;
         let most = MAX_BODY / block;
         assert_eq!(unpack_asset(ZSTD, &frame(None, 17, most)).unwrap().len(), MAX_BODY);
-        assert_eq!(unpack_asset(ZSTD, &frame(None, 17, most + 1)), Err(FileError::Expands));
+        assert_eq!(unpack_asset(ZSTD, &frame(None, 17, most + 1)), Err(FileError::Expands(MAX_BODY)));
         let honest = u64::try_from((most + 1) * block).unwrap();
-        assert_eq!(unpack_asset(ZSTD, &frame(Some(honest), 17, most + 1)), Err(FileError::Expands));
+        assert_eq!(unpack_asset(ZSTD, &frame(Some(honest), 17, most + 1)), Err(FileError::Expands(MAX_BODY)));
         // It claims little and holds much, or claims much and holds little.
         for lie in [frame(Some(100), 17, most + 1), frame(Some(1 << 40), 17, 1)] {
-            assert!(matches!(unpack_asset(ZSTD, &lie), Err(FileError::Compressed(_) | FileError::Expands)));
+            assert!(matches!(unpack_asset(ZSTD, &lie), Err(FileError::Compressed(_) | FileError::Expands(_))));
         }
         // What the decoder would have to keep in memory is capped too.
         assert!(matches!(unpack_asset(ZSTD, &frame(None, 27, 1)), Err(FileError::Compressed(_))));

@@ -143,7 +143,7 @@ impl Popover {
         let shown = Area::new(self.id).order(Order::Foreground).fixed_pos(at).show(ctx, |ui| {
             Frame::NONE
                 .fill(color(s.panel))
-                .stroke(egui::Stroke::new(line::HAIRLINE_PX, color(s.line)))
+                .stroke(egui::Stroke::new(line::HAIRLINE_PX, color(s.line_strong)))
                 .corner_radius(corner(radius::POPOVER))
                 .shadow(crate::style::shadow())
                 .inner_margin(Margin::same(space::L as i8))

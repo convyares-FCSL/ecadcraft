@@ -121,13 +121,15 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 });
                 if !edit.own {
                     ui.horizontal(|ui| {
-                        ui.add(
+                        ecad_widgets::control::number_drag(
+                            ui,
                             egui::DragValue::new(&mut edit.spec.width)
                                 .range(ecad_model::document::sheet::MIN_WIDTH_MM..=ecad_model::document::sheet::MAX_WIDTH_MM)
                                 .suffix(" mm"),
                         );
                         ui.label("×");
-                        ui.add(
+                        ecad_widgets::control::number_drag(
+                            ui,
                             egui::DragValue::new(&mut edit.spec.height)
                                 .range(ecad_model::document::sheet::MIN_HEIGHT_MM..=ecad_model::document::sheet::MAX_HEIGHT_MM)
                                 .suffix(" mm"),
@@ -145,7 +147,10 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                         (&mut m.top, MARGINS[3], "T", tr!("title_blocks.inspector.top")),
                     ] {
                         ui.label(RichText::new(word).small());
-                        let r = ui.add(egui::DragValue::new(v).range(0.0..=ecad_model::document::sheet::MAX_MARGIN_MM).speed(0.5));
+                        let r = ecad_widgets::control::number_drag(
+                            ui,
+                            egui::DragValue::new(v).range(0.0..=ecad_model::document::sheet::MAX_MARGIN_MM).speed(0.5),
+                        );
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
                         ecad_widgets::prim::author_id(&r, id);
                     }
@@ -153,11 +158,17 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 if !edit.own {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("settings.pages.zones")).small().color(c32(s.text_2)));
-                        let c = ui.add(egui::DragValue::new(&mut edit.spec.columns).range(1..=ecad_model::document::sheet::MAX_GRID));
+                        let c = ecad_widgets::control::number_drag(
+                            ui,
+                            egui::DragValue::new(&mut edit.spec.columns).range(1..=ecad_model::document::sheet::MAX_GRID),
+                        );
                         c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("reports.detail.columns")));
                         ecad_widgets::prim::author_id(&c, COLUMNS);
                         ui.label("×");
-                        let r = ui.add(egui::DragValue::new(&mut edit.spec.rows).range(1..=ecad_model::document::sheet::MAX_GRID));
+                        let r = ecad_widgets::control::number_drag(
+                            ui,
+                            egui::DragValue::new(&mut edit.spec.rows).range(1..=ecad_model::document::sheet::MAX_GRID),
+                        );
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("inspector.layout_tab.rows")));
                         ecad_widgets::prim::author_id(&r, ROWS);
                     });
@@ -171,17 +182,23 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                     grey(ui, tr!("title_blocks.frame_popover.zones_follow_each_page_s_sheet"));
                 }
                 ui.horizontal(|ui| {
-                    let a = ui.checkbox(&mut edit.labels, tr!("title_blocks.frame_popover.labels_on_all_sides"));
+                    let a = ecad_widgets::prim::Checkbox::new(&mut edit.labels, tr!("title_blocks.frame_popover.labels_on_all_sides")).show(ui);
                     ecad_widgets::prim::author_id(&a, LABELS_ALL);
-                    let c = ui.checkbox(&mut edit.centre, tr!("title_blocks.frame_popover.centre_marks"));
+                    let c = ecad_widgets::prim::Checkbox::new(&mut edit.centre, tr!("title_blocks.frame_popover.centre_marks")).show(ui);
                     ecad_widgets::prim::author_id(&c, CENTRE_MARKS);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("shell.toggles.lines")).small().color(c32(s.text_2)));
-                    let b = ui.add(egui::DragValue::new(&mut edit.border).range(0.13..=2.11).speed(0.01).prefix("border ").suffix(" mm"));
+                    let b = ecad_widgets::control::number_drag(
+                        ui,
+                        egui::DragValue::new(&mut edit.border).range(0.13..=2.11).speed(0.01).prefix("border ").suffix(" mm"),
+                    );
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("title_blocks.frame_popover.border")));
                     ecad_widgets::prim::author_id(&b, BORDER);
-                    let i = ui.add(egui::DragValue::new(&mut edit.inner).range(0.13..=2.11).speed(0.01).prefix("inner ").suffix(" mm"));
+                    let i = ecad_widgets::control::number_drag(
+                        ui,
+                        egui::DragValue::new(&mut edit.inner).range(0.13..=2.11).speed(0.01).prefix("inner ").suffix(" mm"),
+                    );
                     i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("title_blocks.frame_popover.inner")));
                     ecad_widgets::prim::author_id(&i, INNER);
                 });

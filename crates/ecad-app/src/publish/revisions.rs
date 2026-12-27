@@ -194,7 +194,7 @@ impl App {
         let v = &self.shell.revisions;
         let issued = || Err(Greyed::from(ecad_text_macros::tr!("publish.revisions.pick_an_issued_revision_first").to_string()));
         match run {
-            RevisionRun::Issue | RevisionRun::Tab => Ok(()),
+            RevisionRun::Issue => Ok(()),
             RevisionRun::Compare | RevisionRun::Clouds if v.rows.issued.is_empty() => {
                 Err(Greyed::from(ecad_text_macros::tr!("shell.compare.nothing_issued").to_string()))
             }
@@ -215,7 +215,6 @@ impl App {
         match run {
             // Issuing without a release has its own question and rules: the Revisions window asks them.
             RevisionRun::Issue => self.open_revisions(),
-            RevisionRun::Tab => self.open_revisions_tab(),
             RevisionRun::Compare => match v.picked_issued().and_then(|r| r.fields.first().cloned()) {
                 Some(rev) => self.compare(Some(rev), None),
                 None => self.open_compare(),

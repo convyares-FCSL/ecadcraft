@@ -15,7 +15,7 @@ use ecad_model::objects::panel::{Anchor, Axis, Face, FacePt, ItemPoint, PanelIte
 use ecad_model::{DeviceId, Document, EnclosureId, PanelItemId, Word};
 
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
-use crate::panel::{Footprint, footprint_area, footprints};
+use crate::panel::{Footprint, busbar_span, footprint_area, footprints};
 
 /// What is under a point of a face.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,7 +64,7 @@ pub fn object_at(doc: &Document, e: EnclosureId, face: Face, at: FacePt, tol: f6
         .iter()
         .filter(|(_, it)| it.enclosure == e && it.face == face)
         .filter_map(|(id, it)| {
-            let r = item_rect(&it.kind).or_else(|| dimension_line(doc, e, &it.kind))?;
+            let r = item_rect(&it.kind).or_else(|| busbar_span(doc, it).map(|s| s.bar)).or_else(|| dimension_line(doc, e, &it.kind))?;
             contains(&grown(&r, tol), at).then_some((*id, r.width() * r.height()))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))

@@ -1,0 +1,32 @@
+{
+  "en": {
+    "checks.which.bar_on_code_is_not_drawn_tag_is_not_on_its_rail": "{bar} on {code} is not drawn: {tag} is not on its rail",
+    "checks.which.bar_on_code_is_not_drawn_no_run_on_its_rail": "{bar} on {code} is not drawn: none of its runs is on a device on its rail",
+    "panels.busbar.edge": "Edge",
+    "panels.busbar.left_its_rail": "Not on its rail",
+    "panels.busbar.length_across": {
+      "one": "{length} mm across {n} device",
+      "other": "{length} mm across {n} devices"
+    }
+  },
+  "fr": {
+    "checks.which.bar_on_code_is_not_drawn_tag_is_not_on_its_rail": "{bar} sur {code} n'est pas dessiné : {tag} n'est pas sur son rail",
+    "checks.which.bar_on_code_is_not_drawn_no_run_on_its_rail": "{bar} sur {code} n'est pas dessiné : aucune de ses liaisons n'est sur un appareil de son rail",
+    "panels.busbar.edge": "Bord",
+    "panels.busbar.left_its_rail": "Pas sur son rail",
+    "panels.busbar.length_across": {
+      "one": "{length} mm sur {n} appareil",
+      "other": "{length} mm sur {n} appareils"
+    }
+  },
+  "de": {
+    "checks.which.bar_on_code_is_not_drawn_tag_is_not_on_its_rail": "{bar} auf {code} ist nicht gezeichnet: {tag} ist nicht auf ihrer Tragschiene",
+    "checks.which.bar_on_code_is_not_drawn_no_run_on_its_rail": "{bar} auf {code} ist nicht gezeichnet: keine ihrer Verbindungen liegt an einem Gerät auf ihrer Tragschiene",
+    "panels.busbar.edge": "Kante",
+    "panels.busbar.left_its_rail": "Nicht auf ihrer Tragschiene",
+    "panels.busbar.length_across": {
+      "one": "{length} mm über {n} Gerät",
+      "other": "{length} mm über {n} Geräte"
+    }
+  }
+}

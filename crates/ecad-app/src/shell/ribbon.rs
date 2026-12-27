@@ -20,7 +20,7 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::commands::actions::{self, Enabled};
-use crate::commands::ribbon::{self, Button, Group, PageType, Run, STAYS, ShellRun, Stand};
+use crate::commands::ribbon::{self, Button, Group, Menu, PageType, Run, STAYS, ShellRun, Stand};
 use crate::shell::app::App;
 use crate::shell::{ListsView, Tab, Workspace, bar};
 
@@ -268,7 +268,11 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
                     ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::ROW), col(f));
                 }
                 if on {
-                    ui.painter().vline(r.left() + line::CURRENT_BAR_PX / 2.0, r.y_range(), egui::Stroke::new(line::CURRENT_BAR_PX, col(s.accent)));
+                    ui.painter().vline(
+                        r.left() + line::CURRENT_BAR_PX / 2.0,
+                        r.y_range(),
+                        egui::Stroke::new(line::CURRENT_BAR_PX, col(s.accent_text)),
+                    );
                 }
                 // The icon in its own small tile.
                 let boxed = Rect::from_center_size(pos2(r.left() + space::L + SWITCHER_ICON / 2.0, r.center().y), vec2(SWITCHER_ICON, SWITCHER_ICON));
@@ -590,6 +594,10 @@ pub(crate) fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
             Some(a) => action_enabled(t, a),
             None => Err(Greyed::from(crate::text::label(g.name()))),
         },
+        // Its two kinds of file are of the same rows, and a project that is read only gives them too.
+        Run::Menu(m @ (Menu::Export | Menu::ExportParts | Menu::ExportReport)) => {
+            m.group(t.shell.state.last_export).buttons.first().map_or(Ok(()), |b| enabled(t, b))
+        }
         Run::Menu(_) if !t.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
         Run::Menu(_) => Ok(()),
         Run::Shell(s) => t.shell_run_enabled(s),
@@ -627,10 +635,10 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
-        Run::Shell(ShellRun::TableGroup) => t.shell.lists == crate::shell::ListsView::Devices && t.panel.devices.table.view.group_by().is_some(),
+        Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
-            crate::commands::ribbon::CalcRun::Peak => r.power.peak,
+            crate::commands::ribbon::CalcRun::Inrush => r.power.inrush,
             crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
             crate::commands::ribbon::CalcRun::AboveWarn => r.power.current.above_only,
             crate::commands::ribbon::CalcRun::GoPage
@@ -799,7 +807,13 @@ pub fn group_name(g: &Group) -> String {
 
 /// Whether `g` has more than the row shows of it.
 fn has_panel(g: &Group, shown: Shown) -> bool {
-    !g.tools.is_empty() || g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || b.run.more().is_some())
+    g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || b.run.more().is_some()) || !other_tools(g).is_empty()
+}
+
+/// The tools of the tool groups `g` lists that are not among its buttons.
+fn other_tools(g: &Group) -> Vec<&'static actions::Action> {
+    let tools = g.tools.iter().flat_map(|tg| tg.tools()).chain(g.tools.iter().filter_map(|tg| tg.link()));
+    tools.filter(|a| !g.buttons.iter().any(|b| b.run == Run::Action(a.id))).collect()
 }
 
 /// The height of a row of a group's panel, and what stands either side of its icon and its key.
@@ -843,14 +857,7 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
     let more = |b: &Button| b.run.more().map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
     let buttons = g.buttons.iter().flat_map(|b| (!is_on_ribbon(b, shown)).then_some(*b).into_iter().chain(more(b)));
     let rows: Vec<(Button, Result<(), Greyed>, bool)> = buttons.map(|b| (b, enabled(t, &b), lit(t, &b))).collect();
-    let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
-        .tools
-        .iter()
-        .flat_map(|tg| tg.tools())
-        .chain(g.tools.iter().filter_map(|tg| tg.link()))
-        .filter(|a| !g.buttons.iter().any(|b| b.run == Run::Action(a.id)))
-        .map(|a| (a, action_enabled(t, a)))
-        .collect();
+    let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = other_tools(g).into_iter().map(|a| (a, action_enabled(t, a))).collect();
     let mut close = false;
     let area = egui::Area::new(egui::Id::unique(("ecad.ribbon.list", g.caption)))
         .order(egui::Order::Foreground)
@@ -949,19 +956,12 @@ impl App {
             | ShellRun::Calculations(_)
             | ShellRun::TableExport(_) => need(open),
             ShellRun::ImportList(_) | ShellRun::Labels => need(open),
-            ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
+            ShellRun::TableAddPage => need(open),
             ShellRun::TableUpdatePage => {
                 need(open)?;
                 if self.project_writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) }
             }
-            ShellRun::TableColumns => need(open),
-            ShellRun::TableGroup => need(open).and_then(|()| {
-                if self.shell.lists == crate::shell::ListsView::Devices {
-                    Ok(())
-                } else {
-                    Err(Greyed::from(tr!("shell.ribbon.this_table_is_grouped_from_its").to_string()))
-                }
-            }),
+            ShellRun::TableColumns | ShellRun::TableGroup => need(open),
             ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPage) => need(open).and_then(|()| {
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.power.selected().is_some()) {
                     Ok(())
@@ -1188,17 +1188,7 @@ impl App {
                 ShellRun::TableUpdatePage => self.open_to_page(true),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
-                ShellRun::TableGroup => {
-                    // None, then each groupable column in turn, then none again.
-                    use ecad_widgets::table::TableSource;
-                    let d = &mut self.panel.devices;
-                    let cols: Vec<ecad_widgets::table::ColumnId> = d.source.columns().iter().filter(|c| c.groupable).map(|c| c.id).collect();
-                    let next = match d.table.view.group_by() {
-                        None => cols.first().copied(),
-                        Some(g) => cols.iter().position(|c| *c == g).and_then(|i| cols.get(i + 1).copied()),
-                    };
-                    d.table.view.set_group(&d.source, next);
-                }
+                ShellRun::TableGroup => self.group_next(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::NewSet) => self.publish_new_set(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::DuplicateSet) => self.publish_new_set(true),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::RenameSet) => self.publish.sets.start_rename(),
@@ -1250,7 +1240,7 @@ impl App {
                     let device = self.dialogs.reports.as_ref().and_then(|r| r.power.selected()).map(|l| l.key.device);
                     if let Some(r) = self.dialogs.reports.as_mut() {
                         match c {
-                            CalcRun::Peak => r.power.peak = !r.power.peak,
+                            CalcRun::Inrush => r.power.inrush = !r.power.inrush,
                             CalcRun::Diversity => r.power.diversity = !r.power.diversity,
                             CalcRun::AboveWarn => r.power.current.above_only = !r.power.current.above_only,
                             CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => {}
@@ -1323,7 +1313,14 @@ fn groups_now(t: &mut App) -> &'static [Group] {
         (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
         (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
-        _ if ListsView::of(workspace, tab).is_some_and(|v| reports.and_then(|r| r.plain(v)).is_some_and(|l| l.has_page())) => ribbon::PLAIN_ON_PAGE,
+        (Workspace::Devices, Tab::PartsList) if reports.is_some_and(|r| r.list.parts.pages().any()) => ribbon::PARTS_LIST_ON_PAGE,
+        _ if ListsView::of(workspace, tab).is_some_and(|v| reports.and_then(|r| r.plain(v)).is_some_and(|l| l.has_page())) => {
+            if tab == Tab::IoList {
+                ribbon::IO_LIST_ON_PAGE
+            } else {
+                ribbon::PLAIN_ON_PAGE
+            }
+        }
         _ => ribbon::groups(workspace, tab, t.page_type()),
     }
 }
@@ -1369,6 +1366,52 @@ pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
 mod tests {
     use super::*;
     use crate::shell::ShellState;
+
+    /// On a full screen every tab shows its whole row, in each language, and Strips and Layout do on one 1600 wide in English.
+    #[test]
+    fn every_tab_shows_its_row_on_a_full_screen() {
+        use crate::languages::Language;
+        let ctx = egui::Context::default();
+        crate::shell::runtime::install_headless(&ctx);
+        let mut short = Vec::new();
+        let mut look = |ui: &mut egui::Ui| {
+            let mut tabs: Vec<(String, &'static [Group])> = Vec::new();
+            for (w, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
+                for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                    tabs.push((format!("{w:?} {tab:?} {page:?}"), ribbon::groups(w, tab, page)));
+                }
+            }
+            for (name, groups) in [
+                ("Devices", ribbon::DEVICES_ON_PAGE),
+                ("Parts list", ribbon::PARTS_LIST_ON_PAGE),
+                ("Wires", ribbon::WIRES_ON_PAGE),
+                ("Cables", ribbon::CABLES_ON_PAGE),
+                ("Terminal list", ribbon::PLAIN_ON_PAGE),
+                ("I/O list", ribbon::IO_LIST_ON_PAGE),
+            ] {
+                tabs.push((format!("{name} on a page"), groups));
+            }
+            let sizes = [(Language::English, 1600.0), (Language::English, 1920.0), (Language::French, 1920.0), (Language::German, 1920.0)];
+            for (language, w) in sizes {
+                let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 1080.0));
+                let slots = crate::shell::layout::layout(window, &ShellState::default());
+                let room = card_in(slots.ribbon).width() - 2.0 * space::S;
+                for (name, groups) in tabs.iter().filter(|(n, _)| w > 1600.0 || n.contains("Strips") || n.contains("Layout")) {
+                    let shown = crate::text::scope(language.code(), || fitted(ui, groups, room, slots.one_row));
+                    for (g, _) in groups.iter().zip(shown).filter(|(_, s)| *s != Shown::Whole) {
+                        short.push(format!("{language:?} {w}: {name}: {}", g.caption));
+                    }
+                }
+            }
+        };
+        for _ in 0..2 {
+            // Drawn nowhere: the fonts' textures go with it.
+            ctx.run_ui(egui::RawInput::default(), &mut look).textures_delta.clear();
+        }
+        short.sort();
+        short.dedup();
+        assert!(short.is_empty(), "{short:#?}");
+    }
 
     /// Every tab at the widths people use: a group is folded only where the room left cannot hold it.
     #[test]

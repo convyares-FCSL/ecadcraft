@@ -8,7 +8,7 @@ use egui::{Galley, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
 use super::beside::{self, Note};
 use super::cursor::{degrees, distance};
-use super::theme::{self, Tokens};
+use super::theme::{self, Colours};
 use super::value_entry::{self, Entry, Format, Frame};
 use super::{CadApp, i18n, typing};
 use crate::own::geom;
@@ -92,7 +92,7 @@ fn ask(app: &CadApp, p: &egui::Painter, fields: bool) -> Option<Asked> {
             }
             (_, None) => message.to_string(),
         };
-        Content::Words(p.layout_no_wrap(text, theme::small(), Tokens::get().text))
+        Content::Words(p.layout_no_wrap(text, theme::small(), Colours::get().text))
     } else {
         return None;
     };
@@ -129,17 +129,17 @@ fn value_boxes(app: &CadApp, f: &Frame, e: &Entry<'_>, cursor: geom::Vec2) -> Ve
 
 /// The prompt and the boxes in a row. `relative`: they are measured from the last point, which `@` says.
 fn lay_boxes(p: &egui::Painter, message: &str, relative: bool, boxes: &[ValueBox]) -> Content {
-    let t = Tokens::get();
+    let t = Colours::get();
     let font = theme::small();
     let words = |s: &str, color| p.layout_no_wrap(s.to_owned(), font.clone(), color);
     let lay = |b: &ValueBox| {
-        let value = words(&b.text, if b.typed { t.text } else { t.text_faint });
+        let value = words(&b.text, if b.typed { t.text } else { t.text_3 });
         let width = (value.size().x + 10.0 + if b.locked { 10.0 } else { 0.0 }).max(48.0);
-        LaidBox { label: words(b.label, t.text_faint), value, width, locked: b.locked, active: b.active }
+        LaidBox { label: words(b.label, t.text_3), value, width, locked: b.locked, active: b.active }
     };
     Content::Boxes {
-        message: words(message, t.text_dim),
-        mark: words(if relative { "@" } else { "" }, t.text_faint),
+        message: words(message, t.text_2),
+        mark: words(if relative { "@" } else { "" }, t.text_3),
         boxes: boxes.iter().map(lay).collect(),
     }
 }
@@ -166,13 +166,13 @@ impl Asked {
     }
 
     fn paint(self, p: &egui::Painter, r: Rect) {
-        let t = Tokens::get();
-        p.rect_filled(r, 3.0, t.prompt);
-        p.rect_stroke(r, 3.0, Stroke::new(1.0, t.prompt_border), egui::StrokeKind::Inside);
+        let t = Colours::get();
+        p.rect_filled(r, 3.0, t.ground);
+        p.rect_stroke(r, 3.0, Stroke::new(1.0, t.edge), egui::StrokeKind::Inside);
         if self.options {
             let c = pos2(r.right() - Self::ARROW / 2.0 - 2.0, r.center().y + 1.0);
             let arrow = [(-4.0, -2.5), (4.0, -2.5), (0.0, 2.5)].map(|(x, y)| c + vec2(x, y));
-            p.add(Shape::convex_polygon(arrow.to_vec(), t.text_dim, Stroke::NONE));
+            p.add(Shape::convex_polygon(arrow.to_vec(), t.text_2, Stroke::NONE));
         }
         let (message, mark, boxes) = match self.content {
             Content::Words(words) => {
@@ -185,13 +185,13 @@ impl Asked {
         let mut x = r.left() + PAD;
         for (g, gap) in [(message, PAD), (mark, 0.0)] {
             let size = g.size();
-            p.galley(pos2(x, cy - size.y / 2.0), g, t.text_dim);
+            p.galley(pos2(x, cy - size.y / 2.0), g, t.text_2);
             x += size.x + gap;
         }
         for b in boxes {
             x += PAD;
             let size = b.label.size();
-            p.galley(pos2(x, cy - size.y / 2.0), b.label, t.text_faint);
+            p.galley(pos2(x, cy - size.y / 2.0), b.label, t.text_3);
             x += size.x + 3.0;
             field(p, Rect::from_min_size(pos2(x, cy - box_h / 2.0), vec2(b.width, box_h)), b.value, b.active, b.locked);
             x += b.width;
@@ -201,10 +201,10 @@ impl Asked {
 
 /// A box with a value in it: the active one has a text cursor, a locked one a padlock.
 pub(super) fn field(p: &egui::Painter, r: Rect, value: Arc<Galley>, active: bool, locked: bool) {
-    let t = Tokens::get();
+    let t = Colours::get();
     let (size, cy) = (value.size(), r.center().y);
     p.rect_filled(r, 2.0, t.field);
-    let edge = if active { Stroke::new(1.5, t.accent) } else { Stroke::new(1.0, t.text_faint) };
+    let edge = if active { Stroke::new(1.5, t.accent) } else { Stroke::new(1.0, t.text_3) };
     p.rect_stroke(r, 2.0, edge, egui::StrokeKind::Inside);
     p.galley(pos2(r.left() + 5.0, cy - size.y / 2.0), value, t.text);
     if active {
@@ -224,7 +224,7 @@ const LIST_GAP: f32 = 2.0;
 
 /// The words of the options listed, and how high a row is.
 fn option_words(app: &CadApp, p: &egui::Painter) -> Option<(Vec<Arc<Galley>>, f32)> {
-    let ink = Tokens::get().text;
+    let ink = Colours::get().text;
     let words: Vec<_> = app.cmd.options.as_ref()?.keywords.iter().map(|k| p.layout_no_wrap(k.clone(), theme::small(), ink)).collect();
     let row = words.iter().map(|g| g.size().y).fold(12.0, f32::max) + 6.0;
     Some((words, row))
@@ -240,10 +240,10 @@ fn list_size(app: &CadApp, p: &egui::Painter) -> Option<Vec2> {
 fn list_options(app: &mut CadApp, p: &egui::Painter, note: Rect, pointer: Pos2) {
     let (Some(size), Some((words, row_h))) = (list_size(app, p), option_words(app, p)) else { return };
     let Some(menu) = &mut app.cmd.options else { return };
-    let t = Tokens::get();
+    let t = Colours::get();
     let list = Rect::from_min_size(pos2(note.left(), note.bottom() + LIST_GAP), size);
-    p.rect_filled(list, 3.0, t.prompt);
-    p.rect_stroke(list, 3.0, Stroke::new(1.0, t.prompt_border), egui::StrokeKind::Inside);
+    p.rect_filled(list, 3.0, t.ground);
+    p.rect_stroke(list, 3.0, Stroke::new(1.0, t.edge), egui::StrokeKind::Inside);
     let row = |i: usize| Rect::from_min_size(list.min + vec2(2.0, 2.0 + row_h * i as f32), vec2(size.x - 4.0, row_h));
     if let Some(i) = (0..words.len()).find(|i| row(*i).contains(pointer)) {
         menu.index = i;
@@ -251,7 +251,7 @@ fn list_options(app: &mut CadApp, p: &egui::Painter, note: Rect, pointer: Pos2) 
     for (i, (g, option)) in words.into_iter().zip(&menu.keywords).enumerate() {
         let r = row(i);
         if i == menu.index {
-            p.rect_filled(r, 2.0, t.prompt_row);
+            p.rect_filled(r, 2.0, t.chosen);
             p.circle_filled(pos2(r.left() + 9.0, r.center().y), 2.5, t.accent);
         }
         p.galley(pos2(r.left() + 20.0, r.center().y - g.size().y / 2.0), g, t.text);

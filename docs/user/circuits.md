@@ -290,7 +290,7 @@ way, and `-W90 not counted` has not. Panel wires drop little, but they are never
 
 ## The Rating section
 
-**Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
+**Wiring ▸ Wires** and **Wiring ▸ Cables** show a **Rating** section in the right panel for the
 selected wire or cable: **Basis**, the rated or table value, the temperature and bundling or grouping
 factors (an unset factor shows `not set: × 1.00 assumed`), **Carries** with the protective device and a
 tick or a warning, **Supply**, **Volt drop** and **Current drawn**; for cables **Method**, **Voltage** and **System**, for wires **Length**. Each value you type there is one

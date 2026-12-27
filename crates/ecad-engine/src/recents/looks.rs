@@ -1,0 +1,192 @@
+//! A look at a project file from outside, for Home: is it there, does ECAD keep work the file did not get, are there daily
+//! copies of it. The project itself is never opened, and nothing beside it is changed but a lock file that a stopped
+//! session left ([`open_somewhere`]).
+//!
+//! # Semantics
+//! - **Each file on a thread of its own**, one look at a time ([`Looks`]): a drive that does not answer holds only its own
+//!   files' looks.
+//! - **Gone** is only what the system says is not there. A file it will not let ECAD see is not called gone.
+//! - **Work kept** is a journal with something in it ([`ecad_file::journal`]) of a project no session has open. What it
+//!   holds that the file has not is known only once the project is opened, so nobody is told how much it is.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+use ecad_file::journal;
+use ecad_model::ProjectId;
+use ecad_store::WriterLock;
+use ecad_store::disk::{self, LockAttempt};
+
+/// What to look for.
+#[derive(Debug, Clone, Default)]
+pub struct Ask {
+    pub file: PathBuf,
+    /// The project it is, when that is known: ECAD's settings folder may keep its work too.
+    pub project: Option<ProjectId>,
+    /// The program's settings folder.
+    pub settings: Option<PathBuf>,
+    /// The folders with daily copies.
+    pub copies: Vec<PathBuf>,
+}
+
+/// Work ECAD keeps that did not get into the project's file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// It is put back when the project is opened.
+    Kept,
+    /// It cannot be read, whole or in part.
+    Unsure,
+}
+
+/// What a look found.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Found {
+    /// The file is not there.
+    pub gone: bool,
+    pub work: Option<Work>,
+    /// There is a daily copy of it.
+    pub copies: bool,
+}
+
+/// Whether the system says that nothing is at `path`.
+fn gone(path: &Path) -> bool {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    disk::len(path).is_err_and(|e| matches!(e.kind(), NotFound | NotADirectory))
+}
+
+/// Look at one file, now.
+#[must_use]
+pub fn look(a: &Ask) -> Found {
+    let beside = journal::beside(&a.file);
+    let away = a.settings.as_deref().zip(a.project).map(|(dir, id)| journal::untitled(dir, id));
+    let gone = gone(&a.file);
+    let work = (!gone && !open_somewhere(&a.file)).then(|| std::iter::once(&beside).chain(&away).filter_map(|j| work_in(j)).max_by_key(|w| *w as u8));
+    Found { gone, work: work.flatten(), copies: a.copies.iter().any(|all| !crate::copies::copies_of(all, &a.file).is_empty()) }
+}
+
+/// The work in the journal at `path`; `None` when there is none, or it has only its first line.
+fn work_in(path: &Path) -> Option<Work> {
+    let len = disk::len(path).ok()?;
+    let head = disk::read_up_to(path, len.min(4096)).ok()?;
+    if head.iter().all(|b| *b == 0) {
+        return None;
+    }
+    let line = head.iter().position(|b| *b == b'\n').map(|i| i as u64 + 1);
+    match journal::read_header(path) {
+        Ok(_) if line == Some(len) => None,
+        Ok(_) => Some(Work::Kept),
+        Err(_) => Some(Work::Unsure),
+    }
+}
+
+/// Whether a session has the file at `path` open, by its lock. With no lock file there is none, and none is made. The lock
+/// file of a session that ended without closing it is let go of, as opening the project does.
+fn open_somewhere(path: &Path) -> bool {
+    disk::is_file(&disk::lock_path(path)) && !matches!(WriterLock::try_acquire(path, "ecad home"), Ok(LockAttempt::Acquired { .. }))
+}
+
+/// How many projects that never had a file ECAD keeps the work of, in the settings folder `settings`, and no session has
+/// open.
+#[must_use]
+pub fn without_file(settings: &Path) -> usize {
+    let all = disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX).unwrap_or_default();
+    all.iter().filter(|p| journal::read_header(p).is_ok_and(|h| h.base_seq == 0) && work_in(p) == Some(Work::Kept) && !open_somewhere(p)).count()
+}
+
+/// The project in the file at `path`, which is only read.
+///
+/// # Errors
+/// It does not open as a project.
+pub fn project_at(path: &Path) -> Result<ProjectId, crate::ProjectFileError> {
+    let path = crate::file::normalize_resolved(path)?;
+    Ok(ecad_file::binding::Binding::open_read_only(&path, 0, "ecad home")?.project)
+}
+
+#[derive(Debug)]
+enum Told {
+    File(PathBuf, Found),
+    WithoutFile(usize),
+}
+
+/// What the looks found since they were last asked.
+#[derive(Debug, Default)]
+pub struct News {
+    pub files: BTreeMap<PathBuf, Found>,
+    /// [`without_file`], when that was asked.
+    pub without_file: Option<usize>,
+}
+
+/// The looks under way and what they found.
+#[derive(Debug)]
+pub struct Looks {
+    tell: Sender<Told>,
+    told: Receiver<Told>,
+    under_way: BTreeSet<PathBuf>,
+}
+
+impl Default for Looks {
+    fn default() -> Self {
+        let (tell, told) = channel();
+        Looks { tell, told, under_way: BTreeSet::new() }
+    }
+}
+
+impl Looks {
+    /// Look at `a.file` in the background, unless a look at it has not come back yet; `wake` is called there once
+    /// [`Self::take`] has what was found.
+    pub fn ask(&mut self, a: Ask, wake: impl FnOnce() + Send + 'static) {
+        if !self.under_way.insert(a.file.clone()) {
+            return;
+        }
+        let file = a.file.clone();
+        if !self.start(wake, move || Told::File(a.file.clone(), look(&a))) {
+            self.under_way.remove(&file);
+        }
+    }
+
+    /// Count the projects that never had a file ([`without_file`]) in the background.
+    pub fn count_without_file(&mut self, settings: PathBuf, wake: impl FnOnce() + Send + 'static) {
+        self.start(wake, move || Told::WithoutFile(without_file(&settings)));
+    }
+
+    /// Whether a thread for `job` was started.
+    fn start(&self, wake: impl FnOnce() + Send + 'static, job: impl FnOnce() -> Told + Send + 'static) -> bool {
+        let tell = self.tell.clone();
+        let run = move || {
+            if tell.send(job()).is_ok() {
+                wake();
+            }
+        };
+        std::thread::Builder::new().name("ecad-look".into()).spawn(run).is_ok()
+    }
+
+    /// What was found since the last call.
+    pub fn take(&mut self) -> News {
+        let mut news = News::default();
+        for told in self.told.try_iter() {
+            match told {
+                Told::File(file, found) => {
+                    self.under_way.remove(&file);
+                    news.files.insert(file, found);
+                }
+                Told::WithoutFile(n) => news.without_file = Some(n),
+            }
+        }
+        news
+    }
+
+    /// Wait until every look at a file has come back, at most `most` (tests; the window never waits): what was found.
+    pub fn settle(&mut self, most: Duration) -> News {
+        let end = Instant::now() + most;
+        let mut news = self.take();
+        while !self.under_way.is_empty() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(2));
+            let more = self.take();
+            news.files.extend(more.files);
+            news.without_file = more.without_file.or(news.without_file);
+        }
+        news
+    }
+}

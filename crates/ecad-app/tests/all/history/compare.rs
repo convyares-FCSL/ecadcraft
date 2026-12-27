@@ -127,8 +127,7 @@ fn pictures_of_the_list_and_the_marks() {
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [at.x - 30.0, at.y - 80.0], "p2": [at.x + 90.0, at.y + 20.0]})).unwrap();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("rep1-compare-marks.png"));
-    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Dark;
-    h.state_mut().shell.state.sheet = ecad_app::canvas::Sheet::Follow;
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::DARK);
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("rep1-compare-dark.png"));
 }

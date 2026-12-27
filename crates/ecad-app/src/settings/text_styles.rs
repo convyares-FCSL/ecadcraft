@@ -289,7 +289,7 @@ impl TextSection {
                         TextEntry::new(&mut r.height, tr!("settings.text_styles.height")).author_id(&height_id).width(HEIGHT_WIDTH).show(ui);
                     });
                     // No text beside the box: its name is its column's heading.
-                    let bold = ui.checkbox(&mut r.bold, "").accessible_name(tr!("settings.text_styles.bold"));
+                    let bold = ecad_widgets::prim::Checkbox::new(&mut r.bold, "").name(tr!("settings.text_styles.bold")).show(ui);
                     ecad_widgets::prim::author_id(&bold, &format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
                     let current = r.show.clone().unwrap_or_else(|| Shown::On.word().into());
                     ui.add_enabled_ui(!r.show_fixed, |ui| {

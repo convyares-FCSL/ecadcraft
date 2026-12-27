@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::document::book::Book;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, EnclosureIn3d, ItemIn3d, LinkTo3d, Picture, ShapeIn3d, SheetIn3d, WhyLeftOut};
-use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Shows, Size2, TrunkingStyle};
+use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Shows, Size2, TrunkingType};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{
@@ -23,7 +23,7 @@ use ecad_model::{
 
 use super::words::{self, Deed, Kind, Tally};
 use super::{Answer, Decision, Plan, QuestionId, Thing, What};
-use super::{Placed as _, device_place, ecad_run, part_text, plan, run_said, same_size, size_to_take, strip, style_of};
+use super::{Placed as _, device_place, ecad_run, part_text, plan, run_said, same_size, size_to_take, strip, type_of};
 use crate::checks::Sentence;
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
@@ -150,7 +150,7 @@ fn page(doc: &Document, ids: &mut IdAllocator, e: EnclosureId, reports: Option<&
 }
 
 /// Run `r` as a panel item of its own; `None` for a profile ECAD does not have.
-pub(super) fn run_kind(r: &DrawnRun, style: TrunkingStyle) -> Option<PanelItemKind> {
+pub(super) fn run_kind(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<PanelItemKind> {
     let part = PartLine {
         manufacturer: part_text(&r.part.manufacturer),
         manufacturer_part_no: part_text(&r.part.manufacturer_part_no),
@@ -159,7 +159,10 @@ pub(super) fn run_kind(r: &DrawnRun, style: TrunkingStyle) -> Option<PanelItemKi
     let (from, axis, length) = (r.place.from, r.place.axis, r.length);
     Some(match r.kind {
         DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: profile?, part },
-        DrawnRunKind::Trunking(s) => PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, style: s.unwrap_or(style), part },
+        DrawnRunKind::Trunking(s) => {
+            let trunking_type = trunking_type.said_in_file(s);
+            PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, trunking_type, part }
+        }
     })
 }
 
@@ -222,10 +225,10 @@ impl Draft<'_> {
             };
             let own = self.plan.found.twins.get(id).copied().unwrap_or(*id);
             let before = self.doc.panel_items().get(&own);
-            let Some(said) = run_said(r, *face, style_of(before)) else { continue };
+            let Some(said) = run_said(r, *face, &type_of(before)) else { continue };
             let Some(before) = before else {
                 if self.takes(Thing::Item(*id), What::Place) {
-                    self.new_item(*id, *face, run_kind(r, TrunkingStyle::Slotted), said);
+                    self.new_item(*id, *face, run_kind(r, &TrunkingType::Slotted), said);
                     self.tally.add(Deed::Placed, kind);
                 }
                 continue;
@@ -576,7 +579,7 @@ fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What
                 take_part(part, &r.part);
             }
         }
-        PanelItemKind::Trunking { from, axis, length, width, depth, style, part, .. } => {
+        PanelItemKind::Trunking { from, axis, length, width, depth, trunking_type, part, .. } => {
             if takes(What::Place) {
                 (*from, *axis) = (r.place.from, r.place.axis);
             }
@@ -586,10 +589,10 @@ fn run_becomes(it: &mut PanelItem, r: &DrawnRun, face: Face, takes: impl Fn(What
             if takes(What::Section) {
                 (*width, *depth) = (r.width, r.depth);
             }
-            if let DrawnRunKind::Trunking(Some(s)) = r.kind
+            if let DrawnRunKind::Trunking(s) = r.kind
                 && takes(What::Style)
             {
-                *style = s;
+                *trunking_type = trunking_type.said_in_file(s);
             }
             if takes(What::Part) {
                 take_part(part, &r.part);

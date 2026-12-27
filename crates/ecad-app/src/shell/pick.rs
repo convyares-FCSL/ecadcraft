@@ -16,6 +16,7 @@
 //! - Save As lets the system's dialog make folders and ask about replacing a file, so the chosen path is saved to
 //!   with no further question. A Save As that a close waits for continues the close once saved; Cancel keeps the
 //!   project open.
+//! - Find the file, on Home, closes nothing: the file chosen is compared with the project it is sought for.
 //! - A pick starts in the folder of the path it replaces (or the folder for new projects) and suggests its file name.
 //! - A picker that cannot be shown says so; from then on paths are typed in this session.
 
@@ -33,6 +34,8 @@ use crate::shell::app::{App, DialogKind};
 pub enum PickFor {
     /// The project file to open.
     OpenProject,
+    /// Where the project on Home's list with this path is now.
+    FindProject(String),
     /// Where Save As writes the project.
     SaveAs,
     /// Publish's PDF file (its folder and name fields).
@@ -218,6 +221,7 @@ impl App {
         if self.typed_paths() {
             match what {
                 PickFor::OpenProject => self.close_then(crate::shell::app::AfterClose::Open),
+                PickFor::FindProject(path) => self.find_typed(path),
                 PickFor::SaveAs => {
                     let closing = self.files.pick_close.take();
                     self.show_path_dialog(DialogKind::SaveAs, closing);
@@ -247,6 +251,10 @@ impl App {
             PickFor::OpenProject => {
                 let here = self.status().and_then(|s| s.file.path).as_deref().and_then(file).and_then(|p| p.parent().map(Path::to_path_buf));
                 start(here, PickRequest::open(PROJECTS).title(tr!("shell.pick.open_project")).filter(tr!("shell.pick.ecad_project"), &["ecad"]))
+            }
+            PickFor::FindProject(path) => {
+                let was = file(path).and_then(|p| p.parent().map(Path::to_path_buf));
+                start(was, PickRequest::open(PROJECTS).title(tr!("shell.home.find_file")).filter(tr!("shell.pick.ecad_project"), &["ecad"]))
             }
             PickFor::SaveAs => {
                 let status = self.status();
@@ -314,6 +322,7 @@ impl App {
             self.files.picker_failed = true;
             match what {
                 PickFor::OpenProject => self.close_then(crate::shell::app::AfterClose::Open),
+                PickFor::FindProject(path) => self.find_typed(path),
                 PickFor::SaveAs => {
                     let closing = self.files.pick_close.take();
                     self.show_path_dialog(DialogKind::SaveAs, closing);
@@ -335,6 +344,7 @@ impl App {
                 self.files.pending_open = Some(text);
                 self.close_then(crate::shell::app::AfterClose::Open);
             }
+            PickFor::FindProject(path) => self.find_at(&path, &text),
             PickFor::SaveAs => self.save_as_picked(&text),
             PickFor::PdfFile => {
                 if let Some(d) = &mut self.dialogs.print_book {

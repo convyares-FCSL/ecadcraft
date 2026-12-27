@@ -50,15 +50,15 @@ pub fn specs() -> Vec<ecad_canvas::CommandSpec> {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CanvassheetParams {
-    /// The dark sheet (true) or the paper one (false).
-    pub dark: bool,
+    /// The sheet: `white` or `dark`.
+    pub sheet: String,
 }
 
 /// `canvassheet`'s answer.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct CanvassheetReply {
-    /// The dark sheet (true) or the paper one (false), as asked.
-    pub dark: bool,
+    /// The sheet the project is shown on now.
+    pub sheet: String,
     /// Whether the sheet changed.
     pub changed: bool,
 }
@@ -74,8 +74,10 @@ impl ecad_electrical::commands::run::Request for Canvassheet {
 
 impl crate::commands::input::Command for Canvassheet {
     fn run(params: CanvassheetParams, s: &mut ecad_canvas::Session) -> Result<CanvassheetReply, ecad_electrical::CmdError> {
-        let dark = params.dark;
-        let sheet = if dark { &ecad_model::palette::sheet::DARK } else { &ecad_model::palette::sheet::PAPER };
+        let Some(sheet) = ecad_model::palette::Sheet::named(&params.sheet) else {
+            let words: Vec<&str> = ecad_model::palette::sheet::SHEETS.iter().map(|s| s.word).collect();
+            return Err(ecad_electrical::CmdError::input(format!("`sheet` is one of {}, not {:?}", words.join(", "), params.sheet)));
+        };
         let changed = crate::commands::in_any_page(s, |p, pg| {
             let changed = *p.display.sheet != *sheet;
             p.display.sheet = sheet;
@@ -85,7 +87,7 @@ impl crate::commands::input::Command for Canvassheet {
             }
             Ok(changed)
         })?;
-        Ok(CanvassheetReply { dark, changed })
+        Ok(CanvassheetReply { sheet: sheet.word.into(), changed })
     }
 }
 

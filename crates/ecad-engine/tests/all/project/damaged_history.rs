@@ -25,13 +25,12 @@ fn saved_twice(h: &mut H, path: &str) -> Vec<ecad_model::Transaction> {
     h.p(|p| p.ledger.full_log().unwrap())
 }
 
-/// The file `path` with one byte of the record of its step `seq` changed.
+/// The file `path` with one byte of the row of its step `seq` changed (a step that is not packed with others).
 pub(crate) fn damage_step(path: &str, seq: u64) {
     let store = ecad_file::Store::open(path.as_ref(), false).unwrap();
     let r = store.reader().unwrap();
     let (main, _) = r.branches().unwrap().into_iter().find(|(_, b)| b.is_main()).unwrap();
-    let (flag, chain, body) = r.tx(main, seq).unwrap().unwrap();
-    let row = ecad_file::schema::tx_value(flag, &chain, &body);
+    let (_, row) = r.step_rows(main, seq..=seq).unwrap().remove(0);
     drop((r, store));
     let mut bytes = std::fs::read(path).unwrap();
     let at: Vec<usize> = bytes.windows(row.len()).enumerate().filter(|(_, w)| *w == row.as_slice()).map(|(i, _)| i).collect();

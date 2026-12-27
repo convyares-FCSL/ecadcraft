@@ -70,6 +70,7 @@ fn point(owner: impl Into<ecad_model::ConnectionPointOwner>, key: Option<&str>, 
         protective_earth: false,
         not_used: false,
         heading: None,
+        seat: None,
         role: None,
     }
 }

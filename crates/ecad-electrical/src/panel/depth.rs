@@ -5,8 +5,10 @@
 //! # Semantics
 //! - The cabinet's own directions are x from its left and y from its bottom, seen from the front, and z from its back to its shut
 //!   door. The plate and the door are centred on its front ([`Cabinet`]); the plate's front is **Plate to door** behind the door.
-//! - A device is a box: its footprint by its depth, from the front of the rail it is on or from its face. One in a door or a wall
-//!   reaches **Depth behind** the other way too. A rail and a trunking run are boxes; a cut-out, a fitted plate, a busbar and a dimension are not.
+//! - A device is a box: its footprint by its depth, from the front of the rail it is on or from its face. One with a shape is a box for
+//!   each part of it ([`crate::panel::shape::boxes`]), and is still one thing: it meets another once, by the most any part does. One in a
+//!   door or a wall reaches **Depth behind** the other way too. A rail, a trunking run and a busbar on its devices, from the front of its rail, are boxes;
+//!   a cut-out, a fitted plate and a dimension are not.
 //! - A blank gives no result: with no plate to door nothing on the plate has a place in the cabinet, and a device with no depth, or
 //!   one in a door or wall with no depth behind, has no box ([`Solid::box_in`]). It is named as not checked, never as clear.
 //! - Two boxes on different faces that reach into each other by more than [`BUTTED_MM`] every way meet, and so does a box on the
@@ -24,7 +26,8 @@ use ecad_model::{DeviceId, Document, EnclosureId, PanelItemId, Pt, Representatio
 
 use crate::checks::{Fill, Sentence};
 use crate::devices::tags::tag_words;
-use crate::panel::geometry::{BUTTED_MM, Rect, item_rect};
+use crate::panel::geometry::{BUTTED_MM, Rect, item_rect, rect_on_device};
+use crate::panel::shape::{Step, boxes};
 use crate::panel::{Footprint, footprint_area, footprints};
 use crate::wires::label_grid::Grid;
 
@@ -34,6 +37,8 @@ pub enum Thing {
     Device(DeviceId, RepresentationId),
     /// A rail or a trunking run.
     Run(PanelItemId),
+    /// A busbar laid across devices.
+    Busbar(DeviceId, PanelItemId),
 }
 
 /// A box in the cabinet: from and to along x, y and z, millimetres.
@@ -173,7 +178,7 @@ impl<'a> Cabinet<'a> {
     }
 }
 
-/// Something that stands on a face, and how far it reaches out of it.
+/// Something that stands on a face, or a part of it, and how far it reaches out of it. The parts of one thing are next to each other.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Solid {
     pub of: Thing,
@@ -206,35 +211,56 @@ pub fn goes_through(mounting: Option<Mounting>, face: Face, on_rail: bool) -> bo
     face != Face::Plate && !on_rail && !matches!(mounting, Some(Mounting::Rail | Mounting::Plate))
 }
 
-fn device(doc: &Document, f: &Footprint) -> Option<Solid> {
-    let sheet = &doc.devices().get(&f.device)?.datasheet;
-    let rail = f.place.rail.and_then(|r| match doc.panel_items().get(&r)?.kind {
+/// How far the front of rail `rail` is from its face.
+fn rail_front(doc: &Document, rail: PanelItemId) -> Option<f64> {
+    match doc.panel_items().get(&rail)?.kind {
         PanelItemKind::Rail { profile, .. } => Some(profile.height().0),
         _ => None,
-    });
-    let through = goes_through(sheet.mounting, f.place.face, rail.is_some());
+    }
+}
+
+fn busbar(doc: &Document, id: PanelItemId, it: &ecad_model::PanelItem) -> Option<Solid> {
+    let PanelItemKind::Busbar { device, rail, .. } = &it.kind else { return None };
     Some(Solid {
+        of: Thing::Busbar(*device, id),
+        face: it.face,
+        area: crate::panel::busbar_span(doc, it)?.bar,
+        from: rail_front(doc, *rail)?,
+        depth: doc.devices().get(device)?.datasheet.size.and_then(|s| s.depth).map(|d| d.0),
+        behind: Some(0.0),
+    })
+}
+
+fn device(doc: &Document, f: &Footprint) -> Vec<Solid> {
+    let Some(sheet) = doc.devices().get(&f.device).map(|d| &d.datasheet) else { return Vec::new() };
+    let rail = f.place.rail.and_then(|r| rail_front(doc, r));
+    let through = goes_through(sheet.mounting, f.place.face, rail.is_some());
+    let whole = Solid {
         of: Thing::Device(f.device, f.rep),
         face: f.place.face,
         area: footprint_area(doc, f),
         from: rail.unwrap_or(0.0),
         depth: sheet.size.and_then(|s| s.depth).map(|d| d.0),
         behind: if through { sheet.behind.map(|b| b.0) } else { Some(0.0) },
-    })
+    };
+    let Some((size, shape)) = sheet.size.zip(sheet.shape.as_ref()) else { return vec![whole] };
+    let part = |s: Step| Solid { area: rect_on_device(size.front(), &f.place, &s.area), depth: s.depth, ..whole };
+    boxes(&size, Some(shape)).into_iter().map(part).collect()
 }
 
-/// Every device, rail and trunking run on enclosure `e`.
+/// Every device, busbar, rail and trunking run on enclosure `e`.
 pub fn solids(doc: &Document, e: EnclosureId) -> Vec<Solid> {
     let runs = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).filter_map(|(id, it)| {
         let depth = match &it.kind {
             PanelItemKind::Rail { profile, .. } => profile.height(),
             PanelItemKind::Trunking { depth, .. } => *depth,
+            PanelItemKind::Busbar { .. } => return busbar(doc, *id, it),
             _ => return None,
         };
         let Mm(depth) = depth;
         Some(Solid { of: Thing::Run(*id), face: it.face, area: item_rect(&it.kind)?, from: 0.0, depth: Some(depth), behind: Some(0.0) })
     });
-    runs.chain(footprints(doc, e).iter().filter_map(|f| device(doc, f))).collect()
+    runs.chain(footprints(doc, e).iter().flat_map(|f| device(doc, f))).collect()
 }
 
 /// What a thing on the plate meets, or is nearest to.
@@ -325,6 +351,22 @@ fn rank(face: Face) -> (u8, Face) {
     (rank, face)
 }
 
+/// `found` with each two things in it once, by the most their parts meet.
+fn once(found: Vec<Clash>, solids: &[Solid]) -> Vec<Clash> {
+    let thing = |i: usize| solids.get(i).map(|s| (s.of, s.face));
+    let mut at: BTreeMap<_, usize> = BTreeMap::new();
+    let mut out: Vec<Clash> = Vec::new();
+    for c in found {
+        let n = *at.entry((thing(c.a), c.b.solid().map(thing))).or_insert(out.len());
+        match out.get_mut(n) {
+            Some(had) if had.by < c.by => *had = c,
+            Some(_) => {}
+            None => out.push(c),
+        }
+    }
+    out
+}
+
 /// Those of `solids`, all that stands on `enc`, that meet with its door shut.
 pub fn clashes(enc: &Enclosure, solids: &[Solid]) -> Vec<Clash> {
     let cabinet = Cabinet::new(enc);
@@ -349,7 +391,7 @@ pub fn clashes(enc: &Enclosure, solids: &[Solid]) -> Vec<Clash> {
             }
         }
     }
-    out
+    once(out, solids)
 }
 
 /// The smallest gap between what is on the plate's side and what is on the door's.
@@ -416,7 +458,7 @@ pub struct Findings {
     pub gap: Option<Sentence>,
     /// What was not judged, by what is missing.
     pub unchecked: Vec<Sentence>,
-    /// Those of the solids the view names, by their place in the list, with their name.
+    /// The things the view names, each by the place in the list of its first solid, with its name.
     pub named: Vec<(usize, Sentence)>,
 }
 
@@ -428,7 +470,7 @@ const MOST_NAMED: usize = 3;
 pub fn findings(doc: &Document, e: EnclosureId, enc: &Enclosure, depth: &Depth) -> Findings {
     let runs: BTreeMap<_, _> = crate::panel::checks::run_names(doc, e).into_iter().collect();
     let name = |i: usize| match depth.solids.get(i).map(|s| s.of) {
-        Some(Thing::Device(d, _)) => Fill::own(tag_words(doc, d)),
+        Some(Thing::Device(d, _) | Thing::Busbar(d, _)) => Fill::own(tag_words(doc, d)),
         Some(Thing::Run(id)) => runs.get(&id).map_or_else(|| Fill::Text(String::new()), |n| Fill::own(n.sentence())),
         None => Fill::Text(String::new()),
     };
@@ -462,6 +504,9 @@ pub fn findings(doc: &Document, e: EnclosureId, enc: &Enclosure, depth: &Depth) 
         };
         out.gap = Some(said.with("mm", mm(g.mm.max(0.0))).with("a", name(g.a)));
     }
+    // A thing of several parts is named once, by its first.
+    let first = |i: usize| depth.solids.iter().take(i).rposition(|s| depth.solids.get(i).is_some_and(|x| x.of != s.of)).map_or(0, |n| n + 1);
+    named.iter_mut().for_each(|i| *i = first(*i));
     named.sort_unstable();
     named.dedup();
     out.named = named.into_iter().map(|i| (i, Sentence::subject(name(i)))).collect();
@@ -473,7 +518,8 @@ pub fn findings(doc: &Document, e: EnclosureId, enc: &Enclosure, depth: &Depth) 
             _ => out.unchecked.push(Sentence::new(one).with("tags", tags)),
         }
     };
-    let blank = |is: fn(&Solid) -> bool| depth.solids.iter().enumerate().filter(|(_, s)| is(s)).map(|(i, _)| i).collect::<Vec<_>>();
+    let blank =
+        |is: fn(&Solid) -> bool| depth.solids.iter().enumerate().filter(|(i, s)| is(s) && first(*i) == *i).map(|(i, _)| i).collect::<Vec<_>>();
     without(blank(|s| s.depth.is_none()), "Not checked: no depth for {tags}", "Not checked: no depth for {tags} and {n} more");
     without(blank(|s| s.behind.is_none()), "Not checked: no depth behind for {tags}", "Not checked: no depth behind for {tags} and {n} more");
     if enc.room.is_none() {

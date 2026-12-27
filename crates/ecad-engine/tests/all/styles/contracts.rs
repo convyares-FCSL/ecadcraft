@@ -654,9 +654,11 @@ pub(crate) fn save_and_reopen(mut h: H, dir: &std::path::Path, name: &str, seed:
 /// `record.rs` / `v1.rs` arms).
 pub(crate) fn records_round_trip(h: &mut H) {
     let log = h.p(|p| p.ledger.full_log().unwrap());
+    let mut doc = ecad_model::Document::default();
     for tx in &log {
-        let v = ecad_file::record::tx_value(tx, &[0; 32]).unwrap_or_else(|e| panic!("{}: {e}", tx.label));
+        let v = ecad_file::record::tx_value(tx).unwrap_or_else(|e| panic!("{}: {e}", tx.label));
         let back = ecad_file::record::decode_tx(&v).unwrap_or_else(|e| panic!("{}: {e:?}", tx.label));
+        let back = back.apply(&mut doc).unwrap_or_else(|e| panic!("{}: {e}", tx.label));
         assert_eq!(&back, tx, "{}: the record reads back as written", tx.label);
     }
 }
@@ -689,12 +691,18 @@ pub(crate) fn is_new_op(op: &Op) -> bool {
 /// The record JSON of the last transaction, for building stored values no command writes.
 pub(crate) fn last_tx_json(h: &mut H) -> Value {
     let tx = last_tx(h);
-    ecad_file::record::tx_value(&tx, &[0; 32]).unwrap()
+    ecad_file::record::tx_value(&tx).unwrap()
 }
 
-/// Decode a record JSON back into its ops (as an older or hostile file is read).
-pub(crate) fn decoded_ops(v: &Value) -> Vec<Op> {
-    ecad_file::record::decode_tx(v).unwrap_or_else(|e| panic!("a hostile but well-formed record still reads: {e:?}")).ops
+/// The ops of a record JSON on `doc`, the state just before them (as a hostile file is read); `Err` when it does not read.
+pub(crate) fn read_ops(v: &Value, doc: &ecad_model::Document) -> Result<Vec<Op>, String> {
+    let tx = ecad_file::record::decode_tx(v).map_err(|e| format!("{e:?}"))?;
+    Ok(tx.apply(&mut doc.clone()).map_err(|e| e.to_string())?.ops)
+}
+
+/// [`read_ops`] of a hostile but well-formed record.
+pub(crate) fn decoded_ops(v: &Value, doc: &ecad_model::Document) -> Vec<Op> {
+    read_ops(v, doc).unwrap_or_else(|e| panic!("a hostile but well-formed record still reads: {e}"))
 }
 
 /// The first JSON object under `v` that has key `k`.
@@ -1023,12 +1031,12 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
     for (k, v) in [("height", json!("NaN")), ("weight", json!("heavy")), ("colour", json!("PURPLISH\u{7}")), ("height", json!("3"))] {
         let mut tx = template.clone();
         find_obj_mut(&mut tx, "body").expect("a record with a body").insert("body".into(), json!({"text": {k: v}}));
-        assert!(ecad_file::record::decode_tx(&tx).is_err(), "{k}={v}");
+        assert!(read_ops(&tx, &h.doc()).is_err(), "{k}={v}");
     }
     for (k, v) in [("height", json!(11.0)), ("height", json!(-1.0)), ("height", json!(1e308))] {
         let mut tx = template.clone();
         find_obj_mut(&mut tx, "body").expect("a record with a body").insert("body".into(), json!({"text": {k: v}}));
-        let ops = decoded_ops(&tx);
+        let ops = decoded_ops(&tx, &h.doc());
         inject(&mut h, ops.clone());
         let st = ecad_drawing_style::text::text_style(&h.doc(), TextKind::Tag);
         assert!(near(st.height, 2.0) && st.weight == ecad_model::objects::styles::text::Weight::Bold, "{k}={v:?}: the built-in tag style");
@@ -1523,28 +1531,28 @@ fn a_hostile_style_file_opens_draws_and_reports() {
     h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Seed", "copy_of": "tag"})).unwrap();
     let template = last_tx_json(&mut h);
     let mut ops = Vec::new();
+    let doc = h.doc();
     let make = |id: String, cat: &str, name: String, fields: Value| {
         let mut v = template.clone();
         let rec = find_obj_mut(&mut v, "catalogue").expect("SetStyle has a catalogue");
         rec.insert("catalogue".into(), json!(cat));
         rec.insert("id".into(), json!(id));
-        rec.insert("before".into(), Value::Null);
         let after = find_obj_mut(&mut v, "body").expect("a record");
         after.insert("name".into(), json!(name));
         after.insert("body".into(), json!({ cat: fields }));
         v
     };
     for i in 0..2000u32 {
-        ops.extend(decoded_ops(&make(format!("#{:032x}", 0xbad0_0000u64 + u64::from(i)), "text", format!("S{i}"), json!({"height": 3.0}))));
+        ops.extend(decoded_ops(&make(format!("#{:032x}", 0xbad0_0000u64 + u64::from(i)), "text", format!("S{i}"), json!({"height": 3.0})), &doc));
     }
-    ops.extend(decoded_ops(&make(format!("#{:032x}", 0xfeed_0002u64), "text", "Huge".into(), json!({"height": 1e308}))));
+    ops.extend(decoded_ops(&make(format!("#{:032x}", 0xfeed_0002u64), "text", "Huge".into(), json!({"height": 1e308})), &doc));
     // A name past 64 characters does not read.
-    assert!(ecad_file::record::decode_tx(&make(format!("#{:032x}", 0xfeed_0003u64), "text", "N".repeat(10_000), json!({}))).is_err());
+    assert!(read_ops(&make(format!("#{:032x}", 0xfeed_0003u64), "text", "N".repeat(10_000), json!({})), &doc).is_err());
     // Unknown fields are a read error, not kept and listed.
     let many: serde_json::Map<String, Value> = (0..100).map(|i| (format!("f{i}"), json!("x"))).collect();
-    assert!(ecad_file::record::decode_tx(&make(format!("#{:032x}", 0xfeed_0001u64), "text", "Many".into(), Value::Object(many))).is_err());
+    assert!(read_ops(&make(format!("#{:032x}", 0xfeed_0001u64), "text", "Many".into(), Value::Object(many)), &doc).is_err());
     let wobble = make(format!("#{:032x}", 0xfeed_0004u64), "text", "Unknown field".into(), json!({"height": 3.0, "wobble": "on"}));
-    assert!(ecad_file::record::decode_tx(&wobble).is_err());
+    assert!(read_ops(&wobble, &doc).is_err());
     ops.push(Op::SetProperty {
         object: ObjectRef::Device(k),
         key: "text.tag.style".into(),

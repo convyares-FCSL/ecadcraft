@@ -757,7 +757,7 @@ mod tests {
         let p = |kind, start, len, lw| Mark {
             handle: Handle(1),
             color: Rgb(255, 255, 255),
-            aci7: true,
+            ground: crate::own::doc::color::Ground::Ink,
             lw,
             transparency: 0,
             kind,

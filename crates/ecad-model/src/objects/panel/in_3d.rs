@@ -17,7 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Axis, CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, QuarterTurn, RailProfile, Size2, Size3, TrunkingStyle, pos_ok, size_ok};
+use super::{Axis, CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, QuarterTurn, RailProfile, Size2, Size3, TrunkingType, pos_ok, size_ok};
 use crate::Word;
 use crate::geometry::units::{Mm, number_text};
 use crate::naming::text::Text;
@@ -161,7 +161,8 @@ pub enum ItemIn3d {
         length: Mm,
         width: Mm,
         depth: Mm,
-        style: TrunkingStyle,
+        #[serde(rename = "type")]
+        trunking_type: TrunkingType,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         part_no: Option<PartText>,
     },
@@ -198,8 +199,8 @@ impl ItemIn3d {
             ItemIn3d::Rail { face, from, axis, length, profile, part_no } => {
                 format!("rail {} {} mm {}", profile.word(), mm(*length), run(face, from, axis, part_no))
             }
-            ItemIn3d::Trunking { face, from, axis, length, width, depth, style, part_no } => {
-                format!("{} trunking {}x{} {} mm {}", style.word(), mm(*width), mm(*depth), mm(*length), run(face, from, axis, part_no))
+            ItemIn3d::Trunking { face, from, axis, length, width, depth, trunking_type, part_no } => {
+                format!("{} trunking {}x{} {} mm {}", trunking_type.name(), mm(*width), mm(*depth), mm(*length), run(face, from, axis, part_no))
             }
             ItemIn3d::CutOut { face, at, shape } => {
                 let size = match shape {

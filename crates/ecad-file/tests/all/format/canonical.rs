@@ -114,8 +114,8 @@ fn record_and_definition_hashes_are_pinned() {
     ];
     let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
     for tx in f.ledger.log() {
-        let v = ecad_file::record::tx_value(tx, &prev).unwrap();
-        prev = chain::tx_hash(&canonical(&v).unwrap());
+        let v = ecad_file::record::tx_value(tx).unwrap();
+        prev = chain::tx_hash(&prev, &canonical(&v).unwrap());
     }
     let head = ("head", chain::hex(&prev));
     let want = [
@@ -159,7 +159,7 @@ fn record_and_definition_hashes_are_pinned() {
         // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run and a
         // cut-out that differ from ECAD's, a footprint moved since, a page with device detail off, and a page of two
         // walls with a hole in one.
-        ("head", "6e5af3152b42cf8cf7bea8d0066e3ddd9264ba89971338e642ebe8f3d4a78df1"),
+        ("head", "b21058fef174ec2bb801d6972cddf565e7a36e2e3b279e69c9779f6507889518"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -173,9 +173,9 @@ fn record_and_definition_hashes_are_pinned() {
 /// release bumps it, and this pin takes the new number and hashes; a later one in the same release renews the hashes at
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
-    version: 13,
-    records: "6e5af3152b42cf8cf7bea8d0066e3ddd9264ba89971338e642ebe8f3d4a78df1",
-    snapshot: "40d699356acbeb5f5eaf5a27fad1391dd6752691d74bb49d54e660e64a812e10",
+    version: 14,
+    records: "b21058fef174ec2bb801d6972cddf565e7a36e2e3b279e69c9779f6507889518",
+    snapshot: "bbb1ee494be6348137358e7e4324d22b0f6a92a76dcb00e70550b77138d7755b",
 };
 
 /// See [`PIN`].
@@ -196,8 +196,8 @@ fn golden_hashes() -> (String, String) {
     let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
     let mut high = ecad_model::naming::tag::HighWater::default();
     for tx in f.ledger.log() {
-        let v = ecad_file::record::tx_value(tx, &prev).unwrap();
-        prev = chain::tx_hash(&canonical(&v).unwrap());
+        let v = ecad_file::record::tx_value(tx).unwrap();
+        prev = chain::tx_hash(&prev, &canonical(&v).unwrap());
         ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
     }
     let (set, _) = build_full(f.ledger.document(), &ModelMeta { tag_high: high }).unwrap();

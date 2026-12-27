@@ -808,11 +808,9 @@ fn history_of(path: &str) -> Vec<u8> {
     let mut out = Vec::new();
     for (id, _) in r.branches().unwrap() {
         let last = r.last_seq(id).unwrap().unwrap_or(0);
-        for (seq, flag, chain, body) in r.tx_range(id, 1..=last).unwrap() {
+        for (seq, row) in r.step_rows(id, 1..=last).unwrap() {
             out.extend_from_slice(&seq.to_be_bytes());
-            out.push(flag);
-            out.extend_from_slice(&chain);
-            out.extend_from_slice(&body);
+            out.extend_from_slice(&row);
         }
     }
     out

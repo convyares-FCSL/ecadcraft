@@ -10,8 +10,8 @@ same everywhere. It knows nothing about projects, documents or commands. The can
 colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 
 ## Contents
-- `tokens`: the screen tokens as `const` data: `shell` (the Slate Dark and Light shell colours, with
-  contrast checks), `ui_type`, `space`, `size`, `radius`, `shadow`, `wheel`, `line` (screen
+- `tokens`: the screen tokens as `const` data: `shell` (each theme's colours, with contrast checks: a further theme is
+  one more table), `fade` (how strong a faded colour is), `ui_type`, `space`, `size`, `radius`, `shadow`, `wheel`, `line` (screen
   strokes in pixels) and `icon` (the names of the shell's icons).
 - `style`: sets egui's visuals, spacing and text styles from the tokens (`set_theme`).
 - `control`: components for values: `TextEntry`, `Select`, `Toggle`, `ValueBox`, `TextArea`, `read_text`, `link`.

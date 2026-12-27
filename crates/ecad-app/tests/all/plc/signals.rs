@@ -181,7 +181,7 @@ fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
     take(&h, &deltas, "056-plc.png");
 
     // The light theme of the list.
-    h.state_mut().shell.state.theme = ecad_app::shell::state::Theme::Light;
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::LIGHT);
     h.run_steps(4);
     take(&h, &deltas, "056-plc-light.png");
 }

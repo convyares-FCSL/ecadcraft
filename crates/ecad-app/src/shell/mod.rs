@@ -52,6 +52,7 @@ pub(crate) mod name_box;
 pub mod new_page;
 pub mod pick;
 pub mod placing;
+pub mod recents;
 pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;
@@ -60,6 +61,7 @@ pub mod status_bar;
 pub mod symbol_library;
 pub mod table_editor;
 pub(crate) mod text_panel;
+pub mod theme;
 pub mod title_bar;
 pub mod toggles;
 pub mod tool_strip;
@@ -143,7 +145,7 @@ impl ListsView {
     pub fn of(w: Workspace, tab: Tab) -> Option<ListsView> {
         Some(match (w, tab) {
             (Workspace::Devices, Tab::Devices) => ListsView::Devices,
-            (Workspace::Terminals, Tab::Strips | Tab::Bridges) => ListsView::TerminalBlocks,
+            (Workspace::Terminals, Tab::Strips) => ListsView::TerminalBlocks,
             (Workspace::Terminals, Tab::Connectors) => ListsView::Connectors,
             (Workspace::Terminals, Tab::TerminalList) => ListsView::TerminalList,
             (Workspace::Plc, Tab::IoList) => ListsView::IoList,
@@ -546,11 +548,8 @@ impl App {
         for line in std::mem::take(&mut self.shell.notes) {
             self.cad.session.echo(line);
         }
-        // A past revision open read-only: every table cell refuses its edit in the engine's words, as Properties.
-        let why = match (&self.panel.revision, self.project.clone()) {
-            (Some(_), Some(p)) => p.read(&mut self.cad.session, |p, _| p.display.revision_view.as_ref().map(|v| v.refusal())).ok().flatten(),
-            _ => None,
-        };
+        // A past revision or a sample open read-only: every table cell refuses its edit in the engine's words, as Properties.
+        let why = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.view_refusal()).ok()).flatten();
         // Nor may a cell be edited while an agent has control.
         let why = self.agent.control.person_refusal().or(why);
         ecad_widgets::table::lock_all(ui.ctx(), why.as_deref());
@@ -580,7 +579,7 @@ impl App {
         crate::settings::show(self, ui);
         // The + Page picker takes its keys before the shell's.
         self.new_page_frame(ui.ctx());
-        self.track_recent();
+        self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
         keys::function_keys(self, ui.ctx());
         // With no project open only the title bar and Home show.
@@ -597,7 +596,7 @@ impl App {
                 self.shell.home.open = false;
             }
         } else {
-            self.shell.home.sample = None;
+            self.shell.home.samples = None;
             keys::handle(self, ui.ctx(), &slots);
         }
         self.refresh_panel();

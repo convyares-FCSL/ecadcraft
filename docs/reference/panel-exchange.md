@@ -16,7 +16,7 @@ guide [Panel layout in 3D](../user/panel-3d.md).
   front. ECAD writes `plate`, and `door` for the outside of the door. A device on another of ECAD's faces is in the file with `placement`
   `null`, a rail, trunking run or cut-out there is left out, and the export says how many. The mounting `wall` is written as `null`.
 - Other words are ECAD's own: axes `horizontal` and `vertical`; rail profiles `ts35x7.5`,
-  `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray`; mountings `rail`, `plate`, `door`.
+  `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray` (a run whose type is a name of your own is written as `slotted`); mountings `rail`, `plate`, `door`.
 - Every key is always written; a value that is not set is `null`.
 
 | Key | Holds |

@@ -188,10 +188,36 @@ impl<'a> Journal<'a> {
         Ok(())
     }
 
-    /// Keep the applied ops.
-    pub(super) fn commit(mut self) {
+    /// Read `recorded` in order, each against the document as the ones before it leave it, and apply it; the nets are
+    /// settled once at the end.
+    fn apply_recorded(&mut self, recorded: Vec<RecordedOp>, touched: &mut Touched) -> Result<()> {
+        let each = recorded.into_iter().try_for_each(|r| {
+            let op = r.into_op(self.doc, OpSide::Before)?;
+            self.push(op, touched)
+        });
+        crate::document::op::settle(self.doc);
+        each
+    }
+
+    /// Append `op` and apply it, with the nets not settled.
+    fn push(&mut self, op: Op, touched: &mut Touched) -> Result<()> {
+        // In the journal before anything else can fail, so a panic after it still rolls it back.
+        let ops = self.ops.to_mut();
+        ops.truncate(self.applied);
+        ops.push(op);
+        if let Some(op) = ops.last() {
+            op.apply_unsettled(self.doc, true)?;
+            self.applied += 1;
+            touched.add(op);
+        }
+        Ok(())
+    }
+
+    /// Keep the applied ops, and return them.
+    pub(super) fn commit(mut self) -> std::borrow::Cow<'a, [Op]> {
         self.open = false;
         self.doc.conn.release();
+        std::mem::take(&mut self.ops)
     }
 
     /// Revert the applied ops. Returns the failure, if a revert failed (the document has then
@@ -298,6 +324,61 @@ pub(super) fn apply_tx_at(
     debug_assert!(rollback_failure.is_none(), "{rollback_failure:?}");
     debug_assert!(disagreement.is_none(), "{disagreement:?}");
     result
+}
+
+/// [`apply_tx_at`] for the ops of a transaction as recorded: the ops, whole.
+pub(super) fn apply_recorded_at(
+    doc: &mut Document, ops: Vec<RecordedOp>, level: Level, history: Option<Committed<'_>>, health: &mut Health,
+    then: impl FnOnce(&[Op]) -> Result<()>,
+) -> Result<Vec<Op>> {
+    let mut journal = Journal::new(doc, &[], history, health);
+    let mut touched = Touched::default();
+    let (result, disagreement) = match journal.apply_recorded(ops, &mut touched) {
+        Ok(()) => validate_at(journal.doc, &touched, level),
+        Err(e) => (Err(e), None),
+    };
+    let result = result.and_then(|()| then(&journal.ops));
+    let (result, rollback_failure) = match result {
+        Ok(()) => (Ok(journal.commit().into_owned()), None),
+        Err(e) => (Err(e), journal.roll_back()),
+    };
+    debug_assert!(rollback_failure.is_none(), "{rollback_failure:?}");
+    debug_assert!(disagreement.is_none(), "{disagreement:?}");
+    result
+}
+
+/// The ops of a transaction as recorded, whole, read from `doc`, the state just after it: each op is taken back to
+/// read the one before it, and `doc` is left as it was.
+///
+/// # Errors
+/// An op that does not fit the document.
+pub(super) fn read_back(doc: &mut Arc<Document>, ops: Vec<RecordedOp>, history: Option<Committed<'_>>, health: &mut Health) -> Result<Vec<Op>> {
+    // The ops before the first change say all of themselves.
+    let Some(first) = ops.iter().position(|o| matches!(o, RecordedOp::Change(_))) else {
+        return ops.into_iter().map(|o| o.into_op(doc, OpSide::After)).collect();
+    };
+    let last = ops.len().saturating_sub(1);
+    if first == last {
+        return ops.into_iter().map(|o| o.into_op(doc, OpSide::After)).collect();
+    }
+    let mut journal = Journal::new(Arc::make_mut(doc), &[], history, health);
+    let mut touched = Touched::default();
+    let mut out = Vec::with_capacity(ops.len());
+    let read = ops.into_iter().enumerate().rev().try_for_each(|(i, recorded)| {
+        let op = recorded.into_op(journal.doc, OpSide::After)?;
+        if i > first {
+            journal.push(op.inverse(), &mut touched)?;
+        }
+        out.push(op);
+        Ok(())
+    });
+    crate::document::op::settle(journal.doc);
+    let failed = journal.roll_back();
+    drop(journal);
+    debug_assert!(failed.is_none(), "{failed:?}");
+    read?;
+    out.reverse();
+    Ok(out)
 }
 
 /// Whether [`apply_tx_extended`] keeps the transaction (a commit) or reverts it once read (a trial).

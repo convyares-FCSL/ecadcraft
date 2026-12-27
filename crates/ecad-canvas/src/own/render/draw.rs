@@ -4,7 +4,7 @@
 use super::areas::{self, FillRule, WideLine};
 use super::dashes::{Dashes, Layout};
 use super::{DisplayList, Kind, MAX_TRANSPARENCY, Mark, Options, Placed, PlotText, Room, glyphs};
-use crate::own::doc::color::{Color, Rgb};
+use crate::own::doc::color::{Color, Ground, Rgb};
 use crate::own::doc::{
     Common, DOT, Drawing, Entity, EntityKind, FillPattern, Handle, Insert, Layer, Linetype, Lineweight, LwPolyline, MAX_BLOCK_DEPTH, Transparency,
     fill_dots, fill_lines,
@@ -69,7 +69,7 @@ struct Place<'a> {
 #[derive(Clone, Copy)]
 struct Ink {
     rgb: Rgb,
-    aci7: bool,
+    ground: Ground,
 }
 
 /// How a shape looks, its "by layer" and "by block" worked out.
@@ -200,7 +200,7 @@ impl<'a> Builder<'a> {
             Color::Index(7) | Color::ByLayer | Color::ByBlock => ink,
             c if self.options.mono && pattern == FillPattern::Solid => {
                 let grey = (c.resolve(c, c).luma() * 255.0).round().clamp(0.0, 255.0) as u8;
-                Ink { rgb: Rgb(grey, grey, grey), aci7: false }
+                Ink { rgb: Rgb(grey, grey, grey), ground: Ground::Same }
             }
             _ => ink,
         }
@@ -235,11 +235,11 @@ impl<'a> Builder<'a> {
 
     fn ink(&self, c: Color) -> Ink {
         // A layer or block that is itself "by layer" has the standard colour.
-        let aci7 = matches!(c, Color::ByLayer | Color::ByBlock | Color::Index(7));
+        let ground = Ground::of(c);
         match c {
-            Color::True(rgb) => Ink { rgb, aci7: false },
-            _ if self.options.mono => Ink { rgb: Rgb(0, 0, 0), aci7: false },
-            c => Ink { rgb: c.resolve(Color::Index(7), Color::Index(7)), aci7 },
+            Color::True(rgb) => Ink { rgb, ground: Ground::Same },
+            _ if self.options.mono => Ink { rgb: Rgb::BLACK, ground: Ground::Same },
+            c => Ink { rgb: c.resolve(Color::Index(7), Color::Index(7)), ground },
         }
     }
 
@@ -419,7 +419,7 @@ impl<'a> Builder<'a> {
             list.bounds.add(p);
             to.push(p);
         }
-        let Ink { rgb: color, aci7 } = look.ink;
-        list.marks.push(Mark { handle: look.handle, color, aci7, lw, transparency: look.transparency, kind, start, len, layer: look.layer });
+        let Ink { rgb: color, ground } = look.ink;
+        list.marks.push(Mark { handle: look.handle, color, ground, lw, transparency: look.transparency, kind, start, len, layer: look.layer });
     }
 }

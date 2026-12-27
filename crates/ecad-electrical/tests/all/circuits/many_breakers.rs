@@ -74,6 +74,7 @@ impl Builder {
                     not_used: false,
                     role: *role,
                     heading: None,
+                    seat: None,
                 };
                 p.connection_points.insert(*id, point);
             }
