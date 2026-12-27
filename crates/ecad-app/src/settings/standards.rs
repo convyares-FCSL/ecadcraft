@@ -461,6 +461,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     crate::settings::in_rect(ui, right, "ecad.standards.detail", |ui| detail_ui(t, ui, writable));
 }
 
+/// The name of the standard the project uses.
+pub(crate) fn name_in_use(t: &mut App) -> String {
+    let own = t.read_doc(|d| d.standard().map(|s| s.header.name.to_string())).flatten();
+    own.unwrap_or_else(|| crate::text::label(crate::settings::STANDARD).to_string())
+}
+
 /// The standards as three cards: IEC, in use; US and another standard, which come
 /// with named standards.
 fn standard_cards(ui: &mut egui::Ui) {

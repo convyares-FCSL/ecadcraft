@@ -607,7 +607,7 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SET-2 | A short everyday settings list, with the rest behind Advanced | Not built | Review |
+| SET-2 W | A short everyday settings list, with the rest behind Advanced | Built: **Everyday** holds fifteen settings, each the one of its own page; a search finds every setting; Settings opens where it was left. A project's length unit cannot be chosen anywhere yet, so it is not in the list | Review |
 | SET-4 W | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Built: a picture of the title block in **Settings ▸ Project info** with each field lit where it prints | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 W | Which fields are required, set in Settings, Checks | Built, the project's own details too; **Require none** turns them all off | Design |

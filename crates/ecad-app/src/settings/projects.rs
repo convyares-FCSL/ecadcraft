@@ -25,9 +25,9 @@ fn note(ui: &mut egui::Ui, words: &str) {
 }
 
 /// The row of a folder of this computer: `chosen`, or `own` while none is, and under it a button back to that one.
-fn folder(ui: &mut egui::Ui, chosen: &mut String, own: &str, id: &str, back: (&str, &str)) {
+fn folder(ui: &mut egui::Ui, label: &str, chosen: &mut String, own: &str, id: &str, back: (&str, &str)) {
     let mut path = if chosen.is_empty() { own.to_string() } else { chosen.clone() };
-    row(ui, tr!("devices.renumber_dialog.folder"), |ui| path_field(ui, &mut path, id, FOLDERS, None));
+    row(ui, label, |ui| path_field(ui, &mut path, id, FOLDERS, None));
     *chosen = if path.trim() == own || path.trim().is_empty() { String::new() } else { path };
     if !chosen.is_empty() {
         let r = ui.add(ecad_widgets::prim::Button::new(back.0).small());
@@ -38,26 +38,24 @@ fn folder(ui: &mut egui::Ui, chosen: &mut String, own: &str, id: &str, back: (&s
     }
 }
 
+/// The folder new projects go in, its row called `label`.
+pub(crate) fn new_projects(t: &mut App, ui: &mut egui::Ui, label: &str) {
+    let missing = t.missing_projects_folder();
+    let usual = &crate::shell::host::host().default_folder;
+    let back = (tr!("settings.projects.use_own_folder"), OWN_PROJECTS_FOLDER);
+    folder(ui, label, &mut t.shell.state.projects_folder, usual, PROJECTS_FOLDER, back);
+    if missing.is_some() {
+        ecad_widgets::prim::note(ui, tr!("settings.projects.gone"), ecad_widgets::prim::Tone::Warning);
+    }
+    note(ui, tr!("settings.projects.new_note"));
+}
+
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
     let own = t.own_copies_folder().map(|f| f.display().to_string()).unwrap_or_default();
-    let missing = t.missing_projects_folder();
+    card(ui, tr!("shell.home.new_projects"), |_| {}, |ui| new_projects(t, ui, tr!("devices.renumber_dialog.folder")));
     let state = &mut t.shell.state;
-    card(
-        ui,
-        tr!("shell.home.new_projects"),
-        |_| {},
-        |ui| {
-            let usual = &crate::shell::host::host().default_folder;
-            let back = (tr!("settings.projects.use_own_folder"), OWN_PROJECTS_FOLDER);
-            folder(ui, &mut state.projects_folder, usual, PROJECTS_FOLDER, back);
-            if missing.is_some() {
-                ecad_widgets::prim::note(ui, tr!("settings.projects.gone"), ecad_widgets::prim::Tone::Warning);
-            }
-            note(ui, tr!("settings.projects.new_note"));
-        },
-    );
     ui.add_space(ecad_widgets::tokens::space::L);
     card(
         ui,
@@ -75,7 +73,14 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             let mut at = choices.iter().position(|d| *d == state.copies_kept).unwrap_or(0);
             row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
             state.copies_kept = choices.get(at).copied().unwrap_or(ecad_engine::copies::DAYS);
-            folder(ui, &mut state.copies_folder, &own, COPIES_FOLDER, (tr!("settings.projects.use_own_folder"), OWN_FOLDER));
+            folder(
+                ui,
+                tr!("devices.renumber_dialog.folder"),
+                &mut state.copies_folder,
+                &own,
+                COPIES_FOLDER,
+                (tr!("settings.projects.use_own_folder"), OWN_FOLDER),
+            );
             note(ui, tr!("settings.projects.folder_note"));
         },
     );
