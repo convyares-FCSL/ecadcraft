@@ -1996,7 +1996,7 @@ pub(crate) fn op_record(op: &Op) -> serde_json::Value {
 /// The op the record `v` gives on `doc`, the state just before it.
 pub(crate) fn read_op(v: &serde_json::Value, doc: &Document) -> std::result::Result<Op, String> {
     let rec: ecad_file::records::Op = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
-    rec.recorded()?.into_op(doc, OpSide::Before).map_err(|e| e.to_string())
+    rec.recorded().map_err(|e| e.to_string())?.into_op(doc, OpSide::Before).map_err(|e| e.to_string())
 }
 
 /// `log` as the file records it.

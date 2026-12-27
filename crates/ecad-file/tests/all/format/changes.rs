@@ -96,7 +96,8 @@ fn a_list_changes_by_its_entries() {
 #[test]
 fn a_change_that_does_not_fit_is_refused() {
     let now = json!({"w": 1, "l": ["a", "b"], "p": {"x": 1}});
-    let fits = |c: Value| serde_json::from_value::<Changes>(c).map_err(|e| e.to_string()).and_then(|c| c.after(Some(&now)));
+    let fits =
+        |c: Value| serde_json::from_value::<Changes>(c).map_err(|e| e.to_string()).and_then(|c| c.after(Some(&now)).map_err(|e| e.to_string()));
     assert!(fits(json!([{"field": ["w"], "from": 1, "to": 2}])).is_ok());
     for bad in [
         json!([{"field": ["w"], "from": 3, "to": 2}]),

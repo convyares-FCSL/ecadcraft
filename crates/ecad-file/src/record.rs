@@ -155,7 +155,7 @@ pub fn tx_value(tx: &m::Transaction, prev: &Hash) -> Result<Value, FileError> {
 pub fn recorded(tx: &m::Transaction) -> Result<m::RecordedTx, FileError> {
     let ops = tx.ops.iter().map(|op| {
         let rec = records::Op::of(op).map_err(|e| FileError::json(&e))?;
-        rec.recorded().map_err(|e| FileError::Decode(DecodeError::Parse(e)))
+        rec.recorded().map_err(|e| FileError::Decode(DecodeError::Parse(e.to_string())))
     });
     let ops = ops.collect::<Result<_, FileError>>()?;
     Ok(m::RecordedTx { id: tx.id, seq: tx.seq, author: tx.author.clone(), label: tx.label.clone(), kind: tx.kind, time_ms: tx.time_ms, ops })
@@ -216,7 +216,7 @@ fn decode_op(v: Value) -> Result<m::RecordedOp, DecodeError> {
     tagged.insert(name, Value::Object(obj));
     let rec: records::Op = serde_json::from_value(Value::Object(tagged)).map_err(|e| DecodeError::Parse(e.to_string()))?;
     check_integers(&rec).map_err(|e| DecodeError::Limits(e.to_string()))?;
-    let op = rec.recorded().map_err(DecodeError::Parse)?;
+    let op = rec.recorded().map_err(|e| DecodeError::Parse(e.to_string()))?;
     if let m::RecordedOp::Whole(op) = &op {
         check_content_hash(op)?;
     }

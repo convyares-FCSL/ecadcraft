@@ -17,7 +17,7 @@ use ecad_model::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::change::Changes;
+use crate::change::{ChangeError, Changes};
 
 /// A point `[x, y]`.
 pub type Pt = [f64; 2];
@@ -1954,8 +1954,8 @@ impl From<&m::TxKind> for TxKind {
 // ---------------------------------------------------------------------------------------------
 // record → model
 
-fn index(i: u64) -> Result<usize, String> {
-    usize::try_from(i).map_err(|_| format!("index {i} is out of range"))
+fn index(i: u64) -> Result<usize, ChangeError> {
+    usize::try_from(i).map_err(|_| ChangeError::Index(i))
 }
 
 impl From<Color> for m::Color {
@@ -2211,7 +2211,7 @@ impl Op {
     ///
     /// # Errors
     /// A value the model cannot hold.
-    pub fn recorded(self) -> Result<m::RecordedOp, String> {
+    pub fn recorded(self) -> Result<m::RecordedOp, ChangeError> {
         Ok(m::RecordedOp::Whole(Box::new(match self {
             Op::AddPage { id, page, index: i } => m::Op::AddPage { id, page: page.into(), index: index(i)? },
             Op::RemovePage { id, page, index: i } => m::Op::RemovePage { id, page: page.into(), index: index(i)? },
@@ -2332,7 +2332,7 @@ pub struct ChangeOp(Op);
 
 impl m::RecordedChange for ChangeOp {
     fn op(&self, doc: &m::Document, side: m::OpSide) -> m::Result<m::Op> {
-        self.0.changing(doc, side).map_err(m::ModelError::Precondition)
+        self.0.changing(doc, side).map_err(|e| m::ModelError::Precondition(e.to_string()))
     }
 
     fn same(&self, other: &dyn m::RecordedChange) -> bool {
@@ -2348,8 +2348,10 @@ struct Sides<'a> {
 
 impl Sides<'_> {
     /// The values before and after, the one held being `now`; `None` is no value. `what` names it in an error.
-    fn values<T: Clone + Serialize + DeserializeOwned>(&self, now: Option<&T>, what: impl Fn() -> String) -> Result<(Option<T>, Option<T>), String> {
-        let named = |e: String| format!("{}: {e}", what());
+    fn values<T: Clone + Serialize + DeserializeOwned>(
+        &self, now: Option<&T>, what: impl Fn() -> String,
+    ) -> Result<(Option<T>, Option<T>), ChangeError> {
+        let named = |e| ChangeError::Object(what(), Box::new(e));
         Ok(match self.side {
             m::OpSide::Before => (now.cloned(), self.changes.after(now).map_err(named)?),
             m::OpSide::After => (self.changes.before(now).map_err(named)?, now.cloned()),
@@ -2357,18 +2359,18 @@ impl Sides<'_> {
     }
 
     /// The object before and after, the one held being `now`, which must be there.
-    fn object<T: Clone + Serialize + DeserializeOwned>(&self, now: Option<&T>, what: impl Fn() -> String) -> Result<(T, T), String> {
+    fn object<T: Clone + Serialize + DeserializeOwned>(&self, now: Option<&T>, what: impl Fn() -> String) -> Result<(T, T), ChangeError> {
         if now.is_none() {
-            return Err(format!("{} does not exist", what()));
+            return Err(ChangeError::Missing(what()));
         }
         match self.values(now, &what)? {
             (Some(before), Some(after)) => Ok((before, after)),
-            _ => Err(format!("{}: a change does not remove it", what())),
+            _ => Err(ChangeError::Removed(what())),
         }
     }
 
     /// [`Sides::object`] of an object whose record is a type of its own, `R`.
-    fn record<M, R>(&self, now: Option<&M>, what: impl Fn() -> String) -> Result<(M, M), String>
+    fn record<M, R>(&self, now: Option<&M>, what: impl Fn() -> String) -> Result<(M, M), ChangeError>
     where
         M: Clone + From<R>,
         R: for<'a> From<&'a M> + Serialize + DeserializeOwned + Clone,
@@ -2376,7 +2378,7 @@ impl Sides<'_> {
         let held = now.map(R::from);
         let (before, after) = self.object(held.as_ref(), &what)?;
         // The one held is the document's own, never a copy that went through its record.
-        let now = now.ok_or_else(|| format!("{} does not exist", what()))?.clone();
+        let now = now.ok_or_else(|| ChangeError::Missing(what()))?.clone();
         Ok(match self.side {
             m::OpSide::Before => (now, after.into()),
             m::OpSide::After => (before.into(), now),
@@ -2386,7 +2388,7 @@ impl Sides<'_> {
 
 impl Op {
     /// The op of a recorded change, whole: `doc` holds its object as `side` says.
-    fn changing(&self, doc: &m::Document, side: m::OpSide) -> Result<m::Op, String> {
+    fn changing(&self, doc: &m::Document, side: m::OpSide) -> Result<m::Op, ChangeError> {
         let of = |changes| Sides { changes, side };
         Ok(match self {
             Op::ModifyPage { id, changes } => {
@@ -2500,7 +2502,7 @@ impl Op {
                 let (before, after) = of(changes).values(rules.and_then(|r| r.get(field)), || format!("the rule for {}", field.word()))?;
                 m::Op::SetFieldRule { at: *at, field: *field, before, after }
             }
-            _ => return Err("the op is not a change of an object".into()),
+            _ => return Err(ChangeError::NotAChange),
         })
     }
 }

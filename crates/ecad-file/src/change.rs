@@ -148,8 +148,8 @@ impl Changes {
     /// The record of the object after the change, from the one before it (`now`).
     ///
     /// # Errors
-    /// What does not fit, in words: an old value that differs, or a value the record cannot hold.
-    pub fn after<R: Serialize + DeserializeOwned>(&self, now: Option<&R>) -> Result<Option<R>, String> {
+    /// [`ChangeError`]: an old value that differs, or a value the record cannot hold.
+    pub fn after<R: Serialize + DeserializeOwned>(&self, now: Option<&R>) -> Result<Option<R>, ChangeError> {
         self.read(now, |c, at| c.apply(at, true), false)
     }
 
@@ -157,20 +157,20 @@ impl Changes {
     ///
     /// # Errors
     /// As [`Changes::after`].
-    pub fn before<R: Serialize + DeserializeOwned>(&self, now: Option<&R>) -> Result<Option<R>, String> {
+    pub fn before<R: Serialize + DeserializeOwned>(&self, now: Option<&R>) -> Result<Option<R>, ChangeError> {
         self.read(now, |c, at| c.apply(at, false), true)
     }
 
     fn read<R: Serialize + DeserializeOwned>(
-        &self, now: Option<&R>, step: impl Fn(&FieldChange, &mut Option<Value>) -> Result<(), String>, back: bool,
-    ) -> Result<Option<R>, String> {
-        let mut at = now.map(serde_json::to_value).transpose().map_err(|e| e.to_string())?;
+        &self, now: Option<&R>, step: impl Fn(&FieldChange, &mut Option<Value>) -> Result<(), ChangeError>, back: bool,
+    ) -> Result<Option<R>, ChangeError> {
+        let mut at = now.map(serde_json::to_value).transpose().map_err(ChangeError::json)?;
         if back {
             self.0.iter().rev().try_for_each(|c| step(c, &mut at))?;
         } else {
             self.0.iter().try_for_each(|c| step(c, &mut at))?;
         }
-        at.map(serde_json::from_value).transpose().map_err(|e| e.to_string())
+        at.map(serde_json::from_value).transpose().map_err(ChangeError::json)
     }
 }
 
@@ -323,7 +323,7 @@ impl FieldChange {
     }
 
     /// Make the change in `object`, or take it back (`onward` false).
-    fn apply(&self, object: &mut Option<Value>, onward: bool) -> Result<(), String> {
+    fn apply(&self, object: &mut Option<Value>, onward: bool) -> Result<(), ChangeError> {
         let done = match self {
             FieldChange::Value(v) => {
                 let (from, to) = if onward { (&v.from, &v.to) } else { (&v.to, &v.from) };
@@ -331,10 +331,60 @@ impl FieldChange {
             }
             FieldChange::List(l) => match find(object.as_mut(), &l.field) {
                 Some(Value::Array(list)) => apply_runs(list, &l.runs, onward),
-                _ => Err("it holds no list there".into()),
+                _ => Err(ChangeError::NoList),
             },
         };
-        done.map_err(|e| format!("its field {}: {e}", field_text(self.field())))
+        done.map_err(|e| ChangeError::Field(field_text(self.field()), Box::new(e)))
+    }
+}
+
+/// Why a change does not fit its object, or an op's record gives nothing the model holds.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ChangeError {
+    /// The object holds another value than the recorded one.
+    #[error("it differs from the recorded value")]
+    Differs,
+    /// A list holds another entry than the recorded one.
+    #[error("an entry differs from the recorded one")]
+    Entry,
+    /// The object has nowhere to hold the field.
+    #[error("it holds no such field")]
+    NoField,
+    /// The field is not a list, and the change is of a list's entries.
+    #[error("it holds no list there")]
+    NoList,
+    /// The list has no entry at that place, or the change leaves none there.
+    #[error("the list has no such entry")]
+    NoEntry,
+    /// The places of a list's changes do not follow one another in it.
+    #[error("its places are not in order")]
+    Order,
+    /// The record holds a value its type does not.
+    #[error("{0}")]
+    Json(String),
+    /// What is wrong at one field.
+    #[error("its field {0}: {1}")]
+    Field(String, Box<ChangeError>),
+    /// What is wrong with the change of one object.
+    #[error("{0}: {1}")]
+    Object(String, Box<ChangeError>),
+    /// The object is not in the document.
+    #[error("{0} does not exist")]
+    Missing(String),
+    /// The change leaves no object.
+    #[error("{0}: a change does not remove it")]
+    Removed(String),
+    /// The op does not record a change by its fields.
+    #[error("the op is not a change of an object")]
+    NotAChange,
+    /// A place in a list that this machine cannot count to.
+    #[error("index {0} is out of range")]
+    Index(u64),
+}
+
+impl ChangeError {
+    fn json(e: serde_json::Error) -> Self {
+        ChangeError::Json(e.to_string())
     }
 }
 
@@ -365,32 +415,31 @@ fn find<'v>(object: Option<&'v mut Value>, field: &[Key]) -> Option<&'v mut Valu
 }
 
 /// Put `to` at `field` of `object`, where `from` must be.
-fn put(object: &mut Option<Value>, field: &[Key], from: Option<&Value>, to: Option<Value>) -> Result<(), String> {
-    let differs = || "it differs from the recorded value".to_string();
+fn put(object: &mut Option<Value>, field: &[Key], from: Option<&Value>, to: Option<Value>) -> Result<(), ChangeError> {
     let Some((last, parents)) = field.split_last() else {
         if !same_side(object.as_ref(), from) {
-            return Err(differs());
+            return Err(ChangeError::Differs);
         }
         *object = to;
         return Ok(());
     };
     match (find(object.as_mut(), parents), last) {
-        (Some(Value::Object(o)), Key::Field(f)) => put_field(o, f, from, to).map_err(|()| differs()),
+        (Some(Value::Object(o)), Key::Field(f)) => put_field(o, f, from, to),
         (Some(Value::Array(l)), Key::Index(i)) => {
-            let at = usize::try_from(*i).ok().and_then(|i| l.get_mut(i)).ok_or("the list has no such entry")?;
+            let at = usize::try_from(*i).ok().and_then(|i| l.get_mut(i)).ok_or(ChangeError::NoEntry)?;
             if !same_side(Some(at), from) {
-                return Err(differs());
+                return Err(ChangeError::Differs);
             }
-            *at = to.ok_or("an entry is taken out of a list by a run")?;
+            *at = to.ok_or(ChangeError::NoEntry)?;
             Ok(())
         }
-        _ => Err("it holds no such field".into()),
+        _ => Err(ChangeError::NoField),
     }
 }
 
-fn put_field(o: &mut Map<String, Value>, f: &str, from: Option<&Value>, to: Option<Value>) -> Result<(), ()> {
+fn put_field(o: &mut Map<String, Value>, f: &str, from: Option<&Value>, to: Option<Value>) -> Result<(), ChangeError> {
     if !same_side(o.get(f), from) {
-        return Err(());
+        return Err(ChangeError::Differs);
     }
     match to {
         Some(v) => o.insert(f.to_string(), v),
@@ -400,19 +449,19 @@ fn put_field(o: &mut Map<String, Value>, f: &str, from: Option<&Value>, to: Opti
 }
 
 /// Make the runs' changes in `list`, or take them back, in one pass.
-fn apply_runs(list: &mut Vec<Value>, runs: &[Run], onward: bool) -> Result<(), String> {
+fn apply_runs(list: &mut Vec<Value>, runs: &[Run], onward: bool) -> Result<(), ChangeError> {
     let mut old = std::mem::take(list).into_iter();
     // Where the next entry of `old` lies in it, and how far places have moved by the runs so far.
     let (mut at, mut come, mut gone) = (0usize, 0usize, 0usize);
     for r in runs {
-        let index = usize::try_from(r.index).map_err(|_| "a place past the list's end")?;
+        let index = usize::try_from(r.index).map_err(|_| ChangeError::Order)?;
         let (from, to, index) =
             if onward { (&r.out, &r.r#in, Some(index)) } else { (&r.r#in, &r.out, index.checked_add(come).and_then(|i| i.checked_sub(gone))) };
-        let keep = index.and_then(|i| i.checked_sub(at)).filter(|n| *n <= old.len()).ok_or("its places are not in order")?;
+        let keep = index.and_then(|i| i.checked_sub(at)).filter(|n| *n <= old.len()).ok_or(ChangeError::Order)?;
         list.extend(old.by_ref().take(keep));
         for f in from {
             if !old.next().is_some_and(|x| same(&x, f)) {
-                return Err("an entry differs from the recorded one".into());
+                return Err(ChangeError::Entry);
             }
         }
         list.extend(to.iter().cloned());
