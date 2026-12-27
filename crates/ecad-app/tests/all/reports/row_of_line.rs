@@ -109,7 +109,7 @@ fn a_line_of_the_wire_list_opens_its_wire_and_a_line_of_the_cable_schedule_its_c
     h.run_steps(3);
     assert_eq!((h.state().page_lines.over().map(|l| l.of), picked(&h)), (Some(l.of), None), "it is lit, not picked");
     let of = pick_middle(&mut h);
-    let _ = picture(&h, &deltas, "3-a-line-of-the-wire-list-picked.png");
+    picture(&h, &deltas, "3-a-line-of-the-wire-list-picked.png");
     let listed = report_of(&mut h, wires);
     let RowsOf::Wires(_, ids) = &listed.of else { panic!("wires") };
     ribbon(&mut h, ROW);
@@ -117,7 +117,7 @@ fn a_line_of_the_wire_list_opens_its_wire_and_a_line_of_the_cable_schedule_its_c
     let view = &h.state().dialogs.reports.as_ref().unwrap().wires;
     let at = view.table.selection.keys().iter().map(|k| view.source.ids[*k]).collect::<Vec<_>>();
     assert_eq!(at, [ids[row(of)]]);
-    let _ = picture(&h, &deltas, "4-its-row-in-wires.png");
+    picture(&h, &deltas, "4-its-row-in-wires.png");
 
     // A double-click does the same. A frame of the harness takes longer than the time between its clicks.
     h.ctx.options_mut(|o| o.input_options.max_double_click_delay = 3.0);
@@ -132,7 +132,7 @@ fn a_line_of_the_wire_list_opens_its_wire_and_a_line_of_the_cable_schedule_its_c
     let view = &h.state().dialogs.reports.as_ref().unwrap().cables;
     let at = view.table.selection.keys().iter().map(|k| view.ids[*k]).collect::<Vec<_>>();
     assert_eq!(at, [ids[row(l.of)]]);
-    let _ = picture(&h, &deltas, "5-the-cable-of-a-line-double-clicked.png");
+    picture(&h, &deltas, "5-the-cable-of-a-line-double-clicked.png");
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn a_line_of_the_parts_list_and_of_the_purchase_list_opens_its_part() {
             let has = |text: &Option<String>| keys.iter().all(|k| text.as_ref().is_none_or(|t| says(*k, t)));
             assert!(!keys.is_empty() && has(&want.manufacturer_part_no) && has(&want.manufacturer), "{name}: {want:?} is not {keys:?}");
         }
-        let _ = picture(&h, &deltas, &format!("6-{}-row.png", name.to_lowercase().replace(' ', "-")));
+        picture(&h, &deltas, &format!("6-{}-row.png", name.to_lowercase().replace(' ', "-")));
     }
 }
 
@@ -244,7 +244,7 @@ fn every_report_page_that_has_a_list_goes_to_its_row() {
         let of = pick_middle(&mut h);
         ribbon(&mut h, ROW);
         h.run_steps(6);
-        let _ = picture(&h, &deltas, &format!("7-{}-row.png", ecad_model::Word::word(kind)));
+        picture(&h, &deltas, &format!("7-{}-row.png", ecad_model::Word::word(kind)));
         let t = h.state();
         let io = || &t.dialogs.reports.as_ref().unwrap().io;
         match of {
@@ -283,7 +283,7 @@ fn a_terminal_of_a_plan_opens_its_strip_at_that_terminal() {
                 let at = on(&h, &l);
                 press(&mut h, at, PointerButton::Primary, 1);
                 if sheet == 0 && style == "graphic" {
-                    let _ = picture(&h, &deltas, "8-a-terminal-of-the-plan-picked.png");
+                    picture(&h, &deltas, "8-a-terminal-of-the-plan-picked.png");
                 }
                 ribbon(&mut h, ROW);
                 assert_eq!(h.state().shell.state.tab(), Tab::Strips);
@@ -306,5 +306,5 @@ fn a_terminal_of_a_plan_opens_its_strip_at_that_terminal() {
             }
         }
     }
-    let _ = picture(&h, &deltas, "9-its-row-in-strips.png");
+    picture(&h, &deltas, "9-its-row-in-strips.png");
 }
