@@ -66,7 +66,7 @@ fn the_reference_tools_start_their_prompts() {
     let firsts = [
         ("Cable Reference", "cablereference", "Select a cable to reference:"),
         // No reference waits for its other end: no default is offered.
-        ("Continue Cable", "cablecontinue", "Enter cable to continue or [List]:"),
+        ("Cable from Reference", "cablecontinue", "Enter cable to continue or [List]:"),
         ("Go to Reference", "cablegoto", "Select a cable reference:"),
     ];
     for (label, id, first) in firsts {
@@ -145,7 +145,7 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     assert!(t.cad.session.log.iter().any(|l| l == "Reference for cable -C01 placed on page 1."));
     assert!(t.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     let _ = t.cad.session.zoom_extents();
-    common::press(&mut h, "Continue Cable");
+    common::press(&mut h, "Cable from Reference");
     h.run_steps(3);
     let t = h.state_mut();
     assert_eq!(app_prompt(t), "Enter cable to continue or [List] <-C01>:");
@@ -574,7 +574,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     // Zoom so that both the continuation (x 15..40) and K2 (x 100..110) are on screen.
     zoom_e(&mut h);
     let before = head(&mut h);
-    common::press(&mut h, "Continue Cable");
+    common::press(&mut h, "Cable from Reference");
     h.run_steps(3);
     assert_eq!(prompt(&h), "Enter cable to continue or [List] <-C01>:");
     h.key_press(Key::Enter);

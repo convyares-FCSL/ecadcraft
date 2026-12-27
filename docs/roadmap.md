@@ -516,7 +516,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
 | PAN-12 W | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place ([how](user/history.md#one-panel-on-both-branches)) | Built: **Location** goes to Devices ▸ Structure to type it. A merge asks whose stays where each branch gave a location its own enclosure or layout page, placed one device in two places, or put two devices in one place; the words name the panel, the face and the devices | Use |
 | PAN-13 W | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([how](user/power.md#heat-of-an-enclosure)) | Built: one section, Heat, wherever Properties shows the enclosure; it says what the temperature rests on and that the panel wires take the higher of it and the one typed, as a wire's Rating does. Diversity groups are in Settings, the group, a fan's airflow and a heater's power on the device | Owner |
-| PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Built but for strip heat ([how](user/power.md#coolers-and-heaters)): each is what a device is, with its figures typed on it and Custom for any other; the enclosure's Heat names what it counted and what it left out for a blank figure, with the cooling running all the time. A load's diversity group is on the device. Strip heat position by position is not built, as the project holds one heat loss for a whole strip: it needs, for each terminal type, the heat loss at its rated current and that current, both off the datasheet, and the current through every position, now known for fused ones only | Design |
+| PAN-16 W | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, and the diversity group kept on the device | Built ([how](user/power.md#coolers-and-heaters)): each is what a device is, with its figures typed on it and Custom for any other; the enclosure's Heat names what it counted and what it left out for a blank figure, with the cooling running all the time. A load's diversity group is on the device. Heat along a strip is PAN-39 | Design |
 | PAN-21 ✓ | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Built: each word is in the glossary with its unit, and the screens, checks, Help, commands, lists, CSV and Excel heads use it. The button **Peak** on the Power ribbon is left to the ribbon's own work | Review |
 | PAN-35 ✓ | A device on a panel with pictures from 3D moves at once, also on a panel of 500 devices | Built: 0.06 s for one move at 150 devices, 0.12 s at 300 and 0.2 s at 500, and as long to undo; 0.5, 1.7 and 3.6 s before. The labels beside the devices took most of it: each place tried for one was compared with every device, line and text on the page | Timed joining the 3D link |
 | PAN-37 W | A note on a page of several panel views keeps to its own view: by its hole or beside the view, its leader across no other view, no figures and no device it can miss ([how](user/panel-layout.md#views)) | Built: the door's hole notes were led to the page's left margin, across the plate. The overall height of a page of one view is written at the left, where its room is kept | Use |
@@ -583,9 +583,10 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-31 | The ribbon looked at tab by tab with an electrical engineer, Draw ▸ Schematic first: which buttons stand on it, which go in the group's list below it, how they are grouped, and in what order they come. What stands on it fits at 1920 x 1080 with no group folded, and a new tool names the place it takes | Tools are added as they are built. At 1920 x 1080 **Modify**, with Move in it, and **Wire order** fold to one button each | Owner |
-| UI-32 | Every command is checked against the ribbon and the right-click wheels: a person finds it where they look for it, and never in the search alone. The wheel keeps the same places for every object: **Properties** at the bottom, which opens the panel when it is closed or hidden; the other fixed places are agreed with UI-31. A terminal's wheel turns it between one wire number through it and a new number after it | Properties is at the top right of a device, called Wire settings at the top left of a wire, and missing on a terminal and a cable; the bottom is Delete. Most cable commands are on the wheel and in the search only | Owner |
-| UI-33 | The arrow that carries a wire or a cable to another page is called **Reference** everywhere: the ribbon, the wheels, Help and the messages. The search also finds it as cross-reference, continue and off-page | Continue on the ribbon, Continuation in Help, Continue cable for a cable | Owner |
+| UI-31 | The ribbon looked at tab by tab with an electrical engineer, Draw ▸ Schematic first: which buttons stand on it, which go in the group's list below it, how they are grouped, and in what order they come. What stands on it fits at 1920 x 1080 with no group folded, and a new tool names the place it takes | **Draw ▸ Schematic** is done: each group has a row that fits at 1920 x 1080 and a panel with the rest, and Wire and Move stay at any width. The other tabs are not looked at yet | Owner |
+| UI-32 W | Every command is checked against the ribbon and the right-click wheels: a person finds it where they look for it, and never in the search alone. The wheel keeps the same places for every object: **Properties** at the bottom, which opens the panel when it is closed or hidden; the other fixed places are agreed with UI-31. A terminal's wheel turns it between one wire number through it and a new number after it | Built. A test fails on a command with no place to click, or on a wheel alone, but for those that wait for a row: diversity groups (PAN-13), a panel item's note and a busbar (PAN-6). Not on the wheels yet: the wires in a trunking (PAN-4) | Owner |
+| UI-33 W | The arrow that carries a wire or a cable to another page is called **Reference** everywhere: the ribbon, the wheels, Help and the messages. The search also finds it as cross-reference, continue and off-page | Built. Files, commands and settings keys keep `continuation` | Owner |
+| UI-35 | **Add reference** and **Go to reference**, the same two for a wire and a cable. Adding one asks for To or From, what it is linked to (an end still waiting, one there is, or none yet) and its place; the link shows in Properties and can be changed there. Going to one shows the other end | Two tools for the two ends of a cable, both called Reference in places, and another for a wire | Owner |
 | UI-34 W | A dimension's **Centre**, **Offset** and **Point** use the messages the catalog already has | Built | Found building REP-10 |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
 | UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 20 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
@@ -676,7 +677,8 @@ A real job from the first page to an issued book and a tested panel, with no hal
 - every step still slower than its [recorded figure](reference/benchmarks.md) has been reviewed with the owner (TOOL-18);
 - the branch that leaves CADCraft is merged, and the repository is reorganised once: no seam, ECAD at the root, without the CADCraft
   workspace or its documents, licence and copyright notices kept. Full testing follows;
-- [the format freezes](#the-format-freeze), with room for what 0.4.0 and 0.5.0 add.
+- the project file is converted to its compact form (FIL-5). It may still change after that, and an older file need not open, until
+  [the format is fixed](#when-the-format-is-fixed) in 0.5.0.
 
 **Project and tests**
 
@@ -699,29 +701,9 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-13 | Room in the records for what 0.4.0 and 0.5.0 store, such as a part taken from a library, ladder pages and what a plugin keeps in a project | Not built | Owner |
-| FIL-5 | The encoding and compression measured on what is stored by then, and changed only where the gain is worth it ([brief](briefs/eep-0003-binary-encoding.md)); the inspector page reads what is chosen, with the size of each part before and after | JSON records compressed with Zstandard | Owner |
+| FIL-5 | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/eep-0003-binary-encoding.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | JSON records compressed with Zstandard | Owner |
 | FIL-42 | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | A change stores the whole object before and after, even when one number changed | Owner |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
-| FIL-19 | A written statement of what the format freeze covers, with the words inside the file settled | Not built | Design |
-
-## The format freeze
-
-From 0.3.0 the `.ecad` format is frozen: a release can open every file an earlier frozen release wrote. Until
-then older files need not open. The freeze is entered only when every item of
-[the format release](briefs/release-0.2.8.md) is done:
-
-- the codec decided and settled (`json/1` with its Zstandard setting, or `bin/1`);
-- migration: an upcast layer, and a golden corpus of every released version that opens and verifies;
-- snapshot chunks apart from the live model types, or declared a rebuildable cache with its own number;
-- the invariant check of a loaded snapshot run in release builds, always or in the background;
-- [versioned built-in defaults](briefs/versioned-defaults.md), and unparsable stored values shown as Checks
-  rows;
-- field-level modify ops as the stored form of typed fields; branches and merge frozen deliberately or marked
-  experimental;
-- [forward compatibility of stored words](briefs/forward-compatibility.md) decided;
-- the salvage test: a file with damaged redb pages opens read-only at what verifies, or is refused, and never
-  crashes;
-- one written statement of what "frozen" covers: records and ops, chunks, meta and the `.ecadlib` seams.
 
 ## Release 0.4.0: libraries, parts and standards
 
@@ -792,12 +774,14 @@ One after the other. It needs more of the panel layout than there is today, so n
 | PAN-36 | **Auto route** on the panel layout: each device's terminals have their place on the layout first, from its panel symbol (SYM-27), then every wire takes a route through the trunking, shown and changed by hand | Not built; a device is a box there, with no terminals | Owner |
 | PAN-19 | **3D route**: wires routed in the 3D model, their routes and lengths brought back to ECAD | Not built | Owner |
 | PAN-4 | Trunking fill, and the wires inside each run, from the routes of PAN-36 or PAN-19 and never estimated | Taken out: it was guessed from the devices beside a run, since ECAD does not route wires | Owner |
+| PAN-39 | Heat position by position along a terminal strip, to show a hot spot, from the figures of each terminal type | The project holds one heat loss for a whole strip. It needs, for each terminal type, the heat loss at its rated current and that current, and the current through every position, now known for fused ones only | Owner, from PAN-16 |
 
 **Files, history and format**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-4 | Older and newer files: an older one is called older, never damaged, and is brought up to date; one from a newer app opens safely or says why not ([brief](briefs/forward-compatibility.md)). Sample files of each released version are kept to test it | Not built | Owner |
+| FIL-19 | A written statement of what is fixed in the file format from this release on, with the words inside the file settled | Not built | Design |
 | FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
 | FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 
@@ -815,6 +799,25 @@ One after the other. It needs more of the panel layout than there is today, so n
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | CHK-20 | A signal between two devices whose supplies do not share a 0 V is reported: a PLC input on one supply and its sensor on another reads nothing until the two are joined | Not built | Owner |
+
+## When the format is fixed
+
+From 0.5.0, the first public release, the project file is fixed: a release opens every file an earlier release from 0.5.0 on wrote. Until
+then it may change, and older files need not open. It is fixed only when every item of
+[the format release](briefs/release-0.2.8.md) is done:
+
+- the codec decided and settled (`json/1` with its Zstandard setting, or `bin/1`);
+- migration: an upcast layer, and a golden corpus of every released version that opens and verifies;
+- snapshot chunks apart from the live model types, or declared a rebuildable cache with its own number;
+- the invariant check of a loaded snapshot run in release builds, always or in the background;
+- [versioned built-in defaults](briefs/versioned-defaults.md), and unparsable stored values shown as Checks
+  rows;
+- field-level modify ops as the stored form of typed fields; branches and merge fixed deliberately or marked
+  experimental;
+- [forward compatibility of stored words](briefs/forward-compatibility.md) decided;
+- the salvage test: a file with damaged redb pages opens read-only at what verifies, or is refused, and never
+  crashes;
+- one written statement of what is fixed: records and ops, chunks, meta and the `.ecadlib` seams.
 
 ## Deferred
 

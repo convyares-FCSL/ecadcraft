@@ -902,7 +902,7 @@ fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
     run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "myarrow"})).unwrap();
     assert_eq!(arrow_definition(&mut h, &open), mine_def, "switched to the project's symbol");
     let e = run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "notarrow"})).expect_err("refused").to_string();
-    assert!(e.contains("no continuation symbol") || e.contains("two connection points"), "{e}");
+    assert!(e.contains("no reference arrow's symbol") || e.contains("two connection points"), "{e}");
 }
 
 /// A group caption with a line break (`\n`, typed or real) prints as separate lines, one under the other.

@@ -126,7 +126,7 @@ fn rename_arrows(doc: &Document, from: &str, to: &str) -> Result<Vec<Op>, CmdErr
         return Ok(Vec::new());
     }
     let named = crate::wires::continuation_aid(to, None)
-        .map_err(|e| CmdError::refused(format!("Continuation arrows named {from} cannot take the name {to}. Nothing was changed. {e}")))?;
+        .map_err(|e| CmdError::refused(format!("Reference arrows named {from} cannot take the name {to}. Nothing was changed. {e}")))?;
     let name = named.continuation_name();
     Ok(arrows
         .into_iter()
@@ -361,7 +361,7 @@ impl Generic for Renamepotential {
         let mut said = Vec::new();
         if done.arrows > 0 {
             let joined = if done.joined { ", and their net is joined to the one of the arrows that had it" } else { "" };
-            said.push(format!("{} continuation arrow{plural} renamed to {}{joined}.", done.arrows, p.to.trim()));
+            said.push(format!("{} reference arrow{plural} renamed to {}{joined}.", done.arrows, p.to.trim()));
         }
         if done.numbers > 0 {
             let (wires, have) = if done.numbers == 1 { ("wire", "has") } else { ("wires", "have") };

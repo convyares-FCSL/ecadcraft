@@ -1,7 +1,7 @@
 # Forward compatibility of stored words
 
 Status: Draft, not started; decided in [the format release](release-0.2.8.md), an entry criterion of the
-format freeze at 0.3.0
+file format fixed from 0.5.0
 
 ## Today
 

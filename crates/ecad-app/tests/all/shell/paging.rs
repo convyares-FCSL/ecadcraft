@@ -82,6 +82,7 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("settings/pages.rs", 1, "a form"),
     ("settings/project.rs", 1, "two forms"),
     ("settings/topic.rs", 1, "a topic page: the project's rows and the topic's defaults, a form"),
+    ("shell/connector.rs", 2, "the connector types as chips under group names; the pins of one connector, 64 at most, typed in place"),
     ("shell/help.rs", 1, "a guide's text"),
     ("shell/home.rs", 1, "Home: a page of cards"),
     ("shell/report_problem.rs", 1, "a report's text, as it would be sent"),

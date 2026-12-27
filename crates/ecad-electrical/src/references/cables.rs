@@ -939,7 +939,7 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<cr
         format!("This end: {}", place(r)).into(),
     ];
     if r.orphan {
-        lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".into());
+        lines.push("Other end: none (orphan): continue the cable on another page with Cable from Reference".into());
     }
     for o in r.partners.iter().filter_map(|p| references.iter().find(|x| x.reference == *p)) {
         lines.push(format!("Other end: {}", place(o)).into());

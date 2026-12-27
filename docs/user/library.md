@@ -37,7 +37,7 @@ change-over, 1- to 4-pole power contacts), a main isolator (switch-disconnector,
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors (3-phase, single-phase and DC), a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
 connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
-the continuation arrow. The **Built-in** filter shows how many there are.
+the reference arrow. The **Built-in** filter shows how many there are.
 
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor

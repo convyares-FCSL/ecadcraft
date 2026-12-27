@@ -395,7 +395,8 @@ fn the_device_wheel_offers_edit_symbol_and_a_drawn_device_make_symbol() {
     let w = actions::wheel(ObjectKind::Device);
     assert_eq!(w[Slot::TopLeft.index()].map(|a| a.id), Some("symbol.edit"));
     assert_eq!(actions::wheel(ObjectKind::Mixed)[Slot::Right.index()].map(|a| a.id), Some("symbol.make"));
-    assert_eq!(actions::wheel(ObjectKind::Mixed)[Slot::TopLeft.index()].map(|a| a.id), Some("edit.mirror"), "Mirror keeps the selection wheel");
+    let beside = |id: &str| actions::ALSO.iter().find(|(of, _)| *of == id).map(|(_, ids)| *ids).unwrap_or_default();
+    assert!(beside("edit.rotate").contains(&"edit.mirror"), "Mirror is beside Rotate");
     let mut t = ecad_engine::pointer::kind::Target::new(ObjectKind::Device, [0.0, 0.0], "-A01");
     t.drawn = true;
     assert_eq!(actions::wheel_for(&t)[Slot::TopLeft.index()].map(|a| a.id), Some("symbol.make"));

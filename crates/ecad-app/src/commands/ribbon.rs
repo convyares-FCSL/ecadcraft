@@ -4,9 +4,11 @@
 //! the window runs ([`ShellRun`]), or is drawn in its place greyed with its reason ([`Run::Off`]).
 //! A test checks every action named is in the action table.
 //!
-//! A group's caption opens the rest of the group: every button, and every tool of the tool groups it
-//! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
-//! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
+//! A group has a fixed row of buttons on the ribbon and a panel under its caption with the rest of it: the buttons that
+//! are never in the row ([`Stand::Panel`]), those a narrow window sent there, and the tools of the tool groups it lists.
+//! What stands in the row of Draw ▸ Schematic fits at 1920 x 1080. When the ribbon is too narrow, buttons go into
+//! their groups' panels in the order of their [`Stand::Until`], then groups fold into their caption button in the order of
+//! their `fold` (lowest first), and nothing is cut. A group that [`STAYS`] keeps the rest of its row at any width.
 //! The groups used all day fold last; one whose buttons are all greyed folds first.
 
 use ecad_electrical::lists::columns::ListKind;
@@ -512,9 +514,18 @@ pub struct Button {
     /// is not a tool or editing key of its own runs this button ([`crate::shell::keymap::Entry::ribbon`]).
     pub key: Option<&'static str>,
     pub run: Run,
-    /// When it leaves the ribbon for its group's list on a window too narrow, before any group folds: 1 first, 2 after
-    /// those, 0 never without its group.
-    pub early: u8,
+    pub stand: Stand,
+}
+
+/// Where a button stands in its group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stand {
+    /// In the row, for as long as its group is open.
+    Row,
+    /// In the row until the window is too narrow, then in the panel, before any group folds: 1 goes first.
+    Until(u8),
+    /// In the panel only.
+    Panel,
 }
 
 /// One captioned group.
@@ -524,9 +535,12 @@ pub struct Group {
     pub buttons: &'static [Button],
     /// Tool groups whose tools the caption's list adds.
     pub tools: &'static [ToolGroup],
-    /// Folding order when the ribbon is too narrow: lowest folds first.
+    /// Folding order when the ribbon is too narrow: lowest folds first, and [`STAYS`] never.
     pub fold: u8,
 }
+
+/// The `fold` of a group that never becomes one button.
+pub const STAYS: u8 = u8::MAX;
 
 /// The type of the page shown, which names Draw's first tab and picks its groups.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -553,18 +567,30 @@ impl PageType {
 }
 
 const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
-    Button { label, icon, key, run, early: 0 }
+    Button { label, icon, key, run, stand: Stand::Row }
 }
-/// A button that is the first to go into its group's list on a narrow window.
+/// A button that is the first to go into its group's panel on a narrow window.
 const fn early(label: &'static str, icon: Icon, run: Run) -> Button {
-    Button { label, icon, key: None, run, early: 1 }
+    until(1, b(label, icon, None, run))
 }
-/// A button that goes into its group's list after every [`early`] one, before any group folds.
+/// A button that goes into its group's panel after every [`early`] one, before any group folds.
 const fn next_early(label: &'static str, icon: Icon, run: Run) -> Button {
-    Button { label, icon, key: None, run, early: 2 }
+    until(2, b(label, icon, None, run))
+}
+/// `button`, in its group's row until `n`'s turn comes on a narrow window.
+const fn until(n: u8, button: Button) -> Button {
+    Button { stand: Stand::Until(n), ..button }
+}
+/// `button`, in its group's panel only.
+const fn in_panel(button: Button) -> Button {
+    Button { stand: Stand::Panel, ..button }
+}
+/// A button in its group's panel only, with no key.
+const fn more(label: &'static str, icon: Icon, run: Run) -> Button {
+    in_panel(b(label, icon, None, run))
 }
 const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
-    Button { label, icon, key: None, run: Run::Off(why), early: 0 }
+    Button { label, icon, key: None, run: Run::Off(why), stand: Stand::Row }
 }
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
     Group { caption, buttons, tools, fold }
@@ -583,81 +609,100 @@ const EDITORS: Group = g("Editors", 1, &[SPLIT, DETACH, NEW_WINDOW], &[]);
 
 const MODIFY: Group = g(
     "Modify",
-    2,
+    STAYS,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-        b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot")),
-        b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
-        b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
-        b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-        b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+        until(4, b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot"))),
+        until(3, b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate"))),
+        in_panel(b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab"))),
+        in_panel(b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror"))),
+        more("Mirror Y", Icon::Mirror, Run::Action("edit.mirror_y")),
+        more("Lock in place", Icon::Snap, Run::Action("symbol.lock")),
+        more("Unlock", Icon::Move, Run::Action("symbol.unlock")),
+        in_panel(b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties))),
     ],
     &[ToolGroup::Modify],
 );
 
-/// Draw ▸ Schematic.
+/// Draw ▸ Schematic. A narrow window takes the row's buttons into the panels from the right, and Wire and Move stay.
 const SCHEMATIC: &[Group] = &[
     g(
         "Place",
-        5,
+        3,
         &[
-            b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
-            b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
-            b("PLC slot", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
-            b("Connector", Icon::Connector, None, Run::Action("place.connector")),
-            early("Link symbols", Icon::Connect, Run::Action("device.linksymbols")),
+            b("Device", Icon::Pin, Some("tool.device"), Run::Action("place.symbol")),
+            b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Action("place.terminal_block")),
+            b("PLC slot", Icon::Plc, None, Run::Action("place.plc_slot")),
+            until(6, b("Connector", Icon::Connector, None, Run::Action("place.connector"))),
+            more("Link symbols", Icon::Connect, Run::Action("device.linksymbols")),
+            more("Strip accessory", Icon::TerminalBlock, Run::Action("terminal_block.accessorytool")),
         ],
         &[ToolGroup::Device, ToolGroup::TerminalBlock, ToolGroup::Plc],
     ),
     g(
-        "Connect",
-        4,
+        "Wire",
+        STAYS,
         &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
-            b("Multi-wire", Icon::WireSet, None, Run::Action("wire.multi")),
-            b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
-            b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
-            next_early("Potential", Icon::Line, Run::Action("wire.potentialline")),
-            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
-            early("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
-            early("Join", Icon::Junction, Run::Action("wire.jointool")),
+            until(7, b("Multi-wire", Icon::WireSet, None, Run::Action("wire.multi"))),
+            until(6, b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge"))),
+            until(5, b("Reference", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation"))),
+            more("Potential", Icon::Line, Run::Action("wire.potentialline")),
+            more("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
+            more("Wire order", Icon::Number, Run::Shell(ShellRun::Mode("wireorder"))),
+            more("Turn", Icon::Rotate, Run::Action("wire.turn")),
+            more("Dot / Angle", Icon::Junction, Run::Shell(ShellRun::Mode("teeform"))),
+            more("Join", Icon::Junction, Run::Action("wire.jointool")),
+            more("Connect", Icon::Connect, Run::Action("wire.connecttool")),
+            more("Disconnect", Icon::Disconnect, Run::Action("wire.disconnecttool")),
         ],
-        &[ToolGroup::Wire, ToolGroup::Cable],
+        &[ToolGroup::Wire],
     ),
     g(
-        "Wire order",
-        0,
+        "Cable",
+        2,
         &[
-            b("Wire order", Icon::Number, None, Run::Shell(ShellRun::Mode("wireorder"))),
-            b("Turn", Icon::Rotate, None, Run::Action("wire.turn")),
-            b("Dot / Angle", Icon::Junction, None, Run::Shell(ShellRun::Mode("teeform"))),
+            b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Action("cable.slash")),
+            until(4, b("Cable view", Icon::Eye, None, Run::Action("cable.viewtool"))),
+            more("Draw as text", Icon::Cable, Run::Action("cable.astext")),
+            more("Draw with a slash", Icon::Cable, Run::Action("cable.asslash")),
+            more("Reference", Icon::GoTo, Run::Action("cable.continue")),
+            more("Twist or screen mark", Icon::Cable, Run::Action("cable.mark")),
+            more("Core labels", Icon::Number, Run::Action("cable.corestool")),
+            more("Add to cable", Icon::Cable, Run::Action("cable.add")),
+            more("Take off cable", Icon::Disconnect, Run::Action("wire.takeoffcable")),
+            more("Join", Icon::Junction, Run::Action("cable.jointool")),
+            more("Add reference", Icon::GoTo, Run::Action("cable.referencetool")),
+            more("Go to reference", Icon::GoTo, Run::Action("cable.gototool")),
         ],
-        &[],
+        &[ToolGroup::Cable],
     ),
-    g(
-        "Annotate",
-        3,
-        &[
-            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
-            b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
-            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
-        ],
-        &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
-    ),
-    MODIFY,
     g(
         "Number",
         1,
         &[
             NUMBER_WIRES,
-            early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
-            early("Align", Icon::TerminalBlock, Run::Action("text.aligntool")),
-            early("Above / Inline", Icon::TextSlot, Run::Action("wire.turnnumber")),
-            early("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
-            next_early("Not used", Icon::Close, Run::Action("point.notused")),
+            until(3, b("Align", Icon::TerminalBlock, None, Run::Action("text.aligntool"))),
+            more("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
+            more("Above / Inline", Icon::TextSlot, Run::Action("wire.turnnumber")),
+            more("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
+            more("Not used", Icon::Close, Run::Action("point.notused")),
         ],
         &[],
+    ),
+    MODIFY,
+    g(
+        "Annotate",
+        0,
+        &[
+            until(2, b("Text", Icon::Text, Some("tool.text"), Run::Action("text.text"))),
+            until(1, b("Location", Icon::LocationBox, Some("tool.location"), Run::Action("box.location"))),
+            more("Line", Icon::Pencil, Run::Action("draw.line")),
+            more("Image", Icon::Image, Run::Action("draw.image")),
+            more("Show or hide text", Icon::Eye, Run::Action("text.showhidetool")),
+            more("Move text", Icon::Move, Run::Action("text.movetool")),
+        ],
+        &[ToolGroup::Text, ToolGroup::Location, ToolGroup::Draw],
     ),
 ];
 
@@ -669,7 +714,7 @@ const SINGLE_LINE: &[Group] = &[
         4,
         &[
             b("Line", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
-            b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
+            b("Reference", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
         ],
         &[ToolGroup::Wire],
     ),
@@ -770,6 +815,7 @@ const LAYOUT: &[Group] = &[
             b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
             b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
             b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+            more("Close up", Icon::Collapse, Run::Action("footprint.closeup")),
         ],
         &[ToolGroup::Modify],
     ),

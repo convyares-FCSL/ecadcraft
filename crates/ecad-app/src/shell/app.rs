@@ -70,10 +70,24 @@ pub enum NameBoxKind {
     Rename(PageId),
     /// `pinlabel` of this connector pin with the typed name.
     Pin(ecad_model::ConnectionPointId),
+    /// `cableedit` of this cable with the typed tag.
+    CableTag(ecad_model::CableId),
+    /// `cableadd` of the picked wires, to the cable of the typed tag or to a new one.
+    IntoCable,
+    /// `terminalblocklabel` of this terminal with the typed label.
+    TerminalLabel(ecad_model::ConnectionPointId),
+    /// `setprop` of this device with the typed tag.
+    DeviceTag(ecad_model::DeviceId),
+    /// `rail` or `trunking` of this item with the typed length.
+    PanelLength(ecad_model::PanelItemId, &'static str),
+    /// `cutout` or `fittedplate` of this item with the typed size.
+    PanelSize(ecad_model::PanelItemId, &'static str),
+    /// `setprop` of this reference with the typed name.
+    ReferenceName(ecad_model::AidId),
 }
 
 /// The small name box opened by the New Page tool, Rename Page, the Project
-/// panel's **+** and Rename pin: prefilled, OK or Enter runs one command (one transaction,
+/// panel's **+** and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {

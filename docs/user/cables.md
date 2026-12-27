@@ -48,14 +48,14 @@ Right-click the slash for the cable's wheel:
 
 | Slot | Does |
 | --- | --- |
-| **Cable view** (top) | Switches between traditional and fan ([below](#traditional-and-fan-view)) |
-| **Continue** | Continues the cable on another page ([References](references.md)) |
-| **Go to reference** | Goes to the cable's other end on another page |
-| **Show row** | Opens its row in Project ▸ Cables |
-| **Delete** (bottom) | Deletes the cable; its wires stay |
-| **Join** | Moves where the fan's trunk joins an end |
-| **Core labels** | Gives each core a number or colour |
-| **Add reference** | Marks where the cable leaves the page |
+| **Edit tag** (top) | Asks for the cable's tag in a small box. **Core labels** beside it gives each core a number or colour |
+| **Cable view** | Switches between traditional, fan and text ([below](#traditional-and-fan-view)) |
+| **Go to reference** (right) | Goes to the cable's other end on another page |
+| **Show row** | Opens Wiring ▸ Cables with its row picked |
+| **Properties** (bottom) | Opens the right panel on the cable |
+| **Delete** (bottom left) | Deletes the cable; its wires stay |
+| **Scoot** (left) | Slides its mark along the wires |
+| **Reference** | Marks where the cable leaves the page. **Join** beside it moves where the fan's trunk joins an end |
 
 - **Add a wire:** the wire wheel's **Add to cable**. Rest on the slot for the list of cables, each with its tag,
   type and how many cores are spare (`-W05  H07RN-F 5G1.5 · 3 spare`), and click one: the wire takes that cable's
@@ -63,7 +63,8 @@ Right-click the slash for the cable's wheel:
   that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
   picks. A core marked **Spare** is left open on purpose: it is never
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
-  click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
+  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in the panel of the ribbon's **Cable** asks for the
+  tag: that of a cable there is, or a new one. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
 - **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
   its number and its lines stay; its core is spare again and leaves the slash. Typed:
@@ -134,7 +135,7 @@ no slash, or in traditional view. Each is a library symbol (**Twisted pair** and
 the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
 the wire list stay exactly as they were, and the cores still list under the cable.
 
-- **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
+- **Draw one:** pick **Twist or screen mark** in the panel under the ribbon's **Cable** (or **Twisted pair** or **Cable screen** in the Symbol
   library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.

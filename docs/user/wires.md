@@ -2,7 +2,7 @@
 
 A **wire** joins two connection points. ECAD works out what is connected (the **nets**) from the
 wires and gives every net a **wire number**. Grouping wires into cables is in [Cables](cables.md);
-continuation arrows and references across pages are in [References](references.md).
+reference arrows and references across pages are in [References](references.md).
 
 ## Draw a wire
 
@@ -57,16 +57,15 @@ Moving a symbol keeps the order while its lines meet the others in the same plac
 T past the middle of a line, can turn a wire or two next to it. A wire that still joins the same two points keeps its number, its
 length and what you typed.
 
-**Seeing the order, and choosing another.** **Draw ▸ Wire order** on the ribbon numbers each device of a net of three or more
-where its line lands, in the order the net is wired in; `1>3` is the third, wired from the first. When the window is too narrow for
-all the tools, the group **Wire order** is one button, and its tools are in the list it opens. It is a view: nothing is
+**Seeing the order, and choosing another.** **Wire order**, in the panel under the ribbon's **Wire**, numbers each device of a net of
+three or more where its line lands, in the order the net is wired in; `1>3` is the third, wired from the first. It is a view: nothing is
 recorded, and the numbers print and go into a DXF only while it is on (never into a release). Typed: `showwireorder`.
 
 Click a wire and **Properties ▸ Wire order** lists the same run. To wire it another way:
 
 - drag a device up or down the list by its grip, or click the grip and use the up and down arrow keys. It is cut out, its
   neighbours are joined, and it is wired after the device it now stands under;
-- or press **Turn** on the ribbon and click a T. Each click takes the next of its ways: to one side, to the other, or out to its
+- or press **Turn** in the panel under the ribbon's **Wire** and click a T. Each click takes the next of its ways: to one side, to the other, or out to its
   end and back. Enter ends it.
 
 An order you chose stays when things move. A device that leaves the net is cut out of it, and one that joins is wired as the lines
@@ -76,8 +75,8 @@ for the wires a terminal then has: Checks says when it has too many.
 Typed: `net {"wire": …}` reads the order (`runs`), and `wireorder` changes it: `{"connection_point": …, "after": …}` (null: first),
 `{"line": …, "end": "B"}` turns the T there, `{"wire": …, "automatic": true}`.
 
-**A T as a dot or as an angle.** Three ends meet at a T, but a wire runs from one terminal to one other. **Draw ▸ Dot / Angle** on the
-ribbon changes how every T of the project is drawn, on screen, in print and in a DXF. A new project has dots.
+**A T as a dot or as an angle.** Three ends meet at a T, but a wire runs from one terminal to one other. **Dot / Angle**, in the panel under the
+ribbon's **Wire**, changes how every T of the project is drawn, on screen, in print and in a DXF. A new project has dots.
 
 - **Dot**: the lines join, and the page does not say which way the wire goes; **Wire order** and the wire list do.
 - **Angle**: the line turns at the T, with a slant to the side its wire goes to and no dot. The terminal at that end is the one with two
@@ -86,7 +85,7 @@ ribbon changes how every T of the project is drawn, on screen, in print and in a
 
 It is also in **Settings ▸ Standards ▸ Wires**, **T's drawn as**. Typed: `setdefault {"key": "wiring.tee_form", "value": "angle"}` (`dot`).
 
-**Across pages.** A continuation arrow (**Wire ▸ Continuation**) joins its net to every arrow with
+**Across pages.** A reference arrow (**Wire ▸ Reference**) joins its net to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
 partner carries no wire. See [References](references.md).
@@ -164,7 +163,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   again because a symbol moved follows the same rules when its old shape no longer fits.
 - With nothing clear it draws the plain square run the mouse points at; it never refuses a wire. Clicks where the
   wire bends, or `via` points for `connectpoints`, set the run yourself.
-- The first wire to land on a continuation arrow that points at it turns the arrow half a turn to face away, in the
+- The first wire to land on a reference arrow that points at it turns the arrow half a turn to face away, in the
   same step (one undo puts both back), so the wire comes straight onto its point. An arrow that already has a wire,
   or that you turned yourself, keeps its direction.
 - An arrow has two places to land one point: its tail (the arrow points away from the wire) and its tip (it points onto the
@@ -192,13 +191,13 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
 
 ## Scoot
 
-**Scoot** slides what stands on wires along them, up and down or left and right: a device, a terminal, a continuation arrow, a
+**Scoot** slides what stands on wires along them, up and down or left and right: a device, a terminal, a reference arrow, a
 cable's mark or a wire's number. The wires on both sides grow and shrink with it. No connection, wire number or wire order
 changes, and no wire bends.
 
 - Click **Scoot** on the ribbon, beside **Move**, or type `scoot` in the search, and click the thing. With it selected, or from its
-  right-click, it is held at once. On a device's wheel Scoot is in the list beside **Edit symbol**, on a cable's beside **Add
-  reference**, on that of several objects beside **Move**.
+  right-click, it is held at once. Scoot is the left slot of the wheel of a device, a cable, a terminal, a tag and a wire's number; on that of
+  several objects it is in the list beside **Move**.
 - It follows the pointer on the 5 mm grid, with how far it has gone. A click sets it, as one step to undo. A length typed slides it
   that far, the way the pointer is, in the project's length unit. Scoot stays on for the next pick until **Esc**, which also leaves
   what is held where it was.
@@ -241,7 +240,7 @@ Typed: `tidywires {"routes": ["<id>", "<id>"]}`, the wires' lines on the active 
 - **Two numbered wires joined** keep one number, the same whichever was drawn first: the one fixed by hand, else the
   lower. The command line and the command's reply (`kept_number`) say so: `Joined: the net keeps wire number 12; 14 is
   dropped.` The Wire tool's joins, Join Wires and `connectpoints` refuse two different numbers both fixed by hand: change
-  one first. Where a join does happen (a line drawn from point to point, a continuation, a jumper bar), both fixed
+  one first. Where a join does happen (a line drawn from point to point, a reference, a jumper bar), both fixed
   numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
 - **A net cut in two**: a number fixed by hand stays on its part, else the part with more wires keeps the number. With as
   many wires on each, the part that comes first in the drawing order keeps it, every time.
@@ -250,7 +249,7 @@ Typed: `tidywires {"routes": ["<id>", "<id>"]}`, the wires' lines on the active 
 
 ## Nets and potentials
 
-A net is everything electrically joined: connection points linked by wires, continuation arrows
+A net is everything electrically joined: connection points linked by wires, reference arrows
 with one name, jumper bars and bridges inside a device. The wire wheel's **Show net** selects every
 wire of the net on this page.
 
@@ -297,7 +296,7 @@ nets are numbered, and, when typed:
   -10 V DC, `0V` and `N` a return, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
   with no supply. It is only filled in: change the kind and the supply as you like, or clear them. Another name says nothing.
 - **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
-- **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
+- **Fed by**: the device that feeds it, for a potential drawn on several pages without reference
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 - **Name at open ends**: on, its name is drawn past each open end of its lines, so a line that stops on the page says
   what it carries. An end on a connection point or another line has none, nor has a cable that stops at its reference.
@@ -390,7 +389,7 @@ potential, or set those wires first.` A wire type naming a row that goes is clea
 `renamepotential {"from": "24V", "to": "24VDC"}` renames a potential's row, in one undo step. Wires, lines and wire
 types name a row by its id, so they read the new name. A wire number that starts with the old name follows it: `24V-07`
 becomes `24VDC-07`, or the next free number where that one is taken. A number typed by hand stays as typed. The command
-line says how many wires have a new number, as real ones may carry the old mark. Continuation arrows named after the
+line says how many wires have a new number, as real ones may carry the old mark. Reference arrows named after the
 potential take the new name in the same step, on every page; an arrow with another name (a signal) keeps it. When
 arrows of another net have the new name already, the rename is refused, as it would join the two nets: rename those
 arrows first. Renaming to a name already in the table merges the two, and is refused unless `"merge": true`: the
@@ -437,12 +436,12 @@ Every wire shows a label made the same way everywhere: its net's number (never l
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Scoot**, or **Move text** beside it, on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Scoot** on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset**, beside **Scoot** or in the prompt, gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
 **Where a number stands.** The program puts a number at the middle of its wire's longest straight, and never on a symbol, a
-continuation arrow or another text while the wire has a free place: it goes to the other side of the wire, further along it, or to
+reference arrow or another text while the wire has a free place: it goes to the other side of the wire, further along it, or to
 another straight of the same line. When a number put inline has no room, the number beside it moves along its own wire.
 Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
 it, whatever is there.
@@ -455,8 +454,8 @@ it, whatever is there.
 Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts the copy where you right-clicked. A copy is
 drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
 number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
-shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, use
-**Move text**, beside **Scoot** on its wheel, and click **Reset**. A place the number can't be shown at is refused with the reason (wire
+shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, click
+**Reset**, beside **Scoot** on its wheel. On the number's own wheel **Copy number** is beside **Inline** or **Above**, and asks where. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
 `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
 (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.
@@ -466,7 +465,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
 - **Fix or free a number:** beside **Edit number** on the same wheel, whichever the number is not. The number stays as it is.
 - **A number another net has** asks `24V-50 is used by another net. Swap, use another or merge?`:
   Enter takes the next free number, **S** swaps the two numbers, **M** joins the nets with a pair
-  of continuation arrows when that is electrically sensible, and says why not otherwise.
+  of reference arrows when that is electrically sensible, and says why not otherwise.
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
 - **Size** (the cross-section, in mm²) and **Colour** are set per wire in the inspector; empty returns to the potential's
@@ -528,7 +527,7 @@ Typed: `busbar {"wires": [id, …]}` makes the wires of those runs a new busbar 
 ## Wire settings
 
 **Settings ▸ Wires and cables** holds the project's wire settings (a wire's own, its number, potential, size and
-colour, are in Properties: the wire wheel's **Wire settings** opens them):
+colour, are in Properties: the bottom slot of the wire's wheel, **Properties**, opens them):
 
 | Setting | Choices |
 | --- | --- |
@@ -575,7 +574,7 @@ Typed: `setdefault {"key": "wiring.label_row", "value": "no"}`.
 **Destination at each wire end** (Settings ▸ Standards ▸ Wire labels, `wiring.label_ends`, off by default) shows at each end of a wire
 where the other end goes: `-X1:3` beside `-K1:A1`, and `-K1:A1` beside `-X1:3`. It is read from the drawing each time, so it
 follows a changed tag or terminal; nothing is stored, and the wire keeps its number beside it. A wire that goes on through a
-continuation names the device on the other page; an arrow with nothing at its other end is named itself, `→24V`. An end at a T and a busbar
+reference names the device on the other page; an arrow with nothing at its other end is named itself, `→24V`. An end at a T and a busbar
 show none, nor does a straight wire too short for both, whose ends are beside each other on the page. It stays at the end
 of its wire.
 
@@ -606,7 +605,7 @@ Typed: `importlist {"path": "C:/lists/wires.csv", "kind": "wires", "dry_run": tr
 Among the rows Checks lists ([Checks](checks.md)): **Open end**, **Loose wire**, **Looks connected**
 (with **Join**), **End drawn away from its connection point**, **Net with a single connection
 point**, **Connection point not connected**, **Net joins two potentials**, **Two nets share a
-number**, **Continuation without partner**, **Continuation name not a potential** and **Unnumbered
+number**, **Reference without partner**, **Reference name not a potential** and **Unnumbered
 nets**.
 
 ## Limits

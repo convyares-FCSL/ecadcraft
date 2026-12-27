@@ -14,7 +14,7 @@ use crate::properties::forms::{R, Safe, commit_of, other, safely};
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE};
 use ecad_electrical::continuations::commands::{Contcaption, ContcaptionParams};
 
-const NONE_SELECTED: &str = "No continuation arrows selected.";
+const NONE_SELECTED: &str = "No reference arrows selected.";
 
 /// `contcaption`: the selected arrows (if any), or pick them, then the caption.
 pub(crate) fn contcaption(s: &Session) -> R<Box<dyn Interactive>> {
@@ -137,7 +137,7 @@ impl Interactive for Caption {
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         if !self.captioning {
-            return Prompt::new("Select continuation arrows", Accept::SELECT);
+            return Prompt::new("Select reference arrows", Accept::SELECT);
         }
         let text = match &self.last {
             Some(c) => format!("Caption <{c}> or [Remove]"),

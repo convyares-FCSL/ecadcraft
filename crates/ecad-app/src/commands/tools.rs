@@ -237,8 +237,8 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         id: "ecad.cablecontinue",
         group: "Wiring",
-        label: "Continue Cable",
-        tooltip: "Continue a cable from its reference on another page: click where it arrives and which way its wires run",
+        label: "Cable from Reference",
+        tooltip: "Carry a cable on from its reference on another page: click where it arrives and which way its wires run",
         kind: Kind::Start("cablecontinue"),
     },
     Tool {

@@ -107,7 +107,7 @@ pub static PROP_RULES: &[PropRule] = &[
     },
     PropRule { what: "device property", claims: |_, o, k| is_device_property(o, k), build: Build::Device(device_value) },
     PropRule {
-        what: "wire, junction or continuation",
+        what: "wire, junction or reference arrow",
         claims: |doc, o, k| !matches!(crate::wires::commands::wires::setprop_rule(doc, o, k, None), Ok(None)),
         build: Build::Value(wire_value),
     },

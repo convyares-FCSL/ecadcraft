@@ -111,7 +111,7 @@ pub const ORDER_DERIVED: &str =
     "The number shows the order the net is wired in. Change the order in the wire's Properties, or hide it with Wire order.";
 
 /// The continuation name rule, in words.
-pub(crate) const NAME_RULE: &str = "A continuation name is 1 to 16 letters, digits or + - / . _";
+pub(crate) const NAME_RULE: &str = "A reference name is 1 to 16 letters, digits or + - / . _";
 
 /// The starter of a continuation.
 pub fn continuation_starter() -> &'static Starter {

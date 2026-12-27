@@ -82,7 +82,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 - **Wire**: its number and potential, **From** and **To**, the cables it is in, and its net.
 - **Cable**: Tag, Description, **Cores** (its own, else read from its cable type, shown faint) and
   **Used / Spare**, with a button to show the cores. See [cables.md](cables.md).
-- **Location box**, **device outline**, **continuation**, **reference**, **jumper bar**: their own fields; see the guide
+- **Location box**, **device outline**, **reference arrow**, **reference**, **jumper bar**: their own fields; see the guide
   for each.
 - Several objects of different kinds: a summary of the selection.
 

@@ -478,7 +478,7 @@ fn a_wires_properties_show_and_edit_its_net() {
     assert_eq!(row(&v, "wire_number").value, number(&h.doc(), a).unwrap());
     assert_eq!(row(&v, "wire_number_fixed").value, "no");
     let pot = row(&v, "potential");
-    assert!(pot.value == "24V (continuation)" && pot.inherited, "{pot:?}");
+    assert!(pot.value == "24V (reference)" && pot.inherited, "{pot:?}");
     let cs = row(&v, "size");
     // The defaults are the 24 V DC wire type's.
     assert!(cs.value == "0.5 (24 V DC)" && cs.inherited, "{cs:?}");

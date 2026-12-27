@@ -79,8 +79,8 @@ fn a_quarter_size_window_draws_nothing_over_anything_else() {
     }
 }
 
-/// In a narrow window the ribbon's groups fold into their caption button, Modify first, and nothing
-/// is cut: a folded group's list still holds its buttons.
+/// In a narrow window the ribbon's buttons go into their groups' panels, and Move and Wire stay: nothing is cut, as a panel
+/// holds what left the row.
 #[test]
 fn the_ribbon_folds_its_groups_in_a_narrow_window() {
     let wide = window(1920.0, 1080.0);
@@ -90,15 +90,15 @@ fn the_ribbon_folds_its_groups_in_a_narrow_window() {
         .iter()
         .find(|g| g.caption == "Modify")
         .unwrap();
-    assert!(h.query_by_label("Move (M)").is_none(), "Modify is folded");
+    let on = |h: &H, label: &str| h.query_by_label(label).is_some();
+    assert!(on(&h, "Move (M)") && on(&h, "Wire (W)"), "they stay");
+    assert!(!on(&h, "Rotate (R)"), "Rotate went into the panel");
     let name = ribbon::group_name(modify);
     let folded = h.get_by_label(&name);
     assert!(h.ctx.content_rect().contains_rect(folded.rect()), "its caption button is in the window");
-    // (The cards' grips are named "Move …" too: the list brings one more.)
-    let before = h.query_all_by_label_contains("Move").count();
     folded.click();
     h.run_steps(3);
-    assert!(h.query_all_by_label_contains("Move").count() > before, "the folded group's list holds its buttons");
+    assert!(on(&h, "Rotate (R)"), "the panel holds it");
 }
 
 /// Settings in a short window: a section taller than the window (Text styles) keeps its foot, where its OK

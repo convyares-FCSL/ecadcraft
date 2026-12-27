@@ -149,7 +149,7 @@ fn only_what_asks_for_a_panel_by_name_turns_it_on() {
     h.state_mut().set_card_on(Card::Device, false);
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(4);
-    ribbon(&mut h, "Edit");
+    crate::shell::on_the_demo::from_panel(&mut h, "Modify", "Edit");
     assert!(open(&h).contains(&Card::Device), "the ribbon's Edit");
     h.state_mut().set_left_tab(LeftTab::History);
     h.run_steps(4);

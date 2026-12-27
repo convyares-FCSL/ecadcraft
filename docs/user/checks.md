@@ -190,11 +190,11 @@ right**: each topic says what it does not see.
 | [Net with a single connection point](checks/nets.md#net-with-a-single-connection-point) | `single-point` | Warning |
 | [Connection point not connected](checks/nets.md#connection-point-not-connected) | `unconnected` | Note |
 | [Connection point has more wires than it accepts](checks/nets.md#connection-point-has-more-wires-than-it-accepts) | `over-count` | Error |
-| [Continuation without partner](checks/nets.md#continuation-without-partner) | `lonely-continuation` | Note |
+| [Reference without partner](checks/nets.md#reference-without-partner) | `lonely-continuation` | Note |
 | [Arrow with wires on both its tail and its tip](checks/nets.md#arrow-with-wires-on-both-its-tail-and-its-tip) | `arrow-landed-twice` | Warning |
 | [Mixed potentials in one net](checks/nets.md#mixed-potentials-in-one-net) | `mixed-potentials` | Note |
 | [Unnumbered nets](checks/nets.md#unnumbered-nets) | `unnumbered` | Note, count |
-| [Continuation name not a potential](checks/nets.md#continuation-name-not-a-potential) | `unknown-name` | Warning |
+| [Reference name not a potential](checks/nets.md#reference-name-not-a-potential) | `unknown-name` | Warning |
 | [Wire numbers provisional](checks/nets.md#wire-numbers-provisional) | `provisional-wires` | Warning, count |
 | [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
 | [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |

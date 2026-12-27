@@ -57,6 +57,8 @@ pub struct Target {
     pub jumper_bar: Option<u32>,
     /// The continuation whose arrow, or an arrow's reference, was clicked.
     pub arrow: Option<ecad_model::AidId>,
+    /// The rail, trunking, cut-out, dimension or busbar of a panel clicked.
+    pub panel_item: Option<ecad_model::PanelItemId>,
     /// Several objects are selected and every one is a wire's (its line, its number, its dots).
     pub wires: bool,
 }
@@ -84,6 +86,7 @@ impl Target {
             plc_slot: false,
             arrow: None,
             jumper_bar: None,
+            panel_item: None,
             wires: false,
         }
     }
@@ -194,17 +197,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
     };
     match labelled {
         None if matches!(map.get(h), Some(Mapped::Panel(_))) => {}
-        None if free_text => {
-            t.kind = ObjectKind::Text;
-            t.free_text = true;
-            t.name = "text".into();
-            t.handles = vec![h];
-        }
-        None => {
-            t.kind = ObjectKind::Mixed;
-            t.name = "drawing".into();
-            t.handles = vec![h];
-        }
+        None => drafted(&mut t, h, free_text),
         Some(Mapped::Frame(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)) => {}
         // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
         // is named as Checks names it. A face is its enclosure.
@@ -219,6 +212,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Item(i))) => {
             if let Some(it) = doc.panel_items().get(&i) {
                 t.kind = ObjectKind::PanelItem;
+                t.panel_item = Some(i);
                 let run = ecad_electrical::panel::checks::run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == i).map(|(_, n)| n);
                 t.name = run.unwrap_or_else(|| {
                     match it.kind {
@@ -257,6 +251,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.handles = vec![h];
             if let Some(Subject::Device(c)) = doc.representations().get(&r).map(|x| x.subject) {
                 t.component = Some(c);
+                t.others = doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page != page).count();
                 t.name = format!("tag of {}", ecad_electrical::devices::tags::tag_words(doc, c));
             } else {
                 t.name = "tag".into();
@@ -327,16 +322,25 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                         None if let Some(o) = ecad_electrical::locations::outlines::outline_values(doc, a) => {
                             format!("outline of {}", ecad_electrical::locations::outlines::device_words(doc, o.device))
                         }
-                        None => format!("continuation {}", ecad_electrical::continuations::display_name(doc, a)),
+                        None => format!("reference {}", ecad_electrical::continuations::display_name(doc, a)),
                     };
                     let map = p.pages.get(&page).map(|v| &v.map);
                     t.handles = r.items.iter().filter_map(|i| map.and_then(|m| m.item(*i))).collect();
                 }
             },
-            None => {}
+            // A text or a line a person drew, of no device.
+            None => drafted(&mut t, h, free_text),
         },
     }
     t
+}
+
+/// `t` as what a person drew that stands for no device: a text of their own, or a drawing.
+fn drafted(t: &mut Target, h: Handle, free_text: bool) {
+    t.kind = if free_text { ObjectKind::Text } else { ObjectKind::Mixed };
+    t.free_text = free_text;
+    t.name = if free_text { "text" } else { "drawing" }.into();
+    t.handles = vec![h];
 }
 
 fn device(p: &Project, page: PageId, mut t: Target, c: DeviceId, rep: Option<RepresentationId>) -> Target {
