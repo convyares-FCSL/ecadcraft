@@ -17,7 +17,6 @@ docs below and the brief moves to the archive.
 - Releases: [0.2.5 features](briefs/release-0.2.5.md),
   [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.8 the format release](briefs/release-0.2.8.md).
 - Briefs and drafts: paged reports (with its design),
-  [compact binary encoding](briefs/eep-0003-binary-encoding.md),
   [versioned built-in defaults](briefs/versioned-defaults.md),
   [forward compatibility of stored words](briefs/forward-compatibility.md),
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),

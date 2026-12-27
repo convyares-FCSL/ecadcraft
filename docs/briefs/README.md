@@ -21,8 +21,7 @@ by topic; a brief gets a number when it is approved.
 | --- | --- | --- | --- |
 | [058 Paged reports](058-paged-reports.md), [design](058-paged-reports-design.md) | Each report sheet a page of its own, updated per sheet | 0.2.6 | Draft |
 | [Leaving CADCraft](leaving-cadcraft.md) | Outputs and shell onto `craft-libs`, one canvas crate of our own for pages, symbols and title blocks | merged; the reorganisation in 0.3.0 | Under way |
-| [EEP-0003: compact binary encoding](eep-0003-binary-encoding.md) | A `bin/1` codec; the seed of the codec decision | 0.2.8 | Draft |
-| [FIL-5: which compact form](fil-5-compact-form.md) | Encodings and packing measured on the large project, and a proposal | 0.3.0 | Proposal |
+| [FIL-5: which compact form](fil-5-compact-form.md) | Encodings and packing measured on the large project, and the form taken | 0.3.0 | Approved; built |
 | [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.2.8 | Draft |
 | [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.2.8 | Draft |
 | [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Approved |
