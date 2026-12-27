@@ -464,14 +464,18 @@ fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Show
             *s = to;
         }
     }
-    // A wide group that folded can leave room for narrower ones that folded before it.
-    for i in order.iter().rev() {
-        let (Some(s), Some(g)) = (shown.get_mut(*i).filter(|s| **s == Shown::Folded), groups.get(*i)) else { continue };
-        *s = shortest(g);
-        if width(&shown) > room
-            && let Some(s) = shown.get_mut(*i)
-        {
-            *s = Shown::Folded;
+    // A wide group that folded can leave room for narrower ones that folded before it. A group of one button can be narrower
+    // open than folded, so each that opens may make room for another: until none does.
+    let mut opened = true;
+    while std::mem::take(&mut opened) {
+        for i in order.iter().rev() {
+            let (Some(s), Some(g)) = (shown.get_mut(*i).filter(|s| **s == Shown::Folded), groups.get(*i)) else { continue };
+            *s = shortest(g);
+            if width(&shown) <= room {
+                opened = true;
+            } else if let Some(s) = shown.get_mut(*i) {
+                *s = Shown::Folded;
+            }
         }
     }
     // The room still left takes the buttons that fit in it again, the last to go first, but the first to go never
