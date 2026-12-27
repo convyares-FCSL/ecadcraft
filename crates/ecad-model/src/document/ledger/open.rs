@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::Document;
+use crate::document::op::Op;
 use crate::error::{ModelError, Result};
 use crate::naming::id::IdAllocator;
 
@@ -33,8 +34,8 @@ impl Ledger {
     /// # Errors
     /// [`ModelError::CorruptLog`] when a transaction's preconditions or the invariants fail, or
     /// the undo/redo structure is inconsistent.
-    pub fn replay(log: Vec<Transaction>, seed: u64) -> Result<Self> {
-        Self::from_checkpoint(Document::default(), 0, log, seed)
+    pub fn replay(log: Vec<impl Into<RecordedTx>>, seed: u64) -> Result<Self> {
+        Self::rebuild(Document::default(), 0, log, seed, false)
     }
 
     /// Replay `log` on `doc` (the empty project, or a branch's parent state at its fork point)
@@ -44,7 +45,7 @@ impl Ledger {
     ///
     /// # Errors
     /// As [`Ledger::replay`].
-    pub fn replay_checked_from(doc: Document, log: Vec<Transaction>, seed: u64, check: Check) -> Result<Self> {
+    pub fn replay_checked_from(doc: Document, log: Vec<impl Into<RecordedTx>>, seed: u64, check: Check) -> Result<Self> {
         Self::replay_checked_visit(doc, log, seed, check, |_, _| {})
     }
 
@@ -56,7 +57,7 @@ impl Ledger {
     /// As [`Ledger::replay`]. `visit` has then been called for every transaction before the
     /// failing one.
     pub fn replay_checked_visit(
-        doc: Document, log: Vec<Transaction>, seed: u64, check: Check, visit: impl FnMut(&Transaction, &Document),
+        doc: Document, log: Vec<impl Into<RecordedTx>>, seed: u64, check: Check, visit: impl FnMut(&Transaction, &Document),
     ) -> Result<Self> {
         Self::rebuild_at(doc, 0, log, seed, Level::Exactly(check), visit)
     }
@@ -68,7 +69,7 @@ impl Ledger {
     /// # Semantics
     /// Every transaction is checked as it is applied, exactly as when it was committed; a failed
     /// one is rolled back, so the document is the state after the last good transaction.
-    pub fn replay_prefix(log: Vec<Transaction>, seed: u64) -> (Self, Option<(usize, ModelError)>) {
+    pub fn replay_prefix(log: Vec<impl Into<RecordedTx>>, seed: u64) -> (Self, Option<(usize, ModelError)>) {
         let mut me = Self::new(seed);
         let failure = me.extend_prefix(log);
         let last = me.log.last().map_or(0, |t| t.id.0);
@@ -88,7 +89,7 @@ impl Ledger {
     /// # Errors
     /// [`ModelError::CorruptLog`] when the base's stacks are inconsistent (an entry at 0 or after
     /// the base, or out of order) or their tops cannot be read from the history.
-    pub fn from_base(base: Base, tail: Vec<Transaction>, seed: u64) -> Result<(Self, Option<(usize, ModelError)>)> {
+    pub fn from_base(base: Base, tail: Vec<RecordedTx>, seed: u64) -> Result<(Self, Option<(usize, ModelError)>)> {
         let Base { seq, doc, undo, redo, undo_hidden, redo_hidden, stack_cap, history } = base;
         // Each transaction up to the base is on at most one stack: more entries than that (a
         // crafted file) is damage, never an allocation or a loop.
@@ -136,7 +137,7 @@ impl Ledger {
     /// Each transaction is checked as when it was committed; the longest valid prefix is kept and
     /// the first failure is returned with its position in `log` (0-based). Unlike opening, what is
     /// appended stays unsaved: the persisted position does not move.
-    pub fn recover(&mut self, log: Vec<Transaction>, seed: u64) -> Option<(usize, ModelError)> {
+    pub fn recover(&mut self, log: Vec<impl Into<RecordedTx>>, seed: u64) -> Option<(usize, ModelError)> {
         let persisted = self.persisted;
         let failure = self.extend_prefix(log);
         self.persisted = persisted.min(self.head());
@@ -149,11 +150,12 @@ impl Ledger {
     /// each as when it was committed; the first failure and its position in `log`. Everything
     /// appended counts as persisted (it was read from a file). The nets are then compared with a fresh build, as
     /// after a merge ([`Ledger::renew_nets`]): a step read back is applied as it was when it was committed.
-    pub(super) fn extend_prefix(&mut self, log: Vec<Transaction>) -> Option<(usize, ModelError)> {
+    pub(super) fn extend_prefix(&mut self, log: Vec<impl Into<RecordedTx>>) -> Option<(usize, ModelError)> {
         let mut failure = None;
         let held = self.log.len();
         let start = self.head();
         for (i, tx) in log.into_iter().enumerate() {
+            let tx: RecordedTx = tx.into();
             let expected = start.checked_add(i as u64).and_then(|n| n.checked_add(1));
             // A step that pops below what the snapshot recorded reads the stacks whole first.
             let full = if self.stacks.needs_full(tx.kind) { self.rebuild_stacks() } else { Ok(()) };
@@ -164,8 +166,10 @@ impl Ledger {
             } else {
                 let stacks = &self.stacks;
                 let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
-                check_bookmarks(&tx.ops, tx.seq)
-                    .and_then(|()| apply_tx(Arc::make_mut(&mut self.doc), &tx.ops, false, Some(committed), &mut self.health, || stacks.admit(&tx)))
+                let (seq, kind, id) = (tx.seq, tx.kind, tx.id);
+                let then = |ops: &[Op]| check_bookmarks(ops, seq).and_then(|()| stacks.admit_kind(kind, id));
+                let (doc, health) = (Arc::make_mut(&mut self.doc), &mut self.health);
+                tx.read(|ops| apply_recorded_at(doc, ops, Level::Build(false), Some(committed), health, then))
             };
             if self.health.broken {
                 // Never expected: a rollback failed and the good prefix did not replay either.
@@ -181,7 +185,7 @@ impl Ledger {
                 break;
             }
             match step {
-                Ok(()) => {
+                Ok(tx) => {
                     self.stacks.push(&tx);
                     self.log.push(tx);
                     if let Err(e) = self.load_tops() {
@@ -265,6 +269,10 @@ impl Ledger {
                     tx.id, tx.seq
                 )));
             }
+            let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
+            let (doc, health) = (&mut self.doc, &mut self.health);
+            // The document is as the top of either stack left it: whatever came after has been taken back.
+            let tx = tx.read(|ops| read_back(doc, ops, Some(committed), health))?;
             self.older.insert(seq, tx);
         }
         Ok(())
@@ -284,28 +292,39 @@ impl Ledger {
         Self::rebuild(doc, at, log, seed, false)
     }
 
-    pub(crate) fn rebuild(doc: Document, at: u64, log: Vec<Transaction>, seed: u64, verify: bool) -> Result<Self> {
+    pub(crate) fn rebuild(doc: Document, at: u64, log: Vec<impl Into<RecordedTx>>, seed: u64, verify: bool) -> Result<Self> {
         Self::rebuild_at(doc, at, log, seed, Level::Build(verify), |_, _| {})
     }
 
     pub(super) fn rebuild_at(
-        doc: Document, at: u64, log: Vec<Transaction>, seed: u64, level: Level, mut visit: impl FnMut(&Transaction, &Document),
+        doc: Document, at: u64, log: Vec<impl Into<RecordedTx>>, seed: u64, level: Level, mut visit: impl FnMut(&Transaction, &Document),
     ) -> Result<Self> {
         let verify = matches!(level, Level::Build(true));
         let mut doc = doc;
         let mut health = Health::default();
-        for (i, tx) in log.iter().enumerate() {
-            if tx.seq != i as u64 + 1 {
+        let mut read: Vec<Transaction> = Vec::with_capacity(log.len());
+        for (i, tx) in log.into_iter().enumerate() {
+            let tx: RecordedTx = tx.into();
+            let seq = tx.seq;
+            if seq != i as u64 + 1 {
                 return Err(ModelError::CorruptLog(format!("transaction {} has sequence {} at position {}", tx.id, tx.seq, i + 1)));
             }
-            if tx.seq > at {
-                let history = log.get(..i).map(Committed::root);
-                check_bookmarks(&tx.ops, tx.seq)
-                    .and_then(|()| apply_tx_at(&mut doc, &tx.ops, level, history, &mut health, || Ok(())))
-                    .map_err(|e| ModelError::CorruptLog(format!("transaction {}: {e}", tx.seq)))?;
-                visit(tx, &doc);
+            let tx = tx.read(|ops| {
+                if seq > at {
+                    let history = Some(Committed::root(&read));
+                    apply_recorded_at(&mut doc, ops, level, history, &mut health, |ops| check_bookmarks(ops, seq))
+                } else {
+                    // Before the checkpoint only whole ops can be read: the state each applied to is not here.
+                    ops.into_iter().map(|o| o.into_op(&doc, OpSide::Before)).collect()
+                }
+            });
+            let tx = tx.map_err(|e| ModelError::CorruptLog(format!("transaction {seq}: {e}")))?;
+            if seq > at {
+                visit(&tx, &doc);
             }
+            read.push(tx);
         }
+        let log = read;
         let stacks = stacks(&log)?;
         let persisted = log.len() as u64;
         let last = log.last().map_or(0, |t| t.id.0);

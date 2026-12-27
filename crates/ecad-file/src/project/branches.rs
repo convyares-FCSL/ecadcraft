@@ -1,11 +1,11 @@
 //! Branches: their names, creating, renaming, closing and reopening one, switching to one, and
 //! reading another branch's transactions and states.
 
-use ecad_model::{Document, Ledger, Transaction};
+use ecad_model::{Document, Ledger, RecordedTx, Transaction};
 use serde_json::{Value, json};
 
 use super::Project;
-use super::lineage::{Lineage, MAX_DEPTH, line_state, lineage, nearest_snapshot};
+use super::lineage::{Lineage, MAX_DEPTH, apply, line_state, lineage, nearest_snapshot, read_rows};
 use super::open::load_branch;
 use super::report::{BranchError, Report};
 use crate::FileError;
@@ -254,11 +254,12 @@ impl Project {
 
     /// Transactions `from..=to` of `branch` as stored, for display (the History tab's times,
     /// authors and labels): each row is decoded and checked against its own
-    /// chain value, not linked to its neighbours (Verify does that).
+    /// chain value, not linked to its neighbours (Verify does that). Their ops are as recorded;
+    /// [`Project::whole_steps`] reads them whole.
     ///
     /// # Errors
     /// The engine failed, or a row does not decode.
-    pub fn tx_display(&self, branch: BranchId, from: u64, to: u64) -> Result<Vec<Transaction>, FileError> {
+    pub fn tx_display(&self, branch: BranchId, from: u64, to: u64) -> Result<Vec<RecordedTx>, FileError> {
         if from > to {
             return Ok(Vec::new());
         }
@@ -273,6 +274,39 @@ impl Project {
             out.push(record::decode_tx(&value).map_err(|error| FileError::TxDecode { seq, error })?);
         }
         Ok(out)
+    }
+
+    /// Transactions `from..=to` of `branch`, whole, one at a time to `visit`: each is read from the state it applies
+    /// to, so this starts from the state before `from` ([`Project::point_state`]) and applies them on a copy.
+    ///
+    /// # Errors
+    /// As [`Project::point_state`]; the steps before the one that does not read were visited.
+    pub fn whole_steps(&self, branch: BranchId, from: u64, to: u64, visit: &mut dyn FnMut(&Transaction)) -> Result<(), FileError> {
+        let Some(before) = from.checked_sub(1).filter(|_| from <= to) else { return Ok(()) };
+        let r = self.store.reader()?;
+        let line = lineage(&r, self.project, branch)?;
+        let own = line.first().ok_or(FileError::LineageIndex)?;
+        let mut prev = if before == 0 {
+            own.seed
+        } else {
+            r.tx(branch, before)?.ok_or(FileError::AtTx { seq: Some(before), detail: "the transaction is missing".into() })?.1
+        };
+        let (mut doc, _) = line_state(&r, &line, 0, before)?;
+        let mut from = from;
+        while from <= to {
+            let hi = to.min(from.saturating_add(4_095));
+            let (txs, last, damage) = read_rows(&r, branch, from, hi, prev)?;
+            for tx in txs {
+                visit(&apply(tx, &mut doc)?);
+            }
+            if let Some(d) = damage {
+                return Err(FileError::AtTx { seq: d.seq, detail: d.detail });
+            }
+            prev = last;
+            let Some(next) = hi.checked_add(1) else { break };
+            from = next;
+        }
+        Ok(())
     }
 
     /// How many transactions [`Project::point_state`] replays for `seq` of `branch`: from the

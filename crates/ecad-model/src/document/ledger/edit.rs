@@ -394,16 +394,15 @@ impl Ledger {
     fn before(&self, seq: u64, id: TxId) -> Result<(TxKind, u64)> {
         /// How many transactions are read from the history at a time.
         const READ: u64 = 64;
-        let of = |t: &Transaction| (t.kind, t.seq);
         let held = self.log.iter().rev().skip_while(|t| t.seq >= seq).chain(self.older.values());
         if let Some(t) = held.into_iter().find(|t| t.id == id && t.seq < seq) {
-            return Ok(of(t));
+            return Ok((t.kind, t.seq));
         }
         let mut to = self.base.min(seq.saturating_sub(1));
         while let (Some(h), true) = (&self.history, to > 0) {
             let from = to.saturating_sub(READ - 1).max(1);
             if let Some(t) = h.transactions(from, to)?.iter().find(|t| t.id == id) {
-                return Ok(of(t));
+                return Ok((t.kind, t.seq));
             }
             to = from.saturating_sub(1);
         }

@@ -116,7 +116,12 @@ fn a_device_s_location_and_function_are_shown() {
     l.commit(Author::User, "place", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "\"location\":{\"id\"", "\"state\":\"manual\"", "\"state\":\"proposed\"", "function"] {
+    for want in [
+        "ModifyDevice",
+        r#"{"field":["location","state"],"from":"unset","to":"manual"}"#,
+        r#"{"field":["function","state"],"from":"unset","to":"proposed"}"#,
+        r#"{"field":["location","id"],"to":""#,
+    ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -149,7 +154,7 @@ fn a_connector_s_data_is_shown() {
     l.commit(Author::User, "pins", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme", "Shop", "S-9-X"] {
+    for want in ["ModifyDevice", "connector", "pins", "Acme", "Shop", "S-9-X"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
 }
@@ -163,7 +168,7 @@ fn a_connector_s_mating_and_pin_descriptions_are_shown_raw_and_readable() {
     let mut x = Connector { mating: true, ..Connector::of_family(ConnectorFamily::listed("m12")) };
     x.pin_descriptions.insert("3".parse().unwrap(), "CAN H".parse().unwrap());
     let after = Device { device_type: DeviceType::Connector(Box::new(x)), ..before.clone() };
-    shown_raw_and_readable("072b-mating", 83, before, after, &["connector", "m12", "mating", "CAN H"], "CAN H");
+    shown_raw_and_readable("072b-mating", 83, before, after, &["connector", "mating", "CAN H"], "CAN H");
 }
 
 /// A switching device's typed contacts and table placement show in the
@@ -245,14 +250,7 @@ fn a_sensor_rating_is_shown_raw_and_readable() {
         ..Sensor::empty(Sensing::Proximity, Output::Pnp)
     };
     let after = Device { device_type: DeviceType::Sensor(Box::new(b)), ..before.clone() };
-    shown_raw_and_readable(
-        "072b-sensor",
-        78,
-        before,
-        after,
-        &["sensor", "sensing", "proximity", "pnp", "supply", "dc", "signal", "io_link", "range", "bar"],
-        "supply",
-    );
+    shown_raw_and_readable("072b-sensor", 78, before, after, &["sensor", "supply", "dc", "signal", "io_link", "range", "bar"], "supply");
 }
 
 /// A strip whose rail has a terminal block at each of `labels`.
@@ -313,7 +311,7 @@ fn a_motor_rating_is_shown_raw_and_readable() {
     let before = Device { device_type: DeviceType::Motor(Motor::empty(MotorKind::ThreePhase)), ..Device::default() };
     let m = Motor { rated_power: Some(Watts(7500.0)), starting: Some(Starting::StarDelta), ..Motor::empty(MotorKind::ThreePhase) };
     let after = Device { device_type: DeviceType::Motor(m), ..before.clone() };
-    shown_raw_and_readable("072b-motor", 79, before, after, &["motor", "kind", "three_phase", "rated_power", "star_delta"], "rated_power");
+    shown_raw_and_readable("072b-motor", 79, before, after, &["motor", "rated_power", "star_delta"], "rated_power");
 }
 
 /// A load's typed power shows in the readable log and the Readable row view,
@@ -340,7 +338,7 @@ fn an_indicator_rating_is_shown_raw_and_readable() {
         ..Indicator::empty(SignalType::Steady)
     };
     let after = Device { device_type: DeviceType::Indicator(i), ..before.clone() };
-    shown_raw_and_readable("072b-lamp", 81, before, after, &["indicator", "signal", "steady", "colour", "rated_voltage"], "rated_voltage");
+    shown_raw_and_readable("072b-lamp", 81, before, after, &["indicator", "colour", "rated_voltage"], "rated_voltage");
 }
 
 /// A supply's kind and typed voltages show in the readable log and the

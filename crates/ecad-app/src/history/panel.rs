@@ -220,7 +220,7 @@ pub struct HistoryPanel {
     /// live session changes (its steps are a group of their own).
     groups: Vec<SessionGroup>,
     /// The Steps list's transactions without their ops, to regroup without reading the project.
-    step_txs: Vec<ecad_model::Transaction>,
+    step_txs: Vec<ecad_model::RecordedTx>,
     /// Session groups shown expanded, by their newest step.
     pub expanded: std::collections::BTreeSet<u64>,
     /// The live agent session, kept from the Agent panel's record ([`crate::shell::app::App::history_agent_sync`]).
@@ -390,7 +390,7 @@ impl HistoryPanel {
                 },
             })
             .collect();
-        self.step_txs = rows.into_iter().map(|t| ecad_model::Transaction { ops: Vec::new(), ..t }).collect();
+        self.step_txs = rows.into_iter().map(|t| ecad_model::RecordedTx { ops: Vec::new(), ..t }).collect();
         self.regroup();
         self.steps_for = Some(want);
     }

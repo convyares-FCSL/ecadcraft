@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use crate::schema::{BranchId, BranchStatus};
-use ecad_model::{Op, Transaction, TxKind};
+use ecad_model::{Op, RecordedTx, Transaction, TxKind};
 use serde_json::{Value, json};
 
 /// Longest version name, in characters.
@@ -251,14 +251,14 @@ impl SessionGroup {
 /// `log` (any order; the Steps list's is newest first) as History's rows: consecutive
 /// transactions by one agent form one [`SessionGroup`]; every other transaction is a group of its
 /// own. Reads only `log`.
-pub fn sessions(log: &[Transaction]) -> Vec<SessionGroup> {
+pub fn sessions(log: &[RecordedTx]) -> Vec<SessionGroup> {
     sessions_split(log, |_| false)
 }
 
 /// [`sessions`], also split where `marked` changes between two neighbours: the ledger records an
 /// agent by name only, so two bridge sessions of one agent back to back would read as one group;
 /// marking one session's steps (the live one's) keeps each session its own group.
-pub fn sessions_split(log: &[Transaction], marked: impl Fn(&ecad_model::TxId) -> bool) -> Vec<SessionGroup> {
+pub fn sessions_split(log: &[RecordedTx], marked: impl Fn(&ecad_model::TxId) -> bool) -> Vec<SessionGroup> {
     let mut out: Vec<SessionGroup> = Vec::new();
     let mut last_mark = false;
     for t in log {

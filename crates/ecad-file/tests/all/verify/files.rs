@@ -295,7 +295,9 @@ fn rewrite_rows(
 pub(super) fn log_of(p: &Path, branch: BranchId) -> Vec<Transaction> {
     let o = Project::open(store(p), 1, WRITER).unwrap();
     let last = o.project.store().reader().unwrap().last_seq(branch).unwrap().unwrap();
-    o.project.tx_display(branch, 1, last).unwrap()
+    let mut log = Vec::new();
+    o.project.whole_steps(branch, 1, last, &mut |t| log.push(t.clone())).unwrap();
+    log
 }
 
 /// The snapshots of `branch` (named versions and automatic ones), in point order.

@@ -112,7 +112,7 @@ pub enum DecodeError {
 /// # Errors
 /// An integer outside the limits.
 pub fn op_value(op: &m::Op) -> Result<Value, FileError> {
-    let rec = records::Op::from(op);
+    let rec = records::Op::of(op).map_err(|e| FileError::json(&e))?;
     let tagged = serde_json::to_value(&rec).map_err(|e| FileError::json(&e))?;
     let Value::Object(outer) = tagged else { return Err(FileError::OpNotObject) };
     let Some((name, Value::Object(fields))) = outer.into_iter().next() else {
@@ -148,6 +148,19 @@ pub fn tx_value(tx: &m::Transaction, prev: &Hash) -> Result<Value, FileError> {
     serde_json::to_value(&raw).map_err(|e| FileError::json(&e))
 }
 
+/// `tx` as the file records it: what [`decode_tx`] gives for its record.
+///
+/// # Errors
+/// As [`tx_value`], and a value that does not read back.
+pub fn recorded(tx: &m::Transaction) -> Result<m::RecordedTx, FileError> {
+    let ops = tx.ops.iter().map(|op| {
+        let rec = records::Op::of(op).map_err(|e| FileError::json(&e))?;
+        rec.recorded().map_err(|e| FileError::Decode(DecodeError::Parse(e)))
+    });
+    let ops = ops.collect::<Result<_, FileError>>()?;
+    Ok(m::RecordedTx { id: tx.id, seq: tx.seq, author: tx.author.clone(), label: tx.label.clone(), kind: tx.kind, time_ms: tx.time_ms, ops })
+}
+
 /// The `type` of a record value.
 pub(crate) fn record_type(v: &Value) -> Option<&str> {
     v.get("type").and_then(Value::as_str)
@@ -160,11 +173,12 @@ pub(crate) fn seq_and_prev(v: &Value) -> (Option<u64>, Option<&str>) {
 }
 
 /// Decode a transaction record that has passed the frame and chain checks: check op versions
-/// and convert to the model.
+/// and convert to the model. A change of an object stays the fields it changed: the state it applies to makes it whole
+/// ([`m::RecordedOp::into_op`]).
 ///
 /// # Errors
 /// [`DecodeError`] naming the first problem.
-pub fn decode_tx(v: &Value) -> Result<m::Transaction, DecodeError> {
+pub fn decode_tx(v: &Value) -> Result<m::RecordedTx, DecodeError> {
     match record_type(v) {
         Some("tx") => {}
         Some("checkpoint") => {
@@ -184,10 +198,10 @@ pub fn decode_tx(v: &Value) -> Result<m::Transaction, DecodeError> {
             other => other,
         })?);
     }
-    Ok(m::Transaction { id: raw.id, seq: raw.seq, author: raw.author.into(), label: raw.label, kind: raw.kind.into(), time_ms: raw.time_ms, ops })
+    Ok(m::RecordedTx { id: raw.id, seq: raw.seq, author: raw.author.into(), label: raw.label, kind: raw.kind.into(), time_ms: raw.time_ms, ops })
 }
 
-fn decode_op(v: Value) -> Result<m::Op, DecodeError> {
+fn decode_op(v: Value) -> Result<m::RecordedOp, DecodeError> {
     let Value::Object(mut obj) = v else { return Err(DecodeError::Parse("an op is not an object".into())) };
     let name = match obj.remove("op") {
         Some(Value::String(s)) => s,
@@ -202,8 +216,10 @@ fn decode_op(v: Value) -> Result<m::Op, DecodeError> {
     tagged.insert(name, Value::Object(obj));
     let rec: records::Op = serde_json::from_value(Value::Object(tagged)).map_err(|e| DecodeError::Parse(e.to_string()))?;
     check_integers(&rec).map_err(|e| DecodeError::Limits(e.to_string()))?;
-    let op = m::Op::try_from(rec).map_err(DecodeError::Parse)?;
-    check_content_hash(&op)?;
+    let op = rec.recorded().map_err(DecodeError::Parse)?;
+    if let m::RecordedOp::Whole(op) = &op {
+        check_content_hash(op)?;
+    }
     Ok(op)
 }
 
