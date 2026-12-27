@@ -2,16 +2,18 @@
 
 use crate::ProjectError;
 use crate::project::*;
-use ecad_electrical::ErrorKind;
 use ecad_model::objects::panel::{Face, FacePt};
 
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
-        let page = self.page_of(uid)?;
-        match start {
-            Start::Command("oops") => self.oops.refuse_start(uid, page),
-            Start::Command(_) => None,
+        let Start::Command { id, params } = start;
+        if crate::agent::policy::edits(id, params)
+            && let Some(why) = self.person_refusal()
+        {
+            return Some(why);
         }
+        let page = self.page_of(uid)?;
+        if id == "oops" { self.oops.refuse_start(uid, page) } else { None }
     }
 
     fn commit(&mut self, s: &mut Session, c: &Commit<'_>) -> Verdict {
@@ -103,11 +105,11 @@ impl DocumentOwner for Project {
         }
         // The step's label: the edit's own, else the command's name (a grip edit by what it did: MOVE, STRETCH).
         let label = t.label.map_or_else(|| c.command.trim_start_matches("grip.").to_ascii_uppercase(), str::to_string);
-        // A past state shown read-only takes no drawing either: the drawing goes back as it was.
-        if let Some(m) = self.view_refusal() {
+        // No drawing while an agent has control or a past state is shown read-only: the drawing goes back as it was.
+        if let Some((kind, m)) = self.write_refusal() {
             self.restore(pg, c.uid, page);
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
-            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
             return Verdict::Refuse(m);
         }
         // Nothing is drawn on a generated page.
@@ -428,9 +430,9 @@ impl Project {
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
-        // An undo or redo is a write: none while a past state is shown read-only.
-        if let Some(m) = self.view_refusal() {
-            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
+        // An undo or redo is a write.
+        if let Some((kind, m)) = self.write_refusal() {
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
             return Err(EngineError::Other(m));
         }
         self.oops.stale();

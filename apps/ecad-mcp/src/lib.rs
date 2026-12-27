@@ -42,6 +42,7 @@ use std::time::{Duration, Instant};
 
 use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
+use ecad_engine::agent::control::Seen;
 use ecad_engine::agent::{ErrorKind, MAX_BATCH, MAX_REQUEST_BYTES, Refused, UNNAMED_AGENT, agent_name, drawing, gate, not_offered, tools};
 use ecad_engine::underlay::exchange_folder::Folder;
 use ecad_engine::{Persistence, Project, ProjectError, ProjectHandle};
@@ -101,6 +102,9 @@ pub(crate) struct State {
     /// The folder a headless project's panels come back from 3D through; bridged, the window's own is used.
     exchange: Option<Folder>,
 }
+
+/// The session of a headless project: this server's agent is the only one there.
+const HEADLESS: &str = "headless";
 
 /// Said when the headless project cannot be opened any more.
 fn no_local() -> Refused {
@@ -197,8 +201,9 @@ impl State {
     fn execute_local(&mut self, p: &Value) -> Result<Value, Refused> {
         let write = self.write;
         let mut used = self.line_transactions;
+        let name = self.agent.clone();
         let l = self.local()?;
-        let mut call = gate::Call { write, refusal: None, line_transactions: &mut used, owned: None };
+        let mut call = gate::Call { session: HEADLESS, name: &name, write, refusal: None, line_transactions: &mut used, owned: None };
         let r = gate::execute(&mut l.session, &l.project, &mut call, p);
         if used > self.line_transactions {
             self.stick_headless();
@@ -249,12 +254,15 @@ impl State {
     /// What `ecad_connection` says.
     fn connection(&mut self) -> Value {
         let agent = self.agent.clone();
+        // A headless project that is not open yet is nobody's: the agent's next change takes control.
+        let headless = self.local.as_mut().and_then(|l| l.project.read(&mut l.session, |p, _| p.caller.control.seen_by(HEADLESS)).ok());
+        let headless = json!(headless.unwrap_or(Seen::Person));
         match &self.link {
-            None => json!({"mode": "headless", "port": null, "app": null, "agent": agent, "session": null, "writer": null}),
+            None => json!({"mode": "headless", "port": null, "app": null, "agent": agent, "session": null, "control": headless}),
             Some(l) => {
                 let app = (l.mode == bridge::Mode::Bridged).then(|| l.hello.clone()).flatten();
-                let writer = app.as_ref().and_then(|h| h.get("writer")).cloned();
-                json!({"mode": l.mode.word(), "port": l.port, "app": app, "agent": agent, "session": l.session, "writer": writer})
+                let control = app.as_ref().and_then(|h| h.get("control")).cloned().unwrap_or(headless);
+                json!({"mode": l.mode.word(), "port": l.port, "app": app, "agent": agent, "session": l.session, "control": control})
             }
         }
     }
@@ -263,11 +271,21 @@ impl State {
     /// protocol error; a failing tool is an `isError` result.
     fn tool(&mut self, name: &str, args: &Value) -> Result<Value, Refused> {
         if name == "ecad_connection" {
-            // Asking which mode is in use decides it, as any other call would.
-            if let Err(e) = self.bridged() {
-                return Ok(tools::err_text(&e));
+            // Asking which mode is in use decides it, as any other call would. The window is asked again: who has control
+            // changes while the agent waits.
+            let (agent, write) = (self.agent.clone(), self.write);
+            let bridged = match self.bridged() {
+                Ok(b) => b,
+                Err(e) => return Ok(tools::err_text(&e)),
+            };
+            // A window that does not answer any more is said as no app, and nobody's control is known.
+            let gone = self.link.as_mut().filter(|_| bridged).is_some_and(|l| l.say_hello(&agent, write).is_err());
+            let mut said = self.connection();
+            if gone {
+                said["app"] = Value::Null;
+                said["control"] = Value::Null;
             }
-            return Ok(tools::text(&self.connection()));
+            return Ok(tools::text(&said));
         }
         let bridged = match self.bridged() {
             Ok(b) => b,
@@ -293,7 +311,7 @@ impl State {
             Ok(l) => l,
             Err(e) => return Ok(tools::err_text(&e)),
         };
-        let call = gate::Call { write, refusal: None, line_transactions: &mut used, owned: None };
+        let call = gate::Call { session: HEADLESS, name: &agent, write, refusal: None, line_transactions: &mut used, owned: None };
         let mut host = tools::Host { session: &mut l.session, project: &l.project, call, agent: &agent };
         let r = tools::call(&mut host, name, args);
         if name == "save" && r.as_ref().is_ok_and(|v| v.get("isError").is_none()) {

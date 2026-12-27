@@ -245,4 +245,6 @@ pub struct Caller {
     /// Whether the generic command now running is a dry run: it answers what it would record and
     /// records nothing (an agent's `execute` with `dry_run`). Off by default.
     pub dry_run: bool,
+    /// Who may change the project now, the person or an agent; whoever hosts the agents shares it.
+    pub control: crate::agent::control::Control,
 }

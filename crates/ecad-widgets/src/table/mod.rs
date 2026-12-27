@@ -1146,6 +1146,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 );
                                 let editing = self.edit.as_ref().is_some_and(|e| e.key == k && e.col == c.id);
                                 if editing {
+                                    let pass = ui.ctx().cumulative_pass_nr();
+                                    ui.ctx().data_mut(|d| d.insert_temp(editing_id(), pass));
                                     let rect = match src.cell(k, c.id) {
                                         Cell::Tree { depth, .. } => cells::tree_field(rect, depth),
                                         _ => rect,
@@ -1385,6 +1387,15 @@ pub fn lock_all(ctx: &egui::Context, why: Option<&str>) {
             d.remove::<String>(lock_id());
         }
     });
+}
+
+fn editing_id() -> Id {
+    Id::unique("ecad_widgets::table::editing")
+}
+
+/// Whether a cell of any table drawn in `ctx` is being edited, in this frame or the last.
+pub fn cell_being_edited(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(editing_id())).is_some_and(|at| at.saturating_add(1) >= ctx.cumulative_pass_nr())
 }
 
 /// Why every table is locked, if it is ([`lock_all`]).

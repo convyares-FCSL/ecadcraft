@@ -6,10 +6,10 @@
 //!   the agent changes the project, unless the system asks for reduced motion) and the close cross.
 //! - The same four folding sections in every state and at every width, top to bottom:
 //!   **Status** (the Agent access switch, what listens, the port field; while an agent is
-//!   connected its name, since, writes and other readers, with Pause writes or Resume and
+//!   connected its name, since, writes and other readers, with Take back control or Let it go on and
 //!   Disconnect; Dismiss for a finished record), **What an agent may do** (the two mode cards,
-//!   stacked), **Now** (one line from the live state, the writer role passing from a quiet
-//!   session when it did, or how to connect an agent when none is;
+//!   stacked), **Now** (one line from the live state, control passing from another
+//!   agent when it did, or how to connect an agent when none is;
 //!   the last refusal under it while there is one, × dismisses it, view state only), and
 //!   **Changes** (each accepted change and each refusal, newest first, at most
 //!   [`crate::agent::status::MAX_LISTED`]; Undo session in its foot; a line when there are none).
@@ -74,7 +74,7 @@ pub fn now_line(state: &AgentState, v: &AgentView) -> String {
             None => tr!("agent.panel.changing").to_string(),
         },
         AgentState::Waiting { busy, .. } => tr!("agent.panel.waiting_for_you_to_finish_what", what = busy.shown()),
-        AgentState::Paused { .. } => tr!("agent.panel.paused_its_changes_are_refused").to_string(),
+        AgentState::TakenBack { .. } => tr!("agent.panel.you_have_control_its_changes_are_refused").to_string(),
         AgentState::Connected { reading_only: true, .. } => {
             tr!("agent.panel.reading_only_why", why = v.writes_off.as_deref().map(|w| w.lines().next().unwrap_or(w)).unwrap_or("").to_string())
         }
@@ -247,13 +247,13 @@ fn now_section(t: &App, ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentV
         if let Some(note) = &v.role_note {
             prim::body(ui, note, true);
         }
-        // Pause holds its changes back; Stop disconnects it.
+        // With control taken back its changes are refused; Stop disconnects it.
         if v.live() {
             ui.horizontal_wrapped(|ui| {
-                let (label, what) = if t.agent.paused {
-                    (crate::text::label(controls::RESUME), SessionDo::Resume)
+                let (label, what) = if t.agent.control.taken_back() {
+                    (crate::text::label(controls::GO_ON), SessionDo::GoOn)
                 } else {
-                    (crate::text::label(controls::PAUSE), SessionDo::Pause)
+                    (crate::text::label(controls::TAKE_BACK), SessionDo::TakeBack)
                 };
                 if ui.add(prim::Button::new(label).small()).clicked() {
                     acts.push(Act::Session(what, None));

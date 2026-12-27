@@ -4,4 +4,5 @@
 pub(crate) mod agent_panel;
 pub(crate) mod bridge;
 pub(crate) mod common;
+pub(crate) mod control;
 pub(crate) mod ui;

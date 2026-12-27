@@ -12,13 +12,15 @@ use crate::ProjectHandle;
 use ecad_canvas::Session;
 use ecad_electrical::ErrorKind;
 
+use crate::agent::control::Seen;
 use crate::agent::gate::{self, Call, tx_summary};
 use crate::agent::{MAX_TRANSACTIONS_PER_CALL, Refused};
 use crate::agent::{canvas_commands, policy};
 use ecad_file::history::logged_author_text;
 
 /// Names of the tools this module answers.
-pub(crate) const ECAD_TOOLS: &[&str] = &["ecad_project", "ecad_history", "ecad_inspect", "describe_command", "save", "ecad_connection", "screenshot"];
+pub(crate) const ECAD_TOOLS: &[&str] =
+    &["ecad_project", "ecad_history", "ecad_inspect", "describe_command", "save", "hand_back", "ecad_connection", "screenshot"];
 
 /// Said by `screenshot` when no ECAD window is connected.
 pub const NO_WINDOW: &str = "No ECAD window is connected; use render.";
@@ -66,7 +68,9 @@ pub fn instructions(writes: bool, agent: &str, live: bool) -> String {
          Work in this order: (1) plan the devices and their tags first (a terminal strip is one device: every terminal of \
          -X1 has the tag -X1, each placed terminal is its next position); (2) place them and wire them; (3) run `checks` \
          and fix every error and warning before you finish. A command that leaves new Checks errors or warnings says so \
-         in its reply's `new_checks`."
+         in its reply's `new_checks`. \
+         The person cannot change the project while you do: call `hand_back` when you are done, and before any long wait. \
+         A write refused because the designer took back control means stop: do not try again until they let you go on."
     )
 }
 
@@ -136,7 +140,7 @@ pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
         "Answers once the project's .ecad file has every change. Refused now: writes are off (start the server with --write)."
     };
     let mut v = vec![
-        json!({"name": "ecad_project", "description": "The open project's file facts: name, file, why it is read-only, whether this agent may write, the agent name, head and unsaved changes. What is in the project is read with commands through execute: project (pages, folders, counts), devices (with their connection points), nets, references, cablelist.",
+        json!({"name": "ecad_project", "description": "The open project's file facts: name, file, why it is read-only, whether this agent may write now, who has control, the agent name, head and unsaved changes. What is in the project is read with commands through execute: project (pages, folders, counts), devices (with their connection points), nets, references, cablelist.",
             "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "ecad_history", "description": "The project's transactions in order: seq, id, label, kind (edit, undo of #n, redo of #n), author (`user` or `agent <name>`), time and op count. Page with offset and limit (default: the last 100).",
             "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 0}}}}),
@@ -145,7 +149,9 @@ pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
         json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`; null for a drawing command, whose text says them), of its reply (`reply`), of what a change adds to it (`recorded`) and of a failed call's `structuredContent` (`refusal`), whether it reads or writes (`agent`), and whether execute can dry-run it (`dry_run`).",
             "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}),
         json!({"name": "save", "description": save, "inputSchema": {"type": "object", "properties": {}}}),
-        json!({"name": "ecad_connection", "description": "Where this server's calls go: `mode` headless (no window) or bridged (the ECAD window, the person watches), the port, the window's project and whether it lets this agent write (`app.writes`, `app.why`), the agent name, the session id and whether this session is the window's writer.",
+        json!({"name": "hand_back", "description": "Say you are done changing the project: the person has control of it again. Your first change took control, and while you have it the person can only look. It goes back by itself after a minute without a change. A later change takes it again.",
+            "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "ecad_connection", "description": "Where this server's calls go: `mode` headless (no window) or bridged (the ECAD window, the person watches), the port, the window's project and whether it lets this agent write (`app.writes`, `app.why`), the agent name, the session id and who has `control`: `you`, `person` (your next change takes it), `taken_back` (the person took it back: do not write) or `another_agent`.",
             "inputSchema": {"type": "object", "properties": {}}}),
     ];
     if live {
@@ -253,6 +259,13 @@ pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, Projec
                 Err(e) => err_text(&e.into()),
             })
         }
+        "hand_back" => {
+            object(name, args, &[])?;
+            Ok(match hand_back(st) {
+                Ok(v) => text(&v),
+                Err(e) => err_text(&e.into()),
+            })
+        }
         other => Err(ProjectError::not_found("tool", crate::agent::not_offered(other))),
     }
 }
@@ -278,6 +291,12 @@ fn describe(id: &str) -> Result<Value, ProjectError> {
         v["recorded"] = ecad_electrical::commands::input::schema::<gate::Recorded>();
     }
     Ok(v)
+}
+
+fn hand_back(st: &mut Host<'_>) -> Result<Value, ProjectError> {
+    let control = gate::control(st.session, st.project)?;
+    control.hand_back(st.call.session);
+    Ok(json!({ "control": control.seen_by(st.call.session) }))
 }
 
 fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
@@ -308,6 +327,8 @@ pub struct ProjectSession {
     pub read_only: Option<String>,
     /// Whether this agent may change it now.
     pub writes: bool,
+    /// Who has control of the project.
+    pub control: Seen,
     /// The name its changes are recorded under.
     pub agent: String,
     /// The sequence number of the last transaction (0: none yet).
@@ -322,10 +343,14 @@ fn project(st: &mut Host<'_>) -> Result<Value, ProjectError> {
     let write = st.call.write;
     let read_only = gate::read_only(st.session, st.project)?;
     let agent = st.agent.to_string();
+    let control = gate::control(st.session, st.project)?;
+    let refused = control.agent_refusal(st.call.session).is_some();
+    let control = control.seen_by(st.call.session);
     let v = st.project.read(st.session, |p, _| ProjectSession {
         name: p.name.clone(),
         path: p.file_status().path,
-        writes: write && read_only.is_none(),
+        writes: write && read_only.is_none() && !refused,
+        control,
         read_only,
         agent,
         head: p.ledger.head(),

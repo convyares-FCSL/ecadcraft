@@ -75,12 +75,13 @@ not begun, else that the change may or may not have been made, and to read `ecad
 | `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate; with `dry_run: true`, answers what a generic command would record and records nothing (see [Dry runs](#dry-runs)) |
 | `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `ecad://commands` resource is the offered list too |
 | `inspect_drawing`, `query_entities`, `find_text`, `render` | no | reads of the drawing; `render` returns the image and refuses a `path` |
-| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether the file still lacks changes and how many. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
+| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write now, who has `control`, the agent name, head, whether the file still lacks changes and how many. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
 | `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`; `null` for a drawing command, whose text says them) and of its reply (`reply`), for a change what the gate adds to the reply (`recorded`), and of a failed call's `structuredContent` (`refusal`), `agent` (`read` or `write`) and `dry_run` |
 | `save` | with `--write` | answers once the project's file has every change; a `path` is refused. Each change is on the disk, in the recovery journal, before its call is answered, and goes into the file by itself shortly after, so it is needed only before the file is handed to another program |
-| `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
+| `hand_back` | no | says the agent is done changing the project: the person has control of it again (see [Control](#control)). Answers who has it |
+| `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and who has `control`: `you`, `person` (your next change takes it), `taken_back` (the person took it back: do not write) or `another_agent` |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
 
 There is no `command_line`, `script`, `cancel`, `new_drawing` or `open` tool: typed lines could reach
@@ -155,7 +156,7 @@ serves headless and live, so the same project state gives the same reply text in
     `redo`, `mredo`.
   A test fails when the canvas gets a command nobody has classified (offered, never, or not offered).
 - **Never** (`NEVER_COMMANDS`): closing, and saving the drawing itself (an agent uses `save`); `agentaccess` (an agent never
-  turns its own access on, widens it or moves the port) and `agentsession` (an agent never pauses, disconnects or undoes a
+  turns its own access on, widens it or moves the port) and `agentsession` (an agent never takes control back, disconnects or undoes a
   session).
 - **Writes off** (no `--write`, or the project opened read-only): only commands that record nothing run. A
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
@@ -183,6 +184,22 @@ serves headless and live, so the same project state gives the same reply text in
 - **Live only:** an agent's `u` and `redo` act only on its own session's steps; writes wait for the person (see
   [control-protocol.md](control-protocol.md)).
 
+## Control
+
+One at a time changes the project: the person or one agent.
+
+- An agent's **first change takes control** of it. Reading, dry runs and connecting take nothing.
+- While an agent has control the person in the window can look but not edit. So call **`hand_back`** when the work is done, and
+  before a long wait. Control also goes back by itself after a minute without a change, and when the agent's server ends.
+  The next change takes it again.
+- The person can press **Take back control** at any time. The agent's next change is refused with the kind `read_only`:
+
+  > Refused: the designer took back control of the project; nothing was changed. Stop here and do not try again until they
+  > let you go on (ecad_connection says when). Then read the project again before changing it.
+- While another agent has control a change is refused with the kind `busy`. Once another agent has changed the project, the
+  first change after it is refused once, to have the project read again.
+- Headless the same rule holds, with nobody there to take control back.
+
 ## Authorship
 
 Every transaction an agent makes (edits, undos and redos) is recorded with `Author::Agent(<name>)`, stored in the
@@ -203,15 +220,15 @@ Every refusal says what happened and that nothing changed, in words an agent can
 | A command agents never run | `Refused: <COMMAND> is not available to agents. Opening, creating, closing and saving projects under another name, and reading or writing other files, stay with the person who started the server; …` |
 | A command not offered to agents | `Refused: <COMMAND> is not available to agents. Agents run ECAD's commands and a short list of drawing commands; list_commands shows them, each marked read or write. Nothing was changed.` |
 | `agentaccess` | `Refused: Agent access is set by the person in the ECAD window. Nothing was changed.` |
-| `agentsession` | `Refused: the agent session's controls (pause, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.` |
+| `agentsession` | `Refused: the agent session's controls (take back control, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.` |
 | A file parameter | ``Refused: `<key>` names a file; agents cannot read or write files through <COMMAND> …`` |
 | Several undo steps | `Refused: UNDO takes one step per call here …` |
 | The project is busy | `Refused: the project could not be checked just now (it is busy). Nothing was changed; try again.` |
 | `dry_run` on a session command | ``Refused: `<command>` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks them `dry_run: true`). Nothing was changed.`` |
 
-Live, the window adds its own: Read only, paused by the designer, another agent is the writer, writer role lost
-(this session was quiet for a minute while another agent waited to write: read the project again), the designer is
-in the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
+Live, the window adds its own: Read only, the designer took back control, another agent has control, another agent has
+changed the project (read it again), the designer is in the middle of something (after a 5 s wait), and an agent undoing a
+step that is not its own.
 
 ### The kind of a refusal
 
@@ -228,7 +245,7 @@ A call that fails has `isError: true`, its sentence in `content[0].text`, and in
 | `not_allowed` | a rule stands against it, or it is not for agents | do what the sentence says instead |
 | `needs_value` | a parameter is missing, does not read, or has to say which way to go | send it again with the value |
 | `in_use` | something else has the name or the place already; `by` says what | choose another, or give the way forward the sentence names |
-| `read_only` | nothing can be changed here now: writes are off, or the project is open read-only | read only, or ask the person |
+| `read_only` | nothing can be changed here now: writes are off, the project is open read-only, or the person took back control | stop writing; read only, or ask the person |
 | `busy` | the person, another agent or another call has the project just now; nothing was changed | send it again later |
 | `damaged_file` | the project file is damaged | tell the person |
 | `failed` | ECAD could not do it: a disk that is full, a window that went away, a fault in ECAD | read the sentence; it says whether anything can have changed |
@@ -251,5 +268,5 @@ an image), so check `isError` before reading that text as JSON.
 
 ## Not offered
 
-Several agents changing one project at once, proposals held outside the history until a person accepts them,
+Several agents, or an agent and the person, changing one project at once, proposals held outside the history until a person accepts them,
 library tools, and anything beyond loopback on this machine.
