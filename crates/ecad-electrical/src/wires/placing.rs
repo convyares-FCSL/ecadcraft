@@ -345,7 +345,11 @@ pub const CLEAR_OF_BODY: f64 = 5.0;
 /// placed. `None` for a point drawn on no symbol there.
 pub fn body_of(doc: &Document, page: PageId, t: ConnectionPointId) -> Option<(Pt, Pt)> {
     let (_, rep, _) = ecad_model::connectivity::derive::connection_point_positions(doc, page).into_iter().find(|(x, _, _)| *x == t)?;
-    let r = doc.representations().get(&rep)?;
+    drawn_box(doc, doc.representations().get(&rep)?)
+}
+
+/// The page box of symbol `r`: its definition's graphics and points, placed.
+pub fn drawn_box(doc: &Document, r: &Representation) -> Option<(Pt, Pt)> {
     let (def, placement) = crate::devices::tags::rep_definition(doc, r)?;
     crate::devices::texts::placed_box(def, &placement)
 }

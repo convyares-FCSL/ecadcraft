@@ -9,8 +9,8 @@
 //! projection and are not counted.
 //!
 //! [`boxes_compared`] counts how often a box was looked at beside another box or a line while a panel layout page was drawn
-//! ([`crate::panel::labels::apart`]), so a test can tell a page whose work grows with its devices from one that compares
-//! each with every other.
+//! ([`crate::panel::labels::apart`]), or while the tags, references, wire labels and wires of any page were given their places, so
+//! a test can tell a page whose work grows with what is on it from one that compares each with every other.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;

@@ -230,7 +230,10 @@
     },
     "wires.numbers.numbered_at_once": "This project numbers wires as they are drawn, so they would be numbered again at once. Turn off Number wires as they are drawn first: Settings ▸ Wires and cables.",
     "cmd.aligntags": "Align Tags",
-    "cmd.wirelabelform": "Wire Number Above or Inline"
+    "cmd.wirelabelform": "Wire Number Above or Inline",
+    "cmd.tidywires": "Tidy Wires",
+    "prompt.wires.tidy.pick": "Select a wire to tidy",
+    "commands.actions.tidy_wires": "Tidy wires"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -463,7 +466,10 @@
     },
     "wires.numbers.numbered_at_once": "Ce projet numérote les fils au tracé : ils seraient renumérotés aussitôt. Désactivez d'abord la numérotation au tracé : Paramètres ▸ Fils et câbles.",
     "cmd.aligntags": "Aligner les repères",
-    "cmd.wirelabelform": "Numéro de fil au-dessus ou dans le fil"
+    "cmd.wirelabelform": "Numéro de fil au-dessus ou dans le fil",
+    "cmd.tidywires": "Remettre les fils au propre",
+    "prompt.wires.tidy.pick": "Sélectionnez un fil à remettre au propre",
+    "commands.actions.tidy_wires": "Remettre les fils au propre"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -696,6 +702,9 @@
     },
     "wires.numbers.numbered_at_once": "Dieses Projekt nummeriert Drähte beim Zeichnen; sie bekämen sofort wieder eine Nummer. Schalten Sie das zuerst aus: Einstellungen ▸ Drähte und Kabel.",
     "cmd.aligntags": "Kennzeichen ausrichten",
-    "cmd.wirelabelform": "Drahtnummer über oder im Draht"
+    "cmd.wirelabelform": "Drahtnummer über oder im Draht",
+    "cmd.tidywires": "Drähte aufräumen",
+    "prompt.wires.tidy.pick": "Draht zum Aufräumen auswählen",
+    "commands.actions.tidy_wires": "Drähte aufräumen"
   }
 }

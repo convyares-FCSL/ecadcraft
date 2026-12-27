@@ -271,6 +271,15 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
 /// for that representation. PLC addresses are read from the kept model `plc` when there is one,
 /// and `m` measures the texts.
 pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc::kept::Plc>, m: &dyn Look) -> Vec<PageText> {
+    let references = crate::references::devices::table::parts_on_page_measured(doc, page, m);
+    texts_beside(doc, page, plc, &references, m)
+}
+
+/// [`all_texts_measured`] by a caller that has the page's references and contact tables, `references`
+/// ([`crate::references::devices::table::parts_on_page_measured`]), which the tag blocks keep clear of.
+pub fn texts_beside(
+    doc: &Document, page: PageId, plc: Option<&crate::plc::kept::Plc>, references: &[crate::references::devices::table::Part], m: &dyn Look,
+) -> Vec<PageText> {
     #[cfg(feature = "test-counts")]
     crate::dev::count_text_pass(page);
     use crate::devices::text_place::Block;
@@ -574,8 +583,13 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         });
     }
     let blocks: Vec<Block> = pending.iter().filter(|p| p.lines.iter().any(|l| l.3)).map(|p| p.block.clone()).collect();
-    let marks = if blocks.iter().any(|b| b.place.is_some() && !b.stored) { page_marks(doc, page, &jumper_lines, &out, m) } else { Vec::new() };
-    let placed = crate::devices::text_place::place_blocks(doc, page, &blocks, &fixed, &marks, m);
+    let placed = if blocks.is_empty() {
+        BTreeMap::new()
+    } else {
+        let mut ground = crate::devices::text_place::Ground::of(doc, page, &fixed);
+        add_marks(&mut ground, doc, page, &jumper_lines, references, &out, m);
+        crate::devices::text_place::place_blocks(doc, page, &blocks, ground, m)
+    };
     for p in pending {
         let place = placed.get(&p.block.rep).copied().unwrap_or_else(|| {
             // Nothing shown: its place, else the first candidate, for Show Hidden Text only.
@@ -624,34 +638,29 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     out
 }
 
-/// What a strip's tag keeps clear of on `page` besides wires, symbols and point labels: jumper bar lines, cable slashes,
-/// location box outlines and labels, continuation arrows, drafted texts and the texts placed so far (`texts`).
-fn page_marks(doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)], texts: &[PageText], m: &dyn Look) -> Vec<(Pt, Pt)> {
-    use crate::devices::text_place::turned_box;
-    use ecad_model::look::TextStyle;
+/// Adds to `ground` what the tags of `page` keep clear of besides wires, symbols and point labels: jumper bar lines, cable
+/// slashes, location box outlines and labels, drafted texts, the page's `references` and the texts placed so far (`texts`).
+fn add_marks(
+    ground: &mut crate::devices::text_place::Ground, doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)],
+    references: &[crate::references::devices::table::Part], texts: &[PageText], m: &dyn Look,
+) {
+    use crate::devices::text_place::{around_line, drawn_box};
     let clear = ecad_model::registry::resolve(doc, &crate::defaults::text::WIRE_CLEARANCE, ecad_model::registry::Scope::project()).length(doc);
-    let line = |a: Pt, b: Pt| (Pt::new(a.x.min(b.x) - clear, a.y.min(b.y) - clear), Pt::new(a.x.max(b.x) + clear, a.y.max(b.y) + clear));
-    let mut out: Vec<(Pt, Pt)> = jumper_lines.iter().map(|(a, b)| line(*a, *b)).collect();
-    for (_, r) in doc.representations_on(page) {
-        match r.subject {
-            Subject::Cable(_) => out.extend(r.items.iter().filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
-                Some(ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b })) => Some(line(*a, *b)),
-                _ => None,
-            })),
-            Subject::Aid(_) if r.form == Form::Symbol => out.extend(rep_definition(doc, r).and_then(|(def, pl)| placed_box(def, &pl))),
-            _ => {}
-        }
+    let line = |a: Pt, b: Pt| around_line(a, b, clear);
+    let mut lines: Vec<(Pt, Pt)> = jumper_lines.iter().map(|(a, b)| line(*a, *b)).collect();
+    for (_, r) in doc.representations_on(page).filter(|(_, r)| matches!(r.subject, Subject::Cable(_))) {
+        lines.extend(r.items.iter().filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
+            Some(ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b })) => Some(line(*a, *b)),
+            _ => None,
+        }));
     }
     for b in crate::locations::boxes_on(doc, page) {
-        out.extend(b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).map(|(p, q)| line(*p, *q)));
+        lines.extend(b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).map(|(p, q)| line(*p, *q)));
     }
-    out.extend(crate::wires::label_places::written_on(doc, page, m));
-    out.extend(texts.iter().filter(|t| t.shown).map(|t| {
-        let d = &t.text;
-        let w = m.width(doc, d.kind, TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-        turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
-    }));
-    out
+    ground.add_lines(&lines);
+    ground.add_texts(&crate::wires::label_places::written_on(doc, page, m));
+    ground.add_texts(&references.iter().filter_map(|part| crate::wires::label_places::part_box(doc, part, m)).collect::<Vec<_>>());
+    ground.add_texts(&texts.iter().filter(|t| t.shown).map(|t| drawn_box(doc, &t.text, m)).collect::<Vec<_>>());
 }
 
 /// The rating line of representation `rid` of device `c`, a motor or an indicator drawn by a symbol

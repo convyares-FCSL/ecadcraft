@@ -142,7 +142,8 @@ derived text on the page, hidden ones too.
 ## Where texts sit, and moving them
 
 Tags (with any shown description and part number) are placed beside their symbol where they cross
-no wire, symbol or other text. A terminal block's tag sits above it and its label to its right; its four sides
+no wire, symbol or other text, references and contact tables among them. When the usual places are taken, a tag slides along the
+sides of its symbol to the nearest free one; with none free it goes where it covers least, and is never hidden. A terminal block's tag sits above it and its label to its right; its four sides
 show the label once.
 
 Three ways move a tag or label, and each takes one step to undo:
