@@ -360,13 +360,15 @@ fn showing_a_cable_by_its_tag_adds_free_wires_and_refuses_another_cables() {
     assert_eq!(f.h.head(), head);
 }
 
-/// `cablecontinue` takes a core's loose line on to another page; a cable whose cores are each one
+/// `addreference` takes a core's loose line on to another page; a cable whose cores are each one
 /// wire, connected at both ends, has nothing to continue and is refused, with nothing written.
 #[test]
 fn cablecontinue_of_cores_connected_at_both_ends_is_refused() {
     let mut f = pack();
     let head = f.h.head();
-    let m = f.h.run("cablecontinue", json!({"cable": f.cable.hex(), "at": [20, 80], "toward": [40, 80]})).unwrap_err();
+    let m =
+        f.h.run("addreference", json!({"cable": f.cable.hex(), "direction": "from", "link": "auto", "at": [20, 80], "toward": [40, 80]}))
+            .unwrap_err();
     assert!(m.contains("-W04"), "{m}");
     assert_eq!(f.h.head(), head);
 }
@@ -588,12 +590,12 @@ fn quiet_ends_come_from_the_document() {
         wire(&mut h, &[(0.0, y), (60.0, y)], json!({}));
     }
     let k: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [30, -3], "to": [30, 13]})).unwrap(), "cable");
-    h.run("cablereference", json!({"cable": k.hex(), "at": [65, 5]})).unwrap();
+    h.run("addreference", json!({"cable": k.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     // Continued on another page and landed on terminals there (a terminal block placed on a free
     // line end lands it): its wires leave page 1 at the reference.
     let other: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(other);
-    h.run("cablecontinue", json!({"cable": k.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    h.run("addreference", json!({"cable": k.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     for y in [0.0, 5.0, 10.0] {
         connection_point(&mut h, (40.0, y), "X02");
     }

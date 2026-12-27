@@ -7,12 +7,12 @@
 //!   parallel wires share a pair of terminals and each pair is one net; `cables / pages` cables, cable `c`
 //!   taking every wire of pair `c` with core labels `1, 2, …` and a slash across them.
 //! - The first cable of each page except the last is continued on the next page as
-//!   `cablereference` and `cablecontinue` record it: a reference end on each page (an ordinary drawn
-//!   representation of the cable with role [`ecad_model::Role::Reference`] and one Point item), one stub per
+//!   `addreference` records it: a reference end on each page (a
+//!   [`ecad_model::Form::CableEnd`] of the cable with one Point item), one stub per
 //!   member on the next page (a route with free ends: cross-page wires form there) and a
 //!   slash there.
 //! - Only existing ops are used, shaped as the commands record them (`place`, `wire`,
-//!   `cableslash`, `newpage`, `cablereference`, `cablecontinue`, `move`, `undo`, `redo`; a page rename is
+//!   `cableslash`, `newpage`, `addreference`, `move`, `undo`, `redo`; a page rename is
 //!   recorded as a page removed and added again, the only way an existing op can rename one).
 //! - **Lean**: one transaction per object. **Churned**: the same final document, each object step
 //!   followed by an undo, a redo and an edit made and reverted (a move or a rename), so the log
@@ -25,6 +25,7 @@
 //!
 //! This module does not use the canvas.
 
+use ecad_model::objects::aid::ReferenceDirection;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
@@ -277,6 +278,11 @@ fn drawn(subject: Subject, page: PageId, role: ecad_model::Role, items: Vec<Item
         connection_points: BTreeMap::new(),
         locked: false,
     }
+}
+
+/// A reference end of `cable` on `page`, its Point item `item`, as `addreference` records it.
+fn cable_end(cable: CableId, page: PageId, item: ItemId, direction: ReferenceDirection, link: Option<RepresentationId>) -> Representation {
+    Representation { form: Form::CableEnd { direction, link }, ..drawn(Subject::Cable(cable), page, ecad_model::Role::Reference, vec![item]) }
 }
 
 /// The ops of one route as `wire` records it: a route on `page` through
@@ -537,7 +543,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             }
         }
 
-        // The previous page's first cable continues here (`cablereference` there, `cablecontinue` here).
+        // The previous page's first cable continues here (a To reference there, a From one here).
         if let Some((from_page, cable, members, at)) = previous.take() {
             let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
             let point = Item::new(from_page, style.clone(), ItemKind::Primitive(Primitive::Point { at }));
@@ -545,7 +551,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                 "Cable reference",
                 vec![
                     Op::AddItem { id: item, item: point.clone() },
-                    Op::LinkRepresentation { id: rep, rep: drawn(Subject::Cable(cable), from_page, ecad_model::Role::Reference, vec![item]) },
+                    Op::LinkRepresentation { id: rep, rep: cable_end(cable, from_page, item, ReferenceDirection::To, None) },
                 ],
                 "Move",
                 vec![moved(item, point, 5.0)],
@@ -555,7 +561,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
             let ref_point = Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Point { at: here }));
             let mut ops = vec![
                 Op::AddItem { id: ref_item, item: ref_point.clone() },
-                Op::LinkRepresentation { id: ref_rep, rep: drawn(Subject::Cable(cable), page, ecad_model::Role::Reference, vec![ref_item]) },
+                Op::LinkRepresentation { id: ref_rep, rep: cable_end(cable, page, ref_item, ReferenceDirection::From, Some(rep)) },
             ];
             // One stub per member: a route with free ends (cross-page wires form there).
             for lane in 0..members.len() {

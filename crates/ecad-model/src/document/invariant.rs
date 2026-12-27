@@ -1006,7 +1006,7 @@ impl Document {
                     _ => return bad(format!("symbol representation {id} must depict a device, a reference arrow or a cable mark")),
                 }
             }
-            Form::Drawn | Form::Slash { .. } => {
+            Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
                 if r.items.iter().filter_map(|i| self.items.get(i)).any(|i| matches!(i.kind, ItemKind::Symbol(_))) {
                     return bad(format!("drawn representation {id} holds a symbol instance"));
                 }
@@ -1015,6 +1015,9 @@ impl Document {
         }
         if (r.role == crate::Role::Slash) != r.form.slash().is_some() {
             return bad(format!("representation {id} is a slash by its role or by its form, not by both"));
+        }
+        if r.form.cable_end().is_some() != (r.role == crate::Role::Reference && matches!(r.subject, Subject::Cable(_))) {
+            return bad(format!("representation {id} is a cable's reference end by its role or by its form, not by both"));
         }
         self.check_slash(id, r)?;
         // A description says what a drawn device symbol is for (a contact: what it switches).

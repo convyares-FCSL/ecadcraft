@@ -428,6 +428,12 @@ pub enum Form {
     Slash {
         cores: BTreeSet<m::CoreId>,
     },
+    /// A cable's reference end: To or From, and the end it is linked to; the link left out when none.
+    CableEnd {
+        direction: m::objects::aid::ReferenceDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<RepresentationId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1582,6 +1588,7 @@ impl From<&m::Representation> for Representation {
                 m::Form::Symbol => Form::Symbol,
                 m::Form::Footprint(p) => Form::Footprint(p.clone()),
                 m::Form::Slash { cores } => Form::Slash { cores: cores.clone() },
+                m::Form::CableEnd { direction, link } => Form::CableEnd { direction: *direction, link: *link },
             },
             role: r.role,
             items: r.items.clone(),
@@ -2054,6 +2061,7 @@ impl From<Representation> for m::Representation {
                 Form::Symbol => m::Form::Symbol,
                 Form::Footprint(p) => m::Form::Footprint(p),
                 Form::Slash { cores } => m::Form::Slash { cores },
+                Form::CableEnd { direction, link } => m::Form::CableEnd { direction, link },
             },
             role: r.role,
             items: r.items,

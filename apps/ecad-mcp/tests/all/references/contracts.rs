@@ -107,7 +107,8 @@ fn table(d: &ecad_model::Device) -> Option<ecad_model::objects::devices::Contact
 /// Each cross-reference command describes its params and its reply, and its answer reads as its reply type.
 #[test]
 fn the_reference_commands_describe_and_answer_as_their_types() {
-    use ecad_electrical::references::commands::cables::{CableReferenceReply, CablecontinueReply, CablereferencesReply};
+    use ecad_electrical::references::commands::add::AddReferenceReply;
+    use ecad_electrical::references::commands::cables::CablereferencesReply;
     use ecad_electrical::references::commands::devices::MirrormoveReply;
     use ecad_electrical::references::devices::read::{ContactsReply, PlacementFrom, RefKind, ReferencesReply};
     use ecad_engine::references::commands::cables::CablegotoReply;
@@ -116,7 +117,7 @@ fn the_reference_commands_describe_and_answer_as_their_types() {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
     let mut c = writer(WRITER_SEED);
-    for id in ["references", "contacts", "mirrormove", "refgoto", "cablereference", "cablecontinue", "cablereferences", "cablegoto"] {
+    for id in ["references", "contacts", "mirrormove", "refgoto", "addreference", "cablereferences", "cablegoto"] {
         let d = c.ok("describe_command", json!({"id": id}));
         assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
     }
@@ -137,14 +138,20 @@ fn the_reference_commands_describe_and_answer_as_their_types() {
     }
     let slash = c.exec("cableslash", json!({"from": [28, -3], "to": [32, 12], "tag": "C1"}));
     let cable = hex(&slash, "cable");
-    let here: CableReferenceReply = read(c.exec("cablereference", json!({"cable": cable, "at": [65, 3]})));
+    let here: AddReferenceReply = read(c.exec("addreference", json!({"cable": cable, "direction": "to", "at": [65, 3]})));
     assert!(here.orphan && here.partner.is_none(), "{here:?}");
     let page = c.exec("newpage", json!({"title": "Field"}));
     c.exec("openpage", json!({"page": hex(&page, "page")}));
-    let there: CablecontinueReply = read(c.exec("cablecontinue", json!({"cable": cable, "at": [20, 5], "toward": [40, 5]})));
+    let there: AddReferenceReply =
+        read(c.exec("addreference", json!({"cable": cable, "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})));
     assert!(there.partner == Some(here.reference) && !there.routes.is_empty() && !there.messages.is_empty(), "{there:?}");
     let listed: CablereferencesReply = read(c.exec("cablereferences", json!({"cable": cable})));
     assert!(listed.references.len() == 2 && listed.references.iter().all(|r| !r.orphan), "{listed:?}");
     let back: CablegotoReply = read(c.exec("cablegoto", json!({"reference": there.reference.hex()})));
     assert_eq!(back.reference, here.reference);
+    // A wire's is the same command: an arrow that belongs with the others of its name.
+    let one: AddReferenceReply = read(c.exec("addreference", json!({"name": "24V", "direction": "to", "at": [100, 200]})));
+    assert!(one.arrow.is_some() && one.orphan, "{one:?}");
+    let two: AddReferenceReply = read(c.exec("addreference", json!({"name": "24V", "direction": "from", "at": [140, 200]})));
+    assert_eq!((two.partner, two.orphan), (Some(one.reference), false), "{two:?}");
 }

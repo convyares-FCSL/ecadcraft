@@ -648,7 +648,9 @@ impl<'a> Compare<'a> {
             let Some(thing) = self.subject(self.to, Subject::Aid(id)) else { continue };
             let marks = self.subject_marks(Subject::Aid(id));
             match (a, b) {
-                (Aid::Continuation { name: a, caption: x }, Aid::Continuation { name: b, caption: y }) => {
+                (Aid::Continuation { name: a, caption: x, direction: from }, Aid::Continuation { name: b, caption: y, direction: to }) => {
+                    let said = |d: &Option<_>| d.map(|d| crate::continuations::direction_word(d).to_string());
+                    self.differ(&thing, "direction", said(from), said(to), &marks);
                     self.differ(&thing, "name", a.as_ref().map(ToString::to_string), b.as_ref().map(ToString::to_string), &marks);
                     self.differ(&thing, "caption", x.as_ref().map(ToString::to_string), y.as_ref().map(ToString::to_string), &marks);
                 }
@@ -881,7 +883,9 @@ fn place_of(d: &Document, r: &Representation) -> Vec<String> {
             .filter_map(|i| d.items().get(i))
             .filter_map(|i| if let ItemKind::Symbol(s) = &i.kind { Some(format!("{:?}", s.placement)) } else { None })
             .collect(),
-        Form::Drawn | Form::Slash { .. } => r.items.iter().filter_map(|i| d.items().get(i)).map(|i| format!("{:?}", i.kind)).collect(),
+        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
+            r.items.iter().filter_map(|i| d.items().get(i)).map(|i| format!("{:?}", i.kind)).collect()
+        }
     }
 }
 
@@ -906,7 +910,7 @@ fn symbol_mark(d: &Document, id: RepresentationId, r: &Representation) -> Option
             let (lo, hi) = crate::symbols::graphics::bounds(x);
             around([(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)].into_iter().map(|(x, y)| place.apply(Pt::new(x, y))).collect())
         }),
-        Form::Drawn | Form::Slash { .. } => {
+        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
             let marks = r.items.iter().filter_map(|i| d.items().get(i)).filter_map(item_mark);
             around(marks.flat_map(|m| <[Pt; 2]>::from(m.outline.bounds())).collect())
         }

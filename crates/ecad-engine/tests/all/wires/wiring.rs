@@ -1138,13 +1138,15 @@ fn same_reports_as_built(h: &mut H) {
     h.checks_as_built("wiring");
 }
 
-/// Each core is one wire connected at both ends, so `cablecontinue` has nothing to continue and is
+/// Each core is one wire connected at both ends, so `addreference` has nothing to continue and is
 /// refused, naming the cable; nothing is written.
 #[test]
 fn cablecontinue_on_cores_connected_at_both_ends_is_refused() {
     let mut f = w04(0x7032_0140);
     let head = f.h.head();
-    let m = f.h.run("cablecontinue", json!({"cable": f.cable.hex(), "at": [300, 70], "toward": [350, 70]})).unwrap_err();
+    let m =
+        f.h.run("addreference", json!({"cable": f.cable.hex(), "direction": "from", "link": "auto", "at": [300, 70], "toward": [350, 70]}))
+            .unwrap_err();
     assert!(m.contains("-W04"), "{m}");
     assert_eq!(f.h.head(), head);
 }

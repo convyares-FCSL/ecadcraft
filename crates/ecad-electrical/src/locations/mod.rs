@@ -233,7 +233,9 @@ pub fn anchor(doc: &Document, r: &Representation) -> Option<Pt> {
             ItemKind::Symbol(s) => Some(s.placement.origin),
             ItemKind::Primitive(_) => None,
         }),
-        Form::Drawn | Form::Slash { .. } => r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind))),
+        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => {
+            r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind)))
+        }
         // A footprint's centre is in face millimetres, not on the page: no box holds it.
         Form::Footprint(_) => None,
     }

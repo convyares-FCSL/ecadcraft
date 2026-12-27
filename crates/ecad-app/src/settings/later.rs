@@ -85,7 +85,7 @@ impl Entry {
             "tool.device" => tr!("commands.actions.device"),
             "tool.terminal" => tr!("reports.panel.terminals"),
             "tool.bridge" => tr!("commands.actions.bridge"),
-            "tool.continue" => tr!("commands.actions.continuation"),
+            "tool.continue" => tr!("commands.actions.add_reference"),
             "tool.location" => tr!("commands.actions.location_box"),
             "tool.rail" => tr!("commands.actions.rail"),
             "tool.trunking" => tr!("commands.actions.trunking"),

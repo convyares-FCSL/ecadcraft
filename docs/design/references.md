@@ -83,14 +83,14 @@ every move and renumber at once, and it must show spare contacts, which only the
 
 ## Cable references
 
-A cable that leaves a page and continues on another has a **reference end** on each page. Nothing pairs them
-in the file: they are two drawings of one cable, and the index pairs them. An end whose cable has no other
-end is an **orphan** and shows `?`; it is the normal state between placing the first reference
-(`cablereference`) and continuing the cable on the other page (`cablecontinue`), so the message says so and
+A cable that leaves a page and continues on another has a **reference end** on each page. Each stores its direction,
+To or From, and the arriving one the end it is linked to, both as the person chose them. The index joins two ends by that link and by the cores that
+run through both, and never by a guess from what else waits. An end joined to none is an **orphan** and shows `?`; it is the normal state
+between the To reference and the From one that is linked to it (`addreference` places either), so the message says so and
 the Checks tab lists it until it is resolved. Wire ends at a reference that continue on another page show no
 open-end mark: the wire continues and the reference says where.
 
-`cablecontinue`'s preview and its commit use one planning function, so what is previewed is what is
+`addreference`'s preview of the arriving wires and its commit use one planning function, so what is previewed is what is
 committed.
 
 ## Continuation references

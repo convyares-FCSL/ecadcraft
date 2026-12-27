@@ -247,6 +247,13 @@ impl App {
             self.after_logic();
             return r.map_err(AppError::refused);
         }
+        // A reference arrow needs its To or From and its link, which Add reference asks for.
+        if let crate::library::search::Pick::Symbol(k) = &pick
+            && k.is_continuation()
+        {
+            self.command.focus_drawing = true;
+            return self.start_command("addreference");
+        }
         let text = match pick {
             crate::library::search::Pick::Symbol(k) => k.to_string(),
             crate::library::search::Pick::Device(tag) => tag,

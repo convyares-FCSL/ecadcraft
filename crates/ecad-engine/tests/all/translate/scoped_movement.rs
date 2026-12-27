@@ -75,9 +75,9 @@ fn connected(seed: u64) -> R {
     let k2 = component(&mut h, field, "line 100,-5 110,-5 110,15 100,15 c", [(100.0, 0.0), (100.0, 5.0), (100.0, 10.0)], "K2");
     h.activate(supply);
     let _ = h.s.zoom_extents();
-    h.run("cablereference", json!({"cable": c1.hex(), "at": [65, 5]})).unwrap();
+    h.run("addreference", json!({"cable": c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
     h.activate(field);
-    let v = h.run("cablecontinue", json!({"cable": c1.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    let v = h.run("addreference", json!({"cable": c1.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     // Each stub's free end onto K2.
     for (s, t) in v["routes"].as_array().cloned().unwrap_or_default().iter().zip(k2) {
         h.run("connect", json!({"route": s["route"], "end": s["free_end"], "connection_point": t.hex()})).unwrap();

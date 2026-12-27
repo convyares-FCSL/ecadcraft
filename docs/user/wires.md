@@ -85,7 +85,7 @@ ribbon's **Wire**, changes how every T of the project is drawn, on screen, in pr
 
 It is also in **Settings ▸ Standards ▸ Wires**, **T's drawn as**. Typed: `setdefault {"key": "wiring.tee_form", "value": "angle"}` (`dot`).
 
-**Across pages.** A reference arrow (**Wire ▸ Reference**) joins its net to every arrow with
+**Across pages.** A reference arrow (**Wire ▸ Add reference**) joins its net to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
 partner carries no wire. See [References](references.md).

@@ -285,7 +285,7 @@ fn open_end(doc: &Document, net: &NetData) -> Option<(RouteId, End, PageId, Pt, 
 }
 
 /// The rotation that points a continuation's arrow along `d` (snapped to 90°).
-fn arrow_rotation(d: Pt) -> Radians {
+pub(crate) fn arrow_rotation(d: Pt) -> Radians {
     // The arrow runs to local (0, −5): rotation θ maps it to (sin θ, −cos θ).
     let theta = d.x.atan2(-d.y);
     let q = std::f64::consts::FRAC_PI_2;

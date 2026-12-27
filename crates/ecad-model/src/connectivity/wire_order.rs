@@ -1684,7 +1684,9 @@ mod screen_tests {
             // Points 1 to 6 are on devices; 101 to 104 belong to two pairs of arrows.
             for (aid, name) in [(1, "A"), (2, "A"), (3, "B"), (4, "B")] {
                 let id = crate::naming::id::AidId(aid);
-                Op::CreateAid { id, aid: Aid::Continuation { name: Some(name.parse().unwrap()), caption: None } }.apply(&mut doc).unwrap();
+                Op::CreateAid { id, aid: Aid::Continuation { name: Some(name.parse().unwrap()), caption: None, direction: None } }
+                    .apply(&mut doc)
+                    .unwrap();
                 let point = ConnectionPoint {
                     owner: ConnectionPointOwner::Aid(id),
                     label: None,

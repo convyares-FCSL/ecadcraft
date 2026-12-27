@@ -407,8 +407,6 @@ pub enum App {
     UpdateStarters,
     /// Project ▸ PLC (the node overview).
     PlcNodes,
-    /// Place Symbol with the reference arrow (Wire ▸ Reference).
-    Continuation,
     /// Place Symbol with its picker on the PLC slots.
     PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
@@ -611,10 +609,9 @@ fn has_other(c: &Context) -> Enabled {
 /// A cable has a reference to go to.
 fn has_reference(c: &Context) -> Enabled {
     match c.target {
-        Some(t) if t.others == 0 => Enabled::Greyed {
-            why: tr!("commands.actions.name_has_no_reference_to_another", name = t.name.to_string()),
-            next: Some("cable.reference"),
-        },
+        Some(t) if t.others == 0 => {
+            Enabled::Greyed { why: tr!("commands.actions.name_has_no_reference_to_another", name = t.name.to_string()), next: Some("reference.add") }
+        }
         _ => Enabled::Ok,
     }
 }
@@ -776,15 +773,15 @@ pub const ACTIONS: &[Action] = &[
         &["multiple wires", "several wires", "parallel", "bus", "three phase", "3 phase", "3P", "1P+N", "DC"],
     ),
     tool("wire.bridge", "bridge", "Bridge", Icon::Connect, ToolGroup::Wire, 2, &["wire between terminals"]),
-    group_app(
-        "wire.continuation",
-        "place",
-        App::Continuation,
-        "Reference",
+    // One tool for a wire and a cable: it stands in both ribbon groups, and what is clicked says which.
+    tool(
+        "reference.add",
+        "addreference",
+        "Add reference",
         Icon::GoTo,
-        Some((ToolGroup::Wire, 3)),
-        &["continue", "continuation", "off-page", "cross-reference", "arrow", "other page"],
-        write,
+        ToolGroup::Wire,
+        3,
+        &["cross-reference", "continue", "continuation", "off-page", "cable from reference", "arrow", "other page", "to", "from"],
     ),
     tool(
         "wire.potentialline",
@@ -797,17 +794,8 @@ pub const ACTIONS: &[Action] = &[
     ),
     tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 5, &["wire order", "tee", "T", "which way a wire goes"]),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
-    tool(
-        "cable.continue",
-        "cablecontinue",
-        "Cable from reference",
-        Icon::GoTo,
-        ToolGroup::Cable,
-        1,
-        &["cable on another page", "continue cable", "continuation", "off-page", "cross-reference"],
-    ),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
-    tool("cable.mark", "cablemark", "Cable mark (twist or screen)", Icon::Cable, ToolGroup::Cable, 2, &["twisted pair", "twist", "screen", "shield"]),
+    tool("cable.mark", "cablemark", "Cable mark (twist or screen)", Icon::Cable, ToolGroup::Cable, 1, &["twisted pair", "twist", "screen", "shield"]),
     tool("draw.line", "line", "Line", Icon::Line, ToolGroup::Draw, 0, &["geometry"]),
     tool("draw.polyline", "pline", "Polyline", Icon::Polyline, ToolGroup::Draw, 1, &["geometry"]),
     tool("draw.rectangle", "rectang", "Rectangle", Icon::Rectangle, ToolGroup::Draw, 2, &["geometry"]),
@@ -1278,7 +1266,15 @@ pub const ACTIONS: &[Action] = &[
     slot("cable.join", "cablefan", Params::StartAt, "Join", Icon::Junction, &[], write),
     slot("cable.edittag", "cableedit", Params::App(App::EditBox(BoxOf::CableTag)), "Edit tag", Icon::Edit, &[(K::Cable, S::Top)], write),
     slot("cable.cores", "cablecore", Params::StartAt, "Core labels", Icon::Number, &[], write),
-    slot("cable.reference", "cablereference", Params::StartAt, "Reference", Icon::GoTo, &[(K::Cable, S::TopLeft)], write),
+    slot(
+        "reference.addhere",
+        "addreference",
+        Params::StartAt,
+        "Add reference",
+        Icon::GoTo,
+        &[(K::Cable, S::TopLeft), (K::WireEnd, S::TopLeft)],
+        write,
+    ),
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
     slot("text.hide", "showtext", Params::StartAt, "Hide", Icon::Eye, &[(K::Text, S::BottomLeft)], write),
@@ -1531,8 +1527,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),
     search_only("cable.jointool", "cablefan", Params::Start, "Cable join", Icon::Junction, &["fan", "trunk"]),
-    search_only("cable.referencetool", "cablereference", Params::Start, "Cable reference", Icon::GoTo, &["other page"]),
-    search_only("cable.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end"]),
+    search_only("reference.gototool", "cablegoto", Params::Start, "Go to reference", Icon::GoTo, &["other end", "cross-reference"]),
     search_only("cable.add", "cableadd", Params::App(App::EditBox(BoxOf::IntoCable)), "Add to cable", Icon::Cable, &["group wires"]),
     search_only("wire.takeoffcable", "cabletakeoff", Params::Id(IdOf::Conductors), "Take off cable", Icon::Disconnect, &["remove from cable"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
@@ -1948,7 +1943,7 @@ pub const ALSO: &[(&str, &[&str])] = &[
     ("text.scoot", &["text.move", "text.reset"]),
     ("edit.move", &["edit.scoot", "edit.grab"]),
     ("terminal_block.jumper", &["terminal_block.accessory"]),
-    ("cable.reference", &["cable.join"]),
+    ("reference.addhere", &["cable.join"]),
     ("page.open", &["page.preview"]),
     ("footprint.edittag", &["footprint.showtag", "footprint.hidetag", "footprint.showbomref", "footprint.hidebomref"]),
     ("symbol.edit", ON_SYMBOL),

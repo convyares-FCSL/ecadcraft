@@ -10,9 +10,9 @@
 //!   channels to its terminal. A set feels like one wire.
 //! - **lnet** / **leach**: the wire labels of the page with the most routes worked out under the
 //!   `net` and `each` rules. Target: lnet within 10% of leach.
-//! - **ccont**: `cablecontinue` of a 50-core cable on a second page (its reference end, one stub
+//! - **ccont**: `addreference` of a 50-core cable on a second page (its reference end, one stub
 //!   per core and the slash). Target: under 20 ms. A slash with an existing tag is refused where
-//!   none of the cable's wires runs, so continuing a cable on another page is `cablecontinue`.
+//!   none of the cable's wires runs, so continuing a cable on another page is `addreference`.
 //!
 //! Each edit is undone after it is measured; the setup happens on two pages added to the copy.
 
@@ -139,12 +139,16 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
         }
         let slashed = run(&mut s, "cableslash", json!({"from": [X0 + 50.0, y(0) - 3.0], "to": [X0 + 50.0, y(CORES) + 3.0], "tag": CCONT_TAG}))?;
         let cable = slashed["cable"].clone();
-        run(&mut s, "cablereference", json!({"cable": cable, "at": [X0 + 100.0, y(CORES)]}))?;
+        run(&mut s, "addreference", json!({"cable": cable, "direction": "to", "at": [X0 + 100.0, y(CORES)]}))?;
         let second: PageId = crate_hex(&run(&mut s, "newpage", json!({"title": "bench 032 b"}))?, "page")?;
         run(&mut s, "openpage", json!({"page": second.hex()}))?;
         let mut ccont = Vec::new();
         for _ in 0..runs {
-            ccont.push(timed(&mut s, "cablecontinue", json!({"cable": cable, "at": [X0, y(CORES)], "toward": [X0 + 50.0, y(CORES)]}))?);
+            ccont.push(timed(
+                &mut s,
+                "addreference",
+                json!({"cable": cable, "direction": "from", "link": "auto", "at": [X0, y(CORES)], "toward": [X0 + 50.0, y(CORES)]}),
+            )?);
         }
         out.ccont_ms = median(&mut ccont);
         drop(project);

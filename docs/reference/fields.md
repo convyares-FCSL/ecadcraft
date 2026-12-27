@@ -765,7 +765,7 @@ Stored as `LocationBox`.
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
-| Continuation arrow | `Aid::continuation` | `name`, `caption` |
+| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction` |
 | Device outline | `DeviceOutline` | `device`, `label` |
 
 A revision cloud has one field, the row of the revision table it marks.
@@ -1016,6 +1016,7 @@ What a field above holds, where that is more than one word or number.
 | A text a symbol prints | `TextSlot` | `text`, `at`, `h`, `v`, `rotation` |
 | Where a box's label sits | `BoxLabel` | `anchor`, `rotation` |
 | A cable's slash | `Form::Slash` | `cores` |
+| A cable's reference | `Form::CableEnd` | `direction`, `link` |
 | A sheet | `SheetSpec` | `width`, `height`, `columns`, `rows`, `column_labels`, `row_labels` |
 | A tag, and whether it is automatic, typed or a placeholder | `TagSlot` | `state` |
 | A device's location or function, and whether a person set it | `Place` | `state` |
