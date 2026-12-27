@@ -198,6 +198,7 @@ pub const TABLE: &[Entry] = &[
     e("home", Group::Window, &["F12"]),
     e("new_project", Group::Window, &["Ctrl+N"]),
     e("open_project", Group::Window, &["Ctrl+O"]),
+    e("print", Group::Window, &["Ctrl+P"]),
     e("settings", Group::Window, &["Ctrl+,"]),
     e("search", Group::Window, &["Ctrl+Space"]),
     e("commands_panel", Group::Window, &["Ctrl+/"]),

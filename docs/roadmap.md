@@ -553,7 +553,7 @@ What a small team does with a finished drawing.
 | REP-1 W | Compare two revisions, as a list and marked on the pages | Built | Owner |
 | REP-2 W | Clouds that name their revision, and clouds round everything changed since the last release | Built | Owner |
 | REP-3 W | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Built | Owner |
-| REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
+| REP-4 W | Print from the app, with paper size, scale and grey, quick enough for the whole book | Built: Ctrl+P, File, a page's wheel and Publish open one window. On Windows the computer's PDF program prints, with no choice of printer | Design |
 | REP-6 W | Output sets (workshop, customer, site), each keeping its pages and settings | Built | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: set in Publish, on screen and in print | Built | Design |
@@ -611,6 +611,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | SET-2 W | A short everyday settings list, with the rest behind Advanced | Built: **Everyday** holds fifteen settings, each the one of its own page; a search finds every setting; Settings opens where it was left. A project's length unit cannot be chosen anywhere yet, so it is not in the list | Review |
 | SET-4 W | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Built: a picture of the title block in **Settings ▸ Project info** with each field lit where it prints | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
+| SET-12 | The Everyday page of Settings scrolls as the other screens do, or is named among those that may scroll by themselves | Not built: the test `no_screen_builds_its_own_scrolling_list` fails on `settings/everyday.rs` | Found building REP-4 |
 | SET-6 W | Which fields are required, set in Settings, Checks | Built, the project's own details too; **Require none** turns them all off | Design |
 | SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |
 | FIL-36 W | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Built | Owner |
