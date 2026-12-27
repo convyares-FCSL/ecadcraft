@@ -1,7 +1,7 @@
 //! A check turned off, a row ignored and what a release left out come back the same from their records, and hostile ones
 //! are read errors.
 
-use ecad_file::records::Op as Rec;
+use crate::common::{op_record, read_op};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::geometry::units::{Amps, Mm2, Volts};
@@ -11,7 +11,7 @@ use ecad_model::*;
 use serde_json::{Value, json};
 
 fn decodes(v: &Value) -> Option<Op> {
-    serde_json::from_value::<Rec>(v.clone()).ok().and_then(|r| Op::try_from(r).ok())
+    read_op(v, &Document::default()).ok()
 }
 
 fn ignore() -> Op {
@@ -23,14 +23,14 @@ fn ignore() -> Op {
 fn a_switch_and_an_ignored_row_come_back_from_their_records() {
     for at in [RuleLevel::Project, RuleLevel::Standard] {
         let op = Op::SetCheckSwitch { at, check: CheckKind::OpenEnd, before: Some(true), after: Some(false) };
-        assert_eq!(decodes(&serde_json::to_value(Rec::from(&op)).unwrap()), Some(op));
+        assert_eq!(decodes(&op_record(&op)), Some(op));
     }
-    assert_eq!(decodes(&serde_json::to_value(Rec::from(&ignore())).unwrap()), Some(ignore()));
+    assert_eq!(decodes(&op_record(&ignore())), Some(ignore()));
 }
 
 #[test]
 fn a_hostile_switch_or_ignore_is_a_read_error() {
-    let v = serde_json::to_value(Rec::from(&ignore())).unwrap();
+    let v = op_record(&ignore());
     let change = |f: &dyn Fn(&mut Value)| {
         let mut x = v.clone();
         f(&mut x["SetIgnore"]);
@@ -72,7 +72,7 @@ fn a_potentials_choices_come_back_and_are_left_out_while_unset() {
     let p = after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "L2").unwrap();
     (p.supply, p.protected_at, p.minimum_size) = (Some(split), Some(Amps(32.0)), Some(Mm2(0.75)));
     let op = Op::SetProjectSettings { before, after };
-    let v = serde_json::to_value(Rec::from(&op)).unwrap();
+    let v = op_record(&op);
     assert_eq!(decodes(&v), Some(op));
     let text = v.to_string();
     for (word, times) in [("follows_incoming", 1), ("checked", 1), ("line_to_line", 2), ("protected_at", 1), ("minimum_size", 1)] {

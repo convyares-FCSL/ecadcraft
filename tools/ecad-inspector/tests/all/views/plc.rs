@@ -85,14 +85,20 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     let key = rows.last().and_then(|r| r["key"].as_str()).unwrap().to_string();
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    assert!(text.contains("ModifyDevice") && text.contains("intrinsically_safe") && text.contains("\"slot\""), "{text}");
-    for want in ["plc_type", "mixed", "groups", "pt100", "digital_out", "relay", "not_used", "range", "celsius", "standard"] {
-        assert!(text.contains(want), "{want} in the readable row: {text}");
-    }
-    // The node's row, with the node whose CPU it names.
+    assert!(text.contains("ModifyDevice") && text.contains("\"slot\""), "{text}");
+    let changes = [
+        r#"{"field":["device_type","plc_slot","attributes"],"to":{"intrinsically_safe":true}}"#,
+        r#"{"field":["device_type","plc_slot","slot_number"],"to":3}"#,
+    ];
+    assert!(changes.iter().all(|c| text.contains(c)), "each changed field, and what it is now: {text}");
+    // The row that made the slot has all of it.
     let made = rows.iter().rev().nth(1).and_then(|r| r["key"].as_str()).unwrap().to_string();
     let node = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": made, "form": "readable"}));
     let text = node["ok"]["decoded"].to_string();
+    for want in ["plc_type", "mixed", "groups", "pt100", "digital_out", "relay", "not_used", "range", "celsius", "standard"] {
+        assert!(text.contains(want), "{want} in the readable row: {text}");
+    }
+    // And the node whose CPU it names.
     assert!(text.contains("\"cpu\"") && text.contains(&cpu.hex()), "{text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     let rd = f.store().unwrap().reader().unwrap();

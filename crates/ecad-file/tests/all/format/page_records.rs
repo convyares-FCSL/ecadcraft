@@ -48,6 +48,12 @@ fn page_ops_round_trip_through_records() {
                 op.name()
             )
         });
-        assert_eq!(back.ops, [op]);
+        // The page the op changes, as it was.
+        let mut doc = ecad_model::Document::default();
+        if let Op::ModifyPage { id, before, .. } = &op {
+            Op::AddPage { id: *id, page: before.clone(), index: 0 }.apply(&mut doc).unwrap();
+        }
+        let ops: Vec<Op> = back.ops.into_iter().map(|o| o.into_op(&doc, ecad_model::OpSide::Before).unwrap()).collect();
+        assert_eq!(ops, [op]);
     }
 }

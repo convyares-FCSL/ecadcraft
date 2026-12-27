@@ -22,6 +22,8 @@ impl Handle {
 
     pub(crate) fn writes(&self) {}
 
+    pub(crate) fn lets_go(&self) {}
+
     pub(crate) fn locks(&self, _: &File) {}
 }
 

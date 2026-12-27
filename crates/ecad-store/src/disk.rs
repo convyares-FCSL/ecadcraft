@@ -23,7 +23,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use crate::dev::fault;
 
@@ -127,6 +127,37 @@ pub struct WriterLock {
     /// Its file is not on a disk of this computer, as far as the system says.
     remote: bool,
     on: fault::Handle,
+    /// Dropped last: once it is gone the lock is let go of.
+    let_go: Arc<()>,
+}
+
+/// Looks at a [`WriterLock`] of this session without holding it.
+#[derive(Debug, Clone)]
+pub struct LockWatch {
+    lock: Weak<WriterLock>,
+    let_go: Weak<()>,
+}
+
+impl LockWatch {
+    pub fn of(lock: &Arc<WriterLock>) -> Self {
+        Self { lock: Arc::downgrade(lock), let_go: Arc::downgrade(&lock.let_go) }
+    }
+
+    /// The lock; `None` once nobody in this session has it any more, and it is let go of then. That takes several steps on
+    /// the file's drive, which are waited for: asking for the lock in the middle of them would find it held, as if by
+    /// another session.
+    pub fn lock(&self) -> Option<Arc<WriterLock>> {
+        let lock = self.lock.upgrade();
+        while lock.is_none() && self.let_go.strong_count() > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        lock
+    }
+
+    /// Whether this session still holds the lock ([`WriterLock::held`]).
+    pub fn held(&self) -> bool {
+        self.lock.upgrade().is_some_and(|l| l.held())
+    }
 }
 
 impl WriterLock {
@@ -174,7 +205,7 @@ impl WriterLock {
         file.write_all(holder.as_bytes())?;
         file.sync_data()?;
         on.locks(&file);
-        Ok(LockAttempt::Acquired { lock: WriterLock { remote: remote(&path), file, path, on }, leftover })
+        Ok(LockAttempt::Acquired { lock: WriterLock { remote: remote(&path), file, path, on, let_go: Arc::default() }, leftover })
     }
 
     /// Whether this session still holds the lock. The connection to a network drive can end and come back with
@@ -232,6 +263,7 @@ impl Drop for WriterLock {
         if self.on.alive().is_err() {
             return;
         }
+        self.on.lets_go();
         let _ = self.file.set_len(0);
         if still_at(&self.file, &self.path) {
             let _ = remove_file(&self.path);

@@ -2,6 +2,7 @@
 //! `SetStandard` and `SetProperty` on the standard through the op records, a project file's log
 //! and its snapshot chunks; hostile records are refused in words, never by a panic.
 
+use crate::common::op_record;
 use std::path::PathBuf;
 
 use crate::common::{PROJECT, SEED, WRITER};
@@ -183,7 +184,7 @@ fn a_wire_potential_stored_as_a_name_is_refused() {
         potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         ..Wire::new(NetId(1), ConductorId(2), ConnectionPointId(4), ConnectionPointId(5))
     };
-    let v = serde_json::to_value(Rec::from(&Op::CreateWire { id: WireId(7), wire })).unwrap();
+    let v = op_record(&Op::CreateWire { id: WireId(7), wire });
     assert!(serde_json::from_value::<Rec>(v.clone()).is_ok());
     let mut bad = v;
     bad["CreateWire"]["wire"]["potential"] = serde_json::json!("24V");

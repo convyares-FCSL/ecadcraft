@@ -17,4 +17,5 @@ Only commands an agent can run through `ecad-mcp`.
 ## Test or change it
 
 `cargo xtask demo` builds the project and says where it put it. Tests of `ecad-mcp` and `ecad-app` build it too, so run both
-after a change. When the pages look different, retake the pictures with `cargo xtask readme-shots`.
+after a change. When the pages look different, retake the pictures with `cargo xtask readme-shots` and
+`cargo xtask guide-pictures`.

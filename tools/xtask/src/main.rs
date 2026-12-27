@@ -14,9 +14,11 @@
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
 //!   rules is a module: [`mod@layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
+//! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
+//!   (see [`mod@licences`]).
 //! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
 //!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
-//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers. ECAD is
+//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, licences. ECAD is
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
@@ -52,9 +54,11 @@ mod clean;
 mod drawn_text;
 mod engine_guards;
 mod errors;
+mod guide_pictures;
 mod history_guards;
 mod i18n;
 mod layers;
+mod licences;
 mod pin_guards;
 mod readme;
 mod readme_shots;
@@ -238,7 +242,7 @@ fn layers() -> Result<(), String> {
 }
 
 /// Every check of [`ci`] except the tests: formatting, clippy with all targets and features and
-/// with the default ones, and layers. The QA gate's CI runs this in one job
+/// with the default ones, layers and licences. The QA gate's CI runs this in one job
 /// and the tests in sharded nextest jobs (`.github/workflows/ci.yml`), so a check added here
 /// reaches CI without a workflow change.
 fn lint() -> Result<(), String> {
@@ -247,7 +251,10 @@ fn lint() -> Result<(), String> {
     run(Command::new(cargo).args(["fmt", "--all", "--check"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--", "-D", "warnings"]).current_dir(&root))?;
-    layers()
+    layers()?;
+    // The licence check reads the packages of every platform; a build brings only those of its own.
+    run(Command::new(cargo).args(["fetch", "--locked"]).current_dir(&root))?;
+    licences::licences(&[])
 }
 
 /// The workspace's API docs with every rustdoc warning an error: private items included, as most
@@ -269,7 +276,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/languages.md)
@@ -280,7 +287,11 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         gate; --with-dependents also tests every crate that depends on them (CI runs that on
         pull requests into dev, so workers leave it off); --dry-run only names the crates
   lint
-        every check of ci except the tests: fmt, clippy (all features and default), layers
+        every check of ci except the tests: fmt, clippy (all features and default), layers,
+        licences (after cargo fetch, for the packages of the other platforms)
+  licences
+        the licence of every package in the programs, and of those that only build or test them, on
+        Linux and Windows, against licenses/allowed.json; and the notices ATTRIBUTION.md names
   doc
         the API docs (private items included) with every rustdoc warning an error; run by
         hand before a docs change lands and at the end gate, not part of lint
@@ -295,6 +306,9 @@ const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|dem
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
         the Reports window; default folder docs/images
+  guide-pictures [--out <folder>]
+        retake the pictures of the user guides, each cut to what its words are about, from the demo and from
+        a new project; opens no window; default folder docs/images/guides
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
@@ -517,12 +531,14 @@ fn work(args: &[String]) -> Result<(), String> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str).unwrap_or_default() {
         "layers" => layers(),
+        "licences" => licences::licences(rest),
         "lint" => lint(),
         "doc" => doc(),
         "ci" => ci(),
         "bench" => bench(rest),
         "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
+        "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
         "release" => release::release(rest),
         "test-changed" => test_changed(rest),

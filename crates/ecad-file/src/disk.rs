@@ -21,7 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ecad_model::{Ledger, ProjectId, Transaction};
+use ecad_model::{Ledger, ProjectId, RecordedTx};
 use ecad_store::FileIdentity;
 use ecad_store::disk::{self, LockAttempt, WriterLock};
 
@@ -396,7 +396,7 @@ pub struct DiskBack {
     /// The project as the file has it now, unless nothing can have changed.
     project: Option<Box<Project>>,
     /// What the journal beside the file holds after the file's head.
-    beside: Vec<Transaction>,
+    beside: Vec<RecordedTx>,
 }
 
 impl DiskAgain {
@@ -782,7 +782,8 @@ impl DiskProject {
     /// The file cannot be written now, or ([`DiskProject::taken`]) from here on.
     pub fn back(&mut self, ledger: &mut Ledger, back: Result<DiskBack, DiskError>) -> Result<(), DiskError> {
         let back = back.and_then(|b| {
-            let ours = b.beside.iter().all(|tx| ledger.transaction(tx.seq) == Some(tx));
+            let ours =
+                b.beside.iter().all(|tx| ledger.transaction(tx.seq).is_some_and(|own| crate::record::recorded(own).is_ok_and(|own| own == *tx)));
             if ours { Ok(b) } else { Err(DiskError::ChangedAway(show(&self.path))) }
         });
         let back = match back {

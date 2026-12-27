@@ -160,7 +160,10 @@ pub fn verify_store(store: &ecad_file::Store, base: u64, log: &[Transaction], pe
             for tx in log.iter().filter(|t| t.seq <= head.min(persisted)) {
                 let row = r.tx(branch, tx.seq).ok().flatten();
                 let same = row.and_then(|(flag, _, body)| ecad_file::pack::unpack(flag, &body).ok()).is_some_and(|rec| {
-                    serde_json::from_slice::<Value>(&rec).ok().and_then(|v| ecad_file::record::decode_tx(&v).ok()).is_some_and(|t| &t == tx)
+                    serde_json::from_slice::<Value>(&rec)
+                        .ok()
+                        .and_then(|v| ecad_file::record::decode_tx(&v).ok())
+                        .is_some_and(|t| ecad_file::record::recorded(tx).is_ok_and(|own| own == t))
                 });
                 if !same {
                     differ = Some(tx.seq);
@@ -186,8 +189,8 @@ pub fn verify_store(store: &ecad_file::Store, base: u64, log: &[Transaction], pe
     Check { what: "file", at_seq, ok, lines }
 }
 
-/// Read transaction `seq`'s row from the project file (no project lock) and check that it decodes
-/// to exactly `expected`. `shown` is the record, decompressed; `stored` is its size in the file.
+/// Read transaction `seq`'s row from the project file (no project lock) and check that it records
+/// exactly `expected`. `shown` is the record, decompressed; `stored` is its size in the file.
 ///
 /// # Errors
 /// The file cannot be read, or holds no such row.
@@ -203,7 +206,9 @@ pub fn read_row(store: &ecad_file::Store, seq: u64, expected: Option<&Transactio
         let v: Value = serde_json::from_slice(&record).map_err(|e| ProjectError::refused(format!("not JSON: {e}")))?;
         let tx = ecad_file::record::decode_tx(&v).map_err(|e| ProjectError::refused(format!("not a transaction record: {e:?}")))?;
         match expected {
-            Some(e) if *e != tx => Err(ProjectError::refused(format!("transaction {seq} in the file differs from the one in memory"))),
+            Some(e) if ecad_file::record::recorded(e)? != tx => {
+                Err(ProjectError::refused(format!("transaction {seq} in the file differs from the one in memory")))
+            }
             _ => Ok(()),
         }
     })();

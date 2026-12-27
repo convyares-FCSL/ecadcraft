@@ -6,7 +6,7 @@ goes is in "Where docs go" in [`../HOW-WE-WORK.md`](../HOW-WE-WORK.md).
 
 - [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
 - Contributing: [`../CONTRIBUTING.md`](../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
-- [images/](images/): the screenshots the repository README shows, made from the demo project.
+- [images/](images/): the pictures of the repository README and the user guides, made from the demo project.
 
 ## Open briefs
 

@@ -606,7 +606,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-30 ✓ | After an update a banner on Home says so, with a button to **What's new**; it goes when it is read or closed. The list of changes under the recent projects goes, as What's new has its own page | Built | Owner |
 | UI-12 ✓ | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | Built: a picture of every tab and dialog looked at. A folded ribbon group opens again where the room allows, and a short panel's buttons never lie on its rows. What is a matter of taste is with the owner | Review |
 | UI-13 W | Report a problem that goes somewhere | Built: **?** ▸ **Report a problem** shows the whole text first, with nothing of the project in it but what is typed, and opens it as an issue on GitHub or copies it | Review |
-| UI-14 | Guides with pictures and links between them | Text and search | Design |
+| UI-14 W | Guides with pictures and links between them | Built: a link in Help opens the guide it names at its heading, and **Back** returns; the quick start, drawing, wires, references, connectors and panel layout guides have pictures, all retaken by one command. The other guides are still text alone, and their command lines still stand among the words | Design |
 | UI-21 ✓ | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | Built | Use |
 
 **Settings**
@@ -645,10 +645,9 @@ PDF and printing are on the shared `craft-libs` crates, and CADCraft's code is o
 - **The repository is put in order,** once: the folders moved, a README in each, then a new repository with ECAD's history.
 - **Attribution and licences** of everything carried over are kept.
 
-## In parallel: the 3D link and the website
+## In parallel: the 3D link
 
-Work of its own beside the releases, one after the other, on the machine that has SolidCraft. It starts when the repository has been put
-in order. The website, the videos and the icon grow as the app does; the owner is asked first about the web page and the icon.
+Work of its own beside the releases, one after the other, on the machine that has SolidCraft.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
@@ -658,7 +657,6 @@ in order. The website, the videos and the icon grow as the app does; the owner i
 | PAN-31 | **Update from 3D**, one button: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Built, in the window and as commands, with the checks | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
 | PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
-| TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and the app's icon | Not built | Owner |
 
 ## On its own: a second window
 
@@ -688,7 +686,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
 | TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
-| TOOL-6 | A licence check on every dependency | Not built | Design |
+| TOOL-6 W | A licence check on every dependency | Built: `cargo xtask licences` checks every package for Linux and Windows, and the notices of what is copied. Three exceptions stand in `licenses/allowed.json` with the owner's yes; the SolidCraft plugin's packages are not checked | Design |
 | TOOL-13 W | The field reference lists every stored field and the settled words, and a test keeps the two together | Built: `docs/reference/fields.md` gives each field's word in the project file, and a stored field without a line, or a line without a field, fails the tests | Review |
 | TOOL-14 W | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Built: a Restore is recorded as `restore`, beside `merge`, and an undo or redo is known by the step it goes back to | Design |
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
@@ -703,7 +701,8 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | --- | --- | --- | --- |
 | FIL-13 | Room in the records for what 0.4.0 and 0.5.0 store, such as a part taken from a library, ladder pages and what a plugin keeps in a project | Not built | Owner |
 | FIL-5 | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/eep-0003-binary-encoding.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | JSON records compressed with Zstandard | Owner |
-| FIL-42 | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | A change stores the whole object before and after, even when one number changed | Owner |
+| FIL-42 W | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | Built. On the large project the changes of objects take 8.1 MB of the file, 20.8 before (as readable text 9.4 and 40.6); the whole history takes 99.0 MB, 107.2 before. What is left is objects made and removed, and one record for each step. The file on the disk is as large as before (134.7 MB): what is saved is free room in it. Verify and a merge's first preview take longer; the figures are in [the benchmarks](reference/benchmarks.md#the-project-file-by-kind-of-record) | Owner |
+| FIL-48 W | Undoing and redoing over a thousand steps after a power cut is as quick as it was | Built: each undo and redo searched the history again for the edit it is about, to tell a Restore or a merge from an edit; now each older step is read once. On the large project, reopened after 5,000 undos, a redo and the undo after it took 0.4 s each; now only the first step does, and those after it about 0.05 ms, 62 ms at worst. That first one took 0.2 ms before a Restore had a kind of its own | Found building FIL-42 |
 | FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 
 ## Release 0.4.0: libraries, parts and standards
@@ -734,6 +733,12 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | PLC-44 | Every PLC card of the library drawn and looked at sheet by sheet against the manufacturer's own terminals, Siemens and Beckhoff first, on the grid of PLC-43 | No card is checked against a manufacturer's | Owner |
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
+
+**The website, the videos and the icon**, straight after 0.3.0; the owner is asked first about the web page and the icon
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and the app's icon | Not built | Owner |
 
 ## Release 0.5.0: manufacturer data and the first public release
 

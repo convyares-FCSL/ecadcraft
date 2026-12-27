@@ -62,11 +62,11 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     let path = written(&dir, &l);
 
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyWire", "24V-07", "auto_from", "fixed", "GN/YE", "2.5", "manual"] {
+    for want in ["ModifyWire", r#"{"field":["number","kind"],"from":"fixed","to":{"auto_from":"24V"}}"#, "GN/YE", "2.5", "manual"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();
-    for want in ["CreateWire", "net_order", "order_from", &net.hex(), &conductor.hex()] {
+    for want in ["CreateWire", "24V-07", "net_order", "order_from", &net.hex(), &conductor.hex()] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
