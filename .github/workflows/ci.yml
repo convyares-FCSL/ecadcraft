@@ -12,18 +12,17 @@
 #   hand (workflow_dispatch): the workspace on Linux and natively on Windows. It runs what
 #   `cargo xtask ci` runs, split into parallel jobs (2026-11-14; as one job per platform it took
 #   52 min on Linux and 104 min on Windows on PR #99):
-#   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, and layers
-#     (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15), then the doctests, which
-#     nextest does not run;
-#   - every test with all features, the slow set included, through cargo-nextest in three shards:
-#     ecad-bench's tests except the slow translation test (its tier equivalence tests are the
-#     longest), and the rest, with the translation test, split in two;
-#   - the fast tests with default features, in two halves;
-#   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
-#     the slow tests except those that only compute in memory, which run on Linux
-#     (`ci-windows` in .config/nextest.toml names them and says why; owner, 2026-11-14).
-#     Clippy and the doctests are one job, and the tests of each feature set two (owner, 2026-12-28);
-#     fmt and layers give the same result on any host, so they run on Linux only;
+#   The same on Linux and on Windows (owner, 2026-12-28):
+#   - lint and doctests: clippy with all features and with the default ones, then the doctests, which
+#     nextest does not run. Linux checks fmt and layers too: they give the same result on any host.
+#     (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
+#   - every test with all features, the slow set included, in two halves. Windows leaves out the
+#     slow tests that only compute in memory (`ci-windows` in .config/nextest.toml names them and
+#     says why; owner, 2026-11-14);
+#   - the fast tests with default features, in two halves.
+#   On Linux only:
+#   - ecad-bench's tests except the slow translation test, which runs in the halves: its tier
+#     equivalence tests are the longest of all. Windows has those it runs in its halves;
 #   - the large-tier load bench (`cargo xtask bench --tier large`), on pull requests into main and
 #     by hand; its results are kept as an artifact.
 # Every action is pinned to a commit hash (the tag in the comment); Dependabot proposes updates
@@ -127,7 +126,7 @@ jobs:
         run: cargo test --workspace --doc
 
   ecad-test:
-    name: ECAD tests with all features and the slow set (${{ matrix.shard.name }})
+    name: ECAD ${{ matrix.shard.name }}
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -140,9 +139,9 @@ jobs:
           # get a shard of their own; its slow translation test (`translate_differential`, ~2.5 min,
           # a module of the `all` test binary) runs with the rest, so the two do not share the
           # shard's cores (owner, 2026-11-14).
-          - { name: ecad-bench, filter: "package(ecad-bench) and not test(/^translate_differential::/)", partition: "" }
-          - { name: rest 1 of 2, filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:1/2" }
-          - { name: rest 2 of 2, filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:2/2" }
+          - { name: "bench tests (Linux)", filter: "package(ecad-bench) and not test(/^translate_differential::/)", partition: "" }
+          - { name: "tests (Linux, all features 1 of 2)", filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:1/2" }
+          - { name: "tests (Linux, all features 2 of 2)", filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:2/2" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -152,7 +151,7 @@ jobs:
         with:
           # Every shard builds the same test binaries; one of them saves the cache.
           shared-key: ecad-test
-          save-if: ${{ matrix.shard.name == 'ecad-bench' }}
+          save-if: ${{ matrix.shard.partition == '' }}
       - name: Install cargo-nextest
         shell: bash
         run: |
@@ -176,7 +175,7 @@ jobs:
           if-no-files-found: ignore
 
   ecad-test-default:
-    name: ECAD tests with default features (${{ matrix.half }} of 2)
+    name: ECAD tests (Linux, default features ${{ matrix.half }} of 2)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -296,7 +295,7 @@ jobs:
   # by hand, not on the push to main that follows a merged gate. The results are kept as an
   # artifact; the bench reports timings and fails only if it cannot run.
   ecad-bench:
-    name: ECAD large bench
+    name: ECAD large bench (Linux)
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
