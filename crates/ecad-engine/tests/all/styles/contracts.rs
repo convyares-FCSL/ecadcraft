@@ -1223,7 +1223,7 @@ fn ids_rename_keeps_the_id_and_the_users() {
     assert_eq!(h.doc().devices()[&k].properties.get("text.tag.style"), Some(&large));
     // Built-in IDs are words; an own style's ID is the same after save and reopen.
     let dir = tmp_dir("ids");
-    let mut h = save_and_reopen(h, &dir, "ids.ecad", 0x50a_0403);
+    let mut h = save_and_reopen(h, &dir, "ids.ecadproj", 0x50a_0403);
     assert_eq!(s(&style_row(&mut h, "text", &large)["name"]), "Tag huge");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -1290,7 +1290,7 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     a.run("setstyle", json!({"catalogue": "location", "id": "box", "layer": "standard", "fields": {"line_type": "continuous"}})).unwrap();
     let a_std = a.run("standard", json!({})).unwrap();
     let a_doc_std = a.doc().standard().cloned();
-    let path_a = save_as(&mut a, &dir, "Panel Std (A).ecad");
+    let path_a = save_as(&mut a, &dir, "Panel Std (A).ecadproj");
     a.close_all();
     drop(a);
     let hash = |p: &str| std::fs::read(p).unwrap();
@@ -1298,10 +1298,10 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
 
     let mut b = H::new(0x50a_0602);
     // An IEC project has nothing to copy.
-    let iec = save_as(&mut H::new(0x50a_0603), &dir, "iec.ecad");
+    let iec = save_as(&mut H::new(0x50a_0603), &dir, "iec.ecadproj");
     let m = refused(&mut b, "standard", json!({"from": iec}));
     assert!(m.contains("IEC (built in)"), "{m}");
-    refused(&mut b, "standard", json!({"from": dir.join("missing.ecad").display().to_string()}));
+    refused(&mut b, "standard", json!({"from": dir.join("missing.ecadproj").display().to_string()}));
     let (_, _tx) = one_tx(&mut b, "standard", json!({"from": path_a}));
     let r = b.run("standard", json!({})).unwrap();
     assert_eq!((r["id"].clone(), r["name"].clone()), (a_std["id"].clone(), a_std["name"].clone()), "same StandardId and name");
@@ -1497,7 +1497,7 @@ fn save_reopen_and_undo_redo_across_the_new_ops() {
     let want = h.doc();
     let styles_before = rows_of(h.run("styles", json!({})).unwrap());
     let dir = tmp_dir("reopen");
-    let mut h = save_and_reopen(h, &dir, "Haus Standard (1).ecad", 0x50a_0805);
+    let mut h = save_and_reopen(h, &dir, "Haus Standard (1).ecadproj", 0x50a_0805);
     assert!(h.doc() == want, "reopen gives the same document");
     assert_eq!(rows_of(h.run("styles", json!({})).unwrap()), styles_before);
     h.check();
@@ -1578,7 +1578,7 @@ fn a_hostile_style_file_opens_draws_and_reports() {
     assert!(printbook::build_pending(&d, &[page], &fan, 0.01, None, false).is_ok(), "it prints");
     // Save and reopen: still reads.
     let dir = tmp_dir("hostile");
-    let mut h = save_and_reopen(h, &dir, "hostile.ecad", 0x50a_0808);
+    let mut h = save_and_reopen(h, &dir, "hostile.ecadproj", 0x50a_0808);
     let all = h.run("styles", json!({})).unwrap();
     assert!(all["styles"].is_array(), "{all}");
     let _ = rows_of(h.run("styles", json!({"users": true})).unwrap());

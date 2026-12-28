@@ -20,7 +20,7 @@
 //!   simulates power loss (reordered and torn writes since the last flush), for the project file's crash tests, and
 //!   `dev::drive`, a folder that goes and comes back as a network drive does.
 //!
-//! Excluded: what is written and in which order (`ecad-file`), and any file format: no table, record or `.ecad`
+//! Excluded: what is written and in which order (`ecad-file`), and any file format: no table, record or `.ecadproj`
 //! type is known here.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 

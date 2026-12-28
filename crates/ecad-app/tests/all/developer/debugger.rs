@@ -177,7 +177,7 @@ fn the_quick_start_debugger_example_runs_headless() {
 
     // 3. Save As: everything is saved; the wire's row in the version 2 file decodes to exactly
     //    that transaction.
-    let path = d.path("debug-demo.ecad");
+    let path = d.path("debug-demo.ecadproj");
     t.save_as(&path).unwrap();
     frame(&mut t, &ctx);
     let snap = t.debugger.snapshot().unwrap();
@@ -254,7 +254,7 @@ fn the_storage_and_branches_views_show_the_version_2_file() {
     t.debugger.view = View::Storage;
     frame(&mut t, &ctx);
     assert!(t.debugger.snapshot().unwrap().file.storage.is_none(), "no file yet");
-    t.save_as(&d.path("storage.ecad")).unwrap();
+    t.save_as(&d.path("storage.ecadproj")).unwrap();
     frame(&mut t, &ctx);
     let snap = t.debugger.snapshot().unwrap();
     let st = snap.file.storage.clone().unwrap();

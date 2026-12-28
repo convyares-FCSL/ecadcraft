@@ -288,7 +288,7 @@ pub(crate) fn rekey_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>
 /// Save to a file, close, reopen as a user would (also the hand-made-file path after raw commits).
 pub(crate) fn reload(mut h: H, tag: &str, seed: u64) -> H {
     let dir = tmp_dir(tag);
-    let path = dir.join("PLC -N01 (Node).ecad").display().to_string();
+    let path = dir.join("PLC -N01 (Node).ecadproj").display().to_string();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     h.close_all();

@@ -1,5 +1,5 @@
 # Golden files are compared byte for byte: never convert their line endings.
-crates/ecad-file/tests/golden/*.ecad -text
+crates/ecad-file/tests/golden/*.ecadproj -text
 
 # Store ECAD text sources with LF line endings, whatever the editor writes (2026-11-17).
 # Stops whole-file CRLF/LF churn that made every lane merge conflict.

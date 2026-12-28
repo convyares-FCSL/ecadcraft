@@ -1,6 +1,6 @@
 # Saving: work goes into the file by itself
 
-There is no Save. Every change is kept as it is made, and written into the project's `.ecad` file shortly after.
+There is no Save. Every change is kept as it is made, and written into the project's `.ecadproj` file shortly after.
 Nobody has to remember anything, and nothing asks. How it looks to a person is in
 [../user/saving.md](../user/saving.md); what a write puts in the file is in
 [../reference/file-format.md](../reference/file-format.md), "Saving".
@@ -12,12 +12,12 @@ A change is in one of four places, each safer than the one before:
 | Place | When | What is lost if ECAD or the computer stops there |
 | --- | --- | --- |
 | memory | the moment the change is made | that change |
-| the journal, `<name>.ecad.journal`, written | at once: a thread writes it straight after the change | nothing when ECAD is killed or crashes; the change when the power goes |
+| the journal, `<name>.ecadproj.journal`, written | at once: a thread writes it straight after the change | nothing when ECAD is killed or crashes; the change when the power goes |
 | the journal, flushed | as soon as the disk allows: a second thread flushes it | nothing |
 | the file | 2 s after the last change, and at least every 30 s while work goes on | nothing |
 
 The journal is the short buffer: it holds only what the file does not have yet, and it is deleted when the file has
-everything. A copy of the `.ecad` made a moment after work stops is complete.
+everything. A copy of the `.ecadproj` made a moment after work stops is complete.
 
 - **A command is the edit and its record.** Nobody waits for the file, an agent no more than a person: a write under way
   goes on beside the work, and what is changed meanwhile goes in the next.

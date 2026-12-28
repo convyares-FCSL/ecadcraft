@@ -72,7 +72,7 @@ fn timed(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<f64, S
 /// # Errors
 /// A command refused or the copy not opened.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires, String> {
-    let copy = scratch.join("wires-nets.ecad");
+    let copy = scratch.join("wires-nets.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {

@@ -135,7 +135,8 @@ pub fn own_words(words: &str, texts: &[String]) -> String {
     }
     let tokens: Vec<&str> = said.split_whitespace().collect();
     // A path may have spaces: it is everything from its first part to its last, and a file's name alone everything before it.
-    let in_path = |t: &&str| t.contains(['/', '\\']) || t.contains(".ecad");
+    let ending = format!(".{}", ecad_file::binding::ENDING);
+    let in_path = |t: &&str| t.contains(['/', '\\']) || t.contains(ending.as_str());
     let first = tokens.iter().position(in_path).map(|i| if tokens.get(i).is_some_and(|t| t.contains(['/', '\\'])) { i } else { 0 });
     let path = first.zip(tokens.iter().rposition(in_path));
     let mut out: Vec<&str> = Vec::new();

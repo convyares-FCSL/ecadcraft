@@ -44,7 +44,7 @@ fn folders(tag: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::Builder::new().prefix(tag).tempdir().unwrap();
     let mine = dir.path().join("mine");
     std::fs::create_dir_all(&mine).unwrap();
-    let path = mine.join("Panel A.ecad");
+    let path = mine.join("Panel A.ecadproj");
     std::fs::rename(crate::checks::ui::demo_file(dir.path()), &path).unwrap();
     let copies = dir.path().join("copies");
     (dir, path, copies)
@@ -98,7 +98,7 @@ fn child_copies_on_two_days() {
     std::fs::write(&path, vec![0u8; 9000]).unwrap();
     open(&mut h, &path);
     assert!(!h.state().project_open());
-    assert!(h.query_all_by_label("Panel A.ecad cannot be read").next().is_some());
+    assert!(h.query_all_by_label("Panel A.ecadproj cannot be read").next().is_some());
     for day in &made {
         assert!(h.query_by_id(&format!("{OFFERED}{day}")).is_some(), "{day} is offered");
     }
@@ -109,7 +109,7 @@ fn child_copies_on_two_days() {
     h.run_steps(4);
     assert!(h.state().project_open());
     assert!(std::fs::read(&path).unwrap() == vec![0u8; 9000], "the damaged file is as it was");
-    let beside = path.with_file_name(format!("Panel A (copy of {}).ecad", made[0]));
+    let beside = path.with_file_name(format!("Panel A (copy of {}).ecadproj", made[0]));
     assert!(beside.is_file());
     let p = h.state().project().unwrap().clone();
     let own = p.read(&mut h.state_mut().cad.session, |p, _| p.path.clone()).unwrap().unwrap();
@@ -123,7 +123,7 @@ fn a_file_with_no_copies_says_why_as_before() {
     let (mut h, _) = app(&copies);
     std::fs::write(&path, vec![0u8; 9000]).unwrap();
     open(&mut h, &path);
-    assert_eq!(h.query_all_by_label("Panel A.ecad cannot be read").count(), 0);
+    assert_eq!(h.query_all_by_label("Panel A.ecadproj cannot be read").count(), 0);
     assert!(h.query_by_id("OK").is_some());
 }
 

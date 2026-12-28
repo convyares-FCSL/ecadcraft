@@ -24,7 +24,7 @@ fn an_underlay_and_its_dxf_come_back_from_the_snapshot_and_the_log() {
     moved.at = Pt::new(20.0, 15.0);
     f.ledger.commit(Author::User, "move", vec![Op::ModifyUnderlay { id, before: Box::new(u.clone()), after: Box::new(moved) }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();
@@ -38,7 +38,7 @@ fn an_underlay_and_its_dxf_come_back_from_the_snapshot_and_the_log() {
 #[test]
 fn save_as_of_an_opened_project_keeps_the_dxf() {
     let dir = TempDir::new("underlay-save-as");
-    let (a, b) = (dir.path("a.ecad"), dir.path("b.ecad"));
+    let (a, b) = (dir.path("a.ecadproj"), dir.path("b.ecadproj"));
     let mut f = fixture();
     let (d, _) = DiskProject::create(&a, PROJECT, &mut f.ledger, None, None, WRITER).unwrap();
     drop(d);
@@ -58,7 +58,7 @@ fn save_as_of_an_opened_project_keeps_the_dxf() {
 #[test]
 fn a_file_that_lacks_the_dxf_opens_read_only_and_names_it() {
     let dir = TempDir::new("underlay-missing");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut f = fixture();
     let (d, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap();
     drop(d);
@@ -78,7 +78,7 @@ fn a_file_that_lacks_the_dxf_opens_read_only_and_names_it() {
 #[test]
 fn a_save_whose_dxf_was_never_kept_is_refused() {
     let dir = TempDir::new("underlay-unkept");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut f = fixture();
     let (mut d, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap();
     let (id, u) = the_underlay(&f.ledger);
@@ -97,7 +97,7 @@ fn a_save_whose_dxf_was_never_kept_is_refused() {
 #[test]
 fn undo_past_the_snapshot_finds_the_older_dxf_in_the_file_and_save_as_copies_it() {
     let dir = TempDir::new("underlay-undo-past");
-    let (a, b) = (dir.path("a.ecad"), dir.path("b.ecad"));
+    let (a, b) = (dir.path("a.ecadproj"), dir.path("b.ecadproj"));
     let mut f = fixture();
     let (id, u) = the_underlay(&f.ledger);
     // Another DXF in its place, then enough edits that the file's snapshot lies after it.

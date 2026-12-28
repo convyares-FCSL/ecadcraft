@@ -173,7 +173,7 @@ fn program() -> Result<PathBuf, String> {
 /// The program is not there or cannot open the copy, or a command did not answer as it should.
 pub fn measure(path: &Path, scratch: &Path) -> Result<MeasuredCalls, String> {
     let exe = program()?;
-    let copy = copied(path, scratch, "calls.ecad")?;
+    let copy = copied(path, scratch, "calls.ecadproj")?;
     let r = timed(&exe, &copy);
     remove(&copy);
     r

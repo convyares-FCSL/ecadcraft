@@ -1,6 +1,6 @@
 # Projects
 
-A project is one `.ecad` file: every page, device, wire and cable, its settings and its whole
+A project is one `.ecadproj` file: every page, device, wire and cable, its settings and its whole
 history. ECAD has one project open at a time.
 
 ## Home
@@ -71,19 +71,19 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecad`, on **Create** or Enter in the name. A name that is taken gets a number (`Panel 2.ecad`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and makes the new file while you go on drawing. The bottom bar says **Copying to** and the name, then **Saved as** and the name; from then on you are in the new file. What you draw while it copies goes into the new file; the old one stays as it was when you chose Save As. See [Saving](saving.md), "A copy" |
 | **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |
 
-A project file (`.ecad`) dropped on the window opens in place of the open project, which is closed as **Close** does: its
+A project file (`.ecadproj`) dropped on the window opens in place of the open project, which is closed as **Close** does: its
 changes are in its own file already, so nothing is asked. Of several files the first project opens. Any other file changes
 nothing, and the command line says so.
 
 The window title names the open project: `Panel A – ECAD` (`Untitled` until
 you name it).
 
-From the command line: `ecad-desktop <project.ecad>` opens a file at start;
+From the command line: `ecad-desktop <project.ecadproj>` opens a file at start;
 `ecad-desktop` alone starts on Home.
 
 **The file dialogs** are the system's own, as in any desktop program: Open, Save As, and **Choose…** beside
@@ -92,8 +92,8 @@ tables, title-block DXF files, a standard copied from another project). A path i
 **Choose…**; you choose it, you do not type it. Each dialog starts in the folder of the path it replaces (or the
 folder for new projects) and fills that path in. Where the system cannot show its dialog (some Linux desktops
 without a file-chooser portal), the message says so, and from then on paths are typed: ECAD's own path dialog
-asks for Open and Save As (type a path and press Enter), and the path fields take typing. `.ecad` is added when
-missing. In its **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
+asks for Open and Save As (type a path and press Enter), and the path fields take typing. `.ecadproj` is added when
+missing, and a name with another ending is refused in words. In its **Open project…** the `.ecadproj` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). New projects go in
 **ECADCraft in your Documents folder** on every system, and the first project made there creates it.
@@ -113,7 +113,7 @@ nothing of the project changes.
 
 ## Locks and a second window
 
-Opening a project takes a writer lock, a file `<name>.ecad.lock` beside it. It is normal; leave it.
+Opening a project takes a writer lock, a file `<name>.ecadproj.lock` beside it. It is normal; leave it.
 Closing the project (or the program) cleanly deletes it. A lock file still there when nothing has
 the project open was left by a crash.
 
@@ -262,13 +262,13 @@ the revisions are in **Release ▸ Revisions** and in History.
 
 ## What is kept outside the project
 
-Kept per person on this computer, never in the `.ecad` file: the window's size and place, the
+Kept per person on this computer, never in the `.ecadproj` file: the window's size and place, the
 panels and each page's zoom, the theme with your default light and dark ones, language and scale, symbol drafts, and which
 cables are shown as fans ([Cables](cables.md#remembered-views)).
 
 ## Limits
 
-- One project at a time. Only `.ecad` projects are saved.
+- One project at a time. Only `.ecadproj` projects are saved.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.
 - No conversion between file versions, and no checkpoints.

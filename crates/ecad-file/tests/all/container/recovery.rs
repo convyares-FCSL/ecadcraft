@@ -434,7 +434,7 @@ fn a_failed_save_then_a_retry_never_loses_or_mixes_saves() {
 fn a_second_opener_mid_save_reads_the_last_commit_read_only() {
     use ecad_file::disk::DiskProject;
     let dir = TempDir::new("second-opener");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut f = fixture();
     let (mut a, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, "first").unwrap();
     let mut ledger = f.ledger;
@@ -472,7 +472,7 @@ fn a_second_opener_mid_save_reads_the_last_commit_read_only() {
 fn a_save_that_reached_the_file_without_an_answer_is_known_as_this_sessions() {
     use ecad_file::disk::DiskProject;
     let dir = TempDir::new("no-answer");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let drive = ecad_store::dev::drive::Drive::at(p.parent().unwrap());
     let mut f = fixture();
     let (mut a, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, "first").unwrap();
@@ -506,7 +506,7 @@ fn second_openers_during_a_stream_of_saves_always_see_a_committed_state() {
     use ecad_file::disk::DiskProject;
     use std::sync::mpsc;
     let dir = TempDir::new("second-stream");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (tx, rx) = mpsc::channel::<(u64, Document)>();
     let (ready_tx, ready_rx) = mpsc::channel::<()>();
     let (stop, stop_rx) = mpsc::channel::<()>();

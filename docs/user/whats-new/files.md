@@ -8,6 +8,7 @@
 - **A project whose file has moved can be found again** from Home, or taken off the list. ECAD checks that it is the same project.
 - **Samples: Open and Use.** Open shows a sample to look round in, with nothing in it changed. Use makes a project of your own
   from it.
+- **A project file ends in `.ecadproj`**, so no other program takes it for one of its own. The ending is added when you leave it out.
 - What's new shows each change in full, and Help has its own place under it.
 - **Open** and **Save As** use your system's own file dialogs; Save As can make a new folder.
 - **Open** keeps the project you have open until you choose another file; **Cancel** keeps it.

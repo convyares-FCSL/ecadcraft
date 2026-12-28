@@ -62,7 +62,7 @@ fn tags(c: &mut Client) -> Vec<String> {
 #[test]
 fn a_clean_merge_survives_save_and_reopen_and_its_undo_still_asks_in_the_next_session() {
     let dir = TempDir::new("t020b-clean");
-    let (mut c, coil, _, path) = project(&dir, "clean.ecad");
+    let (mut c, coil, _, path) = project(&dir, "clean.ecadproj");
     c.exec("checkpoint", json!({"name": "Before change"}));
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
@@ -104,7 +104,7 @@ fn a_clean_merge_survives_save_and_reopen_and_its_undo_still_asks_in_the_next_se
 #[test]
 fn merging_an_already_merged_branch_is_never_a_second_copy_of_its_changes() {
     let dir = TempDir::new("t020b-again");
-    let (mut c, coil, _, path) = project(&dir, "again.ecad");
+    let (mut c, coil, _, path) = project(&dir, "again.ecadproj");
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.exec("merge", json!({"from": "Option B", "close": false}));
@@ -201,7 +201,7 @@ fn every_choice_merges(c: &mut Client, from: &str, check: &mut dyn FnMut(&mut Cl
 #[test]
 fn a_value_conflict_offers_main_branch_and_edit_and_each_merges() {
     let dir = TempDir::new("t020b-value");
-    let (mut c, coil, _, path) = project(&dir, "value.ecad");
+    let (mut c, coil, _, path) = project(&dir, "value.ecadproj");
     c.exec("branch", json!({"name": "Option C"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -230,7 +230,7 @@ fn a_value_conflict_offers_main_branch_and_edit_and_each_merges() {
 #[test]
 fn a_device_removed_on_main_and_changed_on_the_branch_offers_a_way_through() {
     let dir = TempDir::new("t020b-removed");
-    let (mut c, coil, _, path) = project(&dir, "removed.ecad");
+    let (mut c, coil, _, path) = project(&dir, "removed.ecadproj");
     c.exec("branch", json!({"name": "Option R"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -250,7 +250,7 @@ fn a_device_removed_on_main_and_changed_on_the_branch_offers_a_way_through() {
 #[test]
 fn the_same_new_tag_on_both_sides_is_renumbered_and_tags_stay_unique() {
     let dir = TempDir::new("t020b-tag");
-    let (mut c, _, _, path) = project(&dir, "tag.ecad");
+    let (mut c, _, _, path) = project(&dir, "tag.ecadproj");
     c.exec("branch", json!({"name": "Option T"}));
     c.exec("place", json!({"symbol": "coil", "at": [0, 80]}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -272,7 +272,7 @@ fn the_same_new_tag_on_both_sides_is_renumbered_and_tags_stay_unique() {
 #[test]
 fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
     let dir = TempDir::new("t020b-end");
-    let path = dir.file("end.ecad");
+    let path = dir.file("end.ecadproj");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}));
     let t: Vec<String> =
@@ -327,7 +327,7 @@ fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
 #[test]
 fn a_branch_wire_attached_to_a_point_main_removed_offers_bring_back_or_leave_loose() {
     let dir = TempDir::new("t020b-bring");
-    let path = dir.file("bring.ecad");
+    let path = dir.file("bring.ecadproj");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}));
     let coil = placed["device"].as_str().unwrap().to_string();
@@ -374,7 +374,7 @@ fn a_branch_wire_attached_to_a_point_main_removed_offers_bring_back_or_leave_loo
 #[test]
 fn undo_and_redo_step_across_a_merge_exactly() {
     let dir = TempDir::new("t020b-undo");
-    let (mut c, coil, _, path) = project(&dir, "undo.ecad");
+    let (mut c, coil, _, path) = project(&dir, "undo.ecadproj");
     c.exec("branch", json!({"name": "Option U"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -411,7 +411,7 @@ fn undo_and_redo_step_across_a_merge_exactly() {
 #[test]
 fn update_from_main_undo_and_redo_on_the_branch_and_save() {
     let dir = TempDir::new("t020b-update");
-    let (mut c, coil, _, path) = project(&dir, "update.ecad");
+    let (mut c, coil, _, path) = project(&dir, "update.ecadproj");
     c.exec("branch", json!({"name": "Option D"}));
     c.exec("wire", json!({"points": [[0, 120], [60, 120]]}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -447,7 +447,7 @@ fn keeping_main_for_every_conflict_still_merges_and_closes_the_branch() {
     // recorded, the reply says the branch "has no changes", the branch stays open and the next
     // merge asks the same conflict again.
     let dir = TempDir::new("t020b-keepmain");
-    let (mut c, coil, _, path) = project(&dir, "keepmain.ecad");
+    let (mut c, coil, _, path) = project(&dir, "keepmain.ecadproj");
     c.exec("branch", json!({"name": "Option K"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
     c.exec("switchbranch", json!({"branch": "main"}));

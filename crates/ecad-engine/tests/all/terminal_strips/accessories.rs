@@ -1302,7 +1302,7 @@ fn save_reopen_keeps_everything() {
     let before_doc = a.h.doc();
     let before_head = a.h.head();
     a.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("Klemmen -X01 (Rev A).ecad").display().to_string();
+    let path = dir.join("Klemmen -X01 (Rev A).ecadproj").display().to_string();
     a.h.run("saveas", json!({"path": path})).unwrap();
     a.h.close_all();
     drop(a.h);
@@ -1326,7 +1326,7 @@ fn a_strip_file_without_accessory_keys_reopens_unchanged() {
     let mut a = fixture_json(0x7030_000e, false);
     assert!(!has_acc_or_jumper_bar_key(&a.h.doc()));
     a.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("old 028.ecad").display().to_string();
+    let path = dir.join("old 028.ecadproj").display().to_string();
     a.h.run("saveas", json!({"path": path})).unwrap();
     let head = a.h.head();
     let before = reads(&mut a.h);

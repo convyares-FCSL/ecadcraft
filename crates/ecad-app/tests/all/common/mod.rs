@@ -17,7 +17,7 @@ pub(crate) fn save_as_services(t: &mut App) {
     let requested = t.save_as_flag();
     t.cad.services.pick_save = Some(Box::new(move |name: &str| {
         let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
-        if matches!(ext.as_deref(), None | Some("dwg" | "dxf" | "dwt" | "ecad")) {
+        if matches!(ext.as_deref(), None | Some("dwg" | "dxf" | "dwt" | ecad_file::binding::ENDING)) {
             requested.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         None

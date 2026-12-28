@@ -726,7 +726,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
     assert_eq!(before_reads["cablecores"]["source"], "cores");
 
     t.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("Plan -X01 (Rev A).ecad").display().to_string();
+    let path = dir.join("Plan -X01 (Rev A).ecadproj").display().to_string();
     t.h.run("saveas", json!({"path": path})).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     t.h.close_all();
@@ -1005,7 +1005,7 @@ fn an_old_project_opens_unchanged_and_shows_its_strips() {
     let k: DeviceId = id(&place(&mut h, "coil", (300.0, 200.0)), "device");
     let _ = k;
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("old 018.ecad").display().to_string();
+    let path = dir.join("old 018.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let d = h.doc();
     for key in ["cores", "terminal_blocks", "manufacturer_part_no.terminal_block_pe", "manufacturer.terminal_block_pe", "strip", "generated"] {

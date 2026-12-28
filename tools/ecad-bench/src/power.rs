@@ -51,7 +51,7 @@ fn ms(t: Instant) -> f64 {
 /// A copy cannot be made or opened, or a command fails.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("power.ecad");
+    let copy = scratch.join("power.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let mut out = MeasuredPower::default();

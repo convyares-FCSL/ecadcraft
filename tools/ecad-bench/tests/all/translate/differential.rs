@@ -225,7 +225,7 @@ fn open_small(tag: &str) -> Opened {
     ecad_engine::install();
     let g = generate(tier("small").unwrap(), Variant::Lean).unwrap();
     let dir = tempfile::Builder::new().prefix(&format!("ecad-014-{tag}-")).tempdir().unwrap();
-    let v2 = dir.path().join("small-lean.ecad");
+    let v2 = dir.path().join("small-lean.ecadproj");
     ecad_bench::container::write(&g, &v2).unwrap();
     let mut s = Session::empty();
     let (project, _) = ProjectHandle::open_file_in(&mut s, v2.to_str().unwrap(), 14, ecad_engine::cables::views::Settings::none()).unwrap();
@@ -298,7 +298,7 @@ fn incremental_edits_saved_and_reopened_give_the_same_document() {
     print_seed(seed);
     let (_, _, accepted, _) = edit_randomly(&mut o, seed, 12, 8);
     assert!(accepted >= 8, "seed {seed:#x}: only {accepted} edits accepted");
-    let saved = o.dir.path().join("saved.ecad");
+    let saved = o.dir.path().join("saved.ecadproj");
     o.s.execute("saveas", &json!({"path": saved.to_string_lossy()})).unwrap();
     let live = o.project.read(&mut o.s, |p, _| serde_json::to_value(p.ledger.document()).unwrap()).unwrap();
     let mut s = Session::empty();

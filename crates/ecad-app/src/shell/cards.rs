@@ -11,7 +11,7 @@
 //! A card turned off (View ▸ Panels) is not drawn and takes no room; its place, size, pin and whether it was open are
 //! kept for when it is turned on again.
 //!
-//! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecad` file) and apply on
+//! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecadproj` file) and apply on
 //! a page; the table workspaces keep the Device card (the selected row) in their own right column.
 
 use ecad_text_macros::tr;

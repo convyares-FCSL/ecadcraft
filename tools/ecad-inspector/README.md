@@ -3,7 +3,7 @@
 Layer: Dev
 
 ## Purpose
-A developer tool for looking inside a `.ecad` file without changing it: text views on the command
+A developer tool for looking inside a `.ecadproj` file without changing it: text views on the command
 line, and a web page served on this machine. It never ships, and no product crate depends on it.
 
 ## Contents

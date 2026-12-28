@@ -34,7 +34,7 @@ fn unbounded(m: &str, what: &str) -> Option<String> {
 #[test]
 fn hostile_and_oversized_parameters_are_refused_in_bounded_words_recording_nothing() {
     let dir = TempDir::new("tester059a");
-    let (mut c, _) = writer(&dir, "Hostile 059.ecad");
+    let (mut c, _) = writer(&dir, "Hostile 059.ecadproj");
     for x in [0, 10] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
@@ -89,7 +89,7 @@ fn hostile_and_oversized_parameters_are_refused_in_bounded_words_recording_nothi
 #[test]
 fn a_request_over_the_size_limit_is_refused_before_it_reaches_the_command() {
     let dir = TempDir::new("tester059b");
-    let (mut c, _) = writer(&dir, "Big 059.ecad");
+    let (mut c, _) = writer(&dir, "Big 059.ecadproj");
     let n = c.log().len();
     let big = "x".repeat(MAX_REQUEST_BYTES + 16);
     let line = json!({"jsonrpc": "2.0", "id": 99, "method": "tools/call",
@@ -104,7 +104,7 @@ fn a_request_over_the_size_limit_is_refused_before_it_reaches_the_command() {
 #[test]
 fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
     let dir = TempDir::new("tester059c");
-    let (mut c, path) = writer(&dir, "Round 059.ecad");
+    let (mut c, path) = writer(&dir, "Round 059.ecadproj");
     for x in [0, 10, 20] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
@@ -153,7 +153,7 @@ fn cable_manager_edits_undone_and_redone_save_reopen_and_replay_the_same() {
 #[test]
 fn cable_manager_actions_are_one_transaction_each_with_exact_undo_and_redo() {
     let dir = TempDir::new("tester059d");
-    let (mut c, _) = writer(&dir, "Actions 059.ecad");
+    let (mut c, _) = writer(&dir, "Actions 059.ecadproj");
     for x in [0, 10] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }

@@ -7,6 +7,7 @@ use crate::shell::copies::Unread;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
+use ecad_file::binding::ENDING;
 use ecad_text_macros::tr;
 use serde_json::json;
 use std::path::PathBuf;
@@ -72,7 +73,7 @@ impl App {
         let folder = folder.trim_end_matches(['/', '\\']);
         for n in 1..=MOST_SAME_NAMES {
             let number = if n == 1 { String::new() } else { format!(" {n}") };
-            let path = format!("{folder}{}{name}{number}.ecad", std::path::MAIN_SEPARATOR);
+            let path = format!("{folder}{}{name}{number}.{ENDING}", std::path::MAIN_SEPARATOR);
             match self.save_as_checked(&path, false) {
                 Err(ecad_engine::file::SaveAsError::Refused(ecad_engine::file::SaveAsRefused::Exists(_))) => {}
                 other => return other.map_err(AppError::from),
@@ -396,7 +397,7 @@ impl App {
         }
     }
 
-    /// Save the project as `path` (a `.ecad` file; the extension is added when missing; `~` is
+    /// Save the project as `path` (a `.ecadproj` file; the extension is added when missing; `~` is
     /// the home folder ([`App::files`])). ECAD's own folder for new projects is
     /// created if it does not exist yet; no other folder is.
     ///
@@ -653,7 +654,7 @@ impl App {
     /// The app's own path dialog, for Open or Save As where the system's pickers are not available.
     pub(crate) fn show_path_dialog(&mut self, kind: DialogKind, then_close: Option<Closing>) {
         let suggested = match (kind, self.status()) {
-            (DialogKind::SaveAs, Some(s)) => s.file.path.unwrap_or_else(|| self.in_default_folder(&format!("{}.ecad", s.name.to_lowercase()))),
+            (DialogKind::SaveAs, Some(s)) => s.file.path.unwrap_or_else(|| self.in_default_folder(&format!("{}.{ENDING}", s.name.to_lowercase()))),
             _ => self.in_default_folder(""),
         };
         self.files.dialog =
@@ -667,7 +668,7 @@ impl App {
     }
 
     /// The folder of the Open dialog, or Find the file's (the typed path's, or the path itself when it ends in a
-    /// separator) and the `.ecad` files in it; `None` for Save As or a path that does not resolve.
+    /// separator) and the `.ecadproj` files in it; `None` for Save As or a path that does not resolve.
     pub fn dialog_projects(&mut self) -> Option<(PathBuf, Vec<String>)> {
         let typed = self.files.dialog.as_ref().filter(|d| d.kind != DialogKind::SaveAs)?.path.trim().to_string();
         let resolved = self.resolve(&typed).ok()?;
@@ -923,7 +924,7 @@ impl App {
         self.after_logic();
     }
 
-    /// The project file's path without `.ecad`, or its name, for default output names.
+    /// The project file's path without `.ecadproj`, or its name, for default output names.
     pub(crate) fn report_stem(&mut self) -> String {
         let Some(p) = self.project.clone() else { return "project".into() };
         p.read(&mut self.cad.session, |p, _| match &p.path {
@@ -959,7 +960,7 @@ impl App {
         crate::shell::host::resolve(typed, self.files.home.as_deref())
     }
 
-    /// A typed project path as the `.ecad` file it names: `~` resolved, `.ecad` added.
+    /// A typed project path as the `.ecadproj` file it names: `~` resolved, `.ecadproj` added.
     ///
     /// # Errors
     /// As [`App::resolve`], or the path is not a file name.

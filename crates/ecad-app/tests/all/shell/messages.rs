@@ -22,7 +22,7 @@ fn with_file(dir: &std::path::Path, name: &str) -> (H, String) {
     h.state_mut().close_project();
     h.run_steps(2);
     new_project(&mut h, dir, name);
-    (h, dir.join(format!("{name}.ecad")).display().to_string())
+    (h, dir.join(format!("{name}.ecadproj")).display().to_string())
 }
 
 fn new_project(h: &mut H, dir: &std::path::Path, name: &str) {
@@ -110,7 +110,7 @@ fn a_new_project_s_file_is_not_headed_by_the_last_tool() {
     h.run_steps(3);
     assert!(h.state().intent_text().starts_with("Wire: "), "the wire is said: {:?}", h.state().intent_text());
     new_project(&mut h, dir.path(), "Two");
-    let path = dir.path().join("Two.ecad").display().to_string();
+    let path = dir.path().join("Two.ecadproj").display().to_string();
     assert_eq!(h.state().intent_text(), format!("Saved to {path}."));
 }
 

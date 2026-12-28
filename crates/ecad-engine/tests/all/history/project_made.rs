@@ -10,7 +10,7 @@ use crate::history::branches_and_versions::{TempDir, verify};
 fn new_file(d: &TempDir, seed: u64) -> (H, String) {
     let mut h = H::new(seed);
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
-    let path = d.path("new.ecad");
+    let path = d.path("new.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     (h, path)
 }

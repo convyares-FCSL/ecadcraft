@@ -46,7 +46,7 @@ fn links_and_user_values_round_trip_through_a_project_file_and_its_snapshots() {
     let dir = TempDir::new("roundtrip");
     let ledger = ledger();
     assert_eq!(ledger.document().device_links().len(), 1);
-    for (name, every) in [("snap.ecad", 16), ("log.ecad", 1_000_000)] {
+    for (name, every) in [("snap.ecadproj", 16), ("log.ecadproj", 1_000_000)] {
         let p = dir.path(name);
         let store = Store::create(&p).unwrap();
         let proj = ecad_file::Project::create(store, PROJECT, &ledger, Some(1), WRITER, every).unwrap().0;

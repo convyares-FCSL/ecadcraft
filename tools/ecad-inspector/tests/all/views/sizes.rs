@@ -108,7 +108,7 @@ fn the_sizes_add_up_to_the_file_and_count_every_record() {
 fn the_page_gets_the_sizes_and_each_row_says_its_own_two() {
     let dir = TempDir::new("sizes-page");
     let path = project(&dir);
-    for f in [FileSource::from_path(&path), FileSource::from_bytes("p.ecad", std::fs::read(&path).unwrap())] {
+    for f in [FileSource::from_path(&path), FileSource::from_bytes("p.ecadproj", std::fs::read(&path).unwrap())] {
         let s = Some(&f as &dyn Source);
         let mut got = ask(s, json!({"op": "sizes"}))["ok"].clone();
         assert_eq!(got["state"], "running", "it starts when it is asked for");

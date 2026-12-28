@@ -1,6 +1,6 @@
 //! What the shell remembers: the [`ShellState`] (the tab of each workspace, panels, the developer
 //! switch; its workspace is stored but a project always opens on Draw) and, per project, each page's zoom and centre and the
-//! last page ([`Views`]). Both live in eframe's app storage, never in the `.ecad` file: a view is
+//! last page ([`Views`]). Both live in eframe's app storage, never in the `.ecadproj` file: a view is
 //! how one person looks at a project, not part of it.
 //!
 //! An unreadable stored value falls back to the default and says so in one line; it never stops

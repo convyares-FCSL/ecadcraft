@@ -186,7 +186,7 @@ fn conflicts(pv: &Value) -> Vec<Value> {
 #[test]
 fn merge_with_the_same_device_renamed_on_both_sides_and_a_tag_pair_made_one() {
     let dir = TempDir::new("t026-merge-rename");
-    let (mut c, x) = merge_project(&dir, "rename.ecad");
+    let (mut c, x) = merge_project(&dir, "rename.ecadproj");
     c.exec("branch", json!({"name": "Option R"}));
     c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K07"}));
     place(&mut c, "coil", [100.0, 100.0], Some("-K05"));
@@ -217,7 +217,7 @@ fn merge_with_the_same_device_renamed_on_both_sides_and_a_tag_pair_made_one() {
 fn merge_where_one_side_renames_into_the_others_new_tag() {
     for pick in ["one", "branch-renumber", "main-renumber"] {
         let dir = TempDir::new(&format!("t026-merge-into-{pick}"));
-        let (mut c, x) = merge_project(&dir, "into.ecad");
+        let (mut c, x) = merge_project(&dir, "into.ecadproj");
         c.exec("branch", json!({"name": "Option S"}));
         c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K05"}));
         c.exec("switchbranch", json!({"branch": "main"}));
@@ -255,7 +255,7 @@ fn merge_where_one_side_renames_into_the_others_new_tag() {
 #[test]
 fn update_from_main_with_one_joins_and_keeps_tags_unique() {
     let dir = TempDir::new("t026-update-one");
-    let (mut c, _x) = merge_project(&dir, "update.ecad");
+    let (mut c, _x) = merge_project(&dir, "update.ecadproj");
     c.exec("branch", json!({"name": "Option U"}));
     let bk = place(&mut c, "coil", [100.0, 100.0], Some("-K05"));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -279,7 +279,7 @@ fn update_from_main_with_one_joins_and_keeps_tags_unique() {
 #[test]
 fn provisional_duplicates_in_a_merge_are_renumbered_silently() {
     let dir = TempDir::new("t026-merge-prov");
-    let (mut c, _x) = merge_project(&dir, "prov.ecad");
+    let (mut c, _x) = merge_project(&dir, "prov.ecadproj");
     c.exec("numbering", json!({"provisional": true}));
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option P"}));
@@ -303,7 +303,7 @@ fn provisional_duplicates_in_a_merge_are_renumbered_silently() {
 #[test]
 fn a_merged_fixed_flag_on_a_provisional_tag_does_not_survive_finalise() {
     let dir = TempDir::new("t026-merge-fixed-prov");
-    let (mut c, x) = merge_project(&dir, "fixedprov.ecad");
+    let (mut c, x) = merge_project(&dir, "fixedprov.ecadproj");
     c.exec("branch", json!({"name": "Option F"}));
     c.set_tag_state(&json!(x), "fixed");
     c.exec("switchbranch", json!({"branch": "main"}));

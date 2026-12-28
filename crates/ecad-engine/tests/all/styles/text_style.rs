@@ -1197,7 +1197,7 @@ fn a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
     assert!(near(bx(row_of(&texts_json(&mut f.h, f.page), rep, "tag")).0, (155.0, 215.0)));
     // Save and reopen.
     let dir = tmp_dir("moved");
-    let mut h2 = save_and_reopen(f.h, &dir, "Moved tag (A).ecad", 0x7031_1002);
+    let mut h2 = save_and_reopen(f.h, &dir, "Moved tag (A).ecadproj", 0x7031_1002);
     let page = h2.first_page();
     h2.activate(page);
     let r3 = row_of(&texts_json(&mut h2, page), rep, "tag").clone();
@@ -1411,7 +1411,7 @@ fn justified_text_is_recorded_and_reopens_centred() {
     assert!(!plain.contains("halign") && !plain.contains("valign"), "left/baseline left out: {plain}");
     h.check();
     let dir = tmp_dir("justify");
-    let mut h2 = save_and_reopen(h, &dir, "justify.ecad", 0x7031_1102);
+    let mut h2 = save_and_reopen(h, &dir, "justify.ecadproj", 0x7031_1102);
     h2.activate(page);
     check_drawn(&mut h2);
     h2.check();
@@ -1420,14 +1420,14 @@ fn justified_text_is_recorded_and_reopens_centred() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The golden project (`ecad-file/tests/golden/project.ecad`, in the current format) opens
+/// The golden project (`ecad-file/tests/golden/project.ecadproj`, in the current format) opens
 /// with no transaction, its items serialise without alignment fields and its display has no
 /// `text.*` keys (opening adds none), and a save and reopen gives the same document.
 #[test]
 fn the_golden_file_opens_and_saves_unchanged() {
-    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecadproj");
     let dir = tmp_dir("golden");
-    let path = dir.join("golden.ecad");
+    let path = dir.join("golden.ecadproj");
     std::fs::copy(&golden, &path).unwrap();
     let v2 = path.display().to_string();
     let mut h = reopen(&v2, 0x7031_1103);
@@ -1443,7 +1443,7 @@ fn the_golden_file_opens_and_saves_unchanged() {
     let _ = texts_json(&mut h, page);
     assert_eq!(h.head(), head, "opening and reading record nothing");
     h.check();
-    let mut h2 = save_and_reopen(h, &dir, "golden resaved.ecad", 0x7031_1104);
+    let mut h2 = save_and_reopen(h, &dir, "golden resaved.ecadproj", 0x7031_1104);
     assert_eq!(model_parts(&h2.doc()), model_parts(&doc));
     h2.close_all();
     drop(h2);

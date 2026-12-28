@@ -456,7 +456,7 @@ fn a_page_found_damaged_while_the_project_is_open_makes_it_read_only() {
     assert_eq!(h.p(|p| p.saving()), ecad_engine::Saving::ReadOnly);
     let why = h.p(|p| p.file_status().read_only).expect("read-only");
     assert!(why.contains("the file is damaged"), "{why}");
-    let copy = d.path("copy.ecad");
+    let copy = d.path("copy.ecadproj");
     raw(&mut h, "saveas", json!({"path": copy})).unwrap();
     close(h);
     let mut h = reopen(&copy, 17);
@@ -487,7 +487,7 @@ fn a_damaged_first_page_of_a_picture_opens_read_only_and_save_as_keeps_the_rest(
     let mut h = H { s, project, trail: Vec::new() };
     assert_eq!(h.doc(), shown);
     assert_eq!(image_checks(&mut h).len(), 1);
-    let copy = d.path("copy.ecad");
+    let copy = d.path("copy.ecadproj");
     h.run("saveas", json!({"path": copy})).unwrap();
     assert!(h.p(|p| p.file_status().read_only.is_none()));
     h.run("undo", json!({})).unwrap();

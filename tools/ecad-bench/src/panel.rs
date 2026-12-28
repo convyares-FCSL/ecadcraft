@@ -55,7 +55,7 @@ fn text(v: &Value, key: &str) -> Result<String, String> {
 /// A copy cannot be made or opened, the project has fewer than 21 devices, or a command fails.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPanel, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("panel.ecad");
+    let copy = scratch.join("panel.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let mut s = Session::empty();

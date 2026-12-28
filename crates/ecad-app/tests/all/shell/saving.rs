@@ -115,7 +115,7 @@ fn the_bar_shows_how_the_work_is_kept_and_ctrl_s_says_it() {
 #[test]
 fn a_new_project_gets_a_file_and_never_replaces_one() {
     let tmp = tempfile::Builder::new().prefix("ecad-saving-new-").tempdir().unwrap();
-    let taken = tmp.path().join("Panel.ecad");
+    let taken = tmp.path().join("Panel.ecadproj");
     std::fs::write(&taken, b"mine").unwrap();
     let mut h = window(None);
     h.state_mut().ask_new_project();
@@ -127,7 +127,7 @@ fn a_new_project_gets_a_file_and_never_replaces_one() {
     let t = h.state_mut();
     assert!(t.notice().is_none(), "{:?}", t.notice());
     let file = t.status().unwrap().file.path.unwrap();
-    assert_eq!(Path::new(&file).file_name().unwrap(), "Panel 2.ecad");
+    assert_eq!(Path::new(&file).file_name().unwrap(), "Panel 2.ecadproj");
     assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
     t.close_project();
     assert!(!t.project_open());
@@ -243,7 +243,7 @@ fn save_as_goes_on_beside_the_drawing_and_the_bar_says_it() {
     let deltas: Deltas = Arc::default();
     let (mut h, drive, old) = beside_the_drawing(tmp.path(), Some(deltas.clone()));
     let before = std::fs::read(&old).unwrap();
-    let new = tmp.path().join("work").join("Panel B.ecad").display().to_string();
+    let new = tmp.path().join("work").join("Panel B.ecadproj").display().to_string();
     let hold = drive.hold(Held::NewFiles);
     save_as(&mut h, &new);
     assert!(h.state().dialog().is_none() && h.state().notice().is_none());
@@ -260,7 +260,7 @@ fn save_as_goes_on_beside_the_drawing_and_the_bar_says_it() {
     wait_for(&mut h, |h| says(h, "Saved as Panel B"));
     picture(&h, &deltas, "save-as-saved.png");
     assert_eq!(file(&mut h), new);
-    assert!(h.state().cad.session.log.iter().any(|l| l.starts_with("Saved to ") && l.contains("Panel B.ecad")));
+    assert!(h.state().cad.session.log.iter().any(|l| l.starts_with("Saved to ") && l.contains("Panel B.ecadproj")));
     assert_eq!(frames_until(&mut h, |s| *s == SaveState::Saved), SaveState::Saved);
     h.state_mut().ask_to_close();
     wait_for(&mut h, |h| !h.state().project_open());
@@ -274,7 +274,7 @@ fn a_save_as_that_fails_says_why_and_stays_in_the_old_file() {
     let tmp = tempfile::Builder::new().prefix("ecad-save-as-full-").tempdir().unwrap();
     let deltas: Deltas = Arc::default();
     let (mut h, drive, old) = beside_the_drawing(tmp.path(), Some(deltas.clone()));
-    let new = tmp.path().join("work").join("Panel B.ecad").display().to_string();
+    let new = tmp.path().join("work").join("Panel B.ecadproj").display().to_string();
     let hold = drive.hold(Held::NewFiles);
     save_as(&mut h, &new);
     wire(&mut h, 200.0);
@@ -308,17 +308,17 @@ fn a_close_and_a_second_save_as_wait_for_the_copy() {
     // What the dialog says, not the bar.
     let waits = |h: &H, then: &str| h.query_all_by_label_contains(then).next().is_some() && h.query_by_label("Cancel").is_some();
     let hold = drive.hold(Held::NewFiles);
-    save_as(&mut h, &at("Two.ecad"));
+    save_as(&mut h, &at("Two.ecadproj"));
     h.state_mut().request_save_as();
     h.run_steps(3);
     assert!(h.state().dialog().is_none() && waits(&h, "Save As opens again as soon as the copy is made."));
     picture(&h, &deltas, "save-as-second-waits.png");
     drop(hold);
     wait_for(&mut h, |h| h.state().dialog().is_some());
-    assert_eq!(file(&mut h), at("Two.ecad"));
+    assert_eq!(file(&mut h), at("Two.ecadproj"));
 
     let hold = drive.hold(Held::NewFiles);
-    h.state_mut().set_dialog_path(&at("Three.ecad"));
+    h.state_mut().set_dialog_path(&at("Three.ecadproj"));
     h.state_mut().confirm_dialog();
     wire(&mut h, 200.0);
     let count = doc(&mut h).routes().len();
@@ -328,6 +328,6 @@ fn a_close_and_a_second_save_as_wait_for_the_copy() {
     picture(&h, &deltas, "save-as-close-waits.png");
     drop(hold);
     wait_for(&mut h, |h| !h.state().project_open());
-    assert_eq!(routes(&at("Three.ecad")), count);
-    assert_eq!(routes(&at("Two.ecad")), count - 1);
+    assert_eq!(routes(&at("Three.ecadproj")), count);
+    assert_eq!(routes(&at("Two.ecadproj")), count - 1);
 }

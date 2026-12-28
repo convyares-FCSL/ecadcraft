@@ -55,7 +55,7 @@ fn fixture(name: &str) -> F {
     h.run("revision", json!({"description": "Terminals added", "drawn": "CVA", "date": "2026-11-12"})).unwrap();
     let folder = tmp(name);
     let dir = folder.path().to_path_buf();
-    let path = dir.join("demo.ecad").to_string_lossy().into_owned();
+    let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     h.cfg(|p| p.path = Some(path));
     F { h, supply, c1, dir, _folder: folder }
 }
@@ -160,7 +160,7 @@ fn prerelease_groups_the_check_and_records_nothing() {
     // Each refusal is said up front: never saved, a needed field empty, read-only.
     f.h.cfg(|p| p.path = None);
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::release::NEEDS_FILE);
-    f.h.cfg(|p| p.path = Some("x/demo.ecad".into()));
+    f.h.cfg(|p| p.path = Some("x/demo.ecadproj".into()));
     f.h.run("revision", json!({"description": null})).unwrap();
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
 }
@@ -627,7 +627,7 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
     let foreign_folder = tmp("land-foreign");
     let foreign = foreign_folder.path();
     std::fs::write(foreign.join("keep.txt"), "mine").unwrap();
-    let project_file = f.dir.join("demo.ecad");
+    let project_file = f.dir.join("demo.ecadproj");
     std::fs::write(&project_file, "stands in for the project file").unwrap();
     let foreign_text = foreign.to_string_lossy().into_owned();
     let head = f.h.head();
@@ -879,7 +879,7 @@ fn tmp_json(name: &str) -> PathBuf {
     d
 }
 
-/// The release fixture, saved for real (`Persistence::File`) as `<dir>/demo.ecad`: three loose wires,
+/// The release fixture, saved for real (`Persistence::File`) as `<dir>/demo.ecadproj`: three loose wires,
 /// cable C1 with an orphan reference end, drawing number `D-1001`, Rev A issued,
 /// Rev B pending.
 fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
@@ -899,7 +899,7 @@ fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
     h.run("issuerevision", json!({"date": "2026-11-01"})).unwrap();
     h.run("revision", json!({"description": "Terminals added", "drawn": "CVA", "date": "2026-11-12"})).unwrap();
     std::fs::create_dir_all(dir).unwrap();
-    let path = dir.join("demo.ecad").to_string_lossy().into_owned();
+    let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": path})).unwrap();
     (h, path)
@@ -1023,7 +1023,7 @@ fn an_unwritable_folder_refuses_before_the_issue() {
     assert!(!h.p(|p| p.unsaved()));
     let mut left = names(&dir);
     left.retain(|n| !n.ends_with(".lock"));
-    assert_eq!(left, ["demo.ecad", "release"]);
+    assert_eq!(left, ["demo.ecadproj", "release"]);
     drop(h);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1361,7 +1361,7 @@ fn a_rev_with_a_separator_or_reserved_character_never_escapes_the_release_folder
                 hashes_match(&folder);
             }
         }
-        assert_eq!(names(&dir).iter().filter(|n| *n != "release" && *n != "demo.ecad").count(), 0, "{rev}: {:?}", names(&dir));
+        assert_eq!(names(&dir).iter().filter(|n| *n != "release" && *n != "demo.ecadproj").count(), 0, "{rev}: {:?}", names(&dir));
         drop(h);
         let _ = std::fs::remove_dir_all(&dir);
     }

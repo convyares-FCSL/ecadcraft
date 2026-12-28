@@ -234,7 +234,7 @@ mod tests {
             "tests/all/cables/routes_acceptance.rs",
             "tests/all/numbering/contracts.rs",
             "tests/all/numbering/acceptance.rs",
-            "tests/golden/project.ecad",
+            "tests/golden/project.ecadproj",
         ]
         .map(str::to_string)
         .to_vec();

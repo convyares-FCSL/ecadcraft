@@ -35,7 +35,7 @@ pub trait StartMarks {
 pub const TITLE: &str = "ECAD";
 
 /// The note at the top of the Project panel (one small line).
-pub const NOTE: &str = "ECAD: keep .ecad files in a local folder.";
+pub const NOTE: &str = "ECAD: keep .ecadproj files in a local folder.";
 /// Said wherever snapshots are mentioned.
 pub const SNAPSHOT_NOTE: &str =
     "Inspector snapshots are diagnostic files for the developer inspector, not saved ECAD projects; they cannot be reopened.";
@@ -43,7 +43,7 @@ pub const SNAPSHOT_NOTE: &str =
 pub(crate) const PROJECT_NAME: &str = "Untitled";
 
 /// The project's status line at the top of the Project panel, for example
-/// `Project "demo": 2 pages, file C:\dev\ecad-projects\demo.ecad.`
+/// `Project "demo": 2 pages, file C:\dev\ecad-projects\demo.ecadproj.`
 pub fn status_line(s: &Status) -> String {
     let file = s.file.path.as_deref().map_or(tr!("shell.app.no_file_yet").to_string(), |p| tr!("shell.app.file_p", p = p.to_string()));
     let pages = tr!("library.review.n_page", n = s.pages as u64);
@@ -135,7 +135,7 @@ pub(crate) struct FileDialog {
     pub(crate) confirmed_replace: Option<String>,
     /// The path field has been given keyboard focus (once, when the dialog opens or fails).
     pub(crate) focused: bool,
-    /// Open and Find the file: the folder last listed and its `.ecad` files (listed again when the folder changes).
+    /// Open and Find the file: the folder last listed and its `.ecadproj` files (listed again when the folder changes).
     pub(crate) listed: Option<(PathBuf, Vec<String>)>,
 }
 
@@ -261,7 +261,7 @@ pub struct Files {
     /// The exchange folder of the link to a 3D program: the program installs the one in the home folder; by default none, and
     /// Panels ▸ 3D says so.
     pub exchange: Option<ecad_engine::underlay::exchange_folder::Folder>,
-    /// The `.ecad` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
+    /// The `.ecadproj` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
     /// Opens a web address in the person's browser ([`crate::shell::host::Host::open_web`] by default).
     pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
@@ -835,7 +835,7 @@ impl App {
         if dropped.is_empty() {
             return;
         }
-        let is_project = |p: &std::path::Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ecad"));
+        let is_project = |p: &std::path::Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ecad_file::binding::ENDING));
         let Some(path) = dropped.iter().map(|f| f.path()).find(|p| is_project(p)).map(std::path::Path::to_path_buf) else {
             self.cad.session.echo(tr!("shell.app.no_project_file_dropped"));
             return;

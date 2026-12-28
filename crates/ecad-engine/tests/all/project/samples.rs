@@ -14,7 +14,7 @@ use serde_json::json;
 /// A folder of samples with one in it, which has a picture, a point in its history and a second branch's worth of steps.
 fn folder(tag: &str, seed: u64) -> (PathBuf, PathBuf, Document) {
     let dir = tmp_dir(tag);
-    let path = dir.join("starter.ecad");
+    let path = dir.join("starter.ecadproj");
     let (mut h, ..) = small_project(seed);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": path})).unwrap();
@@ -28,9 +28,9 @@ fn folder(tag: &str, seed: u64) -> (PathBuf, PathBuf, Document) {
     close_all(&mut h.s);
     drop(h);
     let list = json!({"format": "ecad-samples/1", "samples": [
-        {"file": "starter.ecad", "name": "Motor starter", "about": "One motor."},
-        {"file": "not-there.ecad", "name": "Not there"},
-        {"file": "../starter.ecad", "name": "Outside"},
+        {"file": "starter.ecadproj", "name": "Motor starter", "about": "One motor."},
+        {"file": "not-there.ecadproj", "name": "Not there"},
+        {"file": "../starter.ecadproj", "name": "Outside"},
     ]});
     std::fs::write(dir.join(LIST), list.to_string()).unwrap();
     (dir, path, doc)
@@ -81,7 +81,7 @@ fn a_sample_looked_round_in_is_the_same_file_and_takes_no_change() {
     }
     assert!(h.run("u", json!(null)).is_err());
     assert_eq!(h.doc(), doc, "nothing changed on the screen either");
-    let other = dir.join("copy.ecad");
+    let other = dir.join("copy.ecadproj");
     assert!(h.run("saveas", json!({"path": other})).unwrap_err().contains(REFUSAL), "a copy would keep the sample's ID");
     assert_eq!(names(&dir), beside, "no lock and no journal while it is open");
     close_all(&mut h.s);
@@ -105,7 +105,7 @@ fn each_project_made_from_a_sample_is_one_of_its_own() {
         assert!(made.versions().is_empty() && !doc.versions().is_empty(), "the sample's history stays with it");
         assert_eq!((made.pages(), made.items(), made.wires(), made.images()), (doc.pages(), doc.items(), doc.wires(), doc.images()));
         assert_eq!(made.settings(), doc.settings());
-        let file = dir.join(format!("{name}.ecad"));
+        let file = dir.join(format!("{name}.ecadproj"));
         h.run("saveas", json!({"path": file})).unwrap();
         h.run("wire", json!({"points": [[0, 300], [30, 300]], "join": false})).unwrap();
         let now = h.doc();

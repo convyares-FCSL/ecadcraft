@@ -6,7 +6,7 @@ batch file, a build server or a program of your own can draw, change and read pr
 
 ```
 ecad-mcp --automation-read-root <dir> --automation-write-root <dir> --script <file> [--keep-going] [--write]
-         [--agent <name>] [--create] [<project.ecad>]
+         [--agent <name>] [--create] [<project.ecadproj>]
 ```
 
 | Option | Does |
@@ -26,10 +26,10 @@ breaker and two terminals. In the repository's folder, with a folder `out` made 
 
 ```sh
 ecad-mcp --automation-read-root examples --automation-write-root out --script examples/script/small-page.txt \
-         --write --create out/pump.ecad
+         --write --create out/pump.ecadproj
 ```
 
-Open `out/pump.ecad` in ECAD to see it.
+Open `out/pump.ecadproj` in ECAD to see it.
 
 ## A script
 

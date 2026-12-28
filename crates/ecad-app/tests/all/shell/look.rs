@@ -391,7 +391,7 @@ fn look_check_home() {
     for (name, pages, checks) in [("Test rig TR-7", 9, Some((0, 0))), ("Hoist panel HP-2", 12, None), ("Kiln feeder refit", 41, Some((0, 2)))] {
         h.state_mut().shell.views.note_recent(Recent {
             name: name.into(),
-            path: format!(r"D:\Projects\{}\{name}.ecad", &name[..4]),
+            path: format!(r"D:\Projects\{}\{name}.ecadproj", &name[..4]),
             worked_ms: 1_796_000_000_000,
             pages,
             checks,
@@ -436,7 +436,7 @@ fn look_check_home() {
     let _ = shot(&h, &deltas, &out.join("look-home-new.png"));
     if let Some(d) = h.state_mut().shell.home.new.as_mut() {
         d.standard = ecad_app::shell::home::StartStandard::FromProject;
-        d.standard_from = r"D:\Projects\Kiln\Kiln feeder refit.ecad".into();
+        d.standard_from = r"D:\Projects\Kiln\Kiln feeder refit.ecadproj".into();
     }
     h.run_steps(4);
     let _ = shot(&h, &deltas, &out.join("look-home-new-standard.png"));

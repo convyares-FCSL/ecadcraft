@@ -8,7 +8,7 @@
 //!   cables shown in fan view; traditional is the absence of an entry.
 //! - The fan is computed, never stored: [`fan_on_page`] derives it from the cable's members and
 //!   their current routes every time a page is projected.
-//! - Views are remembered per user, outside the `.ecad` file, in `cable-views.json` in the ECAD
+//! - Views are remembered per user, outside the `.ecadproj` file, in `cable-views.json` in the ECAD
 //!   settings folder ([`Settings`]). A missing, unreadable or unwritable file never
 //!   fails an open, a save or a switch: views then start traditional, or last for the session.
 //!

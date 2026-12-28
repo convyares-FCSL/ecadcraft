@@ -67,7 +67,7 @@ fn the_style_commands_record_one_transaction_by_the_agent() {
     );
     assert_eq!(c.log().len(), n);
     // Another project file is not the agent's to read.
-    let m = c.refused("execute", json!({"command": "standard", "params": {"from": "other.ecad"}}));
+    let m = c.refused("execute", json!({"command": "standard", "params": {"from": "other.ecadproj"}}));
     assert!(m.contains("`from` names a file"), "{m}");
     assert_eq!(c.log().len(), n);
 }

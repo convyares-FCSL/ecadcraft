@@ -64,7 +64,7 @@ fn update(params: Value) -> Value {
 #[test]
 fn an_agent_updates_a_panel_by_question_in_one_transaction_and_never_names_a_file() {
     let dir = TempDir::new("from 3d");
-    let path = dir.file("panel.ecad");
+    let path = dir.file("panel.ecadproj");
     let at = json!({"location": "+CP1"});
     {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());

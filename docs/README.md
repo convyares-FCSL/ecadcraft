@@ -88,7 +88,7 @@ docs below and the brief moves to the archive.
 
 - [Glossary](reference/glossary.md): the words used in everything a person sees, with their code names.
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
-- [File format](reference/file-format.md): the `.ecad` file as built.
+- [File format](reference/file-format.md): the `.ecadproj` file as built.
 - [Panel exchange file](reference/panel-exchange.md): the enclosure file ECAD writes for a 3D program.
 - [Panel drawing file](reference/panel-drawing.md): what a 3D program writes back; the SolidCraft plugin writes it, ECAD can read it, and nothing uses it yet.
 - [Speed](reference/benchmarks.md): what each step took in each version, on which machine, and how to time a build.

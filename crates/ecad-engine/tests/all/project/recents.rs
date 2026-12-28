@@ -39,7 +39,7 @@ fn ask(file: &Path) -> Ask {
 #[test]
 fn a_picture_is_kept_for_each_file_follows_it_and_goes_with_it() {
     let folder = tmp_dir("home pictures").join("pictures");
-    let (a, b, c) = (PathBuf::from("/p/a.ecad"), PathBuf::from("/p/b.ecad"), PathBuf::from("/p/c.ecad"));
+    let (a, b, c) = (PathBuf::from("/p/a.ecadproj"), PathBuf::from("/p/b.ecadproj"), PathBuf::from("/p/c.ecadproj"));
     let (mut h, ..) = small_project(621);
     let page = h.first_page();
     let drawing = h.pv(|p, pg| pg.drawing_of(p, page).unwrap());
@@ -86,8 +86,8 @@ fn a_picture_that_cannot_be_kept_is_no_picture() {
     let page = h.first_page();
     let drawing = h.pv(|p, pg| pg.drawing_of(p, page).unwrap());
     let pictures = Pictures::new(folder.clone(), refuse).unwrap();
-    pictures.draw("/p/a.ecad".into(), drawing, [255, 255, 255]);
-    pictures.read("/p/a.ecad".into(), 68, || {});
+    pictures.draw("/p/a.ecadproj".into(), drawing, [255, 255, 255]);
+    pictures.read("/p/a.ecadproj".into(), 68, || {});
     assert!(pictures.settle(LONG));
     assert!(pictures.take()[0].1.is_none() && !folder.exists());
 }
@@ -95,7 +95,7 @@ fn a_picture_that_cannot_be_kept_is_no_picture() {
 #[test]
 fn a_look_finds_a_file_that_is_gone_and_work_that_is_not_in_it() {
     let dir = tmp_dir("home looks");
-    let path = dir.join("Panel A.ecad");
+    let path = dir.join("Panel A.ecadproj");
     let mut h = saved(&path, 623);
     let id = h.p(|p| p.id);
     assert_eq!(look(&ask(&path)), Found::default(), "open here: nothing to say");
@@ -121,13 +121,13 @@ fn a_look_finds_a_file_that_is_gone_and_work_that_is_not_in_it() {
     drop(h);
     assert_eq!(look(&ask(&path)), Found::default());
 
-    let away = dir.join("Elsewhere.ecad");
+    let away = dir.join("Elsewhere.ecadproj");
     std::fs::rename(&path, &away).unwrap();
     assert_eq!(look(&ask(&path)), Found { gone: true, ..Found::default() });
     assert_eq!(project_at(&away).unwrap(), id, "the same project, wherever its file is");
     assert_ne!(
         project_at(&{
-            let other = dir.join("Other.ecad");
+            let other = dir.join("Other.ecadproj");
             close_all(&mut saved(&other, 624).s);
             other
         })
@@ -139,7 +139,7 @@ fn a_look_finds_a_file_that_is_gone_and_work_that_is_not_in_it() {
 #[test]
 fn a_look_finds_the_daily_copies_of_a_file_that_is_gone() {
     let dir = tmp_dir("home copies");
-    let (path, copies) = (dir.join("Panel A.ecad"), dir.join("copies"));
+    let (path, copies) = (dir.join("Panel A.ecadproj"), dir.join("copies"));
     let mut h = saved(&path, 625);
     let daily = ecad_engine::copies::Daily { folder: copies.clone(), keep: 7, day: "2030-03-01".into() };
     h.project.want_daily_copy(&mut h.s, daily).unwrap();
@@ -171,7 +171,7 @@ fn projects_with_no_file_and_work_kept_are_counted() {
 #[test]
 fn looks_go_on_beside_the_window_one_at_a_time_for_each_file() {
     let dir = tmp_dir("home beside");
-    let gone = dir.join("gone.ecad");
+    let gone = dir.join("gone.ecadproj");
     let mut looks = Looks::default();
     let (tell, told) = std::sync::mpsc::channel();
     let again = tell.clone();

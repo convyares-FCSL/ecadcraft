@@ -626,7 +626,7 @@ fn everything_survives_save_and_reopen() {
         f.h.s.execute("close", &json!({"index": 0})).unwrap();
     }
     let mut s = Session::empty();
-    let (project, _) = ProjectHandle::open_file(&mut s, &format!("{path}.ecad"), 0x47_0d).unwrap();
+    let (project, _) = ProjectHandle::open_file(&mut s, &format!("{path}.ecadproj"), 0x47_0d).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let after = bom(&mut h, json!({}));
     let strip = |v: &[Value]| -> Vec<Value> {

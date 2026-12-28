@@ -232,7 +232,7 @@ rule changes, change it here, in the same commit as the change of practice.
     helpers are named `child_*`, keep their own `#[ignore = "run by … in a child process"]`
     reasons, and do nothing unless the test that starts them set `ECAD_TEST_CHILD`, so an
     `--include-ignored` run is always safe. A new one follows the same pattern.
-  - **Tester:** only where a mistake is expensive: a `.ecad` format or op change, movement and
+  - **Tester:** only where a mistake is expensive: a `.ecadproj` format or op change, movement and
     `translate/`, the store and locking, or anything the owner asks for. It runs its own
     acceptance tests and the fast tests of the crates the change touched: no slow set, and no
     whole-workspace run, also when shared crates changed. A re-test runs only what failed.

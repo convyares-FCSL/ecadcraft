@@ -3,7 +3,7 @@
 //! MOVE, click a base point on a connection point, click the second point) and write what changed to a
 //! text file, so the same probe can be run on the branch and on its base and the two compared.
 //!
-//! Runs only when `ECAD_KEPT_PROJECT` names a kept `.ecad` file; `ECAD_MOVE_PROBE_OUT` names the output.
+//! Runs only when `ECAD_KEPT_PROJECT` names a kept `.ecadproj` file; `ECAD_MOVE_PROBE_OUT` names the output.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -57,7 +57,7 @@ fn move_components_with_wires_on_the_kept_small_project() {
     };
     ecad_engine::install();
     // Work on a copy, so the kept project is left as it is.
-    let copy = dir.join("probe.ecad");
+    let copy = dir.join("probe.ecadproj");
     std::fs::copy(&path, &copy).unwrap();
     let mut s = Session::empty();
     s.viewport_px = (1280.0, 800.0);

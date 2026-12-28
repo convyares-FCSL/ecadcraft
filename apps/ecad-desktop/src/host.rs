@@ -111,7 +111,7 @@ fn open_web(address: &WebAddress) -> std::io::Result<()> {
     std::process::Command::new(program).args(before).arg(address.as_str()).spawn().map(|_| ())
 }
 
-/// The `.ecad` files in `folder`, by name, sorted; none when the folder cannot be read. At most
+/// The `.ecadproj` files in `folder`, by name, sorted; none when the folder cannot be read. At most
 /// 500, so a huge folder cannot stall the Open dialog.
 fn list_projects(folder: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
@@ -119,7 +119,7 @@ fn list_projects(folder: &Path) -> Vec<String> {
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| Path::new(n).extension().is_some_and(|x| x.eq_ignore_ascii_case("ecad")))
+        .filter(|n| Path::new(n).extension().is_some_and(|x| x.eq_ignore_ascii_case(ecad_file::binding::ENDING)))
         .take(500)
         .collect();
     names.sort_by_key(|n| n.to_lowercase());
@@ -144,7 +144,7 @@ pub fn services(requested: Arc<AtomicBool>) -> Services {
     Services {
         pick_save: Some(Box::new(move |name: &str| {
             let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
-            if matches!(ext.as_deref(), None | Some("dwg" | "dxf" | "dwt" | "ecad")) {
+            if matches!(ext.as_deref(), None | Some("dwg" | "dxf" | "dwt" | ecad_file::binding::ENDING)) {
                 requested.store(true, Ordering::Relaxed);
             }
             None

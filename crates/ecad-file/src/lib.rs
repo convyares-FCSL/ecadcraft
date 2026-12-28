@@ -1,4 +1,4 @@
-//! ecad-file: ECAD project files (`.ecad`), one format: a redb database.
+//! ecad-file: ECAD project files (`.ecadproj`), one format: a redb database.
 //!
 //! - **Records** ([`records`], [`record`]): the transaction records every file stores, at the schema version
 //!   [`record::SCHEMA_VERSION`], separate from `ecad-model` and converted explicitly. The exceptions are stored

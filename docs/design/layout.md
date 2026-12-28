@@ -44,7 +44,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | --- | --- | --- |
 | ecad-model | Core | the typed document and how it changes; definitions (title blocks, text kinds, the registry mechanism), the `Look` trait and the canvas palette |
 | ecad-store | Core | the only crate that touches disk: projects (redb), and the file steps the engine takes |
-| ecad-file | Core | the `.ecad` format: records, chunks, history, verify |
+| ecad-file | Core | the `.ecadproj` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts and text widths; last in Core |
 | ecad-engine | Engine | the adapter over the canvas: session, drawing, interaction, the generic command runner, export |

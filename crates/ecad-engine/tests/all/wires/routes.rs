@@ -159,7 +159,7 @@ fn save_and_reopen_keep_wires_and_routes() {
     wire(&mut h, &[(0.0, 0.0), (100.0, 0.0)]);
     wire(&mut h, &[(20.0, 40.0), (20.0, 0.0)]);
     let dir = tmp_dir("072d tester p6");
-    let path = dir.join("p6.ecad").to_string_lossy().to_string();
+    let path = dir.join("p6.ecadproj").to_string_lossy().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let (w0, r0) = {
         let d = h.doc();

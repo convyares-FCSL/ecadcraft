@@ -28,8 +28,8 @@ pub fn is_folder(path: &std::path::Path) -> bool {
     ecad_store::disk::is_folder(path)
 }
 
-/// A `.ecad` path from what the user typed: surrounding spaces trimmed, a leading `~` expanded
-/// to the home folder ([`home`]), and `.ecad` added when there is no extension.
+/// A `.ecadproj` path from what the user typed: surrounding spaces trimmed, a leading `~` expanded
+/// to the home folder ([`home`]), and `.ecadproj` added when there is no extension.
 ///
 /// # Errors
 /// As [`normalize_with`].
@@ -37,7 +37,7 @@ pub fn normalize(path: &str) -> Result<String, PathError> {
     normalize_with(path, home().as_deref())
 }
 
-/// The standard of the `.ecad` project at `path`, opened read-only (the file is never changed):
+/// The standard of the `.ecadproj` project at `path`, opened read-only (the file is never changed):
 /// `standard {from}` and the Standards page's preview.
 ///
 /// # Errors
@@ -49,7 +49,7 @@ pub fn read_standard(path: &str) -> Result<ecad_model::Standard, ProjectFileErro
     doc.standard().cloned().ok_or_else(|| ProjectFileError::NoStandard(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY.to_string()))
 }
 
-/// A `.ecad` path from a resolved one (no `~` left): `.ecad` added when there is no extension.
+/// A `.ecadproj` path from a resolved one (no `~` left): `.ecadproj` added when there is no extension.
 ///
 /// # Errors
 /// As [`normalize_with`].
@@ -212,7 +212,7 @@ impl std::fmt::Display for SaveAsError {
     }
 }
 
-/// Save the open project as `target` (a resolved `.ecad` path): refused with
+/// Save the open project as `target` (a resolved `.ecadproj` path): refused with
 /// [`SaveAsRefused::Exists`] when another file is there and `replace` is not set, else `saveas`.
 /// The project's own file (`own`) is always saved over. The check and the save are one call.
 ///

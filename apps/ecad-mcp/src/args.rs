@@ -6,8 +6,8 @@ use crate::Options;
 
 /// Command-line usage.
 pub const USAGE: &str = "usage: ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>]\n\
-                 [--connect <port>] [--launch] [--create] [--script <file> [--keep-going]] [<project.ecad>]\n\n\
-ECAD over MCP (JSON-RPC on stdin and stdout). Headless (no window) opens <project.ecad>; with no\n\
+                 [--connect <port>] [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]\n\n\
+ECAD over MCP (JSON-RPC on stdin and stdout). Headless (no window) opens <project.ecadproj>; with no\n\
 project, a new project that is never saved. Read-only unless --write is given.\n\
   --automation-read-root <dir>   the folder the agent's files may be read from (required). Drawings of panels from 3D\n\
                                  are read there, as in the folder for the 3D link\n\
@@ -18,7 +18,7 @@ project, a new project that is never saved. Read-only unless --write is given.\n
   --connect <port> live: drive the ECAD window listening on 127.0.0.1:<port> (agent access on);\n\
                    headless until it answers, then bridged (ecad_connection says which)\n\
   --launch         with --connect: open the ECAD window when nothing answers\n\
-  --create         create <project.ecad> (it must not exist yet) and save it before serving\n\
+  --create         create <project.ecadproj> (it must not exist yet) and save it before serving\n\
   --script <file>  run the commands of <file> (- for stdin) instead of serving, and end: one a line, its name\n\
                    and then its values as one JSON object (newpage {\"title\": \"Pumps\"}); # starts a comment.\n\
                    Each answers one line of JSON. Stops at the first refusal. The changes are `agent script`'s\n\

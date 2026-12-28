@@ -58,7 +58,7 @@ fn a_fill_is_kept_by_the_project_and_comes_back_from_the_file() {
     h.check();
     h.cmdline("u");
     let dir = tmp_dir("fills");
-    let path = crate::styles::contracts::save_as(&mut h, &dir, "fills.ecad");
+    let path = crate::styles::contracts::save_as(&mut h, &dir, "fills.ecadproj");
     close_all(&mut h.s);
     let mut h = reopen(&path, 0xF1_0004);
     assert_eq!(fill(&mut h, circle), dots);

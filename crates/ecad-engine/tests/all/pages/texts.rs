@@ -61,7 +61,7 @@ fn a_text_with_lines_and_a_width_wraps_and_comes_back_from_the_file() {
     h.check();
 
     let dir = tmp_dir("texts");
-    let path = crate::styles::contracts::save_as(&mut h, &dir, "texts.ecad");
+    let path = crate::styles::contracts::save_as(&mut h, &dir, "texts.ecadproj");
     let before = h.doc();
     close_all(&mut h.s);
     let mut h = reopen(&path, 0x7E_0002);

@@ -150,7 +150,7 @@ As in [`layout.md`](layout.md), and:
 
 ## 10. File format and storage
 
-- A project is one self-contained `.ecad` file. Git is an optional integration, never the model; there are no
+- A project is one self-contained `.ecadproj` file. Git is an optional integration, never the model; there are no
   folder projects.
 - The container is redb, pinned to one exact version. Steps and snapshots are in ECAD's own compact form (codec `bin/1`), which
   reads back as JSON, compressed with Zstandard (`zstd`). The hash chain over transactions is kept.
@@ -284,7 +284,7 @@ As in [`layout.md`](layout.md), and:
   value never looks like an input.
 - No refresh buttons: views stay live.
 - The window's own state (shell layout, each page's zoom, a cable's traditional or fan view) is kept outside the
-  `.ecad` file and is never a transaction.
+  `.ecadproj` file and is never a transaction.
 - Sheet text sizes are cap heights. Print is mono by default, with the colour code in the wire label.
 - On-screen text is read by **stable message id** from JSON catalogs in `ecad-app/locales/` (`en.json` is the
   source; `fr.json` and `de.json` beside it), through `tr!`, which checks each id and its placeholders while the

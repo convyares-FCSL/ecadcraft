@@ -24,7 +24,7 @@ fn aids_come_back_from_the_snapshot_and_the_log() {
     f.ledger.commit(Author::User, "warmer", vec![Op::ModifyAid { id: b, before: boxed, after }]).unwrap();
     // Snapshot every transaction for one file, never for the other: both open the same aids.
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();
@@ -71,7 +71,7 @@ fn loose_parts_come_back_from_the_snapshot_and_the_log() {
         .unwrap();
     assert_eq!(f.ledger.document().loose_parts().len(), before + 2);
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();

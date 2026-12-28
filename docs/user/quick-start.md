@@ -115,8 +115,8 @@ ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it fro
    no console window and prints nothing; use a debug build (`cargo run -p ecad-desktop -- --help`)
    to see `--help`.
 
-- `cargo run --release -p ecad-desktop -- <path to a .ecad file>` opens a project at once.
-- `cargo xtask demo` writes the demo project to `demo.ecad` in **ECADCraft in your Documents folder**. An existing file is
+- `cargo run --release -p ecad-desktop -- <path to a .ecadproj file>` opens a project at once.
+- `cargo xtask demo` writes the demo project to `demo.ecadproj` in **ECADCraft in your Documents folder**. An existing file is
   replaced only with `cargo xtask demo --force`.
 
 Build options, environments and graphics fall-backs are in [the build guide](../developer/build.md).

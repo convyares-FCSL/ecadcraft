@@ -85,7 +85,7 @@ fn frame_ms(project: &ProjectHandle, s: &mut Session) -> Result<f64, String> {
 /// The copy cannot be made or opened, or a command fails.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredTitleBlocks, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("title-blocks.ecad");
+    let copy = scratch.join("title-blocks.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let mut out = MeasuredTitleBlocks::default();

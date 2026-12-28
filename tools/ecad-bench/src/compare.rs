@@ -32,7 +32,7 @@ fn run(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<serde_js
 /// # Errors
 /// The copy cannot be made or opened, or a step fails.
 pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredCompare, String> {
-    let copy = scratch.join("compare.ecad");
+    let copy = scratch.join("compare.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let r = measure_on(&copy, runs.max(3));

@@ -58,7 +58,7 @@ fn the_side_list_has_help_under_whats_new_and_about_last() {
 fn the_card_of_the_open_project_counts_its_pages_and_checks_now() {
     let mut h = home();
     let tmp = crate::common::Tmp::new("home-card");
-    let path = tmp.0.join("recent.ecad").display().to_string();
+    let path = tmp.0.join("recent.ecadproj").display().to_string();
     h.state_mut().save_as(&path).expect("saved");
     h.run_steps(4);
     let before = (h.state_mut().status().map(|s| s.pages).unwrap(), h.state().checks_count());

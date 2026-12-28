@@ -71,7 +71,7 @@ fn the_trail_leads_from_a_selected_wire_to_its_saved_record() {
     let (mut h, c1, _c2, w) = small_project(41);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     let first = h.first_page();
-    let path = d.path("trail.ecad");
+    let path = d.path("trail.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
 
     // Select the wire's route on the page.
@@ -196,7 +196,7 @@ fn history_and_checks_work_on_copies_and_leave_the_live_project_alone() {
     let d = TempDir::new("checks");
     let (mut h, c1, ..) = small_project(44);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = d.path("checks.ecad");
+    let path = d.path("checks.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     let first = h.first_page();
     let handles = h.rep_handles(first, c1);
@@ -259,7 +259,7 @@ fn saved_and_pending_transactions_are_told_apart() {
     assert!(panel.snap().file.path.is_none());
     assert!(panel.snap().file.storage.is_none(), "no file yet");
 
-    let path = d.path("states.ecad");
+    let path = d.path("states.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     panel.refresh(&mut h).unwrap();
     assert!(panel.snap().record_state(1).durable());
@@ -306,7 +306,7 @@ fn exported_snapshots_carry_the_persistence_facts() {
     let d = TempDir::new("export");
     let (mut h, ..) = small_project(47);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = d.path("export.ecad");
+    let path = d.path("export.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     let snap = h.project.snapshot(&mut h.s, None).unwrap();
     assert_eq!(snap["format"], "ecad-inspect/2");
@@ -349,7 +349,7 @@ fn a_sub_part_reads_raw_and_readable() {
     let d = TempDir::new("subpart");
     let (mut h, c1, _c2, _w) = small_project(43);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("subpart.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("subpart.ecadproj")})).unwrap();
     h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-B07"})).unwrap();
     let x: ecad_model::DeviceId =
         common::id(&h.run("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [0, 60]})).unwrap(), "device");
@@ -383,7 +383,7 @@ fn a_wire_type_label_form_reads_raw() {
     let d = TempDir::new("labelform");
     let (mut h, _c1, _c2, _w) = small_project(44);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("labelform.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("labelform.ecadproj")})).unwrap();
     h.run("setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
@@ -404,7 +404,7 @@ fn an_item_supplier_and_pack_read_raw() {
     let d = TempDir::new("pack_size");
     let (mut h, _c1, _c2, _w) = small_project(45);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("pack_size.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("pack_size.ecadproj")})).unwrap();
     h.run("bomitem", json!({"description": "Cable ties", "qty": 2, "supplier": "Example Supplies", "pack_size": 100})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
@@ -426,7 +426,7 @@ fn a_blank_item_and_an_enclosure_part_read_raw_and_readable() {
     let d = TempDir::new("blank-item");
     let (mut h, _c1, _c2, _w) = small_project(47);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("blank.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("blank.ecadproj")})).unwrap();
     let item: ecad_model::LoosePartId = common::id(&h.run("bomitem", json!({"qty": 2})).unwrap(), "item");
     h.run("designationadd", json!({"aspect": "location", "tag": "+P1"})).unwrap();
     h.run("enclosure", json!({"location": "+P1", "manufacturer_part_no": "NSY-86", "supplier_part_no": "S-1"})).unwrap();
@@ -451,7 +451,7 @@ fn a_drain_core_reads_raw() {
     let d = TempDir::new("drain");
     let (mut h, _c1, _c2, _w) = small_project(46);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("drain.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("drain.ecadproj")})).unwrap();
     let k = h.run("cablenew", json!({"tag": "-W70", "cores": "2x2x0.5"})).unwrap()["cable"].as_str().unwrap().to_string();
     h.run("setprop", json!({"cable": k, "key": "drain.1a", "value": "yes"})).unwrap();
     h.write().unwrap();
@@ -474,7 +474,7 @@ fn an_additional_main_symbol_reads_raw_and_readable() {
     let d = TempDir::new("additional");
     let (mut h, _c1, _c2, _w) = small_project(47);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("additional.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("additional.ecadproj")})).unwrap();
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     let r = h.run("place", json!({"symbol": "coil", "at": [60, 80], "device": k.hex()})).unwrap();
     assert_eq!(r["additional"], true, "{r}");
@@ -497,7 +497,7 @@ fn what_a_fuse_supplies_and_a_checked_date_read_raw() {
     let d = TempDir::new("serves");
     let (mut h, _c1, _c2, _w) = small_project(48);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("serves.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("serves.ecadproj")})).unwrap();
     let bank = h.run("place", json!({"symbol": "fusebank4", "at": [100, 200], "tag": "F20"})).unwrap()["device"].as_str().unwrap().to_string();
     h.run("setprop", json!({"device": bank, "key": "serves.1", "value": "Control circuit"})).unwrap();
     let fuse = h.run("place", json!({"symbol": "fuse", "at": [200, 200], "tag": "F21"})).unwrap()["device"].as_str().unwrap().to_string();
@@ -527,7 +527,7 @@ fn a_symbol_description_reads_raw_and_readable() {
     let d = TempDir::new("description");
     let (mut h, _c1, _c2, _w) = small_project(48);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("description.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("description.ecadproj")})).unwrap();
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     let no: ecad_model::RepresentationId =
         common::id(&h.run("place", json!({"symbol": "no", "at": [60, 80], "device": k.hex()})).unwrap(), "representation");
@@ -551,7 +551,7 @@ fn field_rules_read_raw_and_readable_at_both_levels() {
     let d = TempDir::new("fieldrules");
     let (mut h, _c1, _c2, _w) = small_project(49);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("fieldrules.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("fieldrules.ecadproj")})).unwrap();
     h.run("standard", json!({"new": "House"})).unwrap();
     h.run("fieldrule", json!({"field": "part.supplier", "level": "standard", "required": "yes"})).unwrap();
     h.run("fieldrule", json!({"field": "part.supplier_part_no", "name": "Article No"})).unwrap();
@@ -587,7 +587,7 @@ fn a_report_reads_raw_and_readable() {
     let d = TempDir::new("reports");
     let (mut h, _c1, _c2, _w) = small_project(49);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("reports.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("reports.ecadproj")})).unwrap();
     let made = h.run("report", json!({"name": "Thin wires", "filter": [{"field": "cross_section", "test": {"is": "0.75"}}]})).unwrap();
     h.run("report", json!({"report": "Thin wires", "group": {"field": "from_device", "new_sheet": true}})).unwrap();
     h.run("report", json!({"name": "Spare"})).unwrap();
@@ -619,7 +619,7 @@ fn a_change_over_offer_reads_raw_and_readable() {
     let d = TempDir::new("changeover");
     let (mut h, _c1, _c2, _w) = small_project(49);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("changeover.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("changeover.ecadproj")})).unwrap();
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": "11/12/14 CO"})).unwrap();
     h.write().unwrap();
@@ -641,7 +641,7 @@ fn a_hidden_description_choice_reads_raw_and_readable() {
     let d = TempDir::new("tabledesc");
     let (mut h, _c1, _c2, _w) = small_project(50);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("tabledesc.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("tabledesc.ecadproj")})).unwrap();
     let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
     h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
     h.run("setprop", json!({"device": k.hex(), "key": "contact_rows", "value": "used"})).unwrap();
@@ -671,7 +671,7 @@ fn a_table_row_symbols_texts_read_raw_and_readable() {
     let d = TempDir::new("tablerow");
     let (mut h, _c1, _c2, _w) = small_project(51);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("tablerow.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("tablerow.ecadproj")})).unwrap();
     h.run(
         "symbolnew",
         json!({
@@ -700,7 +700,7 @@ fn a_busbar_and_its_run_read_raw_and_readable() {
     let d = TempDir::new("busbar");
     let (mut h, _c1, _c2, w) = small_project(51);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("busbar.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("busbar.ecadproj")})).unwrap();
     let bar: ecad_model::DeviceId = common::id(&h.run("busbar", json!({"wires": [w.hex()]})).unwrap(), "device");
     h.write().unwrap();
     let mut panel = Panel::default();
@@ -724,7 +724,7 @@ fn a_cable_drawn_as_text_reads_raw_and_readable() {
     let d = TempDir::new("cable-form");
     let (mut h, _c1, _c2, _w) = small_project(52);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("cable-form.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("cable-form.ecadproj")})).unwrap();
     let cable: ecad_model::CableId = common::id(&h.run("cablenew", json!({"tag": "-W09"})).unwrap(), "cable");
     h.run("cableview", json!({"cable": cable.hex(), "view": "text"})).unwrap();
     h.write().unwrap();
@@ -746,7 +746,7 @@ fn a_symbol_link_reads_raw_and_readable() {
     let d = TempDir::new("symbol-link");
     let (mut h, _c1, _c2, _w) = small_project(52);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("symbol-link.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("symbol-link.ecadproj")})).unwrap();
     let a = h.run("place", json!({"symbol": "nc", "at": [300, 100], "tag": "S9"})).unwrap();
     let b = h.run("place", json!({"symbol": "nc", "at": [340, 100], "tag": "S9"})).unwrap();
     assert_eq!(a["device"], b["device"], "{a} {b}");
@@ -771,7 +771,7 @@ fn an_ai_channels_points_read_raw_and_readable() {
     let d = TempDir::new("ai_points");
     let (mut h, _c1, _c2, _w) = small_project(52);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("ai.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("ai.ecadproj")})).unwrap();
     h.run("place", json!({"symbol": "chai", "at": [300, 100]})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
@@ -796,7 +796,7 @@ fn an_io_link_ports_points_read_raw_and_readable() {
     let d = TempDir::new("iol_points");
     let (mut h, _c1, _c2, _w) = small_project(54);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("iol.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("iol.ecadproj")})).unwrap();
     h.run("place", json!({"symbol": "chiol", "at": [300, 100]})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
@@ -821,7 +821,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     let d = TempDir::new("typed_values");
     let (mut h, _c1, _c2, w) = small_project(53);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("typed.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("typed.ecadproj")})).unwrap();
     let node: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plccpu", "at": [300, 100]})).unwrap(), "node");
     let slot: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plcai", "at": [360, 100]})).unwrap(), "device");
     h.run("setprop", json!({"device": node.hex(), "key": "plc.slots", "value": "12"})).unwrap();
@@ -861,7 +861,7 @@ fn a_fuse_terminals_rating_place_reads_raw_and_readable() {
     let d = TempDir::new("fuse-rating");
     let (mut h, _c1, _c2, _w) = small_project(53);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("fuse-rating.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("fuse-rating.ecadproj")})).unwrap();
     h.run("wire", json!({"points": [[200, 100], [200, 0]]})).unwrap();
     let placed = h.run("terminalblocks", json!({"type": "FUSE", "from": [190, 50], "to": [210, 50]})).unwrap();
     let point: ecad_model::ConnectionPointId = serde_json::from_value(placed["connection_points"][0]["connection_point"].clone()).unwrap();
@@ -887,7 +887,7 @@ fn a_cable_mark_reads_raw_and_readable() {
     let d = TempDir::new("cable-mark");
     let (mut h, _c1, _c2, _w) = small_project(53);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("cable-mark.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("cable-mark.ecadproj")})).unwrap();
     h.points_at(&[(300.0, 100.0), (300.0, 140.0), (305.0, 100.0), (305.0, 140.0)]);
     let a = h.wire_pp(&[(300.0, 100.0), (300.0, 140.0)]).unwrap();
     let b = h.wire_pp(&[(305.0, 100.0), (305.0, 140.0)]).unwrap();
@@ -914,7 +914,7 @@ fn a_panel_busbar_and_a_hidden_cable_entry_list_read_raw_and_readable() {
     let d = TempDir::new("panel-busbar");
     let (mut h, _c1, _c2, _w) = small_project(53);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("panel-busbar.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("panel-busbar.ecadproj")})).unwrap();
     let k: Vec<String> = (0..2)
         .map(|i| {
             let v = common::place(&mut h, "coil", (300.0 + 40.0 * i as f64, 100.0));
@@ -961,7 +961,7 @@ fn the_drawing_language_reads_raw_and_readable() {
     let d = TempDir::new("language");
     let (mut h, _c1, _c2, _w) = small_project(51);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    h.run("saveas", json!({"path": d.path("language.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("language.ecadproj")})).unwrap();
     h.run("setdefault", json!({"key": "print.language", "level": "project", "value": "german"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();

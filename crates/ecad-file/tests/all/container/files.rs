@@ -79,7 +79,7 @@ pub(crate) fn edits(f: &mut Fixture, n: usize) {
 fn a_written_project_reopens_identically_and_undoes_like_the_replayed_one() {
     let dir = TempDir::new("reopen");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (_, saved) = {
         let store = Store::create(&p).unwrap();
         Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 2_000).unwrap()
@@ -114,7 +114,7 @@ fn a_written_project_reopens_identically_and_undoes_like_the_replayed_one() {
 fn saves_append_and_snapshots_keep_the_tail_short() {
     let dir = TempDir::new("saves");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 16);
     let base = f.ledger.head();
     f.ledger.mark_persisted(base).unwrap();
@@ -153,7 +153,7 @@ fn saves_append_and_snapshots_keep_the_tail_short() {
 fn named_versions_and_revisions_get_rows_with_their_snapshot() {
     let dir = TempDir::new("versions");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 2_000);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     edits(&mut f, 3);
@@ -213,7 +213,7 @@ fn named_versions_and_revisions_get_rows_with_their_snapshot() {
 fn the_append_only_api_refuses_rewrites_and_unknown_meta() {
     let dir = TempDir::new("append-only");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let proj = create(&p, &f.ledger, 2_000);
     let b = proj.branch();
     let mut w = proj.store().writer().unwrap();
@@ -255,7 +255,7 @@ fn asset_row(path: &std::path::Path, hash: [u8; 32], change: Option<Vec<u8>>) ->
 #[test]
 fn a_file_is_one_asset_packed_or_not_and_a_damaged_copy_is_written_over() {
     let dir = TempDir::new("asset-forms");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     drop(create(&p, &fixture().ledger, 2_000));
     let dxf = DXF.repeat(8);
     let put = || {
@@ -299,7 +299,7 @@ fn a_file_is_one_asset_packed_or_not_and_a_damaged_copy_is_written_over() {
 fn a_damaged_tail_or_snapshot_opens_read_only_at_what_verifies() {
     let dir = TempDir::new("damaged");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 2_000);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let snap = f.ledger.head();
@@ -341,7 +341,7 @@ fn a_file_opens_from_its_bytes_in_memory() {
     // `Store::from_bytes`: a file read from its bytes in memory.
     let dir = TempDir::new("bytes");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 16);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     edits(&mut f, 20);
@@ -365,7 +365,7 @@ fn undo_below_the_recorded_stack_top_reads_the_history_once() {
     for i in 0..1_100 {
         f.commit("Property", vec![Op::SetProperty { object: ObjectRef::Project, key: format!("k{i}"), before: None, after: Some("v".into()) }]);
     }
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let proj = create(&p, &f.ledger, 2_000);
     let r = proj.store().reader().unwrap();
     let head = r.auto_at_or_before(proj.branch(), f.ledger.head()).unwrap().unwrap();
@@ -412,7 +412,7 @@ fn the_backward_walk_finds_the_same_stack_entries_as_a_full_replay() {
     }
     f.ledger.redo(Author::User).unwrap();
     f.ledger.redo(Author::User).unwrap();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     drop(create(&p, &f.ledger, 2_000));
     let o = open(&p);
     let h = o.ledger.history().unwrap().clone();
@@ -436,7 +436,7 @@ fn wiring_settings_and_bridges_survive_chunks() {
     let dir = TempDir::new("wiring");
     let mut f = fixture();
     // In the tail: written by a save after the file was created.
-    let tail = dir.path("tail.ecad");
+    let tail = dir.path("tail.ecadproj");
     create(&tail, &f.ledger, 2_000);
     let mut o = open(&tail);
     let before = f.ledger.document().settings().clone();
@@ -469,7 +469,7 @@ fn wiring_settings_and_bridges_survive_chunks() {
     assert!(o.report.damage.is_none() && o.report.tail == 2, "{:?}", o.report);
     check(o.ledger.document(), "tail");
     // In the head snapshot.
-    let snap = dir.path("snap.ecad");
+    let snap = dir.path("snap.ecadproj");
     create(&snap, &f.ledger, 2_000);
     let o = open(&snap);
     assert_eq!(o.report.tail, 0);
@@ -482,7 +482,7 @@ pub(crate) fn deep(dir: &TempDir, n: usize) -> (PathBuf, Ledger) {
     for i in 0..n {
         f.commit("Property", vec![Op::SetProperty { object: ObjectRef::Project, key: format!("k{i}"), before: None, after: Some("v".into()) }]);
     }
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     create(&p, &f.ledger, 2_000);
     (p, f.ledger)
 }
@@ -560,7 +560,7 @@ fn crafted_stack_records_open_read_only_from_the_root() {
 fn a_row_at_the_largest_sequence_number_is_refused_not_overflowed() {
     let dir = TempDir::new("max-seq");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     create(&p, &f.ledger, 2_000);
     let branch = BranchId::main_of(PROJECT.0);
     {
@@ -589,7 +589,7 @@ fn a_row_at_the_largest_sequence_number_is_refused_not_overflowed() {
 #[test]
 fn creating_a_file_never_replaces_one_already_there() {
     let dir = TempDir::new("create-new");
-    let p = dir.path("taken.ecad");
+    let p = dir.path("taken.ecadproj");
     std::fs::write(&p, b"someone else's file").unwrap();
     assert!(matches!(Store::create(&p), Err(StoreError::Refused(_))));
     assert_eq!(std::fs::read(&p).unwrap(), b"someone else's file");

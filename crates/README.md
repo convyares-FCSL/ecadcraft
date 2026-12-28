@@ -47,7 +47,7 @@ else of ours.
 |---|---|---|
 | [`ecad-model`](ecad-model/README.md) | Core | The document, ops, transactions, history, merge, numbering, nets, the canvas palette. |
 | [`ecad-store`](ecad-store/README.md) | Core | Bytes under the file: media, the writer lock, atomic replace. The only Core crate that touches the OS. |
-| [`ecad-file`](ecad-file/README.md) | Core | The `.ecad` file: records, integrity chain, read, save, recover. |
+| [`ecad-file`](ecad-file/README.md) | Core | The `.ecadproj` file: records, integrity chain, read, save, recover. |
 | [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, checks, reports. |
 | [`ecad-drawing-style`](ecad-drawing-style/README.md) | Core | The look of a page on the model's definitions and the electrical rules. |
 | [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The drawing canvas: shapes, snaps, text, the drawing commands and undo, with the page view behind a feature. |
@@ -57,7 +57,7 @@ else of ours.
 | [`ecad-desktop`](../apps/ecad-desktop/README.md) | Programs | The desktop program: command line, window, start-up timing. |
 | [`ecad-mcp`](../apps/ecad-mcp/README.md) | Programs | ECAD for agents over MCP, with a write gate. |
 | [`ecad-bench`](../tools/ecad-bench/README.md) | Dev | The load benchmark (`cargo xtask bench`). |
-| [`ecad-inspector`](../tools/ecad-inspector/README.md) | Dev | `ecadinspect`: look inside a `.ecad` file, text or web page. |
+| [`ecad-inspector`](../tools/ecad-inspector/README.md) | Dev | `ecadinspect`: look inside a `.ecadproj` file, text or web page. |
 | [`ecad-xtask`](../tools/xtask/README.md) (`xtask`) | Dev | The project's own commands: `ci`, `layers`, `bench`, `test-changed`. |
 
 ## The rules `cargo xtask layers` checks

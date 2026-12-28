@@ -5,7 +5,7 @@
 //!
 //! - [`protocol`]: a versioned JSON protocol (`{"v":1,"id":…,"op":…}`) over a [`source::Source`],
 //!   in the manner of rosbridge. [`protocol::handle`] is pure: no I/O, no threads.
-//! - [`source`]: a `.ecad` file opened read-only, by path or from dropped bytes, with the chain
+//! - [`source`]: a `.ecadproj` file opened read-only, by path or from dropped bytes, with the chain
 //!   check on load and Verify on a background thread.
 //! - [`serve`]: `ecadinspect serve`, the page and the protocol over a WebSocket on 127.0.0.1.
 //! - [`sizes`]: what a file is made of, by kind of record, in the file and as JSON.

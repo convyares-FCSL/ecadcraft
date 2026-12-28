@@ -240,7 +240,7 @@ fn save_and_reopen(mut h: H, tag: &str, seed: u64) -> H {
     let path = dir.join("p066").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     close_all(&mut h.s);
-    let h = reopen(&format!("{path}.ecad"), seed);
+    let h = reopen(&format!("{path}.ecadproj"), seed);
     // The folder may still be open on Windows; a leftover temporary folder is harmless.
     let _ = std::fs::remove_dir_all(&dir);
     h
@@ -317,7 +317,7 @@ fn a_project_reads_the_same_whatever_company_files_the_machine_holds() {
         let path = dir.join("p066").display().to_string();
         h.run("saveas", json!({"path": path})).unwrap();
         close_all(&mut h.s);
-        let mut h = reopen(&format!("{path}.ecad"), seed);
+        let mut h = reopen(&format!("{path}.ecadproj"), seed);
         let doc = h.doc();
         let page = h.first_page();
         let heights: Vec<f64> = ecad_engine::wires::draw::labels_on_page(&doc, page).iter().map(|l| l.height).collect();

@@ -2,7 +2,7 @@
 
 **What it is.** Projects kept as the commands that draw them. The demo project: a small motor control panel with made-up tags, kept as the list of commands that draws it.
 
-**What it is not.** Not a finished `.ecad` file: the project is built from the list, so it always has the current format. Not
+**What it is not.** Not a finished `.ecadproj` file: the project is built from the list, so it always has the current format. Not
 a template for real work, and never real or customer material.
 
 ## What is in it

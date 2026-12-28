@@ -634,7 +634,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | FIL-39 ✓ | New projects go in an ECADCraft folder in your Documents, on Windows, Linux and macOS alike; a setting changes it | Built | Owner |
-| FIL-40 | Project files end in `.ecadproj`; libraries stay `.ecadlib` | `.ecad`, which PTC Creo Schematics uses for wire lists | Owner |
+| FIL-40 W | Project files end in `.ecadproj`; libraries stay `.ecadlib` | Built. PTC Creo Schematics uses the ending before it for wire lists | Owner |
 
 ## In parallel: leaving CADCraft
 

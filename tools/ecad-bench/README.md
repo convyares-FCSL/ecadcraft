@@ -3,7 +3,7 @@
 Layer: Dev
 
 ## Purpose
-The load benchmark. It builds synthetic projects, writes them as `.ecad` files, and times opening,
+The load benchmark. It builds synthetic projects, writes them as `.ecadproj` files, and times opening,
 deriving, the first page and saving one change. It is a developer tool and is never shipped.
 
 ## Contents

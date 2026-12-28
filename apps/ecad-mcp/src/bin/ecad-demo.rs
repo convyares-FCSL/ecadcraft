@@ -1,11 +1,11 @@
-//! `ecad-demo [<path.ecad>] [--force]`: write the demo project (`cargo xtask demo`), built from
-//! `examples/demo/commands.jsonl` through the MCP `execute` tool. The default path is `demo.ecad` in the
+//! `ecad-demo [<path.ecadproj>] [--force]`: write the demo project (`cargo xtask demo`), built from
+//! `examples/demo/commands.jsonl` through the MCP `execute` tool. The default path is `demo.ecadproj` in the
 //! folder for new projects ([`ecad_engine::file::projects_folder`]). An existing file is never overwritten without `--force`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use ecad_mcp::{EcadMcp, Options, demo};
 
-const DEFAULT: &str = "demo.ecad in ECADCraft in your Documents folder";
+const DEFAULT: &str = "demo.ecadproj in ECADCraft in your Documents folder";
 
 fn main() {
     if let Err(e) = run() {
@@ -21,7 +21,7 @@ fn run() -> Result<(), String> {
         match a.as_str() {
             "--force" => force = true,
             "-h" | "--help" => {
-                println!("usage: ecad-demo [<path.ecad>] [--force]   (default {DEFAULT})");
+                println!("usage: ecad-demo [<path.ecadproj>] [--force]   (default {DEFAULT})");
                 return Ok(());
             }
             other if other.starts_with('-') => return Err(format!("unknown option {other}")),
@@ -31,7 +31,11 @@ fn run() -> Result<(), String> {
     }
     let typed = match path {
         Some(p) => p,
-        None => ecad_engine::file::projects_folder().ok_or("the home folder is not known; give a path")?.join("demo.ecad").display().to_string(),
+        None => ecad_engine::file::projects_folder()
+            .ok_or("the home folder is not known; give a path")?
+            .join(format!("demo.{}", ecad_file::binding::ENDING))
+            .display()
+            .to_string(),
     };
     let path = ecad_file::binding::normalize_with(&typed, ecad_engine::home().as_deref()).map_err(|e| e.to_string())?;
     if std::path::Path::new(&path).exists() {

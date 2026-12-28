@@ -200,7 +200,7 @@ fn templates_take_ids_from_the_selection() {
 fn a_read_only_project_is_treated_as_the_typed_command_treats_it() {
     let dir = std::env::temp_dir().join(format!("ecad-app-tools-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("shared.ecad").display().to_string();
+    let path = dir.join("shared.ecadproj").display().to_string();
     let mut first = new_app();
     first.save_as(&path).unwrap();
     // A second window: the same file opens read-only.

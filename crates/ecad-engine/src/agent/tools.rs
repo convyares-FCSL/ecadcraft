@@ -135,9 +135,9 @@ pub fn agent_commands(list: Value, all: bool) -> Value {
 /// The ECAD tool definitions (`live`: a `--connect` server, which also lists `screenshot`).
 pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
     let save = if writes {
-        "Answers once the project's .ecad file has every change. Changes go into the file by themselves shortly after each call, so this is only needed before you hand the file to another program. Save As, open, new and close stay with the person who started the server."
+        "Answers once the project's .ecadproj file has every change. Changes go into the file by themselves shortly after each call, so this is only needed before you hand the file to another program. Save As, open, new and close stay with the person who started the server."
     } else {
-        "Answers once the project's .ecad file has every change. Refused now: writes are off (start the server with --write)."
+        "Answers once the project's .ecadproj file has every change. Refused now: writes are off (start the server with --write)."
     };
     let mut v = vec![
         json!({"name": "ecad_project", "description": "The open project's file facts: name, file, why it is read-only, whether this agent may write now, who has control, the agent name, head and unsaved changes. What is in the project is read with commands through execute: project (pages, folders, counts), devices (with their connection points), nets, references, cablelist.",

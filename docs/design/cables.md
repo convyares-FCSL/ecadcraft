@@ -74,7 +74,7 @@ Each cable can be shown **traditional** (every wire drawn, the cable shown by it
 (one trunk that fans out to the wire ends). The switch (`cableview`) is presentation:
 
 - It writes no transaction, never moves the head, never marks the project unsaved, and undo skips it.
-- It is per cable and per user. The choice is remembered outside the `.ecad` file, in
+- It is per cable and per user. The choice is remembered outside the `.ecadproj` file, in
   `cable-views.json` in the user's ECAD settings folder (`ECAD_SETTINGS_DIR` overrides the folder).
   Only fan cables are listed; traditional is the absence of an entry. An unreadable or unwritable
   file never fails an open, a save or a switch: views then start traditional or last for the session.

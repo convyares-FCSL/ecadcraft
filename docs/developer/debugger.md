@@ -1,7 +1,7 @@
 # The debugger and the inspector
 
 Two developer tools for seeing what a project holds: the **debugger**, inside the running app, and the
-**inspector**, which looks inside a saved `.ecad` file. Both only read. Neither is for end users.
+**inspector**, which looks inside a saved `.ecadproj` file. Both only read. Neither is for end users.
 
 ## The debugger
 
@@ -59,12 +59,12 @@ through placing, wiring, saving, moving, undoing and the checks, and asserts wha
 ## The inspector
 
 `tools/ecad-inspector`: a developer and test tool that never ships and that no product crate depends on. It
-reads a `.ecad` file and never writes one. Run it from the repository's folder.
+reads a `.ecadproj` file and never writes one. Run it from the repository's folder.
 
 **Text views.** On a saved file (the app may have it open):
 
 ```sh
-cargo run --release -p ecad-inspector --bin ecadinspect -- <file>.ecad tables
+cargo run --release -p ecad-inspector --bin ecadinspect -- <file>.ecadproj tables
 ```
 
 Views: `tables` (rows and bytes per table, and `meta`), `sizes` ([what the file is made of](#what-a-file-is-made-of)), `branches` (each branch, its head and fork point),
@@ -74,7 +74,7 @@ chain, the replay with the commit-time check, then the full check at every snaps
 
 #### What a file is made of
 
-The page's **Tables** tab begins with it, and `ecadinspect <file>.ecad sizes` prints it: for each kind of thing in the file how many there are, the room they
+The page's **Tables** tab begins with it, and `ecadinspect <file>.ecadproj sizes` prints it: for each kind of thing in the file how many there are, the room they
 take, and the size of the same records written out as JSON, the largest first, with the file as the total.
 
 | Row | What it counts |
@@ -99,11 +99,11 @@ take, and the size of the same records written out as JSON, the largest first, w
 - `ecad-bench --part sizes <file>` prints the same table and, below it, each op of the history and each kind of object in the snapshots.
   All of them use `ecad_inspector::sizes`.
 
-**The page, served.** `ecadinspect serve [<file>.ecad] [--port N]` prints an address on `127.0.0.1` carrying a
+**The page, served.** `ecadinspect serve [<file>.ecadproj] [--port N]` prints an address on `127.0.0.1` carrying a
 per-run token; open it in a browser. The page shows the file's facts, a chain check and Verify's result, and tabs
 for the project and pages, devices, wires and nets, history (branches, log, versions), tables (what the file is made of, then each row
 **Readable** or **Raw**) and checks. Lists page 200 rows at a time with a search box; times are UTC. Drop another
-`.ecad` on the page to look at it (held in memory only); **Reload** re-opens the file named on the command line.
+`.ecadproj` on the page to look at it (held in memory only); **Reload** re-opens the file named on the command line.
 Ctrl+C stops the server.
 
 **Snapshots.** Start the app with `--snapshots <folder>`, then **Export Inspector Snapshot** in the Commands

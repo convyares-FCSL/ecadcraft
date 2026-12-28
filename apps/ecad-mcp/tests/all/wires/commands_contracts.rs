@@ -53,7 +53,7 @@ fn w04(c: &mut Client) -> (String, String) {
 #[test]
 fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t032 Leitungen ä");
-    let path = dir.file("Netze (W).ecad");
+    let path = dir.file("Netze (W).ecadproj");
     let (survivor, cable, p2) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
 

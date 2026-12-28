@@ -48,7 +48,7 @@ fn with_snapshot_changed(tag: &str, seed: u64, change: impl FnOnce(&mut Document
     let dir: PathBuf = tmp_dir(tag);
     let (mut h, ..) = small_project(seed);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("demo.ecad").display().to_string();
+    let path = dir.join("demo.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let mut doc = h.doc();
     drop(h);
@@ -140,7 +140,7 @@ fn a_history_that_does_not_lead_to_the_drawing_makes_the_project_read_only_soon_
 
     // Save As keeps what is shown, and the new file is sound.
     let shown = h.doc();
-    let copy = tmp_dir("damaged-history-copy").join("sound.ecad").display().to_string();
+    let copy = tmp_dir("damaged-history-copy").join("sound.ecadproj").display().to_string();
     h.run("saveas", json!({"path": copy})).unwrap();
     assert_eq!(why_read_only(&mut h), None);
     h.run("wire", json!({"points": pts(&[(0.0, 60.0), (30.0, 60.0)])})).unwrap();
@@ -205,7 +205,7 @@ fn a_check_that_takes_long_makes_way_for_a_write_and_starts_again_when_work_stop
 #[test]
 fn a_file_that_lost_its_last_step_says_which_state_it_shows_and_keeps_the_file_and_its_journal() {
     let dir = tmp_dir("damaged-last");
-    let path = dir.join("demo.ecad").display().to_string();
+    let path = dir.join("demo.ecadproj").display().to_string();
     let (mut h, ..) = small_project(305);
     let log = saved_twice(&mut h, &path);
     // Work after the last write is only in the journal, which goes on from the step that will be lost.
@@ -237,7 +237,7 @@ fn a_file_that_lost_its_last_step_says_which_state_it_shows_and_keeps_the_file_a
     drop((agent, s));
 
     let shown = h.doc();
-    let copy = dir.join("sound.ecad").display().to_string();
+    let copy = dir.join("sound.ecadproj").display().to_string();
     h.run("saveas", json!({"path": copy})).unwrap();
     drop(h);
     assert!(std::fs::read(&path).unwrap() == damaged && std::fs::read(&journal).unwrap() == kept, "both are kept as they were");
@@ -248,7 +248,7 @@ fn a_file_that_lost_its_last_step_says_which_state_it_shows_and_keeps_the_file_a
 
 #[test]
 fn a_journal_that_goes_on_from_the_state_shown_is_put_on_top_of_it() {
-    let path = tmp_dir("damaged-journal").join("demo.ecad").display().to_string();
+    let path = tmp_dir("damaged-journal").join("demo.ecadproj").display().to_string();
     let (mut h, ..) = small_project(306);
     let log = saved_twice(&mut h, &path);
     h.run("wire", json!({"points": pts(&[(0.0, 45.0), (30.0, 45.0)])})).unwrap();

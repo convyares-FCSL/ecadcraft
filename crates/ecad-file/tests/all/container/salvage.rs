@@ -56,7 +56,7 @@ fn photo(f: &mut Fixture) {
 /// The sound file, and the project it holds with its whole history in memory: saved in slices, so it has several
 /// automatic snapshots, a named version and steps after the last snapshot.
 fn sound(dir: &TempDir) -> (Vec<u8>, Ledger) {
-    let p = dir.path("sound.ecad");
+    let p = dir.path("sound.ecadproj");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
     for round in 0..4 {
@@ -122,7 +122,7 @@ fn open(p: &Path) -> std::result::Result<OpenedDisk, DiskError> {
 
 /// Open the damaged `bytes` for writing and for reading only and judge both; what opening for writing gave.
 fn judge(dir: &TempDir, name: &str, bytes: &[u8], truth: &Ledger) -> Option<ecad_file::Report> {
-    let p = dir.path(&format!("{name}.ecad"));
+    let p = dir.path(&format!("{name}.ecadproj"));
     std::fs::write(&p, bytes).unwrap();
     let reading = DiskProject::open_read_only(&p, SEED, WRITER).map(|o| (o.report.clone(), o.ledger.document().clone()));
     let mut o = match open(&p) {
@@ -149,7 +149,7 @@ fn judge(dir: &TempDir, name: &str, bytes: &[u8], truth: &Ledger) -> Option<ecad
     assert_eq!(shown.time_ms, truth.transaction(at).unwrap().time_ms, "{name}: when its last change was made");
     assert!(o.project.read_only().is_some() && o.project.save(&mut o.ledger).is_err(), "{name}: nothing is saved into it");
 
-    let copy: PathBuf = dir.path(&format!("{name}-copy.ecad"));
+    let copy: PathBuf = dir.path(&format!("{name}-copy.ecadproj"));
     let before = o.ledger.document().clone();
     o.project.save_as(&copy, &mut o.ledger, Some(1), WRITER).unwrap();
     let kept = o.ledger.document().clone();
@@ -230,7 +230,7 @@ fn one_damaged_place_costs_no_more_than_it_must() {
     let part = ecad_file::chain::parse_hex(part).unwrap();
     let twice = damage(&damage(&bytes, &tx(head), How::Byte), &row(&bytes, |t, k| t == "chunks" && k == part), How::Byte);
     judge(&dir, "named", &twice, &truth).unwrap();
-    let copy = Store::open(&dir.path("named-copy.ecad"), false).unwrap();
+    let copy = Store::open(&dir.path("named-copy.ecadproj"), false).unwrap();
     assert_eq!(copy.reader().unwrap().versions(main, RowKind::VERSION).unwrap(), versions);
 }
 
@@ -251,8 +251,8 @@ fn a_lost_part_view_is_counted_and_the_other_views_are_kept() {
     for (name, seq, steps_kept) in [("view-last", truth.head(), true), ("view-middle", truth.head() - 60, false)] {
         let step = step_row(&bytes, main, seq);
         let damaged = damage(&without_view, &step, How::Byte);
-        let p = dir.path(&format!("{name}.ecad"));
-        let copy = dir.path(&format!("{name}-copy.ecad"));
+        let p = dir.path(&format!("{name}.ecadproj"));
+        let copy = dir.path(&format!("{name}-copy.ecadproj"));
         std::fs::write(&p, &damaged).unwrap();
         let mut o = open(&p).unwrap();
         // A damaged step before the snapshot is found beside the open project.
@@ -284,7 +284,7 @@ fn a_lost_part_view_is_counted_and_the_other_views_are_kept() {
 fn a_rescue_reads_packed_and_raw_assets() {
     let dir = TempDir::new("salvage-forms");
     let (bytes, truth) = sound(&dir);
-    let p = dir.path("forms.ecad");
+    let p = dir.path("forms.ecadproj");
     std::fs::write(&p, bytes).unwrap();
     let dxf = DXF.repeat(8);
     let picture: Vec<u8> = photo_bytes().into_iter().take(900).collect();
@@ -335,7 +335,7 @@ fn a_damaged_page_anywhere_gives_a_true_state_or_a_refusal() {
 fn a_file_that_opens_for_writing_can_be_written() {
     let dir = TempDir::in_memory("salvage-writes");
     let (bytes, truth) = sound(&dir);
-    let p = dir.path("damaged.ecad");
+    let p = dir.path("damaged.ecadproj");
     let (mut written, mut refused) = (0, Vec::new());
     for page in 1..bytes.len() / PAGE {
         let mut b = bytes.clone();
@@ -369,7 +369,7 @@ fn a_file_that_opens_for_writing_can_be_written() {
 fn save_as_after_damage_found_late_keeps_a_history_that_still_proves_the_drawing() {
     let dir = TempDir::in_memory("salvage-late");
     let (bytes, truth) = sound(&dir);
-    let (p, copy) = (dir.path("late.ecad"), dir.path("late-copy.ecad"));
+    let (p, copy) = (dir.path("late.ecadproj"), dir.path("late-copy.ecadproj"));
     std::fs::write(&p, &bytes).unwrap();
     let mut o = open(&p).unwrap();
     o.project.refuse_damaged_history();
@@ -383,7 +383,7 @@ fn save_as_after_damage_found_late_keeps_a_history_that_still_proves_the_drawing
 #[test]
 fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
     let dir = TempDir::in_memory("salvage-unclean");
-    let p = dir.path("open.ecad");
+    let p = dir.path("open.ecadproj");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
     lines(&mut f, 35);
@@ -392,7 +392,7 @@ fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
     let bytes = std::fs::read(&p).unwrap();
     let truth = Ledger::replay(f.ledger.log().to_vec(), SEED).unwrap();
     drop(project);
-    let killed = dir.path("killed.ecad");
+    let killed = dir.path("killed.ecadproj");
     std::fs::write(&killed, &bytes).unwrap();
     assert!(Store::open_as_is(&killed).is_err(), "the engine wants to repair it");
     let key = ecad_file::schema::tx_key(BranchId::main_of(PROJECT.0), truth.head());
@@ -407,7 +407,7 @@ fn a_damaged_file_that_was_not_closed_cleanly_is_not_repaired_in_place() {
 #[test]
 fn another_branch_is_shown_only_when_the_one_shown_last_is_lost_and_is_named() {
     let dir = TempDir::in_memory("salvage-branch");
-    let p = dir.path("branches.ecad");
+    let p = dir.path("branches.ecadproj");
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
     let (on_main, seq) = (f.ledger.document().clone(), f.ledger.head());
@@ -430,14 +430,14 @@ fn another_branch_is_shown_only_when_the_one_shown_last_is_lost_and_is_named() {
     };
     // Its last step is lost: it is still the branch shown.
     let step = |seq: u64| row(&bytes, |t, k| t == "transactions" && k == ecad_file::schema::tx_key(side, seq));
-    let (doc, said) = shown("step.ecad", &damage(&bytes, &step(4), How::Byte));
+    let (doc, said) = shown("step.ecadproj", &damage(&bytes, &step(4), How::Byte));
     assert!(
         doc != on_side && doc != on_main && said.contains("this is the project as it was on") && said.contains("without the change after it"),
         "{said}"
     );
     // Its row is lost: main is shown, and the person is told.
     let its = row(&bytes, |t, k| t == "branches" && k == side.0);
-    let (doc, said) = shown("row.ecad", &damage_at(&bytes, &its, 0, How::Byte));
+    let (doc, said) = shown("row.ecadproj", &damage_at(&bytes, &its, 0, How::Byte));
     assert!(doc == on_main && said.contains("cannot be read, so this is branch \"main\""), "{said}");
 }
 
@@ -451,6 +451,6 @@ fn a_file_with_nothing_left_is_refused_in_words_that_say_what_to_do() {
     }
     bytes[PAGE..].fill(0);
     assert!(judge(&dir, "gone", &bytes, &truth).is_none());
-    let e = open(&dir.path("gone.ecad")).unwrap_err().to_string();
+    let e = open(&dir.path("gone.ecadproj")).unwrap_err().to_string();
     assert!(e.contains("it was left as it is") && e.contains("Open a copy of it instead"), "{e}");
 }

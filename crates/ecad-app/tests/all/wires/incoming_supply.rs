@@ -327,7 +327,7 @@ fn a_new_project_starts_with_its_standards_supply() {
     }
     run(&mut h, "setdefault", json!({"key": "wiring.incoming_supply", "level": "standard", "value": US}));
     assert_eq!(row(&mut h, "L1"), on(US), "the project has none of its own");
-    let house = tmp.path().join("House.ecad").display().to_string();
+    let house = tmp.path().join("House.ecadproj").display().to_string();
     h.state_mut().save_as(&house).unwrap();
     h.state_mut().close_project();
     h.run_steps(2);

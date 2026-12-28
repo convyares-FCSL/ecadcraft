@@ -36,11 +36,11 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     ecad_store::disk::sibling(path, suffix)
 }
 
-/// A small project saved as `demo.ecad` in `d`: its handle and the file's path.
+/// A small project saved as `demo.ecadproj` in `d`: its handle and the file's path.
 fn saved_project(d: &TempDir, seed: u64) -> (H, String) {
     let (mut h, ..) = small_project(seed);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = d.0.join("demo.ecad").display().to_string();
+    let path = d.0.join("demo.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     (h, path)
 }

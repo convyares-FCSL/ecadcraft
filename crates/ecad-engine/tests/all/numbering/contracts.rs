@@ -160,7 +160,7 @@ fn save_and_reopen_keep_tags_fixed_flags_the_setting_and_the_high_water_mark() {
     f.h.cfg(|p| p.storage.persistence = Persistence::File);
     f.h.run("renumber", json!({"kind": "devices", "scope": "all"})).unwrap();
     f.h.run("numbering", json!({"provisional": true})).unwrap();
-    let path = dir.join("n.ecad").display().to_string();
+    let path = dir.join("n.ecadproj").display().to_string();
     f.h.run("saveas", json!({"path": path})).unwrap();
     let live = f.h.doc();
     while !f.h.s.docs.is_empty() {
@@ -561,7 +561,7 @@ fn a_deleted_tag_is_never_given_again_without_a_reset_also_after_reopen() {
     h.run("u", Value::Null).unwrap();
     h.run("redo", Value::Null).unwrap();
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("hw.ecad").display().to_string();
+    let path = dir.join("hw.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     while !h.s.docs.is_empty() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
@@ -754,8 +754,8 @@ fn issue_with_finalise_writes_nothing_when_the_issue_is_refused_and_undoes_in_on
 fn a_project_with_no_numbering_opens_unchanged() {
     let dir = std::env::temp_dir().join(format!("ecad-t026-gold-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../ecad-file/tests/golden/project.ecad");
-    let v1 = dir.join("golden.ecad");
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../ecad-file/tests/golden/project.ecadproj");
+    let v1 = dir.join("golden.ecadproj");
     std::fs::copy(src, &v1).unwrap();
     let path = v1.display().to_string();
     ecad_engine::install();
@@ -805,7 +805,7 @@ fn old_cable_tags_are_kept_at_reopen_and_still_count() {
             .collect();
         p.ledger.commit(Author::User, "old tags", ops).unwrap();
     });
-    let path = dir.join("cables.ecad").display().to_string();
+    let path = dir.join("cables.ecadproj").display().to_string();
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     let live = h.doc();
     while !h.s.docs.is_empty() {

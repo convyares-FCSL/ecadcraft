@@ -279,7 +279,7 @@ impl Io {
 pub enum Read {
     /// Its bytes, at most this many (one more says it is too large).
     Bytes(usize),
-    /// The standard of the `.ecad` project it is, opened read-only (the file is never changed).
+    /// The standard of the `.ecadproj` project it is, opened read-only (the file is never changed).
     Standard,
 }
 
