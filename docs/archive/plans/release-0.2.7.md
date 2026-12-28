@@ -1,9 +1,11 @@
+Historical record (2026-12-13). Not current; see [roadmap.md](../../roadmap.md).
+
 # Release 0.2.7: full parity
 
 Status: Approved 2026-12-13; released as 0.2.7; the items in "Before the tag" were finished in 0.3.0
-Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
+Release ladder: [0.2.4 tidy-up](release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
 [0.2.6 drawing and UI](release-0.2.6.md) → 0.2.7 full parity → [0.2.8 format release](release-0.2.8.md) →
-(more 0.2.x releases, up to 0.2.15, if parity needs them) → 0.3.0 ([roadmap](../roadmap.md)).
+(more 0.2.x releases, up to 0.2.15, if parity needs them) → 0.3.0 ([roadmap](../../roadmap.md)).
 
 ## Goal
 

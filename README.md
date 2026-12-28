@@ -130,7 +130,7 @@ the roadmap's [In progress](docs/roadmap.md#in-progress) section.
 | --- | --- |
 | Using ECAD | [Quick start](docs/user/quick-start.md), then the [user guides](docs/README.md#user-guides) by feature |
 | Why it works the way it does | [What ECAD is for](docs/design/product.md), [Decisions](docs/design/decisions.md) |
-| How the code is built | [Architecture](docs/developer/architecture.md), [crates and how they fit together](crates/README.md), [Testing](docs/developer/testing.md) |
+| How the code is built | [The repository map](docs/repository.md), [Architecture](docs/developer/architecture.md), [crates and how they fit together](crates/README.md), [Testing](docs/developer/testing.md) |
 | Agents and automation | [ecad-mcp](docs/agents/mcp.md), [control protocol](docs/agents/control-protocol.md) |
 | The `.ecadproj` file | [File format](docs/reference/file-format.md) |
 | What comes next | [Roadmap](docs/roadmap.md) |
@@ -139,20 +139,15 @@ Every document is listed in [`docs/README.md`](docs/README.md).
 
 ## What is in this repository
 
-Each folder with a link has a README that says what it is, what it is not and what is in it.
-
 | Folder | What it holds |
 | --- | --- |
 | [`apps/`](apps/README.md) | The programs people run: the desktop app and the agent server |
 | [`crates/`](crates/README.md) | The libraries the programs are made of, one job each |
 | [`plugins/`](plugins/README.md) | Add-ons for other programs (SolidCraft) |
-| [`assets/`](assets/README.md) | The fonts built into the app, each with its licence |
-| [`examples/`](examples/README.md) | The demo project and a script, as lists of commands |
-| `samples/` | The list of sample projects that Home offers; it has none yet |
-| [`tests/`](tests/README.md) | Test files that several crates share |
-| [`tools/`](tools/README.md) | For developers, never shipped: the project's commands, the benchmark, the file inspector |
-| [`docs/`](docs/README.md) | The roadmap, the user guides, the design and developer documents, and the archive |
-| [`licenses/`](licenses/README.md) | Licence texts of other people's code that must travel with ours, and the licences a dependency may have |
+| [`docs/`](docs/README.md) | The roadmap, the user guides, the design and developer documents |
+| [`tools/`](tools/README.md) | For developers, never shipped |
+
+**[The repository map](docs/repository.md)** has every folder on one page, how the parts fit, and where to go to change something.
 
 ## Licence
 

@@ -359,11 +359,11 @@ words, with no brief, design, lane, finding or section numbers and no history (`
 | Look-up tables: words, tokens, the file format | `docs/reference/` |
 | Why it is so: binding decisions and the reasoning still true | `docs/design/decisions.md` (by topic), `docs/design/layout.md`, `docs/design/<topic>.md` |
 | What is planned or put off | `docs/roadmap.md` (its "Deferred" section) |
-| An open brief and its design spec | `docs/briefs/<NNN>-<name>.md` and `<NNN>-<name>-design.md`, until the work is done |
+| An open brief and its design spec | `docs/briefs/<NNN>-<name>.md` and `<NNN>-<name>-design.md`, until the work is done; it gets the next free number when it is first written ([list](docs/briefs/README.md)) |
 | History: finished briefs, design specs, quick starts, discussions, reviews, plans | `docs/archive/<sub-folder>/`, as written |
 
 When a brief is done, its still-true facts go into the current docs above in the same commit as the code; then
-the brief and its design spec move to `docs/archive/briefs/` and `docs/archive/designs/` (keeping their number,
+the brief and its design spec move to `docs/archive/briefs/` and `docs/archive/designs/`, a release brief to `docs/archive/plans/` (keeping their number,
 with a clear name), each with a first line "Historical record (date). Not current; see <current doc>.", and get a
 row in `docs/archive/README.md` saying where their facts went ("facts now in …") or "history only". Archived
 files are otherwise never edited. A brief still in `docs/briefs/` whose `Status:` line says

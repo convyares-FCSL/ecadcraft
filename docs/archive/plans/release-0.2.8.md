@@ -1,10 +1,12 @@
+Historical record (2026-12-01). Not current; see [reference/file-format.md](../../reference/file-format.md).
+
 # Release 0.2.8: the format release
 
-Status: Draft of December 2026, not built from: its work was done item by item from the [roadmap](../roadmap.md), with a compact form instead of a freeze
-Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
+Status: Draft of December 2026, not built from: its work was done item by item from the [roadmap](../../roadmap.md), with a compact form instead of a freeze
+Release ladder: [0.2.4 tidy-up](release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
 [0.2.6 UI](release-0.2.6.md) → 0.2.7 full parity → 0.2.8 format release → 0.3.0, the functional core done well: good structure,
 a good build checked against the reference drawing pack, and the solid foundation `.ecadlib` builds on
-([roadmap](../roadmap.md)).
+([roadmap](../../roadmap.md)).
 
 ## Goal
 
@@ -21,7 +23,7 @@ covers. The codec waits until here because the model may still move in 0.2.4 and
   crashes.
 - **The CADCraft seam (A3).** From 0.2.5, new electrical interactions are ECAD tools that emit ops directly;
   existing tools are not rewritten. ECAD leaves CADCraft on a branch of its own
-  ([leaving CADCraft](leaving-cadcraft.md)), whose canvas work starts after this release. ECAD stays a focused 2D
+  ([leaving CADCraft](../briefs/083-leaving-cadcraft.md)), whose canvas work starts after this release. ECAD stays a focused 2D
   app, and any 3D comes through a SolidCraft plugin with drawings coming back here.
 - **Architecture items placed elsewhere:** A4 (where command declarations live) in 0.2.4's typed-commands
   phase; splitting merge and connectivity out of ecad-model at 0.3.0 if build times justify it; A5 (the agent
@@ -36,14 +38,14 @@ Recorded sizes of the large bench project (500 pages, 5,000 devices, 25,000 wire
 
 | History | Size | Recorded in |
 | --- | --- | --- |
-| lean, about 34,000 changes | 67 MB | [inspector design](../archive/designs/029-inspector.md), section 1 |
-| churned, about 170,000 changes | 134 MB | [saving](../design/saving.md), "Why these times" |
+| lean, about 34,000 changes | 67 MB | [inspector design](../designs/029-inspector.md), section 1 |
+| churned, about 170,000 changes | 134 MB | [saving](../../design/saving.md), "Why these times" |
 
-The owner expects 20 to 30 MB with the chosen encoding and compression. The [encoding brief](../archive/plans/eep-0003-binary-encoding.md)
+The owner expects 20 to 30 MB with the chosen encoding and compression. The [encoding brief](eep-0003-binary-encoding.md)
 estimates 25 to 35 MB, or 12 to 20 MB with Zstandard, for the churned project in its own container; that is not measured, and
 the database adds to it. File size does not hold up any earlier release.
 
-Today ([reference/file-format.md](../reference/file-format.md)): one redb file; transactions are canonical
+Today ([reference/file-format.md](../../reference/file-format.md)): one redb file; transactions are canonical
 JSON (RFC 8785, codec `json/1`), snapshots are serde JSON chunks, both Zstandard level 1 when that is
 smaller; hashes and chain values are over the uncompressed canonical JSON; `bin/1` is reserved, not built.
 At the 0.2.3 end gate (release build) the large project churned to 128.5 MB for 170,000 transactions, ten
@@ -56,7 +58,7 @@ open time does not grow with history).
 2. Decide with the numbers: keep `json/1` (perhaps with a better Zstandard setting), or build `bin/1`.
    `bin/1` needs its own canonical form for hashing, a spec section, a codec flag on open, and loses files
    readable by eye; weigh that against size on long histories. The case is file size, not open speed. The
-   binary-encoding proposal is the seed: [eep-0003-binary-encoding.md](../archive/plans/eep-0003-binary-encoding.md).
+   binary-encoding proposal is the seed: [eep-0003-binary-encoding.md](eep-0003-binary-encoding.md).
 3. Whatever is chosen is settled before the freeze. Before it, older files need not open.
 
 ## 2. Freeze readiness
@@ -74,15 +76,15 @@ The ledger model is right; the format is not freezable yet. These are the entry 
 - **B5 The loaded-snapshot check.** Release builds skip the invariant check of a loaded snapshot. Measure it
   on large, then run it always or in the background (M).
 - **B6 Versioned built-in defaults,** recorded in the project, and unparsable stored values shown as Checks
-  rows rather than silently falling back: [versioned-defaults.md](versioned-defaults.md) (M).
+  rows rather than silently falling back: [versioned-defaults.md](../../briefs/091-versioned-defaults.md) (M).
 - **A1 Field-level modify ops** (`SetDeviceField`) as the stored form for typed fields. Branches and merge are
   frozen deliberately, or marked experimental in the format.
 - **Locations and functions as trees** (`+SITE+ROOM+CP1`), after A1: a parent on each list entry, per-entry
   ops for the lists, full designations read and written, moving and merging levels, and the tree reaching
   boxes, the panel layout, the BOM, title blocks, tags and Checks (slices S5–S9, about 12.5 days). Design,
-  approved: [structure-tree-design.md](structure-tree-design.md).
+  approved: [structure-tree-design.md](../designs/082-structure-tree.md).
 - **Forward compatibility of stored words:** decided for v1
-  ([forward-compatibility.md](forward-compatibility.md)).
+  ([forward-compatibility.md](../../briefs/088-forward-compatibility.md)).
 - **A per-device digest in the panel exchange and drawing map files** (later item, if the format work leaves
   room): each device entry carries the SHA-256 of its canonical entry, and the map copies it, so a drawing from
   3D's **Show changes** can name a resized, re-parted or moved device (`-K01: changed`); today it names tags,
@@ -102,7 +104,7 @@ The ledger model is right; the format is not freezable yet. These are the entry 
   page and column (`ReferenceStyle`), never as a line number; and no record says a page is a ladder, where its rails
   are, or what its first line number is. Settle the sheet size before the freeze, and write down what a ladder page
   would add to the rest.
-- **Drawing content the records can't hold yet** (owner; [leaving CADCraft](leaving-cadcraft.md), section 3). The new
+- **Drawing content the records can't hold yet** (owner; [leaving CADCraft](../briefs/083-leaving-cadcraft.md), section 3). The new
   tools that draw it come with that branch; the records and their operations are settled here:
   - a **fill** on a closed polyline and a circle: none, solid, 45° lines or dots, with its colour, and a spacing for
     lines and dots;

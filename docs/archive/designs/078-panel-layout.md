@@ -1,8 +1,10 @@
+Historical record (2026-12-01). Not current; see [user/panel-layout.md](../../user/panel-layout.md).
+
 # Panel layout page: design
 
 Status: Approved 2026-12-01. The owner accepted every recommendation in section 14, with questions 3 and 4
 taken out since; the overseer approved FP1–FP5 (section 12).
-Brief: [release-0.2.5.md](release-0.2.5.md), item 4. Feature branch `feature/0.2.5-panel`.
+Brief: [release-0.2.5.md](../plans/release-0.2.5.md), item 4. Feature branch `feature/0.2.5-panel`.
 
 **The user's goal:** I draw the enclosure's mounting plate and door at scale, place every device of that
 location on it at its real size from a list of what is still to place, and see at a glance whether rails are
@@ -11,9 +13,9 @@ full, trunking is too full or anything is off the plate.
 Sources this design follows: the UI rev 4 build spec ("Draw: panel layout page", board 1.15, the panel tool
 strip), the roadmap review (3.1: the footprint is another representation of the same device, I14), design 052
 (a location is stored and only proposed), design 054 (page types; Panel layout is the built-in type `panel`,
-scale 1:4, zones off, disabled in + Page until now), [ui.md](../design/ui.md),
-[ui-components.md](../developer/ui-components.md), [object-model.md](../design/object-model.md) and
-[decisions.md](../design/decisions.md) sections 9, 13, 15, 18 and 19.
+scale 1:4, zones off, disabled in + Page until now), [ui.md](../../design/ui.md),
+[ui-components.md](../../developer/ui-components.md), [object-model.md](../../design/object-model.md) and
+[decisions.md](../../design/decisions.md) sections 9, 13, 15, 18 and 19.
 
 Scope: no wire routing, no 3D, no side walls or roof, no parts catalogue (sizes are typed until 0.4.0).
 
@@ -269,7 +271,7 @@ Anchor::Footprint { rep: RepresentationId, point: ItemPoint } a footprint's corn
   `mounting`, `cut_out` (`22.5` round, `92x92` rect) read through the model's one reader and stored as typed
   fields, refused with words when they do not read: `Size is width x height x depth in mm, e.g. 45x90x75.`
 - **The parts catalogue (0.4.0)** later fills these from the part; then a typed value becomes an override, as
-  [ratings-from-parts.md](ratings-from-parts.md) describes for ratings. Nothing of that is built now.
+  [ratings-from-parts.md](../../briefs/090-ratings-from-parts.md) describes for ratings. Nothing of that is built now.
 
 ---
 
@@ -358,7 +360,7 @@ CADCraft's prompt machine as in every form. One transaction holds every change:
 ## 7. How the page is drawn
 
 All of it is computed from the records on the locked layer `ECAD-PANEL` at the page's scale; ink prints, overlay
-never does. New tokens go into a **Panel layout** section of [tokens.md](../reference/tokens.md):
+never does. New tokens go into a **Panel layout** section of [tokens.md](../../reference/tokens.md):
 
 | Token | Value | Used for | Prints |
 | --- | --- | --- | --- |

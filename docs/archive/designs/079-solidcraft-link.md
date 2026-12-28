@@ -1,19 +1,21 @@
+Historical record (2026-12-03). Not current; see [design/panel-from-3d.md](../../design/panel-from-3d.md).
+
 # Panel link to SolidCraft: design
 
 Status: Approved 2026-12-03. The overseer approved FP-U1 and FP-U2 (section 12) and answered every question in
 section 14 (see "Owner and overseer answers" at its end).
-Brief: [release-0.2.5.md](release-0.2.5.md), item 9. Feature branch
+Brief: [release-0.2.5.md](../plans/release-0.2.5.md), item 9. Feature branch
 `feature/0.2.5-solidlink`, from the panel layout lane at b6bc95c86.
 
 **The user's goal:** I send an enclosure's devices, with their tags, part numbers and sizes, to SolidCraft, lay
 the panel out in 3D there, and get its 2D drawing back onto an ECAD page, where each device in the drawing is
 still the ECAD device, and where I can see when the drawing is out of date.
 
-Sources this design follows: [panel-layout-design.md](panel-layout-design.md) (the enclosure, faces, footprints
+Sources this design follows: [panel-layout-design.md](078-panel-layout.md) (the enclosure, faces, footprints
 and datasheet values, as built on this branch: `ecad-model/src/objects/panel.rs`), the agent fence
 (`ecad-engine/src/agent/policy.rs`: no file parameters for agents, xrefs never offered), the title-block DXF
 import (`ecad-engine/src/title_blocks/dxf.rs`: CADCraft's DXF reader with size caps), the `.ecad` file's
-`assets` table ([file-format.md](../reference/file-format.md)), and SolidCraft's own command descriptions, read
+`assets` table ([file-format.md](../../reference/file-format.md)), and SolidCraft's own command descriptions, read
 through its MCP server's `find_commands` (section 2.2). No SolidCraft code or source was read.
 
 Scope: the first, file-based link. A live two-way link, SolidCraft moving ECAD's footprints, 3D wiring and a
@@ -255,7 +257,7 @@ exploded through blocks to depth 8, as the title-block reader does; everything e
 | `FILL` | `ecad.underlay.fill` | `sheet.ink_2` solid | yes |
 | (map outlines, hovered or selected) | `ecad.underlay.device` | overlay `sheet.selection` outline | no |
 
-The tokens go into a new **Underlay** section of [tokens.md](../reference/tokens.md). A quiet underlay is drawn in
+The tokens go into a new **Underlay** section of [tokens.md](../../reference/tokens.md). A quiet underlay is drawn in
 ink only, like a printed sheet; nothing is coloured until the person hovers or selects.
 
 ### 6.4 Status
@@ -284,7 +286,7 @@ ECAD keeps no copy of old exports, and the map carries only device ids, tags and
 **tags, additions and removals only** (`-K07: added`, `-K03: removed`, `-K01: tag (was -K1)`), and says
 `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when only the fingerprint
 differs. A resized, re-parted or moved device is not named. A per-device digest in the exchange file and the
-map, which would let it say `-K01: changed`, is a later item for the [0.2.8 format release](release-0.2.8.md).
+map, which would let it say `-K01: changed`, is a later item for the [0.2.8 format release](../plans/release-0.2.8.md).
 
 ### 6.5 Device picks
 
@@ -294,7 +296,7 @@ so the DXF need not carry the tags; a DXF's own tag text on layer `ECAD-TAGS` is
 wheel, whose **Go to ▸ Other view** goes to its footprint on the panel layout page, or its head symbol when it
 has no footprint.
 
-**Not in this slice** (moved to [release-0.2.6.md](release-0.2.6.md), the UI release): hovering inside an
+**Not in this slice** (moved to [release-0.2.6.md](../plans/release-0.2.6.md), the UI release): hovering inside an
 outline ringing it in `ecad.underlay.device` with the tag beside the cursor (`-K01 · 3RT2016-1BB41`); a click
 inside an outline selecting the device; and **Go to ▸ Drawing from 3D** from a symbol or footprint. Selecting a device elsewhere does not ring it on
 the underlay page in 0.2.5 (no cross-probing yet).
@@ -437,7 +439,7 @@ ECAD workspace never builds or depends on it); licence MIT OR Apache-2.0. A Rust
 published plugin interface `craft:plugin@0.2.0` (world `command-plugin`, checked against SolidCraft 0.54.1),
 built for `wasm32-unknown-unknown` and wrapped as a component by its own packer (`wit-component`). It is built to
 `docs/reference/panel-exchange.md` and nothing else of ECAD: no ECAD crate is a dependency. How to build,
-install and run it is the plugin's [README](../../plugins/solidcraft/README.md).
+install and run it is the plugin's [README](../../../plugins/solidcraft/README.md).
 
 - **A command entry, not an importer.** SolidCraft's importer world writes SolidCraft's own design file and runs
   no commands, so it could not set component properties through a supported interface. The `import` entry is a
@@ -557,7 +559,7 @@ worker measures the 200,000-shape page on the large tier and lowers the cap if d
 `made_by: "SolidCraft 0.x"`), the user guide names SolidCraft; code and file formats never name it, so another 3D
 program can follow the same two formats. B. SolidCraft named throughout. Recommendation: **A**.
 
-**9. Release placement.** This item is not in [release-0.2.5.md](release-0.2.5.md). Recommendation: the owner
+**9. Release placement.** This item is not in [release-0.2.5.md](../plans/release-0.2.5.md). Recommendation: the owner
 adds it as item 8, "First link with SolidCraft (panel exchange and underlay)", and the roadmap's out-of-scope
 line gains the clause in 1.2. Needs the owner.
 
@@ -573,12 +575,12 @@ and map fixtures, never SolidCraft output; only the plugin's end-to-end test dri
 - **1.** A. **2.** A.
 - **3.** Compress (A) only if the `assets` table already has the bodies' compression flag; otherwise store as
   they are (B) in 0.2.5, with a note for the 0.2.8 format release. The worker checks which and records it in
-  [file-format.md](../reference/file-format.md).
+  [file-format.md](../../reference/file-format.md).
 - **4.** A: agents pass data; no reload from a stored path.
 - **5.** Accepted as recommended. **6.** A. **7.** Accepted, with the large-tier measurement of a 200,000-shape page.
 - **8.** A: the UI says "3D"; only the map's `made_by` names the product (so `Changed in SolidCraft` reads
   `Changed in <made_by>`, and `Changed in the 3D program` when the map has none).
-- **9.** The owner asked for this in 0.2.5: it is item 9 of [release-0.2.5.md](release-0.2.5.md), "First link
+- **9.** The owner asked for this in 0.2.5: it is item 9 of [release-0.2.5.md](../plans/release-0.2.5.md), "First link
   with SolidCraft: panel exchange file out, drawing underlay back", and the roadmap carries the clause of 1.2.
 - **10.** The plugin repository is the owner's call later; this lane does not need it.
 - **Testing:** no separate tester for slice 2. The worker gives the format change its round-trip,
@@ -637,7 +639,7 @@ All in `tests/all/` of the crate they test, in a `panel/` or `underlay/` feature
   the plugin's own readme), place, reload, statuses, limits; one line in `docs/README.md`; a link from
   `panel-layout.md`.
 - New reference `docs/reference/panel-exchange.md`: both formats, the door rule, caps, examples (doc-sync tested).
-- Glossary words (section 3); the Underlay tokens section; [file-format.md](../reference/file-format.md): the
+- Glossary words (section 3); the Underlay tokens section; [file-format.md](../../reference/file-format.md): the
   underlay record, and assets now in use; `docs/agents/commands.md` via the generated command help; the agent
   guide's line on data forms.
 - `docs/design/decisions.md`: the underlay and kept-copy decision; `layout.md`: `import/`, `underlay/`; roadmap

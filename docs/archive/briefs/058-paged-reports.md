@@ -1,3 +1,5 @@
+Historical record (2026-11-14). Not current; see [user/reports.md](../../user/reports.md).
+
 # Brief 058: Paged reports
 
 Status: Draft; reports became pages of the book in 0.2.6 without following this brief step by step (designer, 2026-11-14; written against the pre-0.2.3 tree,

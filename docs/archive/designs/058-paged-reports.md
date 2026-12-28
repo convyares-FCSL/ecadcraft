@@ -1,3 +1,5 @@
+Historical record (2026-11-14). Not current; see [user/reports.md](../../user/reports.md).
+
 # Design 058: Paged reports
 
 Brief: `docs/briefs/058-paged-reports.md`. Builds on 024 (generated pages, report models, update
