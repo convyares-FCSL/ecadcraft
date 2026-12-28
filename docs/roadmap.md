@@ -674,7 +674,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
-| TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
+| TOOL-4 W | Every README read and brought up to date, with new screenshots and diagrams | Built but for the pictures: the texts and the diagram of the crates are up to date. The main README's window, panel layout and parts list still show an earlier window until `cargo xtask readme-shots` is run | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
 | TOOL-6 ✓ | A licence check on every dependency | Built: `cargo xtask licences` checks every package for Linux and Windows, and the notices of what is copied. Three exceptions stand in `licenses/allowed.json` with the owner's yes; the SolidCraft plugin's packages are not checked | Design |
 | TOOL-13 ✓ | The field reference lists every stored field and the settled words, and a test keeps the two together | Built: `docs/reference/fields.md` gives each field's word in the project file, and a stored field without a line, or a line without a field, fails the tests | Review |
@@ -683,6 +683,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-19 ✓ | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | Built: only something that hangs meets the limit, 4 minutes. Why the group takes about five times as long on Windows as on Linux is not known | Use |
 | TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
 | TOOL-22 ✓ | `cargo xtask` works on the checkout it is run in and names that folder, also when two checkouts share a build folder; outside a checkout it refuses | Built | Found on the PC |
+| TOOL-23 | The build steps in the guides are right: Quick start and the build guide no longer go into an `ecad` folder, which is gone, and `cargo xtask` with no command lists `readme-shots` and `guide-pictures` and names the localization guide | Not done | Found reading the READMEs |
 
 **Files, history and format**
 
