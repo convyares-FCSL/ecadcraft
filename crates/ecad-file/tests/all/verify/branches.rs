@@ -61,7 +61,7 @@ fn build(name: &str) -> Fx {
         .unwrap();
     proj.save(&mut f.ledger).unwrap();
     let main = proj.branch();
-    let (branch, _) = proj.create_branch(BRANCH, main, at, None, None).unwrap();
+    let (branch, _) = proj.create_branch(ecad_store::random_u128(), BRANCH, main, at, None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, branch, SEED ^ 7).unwrap();
     for i in 0..20 {
         let op = line(&mut f.ids, f.page, f.layer, 500.0 + f64::from(i));

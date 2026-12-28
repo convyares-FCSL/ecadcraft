@@ -57,7 +57,7 @@ fn ecadinspect_verifies_and_shows_a_file_with_branches() {
         let mut proj = opened.project;
         l = opened.ledger;
         let main = proj.branch();
-        let (b, _) = proj.create_branch("Option B", main, ten, None, None).unwrap();
+        let (b, _) = proj.create_branch(ecad_store::random_u128(), "Option B", main, ten, None, None).unwrap();
         let (mut bl, _) = proj.switch_to(&l, b, 4).unwrap();
         let page = bl.document().page_order()[0];
         let layer = *bl.document().layers().keys().next().unwrap();
@@ -76,8 +76,8 @@ fn ecadinspect_verifies_and_shows_a_file_with_branches() {
         )
         .unwrap();
         proj.save(&mut bl).unwrap();
-        let (c, _) = proj.create_branch("Deeper", b, 5, None, None).unwrap();
-        let (gone, _) = proj.create_branch("Gone", main, 3, None, None).unwrap();
+        let (c, _) = proj.create_branch(ecad_store::random_u128(), "Deeper", b, 5, None, None).unwrap();
+        let (gone, _) = proj.create_branch(ecad_store::random_u128(), "Gone", main, 3, None, None).unwrap();
         proj.set_branch_open(gone, false).unwrap();
         let (mut cl, _) = proj.switch_to(&bl, c, 5).unwrap();
         let id: ItemId = ids.fresh();
@@ -108,7 +108,7 @@ fn ecadinspect_verifies_and_shows_a_file_with_branches() {
         let opened = Project::open(Store::open(&out, true).unwrap(), 6, "tester").unwrap();
         let mut proj = opened.project;
         let main = BranchIdOf::main(&proj);
-        proj.create_branch("Gone", main, 2, None, None).unwrap();
+        proj.create_branch(ecad_store::random_u128(), "Gone", main, 2, None, None).unwrap();
         proj.branches().unwrap().into_iter().map(|(id, b)| (id.hex(), b.name)).collect()
     };
     let e = run(&[o, "log", "Gone"]).unwrap_err();

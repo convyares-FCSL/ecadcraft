@@ -494,7 +494,7 @@ fn hostile_text_comes_back_as_plain_json_strings() {
     let mut proj = Project::create(Store::create(&path).unwrap(), PROJECT, &l, Some(1), WRITER, 16).unwrap().0;
     l.mark_persisted(l.head()).unwrap();
     let main = proj.branch();
-    let _ = proj.create_branch(X, main, at, None, None).unwrap();
+    let _ = proj.create_branch(ecad_store::random_u128(), X, main, at, None, None).unwrap();
     drop(proj);
     if let Ok(out) = std::env::var("ECAD_TESTER029_EXPORT") {
         std::fs::create_dir_all(&out).unwrap();

@@ -70,7 +70,7 @@ pub(super) fn build(name: &str) -> Fixture2 {
         .unwrap();
     proj.save(&mut f.ledger).unwrap();
     let main = proj.branch();
-    let (branch, _) = proj.create_branch("Option B", main, at, None, None).unwrap();
+    let (branch, _) = proj.create_branch(ecad_store::random_u128(), "Option B", main, at, None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, branch, SEED ^ 2).unwrap();
     for i in 0..20 {
         let op = line_op(&mut f.ids, f.page, f.layer, 300.0 + f64::from(i));
