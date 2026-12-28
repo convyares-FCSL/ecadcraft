@@ -14,7 +14,8 @@ fn run(s: &mut Session, cmd: &str, params: serde_json::Value) -> serde_json::Val
 
 fn sync(view: &mut IoView, s: &mut Session, p: &ProjectHandle) {
     p.configure(s, |p| {
-        view.sync(1, p.ledger.document(), p.reports(), true);
+        let doc = p.ledger.document();
+        view.sync(1, p.change_count(), doc, p.derived().plc(doc), true);
     })
     .unwrap();
 }
@@ -42,4 +43,6 @@ fn lists_io_shows_every_channel_and_patches_only_the_touched_slot() {
     run(&mut s, "wire", json!({"points": [[0, 0], [0, 50]]}));
     sync(&mut view, &mut s, &p);
     assert_eq!((view.rebuilds, view.patched), (1, 1), "no PLC data: nothing patched");
+    let current = p.configure(&mut s, |p| p.derived().reports_current()).unwrap();
+    assert!(!current, "the list followed each edit with no other report worked out");
 }

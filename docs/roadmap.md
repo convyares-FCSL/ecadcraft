@@ -679,7 +679,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-6 ✓ | A licence check on every dependency | Built: `cargo xtask licences` checks every package for Linux and Windows, and the notices of what is copied. Three exceptions stand in `licenses/allowed.json` with the owner's yes; the SolidCraft plugin's packages are not checked | Design |
 | TOOL-13 ✓ | The field reference lists every stored field and the settled words, and a test keeps the two together | Built: `docs/reference/fields.md` gives each field's word in the project file, and a stored field without a line, or a line without a field, fails the tests | Review |
 | TOOL-14 ✓ | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Built: a Restore is recorded as `restore`, beside `merge`, and an undo or redo is known by the step it goes back to | Design |
-| TOOL-18 W | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | Built, for the owner to accept what is left. On the large project, against 0.2.7: of 248 steps 81 are clearly faster. Three are slower: the I/O list read after a change 12 to 440 ms (the reports are worked out when they are read, not in each edit), the terminal strips built on opening 112 to 153, one wire taken off a net of 25 000 wires 48 to 119. The checks went through a large net again for each of its wires; now once | Owner |
+| TOOL-18 W | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | Built, for the owner to accept what is left. On the large project, against 0.2.7: of 248 steps 81 are clearly faster. The I/O list read after a change went from 12 to 440 ms, because every report was worked out again; it now reads the PLC model alone, 24 ms, and all the reports together take 141 ms. Two are slower and accepted: the terminal strips built on opening 112 to 153, one wire taken off a net of 25 000 wires 48 to 119 | Owner |
 | TOOL-19 ✓ | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | Built: only something that hangs meets the limit, 4 minutes. Why the group takes about five times as long on Windows as on Linux is not known | Use |
 | TOOL-21 W | GitHub's check builds and tests the SolidCraft plugin when it changes | Built: a pull request that changes the plugin builds, checks and tests it and makes its package. The end-to-end tests need SolidCraft, so they still run by hand | Found on the PC |
 | TOOL-22 ✓ | `cargo xtask` works on the checkout it is run in and names that folder, also when two checkouts share a build folder; outside a checkout it refuses | Built | Found on the PC |
@@ -848,6 +848,13 @@ Agreed ideas for after 0.5.0. The owner places them; none is dropped.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-4 | A chat with an agent inside the app, with forms and choices drawn in it | Not built | Owner |
+
+**The code**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-25 | A full review of how the app is built: each job done in one place by one shared function or factory. Code written at different times often made its own version of the same thing; each is found, joined into one, and kept so by a check | Not started | Owner |
+| TOOL-24 | An edit made while the reports are worked out off the window's thread costs no more than any other: today it first copies the project, 65 to 115 ms on the large project against 5 | Not built. The time in which it can happen is down from 430 to about 140 ms after an edit | Speed review; looked at in TOOL-25 |
 
 **Files, history and format**
 

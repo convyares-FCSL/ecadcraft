@@ -10,6 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+rayon = { workspace = true }
 ecad-model = { workspace = true }
 # A starter symbol's definition carries its content hash (`ecad_file::definition_hash`).
 ecad-file = { workspace = true }

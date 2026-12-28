@@ -13,7 +13,8 @@
 //! - **chfence**: Place Channels across 16 wires (a new DI slot), committed and updated. < 16 ms.
 //! - **plcstyle**: one node's address style changed (`plcaddress`), committed and updated. < 16 ms.
 //! - **iolist**: every I/O row made (the models built). < 50 ms. **iolistupd**: one channel's
-//!   text set (`plcchannel`), committed, updated and its slot's rows made again. < 5 ms.
+//!   text set (`plcchannel`), committed, and the I/O list read again as the window does: the PLC model and every
+//!   row. < 16 ms. **reportsupd**: every report worked out after that edit (off the window's thread in the app).
 //!
 //! - The PLC tag import and export, without sync:
 //!   **plcimport**, a 5 000-tag generic CSV read, normalised and matched to the first CPU's channels, dry
@@ -53,6 +54,7 @@ pub struct MeasuredPlc {
     /// updated, its slot's rows made again).
     pub iolist_ms: f64,
     pub iolistupd_ms: f64,
+    pub reportsupd_ms: f64,
     pub rows: usize,
     /// The slot frames of the fenced page made (< 8 ms); one channel
     /// text edited, committed, updated and the frames made again (< 4 ms); the first node's tiles
@@ -244,24 +246,27 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.rows = lists.first().map_or(0, |x| x.1);
         let mut times: Vec<f64> = lists.into_iter().map(|x| x.0).collect();
         out.iolist_ms = median(&mut times);
-        let mut upd = Vec::new();
+        let (mut upd, mut reports) = (Vec::new(), Vec::new());
         for k in 0..runs {
             let t = Instant::now();
             run(&mut s, "plcchannel", json!({"slot": slot.hex(), "channel": 0, "text": format!("Bench {k}")}))?;
             project
                 .configure(&mut s, |p| {
-                    p.reports();
                     let doc = p.ledger.document();
-                    let o = p.reports();
-                    if let Some(cd) = o.plc.slots.get(&slot) {
-                        std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, &o.plc, cd));
+                    let plc = p.derived().plc(doc);
+                    for cd in ecad_electrical::plc::iolist::slots_in_order(plc) {
+                        std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, plc, cd));
                     }
                 })
                 .map_err(|e| e.to_string())?;
             upd.push(ms(t));
+            let t = Instant::now();
+            project.configure(&mut s, |p| std::hint::black_box(p.reports().build_id)).map_err(|e| e.to_string())?;
+            reports.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }
         out.iolistupd_ms = median(&mut upd);
+        out.reportsupd_ms = median(&mut reports);
         measure_fenced_slot_rows(&project, &mut s, runs, node, &mut out)?;
         measure_tag_table_rows(&project, &mut s, runs, node, &mut out)?;
         Ok(out)

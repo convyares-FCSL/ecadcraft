@@ -1,5 +1,7 @@
 //! Gathering the whole project into the report models: every device, part, wire and cable once, in one build.
 
+use rayon::prelude::*;
+
 use super::*;
 
 impl ReportModels {
@@ -110,9 +112,18 @@ impl ReportModels {
         self.end_cell(doc, t, at, cx)
     }
 
-    /// `numbers`: the wire numbers of the project ([`ecad_model::connectivity::wiring::shown_numbers`]).
-    pub(super) fn add_wire(&mut self, doc: &Document, w: WireId, cx: &PageCx, numbers: &mut BTreeMap<WireId, String>) {
-        let Some(cond) = doc.wires().get(&w) else { return };
+    /// Every wire, once the devices are added. A row reads the document and the devices alone, so they are made side by side.
+    pub(super) fn add_wires(&mut self, doc: &Document, cx: &PageCx) {
+        let nets: Vec<_> = doc.connectivity().nets().map(|(_, n)| n).collect();
+        let numbers: BTreeMap<WireId, String> = nets.par_iter().flat_map_iter(|n| ecad_model::connectivity::wiring::shown_on(doc, n)).collect();
+        let wires: Vec<WireId> = doc.wires().keys().copied().collect();
+        let rows: Vec<_> = wires.par_iter().filter_map(|w| Some((*w, self.wire_row(doc, *w, cx, numbers.get(w).cloned())?))).collect();
+        self.wires = rows.into_iter().collect();
+    }
+
+    /// The row of wire `w`, which shows `wire_number`.
+    fn wire_row(&self, doc: &Document, w: WireId, cx: &PageCx, wire_number: Option<String>) -> Option<WireRow> {
+        let cond = doc.wires().get(&w)?;
         // Where its ends are drawn (book order), and the middle of the first segment of the first
         // route landing on its first point.
         let [a_at, b_at] = crate::reports::end_points(doc, w, cx);
@@ -156,32 +167,29 @@ impl ReportModels {
         };
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
-        self.wires.insert(
-            w,
-            WireRow {
-                ends_swapped,
-                conductor: w,
-                wire_number: numbers.remove(&w),
-                takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
-                from,
-                to,
-                cross_section,
-                colour,
-                potential,
-                wire_type,
-                colour_own,
-                cross_section_own,
-                part,
-                bought_as,
-                length: cond.length.map(|l| Qty(l.0)),
-                ferrule: None,
-                cable,
-                as_core,
-                busbar,
-                page,
-                go: mid,
-            },
-        );
+        Some(WireRow {
+            ends_swapped,
+            conductor: w,
+            wire_number,
+            takes_number: ecad_model::connectivity::wiring::Numbering::of(doc).cores || !ecad_model::connectivity::wiring::is_core(doc, w),
+            from,
+            to,
+            cross_section,
+            colour,
+            potential,
+            wire_type,
+            colour_own,
+            cross_section_own,
+            part,
+            bought_as,
+            length: cond.length.map(|l| Qty(l.0)),
+            ferrule: None,
+            cable,
+            as_core,
+            busbar,
+            page,
+            go: mid,
+        })
     }
 
     /// The ferrules on the wires, once every wire is added: one for each end of a wire that lands on a point of a device. It is
@@ -244,8 +252,17 @@ impl ReportModels {
         }
     }
 
-    pub(super) fn add_cable(&mut self, doc: &Document, k: CableId) {
-        let Some(cab) = doc.cables().get(&k) else { return };
+    /// Every cable and its glands, once the devices are added: made side by side, as the wires are.
+    pub(super) fn add_cables(&mut self, doc: &Document) {
+        let cables: Vec<CableId> = doc.cables().keys().copied().collect();
+        let made: Vec<_> = cables.par_iter().filter_map(|k| Some((*k, self.read_cable(doc, *k)?, read::glands(doc, *k).collect()))).collect();
+        for (k, row, glands) in made {
+            self.add_cable(doc, k, row, glands);
+        }
+    }
+
+    fn read_cable(&self, doc: &Document, k: CableId) -> Option<CableRow> {
+        let cab = doc.cables().get(&k)?;
         let p = |key: &str| clean(cab.get(key));
         // A part line field as shown: the cable's own, else its cable type's.
         let part = |f: crate::cables::CableField| clean(crate::cables::part_value(doc, k, f).map(|(v, _)| v).as_deref());
@@ -278,7 +295,7 @@ impl ReportModels {
         };
         let (from_devices, to_devices) = (tags_at(0), tags_at(1));
         let reversed: Vec<bool> = heads.iter().map(|m| m.wire().is_some_and(|w| o.reversed.contains(&w))).collect();
-        let row = CableRow {
+        Some(CableRow {
             cable: k,
             tag: p("tag"),
             kind: read::cable_kind(doc, k, cab),
@@ -309,8 +326,11 @@ impl ReportModels {
                 .map(|(w, _)| w)
                 .filter(|w| *w != ecad_model::objects::styles::cable::Shield::None)
                 .map(|w| ecad_model::naming::words::Word::word(w).to_string()),
-        };
-        for gland in read::glands(doc, k) {
+        })
+    }
+
+    fn add_cable(&mut self, doc: &Document, k: CableId, row: CableRow, glands: Vec<read::GlandRead>) {
+        for gland in glands {
             if let Some(size) = &gland.unbought {
                 self.gland_no_part.insert((k, gland.side), size.clone());
             }

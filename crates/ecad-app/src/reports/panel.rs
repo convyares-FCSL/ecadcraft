@@ -283,14 +283,19 @@ impl Reports {
         self.has_standard = p.ledger.document().standard().is_some();
     }
 
+    /// Bring the PLC list up to date: it reads the PLC model alone, so it follows an edit in the frame after it.
+    pub(crate) fn sync_plc(&mut self, serial: u64, p: &ecad_engine::Project) {
+        if self.io_shown {
+            let doc = p.ledger.document();
+            self.io.sync(serial, p.change_count(), doc, p.derived().plc(doc), self.writable);
+        }
+    }
+
     /// Bring the lists made from the report models up to date with them, once they are of the project as it is.
     pub(crate) fn sync_reports(&mut self, serial: u64, p: &ecad_engine::Project) {
         let (doc, o) = (p.ledger.document(), p.reports());
         let reference_style = doc.settings().reference_style();
         let style = reference_style as u64;
-        if self.io_shown {
-            self.io.sync(serial, doc, o, self.writable);
-        }
         // Project ▸ Terminals' strip list reads the pages too (each strip's plan page).
         if self.tab == Tab::TerminalBlocks {
             self.strip_list.sync(serial, doc, o);

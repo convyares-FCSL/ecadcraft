@@ -426,9 +426,9 @@ Wires and nets on {} {}: wmerge {:.2} ms (within 10% of wopen {:.2} ms), jjoin {
         let Some(t) = &r.plc else { continue };
         out.push_str(&format!(
             "
-PLC on {} {} ({} nodes, {} slots): plcbuild {:.2} ms (target < 30), slotmove {:.2} ms (< 16),              chfence {:.2} ms (< 16), plcstyle {:.2} ms (< 16), iolist {:.2} ms ({} rows; < 50), iolistupd {:.2} ms (< 5)
+PLC on {} {} ({} nodes, {} slots): plcbuild {:.2} ms (target < 30), slotmove {:.2} ms (< 16),              chfence {:.2} ms (< 16), plcstyle {:.2} ms (< 16), iolist {:.2} ms ({} rows; < 50), iolistupd {:.2} ms (< 16), reportsupd {:.2} ms
 ",
-            r.tier, r.variant, t.nodes, t.slots, t.plcbuild_ms, t.slotmove_ms, t.chfence_ms, t.plcstyle_ms, t.iolist_ms, t.rows, t.iolistupd_ms
+            r.tier, r.variant, t.nodes, t.slots, t.plcbuild_ms, t.slotmove_ms, t.chfence_ms, t.plcstyle_ms, t.iolist_ms, t.rows, t.iolistupd_ms, t.reportsupd_ms
         ));
         // The PLC drawing rows.
         out.push_str(&format!(
@@ -699,7 +699,7 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
             row["plc"] = r.plc.as_ref().map_or(Value::Null, |t| {
                 json!({"plcbuild_ms": t.plcbuild_ms, "slotmove_ms": t.slotmove_ms, "nodes": t.nodes, "slots": t.slots,
                     "chfence_ms": t.chfence_ms, "plcstyle_ms": t.plcstyle_ms,
-                    "iolist_ms": t.iolist_ms, "iolistupd_ms": t.iolistupd_ms, "rows": t.rows,
+                    "iolist_ms": t.iolist_ms, "iolistupd_ms": t.iolistupd_ms, "reportsupd_ms": t.reportsupd_ms, "rows": t.rows,
                     "plcframe_ms": t.plcframe_ms, "plcframeupd_ms": t.plcframeupd_ms, "plcstrip_ms": t.plcstrip_ms, "plcnodes_ms": t.plcnodes_ms,
                     "plcimport_ms": t.plcimport_ms,
                     "plcexport_ms": t.plcexport_ms, "drives_ms": t.drives_ms})
