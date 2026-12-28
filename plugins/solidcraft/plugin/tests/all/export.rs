@@ -3,13 +3,16 @@
 
 use std::collections::BTreeMap;
 
+use ecad_solidcraft_plugin::facing::Side;
 use ecad_solidcraft_plugin::list::Lists;
 use ecad_solidcraft_plugin::panels::Shown;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::built::{RAILS, TRUNKING, assigned, build, door_offset, hold};
-use crate::common::{door_device, door_location, example_value, index_of, of_project, plate_device, sealed, with_devices};
+use crate::built::{RAILS, TRUNKING, assigned, build, hold, on_side, plate_name};
+use crate::common::{
+    door_device, door_location, example_value, fitted_plate, index_of, of_project, plate_device, sealed, through_device, with_devices,
+};
 use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO, press};
 
 const SIZE: Option<[f64; 3]> = Some([40.0, 80.0, 60.0]);
@@ -23,8 +26,10 @@ pub(crate) struct Cabinet {
     pub(crate) stand: Stand,
     /// The design at each checkpoint of the run.
     back: Vec<Stand>,
-    /// The cut-outs made: the body, the middle from the front, and the diameter or the width and height.
-    holes: Vec<(String, [f64; 2], Value)>,
+    /// The cut-outs made: the body, the middle in the design, the axis they go along, and the diameter or the width and height.
+    holes: Vec<(String, [f64; 3], usize, Value)>,
+    /// The directions that are right and up on the view that is on the sheet.
+    looks: [[f64; 3]; 2],
     /// The bodies on the view that is on the sheet, each with its front.
     shown: Vec<(String, Corners)>,
     /// How many views each run made, and the bodies each cut.
@@ -38,8 +43,25 @@ pub(crate) struct Cabinet {
     fails_at: Option<usize>,
     stops_at: Option<usize>,
     cannot_cut: bool,
+    /// Whether SolidCraft can say what a part covers from the left.
+    pub(crate) no_side: bool,
     /// Every command asked for.
     asked: Vec<String>,
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|k| a[k] * b[k]).sum()
+}
+
+/// Where `corners` are as seen with `looks` to the right and up.
+fn as_seen(corners: &Corners, looks: &[[f64; 3]; 2]) -> ([f64; 2], [f64; 2]) {
+    let of = |f: fn(f64, f64) -> f64| looks.map(|l| f(dot(corners.0, l), dot(corners.1, l)));
+    (of(f64::min), of(f64::max))
+}
+
+/// The axis one looks along with `looks` to the right and up.
+fn along(looks: &[[f64; 3]; 2]) -> usize {
+    (0..3).find(|k| looks.iter().all(|l| l[*k] == 0.0)).unwrap()
 }
 
 fn refused(command: &str) -> Error {
@@ -50,11 +72,20 @@ impl Cabinet {
     /// The cabinet of the exchange file `text` drawn, with its cut-outs, imported and every part assigned.
     pub(crate) fn of(text: String) -> Cabinet {
         let x: Value = serde_json::from_str(&text).unwrap();
-        let off = if x["enclosure"]["door"].is_null() { [0.0; 2] } else { door_offset(&x) };
         let hole = |c: &Value| {
-            let (body, off) = if c["face"] == "door" { ("Door", off) } else { ("Mounting plate", [0.0; 2]) };
+            let side = Side::of_word(c["face"].as_str().unwrap()).unwrap();
+            let plates = x["fitted_plates"].as_array().unwrap();
+            let body = match plates.iter().position(|p| p["id"] == c["plate"]) {
+                Some(i) => plate_name(&x, i),
+                None if side == Side::Plate => "Mounting plate".into(),
+                None if side.is_door() => "Door".into(),
+                None => format!("Enclosure {}", side.word().split('-').next().unwrap()),
+            };
             let shape = if c["shape"]["round"].is_null() { &c["shape"]["rect"] } else { &c["shape"]["round"] };
-            (body.to_string(), [0, 1].map(|k| c["at"][k].as_f64().unwrap() - off[k]), shape.clone())
+            let at = [0, 1].map(|k| c["at"][k].as_f64().unwrap());
+            let (middle, _) = on_side(&x, side, at, [0.0; 2], [0.0; 2]);
+            let [right, up, _] = side.axes();
+            (body, middle, along(&[right, up]), shape.clone())
         };
         Cabinet { holes: x["cut_outs"].as_array().unwrap().iter().map(hole).collect(), ..Cabinet::holding(assigned(&text)) }
     }
@@ -94,7 +125,7 @@ impl Cabinet {
     }
 
     /// Put a model with a lens in its middle in place of the box of the device `tag`.
-    fn model(&mut self, tag: &str) {
+    pub(crate) fn model(&mut self, tag: &str) {
         let block = self.stand.corners(tag);
         self.stand.delete_bodies(tag);
         self.stand.insert_model(tag, &format!("{tag} model"), block);
@@ -128,9 +159,9 @@ impl Cabinet {
         self.stand.world().into_iter().find(|(n, ..)| n == world).unwrap_or_else(|| panic!("no body {world}")).3
     }
 
-    /// The box round what is on the view, as seen from the front.
+    /// The box round what is on the view, as seen on it.
     fn seen(&self) -> ([f64; 2], [f64; 2]) {
-        let boxes = self.shown.iter().map(|(_, (lo, hi))| ([lo[0], lo[2]], [hi[0], hi[2]]));
+        let boxes = self.shown.iter().map(|(_, corners)| as_seen(corners, &self.looks));
         boxes.reduce(|a, b| ([a.0[0].min(b.0[0]), a.0[1].min(b.0[1])], [a.1[0].max(b.1[0]), a.1[1].max(b.1[1])])).unwrap()
     }
 
@@ -158,8 +189,10 @@ impl Cabinet {
                 edges.push(json!({"length": size[k], "start": start, "mid": mid, "end": stop}));
             }
         }
-        for (_, at, _) in self.holes.iter().filter(|h| h.0 == body) {
-            faces.push(json!({"surface_type": "cylinder", "area": 1.0, "centroid": [at[0], middle[1], at[1]]}));
+        for (_, at, axis, _) in self.holes.iter().filter(|h| h.0 == body) {
+            let mut centre = *at;
+            centre[*axis] = middle[*axis];
+            faces.push(json!({"surface_type": "cylinder", "area": 1.0, "centroid": centre}));
         }
         if self.is_shaped(body) {
             faces.push(json!({"surface_type": "cylinder", "area": 100.0, "centroid": middle, "cylinder": {"radius": size[0] / 2.0 - 2.0}}));
@@ -172,13 +205,15 @@ impl Cabinet {
         let centre = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
         let at = |x: f64, z: f64| format!("{} {}", SIDE / 2.0 + x - centre[0], SIDE / 2.0 - (z - centre[1]));
         let mut d = String::new();
-        for (name, (lo, hi)) in &self.shown {
-            d += &format!("M{}L{}L{}L{}Z", at(lo[0], lo[2]), at(hi[0], lo[2]), at(hi[0], hi[2]), at(lo[0], hi[2]));
+        for (name, corners) in &self.shown {
+            let (lo, hi) = as_seen(corners, &self.looks);
+            d += &format!("M{}L{}L{}L{}Z", at(lo[0], lo[1]), at(hi[0], lo[1]), at(hi[0], hi[1]), at(lo[0], hi[1]));
             if self.is_shaped(name) {
-                let (x, z, r) = ((lo[0] + hi[0]) / 2.0, (lo[2] + hi[2]) / 2.0, (hi[0] - lo[0]) / 2.0 - 2.0);
+                let (x, z, r) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (hi[0] - lo[0]) / 2.0 - 2.0);
                 d += &format!("M{}A{r} {r} 0 0 1 {}A{r} {r} 0 0 1 {}", at(x + r, z), at(x - r, z), at(x + r, z));
             }
-            for (_, [x, z], shape) in self.holes.iter().filter(|h| h.0 == *name) {
+            for (_, middle, _, shape) in self.holes.iter().filter(|h| h.0 == *name && h.2 == along(&self.looks)) {
+                let [x, z] = &self.looks.map(|l| dot(*middle, l));
                 if let Some(r) = shape.as_f64().map(|d| d / 2.0) {
                     d += &format!("M{}A{r} {r} 0 0 1 {}A{r} {r} 0 0 1 {}", at(x + r, *z), at(x - r, *z), at(x + r, *z));
                 } else {
@@ -191,24 +226,28 @@ impl Cabinet {
         format!(r#"<svg width="{SIDE}mm" height="{SIDE}mm">{pad}<g data-kind="view"><path d="{d}"/></g></svg>"#)
     }
 
-    fn silhouette(&self, bodies: &[String], rows: usize) -> Value {
-        let boxes: Vec<Corners> = bodies.iter().map(|b| self.corners(b)).collect();
-        let lo = [0, 2].map(|k| boxes.iter().map(|b| b.0[k]).fold(f64::INFINITY, f64::min));
-        let hi = [0, 2].map(|k| boxes.iter().map(|b| b.1[k]).fold(f64::NEG_INFINITY, f64::max));
+    fn silhouette(&self, bodies: &[String], rows: usize, looks: [[f64; 3]; 2]) -> Value {
+        let boxes: Vec<([f64; 2], [f64; 2])> = bodies.iter().map(|b| as_seen(&self.corners(b), &looks)).collect();
+        let lo = [0, 1].map(|k| boxes.iter().map(|b| b.0[k]).fold(f64::INFINITY, f64::min));
+        let hi = [0, 1].map(|k| boxes.iter().map(|b| b.1[k]).fold(f64::NEG_INFINITY, f64::max));
+        let holes: Vec<([f64; 2], &Value)> = (self.holes.iter())
+            .filter(|h| bodies.contains(&h.0) && h.2 == along(&looks))
+            .map(|(_, middle, _, shape)| (looks.map(|l| dot(*middle, l)), shape))
+            .collect();
         let pixel = (hi[1] - lo[1]) / rows as f64;
         let columns = ((hi[0] - lo[0]) / pixel).ceil() as usize;
         let mask: Vec<Vec<[usize; 2]>> = (0..rows)
             .map(|r| {
                 let z = hi[1] - (r as f64 + 0.5) * pixel;
                 let open = |x: f64| {
-                    self.holes.iter().filter(|h| bodies.contains(&h.0)).any(|(_, at, shape)| match shape.as_f64() {
+                    holes.iter().any(|(at, shape)| match shape.as_f64() {
                         Some(d) => (x - at[0]).hypot(z - at[1]) < d / 2.0,
                         None => (x - at[0]).abs() < shape[0].as_f64().unwrap() / 2.0 && (z - at[1]).abs() < shape[1].as_f64().unwrap() / 2.0,
                     })
                 };
                 let filled = |c: usize| {
                     let x = lo[0] + (c as f64 + 0.5) * pixel;
-                    boxes.iter().any(|(a, b)| (a[0]..b[0]).contains(&x) && (a[2]..b[2]).contains(&z)) && !open(x)
+                    boxes.iter().any(|(a, b)| (a[0]..b[0]).contains(&x) && (a[1]..b[1]).contains(&z)) && !open(x)
                 };
                 let mut spans: Vec<[usize; 2]> = Vec::new();
                 for c in (0..columns).filter(|c| filled(*c)) {
@@ -220,7 +259,7 @@ impl Cabinet {
                 spans
             })
             .collect();
-        json!({"mask": mask, "box_mm": [lo, hi], "right": [1, 0, 0], "up": [0, 0, 1]})
+        json!({"mask": mask, "box_mm": [lo, hi], "right": looks[0], "up": looks[1]})
     }
 }
 
@@ -259,6 +298,10 @@ impl Host for Cabinet {
                     .filter(|(_, b, path, _)| under(&args["source"]["occurrences"], path) && !under(&args["hide"], path) && !off(b, path))
                     .map(|(n, _, _, c)| (n, c))
                     .collect();
+                // A witness looks a little from the side, which the stand-in does not draw.
+                let [to, up]: [[f64; 3]; 2] = ["direction", "up"].map(|k| serde_json::from_value(args["view"][k].clone()).unwrap());
+                let right = [to[1] * up[2] - to[2] * up[1], to[2] * up[0] - to[0] * up[2], to[0] * up[1] - to[1] * up[0]];
+                self.looks = [right.map(f64::round), up];
                 let (lo, hi) = self.seen();
                 let half = [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0];
                 let middle = SIDE / 2.0;
@@ -272,9 +315,21 @@ impl Host for Cabinet {
                 json!({"bytes": bytes})
             }
             "inspect.silhouette" => {
-                assert_eq!(args["view"], "front");
+                if self.no_side && args["view"] == "left" {
+                    return Err(refused(command));
+                }
+                // SolidCraft's own views, by their names.
+                let looks = match args["view"].as_str().unwrap() {
+                    "front" => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+                    "back" => [[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+                    "left" => [[0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
+                    "right" => [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                    "top" => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                    "bottom" => [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0]],
+                    other => panic!("no view {other}"),
+                };
                 let bodies: Vec<String> = serde_json::from_value(args["bodies"].clone()).unwrap();
-                self.silhouette(&bodies, args["rows"].as_u64().expect("SolidCraft takes whole rows only") as usize)
+                self.silhouette(&bodies, args["rows"].as_u64().expect("SolidCraft takes whole rows only") as usize, looks)
             }
             "inspect.measure" => {
                 let mut r = self.stand.run(command, args)?;
@@ -305,9 +360,18 @@ impl Host for Cabinet {
                     return Err(refused(command));
                 }
                 let target = args["targets"][0].as_str().unwrap().to_string();
-                let front = args["corner"][1].as_f64().unwrap();
-                let body = self.stand.bodies.get_mut(&target).unwrap();
-                body.1[1] = body.1[1].min(front);
+                let of = |k: &str| args[k].as_f64().unwrap();
+                let from: [f64; 3] = serde_json::from_value(args["corner"].clone()).unwrap();
+                let to = [from[0] + of("length"), from[1] + of("width"), from[2] + of("height")];
+                let (lo, hi) = self.stand.bodies.get_mut(&target).unwrap();
+                let mut left = (0..3).filter(|k| from[*k] > lo[*k] || to[*k] < hi[*k]);
+                let k = left.next().expect("something of it is left");
+                assert!(left.next().is_none(), "a box is left of the body");
+                if from[k] <= lo[k] {
+                    lo[k] = to[k]
+                } else {
+                    hi[k] = from[k]
+                }
                 self.cut.push(target);
                 json!({"feature": 1})
             }
@@ -382,7 +446,7 @@ impl Host for Cabinet {
     }
 }
 
-fn device<'a>(file: &'a Value, tag: &str) -> &'a Value {
+pub(crate) fn device<'a>(file: &'a Value, tag: &str) -> &'a Value {
     file["devices"].as_array().unwrap().iter().find(|d| d["tag"] == tag).unwrap_or_else(|| panic!("no {tag}"))
 }
 
@@ -408,7 +472,7 @@ fn the_file_says_how_everything_stands_and_copies_what_the_export_said() {
     let mut c = cabinet();
     let sent = c.export();
     let (f, x) = (c.file(), example_value());
-    assert_eq!((&f["format"], &f["version"], &f["project"]), (&json!("ecad.panel-drawing"), &json!(4), &x["project"]["id"]));
+    assert_eq!((&f["format"], &f["version"], &f["project"]), (&json!("ecad.panel-drawing"), &json!(5), &x["project"]["id"]));
     assert_eq!((&f["fingerprint"], &f["drawing_taken"]), (&sent["fingerprint"], &Value::Null));
     assert_eq!(f["built_from"], c.stand.stored.as_ref().unwrap()["panel"]["fingerprint"]);
     let e = &f["enclosure"];
@@ -429,11 +493,11 @@ fn the_file_says_how_everything_stands_and_copies_what_the_export_said() {
     let given = |r: &Value| ["kind", "from", "axis", "length", "width", "depth"].map(|k| r[k].clone());
     assert_eq!(given(rail_run), [json!("rail"), json!([40.0, 600.0]), json!("horizontal"), json!(450.0), json!(35.0), json!(7.5)]);
     assert_eq!(
-        (&rail_run["profile"], &duct["style"], &duct["depth"]),
+        (&rail_run["profile"], &duct["type"], &duct["depth"]),
         (&json!("ts35x7.5"), &Value::Null, &json!(80.0)),
-        "3D does not say what style it is"
+        "3D does not say what type it is"
     );
-    assert!(rail_run.get("style").is_none() && duct.get("profile").is_none());
+    assert!(rail_run.get("type").is_none() && duct.get("profile").is_none());
     assert_eq!((&duct["from"], &duct["agreed"]), (&json!([40.0, 660.0]), &Value::Null));
 }
 
@@ -609,17 +673,17 @@ fn a_part_through_the_door_is_cut_at_its_front_and_one_behind_it_is_left_out() {
     let f = c.file();
     assert_eq!(c.cut, ["sleeve"]);
     let k1 = device(&f, "-K1");
-    assert_eq!((&k1["front"], &k1["size"], &k1["placement"]["face"]), (&json!(20.0), &json!([50.0, 50.0, 70.0]), &json!("door")));
+    assert_eq!((&k1["front"], &k1["size"], &k1["placement"]["face"]), (&json!(20.0), &json!([50.0, 50.0, 70.0]), &json!("door-outside")));
     let outer = &view(&f, k1)["outline"][0]["outer"]["path"];
     assert_eq!(*outer, json!([[1000, 1000], [4000, 1000], [4000, 4000], [1000, 4000]]), "the knob only, in the box of all of it");
     assert_eq!(f["left_out"], json!([{"name": "-K2", "why": "behind_door", "device": "cmp-00000000000000000000000000000002"}]));
     assert_eq!(device(&f, "-K2")["placement"], Value::Null);
-    assert!(sent["message"].as_str().unwrap().contains("-K2 (has nothing in front of the door)"), "{sent}");
+    assert!(sent["message"].as_str().unwrap().contains("-K2 (has nothing in front of the face it is located on)"), "{sent}");
     assert_eq!(c.stand.bodies["sleeve"].1[1], front + 30.0, "the design is not cut");
     // What cannot be cut is drawn whole, and said.
     c.cannot_cut = true;
     c.stand.bodies.get_mut("knob").unwrap().0[1] -= 1.0;
-    assert!(c.export()["message"].as_str().unwrap().contains("-K1 could not be cut at the door"));
+    assert!(c.export()["message"].as_str().unwrap().contains("-K1 could not be cut at its face"));
 }
 
 #[test]
@@ -642,10 +706,14 @@ fn an_open_door_is_shut_for_the_drawing_with_what_is_on_it() {
     c.export();
     assert_eq!(c.stand.world(), opened, "it stands open still");
     let f = c.file();
-    for key in ["placement", "front", "size", "view"] {
+    for key in ["placement", "front", "size", "view", "from_left"] {
         assert_eq!(device(&f, "-K1")[key], device(&shut, "-K1")[key], "{key}");
     }
-    assert_eq!(f["enclosure"], shut["enclosure"]);
+    // Where the plugin shuts it is good for a view and not for a measure.
+    assert_eq!((&shut["enclosure"]["room"], &f["enclosure"]["room"]), (&json!(246.0), &Value::Null));
+    for key in ["door", "plate", "size"] {
+        assert_eq!(f["enclosure"][key], shut["enclosure"][key], "{key}");
+    }
 }
 
 #[test]
@@ -680,7 +748,7 @@ fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     let at = |x: f64, y: f64| runs.values().find(|r| r["from"] == json!([x, y])).unwrap_or_else(|| panic!("{runs:#?}"));
     assert_eq!((&at(40.0, 600.0)["profile"], &at(40.0, 400.0)["profile"]), (&json!("ts35x7.5"), &json!("ts35x7.5")));
     let new = at(512.5, 100.0);
-    let given = ["kind", "axis", "length", "width", "depth", "style", "agreed"].map(|k| new[k].clone());
+    let given = ["kind", "axis", "length", "width", "depth", "type", "agreed"].map(|k| new[k].clone());
     assert_eq!(given, [json!("trunking"), json!("vertical"), json!(500.0), json!(25.0), json!(40.0), Value::Null, Value::Null]);
     // Another import, and another place, change none of them.
     c.stand.import(&with_devices(vec![plate_device(1, [100.0, 600.0], SIZE, 0, true)]));
@@ -716,7 +784,7 @@ fn what_is_no_device_or_has_no_face_or_is_there_twice_is_left_out_by_name() {
     c.stand.components[at].parent = 0;
     c.copy("-K3", [60.0, 0.0, 0.0]);
     c.stand.delete_bodies("Enclosure");
-    locate(&mut c.stand, "-K2", "top");
+    locate(&mut c.stand, "-K2", "top-outside");
     let words = c.export()["message"].as_str().unwrap().to_string();
     assert!(words.contains("-K2 (is located on a wall and no enclosure is assigned)"), "{words}");
     let f = c.file();
@@ -745,10 +813,10 @@ fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
 #[test]
 fn a_cut_out_is_followed_where_it_is_moved_and_one_that_is_gone_is_said() {
     let mut x = example_value();
-    let cut = |n: u32, face: &str, at: [f64; 2], shape: Value| json!({"id": format!("pni-{n:032x}"), "enclosure": x["enclosure"]["id"], "face": face, "at": at, "shape": shape, "note": null});
+    let cut = |n: u32, face: &str, at: [f64; 2], shape: Value| json!({"id": format!("pni-{n:032x}"), "enclosure": x["enclosure"]["id"], "face": face, "plate": null, "at": at, "shape": shape, "note": null});
     let all = [
-        cut(1, "door", [100.0, 400.0], json!({"round": 22.5})),
-        cut(2, "door", [300.0, 400.0], json!({"rect": [92.0, 45.0]})),
+        cut(1, "door-outside", [100.0, 400.0], json!({"round": 22.5})),
+        cut(2, "door-outside", [300.0, 400.0], json!({"rect": [92.0, 45.0]})),
         cut(3, "plate", [100.0, 100.0], json!({"round": 30.0})),
     ];
     x["cut_outs"] = json!(all);
@@ -769,12 +837,13 @@ fn a_cut_out_is_followed_where_it_is_moved_and_one_that_is_gone_is_said() {
     assert!(f["cut_outs"].as_array().unwrap().iter().all(|o| o["agreed"].is_null()));
     // Moved 40 mm to the right, with a fixing hole beside it.
     c.holes[0].1[0] += 40.0;
-    c.holes.push((holes[0].0.clone(), [holes[0].1[0], holes[0].1[1] + 60.0], json!(9.0)));
+    let above = |by: f64, wide: f64| (holes[0].0.clone(), [holes[0].1[0], holes[0].1[1], holes[0].1[2] + by], holes[0].2, json!(wide));
+    c.holes.push(above(60.0, 9.0));
     let (at, left, _, _) = sent(&mut c);
-    assert!(at.contains(&(json!("door"), json!([140.0, 400.0]), json!({"round": 22.5}))), "{at:?}");
+    assert!(at.contains(&(json!("door-outside"), json!([140.0, 400.0]), json!({"round": 22.5}))), "{at:?}");
     assert_eq!(left, [0, 1]);
     // Two holes that may each be the one that was moved: neither is taken for it.
-    c.holes.push((holes[0].0.clone(), [holes[0].1[0], holes[0].1[1] + 200.0], json!(22.5)));
+    c.holes.push(above(200.0, 22.5));
     let (at, left, _, message) = sent(&mut c);
     assert_eq!((at.len(), left), (2, [0, 3]));
     assert!(message.contains("1 cut-out of the door cannot be found in 3D"), "{message}");
@@ -790,16 +859,136 @@ pub(crate) fn locate(h: &mut Stand, tag: &str, side: &str) {
 #[test]
 fn a_device_located_on_a_wall_is_exported_as_seen_from_outside() {
     let mut c = Cabinet::of(with_devices(vec![unplaced(plate_device(1, [100.0, 600.0], SIZE, 0, false))]));
-    locate(&mut c.stand, "-K1", "right");
+    locate(&mut c.stand, "-K1", "right-outside");
     // The side is 250 mm deep and the device's height is up it: 60 mm from front to back, 40 mm out of the wall.
     c.stand.shift("-K1", [-20.0, 0.0, 300.0]);
     let words = c.export()["message"].as_str().unwrap().to_string();
     assert!(!words.contains("well off"), "{words}");
     let f = c.file();
     let k1 = device(&f, "-K1");
-    assert_eq!((&k1["placement"]["face"], &k1["front"], &k1["size"]), (&json!("right"), &json!(40.0), &json!([60.0, 80.0, 40.0])));
+    assert_eq!((&k1["placement"]["face"], &k1["front"], &k1["size"]), (&json!("right-outside"), &json!(40.0), &json!([60.0, 80.0, 40.0])));
     assert_eq!((&k1["placement"]["at"][1], &k1["placement"]["rail"]), (&json!(340.0), &Value::Null));
     assert_eq!(f["left_out"], json!([]));
+}
+
+/// A cabinet with something of each kind on its walls: through the left side, on a rail on the inside of the right one, and through a gland plate
+/// under it, with a cut-out in each of what ECAD can have one in.
+pub(crate) fn on_walls() -> Value {
+    let mut x = example_value();
+    let rail = |n: u32, face: &str, from: [f64; 2], length: f64| {
+        let mut r = x["runs"][1].clone();
+        (r["id"], r["face"], r["from"], r["length"]) = (json!(format!("pni-{n:032x}")), json!(face), json!(from), json!(length));
+        r
+    };
+    let gland = fitted_plate(0x60, "gland", "bottom-outside", [300.0, 120.0], [200.0, 100.0]);
+    let side = fitted_plate(0x61, "mounting", "left-inside", [120.0, 600.0], [200.0, 300.0]);
+    let cut = |n: u32, face: &str, plate: &Value, at: [f64; 2], shape: Value| json!({"id": format!("pni-{n:032x}"), "enclosure": x["enclosure"]["id"], "face": face, "plate": plate, "at": at, "shape": shape, "note": null});
+    let cuts = json!([
+        cut(0x70, "left-outside", &Value::Null, [130.0, 200.0], json!({"round": 22.5})),
+        cut(0x71, "bottom-outside", &gland["id"], [260.0, 130.0], json!({"round": 20.0})),
+        cut(0x72, "top-inside", &Value::Null, [300.0, 90.0], json!({"rect": [60.0, 40.0]})),
+        cut(0x73, "door-inside", &Value::Null, [100.0, 400.0], json!({"round": 30.0})),
+        cut(0x74, "back-outside", &Value::Null, [500.0, 700.0], json!({"round": 12.0})),
+    ]);
+    let on_rail = |mut d: Value, rail: u32| {
+        (d["placement"]["rail"], d["mounting"], d["behind"]) = (json!(format!("pni-{rail:032x}")), json!("rail"), Value::Null);
+        d
+    };
+    let mut through = through_device(3, "bottom-outside", [260.0, 130.0], [30.0, 30.0, 50.0], 20.0);
+    through["placement"]["plate"] = gland["id"].clone();
+    let mut turned = through_device(1, "left-outside", [130.0, 200.0], [40.0, 80.0, 60.0], 35.0);
+    turned["placement"]["turn"] = json!(90);
+    let devices = json!([
+        turned,
+        on_rail(through_device(2, "right-inside", [120.0, 500.0], [40.0, 80.0, 60.0], 0.0), 0x45),
+        through,
+        plate_device(4, [100.0, 600.0], SIZE, 0, true),
+        through_device(5, "door-outside", [200.0, 500.0], [40.0, 40.0, 70.0], 45.0),
+        through_device(6, "back-outside", [100.0, 300.0], [40.0, 40.0, 70.0], 10.0),
+    ]);
+    let rails = [rail(0x45, "right-inside", [30.0, 500.0], 190.0), rail(0x46, "door-inside", [50.0, 300.0], 400.0)];
+    x["runs"].as_array_mut().unwrap().extend(rails);
+    (x["cut_outs"], x["fitted_plates"], x["devices"]) = (cuts, json!([gland, side]), devices);
+    x
+}
+
+/// What comes back is where ECAD has it, on every wall: each place, turn and rail, how deep a device is and how much of it is in front.
+#[test]
+fn what_stands_on_a_wall_goes_back_as_it_came() {
+    let x = on_walls();
+    let mut c = Cabinet::of(sealed(x.clone()));
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("6 devices, 4 rails and trunking runs, 2 fitted plates and 5 cut-outs"), "{words}");
+    assert!(!words.contains("well off") && !words.contains("cannot be found") && !words.contains("not exported"), "{words}");
+    let f = c.file();
+    assert_eq!(f["left_out"], json!([]));
+    for d in x["devices"].as_array().unwrap() {
+        let (tag, found) = (&d["tag"], device(&f, d["tag"].as_str().unwrap()));
+        for key in ["face", "at", "turn"] {
+            assert_eq!(found["placement"][key], d["placement"][key], "{tag} {key}");
+        }
+        assert_eq!((&found["size"], found["placement"]["rail"].is_null()), (&d["size"], d["placement"]["rail"].is_null()), "{tag}");
+    }
+    // Through its face, by what is not behind it; on a rail 7.5 mm deep, from the wall's outer side, which is 2 mm behind the inner one.
+    let fronts = [1, 2, 3, 4, 5, 6].map(|n| device(&f, &format!("-K{n}"))["front"].clone());
+    assert_eq!(fronts, [25.0, 69.5, 30.0, 67.5, 25.0, 60.0].map(|v| json!(v)));
+    let run = |face: &str| f["runs"].as_array().unwrap().iter().find(|r| r["face"] == face).unwrap();
+    assert_eq!((&run("right-inside")["from"], &run("right-inside")["axis"]), (&json!([30.0, 500.0]), &json!("horizontal")));
+    assert_eq!(run("door-inside")["from"], json!([50.0, 300.0]));
+    assert_eq!(device(&f, "-K2")["placement"]["rail"], run("right-inside")["id"]);
+    // The door's front is 246 mm before the plate's.
+    assert_eq!(f["enclosure"]["room"], json!(246.0));
+    let plates: Vec<Value> = (x["fitted_plates"].as_array().unwrap().iter())
+        .map(|p| {
+            let mut p = p.clone();
+            p["agreed"] = Value::Null;
+            // The part as the 3D design has it, which knows no supplier.
+            p["part"].as_object_mut().unwrap().remove("supplier_part_no");
+            p
+        })
+        .collect();
+    assert_eq!(f["fitted_plates"], json!(plates));
+    let by_id = |c: &Value| (c["id"].as_str().unwrap().to_string(), [c["face"].clone(), c["at"].clone(), c["shape"].clone()]);
+    let of = |v: &Value| v["cut_outs"].as_array().unwrap().iter().map(by_id).collect::<BTreeMap<_, _>>();
+    assert_eq!(of(&f), of(&x));
+    let views: Vec<&str> = f["enclosure"].as_object().unwrap().iter().filter(|(_, v)| v["view"].is_string()).map(|(k, _)| k.as_str()).collect();
+    assert_eq!(views, ["door", "plate"], "no wall is drawn in the file");
+}
+
+/// Moved in 3D, each goes back with its new place: a cut-out with the plate it is in, and a plate to another wall.
+#[test]
+fn a_fitted_plate_is_followed_with_the_cut_out_in_it() {
+    let x = on_walls();
+    let mut c = Cabinet::of(sealed(x));
+    c.stand.shift("Gland plate 1", [15.0, -10.0, 0.0]);
+    let hole = c.holes.iter_mut().find(|h| h.0 == "Gland plate 1").unwrap();
+    (hole.1[0], hole.1[1]) = (hole.1[0] + 15.0, hole.1[1] - 10.0);
+    c.export();
+    let f = c.file();
+    // Up is towards the front on the outside of the bottom.
+    assert_eq!(f["fitted_plates"][0]["at"], json!([315.0, 130.0]));
+    let cut = f["cut_outs"].as_array().unwrap().iter().find(|o| o["id"].as_str().unwrap().ends_with("71")).unwrap();
+    assert_eq!((&cut["face"], &cut["at"]), (&json!("bottom-outside"), &json!([275.0, 140.0])));
+    // On a face it does not stand at, it is said, and with no part it is not in the file.
+    locate(&mut c.stand, &format!("pni-{:032x}", 0x61), "right-inside");
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("well off that: Side mounting plate 1 (Right in)"), "{words}");
+    press(&mut c, "unassign", &format!("pni-{:032x}", 0x61)).unwrap();
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("Side mounting plate 1 has no part assigned, so nothing is exported of it"), "{words}");
+    assert_eq!(c.file()["fitted_plates"].as_array().unwrap().len(), 1);
+}
+
+/// With the wall whole one would see what is behind the hole, so only its outermost part is drawn.
+#[test]
+fn a_cut_out_that_is_gone_from_a_wall_is_said_by_the_wall() {
+    let mut c = Cabinet::of(sealed(on_walls()));
+    c.holes.retain(|h| h.0 != "Enclosure left");
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("1 cut-out of the left side cannot be found in 3D"), "{words}");
+    press(&mut c, "unassign", "enclosure").unwrap();
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("1 cut-out of the left side is not exported") && words.contains("1 cut-out of the back is not exported"), "{words}");
 }
 
 /// Every command a run of `export` asks SolidCraft for, over a cabinet that needs all it can do.
@@ -838,12 +1027,12 @@ fn the_face_of_a_device_is_its_location_and_one_that_stands_well_off_it_is_named
     let f = c.file();
     let face = |f: &Value, tag: &str| device(f, tag)["placement"]["face"].clone();
     assert!(["-K1", "-K2", "-K3"].iter().all(|k| face(&f, k) == "plate") && left_out(&f).is_empty(), "{}", f["left_out"]);
-    assert!(words.contains("stands well off that: -K2 (Inside), -K3 (Inside). Move it, or set its Location"), "{words}");
-    locate(&mut c.stand, "-K2", "door");
+    assert!(words.contains("stands well off that: -K2 (Plate), -K3 (Plate). Move it, or set its Location"), "{words}");
+    locate(&mut c.stand, "-K2", "door-outside");
     let words = c.export()["message"].as_str().unwrap().to_string();
     let f = c.file();
-    assert_eq!((face(&f, "-K1"), face(&f, "-K2")), (json!("plate"), json!("door")));
-    assert!(words.contains("well off that: -K3 (Inside)."), "{words}");
+    assert_eq!((face(&f, "-K1"), face(&f, "-K2")), (json!("plate"), json!("door-outside")));
+    assert!(words.contains("well off that: -K3 (Plate)."), "{words}");
 }
 
 /// ECAD's rail is no rail of the door.
@@ -852,10 +1041,10 @@ fn a_device_moved_from_the_plate_to_the_door_is_exported_on_the_door_once_it_is_
     let mut c = Cabinet::of(with_devices(vec![plate_device(1, [200.0, 300.0], SIZE, 0, true)]));
     let door = c.stand.corners("Door").1[1];
     c.stand.stand_at("-K1", 200.0, 300.0, door + 30.0);
-    locate(&mut c.stand, "-K1", "door");
+    locate(&mut c.stand, "-K1", "door-outside");
     c.export();
     let k1 = device(&c.file(), "-K1").clone();
-    assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"]), (&json!("door"), &Value::Null));
+    assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"]), (&json!("door-outside"), &Value::Null));
 }
 
 /// A terminal strip made of one block's model placed three times is as wide as all of them, and a device kept inside
@@ -875,7 +1064,7 @@ fn every_placement_in_a_device_counts_and_a_device_inside_another_is_its_own() {
     c.export();
     let f = c.file();
     assert_eq!(device(&f, "-K1")["size"], json!([120.0, 80.0, 60.0]));
-    assert_eq!((&device(&f, "-K2")["size"], &device(&f, "-K2")["placement"]["face"]), (&json!([40.0, 80.0, 60.0]), &json!("door")));
+    assert_eq!((&device(&f, "-K2")["size"], &device(&f, "-K2")["placement"]["face"]), (&json!([40.0, 80.0, 60.0]), &json!("door-outside")));
 }
 
 /// A maker's plate stands where the maker has it, and a stud on it does not bring it forward.

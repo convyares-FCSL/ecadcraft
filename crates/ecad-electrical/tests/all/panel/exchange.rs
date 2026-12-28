@@ -1,7 +1,7 @@
 //! The panel exchange file: one small enclosure written as its golden file, the same bytes and fingerprint
 //! every time, a new fingerprint after a change, devices mounted elsewhere left out, and the strict reader.
 
-use ecad_electrical::panel::exchange::{self, EnclosureFace, ExchangeShape, PanelExchange};
+use ecad_electrical::panel::exchange::{self, ExchangeShape, PanelExchange};
 use ecad_model::geometry::units::Mm;
 use ecad_model::naming::tag::{TagSlot, TagState};
 use ecad_model::objects::devices::PartText;
@@ -127,7 +127,7 @@ fn what_is_written_devices_in_tag_order_and_elsewhere_left_out() {
     let k = x.device(&format!("cmp-{}", K01.hex())).unwrap();
     assert_eq!(k.size, Some([45.0, 90.0, 75.0]));
     let place = k.placement.as_ref().unwrap();
-    assert_eq!((place.face, place.at, place.turn), (EnclosureFace::Plate, [62.5, 600.0], 0));
+    assert_eq!((place.face, place.at, place.turn), (Face::Plate, [62.5, 600.0], 0));
     assert_eq!(place.rail, Some(format!("pni-{}", RAIL.hex())));
     let s = x.device(&format!("cmp-{}", S01.hex())).unwrap();
     assert_eq!(s.cut_out, Some(ExchangeShape::Round(22.5)));
@@ -196,6 +196,7 @@ fn an_export_names_the_drawing_last_taken_outside_its_fingerprint() {
                 size: e.size,
                 plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: AssetHash([1; 32]) },
                 door: None,
+                room: None,
                 left_out: Vec::new(),
             }));
         }
@@ -217,12 +218,12 @@ fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
     let text = String::from_utf8(bytes).unwrap();
     let cases: &[(String, &str)] = &[
         (text.replace("ecad.panel-exchange", "ecad.panel-other"), "its format is not ecad.panel-exchange"),
-        (text.replace("\"version\":4", "\"version\":5"), "only version 4 is read"),
-        (text.replace("\"version\":4", "\"version\":3"), "it is version 3 and only version 4 is read: export the panel again"),
+        (text.replace("\"version\":5", "\"version\":6"), "only version 5 is read"),
+        (text.replace("\"version\":5", "\"version\":4"), "it is version 4 and only version 5 is read: export the panel again"),
         (text.replace("\"id\":\"prj-", "\"id\":\"prj-x"), "is not a project id"),
         (text.replace("\"id\":\"enc-", "\"id\":\"enc-1"), "is in enclosure"),
         (text.replace("\"loc-", "\"here-"), "is not a location's id and designation"),
-        (text.replace("\"face\":\"door\"", "\"face\":\"back\""), "unknown variant `back`"),
+        (text.replace("\"face\":\"door-outside\"", "\"face\":\"door\""), "door"),
         (text.replace("\"frame\":", "\"colour\":\"red\",\"frame\":"), "unknown field"),
         (text.replace("\"drawing_taken\":null", "\"drawing_taken\":\"9F2C\""), "its drawing_taken is not 64 hex digits"),
         (text.replace("\"drawing_taken\":null,", ""), "missing field `drawing_taken`"),
@@ -237,6 +238,134 @@ fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
         assert!(e.starts_with("The panel exchange file is not one ECAD can read: "), "{e}");
         assert!(e.contains(words), "{words}: {e}");
     }
+}
+
+/// Nothing is left out for the face it stands on: a device and a run on a wall, a fitted plate with a hole in it, and the room.
+#[test]
+fn what_stands_on_a_wall_and_a_fitted_plate_are_written() {
+    let mut doc = project();
+    let (gland, hole) = (PanelItemId(0x70), PanelItemId(0x71));
+    doc.edit_parts(|p| {
+        p.enclosures.get_mut(&ENC).unwrap().room = Some(Mm(180.0));
+        let duct = p.panel_items.get_mut(&DUCT).unwrap();
+        duct.face = Face::LeftInside;
+        let item = |kind, plate| PanelItem { face: Face::BottomOutside, kind, plate, ..duct.clone() };
+        let shape = CutOutShape::Round { diameter: Mm(20.0) };
+        let fitted = PanelItemKind::FittedPlate {
+            usage: Default::default(),
+            at: FacePt::new(300.0, 125.0),
+            size: Size2::new(200.0, 100.0),
+            part: Default::default(),
+        };
+        let items = [(gland, item(fitted, None)), (hole, item(PanelItemKind::CutOut { at: FacePt::new(250.0, 125.0), shape }, Some(gland)))];
+        p.panel_items.extend(items);
+        let on = p.representations.get_mut(&RepresentationId(0x62)).unwrap();
+        let Form::Footprint(place) = &mut on.form else { panic!("a footprint") };
+        (place.face, place.at, place.plate) = (Face::BottomOutside, FacePt::new(350.0, 125.0), Some(gland));
+    });
+    doc.check().unwrap();
+    let x = export(&doc);
+    let id = Some(format!("pni-{}", gland.hex()));
+    let place = x.device(&format!("cmp-{}", S01.hex())).unwrap().placement.clone().unwrap();
+    assert_eq!((place.face, &place.plate), (Face::BottomOutside, &id));
+    assert!(x.runs.iter().any(|r| matches!(r, exchange::ExchangeRun::Trunking { face: Face::LeftInside, plate: None, .. })));
+    assert_eq!((x.cut_outs[0].face, &x.cut_outs[0].plate), (Face::BottomOutside, &id));
+    let p = &x.fitted_plates[0];
+    assert_eq!((Some(&p.id), p.face, p.at, p.size), (id.as_ref(), Face::BottomOutside, [300.0, 125.0], [200.0, 100.0]));
+    assert_eq!((x.enclosure.room, x.counts().fitted_plates), (Some(180.0), 1));
+    assert_eq!(exchange::read(&exchange::canonical(&x).unwrap()).unwrap(), x, "round trip");
+}
+
+/// A trunking type of one's own, an IP code, a stepped device and the order its terminals are printed in. Of these only the type and the shape
+/// make a drawing out of date.
+#[test]
+fn a_type_of_ones_own_a_shape_and_the_printed_terminals_are_written() {
+    use ecad_model::objects::device_front::{DeviceEdge, DeviceShape, Seat};
+    let doc = project();
+    let before = export(&doc);
+    let mut changed = doc.clone();
+    changed.edit_parts(|p| {
+        p.enclosures.get_mut(&ENC).unwrap().ip_rating = Some(serde_json::from_str(r#""IP65""#).unwrap());
+        for (n, label, seat) in [(0x81, "A2", Seat::new(DeviceEdge::Bottom, 1, 3)), (0x82, "1/L1", Seat::new(DeviceEdge::Top, 2, 1))] {
+            let point = ecad_model::ConnectionPoint {
+                owner: K01.into(),
+                label: Some(label.parse().unwrap()),
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+                polarity: None,
+                not_used: false,
+                heading: None,
+                seat,
+            };
+            p.connection_points.insert(ecad_model::ConnectionPointId(n), point);
+        }
+    });
+    let x = export(&changed);
+    let k = x.device(&format!("cmp-{}", K01.hex())).unwrap();
+    let printed: Vec<_> = k.terminals.iter().map(|t| (t.label.as_str(), t.edge, t.row, t.place)).collect();
+    assert_eq!(printed, [("1/L1", DeviceEdge::Top, 2, 1), ("A2", DeviceEdge::Bottom, 1, 3)]);
+    assert_eq!((x.enclosure.ip_rating.as_deref(), &x.fingerprint), (Some("IP65"), &before.fingerprint), "a drawing shows neither");
+    changed.edit_parts(|p| {
+        let PanelItemKind::Trunking { trunking_type, .. } = &mut p.panel_items.get_mut(&DUCT).unwrap().kind else { panic!("trunking") };
+        *trunking_type = TrunkingType::parse("custom:Halogen-free").unwrap();
+        p.devices.get_mut(&K01).unwrap().datasheet.shape = Some(DeviceShape::Stepped { nose: Some(Mm(45.0)), shoulder: None });
+        // With no size there is no shape.
+        p.devices.get_mut(&F01).unwrap().datasheet.shape = Some(DeviceShape::Round);
+    });
+    let x = export(&changed);
+    assert_ne!(x.fingerprint, before.fingerprint);
+    assert!(x.runs.iter().any(|r| matches!(r, exchange::ExchangeRun::Trunking { trunking_type, .. } if trunking_type.name() == "Halogen-free")));
+    let shape = |d: DeviceId| x.device(&format!("cmp-{}", d.hex())).unwrap().shape.clone();
+    assert_eq!((shape(K01), shape(F01)), (Some(exchange::ExchangeDeviceShape::Stepped { nose: Some(45.0), shoulder: None }), None));
+    let bytes = exchange::canonical(&x).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains(r#""type":{"custom":"Halogen-free"}"#) && text.contains(r#""shape":{"stepped":{"nose":45.0,"shoulder":null}}"#), "{text}");
+    assert_eq!(exchange::read(&bytes).unwrap(), x, "round trip");
+}
+
+/// A comb busbar is one of the devices, where the devices it lies across put it and as long as they span.
+#[test]
+fn a_comb_busbar_is_a_device_with_its_worked_out_place() {
+    use ecad_model::objects::panel::{BusbarEdge, BusbarEnds, DeviceSize};
+    let bar = DeviceId(0x55);
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.insert(bar, device("-WB1", Datasheet { size: Some(DeviceSize::new(1000.0, 16.0, Some(30.0))), ..Datasheet::default() }, None));
+        let kind = PanelItemKind::Busbar { device: bar, rail: RAIL, ends: BusbarEnds::Between { from: K01, to: K01 }, edge: BusbarEdge::Bottom };
+        p.panel_items.insert(PanelItemId(0x72), PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, plate: None, in_3d: None });
+    });
+    let x = export(&doc);
+    let d = x.device(&format!("cmp-{}", bar.hex())).unwrap();
+    let place = d.placement.as_ref().unwrap();
+    assert_eq!((d.size, place.at, place.turn, &place.rail), (Some([45.0, 16.0, 30.0]), [62.5, 547.0], 0, &None));
+    let k = format!("cmp-{}", K01.hex());
+    let ends = exchange::ExchangeEnds::Between { from: k.clone(), to: k };
+    assert_eq!(d.across, Some(exchange::ExchangeAcross { rail: format!("pni-{}", RAIL.hex()), ends, edge: BusbarEdge::Bottom }));
+    assert_eq!(exchange::read(&exchange::canonical(&x).unwrap()).unwrap(), x, "round trip");
+}
+
+/// The depth is the whole one where the device goes through its face, and says how much of it is behind.
+#[test]
+fn a_through_devices_depth_is_both_parts_of_it() {
+    let of = |face, mounting| {
+        let mut doc = project();
+        doc.edit_parts(|p| {
+            let sheet = &mut p.devices.get_mut(&S01).unwrap().datasheet;
+            sheet.size = Some(ecad_model::objects::panel::DeviceSize::new(30.0, 30.0, Some(20.0)));
+            (sheet.behind, sheet.mounting) = (Some(Mm(48.0)), mounting);
+            let on = p.representations.get_mut(&RepresentationId(0x62)).unwrap();
+            let Form::Footprint(place) = &mut on.form else { panic!("a footprint") };
+            place.face = face;
+        });
+        let d = export(&doc).device(&format!("cmp-{}", S01.hex())).unwrap().clone();
+        (d.size.map(|s| s[2]), d.behind)
+    };
+    assert_eq!(of(Face::DoorOutside, Some(Mounting::Door)), (Some(68.0), Some(48.0)));
+    assert_eq!(of(Face::RightOutside, None), (Some(68.0), Some(48.0)));
+    assert_eq!(of(Face::Plate, Some(Mounting::Door)), (Some(20.0), None), "it stands on the plate");
+    assert_eq!(of(Face::DoorOutside, Some(Mounting::Plate)), (Some(20.0), None), "it is screwed on");
 }
 
 #[test]

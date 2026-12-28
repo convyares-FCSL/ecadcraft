@@ -3,10 +3,11 @@
 A panel layout page shows any side of a cabinet, outside and inside, and the cabinet cut open from the side, which tells whether the shut door
 clears what stands behind it.
 
-**Partly built.** This is the approved design; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
+**Built**, and not yet tried by hand; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
 built ([Panel layout](../user/panel-layout.md#sides)). So are fitted plates, by hand ([Fitted plates](../user/panel-layout.md#fitted-plates)), and the
-depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates to and from 3D, and true
-outlines in the depth views, are not.
+depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates go
+to 3D and come back ([Panel layout in 3D](../user/panel-3d.md#other-sides)), and the depth views draw a device with its outline from 3D
+([Outlines from the side](../user/panel-3d.md#outlines-from-the-side)). The plugin sends walls and outlines from version 0.2.16 on.
 
 ![An A3 layout page with a depth view, the plate, the door and the right side, the list that chooses them, and the depth view from sizes and from 3D](../images/panel-side-views.png)
 
@@ -127,12 +128,17 @@ What the plugin does:
 - **Rails and trunking on walls** are assigned as those on the plate are, in a component for each face, whose location says which. A fitted plate is assigned from the
   list, as the door is.
 
-What must hold while ECAD has walls and the exchange files do not:
+What an update from 3D holds to:
 
-- **Files keep their words.** `door-outside` is written and read as `door`, and a device on another new face is exported as not placed. The export says so.
-- **An update from 3D leaves a device alone that ECAD has on a wall.** It is not asked about as gone, or as standing on a face the page lacks.
-- **An update splits a through device's depth.** 3D gives the whole depth, and `front` says how much of it is before the door. The two parts are compared with the
+- **It never ticks a view.** What it puts on a side that no page shows is named by the check for that.
+- **Fitted plates are compared, asked about and moved as rails are**, and take along what stands on them. Which plate a thing is on stays ECAD's: 3D does not say.
+- **It splits a through device's depth.** 3D gives the whole depth, and `front` says how much of it is before the door. The two parts are compared with the
   depth and the depth behind; taken whole, an accepted size would stand the device out of the door by all of its depth. An export adds the two up again.
+- **Size and depth behind are one question.** Answered apart, the whole depth of the datasheet could stay in front while 3D's part behind the door is added to it, and
+  the device would count twice. As in 3D is preset when ECAD has the whole depth and no depth behind, as that is the same device, not split; also when all that
+  differs is blank in ECAD, or changed in 3D alone. Else As in ECAD is: a blank depth behind then stays blank, and the depth view says it is not checked.
+- **The parts follow the face the device ends on.** One taken to the plate has no depth behind any more. One that ECAD keeps in the door while 3D has it on the plate,
+  or the other way round, takes the whole depth: ECAD's two parts stay when they add up to it, else it is not split.
 
 ## Left out
 

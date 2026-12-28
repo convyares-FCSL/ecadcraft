@@ -57,7 +57,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
     let label = crate::checks::panel::row_label(r);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if resp.on_hover_text(tr!("inspector.checks_tab.show_it_on_the_page")).clicked() {
-        out.push(Action::GotoCheck(Box::new(r.check.clone())));
+        out.push(Action::OpenCheck(Box::new(r.check.clone())));
     }
     ui.add_space(space::S);
     // Wrapped, so long fix names go to a next line instead of past the panel's edge.
@@ -86,7 +86,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
         }
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "\u{2192}", w::font(ui, ui_type::TITLE), w::text_2());
         if go.on_hover_text(tr!("inspector.checks_tab.go_to_it")).clicked() {
-            out.push(Action::GotoCheck(Box::new(r.check.clone())));
+            out.push(Action::OpenCheck(Box::new(r.check.clone())));
         }
     });
     ui.add_space(space::S);

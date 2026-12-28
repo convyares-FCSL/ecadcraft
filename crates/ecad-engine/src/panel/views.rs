@@ -5,6 +5,7 @@
 //!   ([`crate::Project::images_for`]), so the window, a print, an export and an issued revision all draw the same.
 //! - A view is read from its bytes once ([`Views::of`]) and kept by its hash, for every project of the process: the same
 //!   hash is the same view. What no page asked for longest goes first, once more than [`MOST_KEPT`] bytes of views are kept.
+//! - A device's outline from the side is one of the views a page shows only while it shows a depth view ([`Views::from_side`]).
 //! - A picture is drawn at its true size, its middle where the device's is, and is never stretched. When ECAD's size of the
 //!   device is no longer the one the picture belongs to, or the view is lost, a rectangle stands in for it ([`StandIn`]).
 //!
@@ -19,6 +20,7 @@ use ecad_canvas::geom::{Circle, PolyVertex, Vec2};
 use ecad_electrical::panel::from_3d::same_front;
 use ecad_electrical::panel::part_view::{PartView, Point, Segment, Shape};
 use ecad_electrical::panel::{Footprint, footprint_size, footprints};
+use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Face, QuarterTurn, Size2};
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{Document, Enclosure, PageId, PageKind, Pt};
@@ -41,11 +43,16 @@ pub enum StandIn {
 #[derive(Debug, Clone, Default)]
 pub struct Views(BTreeMap<AssetHash, Arc<PartView>>);
 
-/// The views panel layout page `page` shows: its enclosure's faces' and its devices'. None for any other page.
+/// The views panel layout page `page` shows: its enclosure's faces' and its devices', from the side too when it shows a depth view. None for any
+/// other page.
 pub(crate) fn shown(doc: &Document, page: PageId) -> Vec<AssetHash> {
-    let Some(PageKind::PanelLayout { enclosure, .. }) = doc.pages().get(&page).map(|p| p.kind) else { return Vec::new() };
-    let faces = doc.enclosures().get(&enclosure).into_iter().flat_map(Enclosure::views);
-    faces.chain(footprints(doc, enclosure).into_iter().filter_map(|f| Some(f.place.in_3d?.shape?.picture.view))).collect()
+    let Some(PageKind::PanelLayout { enclosure, view, .. }) = doc.pages().get(&page).map(|p| p.kind) else { return Vec::new() };
+    let mut out: Vec<AssetHash> = doc.enclosures().get(&enclosure).into_iter().flat_map(Enclosure::views).collect();
+    for s in footprints(doc, enclosure).into_iter().filter_map(|f| f.place.in_3d?.shape) {
+        out.push(s.picture.view);
+        out.extend(s.from_left.filter(|_| view.shows_depth()).map(|p| p.view));
+    }
+    out
 }
 
 /// A view that was read, or `None` for bytes that are no view.
@@ -132,6 +139,19 @@ impl Views {
         self.fitting(&s.picture.view, s.picture.fits, footprint_size(doc, f.device).size)
     }
 
+    /// The outline from the cabinet's left of the device of footprint `f`, whose whole depth is `depth`, and whether it is to be mirrored: on the
+    /// other side of the door than in 3D the device faces the other way. `None` when its box stands in: 3D gave no outline or one of
+    /// another size or turn, or the view is lost.
+    pub fn from_side(&self, doc: &Document, f: &Footprint, depth: f64) -> Option<(&PartView, bool)> {
+        let in_3d = f.place.in_3d.as_ref().filter(|d| d.turn == f.place.turn)?;
+        let picture = in_3d.shape?.from_left?;
+        let size = footprint_size(doc, f.device).size;
+        let height = if f.place.turn.is_sideways() { size.width } else { size.height };
+        let now = Size2 { width: Mm(depth), height };
+        let view = self.fitting(&picture.view, picture.fits, now).ok()??;
+        Some((view, (in_3d.face == Face::DoorInside) != (f.place.face == Face::DoorInside)))
+    }
+
     /// The outline of `face` of `enc` with its holes; `Ok(None)` when 3D gave none, as for a wall. The door's is as seen from in front,
     /// so its inside is it mirrored ([`Seat::mirrored`]).
     ///
@@ -148,7 +168,7 @@ impl Views {
     }
 }
 
-/// Each device and face of panel layout page `page` that a rectangle stands in for, and why. Empty for any other page.
+/// Each device and face of panel layout page `page` that a rectangle stands in for on its own face, and why. Empty for any other page.
 pub fn stand_ins(doc: &Document, page: PageId, views: &Views) -> Vec<(PanelObject, StandIn)> {
     let Some(PageKind::PanelLayout { enclosure, .. }) = doc.pages().get(&page).map(|p| p.kind) else { return Vec::new() };
     let Some(enc) = doc.enclosures().get(&enclosure) else { return Vec::new() };

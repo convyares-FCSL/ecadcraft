@@ -56,7 +56,7 @@ pub(crate) struct Subject<'a> {
     /// The bodies drawn, by their names in the design, and the box round them on the face.
     pub(crate) bodies: Vec<String>,
     pub(crate) flat: Flat,
-    /// The bodies to cut off behind the door's face, each as the box to take away.
+    /// The bodies to cut off behind their face, each as the box to take away.
     pub(crate) cuts: Vec<Block>,
 }
 
@@ -66,7 +66,7 @@ pub(crate) struct Drawn {
     pub(crate) outline: Vec<Region>,
     /// `None` when they could not be made or read.
     pub(crate) lines: Option<Vec<Line>>,
-    /// Whether a body that passes through the door could not be cut and is drawn whole.
+    /// Whether a body that passes through its face could not be cut and is drawn whole.
     pub(crate) uncut: bool,
 }
 
@@ -168,7 +168,7 @@ impl Studio {
             }),
         };
         let curves = front.as_ref().map(Picture::curves).unwrap_or_default();
-        let outline = outline(host, s, &flat, curves)?;
+        let outline = outline(host, &s.bodies, s.pose, &flat, curves)?;
         if !s.cuts.is_empty() {
             go_back(host, &self.base, true)?;
         }
@@ -251,11 +251,15 @@ impl Studio {
     }
 }
 
-/// What the part covers, traced from its silhouette.
-fn outline(host: &mut dyn Host, s: &Subject, flat: &Flat, curves: &[picture::Curve]) -> Result<Vec<Region>, Error> {
+/// What `bodies` cover as one looks at the side of `pose`, in its box before the turn: traced from their silhouette, on the lines `curves` where there are any.
+/// `flat` is the box round them. Empty when SolidCraft cannot say.
+///
+/// # Errors
+/// Whatever ends the run.
+pub(crate) fn outline(host: &mut dyn Host, bodies: &[String], pose: &Pose, flat: &Flat, curves: &[picture::Curve]) -> Result<Vec<Region>, Error> {
     let [w, h, _] = flat.size();
     let rows = (COLUMNS * h / w.max(1e-6)).clamp(16.0, ROWS).round() as u64;
-    let seen = match host.run("inspect.silhouette", &json!({"bodies": s.bodies, "view": s.pose.side.view(), "rows": rows})) {
+    let seen = match host.run("inspect.silhouette", &json!({"bodies": bodies, "view": pose.side.view(), "rows": rows})) {
         Err(Error::Command { .. }) => return Ok(Vec::new()),
         seen => seen?,
     };
@@ -269,8 +273,8 @@ fn outline(host: &mut dyn Host, s: &Subject, flat: &Flat, curves: &[picture::Cur
     let pixel = (high[1] - low[1]) / mask.len().max(1) as f64;
     let place = |p: Mm| {
         let (r, u) = (low[0] + p[0] * pixel, high[1] - p[1] * pixel);
-        let [x, y, _] = s.pose.side.flat([0, 1, 2].map(|k| r * right[k] + u * up[k]));
-        s.pose.on_part([x, y])
+        let [x, y, _] = pose.side.flat([0, 1, 2].map(|k| r * right[k] + u * up[k]));
+        pose.on_part([x, y])
     };
     Ok(silhouette::regions(&mask, &place, pixel, curves))
 }

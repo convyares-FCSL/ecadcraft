@@ -125,7 +125,7 @@ fn two_different_places_with_no_agreement_are_asked() {
 #[test]
 fn a_rail_and_a_cut_out_are_compared_the_same_way() {
     let (mut ecad, mut design) = linked();
-    design.0["cut_outs"] = json!([{"id": exchange::item_text(PanelItemId(0x90)), "enclosure": design.0["enclosure"]["id"], "face": "door",
+    design.0["cut_outs"] = json!([{"id": exchange::item_text(PanelItemId(0x90)), "enclosure": design.0["enclosure"]["id"], "face": "door-outside",
         "at": [100.0, 700.0], "shape": {"round": 22.5}, "agreed": null}]);
     design.run(DUCT)["from"] = json!([40.0, 700.0]);
     let s = ecad.update(&design.send(), &[]);

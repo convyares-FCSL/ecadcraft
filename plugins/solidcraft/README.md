@@ -26,7 +26,7 @@ for every project. The steps a person follows are in the user guide
 
 | Entry | Effect | What it does |
 | --- | --- | --- |
-| `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Keeps the data [in the design](#what-the-design-keeps) and touches nothing in 3D. One undo step, or none when ECAD has nothing new. Returns `new`, `gone_from_ecad` and `retagged`. |
+| `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail or anything on a fitted plate that the file does not hold, a size below zero, or a word that is none of ECAD's twelve faces. Keeps the data [in the design](#what-the-design-keeps) and touches nothing in 3D. One undo step, or none when ECAD has nothing new. Returns `new`, `gone_from_ecad` and `retagged`. |
 | `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, the lists read again either way, and [the tags in 3D](#tags-in-3d) put right; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new and every tag is right. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `refresh` | edit | For agents, and in no menu. Fills the lists and returns them: `cabinet` (the enclosure, the door and the plate), `runs` (the components assigned as rails and as trunking), `rails` ([their names](#the-list-of-rails)) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
@@ -37,15 +37,15 @@ for every project. The steps a person follows are in the user guide
 | `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
 | `unassign` | edit | For agents, and in no menu. Takes the device of the row clicked off its part. One undo step. |
 | `assign-unassign` | edit | The person's button **Assign/Unassign**: does whichever of the two [fits what is selected](#the-one-button-for-both). One undo step. |
-| `location` | edit | The ribbon's **Location**, a form with one field, `location`: `inside`, `door`, `left`, `right`, `top` or `bottom`. Sets by hand [where the row clicked is located](#locations): a device, a rail's component, or the components of rails or trunking that are selected, else all of them. The form opens with the location it has. One undo step. |
-| `auto-locate` | edit | **Auto locate**: measures [where everything assigned stands](#measuring-the-locations) and keeps that as its location, but for what was set by hand. Returns `devices`, `by_hand`, `at_no_face` and `pieces_apart`. With the enclosure, the door or the plate not assigned it changes nothing and opens the form of the next. One undo step. |
+| `location` | edit | The ribbon's **Location**, a form with one field, `location`: one of [the twelve faces](#locations), by the word the files have for it. Sets by hand where the row clicked is located: a device, a fitted plate, a rail's component, or the components of rails or trunking that are selected, else all of them. The form opens with the location it has. One undo step. |
+| `auto-locate` | edit | **Auto locate**: measures [where everything assigned stands](#measuring-the-locations) and keeps that as its location, but for what was set by hand. Returns `devices`, `fitted_plates`, `by_hand`, `at_no_face` and `pieces_apart`. With the enclosure, the door or the plate not assigned it changes nothing and opens the form of the next. One undo step. |
 | `auto-locate-with` | edit | As `auto-locate`, with `enclosure`, `door` and `plate`, picks of SolidCraft's of a body or a face, which it assigns first. One left out is done without. |
 | `auto-assign` | edit | **Auto assign**: assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
 | `make-box` | edit | [A box](#make-box) for the device of the row clicked, which has no part, assigned to it. One undo step. |
 | `put-on-rail` | edit | The ribbon's **Put on rail**, a form: [seats a device on a rail](#put-on-rail) with a joint along it. `seat`, `top`, `bottom` and `rail` are lists of one pick of SolidCraft's (`{"type": "face", "body", "index", "point"}`), `height` and `depth` millimetres; all may be left out. `keep_open` opens the form again and is for a person only. Returns `device`, `rail`, `joint` and `moved`. One undo step. |
 | `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the door or the plate, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
 | `draw-as` | edit | For agents, and in no menu: the same with the state given, `as`: `detailed` or `outline`. |
-| `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
+| `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now`, `outlines_drawn_now` (those from the side) and `left_out`. |
 | `export-with` | edit | As `export`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `export` has to ask; without a window that run ends instead, naming the parts and this entry. |
 
 ### The panel drawing file
@@ -56,6 +56,10 @@ for every project. The steps a person follows are in the user guide
   writes it as an SVG; `inspect.silhouette` gives what the part covers, and the outline is that edge laid on the lines drawn. So the design, the
   person's drawings and the undo list are as before, also after a run that failed or was stopped. A plain box is its rectangle and is not
   drawn.
+- **The outline from the left** of a device on the plate or the door is of all of it as it stands, also of what is behind the door. One `inspect.silhouette` gives it,
+  of 1024 rows at most, so a step in it is right to a thousandth of the device's height. Nothing is drawn or cut for it, so no part is too heavy for it. A part SolidCraft gives no silhouette of
+  goes without, and the message names it. It is kept as the views are, with the faces and edges of the part as it stands: turned, a part has another, and moved the same. The faces read for
+  the view from in front are used for it, so only bodies that view leaves out are read besides.
 - **The file the views go through** is `part-view.svg` in the project's subfolder. A plugin cannot delete a file, so it is one name for all and
   is emptied at the end. After a run SolidCraft ended by itself it holds the last part until the next.
 - **A view of more than 1 MiB** cannot be read by `files.read-file`, and a reply so long would end the run. The part becomes its outline, `too_heavy`.
@@ -66,9 +70,14 @@ for every project. The steps a person follows are in the user guide
   not sure, and the person is asked. All of it is in the design's own file; none of it counts as a change when nothing was drawn.
 - **Small gaps.** SolidCraft leaves gaps of up to 2 mm where an edge lies exactly beside or behind another. One of up to 0.1 mm is closed. For a
   longer one the part is drawn twice more, from a thousandth to either side, and the gap is closed when a line runs along it there.
-- **The door.** A body behind the door's face, or less than 1 mm in front of it, is left out; one that passes through is cut with a box inside the
-  checkpoint. A door that stands open is turned shut for the drawing with what is on it, about the edge nearest to a front corner of the enclosure.
-  One that is tilted or taken off is refused, asking to shut it.
+- **The outside of the door and of a wall.** Of a part located there a body behind the face, or less than 1 mm in front of it, is left out; one that passes through
+  is cut with a box inside the checkpoint. `front` is how far the part stands out of the face, on every face.
+- **An open door.** A door that stands open is turned shut for the drawing with what is on it, about the edge nearest to a front corner of the enclosure.
+  One that is tilted or taken off is refused, asking to shut it. Where an open door will be when shut is known well enough for a view and not for a measure, so `room` is `null` then.
+- **Fitted plates.** Each is written by its id in ECAD, with the place and the size of the box round its large bodies on the face it is [located](#locations) at. One that is there twice, or does not stand
+  square, is left out by name. The file does not say what is on which plate: that is ECAD's.
+- **Cut-outs.** A cut-out of ECAD is looked for among the holes in what it is cut in: the fitted plate, when that is assigned, else the plate, the door or the wall. Of a wall only the outermost 0.5 mm are drawn
+  for that, as what is behind the wall would show through the hole. Those drawings are not exported. An opening in the inside of a door or a wall is found from outside, and its place is given on the side ECAD has it on.
 - **Runs.** What the components assigned as rails and as trunking hold: each body in one is a run, and so is each component in one, whatever that is made of. A body inside another, as the lid of a
   trunking, is a piece of that. What the component is assigned as says which of the two it is; the section says the rail's profile, or none that is known. A run's id is worked out from the
   enclosure's id and its place in the design (the component's and placement's ids, or a body's name), so it is the same at each export and a copy's is another.
@@ -76,26 +85,27 @@ for every project. The steps a person follows are in the user guide
   is; with several, none. Every other hole is in the face's own view.
 - **Turn.** It is counted from how the part stood when it was assigned, which is taken for the turn ECAD has. When its box then is nearer the device's
   exported size the other way round, it is taken a quarter turn from that, so a part lying on its side is the device turned and not one of another size.
-- **Limits.** 150 devices of 40 shapes, of 246 faces each, take about a sixth of the instructions and a fifth of the memory SolidCraft allows a run,
-  and a real cabinet of 12 makers' models, 23,000 faces in all, a tenth of the instructions. SolidCraft ends a run past them, with nothing changed.
+- **Limits.** 150 devices of 40 shapes, of 246 faces each, take about an eighth of the instructions and a tenth of the memory SolidCraft allows a run,
+  and a real cabinet of 12 makers' models, 23,000 faces in all, a tenth of the instructions without the outlines from the left. SolidCraft ends a run past them, with nothing changed.
 
 ### What the design keeps
 
-**The panel**, in the plugin's own data in the design (`record.rs`): the export's fingerprint, project, enclosure, location, cut-outs and place in the
-exchange folder, and of each device its id, tag, description, location, size, part and place. Another import replaces it, and no link is in it.
+**The panel**, in the plugin's own data in the design (`record.rs`): the export's fingerprint, project, enclosure, location, cut-outs, fitted plates and place in the
+exchange folder, and of each device its id, tag, description, location, size, part and place, and how much of it is behind its face when it goes through that. Another import replaces it, and no link is in it.
 
 **Which part is which**, on the components, so that an undo, a deleted part and a pasted copy need no repair:
 
 | Property | On | Holds |
 | --- | --- | --- |
-| `ecad.role` | every part assigned | `enclosure`, `door`, `plate`, `device`, `rails` or `trunking` |
+| `ecad.role` | every part assigned | `enclosure`, `door`, `plate`, `device`, `rails`, `trunking` or `fitted-plate` |
 | `ecad.enclosure` | every part assigned | The ECAD id of the cabinet it is of (`enc-…`) |
 | `ecad.device` | a device | Its ECAD id (`cmp-…`) |
+| `ecad.plate` | a fitted plate | Its ECAD id (`pni-…`) |
 | `ecad.turn`, `ecad.base` | a device | The turn ECAD had it at when it was assigned, and how it stood then, from which its turn is counted |
 | `ecad.drawn` | a device, the door, the plate | `detailed` or `outline`, as the person chose; without it a device is detailed and a face an outline |
-| `ecad.location`, `ecad.located_by` | rails and trunking | [Where they are located](#locations), and `hand` when a person said so; without them they are inside |
+| `ecad.location`, `ecad.located_by` | rails and trunking | [Where they are located](#locations), and `hand` when a person said so; without them they are on the mounting plate |
 
-A device's own location is in the plugin's data, under `locations` by its id, and only when it is not as ECAD has it: it is the device's and stays when its part is unassigned or changed for another.
+The location of a device or a fitted plate is in the plugin's data, under `locations` by its id, and only when it is not as ECAD has it: it belongs to what ECAD has and stays when its part is unassigned or changed for another.
 
 A device's tag, its location code in ECAD and its part number are in the record alone: they follow ECAD at the next import, and a component keeps the name and part number it has.
 
@@ -105,7 +115,8 @@ instead of running it. Assigning takes the click once: the next part needs a cli
 device before it. Kept with it are the components that the click selected, or that were assigned, last; and for the forms of `location` and `auto-locate-with`, where that row is
 located and what of the cabinet is not assigned. SolidCraft gives what fills a form a quarter of a second, too little to measure a design.
 
-A design whose record is of another version was drawn by an earlier plugin, and every entry refuses it in words.
+A design whose record is of another version was drawn by an earlier plugin, and every entry refuses it in words. One whose panel was imported from an earlier version of the exchange file goes on once it is
+imported again: until then every other entry says to press **Export for 3D** in ECAD and then **Import/Refresh**. What is assigned is on the parts and stays.
 
 ### Importing again
 
@@ -115,7 +126,7 @@ another panel is refused. A part whose device is gone has a row of its own under
 ### The list of rails
 
 The rails are what `export` writes as rails ([runs](#the-panel-drawing-file)). They are numbered as ECAD numbers them (`run_names` in `crates/ecad-electrical/src/panel/checks.rs`), so that `Rail 1` is
-the same in both: the plate's before the door's, then by the upper edge from the top, then by the left edge, then by id. Those on the walls, which ECAD does not number, come after them. The places compared are those of the file, rounded alike.
+the same in both: face by face in the order of [the twelve](#locations), then by the upper edge from the top, then by the left edge, then by id. The places compared are those of the file, rounded alike.
 Which face a rail is on is the [location](#locations) of its component. A rail at an angle is not in
 the file and has no row; while the plate is not assigned, they are listed all the same. They are no devices: they do not count, and the entries for devices refuse them. A click selects the rail's
 bodies, not the whole component, and frames it with the devices on it.
@@ -158,8 +169,8 @@ A row on several parts keeps the one of them that is selected. Three things guar
 
 ### Make box
 
-The box has the device's size, turned as in ECAD. On the plate it stands at the device's place, on its rail when it has one; on the door its front is 10 mm before the
-door and the rest goes through, as what lies wholly behind the door is not exported. With no place in ECAD, or no plate or door to measure from, it stands to the right of
+The box has the device's size, turned as in ECAD. It stands at the device's place on its face, on its rail when it has one. One that goes through the door or a wall has as much
+behind the face as ECAD says; when ECAD does not say, its front is 10 mm before the face, as what lies wholly behind it is not exported. With no place in ECAD, or no plate, door or enclosure to measure from, it stands to the right of
 everything. Only a box at its place in ECAD is exported as agreed with ECAD. A device with no size gets none.
 
 ### Put on rail
@@ -199,8 +210,8 @@ outermost component of the device. Limits keep the whole width of the device on 
 
 SolidCraft lets no plugin switch to a perspective view, so a camera inside the cabinet shows nothing. The plugin therefore shows one half of the cabinet at a time (`seen.rs`):
 
-- **Outside**: the door, the enclosure, and every device, rail and piece of trunking [located](#locations) on the door or on a wall.
-- **Inside**: all else that is assigned, with the mounting plate. The plate goes with the inside because seen from the front it is behind the door, and all that is on it is hidden then.
+- **Outside**: the door, the enclosure, and every device, fitted plate, rail and piece of trunking [located](#locations) on the outside of the door or of a wall.
+- **Inside**: all else that is assigned: the mounting plate, and what is on it and on the inside of the door and the walls. The plate goes with the inside because seen from the front it is behind the door, and all that is on it is hidden then.
 
 `goto` shows the half that the part is of, hides the other and looks from the front. For a row with parts in both, as **Rails** may be, it shows the inside and every part of the row. `show-inside-outside` changes over
 without turning the view: with anything of the outside in view it shows the inside, else the outside. The part asked for and what holds something shown are never hidden, so an enclosure that is one component with
@@ -220,11 +231,22 @@ devices on its plate are named as not placed, and what is on the door comes out 
 
 ### Locations
 
-Each device is located **Inside**, on the **Door**, or on the **Left**, **Right**, **Top** or **Bottom** of the enclosure, and so is each component of rails or of trunking, for all in it.
+Each device and each fitted plate is located on one of ECAD's twelve faces, and so is each component of rails or of trunking, for all in it. Left and right are as seen from the front.
+
+| Face | In the lists | The word for `location` and in the files |
+| --- | --- | --- |
+| The mounting plate | **Plate** | `plate` |
+| The door | **Door out**, **Door in** | `door-outside`, `door-inside` |
+| The left side | **Left out**, **Left in** | `left-outside`, `left-inside` |
+| The right side | **Right out**, **Right in** | `right-outside`, `right-inside` |
+| The top | **Top out**, **Top in** | `top-outside`, `top-inside` |
+| The bottom | **Bottom out**, **Bottom in** | `bottom-outside`, `bottom-inside` |
+| The back | **Back out** | `back-outside` |
 
 - `export` writes the location as the face and measures the place on that face. It guesses nothing. What stands well off the face it is located at is exported there all the same, and the message names it.
   What is located on a face that is not in 3D is left out, and the message says which face that is.
-- A device starts on the face ECAD has it on, and with no place in ECAD, inside. Until somebody or `auto-locate` says otherwise it follows ECAD at each import. Rails and trunking start inside.
+- A device or a fitted plate starts on the face ECAD has it on, and with no place in ECAD on the mounting plate. Until somebody or `auto-locate` says otherwise it follows ECAD at each import. Rails and trunking start on the mounting plate.
+- Places on a wall are measured from the enclosure's outer box, for its inside too: how thick the wall is, is not measured, so `front` of what is fixed to the inside of a wall is more by that.
 - `location` sets it by hand, which `auto-locate` then never changes. Only an undo, or `location` again, changes what was set by hand.
 - [The tags](#tags-in-3d) and [going to a part](#going-to-a-part) go by it too.
 
@@ -233,16 +255,16 @@ Each device is located **Inside**, on the **Door**, or on the **Left**, **Right*
 `auto-locate` measures from what is assigned as the enclosure, the door and the mounting plate, as they are now. The plate and the door are each the box round their large
 bodies (at least half the size of the largest), so screws, hinges and a lock do not move them.
 
-1. The middle of the device's box, seen from the front, must lie within the face.
-2. The device is **at** the face when its box overlaps it, or is at most **20 mm** clear of it: the deepest rail (15 mm)
-   and a little play. A push button through the door overlaps it. A device wholly behind the plate's front is not at the
-   plate.
-3. At one face only: it is on that face. At both: it is on the one it is located at now, else on the plate.
-4. At neither, but at most **60 mm** off the plate and at least twice as far from the door (a rail on brackets): it is on the
-   plate.
-5. One that is within 3 mm of the outside of a wall of the enclosure, with its middle within that wall, is on the nearest such wall. Anything else is at no face: it keeps the location it has and is named.
+1. The middle of the device's box, seen from in front of the face, must lie within the face.
+2. It is at **the plate** when it stands in front of it and overlaps it, or is at most **20 mm** clear of it: the deepest rail (15 mm)
+   and a little play. So it is when it is near neither the plate nor the door, but at most **60 mm** off the plate and at least twice as far from the door (a rail on brackets).
+3. It is at **the door** when it overlaps it or is at most 20 mm clear of it: on the outside when it stands more than **1 mm** out of the door's front, as a push button does, else on the inside.
+4. It is at **the outside of a wall** when it stands more than 1 mm out of the enclosure's side and overlaps that or is at most **3 mm** clear of it, and at **the inside** when it does not, and is at most 20 mm from it.
+5. At one face only: it is on that face. At several, as a device on the plate beside a side wall, it is on the one of them that ECAD has it on, else on the one it is located at now. When it is at neither
+   of those: on the outside of a wall, the plate, the outside of the door, or the inside of the door or of a wall, the first of these that it is at and the nearest of two alike.
+6. At no face, it keeps the location it has and is named.
 
-What stands on a door that is open is on the door. The rails and trunking are measured in the same way, piece by piece; a component whose pieces are at different faces keeps its location and is named, as it has
+What stands on a door that is open is on the outside or the inside of it by the same 1 mm. The fitted plates are measured in the same way, and so are the rails and trunking, piece by piece; a component whose pieces are at different faces keeps its location and is named, as it has
 one for all. The message of `export` uses the same rule, with 20 mm for a wall.
 
 SolidCraft opens a form for each entry with a field, also when all its fields are hidden, so `auto-locate` has none and opens that of `auto-locate-with`, which shows only what is not assigned. A field for a part takes a
@@ -250,8 +272,8 @@ body or a face, as SolidCraft has no pick for a component; it stands for its com
 
 Limits of the rule:
 
-- It uses boxes, so in a shallow enclosure a device that comes within 20 mm of both faces, or a switch on the plate with its
-  handle through the door, reaches both. Set its location by hand.
+- It uses boxes, so in a shallow enclosure a device that comes within 20 mm of two faces, or a switch on the plate with its
+  handle through the door, reaches both. With no place in ECAD it goes by rule 5: set its location by hand when that is wrong.
 - With no mounting plate assigned, or one with no body, `export` is refused. Without the enclosure, nothing on its walls is found.
 - Only the middle has to be in front of the face, so a device hanging past the plate's edge is on it.
 
@@ -320,7 +342,8 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
 
 - **Two lists**, a panel each and each a table, as SolidCraft's trees are not drawn yet. What a row says is made in one place, `Row::cells` in `list.rs`.
   - **Devices**: all that a part is assigned to, so that everything can be assigned with this panel alone. Columns **Device**, **Part** and **Location**; a row that is no device has `- - -` for its location.
-    First the heading **Cabinet**, how many of the enclosure, the door and the plate are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. Then the heading **All devices**, how many devices are assigned;
+    First the heading **Cabinet**, how many of the enclosure, the door and the plate are assigned, with those three under it and the rows the rails and the trunking are assigned to. They are always shown. After them comes a row for each fitted plate ECAD has, counted with the three: **Gland 1**, **Conn. 1** or **Side 1** for
+    ECAD's `Gland plate 1`, `Connector plate 1` and `Side mounting plate 1`, as the column has no room for more; the messages have the full name. Then the heading **All devices**, how many devices are assigned;
     a group for each letter code, closed until it is clicked, each with its devices in the order of their tags; last **Not in export**. In a design with no panel it has the panels waiting.
   - **Rails**: each rail assigned, or one row that says none is. Columns **Rail**, **Size** and **Location**.
 - **One table in Devices**, with nothing over or under it. SolidCraft gives a table that has another under it the height that one leaves, and no less than 144 points, and does not give it back what it lost while the panel was lower. So a table
@@ -392,7 +415,7 @@ folder, so `export` refuses it: import it from the file to export it back.
   host): `cargo test -p ecad-solidcraft-plugin`. What a package has to hold: `cargo test -p ecad-solidcraft-pack`.
 - **There and back**, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package and drives ECAD's `ecad-mcp` (as an agent) and
   `solidcraft-cli mcp --headless`. A cabinet is drawn first; the panel is imported, assigned by hand and by name, and goes to ECAD and back as often as an engineer exports it, with moves,
-  new devices and new tags on either side, and both programs closed and opened between.
+  new devices and new tags on either side, and both programs closed and opened between. Another has devices, a rail, trunking, fitted plates and cut-outs on its walls, and goes there and back twice.
 - **Tags in 3D**, end to end, in the same set: the drawing file is the same with and without them, each button makes one undo step when a tag changes and none otherwise, and a note of the person's own stays.
 - **Rails**, end to end, in the same set: the rails are named and gone to; a device is put on one by its back, that is undone in one step, and a second of its part number follows by any face; it is dragged to
   the rail's end; one on the door's rail is exported at the same place with the door shut and open; and one goes on an upright rail.
@@ -401,6 +424,8 @@ folder, so `export` refuses it: import it from the file to export it back.
 - **Export**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is exported and read
   by ECAD's own reader, exported again with the same bytes, and exported with one contactor moved. A second assigns a device to a part drawn by hand and lying on its side, exports it, moves it and exports it again. Another exports 150 devices of 40 sizes with 48 holes each
   and holds the run to half of what SolidCraft allows.
+- **The depth view**, end to end, in the same set: a contactor, a pushbutton through the door and a relay on its inside come back with outlines that have steps, and are drawn from the left and mirrored from the right
+  as far apart as their sizes say. A change behind the door brings a new outline alone.
 - All of these skip, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
   `cargo build -p ecad-mcp`, debug or release) is missing, and **Locations** and two of **Export** without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or
   `cargo build -p ecad-electrical --example check_panel_drawing`). **A skipped run still shows as `ok`**: run

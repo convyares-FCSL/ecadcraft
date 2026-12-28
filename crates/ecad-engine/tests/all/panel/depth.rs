@@ -127,7 +127,7 @@ fn twice_the_devices_is_about_twice_the_boxes_compared() {
 }
 
 /// A plate device -G01 on the plate and -P01 in the door before it, 600 × 800 × 210 with 180 of room. They have 12 mm between them.
-fn before_each_other() -> Panel {
+pub(super) fn before_each_other() -> Panel {
     let mut t = panel();
     t.h.run("enclosure", json!({"location": "+CP1", "size": "600x800x210", "plate": "500x700", "door": "600x800", "room": 180})).unwrap();
     let (g, p, page) = (t.k[0].hex(), t.k[1].hex(), t.page.hex());
@@ -159,7 +159,7 @@ fn says(t: &mut Panel) -> Vec<String> {
     rows(t).iter().map(|r| r["which"].as_str().unwrap_or_default().to_string()).collect()
 }
 
-fn set(t: &mut Panel, k: usize, key: &str, value: &str) {
+pub(super) fn set(t: &mut Panel, k: usize, key: &str, value: &str) {
     let d = t.k[k].hex();
     t.h.run("setprop", json!({"device": d, "key": key, "value": value})).unwrap();
 }
@@ -261,7 +261,7 @@ fn texts(parts: &[PanelPart]) -> Vec<(String, Tone)> {
 }
 
 /// What the captions of the depth views say, their lines put together.
-fn captions(parts: &[PanelPart]) -> String {
+pub(super) fn captions(parts: &[PanelPart]) -> String {
     let own: Vec<PanelPart> = parts.iter().filter(|p| matches!(p.of, PanelObject::Depth(..))).cloned().collect();
     texts(&own).into_iter().map(|(t, _)| t).collect::<Vec<_>>().join(" ")
 }

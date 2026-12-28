@@ -10,6 +10,7 @@
 //! - A drawing dropped on the window is not opened, and Ctrl+Tab keeps the ECAD page on the canvas.
 //! - Theme and interface-language switches keep ECAD's font set, with the language's script fallbacks.
 //! - The window's close button asks about unsaved work and holds the window; with nothing unsaved it closes at once.
+//! - The window is resized from its sides and corners when ECAD draws its frame.
 
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
@@ -682,4 +683,46 @@ fn enter_in_a_new_project_s_name_creates_it() {
     assert!(h.state().shell.home.new.is_none(), "Enter closes the box");
     h.run_steps(5);
     assert!(dir.path().join("Pump station.ecad").exists(), "the project is made in its folder");
+}
+
+/// While ECAD draws the window's frame, a press on a side or a corner resizes the window from there. Inside the edges, and in a
+/// window with the desktop's own frame, a press resizes nothing.
+#[test]
+fn the_window_is_resized_from_every_side_and_corner_when_ecad_draws_its_frame() {
+    use egui::viewport::ResizeDirection as To;
+    let mut h = shell();
+    let (w, y) = (1920.0, 1080.0);
+    let places = [
+        (egui::pos2(w / 2.0, 1.0), To::North),
+        (egui::pos2(w / 2.0, y - 1.0), To::South),
+        (egui::pos2(1.0, y / 2.0), To::West),
+        (egui::pos2(w - 1.0, y / 2.0), To::East),
+        (egui::pos2(1.0, 1.0), To::NorthWest),
+        (egui::pos2(w - 1.0, 1.0), To::NorthEast),
+        (egui::pos2(1.0, y - 1.0), To::SouthWest),
+        (egui::pos2(w - 1.0, y - 1.0), To::SouthEast),
+    ];
+    // What a drag that starts at `at` asks of the window.
+    let drag = |h: &mut H, at: Pos2| {
+        let mut asked = Vec::new();
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        let to = at + (egui::pos2(w / 2.0, y / 2.0) - at).normalized() * 40.0;
+        for event in [Event::PointerMoved(at), button(at, true), Event::PointerMoved(to), button(to, false)] {
+            h.input_mut().events.push(event);
+            h.step();
+            if let Some(v) = h.output().viewport_output.get(&egui::ViewportId::ROOT) {
+                asked.extend(v.commands.iter().filter_map(|c| if let egui::ViewportCommand::BeginResize(d) = c { Some(*d) } else { None }));
+            }
+        }
+        asked
+    };
+    for (at, _) in places {
+        assert_eq!(drag(&mut h, at), [], "the desktop's frame resizes the window, at {at:?}");
+    }
+    h.state_mut().shell.window_buttons = true;
+    h.run_steps(2);
+    for (at, direction) in places {
+        assert_eq!(drag(&mut h, at), [direction], "at {at:?}");
+    }
+    assert_eq!(drag(&mut h, egui::pos2(w / 2.0, y / 2.0)), [], "inside the window");
 }

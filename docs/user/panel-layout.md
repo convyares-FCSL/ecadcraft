@@ -95,8 +95,9 @@ Two lengths make it work, both from a datasheet:
 - **Depth behind (mm)** in the **Datasheet values** of a device in a door or a wall: how far it reaches behind, which datasheets call the installation
   depth. Type 0 for a device with nothing behind. The depth in its size is then what stands in front.
 
-Each device is a box of its size, or the steps of its [shape](#shape), on its rail or on its face, and the nearest one covers the rest. Under the view stands **the smallest gap** between the plate's
-side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here.
+Each device is a box of its size, or the steps of its [shape](#shape), on its rail or on its face, and the nearest one covers the rest. One that came [from 3D](panel-3d.md#outlines-from-the-side) has its true
+outline instead. Under the view stands **the smallest gap** between the plate's
+side and the door's, for you to judge (`Smallest gap 10.5: -G01 to -P01`), or what meets (`-G01 and -P01 meet by 8`). Only those devices have their tag here. The gap is always worked out from the sizes, never from an outline.
 
 What is not known is dashed and marked `depth?`, and the caption names what is missing (`Not checked: no depth for -K04`). The gap is then the
 smallest of what is known.
@@ -111,8 +112,9 @@ A click on a device selects it, as on its own side. Nothing is placed or moved i
 **New page with these views** makes another layout page of the enclosure with the views ticked now, such as one for the side walls: clear
 and tick there what it is to show. The first page stays the overview.
 
-In 3D the plate and the
-outside of the door are carried so far; what is on the other sides stays in ECAD ([Panel layout in 3D](panel-3d.md#other-sides)).
+The words are `plate`, `door-outside`, `door-inside`, `left-outside`, `left-inside`, `right-outside`, `right-inside`, `top-outside`,
+`top-inside`, `bottom-outside`, `bottom-inside` and `back-outside`, and `depth-left` and `depth-right` for the two depth views. The door's are refused while the enclosure has none. All twelve go to 3D
+and come back ([Panel layout in 3D](panel-3d.md#other-sides)).
 
 ## Fitted plates
 
@@ -134,7 +136,7 @@ name on both (`Gland plate 1`). The opening in the wall behind it is an ordinary
 - **Holes in a plate** are drilled on the bench, so the [drilling drawing](#drilling-drawing) of the side leaves them out and says so. The plate
   has [one of its own](#a-fitted-plate-by-itself).
 
-3D does not take fitted plates yet: an export leaves them out and says how many.
+A fitted plate goes to 3D and comes back as a rail does ([Panel layout in 3D](panel-3d.md#fitted-plates)).
 
 ## Drilling drawing
 

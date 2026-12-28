@@ -68,6 +68,7 @@ pub mod tool_strip;
 pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
+pub mod window_edges;
 pub(crate) mod wire_set;
 
 use ecad_text_macros::tr;
@@ -575,6 +576,9 @@ impl App {
         left::sync_least(self, ui);
         let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
         self.shell.slots = Some(slots);
+        if self.shell.window_buttons {
+            window_edges::show(ui);
+        }
         // Settings, over everything; it takes Esc before the shell's keys.
         crate::settings::show(self, ui);
         // The + Page picker takes its keys before the shell's.

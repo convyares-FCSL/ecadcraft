@@ -162,6 +162,7 @@ fn from_3d(c: &mut Client) {
         size: before.size,
         plate: SheetIn3d { size: before.plate, view: AssetHash([2; 32]) },
         door: None,
+        room: None,
         left_out: Vec::new(),
     }));
     let ops = vec![ecad_model::Op::ModifyEnclosure { id, before, after }];

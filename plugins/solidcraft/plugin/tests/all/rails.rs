@@ -24,7 +24,7 @@ pub(crate) fn cabinet(runs: &[(&str, &str, Corners)]) -> Stand {
             hold(&mut h, folder, if *folder == DUCT { "trunking" } else { "rails" });
             if *folder == DOOR {
                 let at = h.at(DOOR);
-                h.components[at].properties["ecad.location"] = json!("door");
+                h.components[at].properties["ecad.location"] = json!("door-inside");
             }
         }
         let at = h.at(folder);
@@ -83,11 +83,11 @@ fn rails_are_numbered_from_top_to_bottom_then_left_to_right_and_the_doors_last()
     ]);
     assert_eq!(bodies(&mut h), ["upright", "left", "right", "low", "door"]);
     let wanted = [
-        ["Rail 1", "35 × 7.5, 550", "Inside"],
-        ["Rail 2", "35 × 7.5, 200", "Inside"],
-        ["Rail 3", "35 × 7.5, 200", "Inside"],
-        ["Rail 4", "35 × 7.5, 440", "Inside"],
-        ["Rail 5", "35 × 7.5, 200", "Door"],
+        ["Rail 1", "35 × 7.5, 550", "Plate"],
+        ["Rail 2", "35 × 7.5, 200", "Plate"],
+        ["Rail 3", "35 × 7.5, 200", "Plate"],
+        ["Rail 4", "35 × 7.5, 440", "Plate"],
+        ["Rail 5", "35 × 7.5, 200", "Door in"],
     ];
     assert_eq!(listed(&h), wanted.map(|r| r.map(String::from)));
     assert_eq!((h.cabinet().len(), h.count().as_str()), (5, "2 of 2"), "they are no devices");
@@ -122,7 +122,7 @@ fn the_rails_have_their_ids_in_the_file_and_one_at_an_angle_has_no_name() {
     let mut c = Cabinet::holding(h);
     let sent = c.export();
     let words = sent["message"].as_str().unwrap();
-    assert!(words.contains("well off that: `off` (Inside)") && words.contains("tilted (does not stand square)"), "{words}");
+    assert!(words.contains("well off that: `off` (Plate)") && words.contains("tilted (does not stand square)"), "{words}");
     let written = sent["files"][0].as_str().unwrap().to_string();
     let file: Value = serde_json::from_slice(&c.stand.disk[&written]).unwrap();
     let mut h = c.stand;
@@ -148,7 +148,10 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     let row = |h: &Stand, n: usize| h.lists().rails[n].id();
     let one = row(&h, 0);
     let words = go(&mut h, &one);
-    assert!(words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located inside. On it: -K1. The outside of the cabinet is hidden"), "{words}");
+    assert!(
+        words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located on the mounting plate. On it: -K1. The outside of the cabinet is hidden"),
+        "{words}"
+    );
     assert_eq!(h.calls.iter().rfind(|(c, _)| c == "select.set").unwrap().1, json!({"items": [{"type": "body", "name": "one"}]}));
     let camera = h.calls.iter().rfind(|(c, _)| c == "view.apply").unwrap().1["camera"].clone();
     let seen = |k: usize| camera["target"][k].as_f64().unwrap();
@@ -167,19 +170,24 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     assert!(matches!(&gone, Err(Error::Invalid { reason, .. }) if reason.contains("no longer in the design")), "{gone:?}");
 }
 
-/// The door is seen from outside, as for a device on it.
+/// A rail on the inside of the door is behind the shut door; one on its outside is seen with the door, as a device there is.
 #[test]
-fn a_click_on_a_rail_of_the_door_shows_the_door_and_hides_the_inside() {
+fn a_click_on_a_rail_of_the_door_shows_the_side_of_the_door_that_it_is_on() {
     let door = on_door(&cabinet(&[]), 60.0, 600.0);
     let mut h = cabinet(&[(DOOR, "door rail", door), (PLATE, "one", across(20.0, 300.0, 440.0))]);
     execute(&mut h, "goto", &json!({"device": "Rail 1"}).to_string()).unwrap();
     let shows = |h: &Stand, name: &str| !h.hidden.contains(&json!([h.components[h.at(name)].placements[0].0]));
-    assert!(!shows(&h, "Door") && !shows(&h, DOOR) && shows(&h, PLATE));
-    let words = {
-        execute(&mut h, "goto", &json!({"device": "Rail 2"}).to_string()).unwrap();
+    assert!(!shows(&h, "Door") && shows(&h, DOOR) && shows(&h, PLATE));
+    let go = |h: &mut Stand| {
+        execute(h, "goto", &json!({"device": "Rail 2"}).to_string()).unwrap();
         h.said.last().unwrap().clone()
     };
-    assert!(shows(&h, "Door") && shows(&h, DOOR) && !shows(&h, PLATE) && words.contains("on the door"), "{words}");
+    let words = go(&mut h);
+    assert!(!shows(&h, "Door") && shows(&h, DOOR) && shows(&h, PLATE) && words.contains("on the inside of the door"), "{words}");
+    let at = h.at(DOOR);
+    h.components[at].properties["ecad.location"] = json!("door-outside");
+    let words = go(&mut h);
+    assert!(shows(&h, "Door") && shows(&h, DOOR) && !shows(&h, PLATE) && words.contains("on the outside of the door"), "{words}");
 }
 
 /// ECADCraft numbers no rail of a wall, so they take no number from one it has.
@@ -193,14 +201,14 @@ fn the_rails_of_a_wall_are_numbered_after_the_doors_and_say_where_they_are() {
     let on_wall = wall(&cabinet(&[]));
     let mut h = cabinet(&[("side rails", "on the side", on_wall), (DOOR, "door", door), (PLATE, "one", across(20.0, 415.0, 440.0))]);
     let at = h.at("side rails");
-    h.components[at].properties["ecad.location"] = json!("left");
+    h.components[at].properties["ecad.location"] = json!("left-outside");
     assert_eq!(bodies(&mut h), ["one", "door", "on the side"]);
-    assert_eq!(listed(&h)[2], ["Rail 3", "35 × 7.5, 100", "Left"].map(String::from));
+    assert_eq!(listed(&h)[2], ["Rail 3", "35 × 7.5, 100", "Left out"].map(String::from));
     let mut c = Cabinet::holding(h);
     let sent = c.export();
     assert!(!sent["message"].as_str().unwrap().contains("well off"), "{sent}");
     let file: Value = serde_json::from_slice(&c.stand.disk[sent["files"][0].as_str().unwrap()]).unwrap();
-    let left = file["runs"].as_array().unwrap().iter().find(|r| r["face"] == "left").unwrap();
+    let left = file["runs"].as_array().unwrap().iter().find(|r| r["face"] == "left-outside").unwrap();
     assert_eq!((&left["axis"], &left["length"], &left["profile"]), (&json!("horizontal"), &json!(100.0), &json!("ts35x7.5")));
 }
 

@@ -439,6 +439,11 @@ impl App {
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
             }
+            A::OpenSymbols(reps) => {
+                if self.goto_symbols(&reps).is_ok() {
+                    self.leave_list();
+                }
+            }
             // A drag has nowhere to go with no page shown.
             A::PlaceDevice { dragged: true, .. } if self.shell.page_rect.is_none() => {}
             A::PlaceDevice { device, dragged } => self.place_device(device, dragged),
@@ -461,6 +466,9 @@ impl App {
             }
             A::GotoCheck(check) => {
                 let _ = self.goto_check(&check);
+            }
+            A::OpenCheck(check) => {
+                let _ = self.open_check(&check);
             }
             A::RenumberPage(page) => {
                 if self.show_page(page).is_ok() {
@@ -1060,6 +1068,24 @@ impl App {
         Ok(())
     }
 
+    /// [`App::goto_check`] for who asks to be taken there: where no page is shown (the Checks screen, Release), the workspace
+    /// changes to Draw, or to Panels for a panel's page.
+    ///
+    /// # Errors
+    /// As [`App::goto_check`]; the workspace then stays.
+    pub fn open_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), AppError> {
+        self.goto_check(check)?;
+        self.leave_list();
+        Ok(())
+    }
+
+    /// Where no page is shown, change to Draw, which gives way to Panels for a panel's page. Who follows a link sees where it goes.
+    fn leave_list(&mut self) {
+        if self.shell.page_rect.is_none() {
+            self.set_workspace(crate::shell::Workspace::Draw);
+        }
+    }
+
     /// Go to the next check of the Checks list as it is sorted and filtered (`forward`), or to the one before, and say which
     /// it is. The list has its row picked.
     pub(crate) fn step_check(&mut self, forward: bool) {
@@ -1174,14 +1200,15 @@ impl App {
         self.cad.session.set_selection(handles);
     }
 
-    /// Show `page`, centred on `at` at the current zoom (kept readable).
+    /// Follow a link to `at` on `page`: the page is shown, centred there at the current zoom (kept readable), and a list with no page
+    /// beside it gives way to it.
     pub fn goto_place(&mut self, page: PageId, at: ecad_model::Pt) {
-        if let Some(at) = self.show_page_at(page, at)
-            && let Ok(st) = self.cad.session.state_mut()
-        {
+        let Some(at) = self.show_page_at(page, at) else { return };
+        if let Ok(st) = self.cad.session.state_mut() {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
             let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });
         }
+        self.leave_list();
     }
 }
 

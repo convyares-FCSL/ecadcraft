@@ -16,8 +16,9 @@ use serde_json::json;
 
 use crate::block::Block;
 use crate::design::Built;
+use crate::facing::Side;
 use crate::part_view::Mm;
-use crate::standing::REACH_MM;
+use crate::standing::{OUT_MM, REACH_MM};
 use crate::{Error, Host};
 
 /// How far, in millimetres, the end of a door may be from the enclosure's corner and still be hinged there.
@@ -124,13 +125,18 @@ pub(crate) fn open(host: &mut dyn Host, door: &Built, enclosure: Option<&Block>,
 }
 
 impl Open {
-    /// Whether the part whose box is `b` is on the door.
-    pub(crate) fn carries(&self, b: &Block) -> bool {
+    /// The side of the door that the part whose box is `b` is on, if it is on the door: the outside for one that stands out of that.
+    pub(crate) fn carries(&self, b: &Block) -> Option<Side> {
         let centre = [(b.min[0] + b.max[0]) / 2.0, (b.min[1] + b.max[1]) / 2.0];
         let [w, d, _] = b.size();
         let half = (self.across[0].abs() * w + self.across[1].abs() * d) / 2.0;
         let (s, t, z) = (dot(centre, self.along), dot(centre, self.across), (b.min[2] + b.max[2]) / 2.0);
         let within = |v: f64, r: Mm| v >= r[0] && v <= r[1];
-        within(s, self.long) && within(z, self.high) && t - half <= self.thick[1] + REACH_MM && t + half >= self.thick[0] - REACH_MM
+        let is_on = within(s, self.long) && within(z, self.high) && t - half <= self.thick[1] + REACH_MM && t + half >= self.thick[0] - REACH_MM;
+        // What looks to the front with the door shut.
+        let (sin, cos) = self.angle.sin_cos();
+        let is_front_ahead = dot([-sin, -cos], self.across) > 0.0;
+        let out = if is_front_ahead { t + half - self.thick[1] } else { self.thick[0] - (t - half) };
+        is_on.then_some(if out > OUT_MM { Side::DoorOutside } else { Side::DoorInside })
     }
 }
