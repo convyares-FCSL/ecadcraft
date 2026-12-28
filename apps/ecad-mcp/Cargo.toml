@@ -1,0 +1,42 @@
+[package]
+name = "ecad-mcp"
+description = "ECAD over MCP: an ECAD project headless, or the open ECAD window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-engine = { path = "../../crates/ecad-engine" }
+ecad-model = { workspace = true }
+# The demo program reads the path it is given as the file crate does.
+ecad-file = { workspace = true }
+# The drawing engine's session, through the doorway; without its window.
+ecad-canvas = { workspace = true }
+# The MCP protocol, and the client's end of the channel to an ECAD window.
+craft-mcp-server = { workspace = true }
+craft-control = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# The tests name the electrical rules they check.
+ecad-electrical = { workspace = true }
+# The tests read text styles' replies as their types.
+ecad-drawing-style = { workspace = true }
+# The bridge tests run the MCP server against the real window.
+ecad-widgets = { path = "../../crates/ecad-widgets" }
+ecad-app = { path = "../../crates/ecad-app" }
+ecad-store = { workspace = true, features = ["fault-injection"] }
+egui_kittest = "=0.37.0"
+eframe = { version = "0.37", default-features = false, features = ["wgpu"] }
+ecad-canvas = { workspace = true, features = ["view"] }
+egui = { version = "0.37", default-features = false }
+# The bridge tests make an ECAD command panic (fault injection) and build cable ends with `apply_ops`.
+ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "fault-injection"] }
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }

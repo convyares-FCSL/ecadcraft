@@ -1,0 +1,138 @@
+> line
+  said: Command: LINE
+  prompt: "Specify first point:"
+> :over 40,0
+  answer: [40,0; "Endpoint"; null; true; []]
+> :over 70,0.4
+  answer: [70,0.4; null; null; false; []]
+> :rest 40.3,0.2
+  answer: [40,0; "Endpoint"; null; false; [40,0]]
+> :over 70,0.4
+  answer: [70,0; null; [[["Alignment"; "Endpoint"; 40,0]]; null]; false; [40,0]]
+> :over 40.2,55
+  answer: [40,55; null; [[["Alignment"; "Endpoint"; 40,0]]; null]; false; [40,0]]
+> :rest 100,60
+  answer: [100,60; "Endpoint"; null; false; [40,0; 100,60]]
+> :over 40.3,60.2
+  answer: [40,60; null; [[["Alignment"; "Endpoint"; 40,0]; ["Alignment"; "Endpoint"; 100,60]]; null]; false; [40,0; 100,60]]
+> :over 100.3,0.4
+  answer: [100,0; null; [[["Alignment"; "Endpoint"; 40,0]; ["Alignment"; "Endpoint"; 100,60]]; null]; false; [40,0; 100,60]]
+> :pick 100.3,0.4
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 100,0 b 100,0]
+  last point: 100,0
+> :over 100.3,30
+  answer: [100,30; null; [[["Polar"; "Polar"; 100,0]]; null]; false; [40,0; 100,60]]
+  band: [line #0 a 100,0 b 100,30]
+> 25
+  band: [line #0 a 100,25 b 100,30]
+  last point: 100,25
+  shapes + [line #261 a 100,0 b 100,25]
+> :over 149.8,0.3
+  answer: [150,0; "Endpoint"; null; true; [40,0; 100,60]]
+  band: [line #0 a 100,25 b 150,0]
+> :rest 40.3,0.2
+  answer: [40,0; "Endpoint"; null; false; [100,60]]
+  band: [line #0 a 100,25 b 40,0]
+> :over 70,0.4
+  answer: [70,0.4; null; null; false; [100,60]]
+  band: [line #0 a 100,25 b 70,0.4]
+> :rest 130,90
+  answer: [130,90; "Endpoint"; null; false; [100,60; 130,90]]
+  band: [line #0 a 100,25 b 130,90]
+> :over 140,100.2
+  answer: [140.1,100.1; null; [[["Extension"; "Extension"; 130,90]]; null]; false; [100,60; 130,90]]
+  band: [line #0 a 100,25 b 140.1,100.1]
+> :rest 80,150
+  answer: [80,150; "Endpoint"; null; false; [100,60; 130,90; 80,150]]
+  band: [line #0 a 100,25 b 80,150]
+> :rest 60,170
+  answer: [60,170; "Endpoint"; null; false; [100,60; 130,90; 80,150; 60,170]]
+  band: [line #0 a 100,25 b 60,170]
+> :over 45.9,164
+  answer: [45.807626,164.091719; null; [[["Extension"; "Extension"; 80,150]]; null]; false; [100,60; 130,90; 80,150; 60,170]]
+  band: [line #0 a 100,25 b 45.807626,164.091719]
+> :over 60.2,120
+  answer: [60,120; null; [[["Alignment"; "Endpoint"; 60,170]]; null]; false; [100,60; 130,90; 80,150; 60,170]]
+  band: [line #0 a 100,25 b 60,120]
+> :over 200,100.2
+  answer: [200,100; "Center"; null; true; [100,60; 130,90; 80,150; 60,170]]
+  band: [line #0 a 100,25 b 200,100]
+> :rest 200,100.1
+  answer: [200,100; "Center"; null; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+> :over 149.7,100.2
+  answer: [150,100; null; [[["Alignment"; "Center"; 200,100]]; "Intersection"]; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 100,25 b 150,100]
+> :pick 149.7,100.2
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 150,100 b 150,100]
+  last point: 150,100
+  shapes + [line #262 a 100,25 b 150,100]
+> :set otrack 0
+> :over 200.2,60
+  answer: [200.2,60; null; null; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 150,100 b 200.2,60]
+> :over 140,100.2
+  answer: [140,100; null; [[["Polar"; "Polar"; 150,100]; ["Extension"; "Extension"; 130,90]]; null]; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 150,100 b 140,100]
+> :set otrack 1
+> :set polar 30
+> :over 100,129.1
+  answer: [100,128.867513; null; [[["Polar"; "Polar"; 150,100]; ["Alignment"; "Endpoint"; 100,60]]; null]; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 150,100 b 100,128.867513]
+> 7
+  band: [line #0 a 143.937822,103.5 b 100,128.867513]
+  last point: 143.937822,103.5
+  shapes + [line #263 a 150,100 b 143.937822,103.5]
+> :set polar 0
+> :over 100,129.1
+  answer: [100,129.1; null; [[["Alignment"; "Endpoint"; 100,60]]; null]; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 143.937822,103.5 b 100,129.1]
+> :ortho on
+> :over 30,20
+  answer: [30,103.5; null; null; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 143.937822,103.5 b 30,103.5]
+> :ortho off
+> :set snap 1
+> :over 33.3,20.1
+  answer: [33.5,20; null; null; false; [100,60; 130,90; 80,150; 60,170; 200,100]]
+  band: [line #0 a 143.937822,103.5 b 33.5,20]
+> :rest 0,0
+  answer: [0,0; "Endpoint"; null; false; [100,60; 130,90; 80,150; 60,170; 200,100; 0,0]]
+  band: [line #0 a 143.937822,103.5 b 0,0]
+> :rest 40,0
+  answer: [40,0; "Endpoint"; null; false; [100,60; 130,90; 80,150; 60,170; 200,100; 0,0; 40,0]]
+  band: [line #0 a 143.937822,103.5 b 40,0]
+> :rest 100,60
+  answer: [100,60; "Endpoint"; null; false; [130,90; 80,150; 60,170; 200,100; 0,0; 40,0]]
+  band: [line #0 a 143.937822,103.5 b 100,60]
+> :rest 130,90
+  answer: [130,90; "Endpoint"; null; false; [80,150; 60,170; 200,100; 0,0; 40,0]]
+  band: [line #0 a 143.937822,103.5 b 130,90]
+> :rest 150,0
+  answer: [150,0; "Endpoint"; null; false; [80,150; 60,170; 200,100; 0,0; 40,0; 150,0]]
+  band: [line #0 a 143.937822,103.5 b 150,0]
+> :rest 150,200
+  answer: [150,200; "Endpoint"; null; false; [80,150; 60,170; 200,100; 0,0; 40,0; 150,0; 150,200]]
+  band: [line #0 a 143.937822,103.5 b 150,200]
+> :rest 200,100
+  answer: [200,100; "Center"; null; false; [80,150; 60,170; 0,0; 40,0; 150,0; 150,200]]
+  band: [line #0 a 143.937822,103.5 b 200,100]
+> :rest 60,150
+  answer: [60,150; "Center"; null; false; [80,150; 60,170; 0,0; 40,0; 150,0; 150,200; 60,150]]
+  band: [line #0 a 143.937822,103.5 b 60,150]
+> :over 60.2,60.1
+  answer: [60,60; null; [[["Alignment"; "Center"; 60,150]]; null]; false; [80,150; 60,170; 0,0; 40,0; 150,0; 150,200; 60,150]]
+  band: [line #0 a 143.937822,103.5 b 60,60]
+> :esc
+  said: *Cancel*
+  prompt: null
+  band: []
+  undo + ["Line"]
+> :over 40.2,55
+  answer: [40.2,55; null; null; false; []]
+> select
+  said: Command: SELECT
+  prompt: "Select objects:"
+> :over 40.2,0.1
+  answer: [40.2,0.1; null; null; false; []]

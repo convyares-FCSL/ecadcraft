@@ -1,0 +1,321 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> x 1000,90
+  said: Command: EXPLODE
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [694]
+> 
+  prompt: null
+  selection - [694]
+  shapes - [694]
+  shapes + [line #695 a 1000,60 b 1040,60; arc #696 center 1040,80 radius 20 start 4.712389; line #697 a 1060,80 b 1060,120; line #698 a 1060,120 b 1000,120; line #699 a 1000,120 b 1000,60]
+  undo + ["Explode"]
+  previous + [694]
+> j c 990,50 1065,125
+  said: Command: JOIN
+  said: 5 found, 5 total
+  prompt: "Select objects:"
+  selection + [695; 696; 697; 698; 699]
+> 
+  said: 5 objects joined into 1 polyline
+  prompt: null
+  selection - [695; 696; 697; 698; 699]
+  shapes - [695; 696; 697; 698; 699]
+  shapes + [lwPolyline #700 closed true vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}]]
+  undo + ["Join"]
+  previous - [694]
+  previous + [695; 696; 697; 698; 699]
+> x l
+  said: Command: EXPLODE
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [700]
+> 
+  prompt: null
+  selection - [700]
+  shapes - [700]
+  shapes + [line #701 a 1000,60 b 1040,60; arc #702 center 1040,80 radius 20 start 4.712389; line #703 a 1060,80 b 1060,120; line #704 a 1060,120 b 1000,120; line #705 a 1000,120 b 1000,60]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Explode"; "Join"; "Explode"]
+  previous - [695; 696; 697; 698; 699]
+  previous + [700]
+> j 1000,90 1020,60 1055,65
+  said: Command: JOIN
+  said: 1 found, 1 total
+  said: 1 found, 2 total
+  said: 1 found, 3 total
+  prompt: "Select objects:"
+  selection + [705; 701; 702]
+> 
+  said: 3 objects joined into 1 polyline
+  prompt: null
+  selection - [705; 701; 702]
+  shapes - [701; 702; 705]
+  shapes + [lwPolyline #706 vertices [{p 1000,120}; {p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}]]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Explode"; "Join"; "Explode"; "Join"]
+  previous - [700]
+  previous + [705; 701; 702]
+> line 1000,200 1010,200
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1010,200 b 0,0]
+  last point: 1010,200
+  shapes + [line #707 a 1000,200 b 1010,200]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Explode"; "Join"; "Explode"; "Join"; "Line"]
+> line 1030,200 1015,200
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1015,200 b 0,0]
+  last point: 1015,200
+  shapes + [line #708 a 1030,200 b 1015,200]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 13 of them, 0 numbers 0, words D1A546B6h
+> line 1050,230 1030,200
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1030,200 b 0,0]
+  last point: 1030,200
+  shapes + [line #709 a 1050,230 b 1030,200]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 14 of them, 0 numbers 0, words 54F460A5h
+> j 1005,200 1020,200
+  said: Command: JOIN
+  said: 1 found, 1 total
+  said: 1 found, 2 total
+  prompt: "Select objects:"
+  selection + [707; 708]
+> 
+  said: 2 objects joined into 1 line
+  prompt: null
+  selection - [707; 708]
+  shapes - [708]
+  shapes + [line #707 a 1000,200 b 1030,200]
+  undo, in another order: 15 of them, 0 numbers 0, words 30E6D34Ah
+  previous - [705; 701; 702]
+  previous + [707; 708]
+> j 1005,200 1040,215
+  said: Command: JOIN
+  said: 1 found, 1 total
+  said: 1 found, 2 total
+  prompt: "Select objects:"
+  selection + [707; 709]
+> 
+  said: 2 objects joined into 1 polyline
+  prompt: null
+  selection - [707; 709]
+  shapes - [707; 709]
+  shapes + [lwPolyline #710 vertices [{p 1000,200}; {p 1030,200}; {p 1050,230}]]
+  undo, in another order: 16 of them, 0 numbers 0, words 0462D0EFh
+  previous - [708]
+  previous + [709]
+> arc c 1100,200 1110,200 1100,210
+  said: Command: ARC
+  last point: 1100,210
+  shapes + [arc #711 center 1100,200 end 1.570796 radius 10]
+  undo + ["Arc"]
+> arc c 1100,200 1090,200 1100,190
+  said: Command: ARC
+  last point: 1100,190
+  shapes + [arc #712 center 1100,200 end 4.712389 radius 10 start 3.141593]
+  undo, in another order: 18 of them, 0 numbers 0, words 0BF5D20Fh
+> j 1107,207
+  said: Command: JOIN
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [711]
+> 1093,193
+  said: 1 found, 2 total
+  selection + [712]
+> 
+  said: 2 objects joined into 1 arc
+  prompt: null
+  selection - [711; 712]
+  shapes - [712]
+  shapes + [arc #711 center 1100,200 end 4.712389 radius 10]
+  undo, in another order: 19 of them, 0 numbers 0, words F03D3AB4h
+  previous - [707; 709]
+  previous + [711; 712]
+> arc c 1100,200 1100,190 1100,205
+  said: Command: ARC
+  last point: 1100,205
+  shapes + [arc #713 center 1100,200 end 1.570796 radius 10 start 4.712389]
+  undo, in another order: 20 of them, 0 numbers 0, words DE4E8C99h
+> j 1107,207 1093,193
+  said: Command: JOIN
+  said: 1 found, 1 total
+  said: 1 found, 2 total
+  prompt: "Select objects:"
+  selection + [713; 711]
+> 
+  prompt: "Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:"
+  previous - [712]
+  previous + [713]
+> n
+  prompt: null
+> j
+  said: Command: JOIN
+  prompt: "Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:"
+> 1000,0
+  said: Invalid option keyword.
+> y
+  said: 2 objects joined into 1 circle
+  prompt: null
+  selection - [713; 711]
+  shapes - [711; 713]
+  shapes + [circle #714 center 1100,200 radius 10]
+  undo, in another order: 21 of them, 0 numbers 0, words 901FCB3Eh
+> arc c 1200,200 1210,200 1200,210
+  said: Command: ARC
+  last point: 1200,210
+  shapes + [arc #715 center 1200,200 end 1.570796 radius 10]
+  undo, in another order: 22 of them, 0 numbers 0, words A4CC2CCFh
+> j l
+  said: Command: JOIN
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [715]
+> 
+  prompt: "Select arcs to join to source or [cLose]:"
+  previous - [713; 711]
+  previous + [715]
+> l
+  said: The arc is now a circle.
+  prompt: null
+  selection - [715]
+  shapes + [circle #715 center 1200,200 radius 10]
+  undo, in another order: 23 of them, 0 numbers 0, words 956CD574h
+> pline 1300,200 w 2 4 1310,200 w 1 1 1320,210
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1320,210 b 0,0]
+  last point: 1320,210
+  shapes + [lwPolyline #716 vertices [{end_width 4 p 1300,200 start_width 2}; {end_width 1 p 1310,200 start_width 1}; {p 1320,210}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 24 of them, 0 numbers 0, words 2D18C62Fh
+> pline 1340,210 w 3 3 1330,220 1320,210
+  said: Command: PLINE
+  said: Current line-width is 1.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1320,210 b 0,0]
+  shapes + [lwPolyline #717 const_width 3 vertices [{p 1340,210}; {p 1330,220}; {p 1320,210}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 25 of them, 0 numbers 0, words AC12766Ah
+> line 1300,200 1290,190
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1290,190 b 0,0]
+  last point: 1290,190
+  shapes + [line #718 a 1300,200 b 1290,190]
+> 
+  prompt: null
+  band: []
+  undo, in another order: 26 of them, 0 numbers 0, words 42E09C59h
+> j 1305,200 1295,195
+  said: Command: JOIN
+  said: 1 found, 1 total
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [718]
+> 
+  said: Select at least two objects to join.
+  prompt: null
+  previous - [715]
+  previous + [718]
+> j 1305,200 1335,215
+  said: Command: JOIN
+  said: Select at least two objects to join.
+> 
+  said: Command: JOIN
+  said: Select at least two objects to join.
+> j 1000,200
+  said: Command: JOIN
+  said: Select at least two objects to join.
+> 
+  said: Command: JOIN
+  said: Select at least two objects to join.
+> x all
+  said: Command: EXPLODE
+  selection - [718]
+> 
+  said: Command: EXPLODE
+  prompt: "Select objects:"
+> :run explode {"handles": []}
+  answer: {handles []}
+> :run join {"handles": []}
+  answer: {error "Select at least two objects to join."}

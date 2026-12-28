@@ -1,0 +1,13 @@
+plugin.wit
+
+The interface file plugin.wit, which the module of the ECAD plugin is built from, is SolidCraft's
+published plugin interface, copied unmodified from
+https://github.com/tangency-labs/solidcraft/blob/v0.54.1/crates/craft-plugin/wit/plugin.wit
+(tag v0.54.1), as SolidCraft's plugin guide asks plugin authors to do.
+
+SolidCraft
+Copyright (c) 2026 SolidCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option.
+
+The licence texts are LICENSE-MIT and LICENSE-APACHE: at the root of ECADCraft's repository, and beside this
+file in the plugin's package.

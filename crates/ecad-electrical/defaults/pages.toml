@@ -1,0 +1,38 @@
+# Cover page and page defaults.
+# Built-in defaults. Values only: each key's kind, range, levels and
+# label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
+# Keys under [values] are registry keys; lengths are millimetres. [fields.<catalogue>] are a style
+# field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
+
+[values]
+"page.type" = "schematic"
+"front.cover.notes" = "yes"
+"front.cover.wire_colours" = "yes"
+"front.cover.symbol_legend" = "yes"
+"front.cover.revisions" = "yes"
+"front.cover.structure_tags" = "no"
+"front.cover.customer_site" = "yes"
+"front.cover.heading" = "Electrical documentation"
+# The cover's sizes on A3.
+"front.cover.line_height" = 7.0
+"front.cover.block_gap" = 8.0
+"front.cover.symbol_width" = 18.0
+"front.cover.symbol_height" = 13.0
+"front.cover.logo_width" = 65.0
+# The cover's lines as fractions of the Cover text style's height: with the built-in
+# 10 mm they are 5, 3.5, 2.4 and 3.8 mm.
+"front.cover.block_title" = 0.5
+"front.cover.body" = 0.35
+"front.cover.column_head" = 0.24
+"front.cover.customer" = 0.38
+# The built-in title block, 40 mm high: the bottom row takes what is left.
+"page.title_block.top_row" = 15.0
+"page.title_block.middle_row" = 12.5
+"page.title_block.page_column" = 30.0
+"page.title_block.drawing_column" = 90.0
+"page.title_block.project_column" = 80.0
+"page.title_block.rev_box" = 25.0
+"page.title_block.revision_rows" = 7.0
+"page.report.row_height" = 5.0     # ecad.table-row: rows per A3 sheet are computed from these
+"page.report.header_height" = 7.0  # ecad.table-header
+"page.report.line_weight" = 0.25

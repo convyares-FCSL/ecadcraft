@@ -1,0 +1,125 @@
+{
+  "en": {
+    "commands.ribbon.delete_enclosure": "Delete enclosure",
+    "panels.delete.ask": "Delete {code}'s enclosure?",
+    "panels.delete.ask_with_pages": {
+      "one": "Delete {code}'s enclosure and its layout page?",
+      "other": "Delete {code}'s enclosure and its {n} layout pages?"
+    },
+    "panels.delete.n_device_stays": {
+      "one": "{n} device stays in the project, off the panel.",
+      "other": "{n} devices stay in the project, off the panel."
+    },
+    "panels.delete.goes": "{things} goes.",
+    "panels.delete.go": "{things} go.",
+    "panels.delete.n_rail": {
+      "one": "{n} rail",
+      "other": "{n} rails"
+    },
+    "panels.delete.n_trunking": {
+      "one": "{n} trunking run",
+      "other": "{n} trunking runs"
+    },
+    "panels.delete.n_cut_out": {
+      "one": "{n} cut-out",
+      "other": "{n} cut-outs"
+    },
+    "panels.delete.n_dimension": {
+      "one": "{n} dimension",
+      "other": "{n} dimensions"
+    },
+    "panels.delete.n_background": {
+      "one": "{n} background drawing",
+      "other": "{n} background drawings"
+    },
+    "panels.delete.n_image": {
+      "one": "{n} image",
+      "other": "{n} images"
+    },
+    "panels.delete.link_goes": "Its link to 3D and the pictures from 3D go too.",
+    "panels.delete.undo": "One undo brings it all back.",
+    "panels.delete.tick_one_enclosure": "Panel layout pages go with their enclosure. Tick pages of one enclosure only to delete it."
+  },
+  "fr": {
+    "commands.ribbon.delete_enclosure": "Supprimer l'armoire",
+    "panels.delete.ask": "Supprimer l'armoire de {code} ?",
+    "panels.delete.ask_with_pages": {
+      "one": "Supprimer l'armoire de {code} et sa page d'implantation ?",
+      "other": "Supprimer l'armoire de {code} et ses {n} pages d'implantation ?"
+    },
+    "panels.delete.n_device_stays": {
+      "one": "{n} appareil reste dans le projet, hors de l'armoire.",
+      "other": "{n} appareils restent dans le projet, hors de l'armoire."
+    },
+    "panels.delete.goes": "Supprimé aussi : {things}.",
+    "panels.delete.go": "Supprimés aussi : {things}.",
+    "panels.delete.n_rail": {
+      "one": "{n} rail",
+      "other": "{n} rails"
+    },
+    "panels.delete.n_trunking": {
+      "one": "{n} goulotte",
+      "other": "{n} goulottes"
+    },
+    "panels.delete.n_cut_out": {
+      "one": "{n} découpe",
+      "other": "{n} découpes"
+    },
+    "panels.delete.n_dimension": {
+      "one": "{n} cote",
+      "other": "{n} cotes"
+    },
+    "panels.delete.n_background": {
+      "one": "{n} dessin de fond",
+      "other": "{n} dessins de fond"
+    },
+    "panels.delete.n_image": {
+      "one": "{n} image",
+      "other": "{n} images"
+    },
+    "panels.delete.link_goes": "Son lien avec la 3D et les images de la 3D sont supprimés aussi.",
+    "panels.delete.undo": "Une seule annulation remet tout.",
+    "panels.delete.tick_one_enclosure": "Les pages d'implantation partent avec leur armoire. Ne cochez que les pages d'une seule armoire pour la supprimer."
+  },
+  "de": {
+    "commands.ribbon.delete_enclosure": "Gehäuse löschen",
+    "panels.delete.ask": "Gehäuse von {code} löschen?",
+    "panels.delete.ask_with_pages": {
+      "one": "Gehäuse von {code} und seine Aufbauseite löschen?",
+      "other": "Gehäuse von {code} und seine {n} Aufbauseiten löschen?"
+    },
+    "panels.delete.n_device_stays": {
+      "one": "{n} Betriebsmittel bleibt im Projekt, nicht mehr im Gehäuse.",
+      "other": "{n} Betriebsmittel bleiben im Projekt, nicht mehr im Gehäuse."
+    },
+    "panels.delete.goes": "Gelöscht wird auch: {things}.",
+    "panels.delete.go": "Gelöscht werden auch: {things}.",
+    "panels.delete.n_rail": {
+      "one": "{n} Tragschiene",
+      "other": "{n} Tragschienen"
+    },
+    "panels.delete.n_trunking": {
+      "one": "{n} Kabelkanal",
+      "other": "{n} Kabelkanäle"
+    },
+    "panels.delete.n_cut_out": {
+      "one": "{n} Ausschnitt",
+      "other": "{n} Ausschnitte"
+    },
+    "panels.delete.n_dimension": {
+      "one": "{n} Bemaßung",
+      "other": "{n} Bemaßungen"
+    },
+    "panels.delete.n_background": {
+      "one": "{n} Hintergrundzeichnung",
+      "other": "{n} Hintergrundzeichnungen"
+    },
+    "panels.delete.n_image": {
+      "one": "{n} Bild",
+      "other": "{n} Bilder"
+    },
+    "panels.delete.link_goes": "Die Verbindung zu 3D und die Bilder aus 3D werden auch gelöscht.",
+    "panels.delete.undo": "Einmal Rückgängig bringt alles zurück.",
+    "panels.delete.tick_one_enclosure": "Aufbauseiten gehören zu ihrem Gehäuse. Haken Sie nur Seiten eines Gehäuses an, um es zu löschen."
+  }
+}

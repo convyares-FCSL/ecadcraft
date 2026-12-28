@@ -1,0 +1,503 @@
+//! Reading stored history: the transaction row codec, a branch's lineage and its state at a point,
+//! the undo and redo stacks a version records, and [`StoreHistory`] for a ledger's reads past its base.
+
+use std::sync::Arc;
+
+use ecad_model::{Document, DocumentParts, History, ModelError, ProjectId, RecordedTx, Transaction, TxId, TxKind};
+use rayon::prelude::*;
+
+use super::report::Damage;
+use crate::FileError;
+use crate::chain::{self, ChainKind, Hash};
+use crate::chunks::{self, ChunkSet, ModelMeta};
+use crate::compact::{self, Names};
+use crate::record;
+use crate::records;
+use crate::schema::{BranchId, RowKind, STACK_CAP, VersionRecord};
+use crate::steps::{Step, Steps};
+use crate::store::{Reader, Store, StoreError};
+use ecad_model::naming::tag::HighWater;
+
+/// The transaction a step holds, read from its record with the names of its branch.
+///
+/// # Errors
+/// It is not a transaction record, or one of another step.
+pub(crate) fn decode_step(step: &Step, names: &Names) -> Result<RecordedTx, FileError> {
+    let value = record::value(&step.record, names)?;
+    record::check_limits(&value)?;
+    let held = record::seq_of(&value);
+    if held != Some(step.seq) {
+        return Err(FileError::RowHolds { seq: step.seq, held });
+    }
+    record::decode_tx(&value).map_err(FileError::Decode)
+}
+
+/// What the undo and redo stacks need of a transaction; its ops are passed over.
+#[derive(serde::Deserialize)]
+struct Head {
+    seq: u64,
+    id: TxId,
+    kind: records::TxKind,
+}
+
+/// The heads of the steps `from..=to` of `branch`, every one of them checked against its chain value and the one before
+/// it, with the chain values before the first and after the last. `prev` as for [`Reader::steps`].
+///
+/// # Errors
+/// One of them is missing, does not fit or does not read.
+fn heads(r: &Reader, branch: BranchId, from: u64, to: u64, prev: Option<Hash>) -> Result<(Hash, Hash, Vec<Head>), FileError> {
+    let names = r.names(branch)?;
+    let read = r.steps(branch, from, to, prev)?;
+    let (before, after) = (read.before, read.after());
+    let steps = read.whole()?;
+    let heads = steps.iter().map(|s| {
+        let h: Head = compact::read(&s.record, &names).map_err(|e| FileError::TxRecord { seq: s.seq, error: e.to_string() })?;
+        if h.seq == s.seq { Ok(h) } else { Err(FileError::RowHolds { seq: s.seq, held: Some(h.seq) }) }
+    });
+    Ok((before, after, heads.collect::<Result<_, FileError>>()?))
+}
+
+/// The record and chain value of `tx` after `prev`; `names`, those known before it, gets the ones it brings.
+pub(super) fn encode_tx(tx: &Transaction, prev: &Hash, names: &mut Names) -> Result<(Vec<u8>, Hash), FileError> {
+    let record = record::bytes(tx, names)?;
+    let hash = chain::tx_hash(prev, &record);
+    Ok((record, hash))
+}
+
+/// The undo and redo stacks at a point: their tops, and how many entries lie below what is held
+/// (a snapshot records only the top [`STACK_CAP`] of each).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct StackState {
+    pub(super) undo: Vec<(u64, TxId)>,
+    pub(super) redo: Vec<(u64, TxId)>,
+    pub(super) undo_hidden: u64,
+    pub(super) redo_hidden: u64,
+    /// The cap the record was written with (0: the stacks are whole): entries below are read
+    /// this many at a time.
+    pub(super) cap: u64,
+}
+
+impl StackState {
+    /// Advance over `txs` (only kinds and IDs are read). `false` when a step pops below what is
+    /// held: the whole stacks must be read first.
+    pub(super) fn advance(&mut self, txs: &[Transaction]) -> bool {
+        for tx in txs {
+            match tx.kind {
+                TxKind::Edit | TxKind::Restore | TxKind::Merge { .. } => {
+                    self.undo.push((tx.seq, tx.id));
+                    self.redo.clear();
+                    self.redo_hidden = 0;
+                }
+                TxKind::Undo { .. } => {
+                    if self.undo.pop().is_none() && self.undo_hidden > 0 {
+                        return false;
+                    }
+                    self.redo.push((tx.seq, tx.id));
+                }
+                TxKind::Redo { .. } => {
+                    if self.redo.pop().is_none() && self.redo_hidden > 0 {
+                        return false;
+                    }
+                    self.undo.push((tx.seq, tx.id));
+                }
+            }
+        }
+        true
+    }
+
+    /// The record's form: the top [`STACK_CAP`] entries of each stack and the counts below them.
+    pub(super) fn record(&self) -> (Vec<(u64, String)>, Vec<(u64, String)>, u64, u64) {
+        let cap = usize::try_from(STACK_CAP).unwrap_or(usize::MAX);
+        let top = |s: &[(u64, TxId)], hidden: u64| {
+            let cut = s.len().saturating_sub(cap);
+            let kept = s.get(cut..).unwrap_or_default().iter().map(|(q, id)| (*q, format!("{:032x}", id.0))).collect();
+            (kept, hidden.saturating_add(cut as u64))
+        };
+        let ((undo, uh), (redo, rh)) = (top(&self.undo, self.undo_hidden), top(&self.redo, self.redo_hidden));
+        (undo, redo, uh, rh)
+    }
+
+    /// From a version row.
+    /// The cap is the record's own `stack_cap`, never this build's [`STACK_CAP`]: a record holds
+    /// at most that many entries of each stack, and entries below them only with a cap.
+    pub(super) fn from_record(v: &VersionRecord) -> Result<Self, FileError> {
+        let cap = v.stack_cap;
+        if cap == 0 && (v.undo_hidden > 0 || v.redo_hidden > 0) {
+            return Err(FileError::StackNoCap);
+        }
+        if cap > 0 && (v.undo.len() as u64 > cap || v.redo.len() as u64 > cap) {
+            return Err(FileError::StackOverCap(cap));
+        }
+        Ok(Self {
+            undo: stacks_from_record(&v.undo)?,
+            redo: stacks_from_record(&v.redo)?,
+            undo_hidden: v.undo_hidden,
+            redo_hidden: v.redo_hidden,
+            cap,
+        })
+    }
+}
+
+fn stacks_from_record(s: &[(u64, String)]) -> Result<Vec<(u64, TxId)>, FileError> {
+    s.iter().map(|(q, id)| TxId::parse(id).map(|t| (*q, t)).ok_or_else(|| FileError::NotATxId(id.clone()))).collect()
+}
+
+/// One branch of a lineage: the branch, its chain seed (its chain value at `seq` 0) and, for a
+/// branch other than `main`, the index of its parent in the lineage and the parent's `seq` it
+/// forks after.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub branch: BranchId,
+    pub seed: Hash,
+    pub fork: Option<(usize, u64)>,
+}
+
+/// A branch and its ancestry up to `main`: element 0 is the branch itself, the last is `main`.
+pub(crate) type Lineage = Arc<Vec<Line>>;
+
+/// The most levels of branches on branches read (a crafted file cannot make it loop).
+pub(super) const MAX_DEPTH: usize = 64;
+
+/// The lineage of `branch`, from its own row up through its parents to `main`.
+///
+/// # Errors
+/// A missing or inconsistent row, a cycle, or more than [`MAX_DEPTH`] levels.
+pub fn lineage(r: &Reader, project: ProjectId, branch: BranchId) -> Result<Lineage, FileError> {
+    let main = BranchId::main_of(project.0);
+    let mut out: Vec<Line> = Vec::new();
+    let mut at = branch;
+    loop {
+        if out.len() >= MAX_DEPTH || out.iter().any(|l| l.branch == at) {
+            return Err(FileError::LineageLoop);
+        }
+        let rec = r.branch(at)?.ok_or_else(|| FileError::BranchMissing(at.hex()))?;
+        if at == main {
+            if rec.parent.is_some() || rec.fork_point.is_some() {
+                return Err(FileError::MainInconsistent);
+            }
+            out.push(Line { branch: at, seed: chain::seed(ChainKind::Project, project.0), fork: None });
+            break;
+        }
+        let (Some(parent), Some(fork)) = (rec.parent, rec.fork_point.as_ref()) else {
+            return Err(FileError::NoForkPoint(rec.name));
+        };
+        let fork_chain = fork.hash()?;
+        let i = out.len();
+        out.push(Line { branch: at, seed: chain::branch_seed(project.0, &at.0, &fork_chain), fork: Some((i + 1, fork.seq)) });
+        at = parent;
+    }
+    // Each fork point must be the parent's stored step (its chain value), or the parent's seed. One the parent had and that
+    // is lost now says nothing against the branch, whose own steps start from the chain value recorded with it.
+    for i in 0..out.len() {
+        if let Some(Line { fork: Some((pi, seq)), branch, .. }) = out.get(i).cloned() {
+            let parent = out.get(pi).ok_or(FileError::LineageIndex)?;
+            let want = r.branch(branch)?.and_then(|b| b.fork_point).map(|p| p.chain).unwrap_or_default();
+            let have = match seq {
+                0 => Some(parent.seed),
+                _ => match r.chain(parent.branch, seq) {
+                    Ok(Some(chain)) => Some(chain),
+                    Ok(None) if r.branch(parent.branch)?.is_none_or(|p| p.head.seq < seq) => None,
+                    Ok(None) | Err(StoreError::Damaged(_)) => continue,
+                    Err(e) => return Err(e.into()),
+                },
+            };
+            if have.map(|h| chain::hex(&h)) != Some(want) {
+                return Err(FileError::ForkMismatch { branch: branch.hex(), seq });
+            }
+        }
+    }
+    Ok(Arc::new(out))
+}
+
+/// The nearest snapshot of `branch` at or before `seq` (an automatic one or a named version).
+pub(super) fn nearest_snapshot(r: &Reader, branch: BranchId, seq: u64) -> Result<Option<VersionRecord>, FileError> {
+    let mut best: Option<VersionRecord> = r.auto_at_or_before(branch, seq)?;
+    for kind in [RowKind::VERSION, RowKind::REVISION] {
+        for v in r.versions(branch, kind)? {
+            if v.point.seq <= seq && best.as_ref().is_none_or(|b| b.point.seq < v.point.seq) {
+                best = Some(v);
+            }
+        }
+    }
+    Ok(best)
+}
+
+/// The document and tag high-water mark of lineage entry `i` after its transaction `seq`: from
+/// its nearest snapshot at or before `seq`, or else from its parent's state at the fork point (or
+/// the empty project for `main`), then its own rows, each checked against its chain value.
+///
+/// # Errors
+/// Missing or damaged rows or chunks, and replay failures.
+pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(Document, HighWater), FileError> {
+    state_from(r, lineage, i, seq, false)
+}
+
+/// The tag high-water mark of lineage entry `i` after its transaction `seq`, from the nearest snapshot that holds one
+/// (or the parent's at the fork) and the rows after it. Those rows say which tags they write only on the state they
+/// apply to, so it is built with them.
+pub(super) fn line_high(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<HighWater, FileError> {
+    state_from(r, lineage, i, seq, true).map(|(_, high)| high)
+}
+
+/// [`line_state`]; with `marked`, from a snapshot that holds the high-water mark.
+fn state_from(r: &Reader, lineage: &[Line], i: usize, seq: u64, marked: bool) -> Result<(Document, HighWater), FileError> {
+    let line = lineage.get(i).ok_or(FileError::LineageIndex)?;
+    // One that does not load is passed over for the one before it: the steps in between give the same state.
+    let fits = |loaded: &Result<(Document, Option<ModelMeta>), FileError>| loaded.as_ref().is_ok_and(|(_, meta)| !marked || meta.is_some());
+    let mut nearest = nearest_snapshot(r, line.branch, seq)?.map(|v| (load_snapshot(r, &v), v));
+    while let Some((_, v)) = nearest.as_ref().filter(|(loaded, _)| !fits(loaded)) {
+        let Some(before) = v.point.seq.checked_sub(1) else {
+            nearest = None;
+            break;
+        };
+        nearest = nearest_snapshot(r, line.branch, before)?.map(|v| (load_snapshot(r, &v), v));
+    }
+    let (mut doc, mut high, from, prev) = match nearest {
+        Some((loaded, v)) => {
+            let (doc, meta) = loaded?;
+            // A snapshot without cached marks has them counted from the history.
+            let high = match meta {
+                Some(m) => m.tag_high,
+                None => line_high(r, lineage, i, v.point.seq)?,
+            };
+            (doc, high, v.point.seq, v.point.hash()?)
+        }
+        None => match line.fork {
+            Some((pi, fseq)) => {
+                let (doc, high) = state_from(r, lineage, pi, fseq, marked)?;
+                (doc, high, 0, line.seed)
+            }
+            None => (Document::default(), HighWater::new(), 0, line.seed),
+        },
+    };
+    let mut from = from.saturating_add(1);
+    let mut prev = prev;
+    while from <= seq {
+        let to = seq.min(from.saturating_add(4_095));
+        let (txs, last, damage) = read_rows(r, line.branch, from, to, prev)?;
+        if let Some(d) = damage {
+            return Err(FileError::AtTx { seq: d.seq, detail: d.detail });
+        }
+        for tx in txs {
+            let tx = apply(tx, &mut doc)?;
+            ecad_model::naming::tag::note_ops(&mut high, &tx.ops);
+        }
+        prev = last;
+        let Some(next) = to.checked_add(1) else { break };
+        from = next;
+    }
+    Ok((doc, high))
+}
+
+/// Move `doc` on by `tx`, the step after its state: the step, whole.
+pub(super) fn apply(tx: RecordedTx, doc: &mut Document) -> Result<Transaction, FileError> {
+    let seq = tx.seq;
+    tx.apply(doc).map_err(|error| FileError::Replay { seq, error })
+}
+
+/// Read a snapshot's document and its `model:meta`: every chunk, each checked against its hash.
+pub(super) fn load_snapshot(r: &Reader, v: &VersionRecord) -> Result<(Document, Option<ModelMeta>), FileError> {
+    let (parts, meta) = snapshot_parts(r, v)?;
+    Ok((Document::from_parts(parts), meta))
+}
+
+/// [`load_snapshot`] with every invariant checked, beside the building of its nets.
+pub(super) fn load_checked(r: &Reader, v: &VersionRecord) -> Result<(Document, Option<ModelMeta>), FileError> {
+    let (parts, meta) = snapshot_parts(r, v)?;
+    Ok((Document::from_parts_checked(parts)?, meta))
+}
+
+fn snapshot_parts(r: &Reader, v: &VersionRecord) -> Result<(DocumentParts, Option<ModelMeta>), FileError> {
+    let set = ChunkSet::from_record(&v.chunks)?;
+    let mut stored = Vec::with_capacity(set.chunks.len());
+    for (key, hash) in &set.chunks {
+        let (flag, body) = r.chunk(hash)?.ok_or_else(|| FileError::ChunkMissing(chain::hex(hash)))?;
+        stored.push((key.clone(), *hash, flag, body));
+    }
+    chunks::assemble_stored(&set, stored)
+}
+
+/// Rows `from..=to` of `branch`, decoded and chain-checked from `prev`. Stops at the first bad
+/// row: the good prefix, and the failure.
+pub(super) fn read_rows(
+    r: &Reader, branch: BranchId, from: u64, to: u64, mut prev: Hash,
+) -> Result<(Vec<RecordedTx>, Hash, Option<Damage>), StoreError> {
+    let names = match r.names(branch) {
+        Ok(names) => names,
+        Err(StoreError::Damaged(detail)) => return Ok((Vec::new(), prev, Some(Damage { seq: None, detail }))),
+        Err(e) => return Err(e),
+    };
+    let read = r.steps(branch, from, to, Some(prev))?;
+    let mut out = Vec::with_capacity(read.steps.len());
+    for step in &read.steps {
+        match decode_step(step, &names) {
+            Ok(tx) => out.push(tx),
+            Err(e) => return Ok((out, prev, Some(Damage { seq: Some(step.seq), detail: e.to_string() }))),
+        }
+        prev = step.chain;
+    }
+    let damage = read.stopped.map(|(seq, e)| Damage { seq: Some(seq), detail: e.to_string() });
+    Ok((out, prev, damage))
+}
+
+/// Reads the history before a ledger's base from the file, on demand (never on open). It does
+/// not keep the file open: once the project lets go of it (closed, or bound to another file by
+/// Save As, which rebinds the ledger), reads report that the file is closed.
+#[derive(Debug)]
+pub struct StoreHistory {
+    pub(super) store: std::sync::Weak<Store>,
+    pub(super) branch: BranchId,
+    pub(super) seed: Hash,
+    /// The branch and its ancestry: a state before the branch's own first snapshot starts from
+    /// its parent's state at the fork point.
+    pub(super) lineage: Lineage,
+}
+
+impl StoreHistory {
+    fn read(&self) -> ecad_model::Result<Reader> {
+        let store = self.store.upgrade().ok_or_else(|| ModelError::CorruptLog("the project's file is closed".into()))?;
+        store.reader().map_err(|e| ModelError::CorruptLog(e.to_string()))
+    }
+
+    /// The chain value before `seq`, when it is not in the file: the seed, before the first step.
+    fn seed_before(&self, seq: u64) -> Option<Hash> {
+        (seq <= 1).then_some(self.seed)
+    }
+}
+
+impl History for StoreHistory {
+    fn asset(&self, hash: &ecad_model::objects::underlay::AssetHash) -> ecad_model::Result<Option<ecad_model::objects::underlay::Asset>> {
+        let r = self.read()?;
+        let found = r.asset(&hash.0).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
+        Ok(found.map(|(media, bytes)| ecad_model::objects::underlay::Asset { media, bytes: bytes.into() }))
+    }
+
+    fn transaction(&self, seq: u64) -> ecad_model::Result<RecordedTx> {
+        let missing = || ModelError::CorruptLog(format!("transaction {seq} is missing"));
+        self.transactions(seq, seq)?.pop().ok_or_else(missing)
+    }
+
+    fn transactions(&self, from: u64, to: u64) -> ecad_model::Result<Vec<RecordedTx>> {
+        let r = self.read()?;
+        let names = r.names(self.branch).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
+        let read = r.steps(self.branch, from, to, self.seed_before(from));
+        let steps = read.map_err(FileError::from).and_then(Steps::whole).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
+        let decoded = steps.iter().map(|s| decode_step(s, &names).map_err(|e| ModelError::CorruptLog(format!("transaction {}: {e}", s.seq))));
+        decoded.collect()
+    }
+
+    /// Walks the history backwards from `seq`, only as far as the wanted entries go: an undo pops
+    /// the newest live entry of the undo stack and an edit or redo pushes one; a redo pops the
+    /// redo stack, an undo pushes one, and an edit empties it. Each row is checked against its
+    /// chain value and the row before it.
+    fn stack_slice(&self, seq: u64, undo: bool, skip: u64, count: u64) -> ecad_model::Result<Vec<(u64, TxId)>> {
+        let bad = |m: String| ModelError::CorruptLog(m);
+        let r = self.read()?;
+        let mut out = Vec::new();
+        let (mut debt, mut skipped) = (0u64, 0u64);
+        // The chain value before the lowest step read so far: the next (older) range must end with it.
+        let mut expect_last: Option<Hash> = None;
+        let mut hi = seq;
+        'walk: while hi >= 1 && (out.len() as u64) < count {
+            let lo = hi.saturating_sub(4_095).max(1);
+            let (before, after, heads) = heads(&r, self.branch, lo, hi, self.seed_before(lo)).map_err(|e| bad(e.to_string()))?;
+            if expect_last.is_some_and(|want| want != after) {
+                return Err(bad("the history's chain is broken between two ranges".into()));
+            }
+            expect_last = Some(before);
+            for h in heads.into_iter().rev() {
+                use records::TxKind as K;
+                let (push, pop, clears) = match (h.kind, undo) {
+                    (K::Edit | K::Restore | K::Merge(_), true) | (K::Redo(_), true) => (true, false, false),
+                    (K::Undo(_), true) => (false, true, false),
+                    (K::Undo(_), false) => (true, false, false),
+                    (K::Redo(_), false) => (false, true, false),
+                    (K::Edit | K::Restore | K::Merge(_), false) => (false, false, true),
+                };
+                if clears {
+                    break 'walk;
+                }
+                if pop {
+                    debt += 1;
+                } else if push {
+                    if debt > 0 {
+                        debt -= 1;
+                    } else if skipped < skip {
+                        skipped += 1;
+                    } else {
+                        out.push((h.seq, h.id));
+                        if out.len() as u64 == count {
+                            break 'walk;
+                        }
+                    }
+                }
+            }
+            if lo == 1 {
+                break;
+            }
+            hi = lo - 1;
+        }
+        out.reverse();
+        Ok(out)
+    }
+
+    /// Only each step's `seq`, `id` and `kind` are decoded (its record still checked
+    /// against its chain value): the ops are skipped. Steps are read and decoded in parallel, in
+    /// waves of up to eight ranges of 4 096, then folded into the stacks in order, so a long
+    /// history is read once quickly and memory stays bounded.
+    fn stacks_at(&self, seq: u64) -> ecad_model::Result<(Vec<(u64, TxId)>, Vec<(u64, TxId)>)> {
+        let bad = |m: String| ModelError::CorruptLog(m);
+        let store = self.store.upgrade().ok_or_else(|| bad("the project's file is closed".into()))?;
+        // The chain values around a range link it to the next one.
+        let read_range = |(from, to): (u64, u64)| heads(&store.reader()?, self.branch, from, to, self.seed_before(from));
+        let (mut undo, mut redo): (Vec<(u64, TxId)>, Vec<(u64, TxId)>) = (Vec::new(), Vec::new());
+        let mut prev = self.seed;
+        let mut from = 1;
+        while from <= seq {
+            let mut ranges = Vec::new();
+            while from <= seq && ranges.len() < 8 {
+                let to = seq.min(from.saturating_add(4_095));
+                ranges.push((from, to));
+                let Some(next) = to.checked_add(1) else { break };
+                from = next;
+            }
+            // One rayon task per range; the results keep the ranges' order.
+            let read: Vec<Result<(Hash, Hash, Vec<Head>), FileError>> = ranges.into_par_iter().map(read_range).collect();
+            for range in read {
+                let (before, after, heads) = range.map_err(|e| bad(e.to_string()))?;
+                if before != prev {
+                    return Err(bad("the history's chain is broken between two ranges".into()));
+                }
+                prev = after;
+                for Head { seq: q, id, kind } in heads {
+                    match kind {
+                        records::TxKind::Edit | records::TxKind::Restore | records::TxKind::Merge(_) => {
+                            undo.push((q, id));
+                            redo.clear();
+                        }
+                        records::TxKind::Undo(of) => {
+                            if undo.pop().map(|t| t.1) != Some(of) {
+                                return Err(bad(format!("undo {q} does not undo the latest step")));
+                            }
+                            redo.push((q, id));
+                        }
+                        records::TxKind::Redo(of) => {
+                            if redo.pop().map(|t| t.1) != Some(of) {
+                                return Err(bad(format!("redo {q} does not redo the latest undo")));
+                            }
+                            undo.push((q, id));
+                        }
+                    }
+                }
+            }
+        }
+        Ok((undo, redo))
+    }
+
+    fn state_at(&self, seq: u64) -> ecad_model::Result<Document> {
+        let r = self.read()?;
+        let (doc, _) = line_state(&r, &self.lineage, 0, seq).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
+        doc.check()?;
+        Ok(doc)
+    }
+}

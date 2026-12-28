@@ -1,0 +1,250 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> move w 990,-10 1020,20
+  said: Command: MOVE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous + [688; 689; 690; 691]
+> :at 1003,4
+> 1000,0
+  prompt: "Specify second point or <use first point as displacement>:"
+  band: [line #0 a 1003,4 b 1013,4; line #0 a 1013,4 b 1013,14; line #0 a 1013,14 b 1003,14; line #0 a 1003,14 b 1003,4; line #0 a 1000,0 b 1003,4]
+  last point: 1000,0
+> :at 1007,9
+  band: [line #0 a 1007,9 b 1017,9; line #0 a 1017,9 b 1017,19; line #0 a 1017,19 b 1007,19; line #0 a 1007,19 b 1007,9; line #0 a 1000,0 b 1007,9]
+> @5,5
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  last point: 1005,5
+  shapes + [line #688 a 1005,5 b 1015,5; line #689 a 1015,5 b 1015,15; line #690 a 1015,15 b 1005,15; line #691 a 1005,15 b 1005,5]
+  undo + ["Move"]
+> m p
+  said: Command: MOVE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+> d
+  prompt: "Specify displacement <0,0>:"
+> 1,2
+  prompt: null
+  selection - [688; 689; 690; 691]
+  last point: 1,2
+  shapes + [line #688 a 1006,7 b 1016,7; line #689 a 1016,7 b 1016,17; line #690 a 1016,17 b 1006,17; line #691 a 1006,17 b 1006,7]
+  undo, in another order: ["Line"; "Move"; "Move"]
+> m p
+  said: Command: MOVE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+> 3,4
+  prompt: "Specify second point or <use first point as displacement>:"
+  band: [line #0 a 2010,12 b 2020,12; line #0 a 2020,12 b 2020,22; line #0 a 2020,22 b 2010,22; line #0 a 2010,22 b 2010,12; line #0 a 3,4 b 1007,9]
+  last point: 3,4
+> 
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  shapes + [line #688 a 1009,11 b 1019,11; line #689 a 1019,11 b 1019,21; line #690 a 1019,21 b 1009,21; line #691 a 1009,21 b 1009,11]
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"]
+> m p
+  said: Command: MOVE
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+> d
+  prompt: "Specify displacement <0,0>:"
+> 
+  prompt: null
+  selection - [688; 689; 690; 691]
+> copy w 990,-10 1050,50
+  said: Command: COPY
+  said: 4 found, 4 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690; 691]
+> 
+  prompt: "Specify base point or [Displacement/mOde] <Displacement>:"
+> 1000,0
+  prompt: "Specify second point or [Array] <use first point as displacement>:"
+  band: [line #0 a 1016,20 b 1026,20; line #0 a 1026,20 b 1026,30; line #0 a 1026,30 b 1016,30; line #0 a 1016,30 b 1016,20; line #0 a 1000,0 b 1007,9]
+  last point: 1000,0
+> :at 1100,30
+  band: [line #0 a 1109,41 b 1119,41; line #0 a 1119,41 b 1119,51; line #0 a 1119,51 b 1109,51; line #0 a 1109,51 b 1109,41; line #0 a 1000,0 b 1100,30]
+> 1100,0
+  prompt: "Specify second point or [Array/Exit/Undo] <Exit>:"
+  last point: 1100,0
+  shapes + [line #692 a 1109,11 b 1119,11; line #693 a 1119,11 b 1119,21; line #694 a 1119,21 b 1109,21; line #695 a 1109,21 b 1109,11]
+> 1200,0
+  last point: 1200,0
+  shapes + [line #696 a 1209,11 b 1219,11; line #697 a 1219,11 b 1219,21; line #698 a 1219,21 b 1209,21; line #699 a 1209,21 b 1209,11]
+> u
+  shapes - [696; 697; 698; 699]
+> u
+  said: Command has been completely undone.
+  prompt: "Specify second point or [Array] <use first point as displacement>:"
+  shapes - [692; 693; 694; 695]
+> a
+  prompt: "Enter number of items to array:"
+> 1
+  said: Requires an integer between 2 and 32767.
+> 4
+  prompt: "Specify second point or [Fit]:"
+> f
+  prompt: "Specify second point or [Array]:"
+> a
+  prompt: "Specify second point or [Fit]:"
+> f
+  prompt: "Specify second point or [Array]:"
+> 1300,0
+  prompt: "Specify second point or [Array/Exit/Undo] <Exit>:"
+  last point: 1300,0
+  shapes + [line #700 a 1109,11 b 1119,11; line #701 a 1119,11 b 1119,21; line #702 a 1119,21 b 1109,21; line #703 a 1109,21 b 1109,11; line #704 a 1209,11 b 1219,11; line #705 a 1219,11 b 1219,21; line #706 a 1219,21 b 1209,21; line #707 a 1209,21 b 1209,11; line #708 a 1309,11 b 1319,11; line #709 a 1319,11 b 1319,21; line #710 a 1319,21 b 1309,21; line #711 a 1309,21 b 1309,11]
+> a 3
+  prompt: "Specify second point or [Fit]:"
+> @10,10
+  prompt: "Specify second point or [Array/Exit/Undo] <Exit>:"
+  last point: 1310,10
+  shapes + [line #712 a 1319,21 b 1329,21; line #713 a 1329,21 b 1329,31; line #714 a 1329,31 b 1319,31; line #715 a 1319,31 b 1319,21; line #716 a 1629,31 b 1639,31; line #717 a 1639,31 b 1639,41; line #718 a 1639,41 b 1629,41; line #719 a 1629,41 b 1629,31]
+> 
+  prompt: null
+  selection - [688; 689; 690; 691]
+  band: []
+  undo + ["Copy"]
+> copy l
+  said: Command: COPY
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [719]
+> 
+  prompt: "Specify base point or [Displacement/mOde] <Displacement>:"
+  previous - [688; 689; 690; 691]
+  previous + [719]
+> o s
+  prompt: "Specify base point or [Displacement/mOde/Multiple] <Displacement>:"
+> 0,0 3,3
+  prompt: null
+  selection - [719]
+  last point: 3,3
+  shapes + [line #720 a 1632,44 b 1632,34]
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"]
+> copy l
+  said: Command: COPY
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [720]
+> 
+  prompt: "Specify base point or [Displacement/mOde/Multiple] <Displacement>:"
+  previous - [719]
+  previous + [720]
+> m
+  prompt: "Specify base point or [Displacement/mOde] <Displacement>:"
+> 0,0 3,3 4,4
+  prompt: "Specify second point or [Array/Exit/Undo] <Exit>:"
+  band: [line #0 a 2732,74 b 2732,64; line #0 a 0,0 b 1100,30]
+  last point: 4,4
+  shapes + [line #721 a 1635,47 b 1635,37; line #722 a 1636,48 b 1636,38]
+> 
+  prompt: null
+  selection - [720]
+  band: []
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"]
+> copy l
+  said: Command: COPY
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [722]
+> 
+  prompt: "Specify base point or [Displacement/mOde/Multiple] <Displacement>:"
+  previous - [720]
+  previous + [722]
+> o m
+  prompt: "Specify base point or [Displacement/mOde] <Displacement>:"
+> 7,8
+  prompt: "Specify second point or [Array] <use first point as displacement>:"
+  band: [line #0 a 2729,70 b 2729,60; line #0 a 7,8 b 1100,30]
+  last point: 7,8
+> 
+  prompt: null
+  selection - [722]
+  band: []
+  shapes + [line #723 a 1643,56 b 1643,46]
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"]
+> copy l
+  said: Command: COPY
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [723]
+> 
+  prompt: "Specify base point or [Displacement/mOde] <Displacement>:"
+  previous - [722]
+  previous + [723]
+> 0,0 1,1 e
+  prompt: null
+  selection - [723]
+  last point: 1,1
+  shapes + [line #724 a 1644,57 b 1644,47]
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"]
+> copy all
+  said: Command: COPY
+  said: 339 found, 339 total
+  prompt: "Select objects:"
+  selection + 339 of them, 339 numbers 95638.769233, words D2663248h
+> 
+  prompt: "Specify base point or [Displacement/mOde] <Displacement>:"
+  previous + 338 of them, 338 numbers 95316.113074, words B9A034EDh
+> 0,0 10,10
+  prompt: "Specify second point or [Array/Exit/Undo] <Exit>:"
+  band: 340 of them, 2449 numbers 541166.227013, words 8D9DA5F1h
+  last point: 10,10
+  shapes + 339 of them, 3188 numbers 679044.895721, words 7CACC629h
+> e
+  prompt: null
+  selection - 339 of them, 339 numbers 95638.769233, words D2663248h
+  band: []
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"]
+> u
+  said: Command: U
+  said: Copy
+  shapes - 339 of them, 339 numbers 105222.287154, words D2663248h
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"]
+  redo + ["Copy"]
+> :run move {"delta": [1,1]}
+  answer: {}
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"; "Move"]
+  redo - ["Copy"]
+> select l
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [724]
+> 
+  prompt: null
+  previous - 338 of them, 338 numbers 95316.046821, words B9A034EDh
+> :run move {"delta": [1,1]}
+  answer: {moved 1}
+  shapes + [line #724 a 1645,58 b 1645,48]
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"; "Move"; "Move"]
+> :run move {"from": [1,1], "to": [4,4]}
+  answer: {moved 1}
+  shapes + [line #724 a 1648,61 b 1648,51]
+  undo, in another order: ["Line"; "Move"; "Move"; "Move"; "Copy"; "Copy"; "Copy"; "Copy"; "Copy"; "Move"; "Move"; "Move"]
+> :run move {"from": [1,1]}
+  answer: {error "invalid parameters for `move`: `to` ([x, y]) is required"}
+> :run copy {"delta": [1,1], "count": 3}
+  answer: {handles ["2D5"; "2D6"; "2D7"]}
+  shapes + [line #725 a 1649,62 b 1649,52; line #726 a 1650,63 b 1650,53; line #727 a 1651,64 b 1651,54]
+  undo, in another order: 13 of them, 0 numbers 0, words EC2533DEh
+> :run copy {"delta": [1,1], "count": 0}
+  answer: {error "invalid parameters for `copy`: `count` must be an integer from 1 to 10000"}

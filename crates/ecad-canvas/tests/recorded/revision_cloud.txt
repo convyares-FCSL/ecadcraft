@@ -1,0 +1,142 @@
+> revcloud 1000,0
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  prompt: "Specify opposite corner:"
+  band: [lwPolyline #0 vertices [{p 1000,0}; {p 0,0}]]
+  last point: 1000,0
+> :at 1050,40
+  band: [lwPolyline #0 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1016.666667,0}; {bulge 0.520567 p 1033.333333,0}; {bulge 0.520567 p 1050,0}; {bulge 0.520567 p 1050,13.333333}; {bulge 0.520567 p 1050,26.666667}; {bulge 0.520567 p 1050,40}; {bulge 0.520567 p 1033.333333,40}; {bulge 0.520567 p 1016.666667,40}; {bulge 0.520567 p 1000,40}; {bulge 0.520567 p 1000,26.666667}; {bulge 0.520567 p 1000,13.333333}]]
+> 1060,50
+  said: Revision cloud finished.
+  prompt: null
+  band: []
+  last point: 1060,50
+  shapes + [lwPolyline #688 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1015,0}; {bulge 0.520567 p 1030,0}; {bulge 0.520567 p 1045,0}; {bulge 0.520567 p 1060,0}; {bulge 0.520567 p 1060,16.666667}; {bulge 0.520567 p 1060,33.333333}; {bulge 0.520567 p 1060,50}; {bulge 0.520567 p 1045,50}; {bulge 0.520567 p 1030,50}; {bulge 0.520567 p 1015,50}; {bulge 0.520567 p 1000,50}; {bulge 0.520567 p 1000,33.333333}; {bulge 0.520567 p 1000,16.666667}]]
+  undo + ["Revision Cloud"]
+> revcloud p 1000,0
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  prompt: "Specify next point:"
+  band: [lwPolyline #0 vertices [{p 1000,0}; {p 1050,40}]]
+  last point: 1000,0
+> :at 1050,40
+> 1100,0
+  prompt: "Specify next point or [Undo]:"
+  band: [lwPolyline #0 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1014.285714,0}; {bulge 0.520567 p 1028.571429,0}; {bulge 0.520567 p 1042.857143,0}; {bulge 0.520567 p 1057.142857,0}; {bulge 0.520567 p 1071.428571,0}; {bulge 0.520567 p 1085.714286,0}; {bulge 0.520567 p 1100,0}; {bulge 0.520567 p 1087.5,10}; {bulge 0.520567 p 1075,20}; {bulge 0.520567 p 1062.5,30}; {bulge 0.520567 p 1050,40}; {bulge 0.520567 p 1037.5,30}; {bulge 0.520567 p 1025,20}; {bulge 0.520567 p 1012.5,10}]]
+  last point: 1100,0
+> :at 1050,40
+> 1050,40
+  last point: 1050,40
+> u
+> 1100,100 1000,100
+  band: [lwPolyline #0 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1014.285714,0}; {bulge 0.520567 p 1028.571429,0}; {bulge 0.520567 p 1042.857143,0}; {bulge 0.520567 p 1057.142857,0}; {bulge 0.520567 p 1071.428571,0}; {bulge 0.520567 p 1085.714286,0}; {bulge 0.520567 p 1100,0}; {bulge 0.520567 p 1100,14.285714}; {bulge 0.520567 p 1100,28.571429}; {bulge 0.520567 p 1100,42.857143}; {bulge 0.520567 p 1100,57.142857}; {bulge 0.520567 p 1100,71.428571}; {bulge 0.520567 p 1100,85.714286}; {bulge 0.520567 p 1100,100}; {bulge 0.520567 p 1085.714286,100}; {bulge 0.520567 p 1071.428571,100}; {bulge 0.520567 p 1057.142857,100}; {bulge 0.520567 p 1042.857143,100}; {bulge 0.520567 p 1028.571429,100}; {bulge 0.520567 p 1014.285714,100}; {bulge 0.520567 p 1000,100}; {bulge 0.520567 p 1010,88}; {bulge 0.520567 p 1020,76}; {bulge 0.520567 p 1030,64}; {bulge 0.520567 p 1040,52}; {bulge 0.520567 p 1050,40}; {bulge 0.520567 p 1037.5,30}; {bulge 0.520567 p 1025,20}; {bulge 0.520567 p 1012.5,10}]]
+  last point: 1000,100
+> 
+  said: Revision cloud finished.
+  prompt: null
+  band: []
+  shapes + [lwPolyline #689 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1014.285714,0}; {bulge 0.520567 p 1028.571429,0}; {bulge 0.520567 p 1042.857143,0}; {bulge 0.520567 p 1057.142857,0}; {bulge 0.520567 p 1071.428571,0}; {bulge 0.520567 p 1085.714286,0}; {bulge 0.520567 p 1100,0}; {bulge 0.520567 p 1100,14.285714}; {bulge 0.520567 p 1100,28.571429}; {bulge 0.520567 p 1100,42.857143}; {bulge 0.520567 p 1100,57.142857}; {bulge 0.520567 p 1100,71.428571}; {bulge 0.520567 p 1100,85.714286}; {bulge 0.520567 p 1100,100}; {bulge 0.520567 p 1085.714286,100}; {bulge 0.520567 p 1071.428571,100}; {bulge 0.520567 p 1057.142857,100}; {bulge 0.520567 p 1042.857143,100}; {bulge 0.520567 p 1028.571429,100}; {bulge 0.520567 p 1014.285714,100}; {bulge 0.520567 p 1000,100}; {bulge 0.520567 p 1000,85.714286}; {bulge 0.520567 p 1000,71.428571}; {bulge 0.520567 p 1000,57.142857}; {bulge 0.520567 p 1000,42.857143}; {bulge 0.520567 p 1000,28.571429}; {bulge 0.520567 p 1000,14.285714}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"]
+> revcloud f 1000,0
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  prompt: "Guide crosshairs along cloud path:"
+  band: [lwPolyline #0 vertices [{p 1000,0}; {p 1050,40}]]
+  last point: 1000,0
+> :at 1050,40
+> 1100,0 1100,100
+  band: [lwPolyline #0 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1014.87538,0}; {bulge 0.520567 p 1029.75076,0}; {bulge 0.520567 p 1044.62614,0}; {bulge 0.520567 p 1059.50152,0}; {bulge 0.520567 p 1074.3769,0}; {bulge 0.520567 p 1089.25228,0}; {bulge 0.520567 p 1100,4.12766}; {bulge 0.520567 p 1100,19.00304}; {bulge 0.520567 p 1100,33.87842}; {bulge 0.520567 p 1100,48.7538}; {bulge 0.520567 p 1100,63.62918}; {bulge 0.520567 p 1100,78.50456}; {bulge 0.520567 p 1100,93.37994}; {bulge 0.520567 p 1094.715073,93.658088}; {bulge 0.520567 p 1085.192087,82.230504}; {bulge 0.520567 p 1075.669101,70.802921}; {bulge 0.520567 p 1066.146115,59.375338}; {bulge 0.520567 p 1056.623128,47.947754}; {bulge 0.520567 p 1046.462881,37.170305}; {bulge 0.520567 p 1034.847161,27.877729}; {bulge 0.520567 p 1023.23144,18.585152}; {bulge 0.520567 p 1011.61572,9.292576}]]
+  last point: 1100,100
+> 
+  said: Revision cloud finished.
+  prompt: null
+  band: []
+  shapes + [lwPolyline #690 closed true vertices [{bulge 0.520567 p 1000,0}; {bulge 0.520567 p 1014.844407,0}; {bulge 0.520567 p 1029.688814,0}; {bulge 0.520567 p 1044.53322,0}; {bulge 0.520567 p 1059.377627,0}; {bulge 0.520567 p 1074.222034,0}; {bulge 0.520567 p 1089.066441,0}; {bulge 0.520567 p 1100,3.910848}; {bulge 0.520567 p 1100,18.755254}; {bulge 0.520567 p 1100,33.599661}; {bulge 0.520567 p 1100,48.444068}; {bulge 0.520567 p 1100,63.288475}; {bulge 0.520567 p 1100,78.132882}; {bulge 0.520567 p 1100,92.977288}; {bulge 0.520567 p 1094.469226,94.469226}; {bulge 0.520567 p 1083.972646,83.972646}; {bulge 0.520567 p 1073.476065,73.476065}; {bulge 0.520567 p 1062.979484,62.979484}; {bulge 0.520567 p 1052.482904,52.482904}; {bulge 0.520567 p 1041.986323,41.986323}; {bulge 0.520567 p 1031.489742,31.489742}; {bulge 0.520567 p 1020.993161,20.993161}; {bulge 0.520567 p 1010.496581,10.496581}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"]
+> revcloud f s c 1000,0 1100,0 1100,100
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  prompt: "Guide crosshairs along cloud path:"
+  band: [lwPolyline #0 closed true vertices [{bulge 0.520567 end_width 2.25 p 1000,0}; {bulge 0.520567 end_width 2.25 p 1014.87538,0}; {bulge 0.520567 end_width 2.25 p 1029.75076,0}; {bulge 0.520567 end_width 2.25 p 1044.62614,0}; {bulge 0.520567 end_width 2.25 p 1059.50152,0}; {bulge 0.520567 end_width 2.25 p 1074.3769,0}; {bulge 0.520567 end_width 2.25 p 1089.25228,0}; {bulge 0.520567 end_width 2.25 p 1100,4.12766}; {bulge 0.520567 end_width 2.25 p 1100,19.00304}; {bulge 0.520567 end_width 2.25 p 1100,33.87842}; {bulge 0.520567 end_width 2.25 p 1100,48.7538}; {bulge 0.520567 end_width 2.25 p 1100,63.62918}; {bulge 0.520567 end_width 2.25 p 1100,78.50456}; {bulge 0.520567 end_width 2.25 p 1100,93.37994}; {bulge 0.520567 end_width 2.25 p 1094.715073,93.658088}; {bulge 0.520567 end_width 2.25 p 1085.192087,82.230504}; {bulge 0.520567 end_width 2.25 p 1075.669101,70.802921}; {bulge 0.520567 end_width 2.25 p 1066.146115,59.375338}; {bulge 0.520567 end_width 2.25 p 1056.623128,47.947754}; {bulge 0.520567 end_width 2.25 p 1046.462881,37.170305}; {bulge 0.520567 end_width 2.25 p 1034.847161,27.877729}; {bulge 0.520567 end_width 2.25 p 1023.23144,18.585152}; {bulge 0.520567 end_width 2.25 p 1011.61572,9.292576}]]
+> 
+  said: Revision cloud finished.
+  prompt: null
+  band: []
+  shapes + [lwPolyline #691 closed true vertices [{bulge 0.520567 end_width 2.25 p 1000,0}; {bulge 0.520567 end_width 2.25 p 1014.844407,0}; {bulge 0.520567 end_width 2.25 p 1029.688814,0}; {bulge 0.520567 end_width 2.25 p 1044.53322,0}; {bulge 0.520567 end_width 2.25 p 1059.377627,0}; {bulge 0.520567 end_width 2.25 p 1074.222034,0}; {bulge 0.520567 end_width 2.25 p 1089.066441,0}; {bulge 0.520567 end_width 2.25 p 1100,3.910848}; {bulge 0.520567 end_width 2.25 p 1100,18.755254}; {bulge 0.520567 end_width 2.25 p 1100,33.599661}; {bulge 0.520567 end_width 2.25 p 1100,48.444068}; {bulge 0.520567 end_width 2.25 p 1100,63.288475}; {bulge 0.520567 end_width 2.25 p 1100,78.132882}; {bulge 0.520567 end_width 2.25 p 1100,92.977288}; {bulge 0.520567 end_width 2.25 p 1094.469226,94.469226}; {bulge 0.520567 end_width 2.25 p 1083.972646,83.972646}; {bulge 0.520567 end_width 2.25 p 1073.476065,73.476065}; {bulge 0.520567 end_width 2.25 p 1062.979484,62.979484}; {bulge 0.520567 end_width 2.25 p 1052.482904,52.482904}; {bulge 0.520567 end_width 2.25 p 1041.986323,41.986323}; {bulge 0.520567 end_width 2.25 p 1031.489742,31.489742}; {bulge 0.520567 end_width 2.25 p 1020.993161,20.993161}; {bulge 0.520567 end_width 2.25 p 1010.496581,10.496581}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"]
+> revcloud 1000,0 1000,0
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  said: The revision cloud needs at least three points enclosing an area.
+  prompt: "Specify opposite corner:"
+  band: [lwPolyline #0 vertices [{p 1000,0}; {p 1000,0}; {p 1050,40}]]
+  last point: 1000,0
+> 1000,30
+  band: [lwPolyline #0 vertices [{p 1000,0}; {p 1000,0}; {p 1000,30}; {p 1050,40}]]
+  last point: 1000,30
+> :esc
+  said: *Cancel*
+  prompt: null
+  band: []
+> circle 1200,0 40
+  said: Command: CIRCLE
+  last point: 1200,0
+  shapes + [circle #692 center 1200,0 radius 40]
+  undo + ["Circle"]
+> revcloud
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  prompt: "Specify first corner point or [Arc length/Object/Rectangular/Polygonal/Freehand/Style] <Object>:"
+> 
+  prompt: "Select object:"
+> 1240,0 y
+  said: Revision cloud finished.
+  prompt: null
+  last point: 1240,0
+  shapes - [692]
+  shapes + [lwPolyline #693 closed true vertices [{bulge -0.520567 p 1240,0}; {bulge -0.520567 p 1237.277828,14.441042}; {bulge -0.520567 p 1229.534137,26.923503}; {bulge -0.520567 p 1217.812083,35.771637}; {bulge -0.520567 p 1203.687342,39.797032}; {bulge -0.520567 p 1189.057575,38.457294}; {bulge -0.520567 p 1175.900018,31.913909}; {bulge -0.520567 p 1166.0155,21.042829}; {bulge -0.520567 p 1160.718398,7.343205}; {bulge -0.520567 p 1160.718398,-7.343205}; {bulge -0.520567 p 1166.0155,-21.042829}; {bulge -0.520567 p 1175.900018,-31.913909}; {bulge -0.520567 p 1189.057575,-38.457294}; {bulge -0.520567 p 1203.687342,-39.797032}; {bulge -0.520567 p 1217.812083,-35.771637}; {bulge -0.520567 p 1229.534137,-26.923503}; {bulge -0.520567 p 1237.277828,-14.441042}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Circle"; "Revision Cloud"]
+> circle 1400,0 40
+  said: Command: CIRCLE
+  last point: 1400,0
+  shapes + [circle #694 center 1400,0 radius 40]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Circle"]
+> revcloud o 1440,0
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  prompt: "Reverse direction or [Yes/No] <No>:"
+  last point: 1440,0
+> 
+  said: Revision cloud finished.
+  prompt: null
+  shapes - [694]
+  shapes + [lwPolyline #695 closed true vertices [{bulge 0.520567 p 1440,0}; {bulge 0.520567 p 1437.277828,14.441042}; {bulge 0.520567 p 1429.534137,26.923503}; {bulge 0.520567 p 1417.812083,35.771637}; {bulge 0.520567 p 1403.687342,39.797032}; {bulge 0.520567 p 1389.057575,38.457294}; {bulge 0.520567 p 1375.900018,31.913909}; {bulge 0.520567 p 1366.0155,21.042829}; {bulge 0.520567 p 1360.718398,7.343205}; {bulge 0.520567 p 1360.718398,-7.343205}; {bulge 0.520567 p 1366.0155,-21.042829}; {bulge 0.520567 p 1375.900018,-31.913909}; {bulge 0.520567 p 1389.057575,-38.457294}; {bulge 0.520567 p 1403.687342,-39.797032}; {bulge 0.520567 p 1417.812083,-35.771637}; {bulge 0.520567 p 1429.534137,-26.923503}; {bulge 0.520567 p 1437.277828,-14.441042}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Circle"; "Revision Cloud"]
+> revcloud o 1700,1700
+  said: Command: REVCLOUD
+  said: Arc length: 15.0000   Style: Normal   Type: Rectangular
+  said: *Invalid selection*
+  prompt: "Select object:"
+  last point: 1700,1700
+> 37,11
+  said: Select a closed polyline or circle.
+  last point: 37,11
+> :esc
+  said: *Cancel*
+  prompt: null
+> :run revcloud {"p1": [0,0], "p2": [50,60], "arcLength": 5}
+  answer: {handle "2B8"}
+  shapes + [lwPolyline #696 closed true vertices [{bulge 0.520567 p 0,0}; {bulge 0.520567 p 5,0}; {bulge 0.520567 p 10,0}; {bulge 0.520567 p 15,0}; {bulge 0.520567 p 20,0}; {bulge 0.520567 p 25,0}; {bulge 0.520567 p 30,0}; {bulge 0.520567 p 35,0}; {bulge 0.520567 p 40,0}; {bulge 0.520567 p 45,0}; {bulge 0.520567 p 50,0}; {bulge 0.520567 p 50,5}; {bulge 0.520567 p 50,10}; {bulge 0.520567 p 50,15}; {bulge 0.520567 p 50,20}; {bulge 0.520567 p 50,25}; {bulge 0.520567 p 50,30}; {bulge 0.520567 p 50,35}; {bulge 0.520567 p 50,40}; {bulge 0.520567 p 50,45}; {bulge 0.520567 p 50,50}; {bulge 0.520567 p 50,55}; {bulge 0.520567 p 50,60}; {bulge 0.520567 p 45,60}; {bulge 0.520567 p 40,60}; {bulge 0.520567 p 35,60}; {bulge 0.520567 p 30,60}; {bulge 0.520567 p 25,60}; {bulge 0.520567 p 20,60}; {bulge 0.520567 p 15,60}; {bulge 0.520567 p 10,60}; {bulge 0.520567 p 5,60}; {bulge 0.520567 p 0,60}; {bulge 0.520567 p 0,55}; {bulge 0.520567 p 0,50}; {bulge 0.520567 p 0,45}; {bulge 0.520567 p 0,40}; {bulge 0.520567 p 0,35}; {bulge 0.520567 p 0,30}; {bulge 0.520567 p 0,25}; {bulge 0.520567 p 0,20}; {bulge 0.520567 p 0,15}; {bulge 0.520567 p 0,10}; {bulge 0.520567 p 0,5}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Revision Cloud"]
+> :run revcloud {"points": [[0,0],[50,60],[100,0],[0,0]], "arcLength": 5, "reverse": true}
+  answer: {handle "2B9"}
+  shapes + [lwPolyline #697 closed true vertices [{bulge -0.520567 p 100,0}; {bulge -0.520567 p 96.875,3.75}; {bulge -0.520567 p 93.75,7.5}; {bulge -0.520567 p 90.625,11.25}; {bulge -0.520567 p 87.5,15}; {bulge -0.520567 p 84.375,18.75}; {bulge -0.520567 p 81.25,22.5}; {bulge -0.520567 p 78.125,26.25}; {bulge -0.520567 p 75,30}; {bulge -0.520567 p 71.875,33.75}; {bulge -0.520567 p 68.75,37.5}; {bulge -0.520567 p 65.625,41.25}; {bulge -0.520567 p 62.5,45}; {bulge -0.520567 p 59.375,48.75}; {bulge -0.520567 p 56.25,52.5}; {bulge -0.520567 p 53.125,56.25}; {bulge -0.520567 p 50,60}; {bulge -0.520567 p 46.875,56.25}; {bulge -0.520567 p 43.75,52.5}; {bulge -0.520567 p 40.625,48.75}; {bulge -0.520567 p 37.5,45}; {bulge -0.520567 p 34.375,41.25}; {bulge -0.520567 p 31.25,37.5}; {bulge -0.520567 p 28.125,33.75}; {bulge -0.520567 p 25,30}; {bulge -0.520567 p 21.875,26.25}; {bulge -0.520567 p 18.75,22.5}; {bulge -0.520567 p 15.625,18.75}; {bulge -0.520567 p 12.5,15}; {bulge -0.520567 p 9.375,11.25}; {bulge -0.520567 p 6.25,7.5}; {bulge -0.520567 p 3.125,3.75}; {bulge -0.520567 p 0,0}; {bulge -0.520567 p 5,0}; {bulge -0.520567 p 10,0}; {bulge -0.520567 p 15,0}; {bulge -0.520567 p 20,0}; {bulge -0.520567 p 25,0}; {bulge -0.520567 p 30,0}; {bulge -0.520567 p 35,0}; {bulge -0.520567 p 40,0}; {bulge -0.520567 p 45,0}; {bulge -0.520567 p 50,0}; {bulge -0.520567 p 55,0}; {bulge -0.520567 p 60,0}; {bulge -0.520567 p 65,0}; {bulge -0.520567 p 70,0}; {bulge -0.520567 p 75,0}; {bulge -0.520567 p 80,0}; {bulge -0.520567 p 85,0}; {bulge -0.520567 p 90,0}; {bulge -0.520567 p 95,0}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"]
+> :run revcloud {"freehand": [[0,0],[50,60],[100,0]], "arcLength": 7, "style": "calligraphy"}
+  answer: {handle "2BA"}
+  shapes + [lwPolyline #698 closed true vertices [{bulge 0.520567 end_width 1.05 p 100,0}; {bulge 0.520567 end_width 1.05 p 95.567069,5.319517}; {bulge 0.520567 end_width 1.05 p 91.134138,10.639034}; {bulge 0.520567 end_width 1.05 p 86.701208,15.958551}; {bulge 0.520567 end_width 1.05 p 82.268277,21.278068}; {bulge 0.520567 end_width 1.05 p 77.835346,26.597585}; {bulge 0.520567 end_width 1.05 p 73.402415,31.917102}; {bulge 0.520567 end_width 1.05 p 68.969484,37.236619}; {bulge 0.520567 end_width 1.05 p 64.536554,42.556136}; {bulge 0.520567 end_width 1.05 p 60.103623,47.875653}; {bulge 0.520567 end_width 1.05 p 55.670692,53.19517}; {bulge 0.520567 end_width 1.05 p 51.237761,58.514687}; {bulge 0.520567 end_width 1.05 p 46.80483,56.165796}; {bulge 0.520567 end_width 1.05 p 42.371899,50.846279}; {bulge 0.520567 end_width 1.05 p 37.938969,45.526762}; {bulge 0.520567 end_width 1.05 p 33.506038,40.207245}; {bulge 0.520567 end_width 1.05 p 29.073107,34.887728}; {bulge 0.520567 end_width 1.05 p 24.640176,29.568211}; {bulge 0.520567 end_width 1.05 p 20.207245,24.248695}; {bulge 0.520567 end_width 1.05 p 15.774315,18.929178}; {bulge 0.520567 end_width 1.05 p 11.341384,13.609661}; {bulge 0.520567 end_width 1.05 p 6.908453,8.290144}; {bulge 0.520567 end_width 1.05 p 2.475522,2.970627}; {bulge 0.520567 end_width 1.05 p 3.05757,0}; {bulge 0.520567 end_width 1.05 p 9.982029,0}; {bulge 0.520567 end_width 1.05 p 16.906489,0}; {bulge 0.520567 end_width 1.05 p 23.830948,0}; {bulge 0.520567 end_width 1.05 p 30.755407,0}; {bulge 0.520567 end_width 1.05 p 37.679866,0}; {bulge 0.520567 end_width 1.05 p 44.604326,0}; {bulge 0.520567 end_width 1.05 p 51.528785,0}; {bulge 0.520567 end_width 1.05 p 58.453244,0}; {bulge 0.520567 end_width 1.05 p 65.377704,0}; {bulge 0.520567 end_width 1.05 p 72.302163,0}; {bulge 0.520567 end_width 1.05 p 79.226622,0}; {bulge 0.520567 end_width 1.05 p 86.151081,0}; {bulge 0.520567 end_width 1.05 p 93.075541,0}]]
+  undo, in another order: ["Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Circle"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"; "Revision Cloud"]
+> :run revcloud {"points": [[0,0],[50,60]]}
+  answer: {error "invalid parameters for `revcloud`: the boundary needs an area"}
+> :run revcloud {}
+  answer: {error "invalid parameters for `revcloud`: give {p1, p2}, {points}, {freehand} or {handle}"}

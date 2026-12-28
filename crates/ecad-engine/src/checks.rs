@@ -1,0 +1,67 @@
+//! The engine side of the Checks list: the from-scratch pass measuring text in
+//! the canvas's fonts, and the drawn handles a check's go-to selects. The kept
+//! list is `ecad_electrical::views::ChecksView`, in the project's views.
+
+use ecad_model::{Document, PageId, Subject};
+
+use {ecad_electrical::checks::Check, ecad_electrical::checks::Object};
+
+/// Every check of the project, worked out from scratch (the `checks` command reads on request).
+pub fn all(doc: &Document, tol: f64) -> Vec<Check> {
+    crate::project::engine_views().detached().checks(doc, tol)
+}
+
+/// The drawn handles of `object` on `page` (for a go-to's selection): a wire's lines, a route's line, a
+/// component's symbols (its footprint on a panel layout page), a connection point's symbol, an enclosure's
+/// faces, a panel item's parts.
+pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<ecad_canvas::doc::Handle> {
+    let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Vec::new() };
+    let doc = p.ledger.document();
+    let subject = match object {
+        // A wire's lines on the page: the routes drawing it.
+        Object::Wire(c) => {
+            let routes: Vec<_> = ecad_electrical::wires::routes::routes_of_wire(doc, c)
+                .into_iter()
+                .filter(|r| doc.routes().get(r).is_some_and(|x| x.page == page))
+                .collect();
+            return routes
+                .into_iter()
+                .flat_map(|r| {
+                    doc.representations_of(Subject::Route(r)).flat_map(|(_, x)| x.items.iter().filter_map(|i| map.item(*i))).collect::<Vec<_>>()
+                })
+                .collect();
+        }
+        Object::Route(r) => Subject::Route(r),
+        // A device's footprint on a panel layout page is computed, and so is a laid busbar: the handles of its outline.
+        Object::Device(c) if matches!(doc.pages().get(&page).map(|x| x.kind), Some(ecad_model::PageKind::PanelLayout { .. })) => {
+            let footprint = ecad_electrical::panel::footprint_of(doc, c).map(|f| crate::panel::draw::PanelObject::Footprint(f.rep));
+            let of = footprint.or_else(|| ecad_electrical::panel::busbar_place(doc, c).map(|(i, _)| crate::panel::draw::PanelObject::Item(i)));
+            return of.map(|of| map.panel_handles(of)).unwrap_or_default();
+        }
+        Object::Device(c) => Subject::Device(c),
+        Object::Aid(a) => Subject::Aid(a),
+        Object::Reference(r) => {
+            return doc
+                .representations()
+                .get(&r)
+                .filter(|x| x.page == page)
+                .map(|x| x.items.iter().filter_map(|i| map.item(*i)).collect())
+                .unwrap_or_default();
+        }
+        Object::Cable(k) => Subject::Cable(k),
+        Object::ConnectionPoint(t) => match doc.connection_points().get(&t) {
+            Some(x) => x.owner.subject(),
+            None => return Vec::new(),
+        },
+        // An enclosure and its runs are drawn computed on their page: their parts' handles.
+        Object::Enclosure(e) => {
+            return <ecad_model::objects::panel::Face as ecad_model::Word>::ALL
+                .iter()
+                .flat_map(|f| map.panel_handles(crate::panel::draw::PanelObject::Face(e, *f)))
+                .collect();
+        }
+        Object::PanelItem(i) => return map.panel_handles(crate::panel::draw::PanelObject::Item(i)),
+        Object::None => return Vec::new(),
+    };
+    doc.representations_of(subject).filter(|(_, r)| r.page == page).flat_map(|(_, r)| r.items.iter().filter_map(|i| map.item(*i))).collect()
+}

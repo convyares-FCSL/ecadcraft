@@ -1,0 +1,175 @@
+> line
+  said: Command: LINE
+  prompt: "Specify first point:"
+> from
+  prompt: "Base point:"
+> 40,0
+  prompt: "<Offset>:"
+  last point: 40,0
+> @10,5
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 50,5 b 0,0]
+  last point: 50,5
+> from 0,0 7,8
+  band: [line #0 a 7,8 b 0,0]
+  last point: 7,8
+  shapes + [line #261 a 50,5 b 7,8]
+> m2p
+  prompt: "First point of mid:"
+> 0,0
+  prompt: "Second point of mid:"
+  last point: 0,0
+> 10,20
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 5,10 b 0,0]
+  last point: 5,10
+  shapes + [line #262 a 7,8 b 5,10]
+> mtp from 1,1 @1,1 20,20
+  band: [line #0 a 11,11 b 0,0]
+  last point: 11,11
+  shapes + [line #263 a 5,10 b 11,11]
+> .x 3,4 5,6
+  band: [line #0 a 3,6 b 0,0]
+  last point: 3,6
+  shapes + [line #264 a 11,11 b 3,6]
+> .y
+  prompt: ".Y of:"
+> 3,4
+  prompt: "(need X):"
+> :over 50,50
+  answer: [50,50; null; null; false; []]
+  band: [line #0 a 3,6 b 50,50]
+> 5,6
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 5,4 b 50,50]
+  last point: 5,4
+  shapes + [line #265 a 3,6 b 5,4]
+> mid
+  prompt: "Midpoint of:"
+> :pick 20.3,0.4
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 20,0 b 20,0]
+  last point: 20,0
+  shapes + [line #266 a 5,4 b 20,0]
+> END 39.8,0.1
+  band: [line #0 a 40,0 b 20,0]
+  last point: 40,0
+  shapes + [line #267 a 20,0 b 40,0]
+> end 500,500
+  said: No Endpoint found for specified point.
+> cen
+  prompt: "Center of:"
+> mid
+  prompt: "Midpoint of:"
+> :pick 215,100
+  said: No Midpoint found for specified point.
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 40,0 b 215,100]
+> :pick 20,0
+  band: [line #0 a 20,0 b 20,0]
+  last point: 20,0
+  shapes + [line #268 a 40,0 b 20,0]
+> _endp
+  prompt: "Endpoint of:"
+> nothing
+  said: Invalid point.
+> 
+  prompt: "Specify next point or [Close/Undo]:"
+> :set polar 0
+> non
+> :pick 40.2,0.1
+  band: [line #0 a 40.2,0.1 b 40.2,0.1]
+  last point: 40.2,0.1
+  shapes + [line #269 a 20,0 b 40.2,0.1]
+> :set polar 90
+> from
+  prompt: "Base point:"
+> 
+  prompt: "Specify next point or [Close/Undo]:"
+> from
+  prompt: "Base point:"
+> :over 150,3
+  answer: [150,3; null; null; false; []]
+  band: [line #0 a 40.2,0.1 b 150,3]
+> 9,9
+  prompt: "<Offset>:"
+  last point: 9,9
+> 12
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 20.98915,8.489823 b 150,3]
+  last point: 20.98915,8.489823
+  shapes + [line #270 a 40.2,0.1 b 20.98915,8.489823]
+> m2p mid 20,0 cen 215,100
+  band: [line #0 a 110,50 b 150,3]
+  last point: 110,50
+  shapes + [line #271 a 20.98915,8.489823 b 110,50]
+> tan 200,115
+  band: [line #0 a 190.882707,111.911128 b 150,3]
+  last point: 190.882707,111.911128
+  shapes + [line #272 a 110,50 b 190.882707,111.911128]
+> per 150,40
+  band: [line #0 a 150,111.911128 b 150,3]
+  last point: 150,111.911128
+  shapes + [line #273 a 190.882707,111.911128 b 150,111.911128]
+> u
+  band: [line #0 a 190.882707,111.911128 b 150,3]
+  shapes - [273]
+> c
+  prompt: null
+  band: []
+  shapes + [line #274 a 190.882707,111.911128 b 50,5]
+  undo + ["Line"]
+> circle 20,20 mid 20,0
+  said: Command: CIRCLE
+  last point: 20,0
+  shapes + [circle #275 center 20,20 radius 20]
+  undo + ["Circle"]
+> circle
+  said: Command: CIRCLE
+  prompt: "Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:"
+> 3p 0,0
+  prompt: "Specify second point on circle:"
+  band: [circle #0 center 75,1.5 radius 75.014999]
+  last point: 0,0
+> from 1,1 0,0 5,5
+  said: Circle does not exist.
+  prompt: "Specify third point on circle:"
+  band: []
+  last point: 5,5
+> line from
+  said: Invalid point.
+  prompt: "Base point:"
+> :esc
+  said: *Cancel*
+  prompt: null
+> move all
+  said: Command: MOVE
+  said: 19 found, 19 total
+  prompt: "Select objects:"
+  selection + 19 of them, 19 numbers 1169.191617, words C9903888h
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous + 19 of them, 19 numbers 1169.191617, words C9903888h
+> mid 20,0 end 40,0
+  prompt: null
+  selection - 19 of them, 19 numbers 1169.191617, words C9903888h
+  last point: 40,0
+  shapes + 19 of them, 93 numbers 15776.73015, words 833D02F7h
+  undo + ["Move"]
+> zoom
+  said: Command: ZOOM
+  prompt: "Specify corner of window, enter a scale factor (nX) or [Center/Extents/Previous/Scale/Window/Object] <Extents>:"
+> c
+  prompt: "Specify center point:"
+> 20,20
+  prompt: "Enter magnification or height <220.0000>:"
+  last point: 20,20
+> 50
+  prompt: null
+  view - [107.5,100; 220; 0]
+  view + [20,20; 50; 1]
+> zoom
+  said: Command: ZOOM
+  prompt: "Specify corner of window, enter a scale factor (nX) or [Center/Extents/Previous/Scale/Window/Object] <Extents>:"
+> cen
+  prompt: "Specify center point:"

@@ -1,0 +1,44 @@
+{
+  "en": {
+    "shell.theme.full_dark": "Full dark",
+    "shell.theme.button": "Theme: {name}",
+    "shell.theme.computer_dark": "This computer is dark now: {theme}.",
+    "shell.theme.computer_light": "This computer is light now: {theme}.",
+    "shell.theme.computer_unknown": "This computer does not say whether it is light or dark, so Auto is light: {theme}.",
+    "shell.theme.refused": "ui.theme takes one of {words}, not {other}.",
+    "shell.theme.reply": "The theme is {chosen}. The default light theme is {light}, the default dark one {dark}.",
+    "shell.title_bar.to_theme": "Switch to {theme}",
+    "shell.title_bar.to_theme_from_auto": "Switch to {theme} and stop following the computer (Auto)",
+    "settings.display.default_light": "Default light theme",
+    "settings.display.default_dark": "Default dark theme",
+    "settings.display.default_note": "The light/dark button at the top right switches between these two, and Auto uses them. The page on screen goes with the theme; PDFs and prints are always on white."
+  },
+  "fr": {
+    "shell.theme.full_dark": "Très sombre",
+    "shell.theme.button": "Thème : {name}",
+    "shell.theme.computer_dark": "Cet ordinateur est en mode sombre : {theme}.",
+    "shell.theme.computer_light": "Cet ordinateur est en mode clair : {theme}.",
+    "shell.theme.computer_unknown": "Cet ordinateur ne dit pas s'il est clair ou sombre, donc Auto est clair : {theme}.",
+    "shell.theme.refused": "ui.theme accepte un de ces mots : {words}, pas {other}.",
+    "shell.theme.reply": "Le thème est {chosen}. Le thème clair par défaut est {light}, le thème sombre par défaut {dark}.",
+    "shell.title_bar.to_theme": "Passer à {theme}",
+    "shell.title_bar.to_theme_from_auto": "Passer à {theme} et ne plus suivre l'ordinateur (Auto)",
+    "settings.display.default_light": "Thème clair par défaut",
+    "settings.display.default_dark": "Thème sombre par défaut",
+    "settings.display.default_note": "Le bouton clair/sombre en haut à droite passe de l'un à l'autre, et Auto les utilise. La page à l'écran suit le thème ; les PDF et les impressions sont toujours sur fond blanc."
+  },
+  "de": {
+    "shell.theme.full_dark": "Ganz dunkel",
+    "shell.theme.button": "Design: {name}",
+    "shell.theme.computer_dark": "Dieser Computer ist jetzt dunkel: {theme}.",
+    "shell.theme.computer_light": "Dieser Computer ist jetzt hell: {theme}.",
+    "shell.theme.computer_unknown": "Dieser Computer sagt nicht, ob er hell oder dunkel ist, daher ist Auto hell: {theme}.",
+    "shell.theme.refused": "ui.theme nimmt eines von {words}, nicht {other}.",
+    "shell.theme.reply": "Das Design ist {chosen}. Das helle Standarddesign ist {light}, das dunkle {dark}.",
+    "shell.title_bar.to_theme": "Zu {theme} wechseln",
+    "shell.title_bar.to_theme_from_auto": "Zu {theme} wechseln und dem Computer nicht mehr folgen (Auto)",
+    "settings.display.default_light": "Helles Standarddesign",
+    "settings.display.default_dark": "Dunkles Standarddesign",
+    "settings.display.default_note": "Die Schaltfläche Hell/Dunkel oben rechts wechselt zwischen diesen beiden, und Auto verwendet sie. Die Seite auf dem Bildschirm gehört zum Design; PDFs und Drucke sind immer auf Weiß."
+  }
+}

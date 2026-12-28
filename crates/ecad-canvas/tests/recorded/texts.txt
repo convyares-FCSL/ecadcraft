@@ -1,0 +1,312 @@
+> in ECAD Stroke "=A1+S1-X2:14"
+  1680 numbers 187937.891331, words 3134B6A0h
+> in ECAD Stroke "=A1+S1-X2:14"
+  1680 numbers 170597.969932, words 3134B6A0h
+> in ECAD Stroke "%%uunder%%u %%oover%%o %%c12%%d \\U+00B5F 100%"
+  3648 numbers 401497.320038, words B0363500h
+> in ECAD Stroke "%%uunder%%u %%oover%%o %%c12%%d \\U+00B5F 100%"
+  3648 numbers 362579.496477, words B0363500h
+> in ECAD Stroke "%%uall of it"
+  1248 numbers 182089.370707, words A0BC38F0h
+> in ECAD Stroke "%%uall of it"
+  1248 numbers 122960.160444, words A0BC38F0h
+> in ECAD Stroke "%%200%%%%%x\u{200b}%%"
+  1944 numbers 269273.397405, words 9C056340h
+> in ECAD Stroke "%%200%%%%%x\u{200b}%%"
+  1944 numbers 198580.291624, words 9C056340h
+> in ECAD Stroke "gjpqy ÄÖÜß éè"
+  2736 numbers 334814.491297, words 72A668C8h
+> in ECAD Stroke "gjpqy ÄÖÜß éè"
+  2736 numbers 275000.54814, words 72A668C8h
+> in ECAD Stroke " "
+  216 numbers 29623.304758, words 197E78C0h
+> in ECAD Stroke " "
+  216 numbers 19673.637334, words 197E78C0h
+> in ECAD Stroke ""
+  216 numbers 27460.821989, words 197E78C0h
+> in ECAD Stroke ""
+  216 numbers 19735.766256, words 197E78C0h
+> in ECAD Stroke "∅50 ⌀"
+  1176 numbers 169400.010215, words 4CDDE540h
+> in ECAD Stroke "∅50 ⌀"
+  1176 numbers 133534.42793, words 4CDDE540h
+> in ECAD Stroke "שלום"
+  696 numbers 96866.05439, words AFD31540h
+> in ECAD Stroke "שלום"
+  696 numbers 75464.48391, words AFD31540h
+> in ECAD Stroke "- פרוי (12)"
+  1320 numbers 169305.423794, words 2784A5C0h
+> in ECAD Stroke "- פרוי (12)"
+  1320 numbers 123582.808377, words 2784A5C0h
+> in ECAD Stroke "مرحبا 25 mm"
+  1680 numbers 187162.851041, words 82C1EDE8h
+> in ECAD Stroke "مرحبا 25 mm"
+  1680 numbers 162637.626313, words 82C1EDE8h
+> in ECAD Stroke "น\u{e49}ำ 5"
+  792 numbers 102154.275408, words 12198A40h
+> in ECAD Stroke "น\u{e49}ำ 5"
+  792 numbers 80250.285455, words 12198A40h
+> in Barlow Semi Condensed "=A1+S1-X2:14"
+  27252 numbers 3967744.588991, words 707C3550h
+> in Barlow Semi Condensed "=A1+S1-X2:14"
+  27252 numbers 2914529.701829, words 707C3550h
+> in Barlow Semi Condensed "%%uunder%%u %%oover%%o %%c12%%d \\U+00B5F 100%"
+  58380 numbers 8077581.330637, words 6DE8A300h
+> in Barlow Semi Condensed "%%uunder%%u %%oover%%o %%c12%%d \\U+00B5F 100%"
+  58380 numbers 6090676.656444, words 6DE8A300h
+> in Barlow Semi Condensed "%%uall of it"
+  16776 numbers 2322770.944679, words 963A913Ch
+> in Barlow Semi Condensed "%%uall of it"
+  16776 numbers 1828981.778402, words 963A913Ch
+> in Barlow Semi Condensed "%%200%%%%%x\u{200b}%%"
+  40344 numbers 4490089.774255, words 1A618980h
+> in Barlow Semi Condensed "%%200%%%%%x\u{200b}%%"
+  40344 numbers 4109221.332147, words 1A618980h
+> in Barlow Semi Condensed "gjpqy ÄÖÜß éè"
+  48576 numbers 6466595.751075, words 7EA94480h
+> in Barlow Semi Condensed "gjpqy ÄÖÜß éè"
+  48576 numbers 4688649.766218, words 7EA94480h
+> in Barlow Semi Condensed " "
+  216 numbers 27943.859221, words 197E78C0h
+> in Barlow Semi Condensed " "
+  216 numbers 19476.937018, words 197E78C0h
+> in Barlow Semi Condensed ""
+  216 numbers 28175.988416, words 197E78C0h
+> in Barlow Semi Condensed ""
+  216 numbers 22121.645537, words 197E78C0h
+> in Barlow Semi Condensed "∅50 ⌀"
+  18240 numbers 2528708.162887, words 8CE8A840h
+> in Barlow Semi Condensed "∅50 ⌀"
+  18240 numbers 2079102.968332, words 8CE8A840h
+> in Barlow Semi Condensed "שלום"
+  19896 numbers 2608718.822543, words 898C8B40h
+> in Barlow Semi Condensed "שלום"
+  19896 numbers 1856391.000624, words 898C8B40h
+> in Barlow Semi Condensed "- פרוי (12)"
+  29256 numbers 3985355.08684, words A014C280h
+> in Barlow Semi Condensed "- פרוי (12)"
+  29256 numbers 3205412.207432, words A014C280h
+> in Barlow Semi Condensed "مرحبا 25 mm"
+  40896 numbers 5733922.096824, words C6983F80h
+> in Barlow Semi Condensed "مرحبا 25 mm"
+  40896 numbers 4157772.666079, words C6983F80h
+> in Barlow Semi Condensed "น\u{e49}ำ 5"
+  19740 numbers 2840192.852122, words 77AAD498h
+> in Barlow Semi Condensed "น\u{e49}ำ 5"
+  19740 numbers 1850575.975856, words 77AAD498h
+> in No Such Font "=A1+S1-X2:14"
+  1680 numbers 210014.895692, words 3134B6A0h
+> in No Such Font "=A1+S1-X2:14"
+  1680 numbers 166904.168532, words 3134B6A0h
+> in No Such Font "%%uunder%%u %%oover%%o %%c12%%d \\U+00B5F 100%"
+  3648 numbers 284853.270143, words B0363500h
+> in No Such Font "%%uunder%%u %%oover%%o %%c12%%d \\U+00B5F 100%"
+  3648 numbers 388204.31108, words B0363500h
+> in No Such Font "%%uall of it"
+  1248 numbers 164812.462874, words A0BC38F0h
+> in No Such Font "%%uall of it"
+  1248 numbers 137550.360809, words A0BC38F0h
+> in No Such Font "%%200%%%%%x\u{200b}%%"
+  1944 numbers 275125.907158, words 9C056340h
+> in No Such Font "%%200%%%%%x\u{200b}%%"
+  1944 numbers 192393.709879, words 9C056340h
+> in No Such Font "gjpqy ÄÖÜß éè"
+  2736 numbers 380606.575886, words 72A668C8h
+> in No Such Font "gjpqy ÄÖÜß éè"
+  2736 numbers 313853.617836, words 72A668C8h
+> in No Such Font " "
+  216 numbers 26958.211053, words 197E78C0h
+> in No Such Font " "
+  216 numbers 19222.741151, words 197E78C0h
+> in No Such Font ""
+  216 numbers 29654.545223, words 197E78C0h
+> in No Such Font ""
+  216 numbers 20953.506736, words 197E78C0h
+> in No Such Font "∅50 ⌀"
+  1176 numbers 150701.293172, words 4CDDE540h
+> in No Such Font "∅50 ⌀"
+  1176 numbers 116605.1864, words 4CDDE540h
+> in No Such Font "שלום"
+  696 numbers 95185.550021, words AFD31540h
+> in No Such Font "שלום"
+  696 numbers 74839.839165, words AFD31540h
+> in No Such Font "- פרוי (12)"
+  1320 numbers 181131.867752, words 2784A5C0h
+> in No Such Font "- פרוי (12)"
+  1320 numbers 138297.711275, words 2784A5C0h
+> in No Such Font "مرحبا 25 mm"
+  1680 numbers 191531.047438, words 82C1EDE8h
+> in No Such Font "مرحبا 25 mm"
+  1680 numbers 168901.394879, words 82C1EDE8h
+> in No Such Font "น\u{e49}ำ 5"
+  792 numbers 106272.63728, words 12198A40h
+> in No Such Font "น\u{e49}ำ 5"
+  792 numbers 84482.611142, words 12198A40h
+> in ourlines.shx "A b A"
+  1296 numbers 168107.803854, words AAA7A408h
+> in ourlines.shx "A b A"
+  1296 numbers 138500.570929, words AAA7A408h
+> in ourlines.shx "%%uAb%%u %%oA%%o"
+  1392 numbers 178025.630981, words 206725F8h
+> in ourlines.shx "%%uAb%%u %%oA%%o"
+  1392 numbers 139891.878966, words 206725F8h
+> in ourlines.shx "Ä 5%%d %%p1 %%c10 €"
+  4248 numbers 628394.715759, words 27BBA040h
+> in ourlines.shx "Ä 5%%d %%p1 %%c10 €"
+  4248 numbers 418159.437958, words 27BBA040h
+> in ourlines.shx "Zz აA"
+  648 numbers 88923.237744, words 7F84EFC0h
+> in ourlines.shx "Zz აA"
+  648 numbers 61967.563342, words 7F84EFC0h
+> in ourlines.shx ""
+  216 numbers 28364.996157, words 197E78C0h
+> in ourlines.shx ""
+  216 numbers 22199.92051, words 197E78C0h
+> in ourlines.shx " "
+  216 numbers 29573.424422, words 197E78C0h
+> in ourlines.shx " "
+  216 numbers 19953.190699, words 197E78C0h
+> in OURLINES "A b A"
+  1296 numbers 167202.596179, words AAA7A408h
+> in OURLINES "A b A"
+  1296 numbers 124183.643807, words AAA7A408h
+> in OURLINES "%%uAb%%u %%oA%%o"
+  1392 numbers 197359.572455, words 206725F8h
+> in OURLINES "%%uAb%%u %%oA%%o"
+  1392 numbers 153557.02599, words 206725F8h
+> in OURLINES "Ä 5%%d %%p1 %%c10 €"
+  4248 numbers 584592.192956, words 27BBA040h
+> in OURLINES "Ä 5%%d %%p1 %%c10 €"
+  4248 numbers 421291.699246, words 27BBA040h
+> in OURLINES "Zz აA"
+  648 numbers 89542.939264, words 7F84EFC0h
+> in OURLINES "Zz აA"
+  648 numbers 63650.040376, words 7F84EFC0h
+> in OURLINES ""
+  216 numbers 28290.260972, words 197E78C0h
+> in OURLINES ""
+  216 numbers 21150.703799, words 197E78C0h
+> in OURLINES " "
+  216 numbers 28244.076539, words 197E78C0h
+> in OURLINES " "
+  216 numbers 20240.462271, words 197E78C0h
+> in C:\elsewhere\ourlines.shx "A b A"
+  1296 numbers 184619.299055, words AAA7A408h
+> in C:\elsewhere\ourlines.shx "A b A"
+  1296 numbers 142124.024135, words AAA7A408h
+> in C:\elsewhere\ourlines.shx "%%uAb%%u %%oA%%o"
+  1392 numbers 184696.070186, words 206725F8h
+> in C:\elsewhere\ourlines.shx "%%uAb%%u %%oA%%o"
+  1392 numbers 136060.615694, words 206725F8h
+> in C:\elsewhere\ourlines.shx "Ä 5%%d %%p1 %%c10 €"
+  4248 numbers 531297.506083, words 27BBA040h
+> in C:\elsewhere\ourlines.shx "Ä 5%%d %%p1 %%c10 €"
+  4248 numbers 469259.812961, words 27BBA040h
+> in C:\elsewhere\ourlines.shx "Zz აA"
+  648 numbers 76895.222881, words 7F84EFC0h
+> in C:\elsewhere\ourlines.shx "Zz აA"
+  648 numbers 64290.888036, words 7F84EFC0h
+> in C:\elsewhere\ourlines.shx ""
+  216 numbers 29466.458226, words 197E78C0h
+> in C:\elsewhere\ourlines.shx ""
+  216 numbers 21289.546643, words 197E78C0h
+> in C:\elsewhere\ourlines.shx " "
+  216 numbers 27970.34018, words 197E78C0h
+> in C:\elsewhere\ourlines.shx " "
+  216 numbers 19844.884644, words 197E78C0h
+> in ouruni.shx "A b A"
+  552 numbers 73290.213116, words 4EF323C0h
+> in ouruni.shx "A b A"
+  552 numbers 55218.476847, words 4EF323C0h
+> in ouruni.shx "%%uAb%%u %%oA%%o"
+  648 numbers 89336.192965, words 9617BEC0h
+> in ouruni.shx "%%uAb%%u %%oA%%o"
+  648 numbers 67863.12723, words 9617BEC0h
+> in ouruni.shx "Ä 5%%d %%p1 %%c10 €"
+  4440 numbers 439324.300637, words 6EA67040h
+> in ouruni.shx "Ä 5%%d %%p1 %%c10 €"
+  4440 numbers 399061.746201, words 6EA67040h
+> in ouruni.shx "Zz აA"
+  576 numbers 82263.448866, words A0C56120h
+> in ouruni.shx "Zz აA"
+  576 numbers 64869.018045, words A0C56120h
+> in ouruni.shx ""
+  216 numbers 27212.425492, words 197E78C0h
+> in ouruni.shx ""
+  216 numbers 20789.267819, words 197E78C0h
+> in ouruni.shx " "
+  216 numbers 29375.713101, words 197E78C0h
+> in ouruni.shx " "
+  216 numbers 19769.544648, words 197E78C0h
+> in torn.shx "A b A"
+  696 numbers 90681.393925, words D3E20340h
+> in torn.shx "A b A"
+  696 numbers 73653.01865, words D3E20340h
+> in torn.shx "%%uAb%%u %%oA%%o"
+  792 numbers 101528.389478, words 4992F840h
+> in torn.shx "%%uAb%%u %%oA%%o"
+  792 numbers 81100.275582, words 4992F840h
+> in torn.shx "Ä 5%%d %%p1 %%c10 €"
+  1752 numbers 223611.320754, words 7F29AC40h
+> in torn.shx "Ä 5%%d %%p1 %%c10 €"
+  1752 numbers 192754.631284, words 7F29AC40h
+> in torn.shx "Zz აA"
+  648 numbers 91273.323035, words 7F84EFC0h
+> in torn.shx "Zz აA"
+  648 numbers 62360.422489, words 7F84EFC0h
+> in torn.shx ""
+  216 numbers 29776.600695, words 197E78C0h
+> in torn.shx ""
+  216 numbers 21455.51239, words 197E78C0h
+> in torn.shx " "
+  216 numbers 26958.211053, words 197E78C0h
+> in torn.shx " "
+  216 numbers 19222.741151, words 197E78C0h
+> in noshx.shx "A b A"
+  696 numbers 94745.339888, words D3E20340h
+> in noshx.shx "A b A"
+  696 numbers 71133.429955, words D3E20340h
+> in noshx.shx "%%uAb%%u %%oA%%o"
+  792 numbers 103051.889818, words 4992F840h
+> in noshx.shx "%%uAb%%u %%oA%%o"
+  792 numbers 76962.128148, words 4992F840h
+> in noshx.shx "Ä 5%%d %%p1 %%c10 €"
+  1752 numbers 243463.257539, words 7F29AC40h
+> in noshx.shx "Ä 5%%d %%p1 %%c10 €"
+  1752 numbers 158863.152801, words 7F29AC40h
+> in noshx.shx "Zz აA"
+  648 numbers 91485.114377, words 7F84EFC0h
+> in noshx.shx "Zz აA"
+  648 numbers 67235.320825, words 7F84EFC0h
+> in noshx.shx ""
+  216 numbers 27184.065141, words 197E78C0h
+> in noshx.shx ""
+  216 numbers 19667.77102, words 197E78C0h
+> in noshx.shx " "
+  216 numbers 29990.272089, words 197E78C0h
+> in noshx.shx " "
+  216 numbers 21405.160501, words 197E78C0h
+> in notthere.shx "A b A"
+  696 numbers 93264.046394, words D3E20340h
+> in notthere.shx "A b A"
+  696 numbers 75674.654181, words D3E20340h
+> in notthere.shx "%%uAb%%u %%oA%%o"
+  792 numbers 113960.70545, words 4992F840h
+> in notthere.shx "%%uAb%%u %%oA%%o"
+  792 numbers 75889.464006, words 4992F840h
+> in notthere.shx "Ä 5%%d %%p1 %%c10 €"
+  1752 numbers 242547.074244, words 7F29AC40h
+> in notthere.shx "Ä 5%%d %%p1 %%c10 €"
+  1752 numbers 183873.206906, words 7F29AC40h
+> in notthere.shx "Zz აA"
+  648 numbers 83564.402746, words 7F84EFC0h
+> in notthere.shx "Zz აA"
+  648 numbers 64289.875302, words 7F84EFC0h
+> in notthere.shx ""
+  216 numbers 29690.454743, words 197E78C0h
+> in notthere.shx ""
+  216 numbers 20778.755402, words 197E78C0h
+> in notthere.shx " "
+  216 numbers 27580.492847, words 197E78C0h
+> in notthere.shx " "
+  216 numbers 18036.61356, words 197E78C0h

@@ -1,0 +1,277 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> arc 1200,0 1210,10 1200,20
+  said: Command: ARC
+  last point: 1200,20
+  shapes + [arc #695 center 1200,10 end 1.570796 radius 10 start 4.712389]
+  undo + ["Arc"]
+> pline 1300,0 1320,0 1320,20 1340,20
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1340,20 b 0,0]
+  last point: 1340,20
+  shapes + [lwPolyline #696 vertices [{p 1300,0}; {p 1320,0}; {p 1320,20}; {p 1340,20}]]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"]
+> o 3
+  said: Command: OFFSET
+  said: Current settings: Erase source=No  Layer=Source
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+> 1050,0
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [688]
+  band: [line #0 a 1000,3 b 1100,3]
+  last point: 1050,0
+> 1050,20
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [688]
+  band: []
+  last point: 1050,20
+  shapes + [line #697 a 1000,3 b 1100,3]
+> 1150,0
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [693]
+  band: [line #0 a 1100,2 b 1160,2]
+  last point: 1150,0
+> 1150,40
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [693]
+  band: []
+  last point: 1150,40
+  shapes + [line #698 a 1100,8 b 1160,8]
+> 1150,0
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [693]
+  band: [line #0 a 1100,2 b 1160,2]
+  last point: 1150,0
+> 1130,1
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [693]
+  band: []
+  last point: 1130,1
+  shapes + [line #699 a 1100,2 b 1160,2]
+> 1210,10
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [695]
+  band: [arc #0 center 1200,10 end 1.570796 radius 13 start 4.712389]
+  last point: 1210,10
+> 1230,10
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [695]
+  band: []
+  last point: 1230,10
+  shapes + [arc #700 center 1200,10 end 1.570796 radius 13 start 4.712389]
+> 1030,60
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [694]
+  band: [lwPolyline #0 vertices [{p 1000,57}; {bulge 0.414214 p 1040,57}; {p 1063,80}; {p 1063,123}; {p 997,123}; {p 997,60}]]
+  last point: 1030,60
+> 1030,50
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [694]
+  band: []
+  last point: 1030,50
+  shapes + [lwPolyline #701 vertices [{p 1000,57}; {bulge 0.414214 p 1040,57}; {p 1063,80}; {p 1063,123}; {p 997,123}; {p 997,60}]]
+> 1030,60
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [701]
+  band: [lwPolyline #0 vertices [{p 1000,54}; {bulge 0.414214 p 1040,54}; {p 1066,80}; {p 1066,126}; {p 994,126}; {p 994,60}]]
+  last point: 1030,60
+> 1030,90
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [701]
+  band: []
+  last point: 1030,90
+  shapes + [lwPolyline #702 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 1310,0
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [696]
+  band: [lwPolyline #0 vertices [{p 1300,-3}; {p 1323,-3}; {p 1323,17}; {p 1340,17}]]
+  last point: 1310,0
+> 1310,9
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [696]
+  band: []
+  last point: 1310,9
+  shapes + [lwPolyline #703 vertices [{p 1300,3}; {p 1317,3}; {p 1317,23}; {p 1340,23}]]
+> 1310,0
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [703]
+  band: [lwPolyline #0 vertices [{p 1300,0}; {p 1320,0}; {p 1320,20}; {p 1340,20}]]
+  last point: 1310,0
+> 1310,-9
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [703]
+  band: []
+  last point: 1310,-9
+  shapes + [lwPolyline #704 vertices [{p 1300,0}; {p 1320,0}; {p 1320,20}; {p 1340,20}]]
+> u
+  shapes - [704]
+> 
+  prompt: null
+  undo + ["Offset"]
+> o t
+  said: Command: OFFSET
+  said: Current settings: Erase source=No  Layer=Source
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+> 1020,30
+  prompt: "Specify through point or [Exit/Multiple/Undo] <Exit>:"
+  selection + [689]
+  band: [line #0 a 0,-10 b 0,40]
+  last point: 1020,30
+> 1012,30
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [689]
+  band: []
+  last point: 1012,30
+  shapes + [line #704 a 1012,-10 b 1012,40]
+> e
+  prompt: null
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"; "Offset"; "Offset"]
+> o e y l c 1002,3 1002,7
+  said: Command: OFFSET
+  said: Current settings: Erase source=No  Layer=Source
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  last point: 1002,7
+> 1040,30
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [690]
+  band: [line #0 a 1036,-10 b 1036,40]
+  last point: 1040,30
+> m
+  prompt: "Specify point on side to offset or [Exit/Undo] <next object>:"
+> 1050,30
+  selection - [690]
+  selection + [705]
+  band: [line #0 a 1040,-10 b 1040,40]
+  last point: 1050,30
+  shapes - [690]
+  shapes + [line #705 a 1044,-10 b 1044,40]
+> 1055,30
+  selection - [705]
+  selection + [706]
+  band: [line #0 a 1044,-10 b 1044,40]
+  last point: 1055,30
+  shapes - [705]
+  shapes + [line #706 a 1048,-10 b 1048,40]
+> 
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [706]
+  band: []
+> 
+  prompt: null
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Arc"; "Polyline"; "Offset"; "Offset"; "Offset"]
+> o -1
+  said: Command: OFFSET
+  said: Current settings: Erase source=Yes  Layer=Current
+  said: Requires a positive distance.
+  prompt: "Specify offset distance or [Through/Erase/Layer] <4.0000>:"
+> abc
+  said: Requires a positive distance.
+> 2
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+> 1130,20
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [692]
+  band: [circle #0 center 1130,0 radius 22]
+  last point: 1130,20
+> 1130,0
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [692]
+  band: []
+  last point: 1130,0
+  shapes - [692]
+  shapes + [circle #707 center 1130,0 radius 18]
+> 
+  prompt: null
+  undo, in another order: 13 of them, 0 numbers 0, words 4ECCC2C8h
+> 
+  said: Command: OFFSET
+  said: Current settings: Erase source=Yes  Layer=Current
+  prompt: "Specify offset distance or [Through/Erase/Layer] <2.0000>:"
+> o 30
+  said: Requires a positive distance.
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+> 1130,20
+  prompt: "Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:"
+  selection + [707]
+  band: [circle #0 center 1130,0 radius 48]
+  last point: 1130,20
+> 1130,0
+  said: Cannot offset that object.
+  prompt: "Select object to offset or [Exit/Undo] <Exit>:"
+  selection - [707]
+  band: []
+  last point: 1130,0
+> 
+  prompt: null
+  undo, in another order: 14 of them, 0 numbers 0, words 2C9E0196h
+> :run offset {}
+  answer: {error "invalid parameters for `offset`: `handle` is required"}

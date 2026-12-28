@@ -1,0 +1,36 @@
+# Wire joins, wire labels, wire numbering and cable marks.
+# Built-in defaults. Values only: each key's kind, range, levels and
+# label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
+# Keys under [values] are registry keys; lengths are millimetres. [fields.<catalogue>] are a style
+# field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
+
+[values]
+"wire.join" = "yes"
+"wiring.tee_form" = "dot"
+"wire.set_spacing" = 10.0
+"wiring.label_rule" = "net"
+"wiring.label_min_length" = 0.0
+"wiring.label_form" = "above"
+"wiring.label_box" = "no"
+"wiring.label_potential" = "yes"
+"wiring.label_size" = "yes"
+"wiring.label_colour" = "yes"
+"wiring.label_ends" = "no"
+"wiring.label_row" = "yes"
+"wiring.label_copy_colour" = "BU"
+"wiring.number_auto" = "no"
+"wiring.number_cores" = "no"
+"wiring.number_order" = "columns"
+"wiring.number_pattern" = "none"
+"wiring.cable_form" = "slash"
+"wiring.cable_weight" = 0.7
+"wiring.busbar_weight" = 0.7
+"wiring.junction_dot" = 1.0
+"wiring.cable_drain_label" = "SLD"
+"wiring.cable_length" = "show"
+"wiring.cable_type" = "yes"
+"wiring.cable_core_size" = "yes"
+"wire.cable_text.leg_min" = 60.0
+"wiring.incoming_supply" = "none"
+"wiring.incoming_protected_at" = "none"
+"wiring.minimum_sizes" = "none"

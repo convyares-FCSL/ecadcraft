@@ -1,0 +1,115 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> pline 1100,0 1120,0 a 1120,20 l 1100,20 c
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  last point: 1100,20
+  shapes + [lwPolyline #692 closed true vertices [{p 1100,0}; {bulge 1 p 1120,0}; {p 1120,20}; {p 1100,20}]]
+  undo + ["Polyline"]
+> circle 1110,40 5
+  said: Command: CIRCLE
+  last point: 1110,40
+  shapes + [circle #693 center 1110,40 radius 5]
+  undo + ["Circle"]
+> stretch 1015,15 1005,-5
+  said: Command: STRETCH
+  said: Select objects to stretch by crossing-window or crossing-polygon...
+  said: 3 found, 3 total
+  prompt: "Select objects:"
+  selection + [688; 689; 690]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous + [688; 689; 690]
+> 1000,0
+  prompt: "Specify second point or <use first point as displacement>:"
+  band: [line #0 a 1000,0 b 10,0; line #0 a 10,0 b 10,10; line #0 a 10,10 b 1000,10; line #0 a 1000,0 b 0,0]
+  last point: 1000,0
+> :at 1020,3
+  band: [line #0 a 1000,0 b 1030,3; line #0 a 1030,3 b 1030,13; line #0 a 1030,13 b 1000,10; line #0 a 1000,0 b 1020,3]
+> 1030,0
+  prompt: null
+  selection - [688; 689; 690]
+  band: []
+  last point: 1030,0
+  shapes + [line #688 a 1000,0 b 1040,0; line #689 a 1040,0 b 1040,10; line #690 a 1040,10 b 1000,10]
+  undo + ["Stretch"]
+> s 1130,-10 1115,25
+  said: Command: STRETCH
+  said: Select objects to stretch by crossing-window or crossing-polygon...
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [692]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous - [688; 689; 690]
+  previous + [692]
+> 0,0 @10,5
+  prompt: null
+  selection - [692]
+  last point: 10,5
+  shapes + [lwPolyline #692 closed true vertices [{p 1100,0}; {bulge 1 p 1130,5}; {p 1130,25}; {p 1100,20}]]
+  undo, in another order: ["Line"; "Polyline"; "Circle"; "Stretch"; "Stretch"]
+> s wp 1105,-5 1140,-5 1140,60 1105,60
+  said: Command: STRETCH
+  said: Select objects to stretch by crossing-window or crossing-polygon...
+  prompt: "Specify endpoint of line or [Undo]:"
+> 
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [693]
+> d 3,4
+  said: *Invalid selection*
+  said: 1 found, 2 total
+  selection + [256]
+> s c 1105,-5 1140,60
+  said: *Invalid selection*
+  said: 2 found, 3 total
+  selection + [692]
+> r w 1105,30 1115,50
+  said: 1 found, 2 total
+  prompt: "Remove objects:"
+  selection - [693]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous + [256]
+> d 3,4
+  prompt: null
+  selection - [256; 692]
+  last point: 3,4
+  shapes + [line #256 a 3,4 b 40,15; lwPolyline #692 closed true vertices [{p 1100,0}; {bulge 1 p 1133,9}; {p 1133,29}; {p 1100,20}]]
+  undo, in another order: ["Line"; "Polyline"; "Circle"; "Stretch"; "Stretch"; "Stretch"]
+> s 1000,10
+  said: Command: STRETCH
+  said: Select objects to stretch by crossing-window or crossing-polygon...
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [691]
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous - [256; 692]
+  previous + [691]
+> d 0,5
+  prompt: null
+  selection - [691]
+  last point: 0,5
+  shapes + [line #691 a 1000,15 b 1000,5]
+  undo, in another order: ["Line"; "Polyline"; "Circle"; "Stretch"; "Stretch"; "Stretch"; "Stretch"]
+> s f 990,5 1200,5
+  said: Command: STRETCH
+  said: Select objects to stretch by crossing-window or crossing-polygon...
+  prompt: "Specify next fence point or [Undo]:"
+> 
+  said: 3 found, 3 total
+  prompt: "Select objects:"
+  selection + [689; 691; 692]
+> d
+  said: *Invalid selection*
+> 
+  prompt: "Specify base point or [Displacement] <Displacement>:"
+  previous + [689; 692]
+> s
+> 
+  prompt: "Specify displacement <0,0>:"

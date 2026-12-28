@@ -1,0 +1,162 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> br 1010,0
+  said: Command: BREAK
+  prompt: "Specify second break point or [First point]:"
+  selection + [688]
+  last point: 1010,0
+> 1015,0
+  prompt: null
+  selection - [688]
+  last point: 1015,0
+  shapes + [line #688 a 1000,0 b 1010,0; line #695 a 1015,0 b 1100,0]
+  undo + ["Break"]
+> br 1090,0
+  said: Command: BREAK
+  prompt: "Specify second break point or [First point]:"
+  selection + [695]
+  last point: 1090,0
+> f 1080,0
+  last point: 1080,0
+> 1070,0
+  prompt: null
+  selection - [695]
+  last point: 1070,0
+  shapes + [line #695 a 1015,0 b 1070,0; line #696 a 1080,0 b 1100,0]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Break"; "Break"]
+> br 1150,0
+  said: Command: BREAK
+  prompt: "Specify second break point or [First point]:"
+  selection + [693]
+  last point: 1150,0
+> 1130,20
+  prompt: null
+  selection - [693]
+  last point: 1130,20
+  shapes + [line #693 a 1100,5 b 1130,5; line #697 a 1150,5 b 1160,5]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Break"; "Break"; "Break"]
+> br 1130,60
+  said: Command: BREAK
+  said: *Invalid selection*
+  prompt: "Select object:"
+  last point: 1130,60
+> 
+  prompt: null
+> br 1030,60
+  said: Command: BREAK
+  prompt: "Specify second break point or [First point]:"
+  selection + [694]
+  last point: 1030,60
+> 1060,100
+  prompt: null
+  selection - [694]
+  last point: 1060,100
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {p 1030,60}]; lwPolyline #698 vertices [{p 1060,100}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Break"; "Break"; "Break"; "Break"]
+> breakatpoint 1020,30
+  said: Command: BREAKATPOINT
+  prompt: "Specify break point:"
+  selection + [689]
+  last point: 1020,30
+> 1020,20
+  prompt: null
+  selection - [689]
+  last point: 1020,20
+  shapes + [line #689 a 1020,-10 b 1020,20; line #699 a 1020,20 b 1020,40]
+  undo + ["Break At Point"]
+> breakatpoint 1040,30
+  said: Command: BREAKATPOINT
+  prompt: "Specify break point:"
+  selection + [690]
+  last point: 1040,30
+> 1040,40
+  prompt: null
+  selection - [690]
+  last point: 1040,40
+  undo, in another order: 13 of them, 0 numbers 0, words DE4804F6h
+> select 1060,30
+  said: Command: SELECT
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection + [691]
+> 
+  prompt: null
+  previous + [691]
+> br
+  said: Command: BREAK
+  prompt: "Select object:"
+> :esc
+  said: *Cancel*
+  prompt: null
+> :run break {}
+  answer: {error "invalid parameters for `break`: `p1` ([x, y]) is required"}
+> u
+  said: Command: U
+  said: Break At Point
+  selection - [691]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Break"; "Break"; "Break"; "Break"; "Break At Point"]
+  redo + ["Break At Point"]

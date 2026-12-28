@@ -1,0 +1,29 @@
+> line 1000,0 1010,0 1010,10 1000,10 c
+  said: Command: LINE
+  last point: 1000,10
+  shapes + [line #688 a 1000,0 b 1010,0; line #689 a 1010,0 b 1010,10; line #690 a 1010,10 b 1000,10; line #691 a 1000,10 b 1000,0]
+  undo + ["Line"]
+> :run stretch {"window": [[1005,-5],[1015,15]], "delta": [5,1]}
+  answer: {stretched 3}
+  shapes + [line #688 a 1000,0 b 1015,1; line #689 a 1015,1 b 1015,11; line #690 a 1015,11 b 1000,10]
+  undo + ["Stretch"]
+> :run stretch {"polygon": [[1005,-5],[1050,-5],[1015,15]], "from": [0,0], "to": [5,1]}
+  answer: {stretched 3}
+  shapes + [line #688 a 1000,0 b 1020,2; line #689 a 1020,2 b 1020,12; line #690 a 1020,12 b 1000,10]
+  undo, in another order: ["Line"; "Stretch"; "Stretch"]
+> :run stretch {"fence": [[1005,-5],[1005,15]], "delta": [5,1]}
+  answer: {stretched 2}
+  shapes + [line #688 a 1005,1 b 1025,3; line #690 a 1025,13 b 1005,11]
+  undo, in another order: ["Line"; "Stretch"; "Stretch"; "Stretch"]
+> :run stretch {"fence": [[1005,-5]], "delta": [5,1]}
+  answer: {error "invalid parameters for `stretch`: `fence` needs 2 to 10000 finite points"}
+> :run stretch {"window": [[-500,-500],[40,40]], "delta": [5,1]}
+  answer: {stretched 2}
+  shapes + [line #256 a 5,1 b 42,12; insert #676 block "outer" insert 5,-79 scale 1,1,1]
+  undo, in another order: ["Line"; "Stretch"; "Stretch"; "Stretch"; "Stretch"]
+> :run stretch {"window": [[-500,-500],[500,500]], "delta": [5,1]}
+  answer: {stretched 144}
+  shapes + 144 of them, 1424 numbers 281088.714915, words 28FBB86Ch
+  undo, in another order: ["Line"; "Stretch"; "Stretch"; "Stretch"; "Stretch"; "Stretch"]
+> :run stretch {"delta": [5,1]}
+  answer: {error "invalid parameters for `stretch`: `window` [[x,y],[x,y]], `polygon` or `fence` is required"}

@@ -1,0 +1,224 @@
+> arc 0,0
+  said: Command: ARC
+  prompt: "Specify second point of arc or [Center/End]:"
+  band: [line #0 a 0,0 b 0,0]
+> :at 5,5
+  band: [line #0 a 0,0 b 5,5]
+> 5,5
+  prompt: "Specify end point of arc:"
+  band: [line #0 a 5,5 b 5,5]
+  last point: 5,5
+> :at 9,1
+  band: [line #0 a 5,5 b 9,1; arc #0 center 4.5,0.5 end 3.25225 radius 4.527693 start 0.110657]
+> 10,0
+  prompt: null
+  band: []
+  last point: 10,0
+  shapes + [arc #688 center 5,0 end 3.141593 radius 5]
+  undo + ["Arc"]
+> a
+  said: Command: ARC
+  prompt: "Specify start point of arc or [Center]:"
+> 
+  prompt: "Specify end point of arc (hold Ctrl to switch direction):"
+  band: [arc #0 center 9,0 radius 1 start 1.570796]
+> :at 20,10
+  band: [arc #0 center 20,0 end 1.570796 radius 10 start 3.141593]
+> 20,10
+  prompt: null
+  band: []
+  last point: 20,10
+  shapes + [arc #689 center 20,0 end 1.570796 radius 10 start 3.141593]
+  undo, in another order: ["Arc"; "Arc"]
+> a c 0,0
+  said: Command: ARC
+  prompt: "Specify start point of arc:"
+  band: [line #0 a 0,0 b 20,10]
+  last point: 0,0
+> :at 5,0
+  band: [line #0 a 0,0 b 5,0]
+> 5,0
+  prompt: "Specify end point of arc (hold Ctrl to switch direction) or [Angle/chord Length]:"
+  band: [line #0 a 5,0 b 5,0; arc #0 center 0,0 radius 5]
+  last point: 5,0
+> :at 0,9
+  band: [line #0 a 5,0 b 0,9; arc #0 center 0,0 end 1.570796 radius 5]
+> 0,9
+  prompt: null
+  band: []
+  last point: 0,9
+  shapes + [arc #690 center 0,0 end 1.570796 radius 5]
+  undo, in another order: ["Arc"; "Arc"; "Arc"]
+> a c 0,0 5,0 a
+  said: Command: ARC
+  prompt: "Specify included angle:"
+  band: [line #0 a 0,0 b 0,9; arc #0 center 0,0 end 1.570796 radius 5]
+  last point: 5,0
+> :at 3,3
+  band: [line #0 a 0,0 b 3,3; arc #0 center 0,0 end 0.785398 radius 5]
+> 90
+  prompt: null
+  band: []
+  shapes + [arc #691 center 0,0 end 1.570796 radius 5]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"]
+> a c 0,0 5,0 a -90
+  said: Command: ARC
+  shapes + [arc #692 center 0,0 radius 5 start 4.712389]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a c 0,0 5,0 l
+  said: Command: ARC
+  prompt: "Specify length of chord:"
+  band: [line #0 a 5,0 b 3,3; arc #0 center 0,0 end 0.737726 radius 5]
+> :at 3,3
+> 4
+  prompt: null
+  band: []
+  shapes + [arc #693 center 0,0 end 0.823034 radius 5]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 5,0 c 0,0
+  said: Command: ARC
+  prompt: "Specify end point of arc or [Angle/chord Length]:"
+  band: [line #0 a 0,0 b 3,3; arc #0 center 0,0 end 0.785398 radius 5]
+  last point: 0,0
+> :at 3,3
+> 0,5
+  prompt: null
+  band: []
+  last point: 0,5
+  shapes + [arc #694 center 0,0 end 1.570796 radius 5]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 5,0 c 0,0 a
+  said: Command: ARC
+  prompt: "Specify included angle:"
+  band: [line #0 a 0,0 b 3,3; arc #0 center 0,0 end 0.785398 radius 5]
+  last point: 0,0
+> :at 0,-5
+  band: [line #0 a 0,0 b 0,-5; arc #0 center 0,0 end 4.712389 radius 5]
+> 0,-5
+  prompt: null
+  band: []
+  last point: 0,-5
+  shapes + [arc #695 center 0,0 end 4.712389 radius 5]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 5,0 c 0,0 l -4
+  said: Command: ARC
+  last point: 0,0
+  shapes + [arc #696 center 0,0 end 5.460152 radius 5]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 0,0 e 10,0
+  said: Command: ARC
+  prompt: "Specify center point of arc or [Angle/Direction/Radius]:"
+  band: [line #0 a 10,0 b 0,-5; arc #0 center 0,-5 end 0.463648 radius 5 start 1.570796]
+  last point: 10,0
+> :at 5,-9
+  band: [line #0 a 10,0 b 5,-9; arc #0 center 5,-9 end 1.063698 radius 10.29563 start 2.077895]
+> 5,-9
+  prompt: null
+  band: []
+  last point: 5,-9
+  shapes + [arc #697 center 5,-9 end 1.063698 radius 10.29563 start 2.077895]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 0,0 e 10,0 a
+  said: Command: ARC
+  prompt: "Specify included angle:"
+  band: [line #0 a 0,0 b 5,-9; arc #0 center 5,-8.497572 end 1.038947 radius 9.859449 start 2.102645]
+  last point: 10,0
+> :at 5,5
+  band: [line #0 a 0,0 b 5,5; arc #0 center 5,12.071068 end 5.105088 radius 13.06563 start 4.31969]
+> 60
+  prompt: null
+  band: []
+  shapes + [arc #698 center 5,8.660254 end 5.235988 radius 10 start 4.18879]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 0,0 e 10,0 d
+  said: Command: ARC
+  prompt: "Specify tangent direction for the start point of arc:"
+  band: [line #0 a 0,0 b 5,5; arc #0 center 5,-5 end 2.356194 radius 7.071068 start 0.785398]
+> :at 0,5
+  band: [line #0 a 0,0 b 0,5; arc #0 center 5,0 end 3.141593 radius 5 start 0]
+> 90
+  prompt: null
+  band: []
+  shapes + [arc #699 center 5,0 end 3.141593 radius 5 start 0]
+  undo, in another order: ["Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"; "Arc"]
+> a 0,0 e 10,0 r
+  said: Command: ARC
+  prompt: "Specify radius of arc:"
+  band: [line #0 a 10,0 b 0,5; arc #0 center 5,10 end 5.176037 radius 11.18034 start 4.248741]
+> :at 5,5
+  band: [line #0 a 10,0 b 5,5; arc #0 center 5,5 end 5.497787 radius 7.071068 start 3.926991]
+> 2
+  said: Invalid arc or circle for these values.
+> -8
+  prompt: null
+  band: []
+  shapes + [arc #700 center 5,-6.244998 end 0.895665 radius 8 start 2.245928]
+  undo, in another order: 13 of them, 0 numbers 0, words 9437FCA6h
+> a 0,0 5,0 10,0
+  said: Command: ARC
+  said: Invalid arc or circle for these values.
+  prompt: "Specify end point of arc:"
+  band: [line #0 a 5,0 b 5,5; arc #0 center 2.5,2.5 end 0.785398 radius 3.535534 start 3.926991]
+> 10,1
+  prompt: null
+  band: []
+  last point: 10,1
+  shapes + [arc #701 center 2.5,25.5 end 5.009453 radius 25.622256 start 4.614662]
+  undo, in another order: 14 of them, 0 numbers 0, words A2C51667h
+> a
+  said: Command: ARC
+  prompt: "Specify start point of arc or [Center]:"
+> 
+  prompt: "Specify end point of arc (hold Ctrl to switch direction):"
+  band: [arc #0 center 8.865314,4.706642 end 3.065843 radius 3.87643 start 5.009453]
+> xyz
+  said: Point required.
+> :esc
+  said: *Cancel*
+  prompt: null
+  band: []
+> line 0,0 10,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 10,0 b 5,5]
+  last point: 10,0
+  shapes + [line #702 a 0,0 b 10,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> a
+  said: Command: ARC
+  prompt: "Specify start point of arc or [Center]:"
+> 
+  prompt: "Specify end point of arc (hold Ctrl to switch direction):"
+  band: [arc #0 center 10,5 end 3.141593 radius 5 start 4.712389]
+> 10,0
+  said: Invalid end point.
+> 20,0
+  said: Invalid end point.
+  last point: 20,0
+> 20,5
+  prompt: null
+  band: []
+  last point: 20,5
+  shapes + [arc #703 center 10,12.5 end 5.639684 radius 12.5 start 4.712389]
+  undo, in another order: 16 of them, 0 numbers 0, words 3971BDB7h
+> :run arc {"p1": [0,0], "p2": [5,5], "p3": [10,0]}
+  answer: {handle "2C0"}
+  shapes + [arc #704 center 5,0 end 3.141593 radius 5]
+  undo, in another order: 17 of them, 0 numbers 0, words 04343036h
+> :run arc {"center": [0,0], "radius": 5, "start": 0, "end": 90}
+  answer: {handle "2C1"}
+  shapes + [arc #705 center 0,0 end 1.570796 radius 5]
+  undo, in another order: 18 of them, 0 numbers 0, words C9E2C0D7h
+> :run arc {"start": [5,0], "center": [0,0], "end": [0,5]}
+  answer: {handle "2C2"}
+  shapes + [arc #706 center 0,0 end 1.570796 radius 5]
+  undo, in another order: 19 of them, 0 numbers 0, words E24F6916h
+> :run arc {"start": [0,0], "center": [0,0], "end": [0,5]}
+  answer: {error "invalid parameters for `arc`: these values do not define an arc"}
+> :run arc {"center": [0,0], "radius": -5, "start": 0, "end": 90}
+  answer: {error "invalid parameters for `arc`: `radius` must be positive"}
+> :run arc {}
+  answer: {error "invalid parameters for `arc`: give {p1,p2,p3}, {start,center,end} or {center,radius,start,end}"}

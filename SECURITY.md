@@ -9,15 +9,14 @@ reproduce it. A small sample file helps, as long as it holds nothing private or 
 
 ## What it covers
 
-ECADCraft: the `ecad/` directory and the changes to the CADCraft engine listed in
-[`ecad/UPSTREAM-PATCHES.md`](ecad/UPSTREAM-PATCHES.md). A problem in the CADCraft engine itself is welcome here too; we pass
-it on to the CADCraft project privately once we have confirmed it affects ECADCraft.
+ECADCraft: everything in this repository. A problem in one of the libraries it uses is welcome here too; we pass it on
+privately once we have confirmed it affects ECADCraft.
 
 ECADCraft treats these as untrusted, and a way past them is a vulnerability:
 
-- **Project files.** Opening an `.ecad` file, or a file made elsewhere, must not run code, write outside the paths you
+- **Project files.** Opening an `.ecadproj` file, or a file made elsewhere, must not run code, write outside the paths you
   chose, or crash the app. A damaged or hostile file opens read-only at what verifies, or is refused.
-- **Files ECAD reads in.** A DXF placed from a 3D program, its drawing map, a panel exchange file, a CSV import, a title
+- **Files ECAD reads in.** A DXF placed as a background, a panel drawing file from a 3D program, a panel exchange file, a CSV import, a title
   block or a logo must not do any of the above either.
 - **Agent access.** The control port listens on loopback only, only while agent access is on, and needs the session token
   from an owner-only file on every request. An agent connected through `ecad-mcp` is held to the access you chose (read
@@ -29,7 +28,7 @@ Crashes and panics on ordinary input are bugs: report them as [issues](https://g
 
 ## What to expect
 
-ECADCraft is pre-alpha and maintained in spare time, so there is no fixed response time. We aim to acknowledge a report
+ECADCraft is an alpha and maintained in spare time, so there is no fixed response time. We aim to acknowledge a report
 within a week, agree a fix and a disclosure date with you, and credit you in the advisory unless you prefer not to be
 named. Only the latest code on `dev` and the latest release get fixes.
 

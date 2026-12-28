@@ -1,0 +1,50 @@
+{
+  "en": {
+    "history.release_dialog.date_of": "{what} date",
+    "history.release_dialog.name_as_in_rev": "{name}, as in Rev {rev}",
+    "history.release_dialog.today": "Today",
+    "printed.approved_date": "Approved date",
+    "printed.checked_date": "Checked date",
+    "printed.draft": "DRAFT",
+    "printed.drawn_date": "Drawn date",
+    "printed.printed_on": "Printed {date}",
+    "publish.print_date": "Print date",
+    "settings.defaults.draft": "Watermark on pages not released",
+    "settings.defaults.draft_text": "Watermark text",
+    "settings.defaults.print_date": "Print date in the footer",
+    "settings.defaults.sheets_per_file": "Sheets in one PDF, 0 for the whole book",
+    "title_blocks.list.drawn_checked_approved_dates": "Drawn, checked, approved dates"
+  },
+  "fr": {
+    "history.release_dialog.date_of": "{what} : date",
+    "history.release_dialog.name_as_in_rev": "{name}, comme en Rév. {rev}",
+    "history.release_dialog.today": "Aujourd’hui",
+    "printed.approved_date": "Approuvé le",
+    "printed.checked_date": "Vérifié le",
+    "printed.draft": "PROJET",
+    "printed.drawn_date": "Dessiné le",
+    "printed.printed_on": "Imprimé le {date}",
+    "publish.print_date": "Date d’impression",
+    "settings.defaults.draft": "Filigrane sur les pages non diffusées",
+    "settings.defaults.draft_text": "Texte du filigrane",
+    "settings.defaults.print_date": "Date d’impression en pied de page",
+    "settings.defaults.sheets_per_file": "Folios par PDF, 0 pour tout le dossier",
+    "title_blocks.list.drawn_checked_approved_dates": "Dessiné, vérifié, approuvé : dates"
+  },
+  "de": {
+    "history.release_dialog.date_of": "{what}: Datum",
+    "history.release_dialog.name_as_in_rev": "{name}, wie in Rev {rev}",
+    "history.release_dialog.today": "Heute",
+    "printed.approved_date": "Freigegeben am",
+    "printed.checked_date": "Geprüft am",
+    "printed.draft": "ENTWURF",
+    "printed.drawn_date": "Gezeichnet am",
+    "printed.printed_on": "Gedruckt am {date}",
+    "publish.print_date": "Druckdatum",
+    "settings.defaults.draft": "Wasserzeichen auf nicht freigegebenen Seiten",
+    "settings.defaults.draft_text": "Text des Wasserzeichens",
+    "settings.defaults.print_date": "Druckdatum in der Fußzeile",
+    "settings.defaults.sheets_per_file": "Blätter je PDF, 0 für das ganze Buch",
+    "title_blocks.list.drawn_checked_approved_dates": "Gezeichnet, geprüft, freigegeben: Datum"
+  }
+}

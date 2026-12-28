@@ -1,4 +1,4 @@
-# Continuous integration in two levels (owner decision, 2026-11-08; ecad/CLAUDE.md, "Branches and
+# Continuous integration in two levels (owner decision, 2026-11-08; HOW-WE-WORK.md, "Branches and
 # testing"):
 # - Quick check, on every pull request into dev: fmt and clippy (all targets, so tests must still
 #   compile) for the ECAD workspace on Linux, then the fast tests of the crates the pull request
@@ -9,21 +9,20 @@
 #   A push to dev (a merged pull request) runs only the quick check's build, to write the cache
 #   the pull requests into dev restore.
 # - Full suite, the QA gate: on pull requests into main (minor releases), pushes to main and by
-#   hand (workflow_dispatch): the CADCraft workspace (formatting, lints, tests) and the ECAD
-#   workspace on Linux and natively on Windows. The ECAD workspace runs what
+#   hand (workflow_dispatch): the workspace on Linux and natively on Windows. It runs what
 #   `cargo xtask ci` runs, split into parallel jobs (2026-11-14; as one job per platform it took
 #   52 min on Linux and 104 min on Windows on PR #99):
-#   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, layers and the
-#     patch guard (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
-#   - every test with all features, the slow set included, through cargo-nextest in three shards:
-#     ecad-bench's tests except the slow translation test (its tier equivalence tests are the
-#     longest), and the rest, with the translation test, split in two;
-#   - the fast tests with default features, and the doctests (nextest does not run doctests);
-#   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
-#     the slow tests except those that only compute in memory, which run on Linux
-#     (`ci-windows` in ecad/.config/nextest.toml names them and says why; owner, 2026-11-14).
-#     fmt, layers and the patch guard give the same result on any host, so they run on
-#     Linux only;
+#   The same on Linux and on Windows (owner, 2026-12-28):
+#   - lint and doctests: clippy with all features and with the default ones, then the doctests, which
+#     nextest does not run. Linux checks fmt and layers too: they give the same result on any host.
+#     (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
+#   - every test with all features, the slow set included, in two halves. Windows leaves out the
+#     slow tests that only compute in memory (`ci-windows` in .config/nextest.toml names them and
+#     says why; owner, 2026-11-14);
+#   - the fast tests with default features, in two halves.
+#   On Linux only:
+#   - ecad-bench's tests except the slow translation test, which runs in the halves: its tier
+#     equivalence tests are the longest of all. Windows has those it runs in its halves;
 #   - the large-tier load bench (`cargo xtask bench --tier large`), on pull requests into main and
 #     by hand; its results are kept as an artifact.
 # Every action is pinned to a commit hash (the tag in the comment); Dependabot proposes updates
@@ -82,109 +81,26 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-quick
           # Only pushes to dev write it: a copy saved by a pull request is visible to that pull
           # request alone, and these copies filled the store (owner, 2026-11-14).
           save-if: ${{ github.event_name == 'push' }}
       - name: Format
-        working-directory: ecad
         run: cargo fmt --all -- --check
       - name: Clippy
-        working-directory: ecad
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       # Fast tests only (no --include-ignored): the slow set runs at the QA gate.
       - name: Tests of changed crates and their dependents
         if: github.event_name == 'pull_request'
-        working-directory: ecad
         run: cargo xtask test-changed --base origin/dev --with-dependents
       # A push to dev: build every test binary for the cache the pull requests into dev restore.
       # Nothing runs; the merged pull request already passed its quick check.
       - name: Build every test for the pull requests' cache
         if: github.event_name == 'push'
-        working-directory: ecad
         run: cargo test --workspace --all-features --no-run
 
-  # CADCraft's web app must still build after our seam edits (UPSTREAM-PATCHES.md: engine, fonts,
-  # io, ui-egui, all of which cadcraft-web depends on), so a change here can't break it before it
-  # goes upstream. A wasm32 `cargo check` of cadcraft-web compiles exactly those crates as the web
-  # app does. Pull requests only (owner, 2026-11-22).
-  cadcraft-wasm:
-    name: CADCraft web app builds for wasm32 (our seam edits)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          targets: wasm32-unknown-unknown
-      # No cache: a pull request's copy is visible to that pull request alone and fills the store
-      # (owner, 2026-11-14), and no push runs this job to write one, so every run starts cold.
-      - name: cargo check --target wasm32-unknown-unknown -p cadcraft-web
-        # Upstream's own wasm check (`cargo xtask wasm`) does not deny warnings, and upstream's
-        # canvas/rebuild.rs has wasm-only dead code; any compile error still fails the job.
-        env:
-          RUSTFLAGS: ""
-        run: cargo check --target wasm32-unknown-unknown -p cadcraft-web
-
-  fmt:
-    name: Format
-    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
-    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: rustfmt
-      - run: cargo fmt --all --check
-
-  test:
-    name: Clippy and tests
-    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
-    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      # The packages CADCraft's own CI installs (upstream ci.yml, 0.15.1); mesa-vulkan-drivers gives
-      # the UI tests a software GPU for their wgpu rendering.
-      - name: Install windowing, font and GPU libraries for the desktop app and its tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers libgl1-mesa-dev
-      # Mirrors upstream CADCraft's CI (craft-common-actions gate.yml, called with
-      # craft-fonts-ref in upstream ci.yml at v0.15.1): its tests build with craft-fonts embedded,
-      # and some need its CJK glyphs. Bump the pin with each upstream sync. ECAD jobs build
-      # without craft-fonts, as ECAD code and tests must work without it.
-      - name: Check out craft-fonts
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: storytold/craft-fonts
-          ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-          path: craft-fonts
-          persist-credentials: false
-      - name: Build with craft-fonts
-        run: |
-          echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/craft-fonts" >> "$GITHUB_ENV"
-          echo "CRAFT_FONTS_REQUIRED=1" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Tests
-        run: cargo test --workspace
-
   ecad-lint:
-    name: ECAD lint (fmt, clippy, layers, patch guard)
+    name: ECAD lint and doctests (Linux)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -193,21 +109,24 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # The upstream patch guard diffs against the incorporated CADCraft commit.
-          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-lint
-      - name: fmt, clippy, layers, patch guard
-        working-directory: ecad
+      - name: fmt, clippy, layers
         run: cargo xtask lint
+      # nextest does not run doctests. They run whatever the lint says.
+      - name: Doctests, all features
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --all-features --doc -- --include-ignored
+      - name: Doctests, default features
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --doc
 
   ecad-test:
-    name: ECAD tests with all features and the slow set (${{ matrix.shard.name }})
+    name: ECAD ${{ matrix.shard.name }}
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -220,9 +139,9 @@ jobs:
           # get a shard of their own; its slow translation test (`translate_differential`, ~2.5 min,
           # a module of the `all` test binary) runs with the rest, so the two do not share the
           # shard's cores (owner, 2026-11-14).
-          - { name: ecad-bench, filter: "package(ecad-bench) and not test(/^translate_differential::/)", partition: "" }
-          - { name: rest 1 of 2, filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:1/2" }
-          - { name: rest 2 of 2, filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:2/2" }
+          - { name: "bench tests (Linux)", filter: "package(ecad-bench) and not test(/^translate_differential::/)", partition: "" }
+          - { name: "tests (Linux, all features 1 of 2)", filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:1/2" }
+          - { name: "tests (Linux, all features 2 of 2)", filter: "not package(ecad-bench) or (package(ecad-bench) and test(/^translate_differential::/))", partition: "--partition hash:2/2" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -230,10 +149,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           # Every shard builds the same test binaries; one of them saves the cache.
           shared-key: ecad-test
-          save-if: ${{ matrix.shard.name == 'ecad-bench' }}
+          save-if: ${{ matrix.shard.partition == '' }}
       - name: Install cargo-nextest
         shell: bash
         run: |
@@ -245,7 +163,6 @@ jobs:
       # All features: the fault-injection containment tests run in CI, never in normal builds.
       # The slow set too (`#[ignore = "slow: …"]`, brief 017): this is the QA gate's full suite.
       - name: Tests (nextest)
-        working-directory: ecad
         run: >-
           cargo nextest run --workspace --all-features --profile ci --run-ignored all
           ${{ matrix.shard.partition }} -E '${{ matrix.shard.filter }}'
@@ -254,15 +171,19 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-linux-${{ strategy.job-index }}
-          path: ecad/target/nextest/ci/junit.xml
+          path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
   ecad-test-default:
-    name: ECAD tests with default features, and doctests
+    name: ECAD tests (Linux, default features ${{ matrix.half }} of 2)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -270,8 +191,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
+          # Both halves build the same test binaries; one of them saves the cache.
           shared-key: ecad-test-default
+          save-if: ${{ matrix.half == 1 }}
       - name: Install cargo-nextest
         shell: bash
         run: |
@@ -282,31 +204,23 @@ jobs:
           cd "$RUNNER_TEMP" && tar -xzf nextest.tar.gz -C "$HOME/.cargo/bin"
       # What the plain `cargo test --workspace` step ran: the fast set with default features.
       - name: Tests without extra features (nextest)
-        working-directory: ecad
-        run: cargo nextest run --workspace --profile ci
-      # The doctests both cargo test runs used to include.
-      - name: Doctests, all features
-        working-directory: ecad
-        run: cargo test --workspace --all-features --doc -- --include-ignored
-      - name: Doctests, default features
-        working-directory: ecad
-        run: cargo test --workspace --doc
+        run: cargo nextest run --workspace --profile ci --partition hash:${{ matrix.half }}/2
       - name: Keep the JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-linux-default
-          path: ecad/target/nextest/ci/junit.xml
+          name: junit-linux-default-${{ matrix.half }}
+          path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
   ecad-windows:
-    name: ECAD workspace (Windows)
+    name: ECAD lint and doctests (Windows)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
-      # ECAD files are LF (ecad/CLAUDE.md); the runner's Git would otherwise check out CRLF.
+      # ECAD files are LF (HOW-WE-WORK.md); the runner's Git would otherwise check out CRLF.
       - name: Check out with LF line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -317,8 +231,48 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-windows
+      # Code under cfg(windows) is linted only here.
+      - name: Clippy, all targets and features
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Clippy, default features
+        run: cargo clippy --workspace -- -D warnings
+      - name: Doctests, all features
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --all-features --doc -- --include-ignored
+      - name: Doctests, default features
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --doc
+
+  # Each half builds every test (up to 30 min), then runs its own: as one job they did not finish in 120 min.
+  ecad-windows-test:
+    name: ECAD tests (Windows, ${{ matrix.part.name }})
+    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
+    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          # All features, with the slow tests that touch the platform.
+          - { name: all features 1 of 2, key: all, save: true, run: "--all-features --profile ci-windows --run-ignored all --partition hash:1/2" }
+          - { name: all features 2 of 2, key: all, save: false, run: "--all-features --profile ci-windows --run-ignored all --partition hash:2/2" }
+          - { name: default features 1 of 2, key: default, save: true, run: "--profile ci --partition hash:1/2" }
+          - { name: default features 2 of 2, key: default, save: false, run: "--profile ci --partition hash:2/2" }
+    steps:
+      # ECAD files are LF (HOW-WE-WORK.md); the runner's Git would otherwise check out CRLF.
+      - name: Check out with LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # The halves build the same test binaries; one of them saves the cache.
+          shared-key: ecad-windows-${{ matrix.part.key }}
+          save-if: ${{ matrix.part.save }}
       - name: Install cargo-nextest
         shell: bash
         run: |
@@ -327,38 +281,21 @@ jobs:
           echo "$NEXTEST_SHA256_WINDOWS  $RUNNER_TEMP/nextest.tar.gz" | sha256sum -c -
           # From inside the folder: GNU tar reads a path like D:/a/_temp as host:file.
           cd "$RUNNER_TEMP" && tar -xzf nextest.tar.gz -C "$HOME/.cargo/bin"
-      # Code under cfg(windows) is linted only here.
-      - name: Clippy, all targets and features
-        working-directory: ecad
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - name: Clippy, default features
-        working-directory: ecad
-        run: cargo clippy --workspace -- -D warnings
-      - name: Tests with all features and the slow tests that touch the platform (nextest)
-        working-directory: ecad
-        run: cargo nextest run --workspace --all-features --profile ci-windows --run-ignored all
-      - name: Doctests, all features
-        working-directory: ecad
-        run: cargo test --workspace --all-features --doc -- --include-ignored
-      - name: Tests without extra features (nextest)
-        working-directory: ecad
-        run: cargo nextest run --workspace --profile ci
-      - name: Doctests, default features
-        working-directory: ecad
-        run: cargo test --workspace --doc
-      - name: Keep the JUnit reports
+      - name: Tests (nextest)
+        run: cargo nextest run --workspace ${{ matrix.part.run }}
+      - name: Keep the JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-windows
-          path: ecad/target/nextest/*/junit.xml
+          name: junit-windows-${{ strategy.job-index }}
+          path: target/nextest/*/junit.xml
           if-no-files-found: ignore
 
   # The large-tier load bench (release build), part of the QA gate: on pull requests into main and
   # by hand, not on the push to main that follows a merged gate. The results are kept as an
   # artifact; the bench reports timings and fails only if it cannot run.
   ecad-bench:
-    name: ECAD large bench
+    name: ECAD large bench (Linux)
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -369,15 +306,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-bench
       - name: Large-tier load bench
-        working-directory: ecad
         run: cargo xtask bench --tier large
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-large
-          path: ecad/target/bench/*.json
+          path: target/bench/*.json
           if-no-files-found: ignore

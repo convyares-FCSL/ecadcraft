@@ -1,0 +1,294 @@
+# Styles, wire types and project defaults
+
+How ECAD decides the size, weight and colour of every text it draws, which texts are shown, how a
+wire gets its colour and size, and where each default comes from. Words are as in the
+[glossary](../reference/glossary.md).
+
+## Where a value comes from
+
+Every default (a tag prefix, a text height, whether a tag is shown, a wire's type…) is looked up
+along one chain, and the nearest level that holds a value wins:
+
+**Built-in → Standard → Project → Page → Object** (an object is a device, a symbol or a wire).
+
+- **Built-in** values are ECAD's own data, the same on every machine. No company file is read from
+  the computer, so a project reads the same everywhere.
+- A project that chose a value keeps it, even when it equals today's built-in. A project that chose
+  none follows the built-in.
+- Not every default allows every level: text heights have no page level, for example. A level the
+  default does not allow is refused, and the refusal names the levels it does allow.
+
+To see the chain: open **Settings ▸ Standards** (**File ▸ Settings**, or click the
+standard's name in the bottom bar). The **All defaults** list shows each setting, its value, a badge
+for where the value comes from (Built-in, Standard, Project, Page, Object, Symbol) and its key.
+Search, group, or show only **Overridden** rows. Select a row to see its chain with the level
+**In use** marked. Type a **Project value**: before anything is written a line says what will
+change. **Apply** writes it as one undoable step; **Reset** removes the project's value.
+
+Typed: `defaults {}` lists every default, its value and where it comes from
+(`defaults {"group":"Text"}` for one group); `setdefault {"key":"symbol.coil.prefix","value":"Q"}`
+sets a project value; add `"level":"page"` or `"level":"object"` with the page, symbol or device;
+`{"key":…,"reset":true}` removes it.
+
+## Standards: a house style
+
+A project uses at most one **standard**: a named copy of a house style that holds values for any
+default at the Standard level, and its own styles. Without one it uses **IEC (built in)**.
+
+In **Settings ▸ Standards** the header names the standard and offers **Make a standard…**,
+**Rename**, **Copy from project…** (reads another `.ecadproj` file, which is not changed) and
+**Back to IEC**. Each says what it will do before anything is written. The bottom bar shows
+`Standard: <name>`.
+
+Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<other .ecadproj>"}`,
+`standard {"remove":true}` (back to IEC, one undoable step).
+
+## Style catalogues
+
+Settings ▸ Standards lists the catalogues on the left under **All defaults**: **Text styles**,
+**Location boxes**, **Frames**, **Wire types**, **Cable types**, **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by
+saving again), **Gland types**, **Part types**, **Rating tables** and **Heat transfer**
+(the W/m²K entries [Power](power.md) uses for an enclosure; empty until you add one: type its name, then
+**New heat-transfer entry**, then its W/m²K and source). The Power defaults (warn level, ambient, inside
+limit, starts) are under **All defaults**, area Power. (Page types are in **Settings ▸ Page types**.)
+
+Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
+or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
+**New style from this** makes your own copy; your own styles can be renamed and deleted
+(**Delete…** asks for a replacement when the style is in use; the accessories of a part type keep its name instead); **Promote to standard** moves a
+project style into the standard.
+
+An object may choose its own style: a device a text style per kind, a location box its box style, a
+page its frame style. The Properties panel's Layout tab shows the choice (see
+[properties.md](properties.md)). A choice that names a style that no longer exists is drawn with
+the next level's style and listed in Checks.
+
+Typed: `styles {"catalogue":"text"}`,
+`setstyle {"catalogue":"text","id":"tag","fields":{"colour":"RD","height":3}}`,
+`setstyle {"catalogue":"text","new":true,"name":"Tag large","copy_of":"tag","fields":{"height":5}}`,
+`deletestyle {"catalogue":"text","name":"Tag large","replace_with":"tag"}`,
+`promote {"catalogue":"text","name":"Tag large"}`.
+
+## Text styles
+
+Every text ECAD draws (tags, connection point labels, references, wire labels, title block fields,
+table text, PLC texts…) takes its **font**, **cap height**, **weight** and **colour** from the text
+style of its kind. Change a style and every text of that kind follows.
+
+| Text | Built-in cap height | Weight |
+| --- | --- | --- |
+| Tag | 2 mm | bold |
+| Connection point label | 1.8 mm | regular |
+| Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
+| Description, rating | 2 mm | regular |
+| Manufacturer Part No | 1.5 mm | regular |
+| Reference name | 1.5 mm | regular |
+| Reference (cross-references, contact tables, reference arrows, cable reference ends) | 1.5 mm | regular |
+| Wire label | 1.5 mm | regular |
+| Cable text (core labels, the cable's label box) | 1.5 mm | regular |
+| Location label | 1.5 mm | regular |
+| Title block caption / value / title / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title bold) |
+| Frame grid label | 2.5 mm | regular |
+| Table text and header / table heading | 2 / 2.5 mm | regular (header bold) |
+| Free text | 2 mm | regular |
+| PLC channel text, PLC address | 1.5 mm | regular |
+
+The built-in heights match printed A3 reference schematics: sizes are judged on paper, not on screen. Terminal
+text is shown with the connection point labels (one show rule for both).
+
+The project font is **Barlow Semi Condensed** unless the project names another. Sheet text is drawn in the
+font's **SemiBold** face where it has one, on screen and in print, so small text stays readable; bold text uses
+the font's Bold face, else that SemiBold. Publish's **Text weight** can print and export in the regular face
+instead ([Publish](publish.md)). A font the
+computer does not have falls back to ECAD's stroke font, where bold is drawn as a heavier line; the
+project's stored font name is kept. A sign ECAD writes that the font lacks is drawn, on screen and on paper, with signs it
+has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
+
+To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Pages and
+sheets ▸ Text styles**. **OK** writes every change as one undoable step; Cancel or Esc writes
+nothing. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
+
+Typed: `textstyle {}` (the font, what draws it, every kind),
+`textstyle {"kind":"tag","height":3,"weight":"regular"}`, `textstyle {"font":"Arial"}`,
+`textstyle {"kind":"wire_label","height":2}` (the same value as the wire label height in Pages and
+sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
+`projectprops`, `pageprops` and `setprop` refuse `text.` keys: text goes through `textstyle`,
+`showtext` and `setdefault`.
+
+## Show and hide text
+
+Tags, connection point labels, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
+one device, one page or the whole project. Descriptions, manufacturer part numbers and reference names are
+hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
+cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
+of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
+block to block, starts a new run);
+a PLC device's once per run of its channels (at most `text.run.gap` apart). A terminal block prints its
+position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
+2, at its lower right; a feed-through or PE block beside its first side.
+
+- **Show or hide text** (type it in the search, or use **Hide**, the bottom left slot of a
+  text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
+  prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
+  the drawing changes.
+- **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
+- The Properties panel sets the same per kind: for a device, its Layout tab's **Text on the sheet**
+  (each text's On box); for a page or another object, the Device tab's **Texts shown** group.
+
+Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"component"`,
+`"representation"` or `"conductor"` with an ID for narrower), `"show":"first"` (once per run, tags
+only), `"show":null` (inherit); `hiddentext {}` toggles the dimmed view; `pagetexts {}` lists every
+derived text on the page, hidden ones too.
+
+## Where texts sit, and moving them
+
+Tags (with any shown description and part number) are placed beside their symbol where they cross
+no wire, symbol or other text, references and contact tables among them. When the usual places are taken, a tag slides along the
+sides of its symbol to the nearest free one; with none free it goes where it covers least, and is never hidden. A terminal block's tag sits above it and its label to its right; its four sides
+show the label once. Where a wire leaves on the label's side, the label stands off it: below the wire, or at another corner when
+that is taken. A device's connection point label keeps off a wire that bends beside it in the same way. A label you moved stays.
+
+Four ways move a tag or label, and each takes one step to undo:
+
+- **Drag it.** Select the text and drag its grip (or click the grip and click where it goes, or MOVE). Dropped near one of the eight anchors around its
+  symbol (below), it snaps there and its position in the Texts section reads that anchor; dropped anywhere else, it
+  stays where you dropped it and no anchor is ticked. The symbol stays selected after the drag, so its Texts and
+  Show Tag stay in reach. History lists the step as **Move text**.
+- **Scoot** (the left slot of its wheel) slides it straight up or down, or left or right, whichever way the pointer goes further, in
+  steps of 1 mm: it shows where it will go, and a click sets it. **Move text** and **Reset** are in the list beside it.
+- **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
+  A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
+  its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
+- **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+  **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
+
+The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.
+
+A tag or label can also be put on one of eight **anchors** around its symbol (a label: around its connection
+point): `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. An anchor is a side of the symbol as it was drawn, so it turns
+and mirrors with the symbol: a tag on `e` of a contact sits above it once the contact is turned 90° counter-clockwise.
+The text itself reads upright, or upwards when it is **turned** a quarter (`rotation: 90`): a turned tag takes its
+description and part number lines with it, side by side, and never reads upside down whatever way the symbol is turned.
+A symbol's own text slot drawn at 90° reads upwards the same way. A text can also be **hidden** on its own symbol: it is not drawn or printed,
+and reports, the wire list, search and `pagetexts` still list it.
+
+Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
+`{"representation":"<id>","at":[130,170],"justify":"lt"}` puts it at a page point (kept in the symbol's frame);
+`{"representation":"<id>","kind":"point_label","connection_point":"<id>","shown":false}` hides a label;
+`{"representation":"<id>","rotation":90}` turns the tag to read upwards (`0` turns it back);
+`{"representation":"<id>","kind":"rating","shown":false}` hides a rating (a fuse terminal's, or the rating line of a motor or an indicator, each moved on its own like a tag);
+`"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
+
+### Line tags up
+
+**Align** brings tags level with one of them: a wire's number slides along its own wire, a device's tag goes straight up or
+down, or left or right. Three places start it: **Align** in the list of Draw ▸ Schematic ▸ **Number**, **Align** on the top left
+of a tag's wheel, and the search.
+
+1. Click the tag to line up with. From a tag's wheel it is that one.
+2. Click the others, or draw a box round them: they show at their new places. A second click on one leaves it out. When the first
+   is a wire's number, a box takes the numbers of the wires in it; when it is a device's tag, the devices' tags.
+3. Press Enter. All of them move in one step of undo. Esc leaves them where they were.
+
+With several selected before you start, it asks only which of them to line up with, and that click sets them. Wire numbers line up
+by the end that is lower or further left. For device tags the prompt offers **Height**, **Side**, and **Auto**, which takes the
+shorter way for each. **Side** lines up the end the first is written from: the right-hand one for a tag that stands left of its symbol.
+
+A wire's number whose wire does not reach stays where it is, as does one whose wire runs the other way, and the message says how
+many. Tags may overlap: nothing else moves out of the way. An aligned tag counts as moved by hand, so it keeps its place;
+**Reset** in Move text gives it back to the program. Typed: `aligntags {"first":{"representation":"<id>"},
+"others":[{"representation":"<id>"}],"way":"height"}`, with the line's drawing for a wire's number and the symbol for a tag.
+
+## Wire types
+
+A wire type gives a wire its **potential** (the type is that potential's default), **size**
+(`2.5` mm² or `18 AWG`), **colours** (an ordered list: `GN/YE` is one two-colour wire),
+**insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
+colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
+**label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
+description, **allowance** in metres per wire with no length typed, **pack size** as the reels it is sold in, and **Include in
+BOM**, which wins over the BOM's setup; see [reports.md](reports.md#how-it-is-bought)).
+
+A wire type may name one **ferrule**: its manufacturer, manufacturer part number, supplier, supplier part number, description
+and pack size, in the same list of fields (**Ferrule: Manufacturer Part No** and so on). The BOM then buys one for each end of
+every wire of the type; see [Consumables](reports.md#consumables). Leave it blank and there is no ferrule: nothing asks for one.
+Typed: `setstyle {"catalogue":"wire","name":"24 V DC","fields":{"ferrule_manufacturer_part_no":"FE-05","ferrule_pack_size":100}}`.
+
+Built-in types:
+
+| Type | Potential | Colours | Size | Drawn |
+| --- | --- | --- | --- | --- |
+| Power L, L1, L2, L3 | L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.35 mm |
+| Neutral | N | BU | 2.5 | ink, 0.35 mm |
+| Protective earth | PE | GN/YE | 2.5 | insulation colour |
+| 230 V AC L, 230 V AC N | none | BN, BU | 1.5 | insulation colour |
+| 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |
+| Signal, Analogue | none | none | 0.5 | ink |
+
+**A wire's type** is its own (the wire's **Wire type** in Wiring ▸ Wires, or `wiretype`), else the type whose
+potential is its net's, else the project's or standard's default type, else none. A wire's own
+colour and size override its type's, and a potential's [minimum size](wires.md#the-smallest-size-of-a-potentials-wires) a type's smaller one; with none of its own it shows the type's, named in grey.
+Choosing a type on a net with no potential also sets the type's potential; a net with another
+potential keeps it.
+
+**Custom**, at the end of the **Wire type** list (Draw ▸ **Device**, with a wire selected), is for a wire on no list: its size, colours,
+insulation, part and ratings are typed under it, for that wire alone. What is left blank gives no result where it would be
+used, and no check asks for it. **Save as type** keeps the values as a wire type for the next wire. Typed:
+`wiretype {"wire":"<id>","value":"custom"}`, `customtype {"wire":"<id>","fields":{"size":"2.5","colours":"BU"}}`,
+`customtype {"wire":"<id>","save_as":"Control 2.5"}`.
+
+The Wire tool asks `[Potential/Wire type/Join]`; **Wire type** chooses the type for new wires for
+that run of the tool.
+
+Edit the types in **Settings ▸ Standards ▸ Wire types** like any style. **Cable types** work the
+same way and can name a core colour scheme (`harmonised`, `numbered`, `din47100`, `icea_k2`); see
+[cables.md](cables.md).
+
+Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}`,
+`wiretype {"wire":"<id>","value":"Signal"}`, `wiretype {"net":"<id of a wire on the net>","value":null}`,
+`wire {"points":[[10,150],[60,150]],"wire_type":"24 V DC"}`.
+
+## Project defaults on the topic pages
+
+The project's own rows are on Settings' topic pages ([Projects](projects.md#project-info-and-project-settings)):
+the sheet and its grid on **Sheet and frame**; tags (digits, case, **Leading - on tags**, prefixes), **Provisional
+tags until Finalise** and the page number step on **Tags and numbering**; the reference style and contact tables on
+**References and contacts**; wires (colour code style `BN BU GN/YE`, `BRN BLU GRN/YEL` or `Brown Blue Green/Yellow`,
+and **Label height**) on **Wires and cables**; the revision scheme, pending changes marker and the revision table's
+columns on **Revisions** ([releases.md](releases.md)). **Page types** and **Text styles** are pages of their own.
+Each topic page also lists its defaults, set as in Standards.
+
+Turning off **Leading - on tags** rewrites every device and cable tag in one undoable step. Case
+**As typed** keeps the letters of tags typed from then on; existing tags stay as they are.
+
+Typed: `projectprops {"tag_dash":false}`, `projectprops {"tag_case":"typed"}`,
+`tagsettings {}` (tag padding and each symbol's prefix).
+
+### What a printed page looks like
+
+The sizes ECAD prints with are defaults too: for one project here, or for the company in its standard. Leave them alone and
+every page prints as it always has.
+
+| Page of Settings | What you set |
+| --- | --- |
+| **Sheet and frame** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes; the rows, heading and line weight of report tables |
+| **Terminals and connectors** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
+| **Wires and cables** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
+
+- The built-in title block stays 40 mm high, so the drawing above it keeps its room: its bottom row takes what the two above
+  it leave. A block of your own is drawn as you made it.
+- The cover's sizes are for A3 and follow the sheet. A legend with too many symbols for the page draws them smaller, and
+  says how many more there are.
+- Taller table rows put fewer on a sheet, so a report may take more sheets, and the numbers of the pages after it may need another look.
+- A length is in the project's unit; type another with it (`0.5 in`, `12.5 mm`). Line weights are always in millimetres. A
+  size outside its range is refused, and the range is said.
+
+## Limits
+
+- A device's own text style changes the height, weight and colour of its texts; the font stays the
+  kind's project style's.
+- An agent cannot run `standard {"from":…}`: it names another file.
+- A change to a wire type that is a potential's default marks every page to redraw; only the page
+  on screen redraws at once.
+- A wire type chosen in the Wire tool lasts for that run of the tool.
+- Named standards other than IEC (US, one from a library file) are not available yet.

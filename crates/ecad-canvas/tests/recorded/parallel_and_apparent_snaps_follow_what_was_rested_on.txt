@@ -1,0 +1,58 @@
+> line
+  said: Command: LINE
+  prompt: "Specify first point:"
+> 0,30
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 0,30 b 0,0]
+  last point: 0,30
+> :set osmode 8192
+> :rest 115.1,75
+  answer: [115.1,75; null; null; false; [115.05,75.05]]
+  band: [line #0 a 0,30 b 115.1,75]
+> :over 40.2,70
+  answer: [40.1,70.1; null; [[["Parallel"; "Parallel"; 0,30]]; null]; false; [115.05,75.05]]
+  band: [line #0 a 0,30 b 40.1,70.1]
+> :over 60,70
+  answer: [60,70; null; null; false; [115.05,75.05]]
+  band: [line #0 a 0,30 b 60,70]
+> :pick 40.2,70
+  band: [line #0 a 40.1,70.1 b 40.1,70.1]
+  last point: 40.1,70.1
+  shapes + [line #261 a 0,30 b 40.1,70.1]
+> :rest 115.1,75
+  answer: [115.1,75; null; null; false; []]
+  band: [line #0 a 40.1,70.1 b 115.1,75]
+> :over 60,70
+  answer: [60,70.1; null; [[["Polar"; "Polar"; 40.1,70.1]]; null]; false; []]
+  band: [line #0 a 40.1,70.1 b 60,70.1]
+> :set osmode 2049
+> :rest 20,0.2
+  answer: [20,0.2; null; null; false; [20,0]]
+  band: [line #0 a 40.1,70.1 b 20,0.2]
+> :over 150.2,0.3
+  answer: [150,0; "Endpoint"; null; true; [20,0]]
+  band: [line #0 a 40.1,70.1 b 150,0]
+> :over 100,0.2
+  answer: [100,0.2; null; null; false; [20,0]]
+  band: [line #0 a 40.1,70.1 b 100,0.2]
+> :rest 115.1,75
+  answer: [115.1,75; null; null; false; [20,0; 115.05,75.05]]
+  band: [line #0 a 40.1,70.1 b 115.1,75]
+> :over 40.2,0.3
+  answer: [40,0; "Endpoint"; null; true; [20,0; 115.05,75.05]]
+  band: [line #0 a 40.1,70.1 b 40,0]
+> :rest 215,100
+  answer: [215,100; null; null; false; [20,0; 115.05,75.05; 215,100]]
+  band: [line #0 a 40.1,70.1 b 215,100]
+> :over 185.2,100
+  answer: [185.2,100; null; null; false; [20,0; 115.05,75.05; 215,100]]
+  band: [line #0 a 40.1,70.1 b 185.2,100]
+> :set osmode 20481
+> :over 40.2,0.3
+  answer: [40.1,0.3; null; [[["Polar"; "Polar"; 40.1,70.1]]; null]; false; [20,0; 115.05,75.05; 215,100]]
+  band: [line #0 a 40.1,70.1 b 40.1,0.3]
+> :rest 40.2,0.3
+  answer: [40.1,0.3; null; [[["Polar"; "Polar"; 40.1,70.1]]; null]; false; [20,0; 115.05,75.05; 215,100]]
+> :over 70,0.3
+  answer: [70,0.3; null; null; false; [20,0; 115.05,75.05; 215,100]]
+  band: [line #0 a 40.1,70.1 b 70,0.3]

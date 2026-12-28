@@ -1,0 +1,221 @@
+> rec 0,0
+  said: Command: RECTANG
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+> :at 5,4
+  band: [lwPolyline #0 closed true vertices [{p 0,0}; {p 5,0}; {p 5,4}; {p 0,4}]]
+> 10,8
+  prompt: null
+  band: []
+  last point: 10,8
+  shapes + [lwPolyline #688 closed true vertices [{p 0,0}; {p 10,0}; {p 10,8}; {p 0,8}]]
+  undo + ["Rectangle"]
+> rec c 1 2 20,0
+  said: Command: RECTANG
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+  band: [lwPolyline #0 closed true vertices [{p 20,1}; {p 18,0}; {p 6,0}; {p 5,2}; {p 5,3}; {p 7,4}; {p 19,4}; {p 20,2}]]
+  last point: 20,0
+> :at 30,9
+  band: [lwPolyline #0 closed true vertices [{p 20,1}; {p 22,0}; {p 29,0}; {p 30,2}; {p 30,8}; {p 28,9}; {p 21,9}; {p 20,7}]]
+> 30,9
+  prompt: null
+  band: []
+  last point: 30,9
+  shapes + [lwPolyline #689 closed true vertices [{p 20,1}; {p 22,0}; {p 29,0}; {p 30,2}; {p 30,8}; {p 28,9}; {p 21,9}; {p 20,7}]]
+  undo, in another order: ["Rectangle"; "Rectangle"]
+> rec
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000
+  prompt: "Specify first corner point or [Chamfer/CEnter/Fillet/Width]:"
+> 20,20 15,12
+  prompt: null
+  last point: 15,12
+  shapes + [lwPolyline #690 closed true vertices [{p 20,19}; {p 18,20}; {p 16,20}; {p 15,18}; {p 15,13}; {p 17,12}; {p 19,12}; {p 20,14}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"]
+> rec 0,0 1,1
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000
+  last point: 1,1
+  shapes + [lwPolyline #691 closed true vertices [{p 0,0}; {p 0,0}; {p 1,0}; {p 1,0}; {p 1,1}; {p 1,1}; {p 0,1}; {p 0,1}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec f 1 40,0
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+  band: [lwPolyline #0 closed true vertices [{bulge -0.414214 p 40,1}; {p 39,0}; {bulge -0.414214 p 31,0}; {p 30,1}; {bulge -0.414214 p 30,8}; {p 31,9}; {bulge -0.414214 p 39,9}; {p 40,8}]]
+  last point: 40,0
+> :at 30,9
+> 30,9
+  prompt: null
+  band: []
+  last point: 30,9
+  shapes + [lwPolyline #692 closed true vertices [{bulge -0.414214 p 40,1}; {p 39,0}; {bulge -0.414214 p 31,0}; {p 30,1}; {bulge -0.414214 p 30,8}; {p 31,9}; {bulge -0.414214 p 39,9}; {p 40,8}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec w 0.5 0,20 10,30
+  said: Command: RECTANG
+  said: Current rectangle modes:  Fillet=1.0000
+  last point: 10,30
+  shapes + [lwPolyline #693 closed true const_width 0.5 vertices [{bulge 0.414214 p 0,21}; {p 1,20}; {bulge 0.414214 p 9,20}; {p 10,21}; {bulge 0.414214 p 10,29}; {p 9,30}; {bulge 0.414214 p 1,30}; {p 0,29}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec f 0 ce 0,0
+  said: Command: RECTANG
+  said: Current rectangle modes:  Fillet=1.0000  Width=0.5000
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p -30,-9}; {p 30,-9}; {p 30,9}; {p -30,9}]]
+  last point: 0,0
+> :at 5,4
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p -5,-4}; {p 5,-4}; {p 5,4}; {p -5,4}]]
+> 5,4
+  prompt: null
+  band: []
+  last point: 5,4
+  shapes + [lwPolyline #694 closed true const_width 0.5 vertices [{p -5,-4}; {p 5,-4}; {p 5,4}; {p -5,4}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec 0,0 a
+  said: Command: RECTANG
+  said: Current rectangle modes:  Width=0.5000
+  prompt: "Enter area of rectangle in current units <100.0000>:"
+  last point: 0,0
+> 
+  prompt: "Calculate rectangle dimensions based on or [Length/Width] <Length>:"
+> l 10
+  prompt: null
+  shapes + [lwPolyline #695 closed true const_width 0.5 vertices [{p 0,0}; {p 10,0}; {p 10,10}; {p 0,10}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec 0,0 a 50 w
+  said: Command: RECTANG
+  said: Current rectangle modes:  Width=0.5000
+  prompt: "Enter rectangle width <10.0000>:"
+> 5
+  prompt: null
+  shapes + [lwPolyline #696 closed true const_width 0.5 vertices [{p 0,0}; {p 10,0}; {p 10,5}; {p 0,5}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec f 1 0,0 a 50 l 10
+  said: Command: RECTANG
+  said: Current rectangle modes:  Width=0.5000
+  shapes + [lwPolyline #697 closed true const_width 0.5 vertices [{bulge 0.414214 p 0,1}; {p 1,0}; {bulge 0.414214 p 9,0}; {p 10,1}; {bulge 0.414214 p 10,4.085841}; {p 9,5.085841}; {bulge 0.414214 p 1,5.085841}; {p 0,4.085841}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec c 1
+  said: Command: RECTANG
+  said: Current rectangle modes:  Fillet=1.0000  Width=0.5000
+  prompt: "Specify second chamfer distance for rectangles <1.0000>:"
+> 2
+  prompt: "Specify first corner point or [Chamfer/CEnter/Fillet/Width]:"
+> 0,0 a -1
+  said: Value must be positive.
+  prompt: "Enter area of rectangle in current units <100.0000>:"
+> 60
+  prompt: "Calculate rectangle dimensions based on or [Length/Width] <Length>:"
+> 
+  prompt: "Enter rectangle length <10.0000>:"
+> 4
+  prompt: null
+  shapes + [lwPolyline #698 closed true const_width 0.5 vertices [{p 0,1}; {p 2,0}; {p 3,0}; {p 4,2}; {p 4,15}; {p 2,16}; {p 1,16}; {p 0,14}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec 0,0 d 20 5
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000  Width=0.5000
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p 0,1}; {p 2,0}; {p 19,0}; {p 20,2}; {p 20,4}; {p 18,5}; {p 1,5}; {p 0,3}]]
+> :at -3,4
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p 0,1}; {p -2,0}; {p -19,0}; {p -20,2}; {p -20,4}; {p -18,5}; {p -1,5}; {p 0,3}]]
+> -3,4
+  prompt: null
+  band: []
+  last point: -3,4
+  shapes + [lwPolyline #699 closed true const_width 0.5 vertices [{p 0,1}; {p -2,0}; {p -19,0}; {p -20,2}; {p -20,4}; {p -18,5}; {p -1,5}; {p 0,3}]]
+  undo, in another order: ["Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"; "Rectangle"]
+> rec 0,0 r
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000  Width=0.5000
+  prompt: "Specify rotation angle or [Pick points] <0.00>:"
+  last point: 0,0
+> :at 3,3
+> 30
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p 0,0}; {p 0,0}; {p 3.549038,2.049038}; {p 3.549038,2.049038}; {p 3,3}; {p 3,3}; {p -0.549038,0.950962}; {p -0.549038,0.950962}]]
+> :at 8,8
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p 0,0}; {p 0,0}; {p 9.464102,5.464102}; {p 9.464102,5.464102}; {p 8,8}; {p 8,8}; {p -1.464102,2.535898}; {p -1.464102,2.535898}]]
+> 8,8
+  prompt: null
+  band: []
+  last point: 8,8
+  shapes + [lwPolyline #700 closed true const_width 0.5 vertices [{p 0,0}; {p 0,0}; {p 9.464102,5.464102}; {p 9.464102,5.464102}; {p 8,8}; {p 8,8}; {p -1.464102,2.535898}; {p -1.464102,2.535898}]]
+  undo, in another order: 13 of them, 0 numbers 0, words 327AA783h
+> rec
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000  Width=0.5000  Rotation=30.00
+  prompt: "Specify first corner point or [Chamfer/CEnter/Fillet/Width]:"
+> 0,0 r 5,5 9,20
+  prompt: null
+  last point: 9,20
+  shapes + [lwPolyline #701 closed true const_width 0.5 vertices [{p -0.707107,0.707107}; {p 1.414214,1.414214}; {p 13.792893,13.792893}; {p 13.085786,15.914214}; {p 9.707107,19.292893}; {p 7.585786,18.585786}; {p -4.792893,6.207107}; {p -4.085786,4.085786}]]
+  undo, in another order: 14 of them, 0 numbers 0, words 84D89F07h
+> rec 0,0 r p 1,1
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000  Width=0.5000  Rotation=45.00
+  prompt: "Specify second point:"
+  last point: 1,1
+> :at 1,9
+> 1,9 9,20
+  prompt: null
+  last point: 9,20
+  shapes + [lwPolyline #702 closed true const_width 0.5 vertices [{p 1,0}; {p 0,2}; {p 0,19}; {p 2,20}; {p 8,20}; {p 9,18}; {p 9,1}; {p 7,0}]]
+  undo, in another order: 15 of them, 0 numbers 0, words 257FFE03h
+> rec 0,0 r 0 10,0
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000  Width=0.5000  Rotation=90.00
+  said: The rectangle has no area.
+  prompt: "Specify other corner point or [Area/Dimensions/Rotation]:"
+  band: [lwPolyline #0 closed true const_width 0.5 vertices [{p 0,0}; {p 0,0}; {p 1,0}; {p 1,0}; {p 1,9}; {p 1,9}; {p 0,9}; {p 0,9}]]
+  last point: 10,0
+> 10,5
+  prompt: null
+  band: []
+  last point: 10,5
+  shapes + [lwPolyline #703 closed true const_width 0.5 vertices [{p 0,1}; {p 2,0}; {p 9,0}; {p 10,2}; {p 10,4}; {p 8,5}; {p 1,5}; {p 0,3}]]
+  undo, in another order: 16 of them, 0 numbers 0, words D293D887h
+> rec abc
+  said: Command: RECTANG
+  said: Current rectangle modes:  Chamfer=1.0000 x 2.0000  Width=0.5000
+  prompt: "Specify first corner point or [Chamfer/CEnter/Fillet/Width]:"
+> :esc
+  said: *Cancel*
+  prompt: null
+> :run rectang {"p1": [0,0], "p2": [10,5]}
+  answer: {handle "2C0"}
+  shapes + [lwPolyline #704 closed true vertices [{p 0,0}; {p 10,0}; {p 10,5}; {p 0,5}]]
+  undo, in another order: 17 of them, 0 numbers 0, words 906E3483h
+> :run rectang {"p1": [0,0], "p2": [10,5], "center": true, "rotation": 30, "width": 1}
+  answer: {handle "2C1"}
+  shapes + [lwPolyline #705 closed true const_width 1 vertices [{p -10,-5}; {p 9.330127,6.160254}; {p 10,5}; {p -9.330127,-6.160254}]]
+  undo, in another order: 18 of them, 0 numbers 0, words D1D23207h
+> :run rectang {"p1": [0,0], "p2": [-10,5], "fillet": 1, "chamfer": [1,1]}
+  answer: {handle "2C2"}
+  shapes + [lwPolyline #706 closed true vertices [{bulge -0.414214 p 0,1}; {p -1,0}; {bulge -0.414214 p -9,0}; {p -10,1}; {bulge -0.414214 p -10,4}; {p -9,5}; {bulge -0.414214 p -1,5}; {p 0,4}]]
+  undo, in another order: 19 of them, 0 numbers 0, words CFED4B03h
+> :run rectang {"p1": [0,0], "p2": [-10,-5], "chamfer": [1,2]}
+  answer: {handle "2C3"}
+  shapes + [lwPolyline #707 closed true vertices [{p 0,-1}; {p -2,0}; {p -9,0}; {p -10,-2}; {p -10,-4}; {p -8,-5}; {p -1,-5}; {p 0,-3}]]
+  undo, in another order: 20 of them, 0 numbers 0, words F6EBAB87h
+> :run rectang {"p1": [0,0], "dimensions": [5,6], "p2": [-1,1]}
+  answer: {handle "2C4"}
+  shapes + [lwPolyline #708 closed true vertices [{p 0,0}; {p -5,0}; {p -5,6}; {p 0,6}]]
+  undo, in another order: 21 of them, 0 numbers 0, words 3EA54183h
+> :run rectang {"p1": [0,0], "dimensions": [5,6]}
+  answer: {handle "2C5"}
+  shapes + [lwPolyline #709 closed true vertices [{p 0,0}; {p 5,0}; {p 5,6}; {p 0,6}]]
+  undo, in another order: 22 of them, 0 numbers 0, words 78384507h
+> :run rectang {"p1": [0,0], "area": 50, "length": 5, "chamfer": [1,2]}
+  answer: {handle "2C6"}
+  shapes + [lwPolyline #710 closed true vertices [{p 0,1}; {p 2,0}; {p 4,0}; {p 5,2}; {p 5,9.8}; {p 3,10.8}; {p 1,10.8}; {p 0,8.8}]]
+  undo, in another order: 23 of them, 0 numbers 0, words B53E1803h
+> :run rectang {"p1": [0,0], "area": 50, "breadth": 5}
+  answer: {handle "2C7"}
+  shapes + [lwPolyline #711 closed true vertices [{p 0,0}; {p 10,0}; {p 10,5}; {p 0,5}]]
+  undo, in another order: 24 of them, 0 numbers 0, words CE0FFE87h
+> :run rectang {"p1": [0,0], "area": 50}
+  answer: {error "invalid parameters for `rectang`: area needs `length` or `breadth`"}
+> :run rectang {"p1": [0,0], "p2": [10,0]}
+  answer: {error "invalid parameters for `rectang`: rectangle has no area"}
+> :run rectang {"p1": [0,0], "p2": [10,5], "chamfer": [-1,1]}
+  answer: {error "invalid parameters for `rectang`: `chamfer` distances must be zero or positive"}

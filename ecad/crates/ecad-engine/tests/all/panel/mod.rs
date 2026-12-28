@@ -1,8 +1,0 @@
-//! The panel layout through the engine: its BOM rows and Checks rows kept by the update map, and its page
-//! drawn from the records.
-
-mod bom;
-mod box_inside;
-mod draw;
-mod edits;
-mod forms;

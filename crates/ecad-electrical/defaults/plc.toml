@@ -1,0 +1,60 @@
+# PLC.
+# Built-in defaults. Values only: each key's kind, range, levels and
+# label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
+# Keys under [values] are registry keys; lengths are millimetres. [fields.<catalogue>] are a style
+# field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
+
+[values]
+"plc.slots" = 32.0
+"plc.slot.first" = "1"
+"plc.di.channels" = 16.0
+"plc.dq.channels" = 16.0
+"plc.ai.channels" = 4.0
+"plc.ao.channels" = 4.0
+"plc.iol.channels" = 4.0
+"plc.cpu.colour" = "grey"
+"plc.im.colour" = "grey"
+"plc.di.colour" = "green"
+"plc.dq.colour" = "orange"
+"plc.ai.colour" = "blue"
+"plc.ao.colour" = "purple"
+"plc.iol.colour" = "yellow"
+"plc.ps.colour" = "brown"
+"plc.pm.colour" = "brown"
+"plc.cm.colour" = "grey"
+"plc.mod.colour" = "none"
+"plc.slot.caption" = "{node} slot {slot_number}"
+"plc.text.caption.show" = "yes"
+"plc.slot.tag" = "slot"
+"plc.slot.name" = "S{slot_number:02}"
+"plc.slot.first.show" = "yes"
+"plc.test.spares" = "yes"
+"plc.node.prefix" = "N"
+"plc.plcim.prefix" = "A"
+"plc.plcpm.prefix" = "A"
+"plc.plccm.prefix" = "A"
+"plc.channel.first" = "0"
+"plc.pins" = "role"
+"plc.address.style" = "byte.bit"
+"plc.address.start.input" = 0.0
+"plc.address.start.output" = 0.0
+"plc.address.analog.bytes" = 2.0
+"plc.address.iol.bytes" = 2.0
+"plc.spare.text" = "Spare"
+"plc.not_used.text" = "Not used"
+"plc.text.address.show" = "yes"
+"plc.text.channel.rotation" = "90"
+"plc.points.inputs" = "top"
+"plc.points.outputs" = "bottom"
+"plc.references.table" = "no"
+"plc.chdi.prefix" = "A"
+"plc.chdq.prefix" = "A"
+"plc.chai.prefix" = "A"
+"plc.chao.prefix" = "A"
+"plc.chrtd.prefix" = "A"
+"plc.chtc.prefix" = "A"
+"plc.chiol.prefix" = "A"
+"plc.frame.show" = "yes"
+"plc.page.title" = "{tag} {plc_type} {channels}"
+"plc.safe.dq" = "off"
+"plc.safe.ao" = "hold"

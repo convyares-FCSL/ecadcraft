@@ -1,0 +1,14 @@
+{
+  "en": {
+    "settings.sheets.page_columns": "Revisions page columns",
+    "settings.sheets.page_columns_hint": "The revisions page's own columns, written as the title block's; same uses the title block's."
+  },
+  "fr": {
+    "settings.sheets.page_columns": "Colonnes de la page des révisions",
+    "settings.sheets.page_columns_hint": "Les colonnes propres à la page des révisions, écrites comme celles du cartouche ; same reprend celles du cartouche."
+  },
+  "de": {
+    "settings.sheets.page_columns": "Spalten der Revisionsseite",
+    "settings.sheets.page_columns_hint": "Die eigenen Spalten der Revisionsseite, geschrieben wie die des Schriftfelds; same übernimmt die des Schriftfelds."
+  }
+}

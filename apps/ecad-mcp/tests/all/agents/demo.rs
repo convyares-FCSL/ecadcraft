@@ -1,0 +1,317 @@
+//! The demo project (`cargo xtask demo`): the checked-in command list builds without a refusal,
+//! through the MCP `execute` tool, into the control panel it describes.
+
+use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_model::{Author, Subject};
+
+#[test]
+fn the_demo_command_list_builds_the_control_panel() {
+    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+    let n = demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    assert!(n > 60, "{n} commands");
+    let (doc, log) = mcp.with_session(|s, p| p.read(s, |p, _| (p.ledger.document().clone(), p.ledger.full_log().unwrap())).unwrap()).unwrap();
+    // Four drawn pages, as named, the panel layout of +CP1, then the generated terminal plan, cable schedule,
+    // revision list and BOM.
+    let titles: Vec<&str> = doc.page_order().iter().map(|p| doc.pages()[p].title.as_str()).collect();
+    // A new revisions page is titled Revision history.
+    assert_eq!(
+        titles,
+        [
+            "Power distribution",
+            "Motor starter",
+            "Control",
+            "Field",
+            "Panel layout +CP1",
+            "Terminal plan",
+            "Cable schedule",
+            "Revision history",
+            "Parts list"
+        ]
+    );
+    // Every transaction after the project's creation is the demo's, as an agent.
+    assert!(log.iter().skip(1).all(|t| t.author == Author::Agent(demo::AUTHOR.into())));
+    // The devices, by tag.
+    let tags: Vec<String> =
+        ecad_electrical::devices::json::devices(&doc, None).into_iter().map(|c| ecad_electrical::devices::tags::tag_words(&doc, c)).collect();
+    // The sump sensor's plug is its sub-part, listed after the tagged devices.
+    let want = ["-B01", "-F11", "-G01", "-H01", "-H02", "-K01", "-M01", "-Q01", "-Q02", "-Q03", "-Q11", "-S01", "-S02", "-X01", "-X02", "-B01 X01"];
+    assert_eq!(tags, want, "{tags:?}");
+    // That plug says what its pins carry, and its unused pin nothing.
+    let plug = doc.devices().values().find_map(|d| d.device_type.as_connector()).expect("the sensor's plug");
+    let carries = ["1", "2", "3", "4"].map(|pin| plug.pin_description(pin));
+    assert_eq!(carries, [Some("Supply 24 V"), None, Some("Supply 0 V"), Some("Level signal")]);
+    // -K01 is one device across pages 2 to 4: power contacts, coil, hold-in NO, the lamp's NO, and the NC; and its
+    // footprint on the panel layout.
+    let k1 = doc.components_tagged("-K01")[0];
+    assert_eq!(doc.representations_of(Subject::Device(k1)).count(), 6);
+    assert_eq!(ecad_electrical::devices::tags::page_numbers(&doc, k1), [2, 3, 4, 5]);
+    assert_eq!(doc.devices()[&k1].get("manufacturer_part_no"), Some("CT-9A-24VDC"));
+    // Cable -W01 leaves page 2 at its reference and continues on page 4:
+    // two linked references, and each -X02 terminal has the motor's wire and the cable core's wire, on the sides of
+    // its circle.
+    assert_eq!(doc.cables().len(), 1);
+    let references = ecad_electrical::references::cables::all(&doc);
+    assert_eq!(references.len(), 2, "{references:?}");
+    assert!(references.iter().all(|r| !r.orphan), "{references:?}");
+    let x2 = doc.components_tagged("-X02")[0];
+    let x2_connection_points: Vec<_> = doc.connection_points_of(x2).map(|(t, _)| t).collect();
+    assert_eq!(x2_connection_points.len(), 12, "three terminals, a point on each side of each circle");
+    // A terminal's points share its label.
+    let mut terminals: std::collections::BTreeMap<String, Vec<ecad_model::ConnectionPointId>> = std::collections::BTreeMap::new();
+    for t in &x2_connection_points {
+        let label = doc.connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default();
+        terminals.entry(label).or_default().push(*t);
+    }
+    assert_eq!(terminals.len(), 3, "{terminals:?}");
+    let w01 = doc.cables_tagged("-W01")[0];
+    let cores: Vec<_> = doc.cables()[&w01].cores.iter().filter_map(|c| c.wire()).collect();
+    assert_eq!(cores.len(), 3, "each continued core is one wire");
+    for sides in terminals.values() {
+        let ends: Vec<_> = sides.iter().flat_map(|t| doc.ends_at(*t)).collect();
+        assert_eq!(ends.len(), 2, "the motor's wire and the core's");
+        assert!(ends.iter().any(|(w, _)| cores.contains(w)), "a core of -W01 lands on each -X02 terminal");
+    }
+    // The drawing agrees with the model everywhere.
+    assert!(ecad_model::connectivity::derive::mismatches(&doc, 1e-9).is_empty(), "{:?}", ecad_model::connectivity::derive::mismatches(&doc, 1e-9));
+}
+
+/// The demo's nets and wire numbers, through devices, cables, cable references, continuations and
+/// the junction, and its Checks list.
+#[test]
+fn the_demo_nets_and_wire_numbers() {
+    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    let doc = mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone()).unwrap()).unwrap();
+    // Every conductor's label, by page, as the pages show them.
+    let mut shown: Vec<String> = Vec::new();
+    for (i, page) in doc.page_order().iter().enumerate() {
+        let mut labels: Vec<String> =
+            ecad_engine::wires::draw::labels_on_page(&doc, *page).into_iter().map(|l| format!("{}: {}", i + 1, l.text)).collect();
+        labels.sort();
+        labels.dedup();
+        shown.extend(labels);
+    }
+    let mut places = ecad_model::naming::numbering::Places::new(&doc);
+    let checks: Vec<String> =
+        ecad_engine::checks::all(&doc, 1e-9).iter().map(|c| format!("{:?} {} {}", c.kind, c.locator(&mut places), c.which())).collect();
+    // Recorded from the build. Page 1: L1-L3 on each side of the isolator -Q01, N and PE on their buses, L1 and N
+    // through the control supply breaker -Q02, and the PSU outputs, which run through continuations 24V and 0V.
+    // Page 2: L1-L3 through the motor breaker, contactor and overload, to the cable reference. Page 3: 24V-01 on to
+    // the control breaker and the control nets, 0V-01 through the T. Page 4: the same 24V-01 and 0V-01, the
+    // NC-to-lamp wire 24V-07, and -W01's cores: each core is one wire from -F11 to -X02 (a core shows its number
+    // only), in the net of the motor's wire.
+    let want = [
+        "1: 0V-01 0.5 BU",
+        "1: 24V-01 0.5 BU",
+        "1: L1-01 2.5 BN",
+        "1: L1-02 2.5 BN",
+        "1: L1-03 2.5 BN",
+        "1: L2-01 2.5 BK",
+        "1: L2-02 2.5 BK",
+        "1: L3-01 2.5 GY",
+        "1: L3-02 2.5 GY",
+        "1: N-01 2.5 BU",
+        "1: N-02 2.5 BU",
+        "1: PE 2.5 GN/YE",
+        "2: L1-02 2.5 BN",
+        "2: L1-04 2.5 BN",
+        "2: L1-05 2.5 BN",
+        "2: L2-02 2.5 BK",
+        "2: L2-03 2.5 BK",
+        "2: L2-04 2.5 BK",
+        "2: L3-02 2.5 GY",
+        "2: L3-03 2.5 GY",
+        "2: L3-04 2.5 GY",
+        "3: 0V-01 0.5 BU",
+        "3: 24V-01 0.5 BU",
+        "3: 24V-02 0.5 BU",
+        "3: 24V-03 0.5 BU",
+        "3: 24V-04 0.5 BU",
+        "3: 24V-05 0.5 BU",
+        "3: 24V-06 0.5 BU",
+        "4: 0V-01 0.5 BU",
+        "4: 24V-01 0.5 BU",
+        "4: 24V-07 0.5 BU",
+        "4: L1-06 2.5 BN",
+        "4: L2-05 2.5 BK",
+        "4: L3-05 2.5 GY",
+    ];
+    assert_eq!(shown, want, "{shown:#?}");
+    // No two labels touch, on any page (page 2 is the busiest).
+    for page in doc.page_order() {
+        let labels = ecad_engine::wires::draw::labels_on_page(&doc, *page);
+        for (i, x) in labels.iter().enumerate() {
+            for y in labels.iter().skip(i + 1) {
+                let (p, q) = (ecad_electrical::wires::labels::label_box(x), ecad_electrical::wires::labels::label_box(y));
+                let meet = p.0.x < q.1.x && q.0.x < p.1.x && p.0.y < q.1.y && q.0.y < p.1.y;
+                assert!(!meet, "{} and {} touch", x.text, y.text);
+            }
+        }
+    }
+    // 24V runs over pages 1, 3 and 4 through continuations; the motor's net runs from the overload -F11 through
+    // -W01's core and -X02 to the motor.
+    let conn = doc.connectivity();
+    let net = |n: &str| conn.nets_numbered(n).map(|(id, _)| id).collect::<Vec<_>>();
+    assert_eq!(net("24V-01").len(), 1);
+    let v24 = conn.net(net("24V-01")[0]).unwrap();
+    assert_eq!(v24.names.iter().cloned().collect::<Vec<_>>(), ["24V"]);
+    // A net by one of its device points (not by its number, which follows the drawing).
+    let net_with = |point: &str| {
+        conn.nets()
+            .map(|(_, n)| ecad_electrical::wires::words::net_points(&doc, n))
+            .find(|pts| pts.iter().any(|p| p == point))
+            .unwrap_or_else(|| panic!("no net has {point}"))
+    };
+    let motor = net_with("-M01:U1");
+    assert_eq!(motor.len(), 3, "{motor:?}");
+    assert!(motor.iter().any(|p| p == "-F11:2") && motor.iter().any(|p| p.starts_with("-X02:")), "{motor:?}");
+    // The start button and the contactor's hold-in contact are in parallel; the overload's NC feeds the coil.
+    let start = net_with("-S02:14");
+    assert!(start.iter().any(|p| p == "-K01:14") && start.iter().any(|p| p == "-F11:11"), "{start:?}");
+    assert_eq!(net_with("-K01:A1"), ["-F11:12", "-K01:A1"]);
+    // Checks, recorded from the build; each group says why it is there.
+    assert_eq!(
+        checks,
+        [
+            // The demo's breakers, coil, lamps and motor have no typed rating (the motor breaker and the overload do).
+            "NoRating 1/C5 -Q02 has no rating",
+            // -W01's unwired GNYE core is an error until marked spare.
+            "CoreOpen 2/D1 -W01 GNYE",
+            "NoRating 3/A1 -Q03 has no rating",
+            // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
+            "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
+            "NoRating 3/C1 -K01 has no rating",
+            "NoRating 3/C2 -H01 has no rating",
+            "NoRating 4/B5 -B01 has no rating",
+            "NoRating 4/B3 -H02 has no rating",
+            "NoRating 4/C1 -M01 has no rating",
+            // The power supply and the motor breaker feed loads with no current typed: one note for each.
+            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against its capacity of 5 A",
+            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against its capacity of 4 A",
+            // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
+            "NoPart 2/C1 -F11",
+            // The built-in gland types have no diameters, so none is chosen for -W01. A typed cable is rated, and the demo has chosen no rating table.
+            "RatingNoTable 2/D1 -W01: No rating table chosen",
+            // -W01 has no length: its own row (the cable type's used length leaves it out).
+            "CableNoLength 2/D1 -W01",
+            "NoPart 3/A1 -Q03",
+            // A source of the demo has a capacity, so Power's rows show: -Q03 feeds loads with no rated current.
+            "PowerNoCapacity 3/A1 -Q03 has loads but no rated current",
+            "NoPart 3/B1 -S01",
+            "NoPart 3/B1 -S02",
+            "NoPart 3/C2 -H01",
+            // The motor's PE and the sump sensor's pins are not drawn on.
+            "Unconnected 4/B5 -B01:1",
+            "NoPart 4/B5 -B01",
+            "Unconnected 4/B5 -B01:3",
+            "Unconnected 4/B5 -B01:4",
+            "NoPart 4/B3 -H02",
+            "NoPart 4/C5 -B01 X01",
+            "Unconnected 4/C2 -M01:PE",
+            // The panel's enclosure, rail and trunking have no part either: no BOM rows.
+            "NoPart 5 +CP1's enclosure",
+            "NoPart 5 trunking 1 on +CP1",
+            "NoPart 5 rail 1 on +CP1",
+            // Counts: required fields left blank (one row per field), wires and cables with no rating data,
+            // loads with no current data, potentials with no supply typed (24V has the one its name says).
+            "RequiredBlank  1 device has no Description",
+            "RequiredBlank  15 devices have no Function",
+            "RequiredBlank  10 parts have no Manufacturer",
+            "RequiredBlank  10 parts have no Manufacturer Part No",
+            "RequiredBlank  6 parts have no Qty",
+            "RequiredBlank  6 parts have no Unit",
+            "RequiredBlank  3 wires have no Size",
+            "RequiredBlank  3 wires have no Colours",
+            "RequiredBlank  1 cable has no Manufacturer",
+            "RequiredBlank  1 cable has no Manufacturer Part No",
+            "RequiredBlank  1 cable has no End location",
+            "RequiredBlank  1 cable type has no Manufacturer",
+            "RequiredBlank  1 cable type has no Manufacturer Part No",
+            "RequiredBlank  2 terminal strips' terminals have no Manufacturer",
+            "RequiredBlank  2 terminal strips' terminals have no Manufacturer Part No",
+            "RequiredBlank  4 locations and functions have no Description",
+            "RatingNoData  22 wires and cables have no rating data",
+            // -W01 is rated by its cable type, and its volt drop says what it lacks.
+            "VoltdropMissing  Cables with no volt drop, no length: 1",
+            "VoltdropMissing  Cables with no volt drop, no supply typed for the potential: 1",
+            "PowerNoLoadData  5 loads under sources have no current and no power",
+            "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
+            "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",
+            "PowerNoSupply  L3 has no supply typed; power on its nets gives no current",
+        ],
+        "{checks:#?}"
+    );
+}
+
+/// The demo's locations, its location box, the prefix of -K01's NC contact on page 3, the reports
+/// and the generated pages.
+#[test]
+fn the_demo_locations_reports_and_generated_pages() {
+    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    let read = |mcp: &mut EcadMcp| mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone()).unwrap()).unwrap();
+    let doc = read(&mut mcp);
+    // Nothing is inherited; the project, the page and the box only propose, at each device's go-to
+    // symbol.
+    let proposal = |doc: &ecad_model::Document, tag: &str| {
+        let c = doc.components_tagged(tag)[0];
+        let r = &doc.representations()[&ecad_electrical::symbols::reps::goto(doc, c, None).unwrap()];
+        let x = ecad_electrical::locations::rep_context(doc, r, &mut ecad_electrical::locations::BoxCache::default());
+        (ecad_electrical::locations::resolve(doc, c).value, x.value.unwrap_or_default(), x.source.word())
+    };
+    // Each device took its proposal when placed; the demo's +JB1 box moved -X02.
+    let s = |v: &str| Some(v.to_string());
+    assert_eq!(proposal(&doc, "-K01"), (s("+CP1"), "+CP1".to_string(), "project"));
+    assert_eq!(proposal(&doc, "-G01"), (s("+CP1"), "+CP1".to_string(), "project"));
+    assert_eq!(proposal(&doc, "-M01"), (s("+FIELD"), "+FIELD".to_string(), "page"));
+    assert_eq!(proposal(&doc, "-X02"), (s("+JB1"), "+JB1".to_string(), "box"));
+    // Accept every device's proposal, as a person does from the inspector's Use link.
+    let tagged: Vec<(ecad_model::DeviceId, String)> = doc
+        .devices()
+        .keys()
+        .filter(|c| ecad_electrical::locations::is_device(&doc, **c))
+        .filter_map(|c| {
+            let r = &doc.representations()[&ecad_electrical::symbols::reps::goto(&doc, *c, None)?];
+            ecad_electrical::locations::rep_context(&doc, r, &mut ecad_electrical::locations::BoxCache::default()).value.map(|v| (*c, v))
+        })
+        .collect();
+    for (c, v) in tagged {
+        mcp.with_session(|s, _| s.execute("setlocation", &serde_json::json!({"device": c.hex(), "value": v})).map(|_| ()))
+            .unwrap()
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let doc = read(&mut mcp);
+    // -K01 (=PUMP, +CP1): its NC contact on page 4 (+FIELD) reads =PUMP+CP1-K01; its coil on page
+    // 3 =PUMP-K01 (no page or project function).
+    let texts =
+        |i: usize| -> Vec<String> { ecad_engine::devices::draw::texts_on_page(&doc, doc.page_order()[i]).into_iter().map(|t| t.value).collect() };
+    assert!(texts(3).contains(&"=PUMP+CP1-K01".to_string()), "{:?}", texts(3));
+    assert!(texts(2).contains(&"=PUMP-K01".to_string()), "{:?}", texts(2));
+    // Reports: no wire on the BOM; the cable row.
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let bom = o.bom(ecad_electrical::reports::Group::Location);
+    // A strip counts its terminals of a bought type; the demo's strips buy none. A device with no part has no row
+    // (Checks lists it), nor have the panel layout's enclosure, rail and trunking, which have none either.
+    let bought = doc.devices().values().filter(|d| d.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
+    let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
+    assert_eq!(
+        bom.iter().filter(|r| !r.devices.is_empty()).map(|r| usize::try_from(r.qty.0 / 1000).unwrap()).sum::<usize>(),
+        bought + terminals,
+        "the bought devices and terminals: {bom:#?}"
+    );
+    let panel: Vec<&str> = bom.iter().filter(|r| r.devices.is_empty()).filter_map(|r| r.description.as_deref()).collect();
+    assert!(panel.is_empty(), "the enclosure, the rail and the trunking have no part: {panel:?}");
+    let cables = o.cable_table();
+    let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
+    // Cores is the offer read from the type (4G). -W01 continues on page 4, so each core is a wire drawn from -F11
+    // (+CP1) to -X02 (+JB1): 3 used, GNYE spare. From is the end of the first core drawn (its end A).
+    assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
+    let table = o.bom_table(ecad_electrical::reports::Group::Location);
+    assert!(!table.rows.iter().any(|r| r[2].text == "-S01"), "-S01 has no part, so no row");
+    // The generated pages.
+    let kinds: Vec<_> = doc.page_order().iter().filter_map(|p| ecad_electrical::pages::generated::kind_of(&doc, *p)).collect();
+    assert_eq!(
+        kinds,
+        [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Report, ecad_model::GenKind::Revisions, ecad_model::GenKind::Report]
+    );
+}

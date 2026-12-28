@@ -1,0 +1,185 @@
+> circle 100,100
+  said: Command: CIRCLE
+  prompt: "Specify radius of circle or [Diameter]:"
+  band: [circle #0 center 100,100 radius 141.421356; line #0 a 100,100 b 0,0]
+  last point: 100,100
+> :at 103,104
+  band: [circle #0 center 100,100 radius 5; line #0 a 100,100 b 103,104]
+> 5
+  prompt: null
+  band: []
+  shapes + [circle #688 center 100,100 radius 5]
+  undo + ["Circle"]
+> c 100,100
+  said: Command: CIRCLE
+  prompt: "Specify radius of circle or [Diameter] <5.0000>:"
+  band: [circle #0 center 100,100 radius 5; line #0 a 100,100 b 103,104]
+> 
+  prompt: null
+  band: []
+  shapes + [circle #689 center 100,100 radius 5]
+  undo, in another order: ["Circle"; "Circle"]
+> c 0,0 d
+  said: Command: CIRCLE
+  prompt: "Specify diameter of circle:"
+  band: [circle #0 center 0,0 radius 73.186406; line #0 a 0,0 b 103,104]
+  last point: 0,0
+> :at 0,8
+  band: [circle #0 center 0,0 radius 4; line #0 a 0,0 b 0,8]
+> 12
+  prompt: null
+  band: []
+  shapes + [circle #690 center 0,0 radius 6]
+  undo, in another order: ["Circle"; "Circle"; "Circle"]
+> c 0,0 0,0
+  said: Command: CIRCLE
+  said: Value must be positive and nonzero.
+  prompt: "Specify radius of circle or [Diameter] <6.0000>:"
+  band: [circle #0 center 0,0 radius 8; line #0 a 0,0 b 0,8]
+> 3,4
+  prompt: null
+  band: []
+  last point: 3,4
+  shapes + [circle #691 center 0,0 radius 5]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"]
+> c 0,0 abc
+  said: Command: CIRCLE
+  said: Requires numeric distance or second point.
+  prompt: "Specify radius of circle or [Diameter] <5.0000>:"
+  band: [circle #0 center 0,0 radius 8; line #0 a 0,0 b 0,8]
+  last point: 0,0
+> -3
+  said: Value must be positive and nonzero.
+> :esc
+  said: *Cancel*
+  prompt: null
+  band: []
+> c 3p 0,0
+  said: Command: CIRCLE
+  prompt: "Specify second point on circle:"
+  band: [circle #0 center 0,4 radius 4]
+> :at 3,3
+  band: [circle #0 center 1.5,1.5 radius 2.12132]
+> 10,0
+  prompt: "Specify third point on circle:"
+  band: [circle #0 center 5,-2 radius 5.385165]
+  last point: 10,0
+> :at 3,3
+> 20,0
+  said: Circle does not exist.
+  last point: 20,0
+> 5,5
+  prompt: null
+  band: []
+  last point: 5,5
+  shapes + [circle #692 center 5,0 radius 5]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"]
+> c 2p
+  said: Command: CIRCLE
+  prompt: "Specify first end point of circle's diameter:"
+> 0,0
+  prompt: "Specify second end point of circle's diameter:"
+  band: [circle #0 center 1.5,1.5 radius 2.12132]
+  last point: 0,0
+> :at 7,0
+  band: [circle #0 center 3.5,0 radius 3.5]
+> 10,0
+  prompt: null
+  band: []
+  last point: 10,0
+  shapes + [circle #693 center 5,0 radius 5]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Circle"]
+> c
+  said: Command: CIRCLE
+  prompt: "Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:"
+> 
+  said: *Cancel*
+  prompt: null
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 7,0]
+  last point: 1100,0
+  shapes + [line #694 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1000,0 1000,100
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1000,100 b 7,0]
+  last point: 1000,100
+  shapes + [line #695 a 1000,0 b 1000,100]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Line"; "Line"]
+> circle 1200,100 20
+  said: Command: CIRCLE
+  last point: 1200,100
+  shapes + [circle #696 center 1200,100 radius 20]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Line"; "Line"; "Circle"]
+> c t 1050,0
+  said: Command: CIRCLE
+  prompt: "Specify point on object for second tangent of circle:"
+  last point: 1050,0
+> :at 1000,40
+> 1000,50
+  prompt: "Specify radius of circle <20.0000>:"
+  last point: 1000,50
+> :at 1010,60
+> 15
+  prompt: null
+  shapes + [circle #697 center 1015,15 radius 15]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Line"; "Line"; "Circle"; "Circle"]
+> c t 1050,0 1220,100 30
+  said: Command: CIRCLE
+  said: Circle does not exist.
+  last point: 1220,100
+> c t 1050,0 1000,50 5000,5000
+  said: Command: CIRCLE
+  last point: 5000,5000
+  shapes + [circle #698 center 7364.157446,6364.157446 radius 6364.157446]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Line"; "Line"; "Circle"; "Circle"; "Circle"]
+> c t 700,700
+  said: Command: CIRCLE
+  said: *Invalid selection*
+  prompt: "Specify point on object for first tangent of circle:"
+  last point: 700,700
+> 1050,0 1000,50 0
+  said: Value must be positive and nonzero.
+  prompt: "Specify radius of circle <6364.1574>:"
+  last point: 1000,50
+> 1
+  prompt: null
+  shapes + [circle #699 center 1001,1 radius 1]
+  undo, in another order: ["Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Circle"; "Line"; "Line"; "Circle"; "Circle"; "Circle"; "Circle"]
+> c t 1050,0 1050,0 3
+  said: Command: CIRCLE
+  said: Circle does not exist.
+  last point: 1050,0
+> :run circle {"center": [0,0], "radius": 4}
+  answer: {handle "2BC"}
+  shapes + [circle #700 center 0,0 radius 4]
+  undo, in another order: 13 of them, 0 numbers 0, words 3F5BDB1Eh
+> :run circle {"center": [0,0], "diameter": 4}
+  answer: {handle "2BD"}
+  shapes + [circle #701 center 0,0 radius 2]
+  undo, in another order: 14 of them, 0 numbers 0, words 3FC36369h
+> :run circle {"p1": [0,0], "p2": [4,0]}
+  answer: {handle "2BE"}
+  shapes + [circle #702 center 2,0 radius 2]
+  undo, in another order: 15 of them, 0 numbers 0, words 496149F4h
+> :run circle {"p1": [0,0], "p2": [4,0], "p3": [4,5]}
+  answer: {handle "2BF"}
+  shapes + [circle #703 center 2,2.5 radius 3.201562]
+  undo, in another order: 16 of them, 0 numbers 0, words 0384BEBFh
+> :run circle {"center": [0,0], "radius": -4}
+  answer: {error "invalid parameters for `circle`: `radius` must be positive"}
+> :run circle {"p1": [0,0], "p2": [4,0], "p3": [8,0]}
+  answer: {error "invalid parameters for `circle`: points are collinear"}
+> :run circle {"center": [0,0]}
+  answer: {error "invalid parameters for `circle`: `radius` or `diameter` is required"}
+> :run circle {}
+  answer: {error "invalid parameters for `circle`: give {center, radius} or {p1, p2[, p3]}"}

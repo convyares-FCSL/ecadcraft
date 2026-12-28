@@ -1,0 +1,200 @@
+//! The rails and trunking as they stand in the design now, and the names of the rails.
+//!
+//! # Semantics
+//! - They are what the components assigned as rails and as trunking hold: each body in one is a rail or a piece of trunking, and so is each
+//!   component placed in one, whatever that is made of. A body inside another, as the lid of a trunking, is a piece of that.
+//! - What a component is assigned as says which of the two its bodies are. The section of a rail only says which profile it is.
+//! - They are at the face their component is located at (`location`), wherever they stand.
+//! - **Rails are named as ECADCraft names them**, so that `Rail 1` is the same rail in both: face by face, those of the plate first, then
+//!   those of the door and of the walls ([`Side::ALL`]), then from top to bottom by their upper edge, then from left to right by their left
+//!   edge, and by id where two are at one place. The places compared are those `export` writes, rounded as it rounds them.
+//! - One that does not stand square to the design is not exported and has no name. Nor is one exported whose face is not in 3D to measure from.
+//!
+//! Excludes: the devices (`links`) and what the file says of a run (`export`).
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::block::Block;
+use crate::design::{Body, Built};
+use crate::facing::{Flat, Rotation, Side};
+use crate::panel_drawing::rounded;
+use crate::role::Role;
+use crate::sheet::Sheets;
+
+/// How far a device may be clear of a rail it stands on: a clip that holds it off the rail, and a little play.
+const CLEAR_MM: f64 = 20.0;
+/// How far a rail's section may be from its profile's.
+const SECTION_MM: f64 = 1.0;
+
+/// The profiles: the word the file has, the width and the depth.
+const PROFILES: [(&str, f64, f64); 3] = [("ts35x7.5", 35.0, 7.5), ("ts35x15", 35.0, 15.0), ("ts15", 15.0, 5.5)];
+
+/// One rail or trunking run.
+#[derive(Debug, Clone)]
+pub(crate) struct Run {
+    pub(crate) id: String,
+    /// The name of its first body, as a person sees it.
+    pub(crate) called: String,
+    pub(crate) side: Side,
+    pub(crate) is_square: bool,
+    /// Its box in the design, and on its face.
+    pub(crate) block: Block,
+    pub(crate) flat: Flat,
+    pub(crate) horizontal: bool,
+    pub(crate) is_rail: bool,
+    /// Its profile, when it is one that is known.
+    pub(crate) word: Option<&'static str>,
+    /// Its bodies, by their names in the design.
+    pub(crate) bodies: Vec<String>,
+    /// The placement of the component assigned that it is in.
+    pub(crate) assigned: Vec<Value>,
+    /// The placement that holds it: that one, or that of the model it is.
+    pub(crate) holder: Vec<Value>,
+}
+
+/// Whether what is turned by `r` stands square to the design.
+pub(crate) fn is_square(r: &Rotation) -> bool {
+    r.iter().flatten().all(|v| v.abs() < 1e-6 || (v.abs() - 1.0).abs() < 1e-6)
+}
+
+/// The rails and trunking of the enclosure `enclosure`.
+pub(crate) fn runs_in(enclosure: &str, built: &[Built]) -> Vec<Run> {
+    let mut runs = Vec::new();
+    let id_from = |of: [&str; 2]| {
+        let hash = Sha256::digest([enclosure, of[0], of[1]].join("\n").as_bytes());
+        format!("pni-{}", hash.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
+    };
+    for c in built {
+        if !c.role.is_runs() {
+            continue;
+        }
+        let is_rail = c.role == Role::Rails;
+        // A model placed here is one run whatever it is made of; a body drawn here is one by itself.
+        let mut groups: BTreeMap<String, Vec<&Body>> = BTreeMap::new();
+        for b in &c.bodies {
+            let key = b.path.get(c.path.len()).map_or_else(|| format!("body {}", b.name()), |o| format!("placement {o}"));
+            groups.entry(key).or_default().push(b);
+        }
+        let boxes: Vec<(String, Vec<&Body>, Block)> = (groups.into_iter())
+            .filter_map(|(key, of)| {
+                let around = Block::around(of.first()?.name(), of.iter().map(|b| &b.block))?;
+                Some((key, of, around))
+            })
+            .collect();
+        let within = |a: &Block, b: &Block| (0..3).all(|k| a.min[k] >= b.min[k] - 0.02 && a.max[k] <= b.max[k] + 0.02);
+        for (i, (key, of, b)) in boxes.iter().enumerate() {
+            // A lid or a base inside another is a piece of that.
+            if boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b))) {
+                continue;
+            }
+            let side = c.location.side;
+            let flat = side.flat_box(b);
+            let [w, h, depth] = flat.size();
+            let (width, horizontal) = if w >= h { (h, true) } else { (w, false) };
+            let near = |a: f64, b: f64| (a - b).abs() <= SECTION_MM;
+
+            let word = PROFILES.iter().find(|(_, w, d)| is_rail && near(width, *w) && near(depth, *d)).map(|(word, _, _)| *word);
+            runs.push(Run {
+                id: id_from([&json!(c.path).to_string(), key]),
+                called: b.name.clone(),
+                side,
+                is_square: is_square(&c.rotation),
+                block: b.clone(),
+                flat,
+                horizontal,
+                is_rail,
+                word,
+                bodies: of.iter().map(|b| b.counted.name.clone()).collect(),
+                assigned: c.path.clone(),
+                holder: of.first().map(|b| b.path.iter().take(c.path.len() + 1).cloned().collect()).unwrap_or_default(),
+            });
+        }
+    }
+    runs
+}
+
+impl Run {
+    /// How long, how wide and how deep it is.
+    pub(crate) fn sizes(&self) -> [f64; 3] {
+        let [w, h, depth] = self.flat.size();
+        if self.horizontal { [w, h, depth] } else { [h, w, depth] }
+    }
+
+    /// Whether a part at `flat`, on the same face, stands on this rail: it is under the part's middle, and the part's back is no further from it
+    /// than [`CLEAR_MM`]. How far the part's middle is off the rail's then.
+    pub(crate) fn carries(&self, flat: &Flat) -> Option<f64> {
+        let (along, across) = if self.horizontal { (0, 1) } else { (1, 0) };
+        let (centre, line) = (flat.centre(), self.flat.centre()[across]);
+        let is_along = centre[along] >= self.flat.min[along] && centre[along] <= self.flat.max[along];
+        let covers = line >= flat.min[across] && line <= flat.max[across];
+        // A part may stand on the other side of the rail than the face is seen from.
+        let clear = (flat.min[2] - self.flat.max[2]).max(self.flat.min[2] - flat.max[2]);
+        (self.is_rail && is_along && covers && clear <= CLEAR_MM).then_some((line - centre[across]).abs())
+    }
+
+    /// Its upper edge, downwards, and its left edge on a face whose corner is at `corner`, as ECADCraft has them from the file.
+    fn place(&self, corner: [f64; 2]) -> [f64; 2] {
+        let [x, y] = [0, 1].map(|k| self.flat.min[k] - corner[k]);
+        let [length, width, _] = self.sizes();
+        let half = self.word.and_then(|word| PROFILES.iter().find(|(w, ..)| *w == word)).map_or(rounded(width), |(_, w, _)| *w) / 2.0;
+        if self.horizontal {
+            [-(rounded(y + width / 2.0) + half), rounded(x)]
+        } else {
+            [-(rounded(y) + rounded(length)), rounded(x + width / 2.0) - half]
+        }
+    }
+}
+
+/// A rail with its number.
+#[derive(Debug, Clone)]
+pub(crate) struct Rail {
+    /// `Rail 1`.
+    pub(crate) name: String,
+    pub(crate) run: Run,
+}
+
+impl Rail {
+    pub(crate) fn is_on_door(&self) -> bool {
+        self.run.side.is_door()
+    }
+
+    /// Its profile, such as `35 × 7.5`, as it is called or else as it measures.
+    pub(crate) fn profile(&self) -> String {
+        let [_, width, depth] = self.run.sizes();
+        let known = self.run.word.and_then(|word| PROFILES.iter().find(|(w, ..)| *w == word));
+        let (w, d) = known.map_or_else(|| (tenth(width), tenth(depth)), |(_, w, d)| (*w, *d));
+        format!("{w} \u{d7} {d}")
+    }
+
+    pub(crate) fn length(&self) -> f64 {
+        let [length, ..] = self.run.sizes();
+        tenth(length)
+    }
+}
+
+/// `v` to a tenth of a millimetre, for a person.
+fn tenth(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+/// The rails among `runs`, by their numbers.
+pub(crate) fn rails(runs: Vec<Run>, sheets: &Sheets) -> Vec<Rail> {
+    let mut found: Vec<([f64; 2], Run)> = (runs.into_iter())
+        .filter(|r| r.is_rail && r.is_square)
+        .map(|r| {
+            let corner = sheets.face(r.side).map_or([0.0; 2], |b| {
+                let [x, y, _] = r.side.flat_box(b).min;
+                [x, y]
+            });
+            (r.place(corner), r)
+        })
+        .collect();
+    found.sort_by(|(a, r), (b, q)| {
+        let nth = |r: &Run| Side::ALL.iter().position(|s| *s == r.side);
+        nth(r).cmp(&nth(q)).then(a[0].total_cmp(&b[0])).then(a[1].total_cmp(&b[1])).then_with(|| r.id.cmp(&q.id))
+    });
+    found.into_iter().enumerate().map(|(i, (_, run))| Rail { name: format!("Rail {}", i + 1), run }).collect()
+}

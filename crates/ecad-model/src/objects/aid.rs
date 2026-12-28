@@ -1,0 +1,230 @@
+//! Drawing aids: continuations, location boxes, device outlines and revision clouds.
+//!
+//! # Semantics
+//! - An [`Aid`] is drawn but is not a device: it has no tag, no part and no rating. A
+//!   representation draws it ([`crate::Subject::Aid`]).
+//! - A [`Aid::Continuation`] carries a net from one place to another by its name: every
+//!   continuation with one name is one net. An unnamed one joins nothing. Its caption is the text
+//!   beside a run of arrows.
+//! - A [`Aid::Box`] marks a location (and function) on a page; the devices inside it take its
+//!   values unless their own are fixed. No box id is stored on a device.
+//! - A [`Aid::Outline`] is the frame round what belongs to one device on a page: a drive drawn in pieces, a PLC card's
+//!   channels. It names the device and is no symbol of it, so nothing counts it. A device deleted leaves its outline naming
+//!   none.
+//! - A [`Aid::Cloud`] goes round what a revision changed. It names its row of the revision table, not the rev it shows, so
+//!   a revision given another rev renames its clouds.
+//!
+//! This module excludes how aids are drawn and edited (ecad-electrical, ecad-engine) and the
+//! nets continuations join (connectivity).
+
+use serde::{Deserialize, Serialize};
+
+use crate::geometry::units::Celsius;
+use crate::naming::id::{DeviceId, FunctionId, LocationId};
+use crate::naming::text::{LongText, Text};
+use crate::objects::styles::StyleRef;
+
+/// Most characters of a continuation name.
+pub const MAX_NAME: usize = 16;
+/// Most characters of a continuation caption.
+pub(crate) const MAX_CAPTION: usize = 80;
+
+/// A continuation's name (`24V`): the net it carries.
+pub type ContinuationName = Text<MAX_NAME>;
+/// A continuation's caption beside its run of arrows: lines (`\n`) as typed.
+pub type Caption = LongText<MAX_CAPTION>;
+
+/// A row of the project's revision table, counted from 1: the revision a cloud marks. The row of the next issue may not be
+/// in the table yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RevisionRow(pub u32);
+
+crate::word_enum! {
+    /// Which end of a reference is drawn here, as the person chose it. A wire's reference arrow and a cable's reference end
+    /// have the same two.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ReferenceDirection {
+        /// It leaves here and goes on to the other end: the arrow points away from its wire.
+        To,
+        /// It arrives here from the other end: the arrow points into its wire.
+        From,
+    }
+}
+
+impl ReferenceDirection {
+    /// The direction of its other end.
+    pub fn other(self) -> ReferenceDirection {
+        match self {
+            ReferenceDirection::To => ReferenceDirection::From,
+            ReferenceDirection::From => ReferenceDirection::To,
+        }
+    }
+}
+
+/// Something drawn to help read a page, not a device (stored intent).
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::aid::{Aid, ContinuationName};
+/// let a = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
+/// assert_eq!(serde_json::to_string(&a).unwrap(), r#"{"continuation":{"name":"24V"}}"#);
+/// assert_eq!(serde_json::from_str::<Aid>(r#"{"box":{}}"#).unwrap(), Aid::Box(Default::default()));
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Aid {
+    /// A continuation arrow.
+    Continuation {
+        /// Its name, when it has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<ContinuationName>,
+        /// Its caption, when it has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caption: Option<Caption>,
+        /// To or From, when a person chose it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        direction: Option<ReferenceDirection>,
+    },
+    /// A location box.
+    Box(LocationBox),
+    /// A device's outline.
+    Outline(DeviceOutline),
+    /// A revision cloud, and the revision it marks.
+    Cloud(RevisionRow),
+}
+
+/// A device's outline on a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceOutline {
+    /// The device it goes round, which a person chose.
+    pub device: DeviceId,
+    /// Where its label sits; `None`: inside its top-left corner, upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<BoxLabel>,
+}
+
+/// A location box's values.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocationBox {
+    /// The location it marks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationId>,
+    /// The function it marks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<FunctionId>,
+    /// The temperature inside the panel it marks, for ratings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_temperature: Option<Celsius>,
+    /// Its own location style; `None`: the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<StyleRef>,
+    /// Where its label sits; `None`: inside its top-left corner, upright.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<BoxLabel>,
+    /// What its label shows of each; `None`: as the project's default says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<BoxShows>,
+}
+
+crate::word_enum! {
+    /// What a location box's label shows of its location and its function: the tag (`+CP1`), the description (Main room)
+    /// or both.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum BoxShows {
+        Tag,
+        Description,
+        #[default]
+        Both,
+    }
+}
+
+/// Where the label of a location box or a device's outline sits: inside the box at a side or corner (`e`: along the right edge), and how it
+/// is turned (`90`: reading upwards, as along a side edge).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoxLabel {
+    pub anchor: crate::Compass8,
+    #[serde(default, skip_serializing_if = "crate::TextTurn::is_upright")]
+    pub rotation: crate::TextTurn,
+}
+
+/// An aid's kind, without its data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AidKind {
+    Continuation,
+    Box,
+    Outline,
+    Cloud,
+}
+
+impl Aid {
+    /// Its kind.
+    pub fn kind(&self) -> AidKind {
+        match self {
+            Aid::Continuation { .. } => AidKind::Continuation,
+            Aid::Box(_) => AidKind::Box,
+            Aid::Outline(_) => AidKind::Outline,
+            Aid::Cloud(_) => AidKind::Cloud,
+        }
+    }
+
+    /// Its continuation name, when it is a named continuation.
+    pub fn continuation_name(&self) -> Option<&ContinuationName> {
+        match self {
+            Aid::Continuation { name, .. } => name.as_ref(),
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// Its caption, when it is a continuation with one.
+    pub fn continuation_caption(&self) -> Option<&Caption> {
+        match self {
+            Aid::Continuation { caption, .. } => caption.as_ref(),
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// To or From, when it is a continuation given one.
+    pub fn continuation_direction(&self) -> Option<ReferenceDirection> {
+        match self {
+            Aid::Continuation { direction, .. } => *direction,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// Its box values, when it is a location box.
+    pub fn as_box(&self) -> Option<&LocationBox> {
+        match self {
+            Aid::Box(b) => Some(b),
+            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// What it says as a device's outline, when it is one.
+    pub fn as_outline(&self) -> Option<&DeviceOutline> {
+        match self {
+            Aid::Outline(o) => Some(o),
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Cloud(_) => None,
+        }
+    }
+
+    /// The revision it marks, when it is a revision cloud.
+    pub fn as_cloud(&self) -> Option<RevisionRow> {
+        match self {
+            Aid::Cloud(row) => Some(*row),
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) => None,
+        }
+    }
+
+    /// Why it is not well formed, if it is not: a panel temperature that is not a number, or no revision.
+    pub fn problem(&self) -> Option<String> {
+        match self {
+            Aid::Continuation { .. } | Aid::Outline(_) => None,
+            Aid::Cloud(row) => (row.0 == 0).then(|| "a cloud marks no row of the revision table".into()),
+            Aid::Box(b) => b.panel_temperature.filter(|t| !t.0.is_finite()).map(|_| "the panel temperature is not a number".into()),
+        }
+    }
+}

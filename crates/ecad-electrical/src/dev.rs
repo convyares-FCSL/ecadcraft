@@ -1,0 +1,43 @@
+//! Test counters, built only with the `test-counts` feature (the engine's tests turn it on through
+//! their dev-dependencies; no release or app build has it).
+//!
+//! [`text_passes`] counts how often a page's derived texts were worked out on the calling thread:
+//! the update-map tests run a command and check which pages it worked out again. Projection works
+//! a page's texts out on the thread that runs the command, so the test thread sees every pass of
+//! the commands it runs, and tests running at the same time (which may reuse page ids) never add
+//! to each other's counts. Passes on other threads, such as the background checks, are not
+//! projection and are not counted.
+//!
+//! [`boxes_compared`] counts how often a box was looked at beside another box or a line while a panel layout page was drawn
+//! ([`crate::panel::labels::apart`]), or while the tags, references, wire labels and wires of any page were given their places, so
+//! a test can tell a page whose work grows with what is on it from one that compares each with every other.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+
+use ecad_model::PageId;
+
+thread_local! {
+    static TEXT_PASSES: RefCell<BTreeMap<PageId, u64>> = const { RefCell::new(BTreeMap::new()) };
+    static BOXES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// One more pass over `page`'s derived texts on this thread.
+pub(crate) fn count_text_pass(page: PageId) {
+    TEXT_PASSES.with(|c| *c.borrow_mut().entry(page).or_default() += 1);
+}
+
+/// How many times this thread has worked out `page`'s derived texts.
+pub fn text_passes(page: PageId) -> u64 {
+    TEXT_PASSES.with(|c| c.borrow().get(&page).copied().unwrap_or(0))
+}
+
+/// One more box looked at beside another box or a line on this thread.
+pub(crate) fn count_box() {
+    BOXES.with(|c| c.set(c.get() + 1));
+}
+
+/// How many times this thread has looked at a box beside another box or a line.
+pub fn boxes_compared() -> u64 {
+    BOXES.with(Cell::get)
+}

@@ -1,0 +1,533 @@
+{
+  "id": "ecad-panel",
+  "name": "ECAD",
+  "version": "0.2.17",
+  "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
+  "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
+  "min_host_version": "0.72.0",
+  "runtime": {
+    "module": "ecad-panel.wasm",
+    "data_format": 1,
+    "commands": [
+      "plugin.preview",
+      "component.create",
+      "component.activate",
+      "component.list",
+      "component.metadata",
+      "assembly.bom",
+      "component.metadata.set",
+      "selection.get",
+      "select.set",
+      "solid.box",
+      "inspect.measure",
+      "inspect.silhouette",
+      "model.faces",
+      "model.edges",
+      "occurrence.move",
+      "occurrence.ground",
+      "joint.list",
+      "joint.create",
+      "joint.delete",
+      "edit.checkpoint",
+      "edit.restore_checkpoint",
+      "storage.get",
+      "storage.set",
+      "storage.delete_blob",
+      "drawing.close",
+      "drawing.create",
+      "drawing.view.base",
+      "drawing.export",
+      "view.apply",
+      "browser.visibility",
+      "document.inspect",
+      "note.add",
+      "note.update",
+      "note.delete",
+      "note.list",
+      "file.locks"
+    ],
+    "entries": [
+      {
+        "name": "import-refresh",
+        "title": "Import/Refresh: bring the panel and the lists up to date",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Import/Refresh"}],
+        "description": "Brings in the panel's devices from ECADCraft, or what is newer in them, and reads the lists again from the design. Changes nothing in 3D. If several panels are waiting, click one first. An agent runs import and refresh.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Import/Refresh",
+          "x-solidcraft-icon": "icons/import.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "export",
+        "title": "Export: write the panel as it stands in 3D now for ECADCraft",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Export"}],
+        "description": "Writes the panel as it stands in 3D now, with a view of each part, for Update from 3D in ECADCraft. Assign the mounting plate first. An agent then runs ECAD's panelfrom3d.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Export",
+          "x-solidcraft-icon": "icons/export.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "assign-unassign",
+        "title": "Assign/Unassign: link the part selected in 3D, or take it off",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Assign/Unassign"}],
+        "description": "Select a part in 3D, click its device in the list, then press this to link the two. For a device that has its part: click it and press this to take it off. An agent runs assign or unassign.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Assign/Unassign",
+          "x-solidcraft-icon": "icons/assign.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "location",
+        "title": "Location: say which face a device is on",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Location"}],
+        "description": "Sets which face the device or fitted plate clicked last in the list is on: the plate, or the outside or inside of the door or a wall. Export writes it, and Auto locate leaves it. For rails and trunking too. An agent runs goto first.",
+        "effect": "edit",
+        "job": true,
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD: location",
+          "x-solidcraft-icon": "icons/location.svg",
+          "properties": {
+            "location": {
+              "type": "string",
+              "title": "Location",
+              "oneOf": [
+                {"const": "plate", "title": "Mounting plate"},
+                {"const": "door-outside", "title": "Door, outside"},
+                {"const": "door-inside", "title": "Door, inside"},
+                {"const": "left-outside", "title": "Left side, outside"},
+                {"const": "left-inside", "title": "Left side, inside"},
+                {"const": "right-outside", "title": "Right side, outside"},
+                {"const": "right-inside", "title": "Right side, inside"},
+                {"const": "top-outside", "title": "Top, outside"},
+                {"const": "top-inside", "title": "Top, inside"},
+                {"const": "bottom-outside", "title": "Bottom, outside"},
+                {"const": "bottom-inside", "title": "Bottom, inside"},
+                {"const": "back-outside", "title": "Back, outside"}
+              ],
+              "default": "plate"
+            }
+          }
+        }
+      },
+      {
+        "name": "detail-outline",
+        "title": "Detail/Outline: export the part in detail, or as an outline",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Detail/Outline"}],
+        "description": "Swaps how Export draws a part: in detail, with every line, or as an outline. Click its device in the list first. An agent runs draw-as.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Detail/Outline",
+          "x-solidcraft-icon": "icons/detail.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "put-on-rail",
+        "title": "Put on rail: seat a device on a DIN rail, to slide along it",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Put on rail"}],
+        "description": "Seats a device on a rail with a sliding joint, by the face that sits against the rail. What is picked is remembered for its part number: for the next one, any face of it and of the rail will do.",
+        "effect": "edit",
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD: put on rail",
+          "x-solidcraft-submit-label": "OK",
+          "x-solidcraft-icon": "icons/put-on-rail.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "seat": {"type": "array", "title": "Seat", "description": "The face of the device that sits against the rail. For a face that is hidden, hold the left button still on the device and choose it from the list. For a part number that was put on a rail before, any face of the device. Empty: the device clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "top": {"type": "array", "title": "Top, if any", "description": "The flat face of the device that looks down and rests on the rail's top edge; on an upright rail, the one that rests on its right edge. One of Top and Bottom is enough: leave one that slopes empty. Both empty: the middle of the device is level with the rail, or as it was remembered", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "bottom": {"type": "array", "title": "Bottom, if any", "description": "The flat face of the device that looks up and rests on the rail's bottom edge; on an upright rail, the one that rests on its left edge. With Top and Bottom, the middle of the two is level with the rail", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "rail": {"type": "array", "title": "Rail", "description": "Click the rail where the device is to go: its middle goes there, and it stays whole on the rail. Empty: it stays where it is along the rail it stands at now, or else goes to the rail clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face", "body"]}},
+            "height": {"type": "number", "title": "Height offset, mm", "description": "Plus is up; on an upright rail, to the right. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
+            "depth": {"type": "number", "title": "Depth offset, mm", "description": "Plus is off the rail, towards the front. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
+            "keep_open": {"type": "boolean", "title": "Keep open", "description": "Open this form again after OK, with the same values, to try others. Its button is Apply then, and its Preview starts off: tick it to see the device move. For an agent: leave it out", "default": false}
+          }
+        }
+      },
+      {
+        "name": "auto-assign",
+        "title": "Auto assign: link every device to the part that has its name",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Auto assign"}],
+        "description": "Links every device that has no part to the one part with the same name, such as -F1; nothing needs to be selected. Where two fit, or none, the device is left alone and named.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Auto assign",
+          "x-solidcraft-icon": "icons/auto-assign.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "auto-locate",
+        "title": "Auto locate: measure where every assigned part stands",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Auto locate"}],
+        "description": "Measures which face each assigned device, fitted plate, rail and trunking is on and sets its location. One set by hand is left. With the enclosure, the door or the mounting plate not assigned, a form asks for them first.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Auto locate",
+          "x-solidcraft-icon": "icons/auto-locate.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "show-inside-outside",
+        "title": "Show inside/outside: change over between the two",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Show inside/outside"}],
+        "description": "Shows the inside of the cabinet and hides the door, the enclosure and what is on their outside, or the other way round. The tags in 3D follow.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Show inside/outside",
+          "x-solidcraft-icon": "icons/show-inside-outside.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "devices",
+        "title": "Devices: show or hide the list you assign from",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Devices"}],
+        "description": "Turns the panel Devices on or off: the parts of the cabinet and the devices, which you go to a part and assign from. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Devices",
+          "x-solidcraft-icon": "icons/devices.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "rails",
+        "title": "Rails: show or hide the list of the rails",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Rails"}],
+        "description": "Turns the panel Rails on or off: each rail assigned, with its size and location. You assign rails in the panel Devices. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Rails",
+          "x-solidcraft-icon": "icons/rails.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "messages",
+        "title": "Messages: show or hide what the last button said",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Messages"}],
+        "description": "Turns the panel Messages on or off, which has what the last button said in full. It is on at first. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Messages",
+          "x-solidcraft-icon": "icons/messages.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "tags",
+        "title": "Tags: show or hide the tag of each device in 3D",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Tags"}],
+        "description": "Turns the tag of each device at its part in the 3D view on or off. They are on at first. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Tags",
+          "x-solidcraft-icon": "icons/tags.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "make-box",
+        "title": "Make box: make a plain box for the device picked in the list",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Insert", "label": "Make box"}],
+        "description": "Makes a box of the device's size, at its place in the cabinet or beside it, and links the two. Click a device that has no part in the list first. An agent runs goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Make box",
+          "x-solidcraft-icon": "icons/make-box.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "refresh",
+        "description": "For agents: reads the design again and returns each device with its part, and the parts not in the export, or the panels waiting.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Refresh",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "show-or-hide",
+        "description": "For agents: shows or hides the panels Devices, Rails and Messages, and the tag of each device in 3D. true shows, false hides, one left out stays as it is.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Show or hide",
+          "properties": {
+            "devices": {"type": "boolean", "title": "Devices"},
+            "rails": {"type": "boolean", "title": "Rails"},
+            "messages": {"type": "boolean", "title": "Messages"},
+            "tags": {"type": "boolean", "title": "Tags in 3D"}
+          }
+        }
+      },
+      {
+        "name": "assign",
+        "description": "For agents: links the part selected in 3D to the device picked. The part keeps its shape, name and part number. Run goto with the device, then select.set, then this.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Assign",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "unassign",
+        "description": "For agents: takes the device picked off its part, which stays as it is in 3D. Run goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Unassign",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "draw-as",
+        "description": "For agents: export then draws the part of the row picked in detail, with every line seen from the front, or as its outline alone. One undo step. Run goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Draw as",
+          "properties": {
+            "as": {"type": "string", "title": "Draw as", "oneOf": [{"const": "detailed", "title": "In detail"}, {"const": "outline", "title": "As an outline"}]}
+          },
+          "required": ["as"]
+        }
+      },
+      {
+        "name": "import",
+        "model_group": false,
+        "description": "Brings a panel ECAD exported into this design as data: every device with its tag, part number, size and place. Draws nothing and changes no part. In a design that holds the panel already it brings the data up to date.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Import a panel from ECAD",
+          "x-solidcraft-icon": "icons/import.svg",
+          "properties": {
+            "file": {"type": "string", "title": "Panel exchange file", "description": "Empty: the panel exported last. Another one: its file in the folder you approved, for example Pump station 0a1b2c3d4e5f/+CP1.panel.json, as refresh gives it to an agent", "default": ""}
+          }
+        }
+      },
+      {
+        "name": "import-text",
+        "description": "For agents and scripts: as import, from the panel exchange file's content instead of its name.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Import a panel from ECAD, given as text",
+          "properties": {
+            "exchange": {"title": "The panel exchange file's content", "description": "The JSON ECAD's panelexport returned, as an object or as text"}
+          },
+          "required": ["exchange"]
+        }
+      },
+      {
+        "name": "export-with",
+        "model_group": false,
+        "description": "As export, with what to do about parts that may have changed shape, and the exchange folder for parts with very many lines.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Export to ECADCraft with options",
+          "x-solidcraft-icon": "icons/export.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "parts": {"type": "string", "title": "Parts that may have changed shape", "description": "Filled in when this form opens by itself. Their faces are too many to compare, so only you can tell", "default": ""},
+            "not_sure": {
+              "type": "string",
+              "title": "What to do with them",
+              "oneOf": [
+                {"const": "draw", "title": "Draw them again"},
+                {"const": "keep", "title": "They did not change: export the last drawing"}
+              ],
+              "default": "draw"
+            },
+            "folder": {"type": "string", "format": "directory", "title": "Exchange folder", "description": "Only for a part exported as an outline because its lines were too many: the folder approved for ECAD, so they can be read in pieces", "x-solidcraft-grant": "read"}
+          }
+        }
+      },
+      {
+        "name": "auto-locate-with",
+        "model_group": false,
+        "description": "As auto-locate, with the enclosure, the door and the mounting plate picked first, which it assigns. Opens by itself when one of them is not assigned.",
+        "effect": "edit",
+        "job": true,
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD: auto locate, with what is not assigned",
+          "x-solidcraft-icon": "icons/auto-locate.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "enclosure": {"type": "array", "title": "Enclosure", "description": "Any face or body of it. Empty: nothing is found on its walls", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
+            "door": {"type": "array", "title": "Door", "description": "Any face or body of it. Empty: the cabinet has none", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
+            "plate": {"type": "array", "title": "Mounting plate", "description": "Any face or body of it. Empty: nothing is found on it", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}}
+          }
+        }
+      },
+      {
+        "name": "goto",
+        "description": "Picks a row for the ribbon's buttons, selects its part in 3D and shows it from the front. It hides the door, what is on it and the enclosure when they are in the way, which is one undo step, and shows them again for a part of the door.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Go to",
+          "properties": {
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or enclosure, door or plate, or the id of a fitted plate, or component:<id> for a part that is nothing of this export"},
+            "row": {"type": "string", "title": "Row", "description": "The row of the list, as SolidCraft gives it for a click"}
+          },
+          "x-solidcraft-dialog": false
+        }
+      }
+    ],
+    "limits": {"fuel": 20000000000, "memory_mib": 128, "host_calls": 256, "deadline_ms": 30000},
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "devices",
+          "title": "Devices",
+          "zones": ["right", "left"],
+          "default_height": 1200,
+          "initially_visible": false,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"table": {
+                "bind": "/rows",
+                "row_id": "id",
+                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Part", "unit": null}, {"key": "location", "label": "Location", "unit": null}],
+                "select": "single",
+                "on_select": "goto",
+                "on_edit": "goto"
+              }}}
+            ]
+          }
+        },
+        {
+          "id": "rails",
+          "title": "Rails",
+          "zones": ["left", "right"],
+          "default_height": 202,
+          "initially_visible": false,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"table": {
+                "bind": "/rows",
+                "row_id": "id",
+                "columns": [{"key": "rail", "label": "Rail", "unit": null}, {"key": "size", "label": "Size", "unit": null}, {"key": "location", "label": "Location", "unit": null}],
+                "select": "single",
+                "on_select": "goto",
+                "on_edit": "goto"
+              }}}
+            ]
+          }
+        },
+        {
+          "id": "messages",
+          "title": "Messages",
+          "zones": ["bottom", "right", "left"],
+          "default_height": 160,
+          "initially_visible": true,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"group": [1, 2]}},
+              {"widget": {"item-list": {"bind": "/rows", "on_select": null}}},
+              {"widget": {"text": "After an undo, or a part added or deleted, press Import/Refresh."}}
+            ]
+          }
+        }
+      ],
+      "workspaces": []
+    },
+    "permissions": {
+      "command_groups": ["file"],
+      "files": [{"name": "panel", "read": true, "write": true}]
+    }
+  }
+}

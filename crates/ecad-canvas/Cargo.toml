@@ -1,0 +1,63 @@
+[package]
+name = "ecad-canvas"
+description = "The drawing canvas: a page's shapes, picking and drawing them, the commands that change them, and the page view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# The window and the page view (`view`). Only the app and the desktop program turn it on, so the
+# engine and the MCP server build without a window.
+view = [
+    "dep:egui",
+    "dep:egui-wgpu",
+    "dep:craft-ui",
+    "dep:craft-host",
+    "dep:craft-theme",
+    "dep:craft-keymap",
+    "dep:craft-automation",
+    "dep:base64",
+    "dep:log",
+    "dep:web-time",
+]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+craft-atomic = { workspace = true }
+# Fonts: finding, outlines and shaping. skrifa, harfrust and unicode-bidi are the versions it uses, for what its own
+# functions take and give.
+craft-font-catalog = { workspace = true }
+skrifa = { workspace = true }
+harfrust = { workspace = true }
+unicode-bidi = { workspace = true }
+# SHX fonts: their files, and the strokes of their characters.
+craft-shx = { workspace = true }
+# The picture: filled areas as triangles, and images.
+lyon_tessellation = { workspace = true }
+tiny-skia = { workspace = true }
+craft-image-codecs = { workspace = true }
+# The page view: the window's drawing library, the interface library around it, and pictures of the window.
+egui = { version = "0.37", default-features = false, optional = true }
+egui-wgpu = { version = "0.37", default-features = false, optional = true }
+craft-ui = { workspace = true, optional = true }
+craft-host = { workspace = true, optional = true }
+craft-theme = { workspace = true, optional = true }
+craft-keymap = { workspace = true, optional = true }
+craft-automation = { workspace = true, optional = true }
+base64 = { version = "0.23", optional = true }
+log = { version = "0.4", optional = true }
+web-time = { version = "1.1", optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+# A window without a screen.
+craft-window = { workspace = true }
+# Its own tests draw pages in a window without a screen.
+ecad-canvas = { path = ".", features = ["view"] }

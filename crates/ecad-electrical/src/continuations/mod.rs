@@ -1,0 +1,1237 @@
+//! Continuation cross-references: every continuation arrow shows where its
+//! other ends are, and arrows that go to the same place can share a caption.
+//!
+//! # Semantics
+//! - A **continuation arrow** is a drawing aid, [`ecad_model::Aid::Continuation`]
+//!   that joins its net to every arrow with the same name. Its **other ends** are the other
+//!   arrows of that name, on the reference index as one [`Group::Continuation`] (keyed by the
+//!   lowest aid ID, with implicit edges).
+//! - Each arrow's **reference text** lists its other ends' places in book order, then column, then
+//!   row (`102-C-2, 103-B-5`), at most `continuation.places.max` of them then `+n`, past the arrow's
+//!   tip and reading along the wire (`parts_on_page`). The sorted list of a name is worked out
+//!   once per derivation, so a group of m arrows costs O(m log m), never O(pages) per arrow.
+//! - A **caption** is the aid's own caption (`setprop` key [`CAPTION_KEY`]). On each page, captioned arrows
+//!   with the same caption and direction whose tips are no more than `continuation.caption.run_gap`
+//!   apart form a **run**, drawn under one bracket with the caption (`runs`).
+//! - Everything drawn here is derived, never stored, and refused as an edit ([`TEXT_DERIVED`]).
+//!
+//! # Update map
+//! [`names_named`] says which names a commit's ops touch (arrows created, deleted, renamed,
+//! captioned, moved, linked or unlinked, their definitions); `devices::Watch` compares what those
+//! names show (`shown`) before and after, page by page, so only pages whose texts or runs changed
+//! are redrawn. A renumbered or re-sheeted page adds the names with an arrow on it ([`names_on`]);
+//! page order changes add those on the pages whose position changed; the reference style, sheet,
+//! length unit and this area's keys ([`is_wide_key`]) redraw every page with an arrow. Every other
+//! op names nothing.
+//!
+//! Excludes: commands (`ecad_engine::commands::continuation`), the arrow's name text (`crate::wires`), checks.
+
+pub mod commands;
+use crate::wires::label_grid::Grid;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::CmdError;
+use ecad_model::connectivity::continuation_key;
+use ecad_model::{Aid, AidId, Document, Form, Op, PageId, Placement, Pt, Representation, RepresentationId, Subject};
+
+use crate::references::devices::classify::Group;
+use crate::references::devices::index::RefIndex;
+use crate::references::devices::places::Places;
+use crate::references::devices::table::{HAlign, Part, Shape, VAlign};
+use ecad_model::look::Look;
+use ecad_model::look::TextKind;
+use ecad_model::look::TextTarget;
+use ecad_model::objects::aid::ReferenceDirection;
+use ecad_model::registry::Scope;
+
+/// The `setprop` key of a continuation's name.
+pub(crate) const NAME_KEY: &str = "name";
+/// The `setprop` key of a continuation's caption.
+pub const CAPTION_KEY: &str = "caption";
+/// The `setprop` key of a reference's direction, To or From.
+pub const DIRECTION_KEY: &str = "direction";
+/// The `setprop` key that switches an arrow's symbol.
+pub const SYMBOL_KEY: &str = "symbol";
+/// Most characters of a caption.
+pub(crate) const MAX_CAPTION_CHARS: usize = 80;
+/// Most lines a caption wraps to.
+pub(crate) const MAX_CAPTION_LINES: usize = 3;
+/// The narrowest a caption wraps to, millimetres.
+pub(crate) const MIN_WRAP_MM: f64 = 25.0;
+/// How far a bracket runs past the first and last arrow, millimetres.
+pub(crate) const BRACKET_OVERHANG_MM: f64 = 1.5;
+/// The gap between a bracket and its caption text, millimetres.
+pub(crate) const CAPTION_TEXT_GAP_MM: f64 = 1.0;
+/// Hover lines listing other ends before `+N more`.
+pub(crate) const HOVER_ENDS: usize = 6;
+/// Refusal of an edit of an arrow's reference text, bracket or caption (11).
+pub const TEXT_DERIVED: &str =
+    "The place written at a reference arrow says where the other arrow is and goes with its arrow: drag it, or hide it with Place Text (textplace).";
+/// The caption rule, in words.
+pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters; \\n breaks it into lines.";
+
+/// The part index of an arrow's reference text; a run's bracket, ticks and caption lines follow.
+pub const REF_INDEX: u32 = 0;
+const BRACKET_INDEX: u32 = 1;
+const CAPTION_INDEX: u32 = 4;
+
+// ---------------------------------------------------------------- what an arrow is
+
+/// Continuation `a`'s name and caption, when `a` is a continuation.
+pub fn continuation(doc: &Document, a: AidId) -> Option<(Option<&str>, Option<&str>)> {
+    match doc.aids().get(&a)? {
+        Aid::Continuation { name, caption, .. } => Some((name.as_ref().map(|n| n.as_str()), caption.as_ref().map(|c| c.as_str()))),
+        Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+    }
+}
+
+/// `To` or `From`, as every reference says it.
+pub fn direction_word(d: ReferenceDirection) -> &'static str {
+    match d {
+        ReferenceDirection::To => "To",
+        ReferenceDirection::From => "From",
+    }
+}
+
+/// The name key of continuation `a` (`24V`), when it is a named continuation.
+pub fn name_of(doc: &Document, a: AidId) -> Option<String> {
+    continuation_key(doc.aids().get(&a)?)
+}
+
+/// The name of continuation `a` as typed.
+pub fn display_name(doc: &Document, a: AidId) -> String {
+    continuation(doc, a).and_then(|(n, _)| n).unwrap_or_default().to_string()
+}
+
+/// The caption of continuation `a`, when it has one.
+pub(crate) fn caption_of(doc: &Document, a: AidId) -> Option<&str> {
+    continuation(doc, a)?.1.filter(|t| !t.trim().is_empty())
+}
+
+/// The group of the arrows named `key` in `doc`: keyed by their lowest aid ID.
+pub fn group_key(doc: &Document, key: &str) -> Option<Group> {
+    doc.continuations_named(key).first().map(|c| Group::Continuation(*c))
+}
+
+/// The group of the arrows named `key` and its members: every symbol representation of each, in
+/// aid then representation order. O(arrows of the name).
+pub(crate) fn group_named(doc: &Document, key: &str) -> Option<(Group, Vec<RepresentationId>)> {
+    let ids = doc.continuations_named(key);
+    let g = Group::Continuation(*ids.first()?);
+    let members: Vec<RepresentationId> =
+        ids.iter().flat_map(|a| doc.representations_of(Subject::Aid(*a))).filter(|(_, r)| r.form == Form::Symbol).map(|(id, _)| id).collect();
+    (!members.is_empty()).then_some((g, members))
+}
+
+/// The group a representation is a member of, when it is a continuation arrow's symbol.
+pub(crate) fn group_of_rep(doc: &Document, r: &Representation) -> Option<Group> {
+    let Subject::Aid(a) = r.subject else { return None };
+    if r.form != Form::Symbol {
+        return None;
+    }
+    group_key(doc, &name_of(doc, a)?)
+}
+
+/// Where an arrow points, snapped to a quarter turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Direction {
+    Down,
+    Up,
+    Left,
+    Right,
+}
+
+impl Direction {
+    /// The unit vector along the arrow.
+    fn unit(self) -> Pt {
+        match self {
+            Direction::Down => Pt::new(0.0, -1.0),
+            Direction::Up => Pt::new(0.0, 1.0),
+            Direction::Left => Pt::new(-1.0, 0.0),
+            Direction::Right => Pt::new(1.0, 0.0),
+        }
+    }
+
+    /// The opposite way.
+    fn reversed(self) -> Direction {
+        match self {
+            Direction::Down => Direction::Up,
+            Direction::Up => Direction::Down,
+            Direction::Left => Direction::Right,
+            Direction::Right => Direction::Left,
+        }
+    }
+
+    /// Whether the arrow runs up or down (its text is rotated and its runs are along x).
+    fn vertical(self) -> bool {
+        matches!(self, Direction::Down | Direction::Up)
+    }
+}
+
+/// The direction of an arrow placed at `pl`: from its connection point (local (0, 0)) to its tip
+/// (local (0, −5)), snapped. `None` for a degenerate placement.
+pub fn direction(pl: &Placement) -> Option<Direction> {
+    let (o, t) = (pl.apply(Pt::new(0.0, 0.0)), pl.apply(Pt::new(0.0, -5.0)));
+    let (dx, dy) = (t.x - o.x, t.y - o.y);
+    if !(dx.is_finite() && dy.is_finite()) || (dx == 0.0 && dy == 0.0) {
+        return None;
+    }
+    Some(if dx.abs() > dy.abs() {
+        if dx > 0.0 { Direction::Right } else { Direction::Left }
+    } else if dy < 0.0 {
+        Direction::Down
+    } else {
+        Direction::Up
+    })
+}
+
+/// Where an arrow symbol's tip is in its own frame: its connection point `2` (a symbol without one, the open head's 5 mm below the tail).
+pub fn tip_local(def: &ecad_model::Definition) -> Pt {
+    def.connection_points.iter().find(|p| p.key == ecad_model::PointKey::def("2")).map_or(Pt::new(0.0, -5.0), |p| p.at)
+}
+
+/// One drawn arrow: its symbol, its aid, its page, the end its reference text goes past and the way it goes (the tip and
+/// the way it points, except an arrow whose wire is on its tip: its tail, and away from the wire).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Arrow {
+    pub rep: RepresentationId,
+    pub aid: AidId,
+    pub page: PageId,
+    pub tip: Pt,
+    pub direction: Direction,
+    /// The place stored for its reference text (`textplace` on the arrow), when one is.
+    pub stored: Option<ecad_model::TextPlace>,
+    /// Its placement and its body (tail to tip) as a box: what a stored place is measured from.
+    pub placement: Placement,
+    pub body: (Pt, Pt),
+}
+
+/// Arrow `rid` as drawn, when it is a continuation symbol with a valid placement.
+pub fn arrow(doc: &Document, rid: RepresentationId) -> Option<Arrow> {
+    let r = doc.representations().get(&rid)?;
+    let Subject::Aid(c) = r.subject else { return None };
+    if r.form != Form::Symbol || continuation(doc, c).is_none() {
+        return None;
+    }
+    let (def, pl) = crate::devices::tags::rep_definition(doc, r)?;
+    if !pl.is_valid() {
+        return None;
+    }
+    let tip = pl.apply(tip_local(def));
+    tip.is_finite().then_some(())?;
+    let direction = direction(&pl)?;
+    let stored = r.texts.tag;
+    let tail_at = pl.apply(Pt::new(0.0, 0.0));
+    let body = (Pt::new(tail_at.x.min(tip.x), tail_at.y.min(tip.y)), Pt::new(tail_at.x.max(tip.x), tail_at.y.max(tip.y)));
+    // A wire that runs on in the way the arrow points (it lands on the tip, or on the tail with the arrow lying along it)
+    // is under the arrow's head: the other end's text goes past the free end, the tail, turned the other way, and never
+    // lies on the wire.
+    if wire_runs_along(doc, c, direction) {
+        let tail = pl.apply(Pt::new(0.0, 0.0));
+        return Some(Arrow { rep: rid, aid: c, page: r.page, tip: tail, direction: direction.reversed(), stored, placement: pl, body });
+    }
+    Some(Arrow { rep: rid, aid: c, page: r.page, tip, direction, stored, placement: pl, body })
+}
+
+// ---------------------------------------------------------------- a wire landing on an arrow
+
+/// The arrow at connection point `t` on `page` that a wire landing on `t` from `from` (the wire's next point) turns to
+/// face away from it, and the op that turns it half a turn about its point: only while the arrow has no wire yet, is
+/// at the rotation it was placed with (not mirrored, not turned: one rotated by hand is never turned) and points at
+/// `from`. The first wire to land on an arrow sets its direction; nothing turns it again. `None` otherwise.
+pub fn face_away(doc: &Document, page: PageId, t: ecad_model::ConnectionPointId, from: Pt) -> Option<(RepresentationId, Op)> {
+    let point = doc.connection_points().get(&t)?;
+    let ecad_model::ConnectionPointOwner::Aid(c) = point.owner else { return None };
+    // A wire on the tip is one running into the arrow's head: it points at the wire already and is never turned.
+    if point.key.as_ref() != Some(&ecad_model::PointKey::def("1")) {
+        return None;
+    }
+    let (rid, r) = doc.representations_of(Subject::Aid(c)).find(|(_, r)| r.page == page && r.form == Form::Symbol)?;
+    let a = arrow(doc, rid)?;
+    let item_id = *r.items.first()?;
+    let item = doc.items().get(&item_id)?;
+    let ecad_model::ItemKind::Symbol(inst) = &item.kind else { return None };
+    let pl = inst.placement;
+    if pl.mirror || pl.rotation.0 != 0.0 {
+        return None;
+    }
+    // Already wired (at either of its places): its direction is set.
+    let mine: Vec<_> = doc.connection_points_of(c).map(|(p, _)| p).collect();
+    if doc.routes_on(page).filter_map(|x| doc.routes().get(&x)).any(|x| x.ends.iter().any(|e| e.point().is_some_and(|p| mine.contains(&p)))) {
+        return None;
+    }
+    let at = pl.origin;
+    let (dx, dy) = (from.x - at.x, from.y - at.y);
+    let toward = if dx.abs() > dy.abs() {
+        if dx > 0.0 { Direction::Right } else { Direction::Left }
+    } else if dy < 0.0 {
+        Direction::Down
+    } else {
+        Direction::Up
+    };
+    if a.direction != toward || (dx == 0.0 && dy == 0.0) {
+        return None;
+    }
+    let mut after = item.clone();
+    if let ecad_model::ItemKind::Symbol(i) = &mut after.kind {
+        i.placement.rotation = ecad_model::geometry::units::Radians(std::f64::consts::PI);
+    }
+    Some((rid, Op::ModifyItem { id: item_id, before: item.clone(), after }))
+}
+
+/// Box `b` half a turn about `at`: where an arrow's body lies once [`face_away`] turns it.
+pub fn turned_box(b: (Pt, Pt), at: Pt) -> (Pt, Pt) {
+    (Pt::new(2.0 * at.x - b.1.x, 2.0 * at.y - b.1.y), Pt::new(2.0 * at.x - b.0.x, 2.0 * at.y - b.0.y))
+}
+
+// ---------------------------------------------------------------- settings
+
+/// The `continuation` area's values for a project, resolved once per derivation.
+#[derive(Debug, Clone, Copy)]
+struct Settings {
+    max: usize,
+    gap: f64,
+    run_gap: f64,
+    caption_gap: f64,
+    tick: f64,
+    overhang: f64,
+    text_gap: f64,
+    min_wrap: f64,
+    ref_height: f64,
+    caption_height: f64,
+}
+
+impl Settings {
+    fn of(doc: &Document, m: &dyn Look) -> Settings {
+        use crate::defaults::continuations as c;
+        let len = |e: &ecad_model::registry::Entry| ecad_model::registry::resolve(doc, e, Scope::project()).length(doc);
+        let mm = |x: f64| match doc.settings().length_unit {
+            ecad_model::LengthUnit::Millimetre => x,
+            ecad_model::LengthUnit::Inch => x / 25.4,
+        };
+        let max = ecad_model::registry::resolve(doc, &c::PLACES_MAX, Scope::project()).number();
+        Settings {
+            max: if max.is_finite() { (max.round() as usize).clamp(1, 10) } else { 3 },
+            gap: len(&c::REFERENCE_GAP),
+            run_gap: len(&c::CAPTION_RUN_GAP),
+            caption_gap: len(&c::CAPTION_GAP),
+            tick: len(&c::CAPTION_TICK),
+            overhang: mm(BRACKET_OVERHANG_MM),
+            text_gap: mm(CAPTION_TEXT_GAP_MM),
+            min_wrap: mm(MIN_WRAP_MM),
+            ref_height: m.text_style(doc, TextKind::Reference).height,
+            caption_height: m.text_style(doc, TextKind::ContinuationCaption).height,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- other ends
+
+/// One other end: its symbol, its sort key (`None` when it cannot be located) and its text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct End {
+    pub rep: RepresentationId,
+    pub page: PageId,
+    pub key: Option<(usize, u32, u32)>,
+    pub text: String,
+}
+
+/// The arrows named `key`, sorted (book position, column, row, then ID; unlocated last, shown `?`).
+/// O(m log m).
+pub fn ends_named(doc: &Document, places: &mut Places<'_>, key: &str) -> Vec<End> {
+    let Some((_, members)) = group_named(doc, key) else { return Vec::new() };
+    let unlocated = ecad_model::connectivity::derive::unlocated(doc.settings().reference_style()).to_string();
+    let mut out: Vec<End> = members
+        .into_iter()
+        .filter_map(|rid| {
+            let r = doc.representations().get(&rid)?;
+            let (key, text) = match places.sorted(r.page, crate::references::devices::classify::anchor(doc, r)) {
+                Some((k, t)) => (Some(k), t),
+                None => (None, unlocated.clone()),
+            };
+            Some(End { rep: rid, page: r.page, key, text })
+        })
+        .collect();
+    out.sort_by(|a, b| match (a.key, b.key) {
+        (Some(x), Some(y)) => x.cmp(&y).then(a.rep.cmp(&b.rep)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.rep.cmp(&b.rep),
+    });
+    out
+}
+
+/// The text arrow `me` shows from its name's sorted ends: the others, at most `max`, then `+n`.
+/// Empty when it has no other end.
+/// `member`: `me` is one of `ends` (always so for a drawn arrow), so the others are one fewer.
+fn text_for(ends: &[End], me: RepresentationId, member: bool, max: usize) -> String {
+    // O(max) per arrow, never O(group): the first `max` others, and how many more there are.
+    let mut words: Vec<&str> = ends.iter().filter(|e| e.rep != me).take(max).map(|e| e.text.as_str()).collect();
+    let others = ends.len().saturating_sub(usize::from(member));
+    let more = others.saturating_sub(words.len());
+    let tail = format!("+{more}");
+    if more > 0 {
+        words.push(&tail);
+    }
+    words.join(", ")
+}
+
+/// The other ends of arrow `rep` (every one, sorted), for hover, Properties and Go to.
+pub(crate) fn other_ends(doc: &Document, rep: RepresentationId) -> Vec<End> {
+    let Some(a) = arrow(doc, rep) else { return Vec::new() };
+    let Some(key) = name_of(doc, a.aid) else { return Vec::new() };
+    let mut places = Places::new(doc);
+    ends_named(doc, &mut places, &key).into_iter().filter(|e| e.rep != rep).collect()
+}
+
+/// The sorted ends of each name, worked out at most once per derivation.
+struct Cache<'m> {
+    settings: Settings,
+    /// What the texts beside arrows at a sheet's edge keep clear of, by page.
+    drawn: BTreeMap<PageId, Grid<(Pt, Pt)>>,
+    ends: BTreeMap<String, Vec<End>>,
+    /// What measures the texts.
+    m: &'m dyn Look,
+}
+
+impl<'m> Cache<'m> {
+    fn new(doc: &Document, m: &'m dyn Look) -> Cache<'m> {
+        Cache { settings: Settings::of(doc, m), drawn: BTreeMap::new(), ends: BTreeMap::new(), m }
+    }
+
+    /// The width of `value` in `kind`'s style.
+    fn width(&mut self, doc: &Document, kind: TextKind, value: &str) -> f64 {
+        self.m.text_width(doc, kind, value)
+    }
+
+    fn ends(&mut self, doc: &Document, places: &mut Places<'_>, key: &str) -> &[End] {
+        self.ends.entry(key.to_string()).or_insert_with(|| ends_named(doc, places, key))
+    }
+
+    /// The reference text arrow `a` shows (empty when lonely).
+    fn text(&mut self, doc: &Document, places: &mut Places<'_>, a: &Arrow) -> String {
+        let Some(key) = name_of(doc, a.aid) else { return String::new() };
+        let max = self.settings.max;
+        text_for(self.ends(doc, places, &key), a.rep, true, max)
+    }
+}
+
+// ---------------------------------------------------------------- drawing
+
+/// Where arrow `a`'s reference text is drawn now (its alignment point), at the sheet's default settings of the text.
+pub fn reference_place(a: &Arrow) -> Option<Pt> {
+    let gap = 1.0;
+    let mut at = Pt::new(a.tip.x + a.direction.unit().x * gap, a.tip.y + a.direction.unit().y * gap);
+    if let Some(p) = a
+        .stored
+        .filter(|t| t.shown)
+        .and_then(|t| t.place)
+        .and_then(|pl| crate::devices::text_place::placed(pl, &a.placement, a.body.0, a.body.1, gap))
+    {
+        at = p.0;
+    }
+    Some(at)
+}
+
+/// Whether arrow `a`'s reference text, `width` long, reads beside the arrow: past its tip it would leave the sheet's frame.
+/// One placed by hand is where it was put.
+fn reads_beside(doc: &Document, a: &Arrow, width: f64, s: &Settings) -> bool {
+    if a.stored.is_some_and(|t| t.shown && t.place.is_some()) {
+        return false;
+    }
+    let sheet = ecad_model::document::sheet::Grid::of(doc, a.page);
+    let (u, by) = (a.direction.unit(), s.gap + width);
+    let end = Pt::new(a.tip.x + u.x * by, a.tip.y + u.y * by);
+    end.x < sheet.frame_left() || end.x > sheet.frame_left() + sheet.area_width() || end.y < sheet.frame_bottom() || end.y > sheet.frame_top()
+}
+
+/// How far right of a connection point, and how far up and down from it, its label is taken to reach, in millimetres.
+const LABEL_ZONE_MM: (f64, f64) = (4.0, 2.5);
+
+/// What a text beside an arrow on `page` keeps clear of: the symbols, the lines and where the points' labels stand.
+fn drawn_on(doc: &Document, page: PageId) -> Grid<(Pt, Pt)> {
+    let around = crate::devices::text_place::around_line;
+    let symbols = doc.representations_on(page).filter(|(_, r)| r.form == Form::Symbol);
+    let mut out: Vec<(Pt, Pt)> = symbols.filter_map(|(_, r)| crate::wires::placing::drawn_box(doc, r)).collect();
+    for r in doc.routes_on(page).filter_map(|r| doc.routes().get(&r)) {
+        out.extend(r.points.iter().zip(r.points.iter().skip(1)).map(|(a, b)| around(*a, *b, LINE_ROOM_MM)));
+    }
+    let labels = ecad_model::connectivity::derive::connection_point_positions(doc, page);
+    let (across, up) = LABEL_ZONE_MM;
+    out.extend(labels.into_iter().map(|(_, _, p)| (Pt::new(p.x, p.y - up), Pt::new(p.x + across, p.y + up))));
+    let mut filed = Grid::default();
+    out.into_iter().filter(|b| b.0.is_finite() && b.1.is_finite()).for_each(|b| filed.insert(b, b));
+    filed
+}
+
+/// The room a text beside an arrow keeps from a line, in millimetres.
+const LINE_ROOM_MM: f64 = 0.5;
+
+/// Where arrow `a`'s reference text, `width` long, stands beside the arrow and its wire, level with the tip: above a level
+/// one or below it, right of an upright one or left of it, whichever covers less.
+fn beside_the_wire(doc: &Document, a: &Arrow, width: f64, cache: &mut Cache<'_>) -> Option<(Pt, VAlign)> {
+    let (lo, hi) = doc.representations().get(&a.rep).and_then(|r| crate::wires::placing::drawn_box(doc, r))?;
+    let (gap, h, back) = (cache.settings.gap, cache.settings.ref_height, a.direction.unit());
+    let drawn = cache.drawn.entry(a.page).or_insert_with(|| drawn_on(doc, a.page));
+    let far = Pt::new(a.tip.x - back.x * width, a.tip.y - back.y * width);
+    let places = if a.direction.vertical() {
+        // Read upwards, a text's top is on its left.
+        [(Pt::new(hi.x + gap, a.tip.y), Pt::new(h, 0.0), VAlign::Top), (Pt::new(lo.x - gap, a.tip.y), Pt::new(-h, 0.0), VAlign::Bottom)]
+    } else {
+        [(Pt::new(a.tip.x, hi.y + gap), Pt::new(0.0, h), VAlign::Bottom), (Pt::new(a.tip.x, lo.y - gap), Pt::new(0.0, -h), VAlign::Top)]
+    };
+    let covered = |at: Pt, deep: Pt| -> f64 {
+        let end = if a.direction.vertical() { Pt::new(at.x + deep.x, far.y) } else { Pt::new(far.x, at.y + deep.y) };
+        let bx = crate::devices::text_place::around_line(at, end, 0.0);
+        drawn.near(&bx).into_iter().map(|q| crate::devices::text_place::overlap_area(&bx, q)).sum()
+    };
+    let [first, second] = places;
+    let (at, _, valign) = if covered(second.0, second.1) < covered(first.0, first.1) - EPS_MM2 { second } else { first };
+    Some((at, valign))
+}
+
+/// Areas this near are one, in square millimetres.
+const EPS_MM2: f64 = 1e-6;
+
+/// Arrow `a`'s reference text as a part: past its tip, reading along the wire; at the sheet's edge beside the arrow and its
+/// wire ([`beside_the_wire`]).
+fn reference_part(doc: &Document, a: &Arrow, value: String, cache: &mut Cache<'_>) -> Part {
+    let width = cache.width(doc, TextKind::Reference, &value);
+    let s = cache.settings;
+    let mut at = Pt::new(a.tip.x + a.direction.unit().x * s.gap, a.tip.y + a.direction.unit().y * s.gap);
+    let (mut halign, mut rotation) = match a.direction {
+        Direction::Down => (HAlign::Right, std::f64::consts::FRAC_PI_2),
+        Direction::Up => (HAlign::Left, std::f64::consts::FRAC_PI_2),
+        Direction::Right => (HAlign::Left, 0.0),
+        Direction::Left => (HAlign::Right, 0.0),
+    };
+    let mut valign = VAlign::Middle;
+    if reads_beside(doc, a, width, &s)
+        && let Some(beside) = beside_the_wire(doc, a, width, cache)
+    {
+        halign = if halign == HAlign::Left { HAlign::Right } else { HAlign::Left };
+        (at, valign) = beside;
+    }
+    // A place stored with `textplace` overrides the automatic one: beside the arrow's body or at a point, turned as asked.
+    if let Some(tp) = a.stored.filter(|t| t.shown) {
+        rotation = if tp.rotation.is_upright() { 0.0 } else { std::f64::consts::FRAC_PI_2 };
+        if let Some((p, h, v)) = tp.place.and_then(|pl| crate::devices::text_place::placed(pl, &a.placement, a.body.0, a.body.1, s.gap)) {
+            at = p;
+            halign = match h {
+                ecad_model::TextHAlign::Left => HAlign::Left,
+                ecad_model::TextHAlign::Center => HAlign::Center,
+                ecad_model::TextHAlign::Right => HAlign::Right,
+            };
+            valign = match v {
+                ecad_model::TextVAlign::Top => VAlign::Top,
+                ecad_model::TextVAlign::Middle => VAlign::Middle,
+                ecad_model::TextVAlign::Bottom => VAlign::Bottom,
+                ecad_model::TextVAlign::Baseline => VAlign::Baseline,
+            };
+        }
+    }
+    Part {
+        rep: a.rep,
+        index: REF_INDEX,
+        shape: Shape::Text { kind: TextKind::Reference, at, value, height: s.ref_height, halign, valign, rotation },
+        // Ink 2 of the sheet in use ([`colour`]), not a cable colour.
+        aci: None,
+        row: None,
+        bar: false,
+    }
+}
+
+/// The arrows drawn on `page`, in representation order.
+fn arrows_on(doc: &Document, page: PageId) -> Vec<Arrow> {
+    doc.representations_on(page).filter_map(|(rid, _)| arrow(doc, rid)).collect()
+}
+
+/// The caption runs among `arrows` (one page): same caption, same direction, ordered across the
+/// direction, split where neighbouring tips are more than the run gap apart.
+fn runs<'a>(doc: &'a Document, arrows: &[Arrow], run_gap: f64) -> Vec<(&'a str, Vec<Arrow>)> {
+    let mut by: BTreeMap<(&'a str, Direction), Vec<Arrow>> = BTreeMap::new();
+    for a in arrows {
+        if let Some(c) = caption_of(doc, a.aid) {
+            by.entry((c.trim(), a.direction)).or_default().push(*a);
+        }
+    }
+    let mut out = Vec::new();
+    for ((caption, dir), mut list) in by {
+        let across = |a: &Arrow| if dir.vertical() { a.tip.x } else { a.tip.y };
+        list.sort_by(|a, b| across(a).total_cmp(&across(b)).then(a.rep.cmp(&b.rep)));
+        let mut run: Vec<Arrow> = Vec::new();
+        for a in list {
+            if run.last().is_some_and(|l| across(&a) - across(l) > run_gap) {
+                out.push((caption, std::mem::take(&mut run)));
+            }
+            run.push(a);
+        }
+        if !run.is_empty() {
+            out.push((caption, run));
+        }
+    }
+    out
+}
+
+/// The captions of arrows that face each other or leave one another along one line (an arrow in and one out of a box):
+/// same caption, same axis, tips on one line, at least two directions. Each is one caption for the pair, not a run per
+/// direction. The arrows that belong to no pair are returned as they were.
+fn pairs<'a>(doc: &'a Document, arrows: &[Arrow]) -> (Vec<(&'a str, Vec<Arrow>)>, Vec<Arrow>) {
+    const SAME_LINE: f64 = 0.5;
+    let mut by: BTreeMap<(&'a str, bool), Vec<Arrow>> = BTreeMap::new();
+    for a in arrows {
+        if let Some(c) = caption_of(doc, a.aid) {
+            by.entry((c.trim(), a.direction.vertical())).or_default().push(*a);
+        }
+    }
+    let mut paired: Vec<(&'a str, Vec<Arrow>)> = Vec::new();
+    let mut taken: BTreeSet<RepresentationId> = BTreeSet::new();
+    for ((caption, vertical), list) in by {
+        let across = |a: &Arrow| if vertical { a.tip.x } else { a.tip.y };
+        let mut lines: Vec<Vec<Arrow>> = Vec::new();
+        for a in list {
+            match lines.iter_mut().find(|l| l.first().is_some_and(|f| (across(f) - across(&a)).abs() <= SAME_LINE)) {
+                Some(l) => l.push(a),
+                None => lines.push(vec![a]),
+            }
+        }
+        for l in lines {
+            if l.iter().any(|a| a.direction != l[0].direction) {
+                taken.extend(l.iter().map(|a| a.rep));
+                paired.push((caption, l));
+            }
+        }
+    }
+    let rest = arrows.iter().filter(|a| !taken.contains(&a.rep)).copied().collect();
+    (paired, rest)
+}
+
+/// One caption for a pair of arrows on one line: beside the line, between the arrows, turned to run along it, as parts
+/// of the lowest-ID arrow. A vertical pair's caption reads upward on the right of the line; a horizontal pair's reads
+/// across below it.
+fn pair_parts(doc: &Document, cache: &mut Cache<'_>, caption: &str, pair: &[Arrow], page: PageId) -> Vec<Part> {
+    let Some(owner) = pair.iter().map(|a| a.rep).min() else { return Vec::new() };
+    let Some(first) = pair.first() else { return Vec::new() };
+    if cache.m.shown(doc, TextTarget::page(page), TextKind::ContinuationCaption) == ecad_model::look::Shown::Off {
+        return Vec::new();
+    }
+    let s = cache.settings;
+    let vertical = first.direction.vertical();
+    let (along, across): (Vec<f64>, f64) =
+        if vertical { (pair.iter().map(|a| a.tip.y).collect(), first.tip.x) } else { (pair.iter().map(|a| a.tip.x).collect(), first.tip.y) };
+    let lo = along.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = along.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mid = (lo + hi) / 2.0;
+    let lines = wrap(doc, cache, caption, (hi - lo).max(s.min_wrap));
+    let h = s.caption_height;
+    let pitch = h * 1.6;
+    let mut out = Vec::new();
+    for (i, line) in lines.into_iter().enumerate() {
+        let off = s.text_gap + i as f64 * pitch;
+        let (at, halign, valign, rotation) = if vertical {
+            (Pt::new(across + off, mid), HAlign::Center, VAlign::Top, std::f64::consts::FRAC_PI_2)
+        } else {
+            (Pt::new(mid, across - off), HAlign::Center, VAlign::Top, 0.0)
+        };
+        if at.is_finite() {
+            let index = CAPTION_INDEX.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
+            out.push(Part {
+                rep: owner,
+                index,
+                shape: Shape::Text { kind: TextKind::ContinuationCaption, at, value: line, height: h, halign, valign, rotation },
+                aci: None,
+                row: None,
+                bar: false,
+            });
+        }
+    }
+    out
+}
+
+/// Every caption part of `arrows` (one page): a pair's one caption, then each run's bracket and caption.
+fn caption_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, arrows: &[Arrow], page: PageId) -> Vec<Part> {
+    let (paired, rest) = pairs(doc, arrows);
+    let mut out = Vec::new();
+    for (caption, pair) in &paired {
+        out.extend(pair_parts(doc, cache, caption, pair, page));
+    }
+    for (caption, run) in runs(doc, &rest, cache.settings.run_gap) {
+        out.extend(run_parts(doc, places, cache, caption, &run, page));
+    }
+    out
+}
+
+/// A caption wrapped to `width` at word breaks, at most [`MAX_CAPTION_LINES`] lines, the last
+/// ending with `…` when the caption is longer.
+fn wrap(doc: &Document, cache: &mut Cache<'_>, caption: &str, width: f64) -> Vec<String> {
+    let mut fits = |t: &str| cache.width(doc, TextKind::ContinuationCaption, t) <= width;
+    let mut lines: Vec<String> = Vec::new();
+    // Each typed line is wrapped on its own, so a break stays a break.
+    for para in caption.split('\n') {
+        let mut first = true;
+        for word in para.split_whitespace() {
+            match lines.last_mut() {
+                Some(l) if !first && fits(&format!("{l} {word}")) => {
+                    l.push(' ');
+                    l.push_str(word);
+                }
+                _ => lines.push(word.to_string()),
+            }
+            first = false;
+        }
+    }
+    if lines.len() > MAX_CAPTION_LINES {
+        lines.truncate(MAX_CAPTION_LINES);
+        if let Some(last) = lines.last_mut() {
+            while !last.is_empty() && !fits(&format!("{last}…")) {
+                last.pop();
+            }
+            let trimmed = last.trim_end().to_string();
+            *last = format!("{trimmed}…");
+        }
+    }
+    lines
+}
+
+/// One run's bracket, ticks and caption lines, as parts of its lowest-ID arrow.
+fn run_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, caption: &str, run: &[Arrow], page: PageId) -> Vec<Part> {
+    let Some(owner) = run.iter().map(|a| a.rep).min() else { return Vec::new() };
+    let Some(first) = run.first() else { return Vec::new() };
+    let dir = first.direction;
+    let d = dir.unit();
+    let s = cache.settings;
+    // How far past each tip its reference text reaches, along the arrow.
+    let mut reach = f64::NEG_INFINITY;
+    for a in run {
+        let value = cache.text(doc, places, a);
+        let width = cache.width(doc, TextKind::Reference, &value);
+        let len = if value.is_empty() || reads_beside(doc, a, width, &s) { 0.0 } else { s.gap + width };
+        reach = reach.max(a.tip.x * d.x + a.tip.y * d.y + len);
+    }
+    let along = reach + s.caption_gap;
+    let across: Vec<f64> = run.iter().map(|a| if dir.vertical() { a.tip.x } else { a.tip.y }).collect();
+    let lo = across.iter().copied().fold(f64::INFINITY, f64::min) - s.overhang;
+    let hi = across.iter().copied().fold(f64::NEG_INFINITY, f64::max) + s.overhang;
+    // A point at `t` across and `u` along the arrow.
+    let at = |t: f64, u: f64| if dir.vertical() { Pt::new(t, u * d.y) } else { Pt::new(u * d.x, t) };
+    let (a, b) = (at(lo, along), at(hi, along));
+    let back = |p: Pt| Pt::new(p.x - d.x * s.tick, p.y - d.y * s.tick);
+    if !(a.is_finite() && b.is_finite()) {
+        return Vec::new();
+    }
+    let part = |index: u32, shape: Shape| Part { rep: owner, index, shape, aci: None, row: None, bar: false };
+    let mut out = vec![
+        part(BRACKET_INDEX, Shape::Line(a, b)),
+        part(BRACKET_INDEX + 1, Shape::Line(a, back(a))),
+        part(BRACKET_INDEX + 2, Shape::Line(b, back(b))),
+    ];
+    if cache.m.shown(doc, TextTarget::page(page), TextKind::ContinuationCaption) == ecad_model::look::Shown::Off {
+        return out;
+    }
+    let lines = wrap(doc, cache, caption, (hi - lo).max(s.min_wrap));
+    let h = s.caption_height;
+    // A cap height and the space under it.
+    let pitch = h * 1.6;
+    let n = lines.len() as f64;
+    let mid = (lo + hi) / 2.0;
+    for (i, line) in lines.into_iter().enumerate() {
+        let i_f = i as f64;
+        let (p, halign, valign) = match dir {
+            Direction::Down => (Pt::new(mid, a.y - s.text_gap - i_f * pitch), HAlign::Center, VAlign::Top),
+            Direction::Up => (Pt::new(mid, a.y + s.text_gap + (n - 1.0 - i_f) * pitch), HAlign::Center, VAlign::Bottom),
+            Direction::Right => (Pt::new(a.x + s.text_gap, mid + ((n - 1.0) / 2.0 - i_f) * pitch), HAlign::Left, VAlign::Middle),
+            Direction::Left => (Pt::new(a.x - s.text_gap, mid + ((n - 1.0) / 2.0 - i_f) * pitch), HAlign::Right, VAlign::Middle),
+        };
+        if p.is_finite() {
+            let index = CAPTION_INDEX.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
+            out.push(part(index, Shape::Text { kind: TextKind::ContinuationCaption, at: p, value: line, height: h, halign, valign, rotation: 0.0 }));
+        }
+    }
+    out
+}
+
+/// Every continuation part drawn on `page`: each arrow's reference text, then
+/// each caption run's bracket and caption. O(the page's arrows and their names' arrows).
+pub fn parts_on_page_measured(doc: &Document, places: &mut Places<'_>, page: PageId, m: &dyn Look) -> Vec<Part> {
+    let arrows = arrows_on(doc, page);
+    if arrows.is_empty() {
+        return Vec::new();
+    }
+    let mut cache = Cache::new(doc, m);
+    page_parts(doc, places, &mut cache, page, &arrows)
+}
+
+fn page_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, page: PageId, arrows: &[Arrow]) -> Vec<Part> {
+    let mut out = Vec::new();
+    for a in arrows {
+        let value = cache.text(doc, places, a);
+        if !value.is_empty() && a.stored.is_none_or(|t| t.shown) {
+            out.push(reference_part(doc, a, value, cache));
+        }
+    }
+    out.extend(caption_parts(doc, places, cache, arrows, page));
+    out
+}
+
+/// What the arrows of names `names` show, by page: their reference texts, and every caption run
+/// part on a page that holds one of them. For comparing before and after a commit.
+pub fn shown_measured(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<String>, m: &dyn Look) -> BTreeMap<PageId, Vec<Part>> {
+    let mut out: BTreeMap<PageId, Vec<Part>> = BTreeMap::new();
+    if names.is_empty() {
+        return out;
+    }
+    let mut cache = Cache::new(doc, m);
+    let mut pages: BTreeSet<PageId> = BTreeSet::new();
+    for n in names {
+        let Some((_, members)) = group_named(doc, n) else { continue };
+        for rid in members {
+            let Some(a) = arrow(doc, rid) else { continue };
+            pages.insert(a.page);
+            let value = cache.text(doc, places, &a);
+            if !value.is_empty() && a.stored.is_none_or(|t| t.shown) {
+                let part = reference_part(doc, &a, value, &mut cache);
+                out.entry(a.page).or_default().push(part);
+            }
+        }
+    }
+    for page in pages {
+        let arrows: Vec<Arrow> = arrows_on(doc, page).into_iter().filter(|a| caption_of(doc, a.aid).is_some()).collect();
+        let parts = caption_parts(doc, places, &mut cache, &arrows, page);
+        out.entry(page).or_default().extend(parts);
+    }
+    out
+}
+
+// ---------------------------------------------------------------- per commit
+
+/// The names the references of the project share, with how many ends each has; those waiting for a second end first.
+pub fn names_shared(doc: &Document) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    let mut last = String::new();
+    for (key, a) in doc.continuation_names() {
+        match out.last_mut().filter(|_| key == last) {
+            Some((_, n)) => *n += 1,
+            None => {
+                out.push((display_name(doc, a), 1));
+                last = key.to_string();
+            }
+        }
+    }
+    out.sort_by_key(|(_, n)| *n > 1);
+    out
+}
+
+/// The continuation names `ops` could change the texts or runs of, looked up in `doc` (called on
+/// the state before and after the ops).
+pub fn names_named(doc: &Document, ops: &[Op]) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for e in &ecad_model::document::effect::Effects::of(ops) {
+        names_named_by(doc, e, &mut out);
+    }
+    out
+}
+
+/// One effect of [`names_named`]: adds to `out` the continuation names `effect` could change the
+/// texts or runs of, looked up in `doc`.
+pub(crate) fn names_named_by(doc: &Document, effect: &ecad_model::document::effect::Effect<'_>, out: &mut BTreeSet<String>) {
+    use ecad_model::document::effect::Effect;
+    let rep = |out: &mut BTreeSet<String>, r: &Representation| {
+        if let Subject::Aid(a) = r.subject {
+            out.extend(name_of(doc, a));
+        }
+    };
+    match effect {
+        Effect::Item { id, .. } => {
+            if let Some((_, r)) = doc.representation_of_item(*id) {
+                rep(out, r);
+            }
+        }
+        Effect::Rep { before, after, .. } => {
+            for r in before.iter().chain(after.iter()) {
+                rep(out, r);
+            }
+        }
+        Effect::Aid { before, after, .. } => {
+            for a in before.iter().chain(after.iter()) {
+                out.extend(continuation_key(a));
+            }
+        }
+        Effect::Definition { id, .. } => {
+            for item in doc.items_using(*id) {
+                if let Some((_, r)) = doc.representation_of_item(item) {
+                    rep(out, r);
+                }
+            }
+        }
+        Effect::Page { .. }
+        | Effect::Layer { .. }
+        | Effect::Device { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::DeviceLink { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Wire { .. }
+        | Effect::Route { .. }
+        | Effect::Cable { .. }
+        | Effect::Prop { .. }
+        | Effect::Settings { .. }
+        | Effect::Version { .. }
+        | Effect::Folder { .. }
+        | Effect::Style { .. }
+        | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::Designation { .. }
+        | Effect::Project { .. }
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => {}
+    }
+}
+
+/// The names of the arrows on `page` (through the page index and the reference index).
+pub(crate) fn names_on(doc: &Document, idx: &RefIndex, page: PageId) -> BTreeSet<String> {
+    doc.representations_on(page)
+        .filter(|(rid, _)| matches!(idx.member(*rid), Some((Group::Continuation(_), _))))
+        .filter_map(|(_, r)| match r.subject {
+            Subject::Aid(a) => name_of(doc, a),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether a project key redraws every page with an arrow: this area's keys, the reference and
+/// caption texts' style choices (`text.reference.style`, `text.continuation_caption.style`) and
+/// the project font. A change inside those text styles is [`is_wide_style`].
+pub(crate) fn is_wide_key(key: &str) -> bool {
+    ecad_model::naming::keys::in_area(key, ecad_model::naming::keys::Area::Continuation)
+        || matches!(ecad_model::naming::keys::text_kind(key), Some("reference" | "continuation_caption"))
+        || key == ecad_model::look::FONT_KEY
+}
+
+/// Whether a change of text style `id` redraws every page with an arrow: it is the
+/// style the reference or the caption text uses.
+pub(crate) fn is_wide_style(doc: &Document, look: &dyn Look, id: &ecad_model::StyleRef) -> bool {
+    use ecad_model::look::TextKind;
+    let at = ecad_model::registry::Scope::project();
+    *id == look.style_ref(doc, TextKind::Reference, at) || *id == look.style_ref(doc, TextKind::ContinuationCaption, at)
+}
+
+// ---------------------------------------------------------------- captions
+
+/// Refusal of an aid ID that names no continuation arrow.
+pub const NO_SUCH_ARROW: &str = "There is no such reference arrow.";
+
+/// The caption to store on aid `a` for a typed `value`: `None` removes it.
+///
+/// # Errors
+/// `a` is not a continuation arrow, or the caption breaks [`CAPTION_RULE`].
+pub(crate) fn caption_value(doc: &Document, a: AidId, value: Option<&str>) -> Result<Option<String>, CmdError> {
+    match doc.aids().get(&a) {
+        Some(Aid::Continuation { .. }) => caption_text(value),
+        Some(Aid::Box(_)) => Err(CmdError::refused("Only reference arrows have a caption; that is a location box.")),
+        Some(Aid::Outline(_) | Aid::Cloud(_)) | None => Err(CmdError::refused(NO_SUCH_ARROW)),
+    }
+}
+
+/// A typed caption, checked: `None` (remove) for nothing or blanks.
+///
+/// # Errors
+/// [`CAPTION_RULE`]: a control character (a line break included), or more than 80 characters.
+pub fn caption_text(value: Option<&str>) -> Result<Option<String>, CmdError> {
+    let Some(v) = value else { return Ok(None) };
+    // A typed `\n` (backslash, n) is a line break, as is a real one.
+    let v = v.replace("\\n", "\n").replace("\r\n", "\n");
+    if v.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(CmdError::refused(CAPTION_RULE));
+    }
+    let t = v.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
+    if t.is_empty() {
+        return Ok(None);
+    }
+    if t.chars().count() > MAX_CAPTION_CHARS {
+        return Err(CmdError::refused(CAPTION_RULE));
+    }
+    Ok(Some(t))
+}
+
+// ---------------------------------------------------------------- reading
+
+/// The other end Go to Reference goes to from arrow `source`: `target` when it
+/// is one, else the one after `last` (the place it went to last time) in sorted order, wrapping,
+/// else the first.
+pub fn goto(doc: &Document, source: RepresentationId, target: Option<RepresentationId>, last: Option<(PageId, Pt)>) -> Option<RepresentationId> {
+    let ends = other_ends(doc, source);
+    if let Some(t) = target {
+        return ends.iter().any(|e| e.rep == t).then_some(t);
+    }
+    let at = |e: &End| doc.representations().get(&e.rep).and_then(|r| crate::references::devices::classify::anchor(doc, r));
+    let i = last.and_then(|(page, p)| ends.iter().position(|e| e.page == page && at(e).is_some_and(|a| a.x == p.x && a.y == p.y)));
+    let next = match i {
+        Some(i) => ends.get(i.saturating_add(1)).or_else(|| ends.first()),
+        None => ends.first(),
+    };
+    next.map(|e| e.rep)
+}
+
+/// One other end in words: `102-C-2  page 102 "Supply"`.
+pub(crate) fn end_words(doc: &Document, e: &End) -> String {
+    format!("{}  {}", e.text, crate::references::cables::page_words(doc, e.page))
+}
+
+/// The other ends of arrow `rep`, each with its words: what Go to reference offers when there are several.
+pub fn end_choices(doc: &Document, rep: RepresentationId) -> Vec<(String, RepresentationId)> {
+    other_ends(doc, rep).into_iter().map(|e| (end_words(doc, &e), e.rep)).collect()
+}
+
+/// Hover lines for arrow `rep` of continuation `c`.
+pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
+    let mut lines = Vec::new();
+    if let Some(cap) = caption_of(doc, c) {
+        lines.push(format!("Caption: {cap}"));
+    }
+    let name = display_name(doc, c);
+    let ends = other_ends(doc, rep);
+    lines.push(match ends.len() {
+        0 => format!("Reference {name}: no other end"),
+        1 => format!("Reference {name}: 1 other end"),
+        n => format!("Reference {name}: {n} other ends"),
+    });
+    lines.extend(ends.iter().take(HOVER_ENDS).map(|e| format!("  {}", end_words(doc, e))));
+    if ends.len() > HOVER_ENDS {
+        lines.push(format!("  +{} more", ends.len() - HOVER_ENDS));
+    }
+    lines.into_iter().map(crate::hover::HoverLine::from).collect()
+}
+
+/// Whether a wire on arrow `a` (pointing `direction`) leaves its point the way the arrow points: it
+/// lands on the tip, or on the tail and runs on under the arrow.
+fn wire_runs_along(doc: &Document, a: AidId, direction: Direction) -> bool {
+    let u = direction.unit();
+    doc.connection_points_of(a).any(|(t, p)| {
+        if p.key.as_ref() == Some(&ecad_model::PointKey::def("2")) && doc.routes_at(t).next().is_some() {
+            return true;
+        }
+        doc.routes_at(t).filter_map(|r| doc.routes().get(&r)).any(|route| {
+            let n = route.points.len();
+            route.ends.iter().enumerate().filter(|(_, e)| e.point() == Some(t)).any(|(i, _)| {
+                let (at, next) = if i == 0 {
+                    (route.points.first(), route.points.get(1))
+                } else {
+                    (n.checked_sub(1).and_then(|k| route.points.get(k)), n.checked_sub(2).and_then(|k| route.points.get(k)))
+                };
+                at.zip(next).is_some_and(|(a, b)| (b.x - a.x) * u.x + (b.y - a.y) * u.y > 1e-9)
+            })
+        })
+    })
+}
+
+// ---------------------------------------------------------------- an arrow's two places to land
+
+/// Where on its arrow a wire lands: the tail (the arrow points away from the wire) or the tip (it points onto it).
+fn place_word(doc: &Document, t: ecad_model::ConnectionPointId) -> &'static str {
+    if doc.connection_points().get(&t).and_then(|x| x.key.as_ref()) == Some(&ecad_model::PointKey::def("2")) { "tip" } else { "tail" }
+}
+
+/// Another place of the arrow that point `t` belongs to that already has a wire, when `t` is a continuation's point.
+/// An arrow's tail and tip are two places to land one point: a wire lands on one of them, never both.
+pub(crate) fn other_place_wired(doc: &Document, t: ecad_model::ConnectionPointId) -> Option<ecad_model::ConnectionPointId> {
+    let aid = doc.connection_points().get(&t)?.owner.aid()?;
+    doc.connection_points_of(aid).map(|(p, _)| p).find(|p| *p != t && doc.routes_at(*p).next().is_some())
+}
+
+/// The refusal for landing a wire on point `t` of an arrow whose other place has a wire, in words.
+pub fn second_landing(doc: &Document, t: ecad_model::ConnectionPointId) -> Option<CmdError> {
+    let other = other_place_wired(doc, t)?;
+    Some(CmdError::refused(format!(
+        "That arrow already has a wire on its {}; a wire lands on the {} or the {} of an arrow, never both. Move the wire there, or place another arrow.",
+        place_word(doc, other),
+        place_word(doc, other),
+        place_word(doc, t)
+    )))
+}
+
+// ---------------------------------------------------------------- an arrow's symbol
+
+/// A symbol a continuation arrow can be drawn with: a built-in starter (open or filled head) or a project symbol made as
+/// a continuation (a definition with the arrow's two points: its tail at the origin and its tip on the negative y axis,
+/// two places to land one point).
+#[derive(Debug, Clone, Copy)]
+pub enum ArrowSymbol {
+    Starter(&'static crate::symbols::Starter),
+    /// An embedded project definition that passed [`check_arrow_definition`].
+    Project(ecad_model::DefinitionId),
+}
+
+/// The word that picks the project's own choice of continuation symbol (`continuation.symbol`).
+pub const PROJECT_CHOICE: &str = "continuation";
+/// The word that picks the built-in open-head arrow whatever the project's choice.
+pub const OPEN_HEAD: &str = "continuation_open";
+
+/// Whether `def` can draw a continuation arrow: exactly two connection points, `1` (the tail) at the origin and `2` (the
+/// tip) on the negative y axis.
+///
+/// # Errors
+/// The way it falls short, in words.
+pub fn check_arrow_definition(def: &ecad_model::Definition) -> Result<(), CmdError> {
+    let at = |k: &str| def.connection_points.iter().find(|p| p.key == ecad_model::PointKey::def(k)).map(|p| p.at);
+    let ok = def.connection_points.len() == 2
+        && at("1").is_some_and(|p| p.x.abs() < 1e-9 && p.y.abs() < 1e-9)
+        && at("2").is_some_and(|p| p.x.abs() < 1e-9 && p.y < -1e-9);
+    if ok {
+        Ok(())
+    } else {
+        Err(CmdError::refused(
+            "A reference arrow's symbol has two connection points: `1`, the tail, at the origin, and `2`, the tip, straight below it.",
+        ))
+    }
+}
+
+/// The symbol `key` names for an arrow: `continuation` is the project's choice (`continuation.symbol`), `continuation_open`
+/// and `continuation_filled` the built-in ones, else a project symbol's key.
+///
+/// # Errors
+/// A key that is no continuation symbol, in words.
+pub fn arrow_symbol(doc: &Document, key: &str) -> Result<ArrowSymbol, CmdError> {
+    let starter = |k: crate::symbols::StarterKey| ArrowSymbol::Starter(crate::symbols::catalogue::starter(k));
+    let key = key.trim();
+    if key.eq_ignore_ascii_case(PROJECT_CHOICE) {
+        let chosen = ecad_model::registry::resolve(doc, &crate::defaults::continuations::SYMBOL, ecad_model::registry::Scope::project()).text();
+        let chosen = chosen.trim();
+        // A choice that no longer names a symbol falls back to the open head.
+        return Ok(if chosen.is_empty() || chosen.eq_ignore_ascii_case(PROJECT_CHOICE) {
+            starter(crate::symbols::StarterKey::Continuation)
+        } else {
+            arrow_symbol(doc, chosen).unwrap_or_else(|_| starter(crate::symbols::StarterKey::Continuation))
+        });
+    }
+    if key.eq_ignore_ascii_case(OPEN_HEAD) {
+        return Ok(starter(crate::symbols::StarterKey::Continuation));
+    }
+    if key.eq_ignore_ascii_case("continuation_filled") {
+        return Ok(starter(crate::symbols::StarterKey::ContinuationFilled));
+    }
+    let v = crate::symbols::project::project_by_key(doc, key).ok_or_else(|| {
+        CmdError::refused(format!(
+            "`{key}` is no reference arrow's symbol: use continuation, continuation_open, continuation_filled or a project symbol made as a reference arrow."
+        ))
+    })?;
+    check_arrow_definition(v.def)?;
+    Ok(ArrowSymbol::Project(v.id))
+}
+
+/// The project's own symbols an arrow can be drawn with: each one's name and key, by name.
+pub fn project_arrow_symbols(doc: &Document) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = crate::symbols::project::project_symbols(doc)
+        .into_iter()
+        .filter(|v| check_arrow_definition(v.def).is_ok())
+        .filter_map(|v| Some((v.def.name.to_string(), v.key()?.to_string())))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Whether `key` could name an arrow's symbol (so `place` takes it as an arrow rather than a device symbol).
+pub fn names_an_arrow_symbol(doc: &Document, key: &str) -> bool {
+    let k = key.trim();
+    k.eq_ignore_ascii_case(PROJECT_CHOICE)
+        || k.eq_ignore_ascii_case(OPEN_HEAD)
+        || k.eq_ignore_ascii_case("continuation_filled")
+        || crate::symbols::project::project_by_key(doc, k).is_some_and(|v| check_arrow_definition(v.def).is_ok())
+}
+
+/// What arrow symbol `symbol` draws.
+///
+/// # Errors
+/// It is in the project no more, or the starter cannot be built (never expected).
+pub fn arrow_definition(doc: &Document, symbol: ArrowSymbol) -> Result<&ecad_model::Definition, CmdError> {
+    match symbol {
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).ok_or(CmdError::refused(NO_SUCH_ARROW)),
+        ArrowSymbol::Starter(s) => Ok(s.definition()?),
+    }
+}
+
+/// The ops that draw every symbol representation of arrow `aid` with `symbol`: the definition embedded when the
+/// project lacks it, and each of the arrow's symbol items given it. The aid, its points, its landing and its name stay.
+/// Empty when it is drawn so already.
+///
+/// # Errors
+/// No such arrow, or a symbol that cannot be drawn.
+pub fn switch_ops(doc: &Document, ids: &mut ecad_model::IdAllocator, aid: AidId, symbol: ArrowSymbol) -> Result<Vec<Op>, CmdError> {
+    if continuation(doc, aid).is_none() {
+        return Err(CmdError::refused(NO_SUCH_ARROW));
+    }
+    let mut ops = Vec::new();
+    let def = match symbol {
+        ArrowSymbol::Project(id) => id,
+        ArrowSymbol::Starter(s) => match crate::symbols::catalogue::embedded(doc, s) {
+            Some(d) => d,
+            None => {
+                let d: ecad_model::DefinitionId = ids.fresh();
+                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+                d
+            }
+        },
+    };
+    let mut changed = false;
+    for (_, r) in doc.representations_of(Subject::Aid(aid)).filter(|(_, r)| r.form == Form::Symbol) {
+        let Some(&item_id) = r.items.first() else { continue };
+        let Some(item) = doc.items().get(&item_id) else { continue };
+        let ecad_model::ItemKind::Symbol(inst) = &item.kind else { continue };
+        if inst.definition == def {
+            continue;
+        }
+        let mut after = item.clone();
+        if let ecad_model::ItemKind::Symbol(i) = &mut after.kind {
+            i.definition = def;
+        }
+        ops.push(Op::ModifyItem { id: item_id, before: item.clone(), after });
+        changed = true;
+    }
+    Ok(if changed { ops } else { Vec::new() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ecad_model::geometry::units::{Degrees, Radians};
+
+    #[test]
+    fn the_caption_rule() {
+        assert_eq!(caption_text(Some("  TO CONTROL SUPPLY ")).unwrap().as_deref(), Some("TO CONTROL SUPPLY"));
+        assert_eq!(caption_text(Some("   ")).unwrap(), None);
+        assert_eq!(caption_text(None).unwrap(), None);
+        assert_eq!(caption_text(Some("A\nB")).unwrap().as_deref(), Some("A\nB"));
+        assert_eq!(caption_text(Some("A\\nB")).unwrap().as_deref(), Some("A\nB"), "a typed \\n is a break");
+        assert_eq!(caption_text(Some("A\u{7}B")).unwrap_err().to_string(), CAPTION_RULE);
+        assert_eq!(caption_text(Some(&"x".repeat(81))).unwrap_err().to_string(), CAPTION_RULE);
+        assert!(caption_text(Some(&"x".repeat(80))).is_ok());
+        assert!(caption_text(Some(&"x".repeat(10_000))).is_err());
+    }
+
+    #[test]
+    fn the_directions() {
+        let at =
+            |deg: f64, mirror: bool| direction(&Placement { origin: Pt::new(10.0, 10.0), rotation: Radians::from(Degrees(deg)), mirror, scale: 1.0 });
+        assert_eq!(at(0.0, false), Some(Direction::Down));
+        assert_eq!(at(180.0, false), Some(Direction::Up));
+        assert_eq!(at(90.0, false), Some(Direction::Right));
+        assert_eq!(at(270.0, false), Some(Direction::Left));
+        assert_eq!(direction(&Placement { origin: Pt::new(0.0, 0.0), rotation: Radians(0.0), mirror: false, scale: 0.0 }), None);
+    }
+
+    #[test]
+    fn the_text_lists_three_then_more() {
+        let page = PageId(1);
+        let end = |n: u128, t: &str| End { rep: RepresentationId(n), page, key: None, text: t.into() };
+        let ends = vec![end(1, "1-A-1"), end(2, "2-A-1"), end(3, "3-A-1"), end(4, "4-A-1"), end(5, "5-A-1")];
+        assert_eq!(text_for(&ends, RepresentationId(1), true, 3), "2-A-1, 3-A-1, 4-A-1, +1");
+        assert_eq!(text_for(&ends, RepresentationId(9), false, 1), "1-A-1, +4");
+        assert_eq!(text_for(&ends[..1], RepresentationId(1), true, 3), "");
+    }
+}

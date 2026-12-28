@@ -1,0 +1,61 @@
+[package]
+name = "ecad-app"
+description = "ECAD application: the shell, panels, dialogs and lists of the ECAD desktop program "
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-engine = { path = "../../crates/ecad-engine" }
+ecad-model = { workspace = true }
+ecad-file = { workspace = true }
+# The debugger shows times as the store writes them (`ecad_store::disk::utc`).
+ecad-store = { workspace = true }
+thiserror = { workspace = true }
+# The release check plan, by its own path.
+ecad-electrical = { workspace = true }
+ecad-drawing-style = { workspace = true }
+# The style, fonts and primitives of ECAD's interface.
+ecad-widgets = { path = "../../crates/ecad-widgets" }
+# The canvas and its page view.
+ecad-canvas = { workspace = true, features = ["view"] }
+# The window, with the system clipboard; `persistence`
+# remembers the window's size and position.
+eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "accesskit", "wayland", "x11", "persistence"] }
+serde_json = { workspace = true }
+# The shell state and page views in eframe storage.
+serde = { workspace = true }
+egui = { version = "0.37", default-features = false }
+# `tr!`: a message id checked at build time against `locales/en.json`.
+ecad-text-macros = { path = "../../crates/ecad-text-macros" }
+# The default host's UTC times (house rule: time goes through chrono); no clock of its own.
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+# The system's file pickers, as a service the program installs (craft-dialogs on the desktop;
+# none by default); `ScriptedFiles` answers them in tests.
+craft-ui = { workspace = true }
+craft-window = { workspace = true }
+craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+
+[dev-dependencies]
+# An exported workbook is read back.
+calamine = { version = "0.39.0", default-features = false }
+# Every test run checks invariants in full as well (verify mode).
+ecad-model = { workspace = true, features = ["verify-invariants"] }
+# The UI tests apply ops directly with `apply_ops` (test-only feature); the bridge tests make an
+# ECAD command panic (fault injection); one rebuilds what is kept by hand (`test-support`).
+ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "test-support", "fault-injection"] }
+# The close tests keep the disk busy.
+ecad-store = { workspace = true, features = ["fault-injection"] }
+# Clicks through the window without a screen.
+egui_kittest = "=0.37.0"
+# The print test reads the text a PDF page shows (its streams are deflated).
+flate2 = "1"
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }
+# The Images list is shown with pictures made in its tests.
+craft-image-codecs = { workspace = true }

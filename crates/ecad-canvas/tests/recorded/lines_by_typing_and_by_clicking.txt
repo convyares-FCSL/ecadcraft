@@ -1,0 +1,135 @@
+> line
+  said: Command: LINE
+  prompt: "Specify first point:"
+> 1,1
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1,1 b 0,0]
+  last point: 1,1
+> :at 9,4
+  band: [line #0 a 1,1 b 9,4]
+> @5,0
+  band: [line #0 a 6,1 b 9,4]
+  last point: 6,1
+  shapes + [line #688 a 1,1 b 6,1]
+> @3<90
+  prompt: "Specify next point or [Close/Undo]:"
+  band: [line #0 a 6,4 b 9,4]
+  last point: 6,4
+  shapes + [line #689 a 6,1 b 6,4]
+> 10<45
+  band: [line #0 a 7.071068,7.071068 b 9,4]
+  last point: 7.071068,7.071068
+  shapes + [line #690 a 6,4 b 7.071068,7.071068]
+> :at 200,3
+  band: [line #0 a 7.071068,7.071068 b 200,3]
+> 7.5
+  band: [line #0 a 14.569399,6.912843 b 200,3]
+  last point: 14.569399,6.912843
+  shapes + [line #691 a 7.071068,7.071068 b 14.569399,6.912843]
+> u
+  band: [line #0 a 7.071068,7.071068 b 200,3]
+  shapes - [691]
+> 3/4
+  band: [line #0 a 7.820901,7.055245 b 200,3]
+  last point: 7.820901,7.055245
+  shapes + [line #692 a 7.071068,7.071068 b 7.820901,7.055245]
+> :ortho on
+> 12
+  band: [line #0 a 19.820901,7.055245 b 200,3]
+  last point: 19.820901,7.055245
+  shapes + [line #693 a 7.820901,7.055245 b 19.820901,7.055245]
+> 1'6"
+  band: [line #0 a 37.820901,7.055245 b 200,3]
+  last point: 37.820901,7.055245
+  shapes + [line #694 a 19.820901,7.055245 b 37.820901,7.055245]
+> :ortho off
+> nonsense
+  said: Point or option keyword required.
+> undo
+  band: [line #0 a 19.820901,7.055245 b 200,3]
+  shapes - [694]
+> c
+  prompt: null
+  band: []
+  shapes + [line #695 a 19.820901,7.055245 b 1,1]
+  undo + ["Line"]
+> 
+  said: Command: LINE
+  prompt: "Specify first point:"
+> 2,2 3,3 3,3
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 3,3 b 200,3]
+  last point: 3,3
+  shapes + [line #696 a 2,2 b 3,3]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> l 0,0 10,0 10,10 c
+  said: Command: LINE
+  last point: 10,10
+  shapes + [line #697 a 0,0 b 10,0; line #698 a 10,0 b 10,10; line #699 a 10,10 b 0,0]
+  undo, in another order: ["Line"; "Line"; "Line"]
+> u
+  said: Command: U
+  said: Line
+  shapes - [697; 698; 699]
+  undo, in another order: ["Line"; "Line"]
+  redo + ["Line"]
+> redo
+  said: Command: REDO
+  said: Line
+  shapes + [line #697 a 0,0 b 10,0; line #698 a 10,0 b 10,10; line #699 a 10,10 b 0,0]
+  undo, in another order: ["Line"; "Line"; "Line"]
+  redo - ["Line"]
+> u
+  said: Command: U
+  said: Line
+  shapes - [697; 698; 699]
+  undo, in another order: ["Line"; "Line"]
+  redo + ["Line"]
+> u
+  said: Command: U
+  said: Line
+  shapes - [696]
+  undo, in another order: ["Line"]
+  redo, in another order: ["Line"; "Line"]
+> redo
+  said: Command: REDO
+  said: Line
+  shapes + [line #696 a 2,2 b 3,3]
+  undo, in another order: ["Line"; "Line"]
+  redo, in another order: ["Line"]
+> line
+  said: Command: LINE
+  prompt: "Specify first point:"
+> 5,5
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 5,5 b 200,3]
+  last point: 5,5
+> :esc
+  said: *Cancel*
+  prompt: null
+  band: []
+> :esc
+> line {"points": [[0,0],[1,1],[1,1],[4,0]], "closed": true}
+  said: {"handles":["2B9","2BA","2BB"]}
+  shapes + [line #697 a 0,0 b 1,1; line #698 a 1,1 b 4,0; line #699 a 4,0 b 0,0]
+  undo, in another order: ["Line"; "Line"; "Line"]
+  redo - ["Line"]
+> line {"points": [[0,0]]}
+  answer: {error "invalid parameters for `line`: need at least 2 different points"}
+> line {"points": 3}
+  answer: {error "invalid parameters for `line`: `points` [[x,y],...] (2 or more) is required"}
+> line {bad
+  answer: {error "invalid parameters for `line`: key must be a string at line 1 column 2"}
+> nothing
+  answer: {error "unknown command `nothing`"}
+> LINE 1,1 2,2
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 2,2 b 200,3]
+  last point: 2,2
+  shapes + [line #700 a 1,1 b 2,2]
+> circle
+  said: Point or option keyword required.

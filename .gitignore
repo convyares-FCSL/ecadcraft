@@ -7,13 +7,18 @@
 /temp/
 .DS_Store
 *.swp
-/apps/cadcraft-web/dist/
 /.claude/worktrees/
 
-# Checked out inside the workspace by the shared nightly workflows (craft-common-actions):
-# nightly_init refuses to build from a tree where these show up as changes.
-/.nightly-tools
-/.nightly-input
-/craft-i18n
-/craft-fonts
 __pycache__/
+
+# Local chat history, hand-overs and confidential files, wherever a checkout keeps them: never pushed
+private/
+
+# Projects a test or a manual run leaves in the source tree (brief 017 review): never committed.
+# The golden files of the format tests and the base of the damaged-page corpus are the only tracked projects.
+*.ecadproj
+*.ecadproj.lock
+!/crates/ecad-file/tests/golden/*.ecadproj
+!/crates/ecad-file/tests/damaged/*.ecadproj
+# The sample projects given with the program.
+!/samples/*.ecadproj

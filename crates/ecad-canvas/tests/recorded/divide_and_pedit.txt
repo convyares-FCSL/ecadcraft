@@ -1,0 +1,183 @@
+> line 1000,0 1100,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1100,0 b 0,0]
+  last point: 1100,0
+  shapes + [line #688 a 1000,0 b 1100,0]
+> 
+  prompt: null
+  band: []
+  undo + ["Line"]
+> line 1020,-10 1020,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1020,40 b 0,0]
+  last point: 1020,40
+  shapes + [line #689 a 1020,-10 b 1020,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"]
+> line 1040,-10 1040,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1040,40 b 0,0]
+  last point: 1040,40
+  shapes + [line #690 a 1040,-10 b 1040,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"]
+> line 1060,-10 1060,40
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1060,40 b 0,0]
+  last point: 1060,40
+  shapes + [line #691 a 1060,-10 b 1060,40]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"]
+> circle 1130,0 20
+  said: Command: CIRCLE
+  last point: 1130,0
+  shapes + [circle #692 center 1130,0 radius 20]
+  undo + ["Circle"]
+> line 1100,5 1160,5
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1160,5 b 0,0]
+  last point: 1160,5
+  shapes + [line #693 a 1100,5 b 1160,5]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"]
+> pline 1000,60 1040,60 a 1060,80 l 1060,120 1000,120 1000,60
+  said: Command: PLINE
+  said: Current line-width is 0.0000
+  prompt: "Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]:"
+  band: [line #0 a 1000,60 b 0,0]
+  last point: 1000,60
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  band: []
+  undo + ["Polyline"]
+> div 1050,0
+  said: Command: DIVIDE
+  prompt: "Enter the number of segments:"
+  last point: 1050,0
+> 4
+  prompt: null
+  shapes + [point #695 p 1025,0; point #696 p 1050,0; point #697 p 1075,0]
+  undo + ["Divide"]
+> div 1130,20
+  said: Command: DIVIDE
+  prompt: "Enter the number of segments:"
+  last point: 1130,20
+> 6
+  prompt: null
+  shapes + [point #698 p 1150,0; point #699 p 1140,17.320508; point #700 p 1120,17.320508; point #701 p 1110,0; point #702 p 1120,-17.320508; point #703 p 1140,-17.320508]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Divide"; "Divide"]
+> div 1030,60
+  said: Command: DIVIDE
+  prompt: "Enter the number of segments:"
+  last point: 1030,60
+> 1
+  said: Requires an integer between 2 and 32767.
+> 5
+  prompt: null
+  shapes + [point #704 p 1046.18034,60.97887; point #705 p 1060,101.150444; point #706 p 1032.566371,120; point #707 p 1000,106.283185]
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Divide"; "Divide"; "Divide"]
+> line 1300,0 1310,0
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1310,0 b 0,0]
+  last point: 1310,0
+  shapes + [line #708 a 1300,0 b 1310,0]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Divide"; "Divide"; "Divide"; "Line"]
+> line 1310,0 1310,10
+  said: Command: LINE
+  prompt: "Specify next point or [Undo]:"
+  band: [line #0 a 1310,10 b 0,0]
+  last point: 1310,10
+  shapes + [line #709 a 1310,0 b 1310,10]
+> 
+  prompt: null
+  band: []
+  undo, in another order: ["Line"; "Line"; "Line"; "Line"; "Circle"; "Line"; "Polyline"; "Divide"; "Divide"; "Divide"; "Line"; "Line"]
+> arc c 1310,20 1310,10 1320,20
+  said: Command: ARC
+  last point: 1320,20
+  shapes + [arc #710 center 1310,20 radius 10 start 4.712389]
+  undo + ["Arc"]
+> pe 1305,0
+  said: Command: PEDIT
+  prompt: "Object selected is not a polyline. Do you want to turn it into one? [Yes/No] <Yes>:"
+  selection + [709]
+  last point: 1305,0
+> 
+  prompt: "Enter an option [Close/Join/Undo]:"
+  shapes + [lwPolyline #709 vertices [{p 1310,0}; {p 1310,10}]]
+> j 1310,5 1313,11
+  said: 1 found, 1 total
+  said: 1 found, 1 total
+  prompt: "Select objects:"
+  selection - [709]
+  selection + [710]
+> 
+  said: 1 segments added to polyline
+  prompt: "Enter an option [Close/Join/Undo]:"
+  selection - [710]
+  selection + [709]
+  shapes - [710]
+  shapes + [lwPolyline #709 vertices [{p 1310,0}; {bulge 0.414214 p 1310,10}; {p 1320,20}]]
+  previous + [710]
+> c
+  prompt: "Enter an option [Open/Join/Undo]:"
+  shapes + [lwPolyline #709 closed true vertices [{p 1310,0}; {bulge 0.414214 p 1310,10}; {p 1320,20}]]
+> o
+  prompt: "Enter an option [Close/Join/Undo]:"
+  shapes + [lwPolyline #709 vertices [{p 1310,0}; {bulge 0.414214 p 1310,10}; {p 1320,20}]]
+> u
+  prompt: "Enter an option [Open/Join/Undo]:"
+  shapes + [lwPolyline #709 closed true vertices [{p 1310,0}; {bulge 0.414214 p 1310,10}; {p 1320,20}]]
+> u
+  prompt: "Enter an option [Close/Join/Undo]:"
+  shapes + [lwPolyline #709 vertices [{p 1310,0}; {bulge 0.414214 p 1310,10}; {p 1320,20}]]
+> 
+  prompt: null
+  selection - [709]
+  undo, in another order: 14 of them, 0 numbers 0, words 1F4260D6h
+> pe 1030,60
+  said: Command: PEDIT
+  prompt: "Enter an option [Close/Join/Undo]:"
+  selection + [694]
+  last point: 1030,60
+> c
+  prompt: "Enter an option [Open/Join/Undo]:"
+  shapes + [lwPolyline #694 closed true vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> o
+  prompt: "Enter an option [Close/Join/Undo]:"
+  shapes + [lwPolyline #694 vertices [{p 1000,60}; {bulge 0.414214 p 1040,60}; {p 1060,80}; {p 1060,120}; {p 1000,120}; {p 1000,60}]]
+> 
+  prompt: null
+  selection - [694]
+  undo, in another order: 15 of them, 0 numbers 0, words 121E4E91h
+> pe 1130,20
+  said: Command: PEDIT
+  said: Object selected is not a polyline.
+  prompt: "Select polyline:"
+  last point: 1130,20
+> 1150,3
+  said: Object selected is not a polyline.
+  last point: 1150,3
+> n
+> :run divide {}
+  answer: {error "invalid parameters for `divide`: `handle` is required"}
+> :run pedit {}
+  answer: {error "invalid parameters for `pedit`: `handle` is required"}

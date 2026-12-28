@@ -1,0 +1,74 @@
+# Gland types: the standard sizes. A size says nothing of the cable: the diameters a gland takes are its manufacturer's,
+# so they come with a type that has its part, or are typed. No manufacturer's part ships.
+# Values only: each field's kind and label stay in `src/styles/gland.rs`. [fields.gland] are a field's built-in,
+# [styles.gland.<id>] a standard size's values.
+
+[fields.gland]
+size = ""
+diameter_from = ""
+diameter_to = ""
+for_shielded = "no"
+for_armoured = "no"
+on_bom = "yes"
+consumable = "no"
+manufacturer = ""
+manufacturer_part_no = ""
+supplier = ""
+supplier_part_no = ""
+description = ""
+datasheet = ""
+link = ""
+
+[styles.gland.m12]
+size = "M12"
+
+[styles.gland.m16]
+size = "M16"
+
+[styles.gland.m20]
+size = "M20"
+
+[styles.gland.m25]
+size = "M25"
+
+[styles.gland.m32]
+size = "M32"
+
+[styles.gland.m40]
+size = "M40"
+
+[styles.gland.m50]
+size = "M50"
+
+[styles.gland.m63]
+size = "M63"
+
+[styles.gland.pg7]
+size = "PG7"
+
+[styles.gland.pg9]
+size = "PG9"
+
+[styles.gland.pg11]
+size = "PG11"
+
+[styles.gland.pg13_5]
+size = "PG13.5"
+
+[styles.gland.pg16]
+size = "PG16"
+
+[styles.gland.pg21]
+size = "PG21"
+
+[styles.gland.pg29]
+size = "PG29"
+
+[styles.gland.pg36]
+size = "PG36"
+
+[styles.gland.pg42]
+size = "PG42"
+
+[styles.gland.pg48]
+size = "PG48"

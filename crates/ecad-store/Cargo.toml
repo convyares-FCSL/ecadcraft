@@ -1,0 +1,34 @@
+[package]
+name = "ecad-store"
+description = "Storage layer for ECAD files: the redb database handle (open, transactions, reopen), storage backends for tests, files on disk, writer locks (no file format)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The simulators of power loss (`power`) and of a network drive (`drive`): only tests and dev tools enable it; the
+# product never ships it.
+fault-injection = []
+
+[dependencies]
+# The project file's engine: `db` opens the database and runs its transactions; the memory and
+# power-loss backends implement its storage backend.
+redb = { workspace = true }
+# Lock records and history times as UTC dates (house rule: time goes through chrono).
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+# The person's Documents folder, as the system names it: MIT OR Apache-2.0.
+dirs = "7.0.0"
+thiserror = { workspace = true }
+# File identity (device and inode on Unix, volume serial and file index on Windows) without
+# `unsafe` (BurntSushi, Unlicense OR MIT).
+same-file = "1.0.6"
+
+[dev-dependencies]
+# Each test that writes files gets a folder of its own (removed when dropped).
+tempfile = { workspace = true }
+# The tests of a lock on a network drive that goes and comes back.
+ecad-store = { path = ".", features = ["fault-injection"] }
