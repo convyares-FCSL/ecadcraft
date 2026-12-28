@@ -56,9 +56,10 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
                 let which = (col % 4) as usize;
                 let datasheet =
                     Datasheet { size: Some(DeviceSize::new(45.0, 90.0, Some(75.0))), mounting: Some(Mounting::Rail), ..Datasheet::default() };
+                // Tags of one length: a longer one has less room, and is more work to place.
                 let made =
                     Device { location: ecad_model::document::book::Place::manual(Some(LOC)), datasheet: Box::new(datasheet), ..Device::default() };
-                p.devices.insert(device(n), made.with_tag(Some(&format!("-K{n}")), ecad_model::naming::tag::TagState::Fixed));
+                p.devices.insert(device(n), made.with_tag(Some(&format!("-K{}", 1000 + n)), ecad_model::naming::tag::TagState::Fixed));
                 let at = FacePt::new(55.0 + f64::from(col) * 50.0 - if which == 3 { 20.0 } else { 0.0 }, level);
                 let shape = pictures[which].as_ref().map(|(view, _)| ShapeIn3d {
                     size: DeviceSize::new(45.0, 90.0, Some(75.0)),

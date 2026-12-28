@@ -2512,10 +2512,12 @@ fn a_large_cable_continues_in_bounded_time() {
     let field: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(field);
     let started = Instant::now();
-    let v = h.run("addreference", json!({"cable": c.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
+    // The command alone: the harness's check after a step replays the whole history.
+    let v = h.s.execute("addreference", &json!({"cable": c.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     let took = started.elapsed();
+    h.check();
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(N));
-    assert!(took < Duration::from_secs(60), "continuing {N} wires took {took:?}");
+    assert!(took < Duration::from_secs(20), "continuing {N} wires took {took:?}");
     let rid = ref_on(&mut h, supply).unwrap();
     h.activate(supply);
     let u = uid(&mut h, supply);
