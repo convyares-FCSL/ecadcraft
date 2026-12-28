@@ -116,6 +116,6 @@ make sure it follows the clean-room rules above.
    a review comment is a conversation, not an order. We aim to answer within a few days. ECADCraft is a spare-time project,
    so it may take longer.
 3. **Merge.** Only the maintainer merges. Green CI is required but isn't approval on its own. A release is
-   tagged on `dev` after the maintainer's hands-on trial. `main` is updated only when the maintainer decides, with the full test
+   tagged on `dev` when the maintainer says so. `main` is updated only when the maintainer decides, with the full test
    suite and benchmarks.
 

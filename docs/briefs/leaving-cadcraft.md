@@ -1,6 +1,6 @@
 # Leaving CADCraft: one canvas of our own
 
-Status: Approved (owner, 2026-12-23), under way: CADCraft is out of the repository and its results are kept as records; the reorganisation of section 6 is what is left
+Status: Approved (owner, 2026-12-23), built: CADCraft is out of the repository, its results are kept as records, and the repository is reorganised as section 6 says
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
 part of 0.3.0 ([roadmap](../roadmap.md))
 

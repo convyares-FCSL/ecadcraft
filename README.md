@@ -24,7 +24,7 @@ that records every change, so it opens anywhere, works offline, and is never a b
 It is for the designer who draws control panels without a CAD administrator: one person, or a team of two or three. Why
 and how: [What ECAD is for](docs/design/product.md).
 
-> **Pre-alpha.** The file format and the model are still changing, and a file from one build may not open in the next until
+> **Pre-alpha, version 0.3.0.** The file format and the model are still changing, and a file from one build may not open in the next until
 > the format is fixed in 0.5.0. Don't use it for production drawings yet. There is no installer or download: you
 > [build it from source](#try-it), on Windows or Linux.
 

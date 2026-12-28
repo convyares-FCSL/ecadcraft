@@ -26,7 +26,8 @@ rule changes, change it here, in the same commit as the change of practice.
   change in the same release regenerates the golden project and the pin at that number.
 - **The owner merges.** Agents never merge, auto-merge, delete branches or force-push. A PR goes to the owner only
   when its CI is green and it merges cleanly.
-- **Releases are tagged on `dev`,** after the owner's trial of a stamped build of that commit. There is no pull request into
+- **Releases are tagged on `dev`,** with the owner's yes, once the full suite has passed and a stamped build of that commit has been
+  checked in its windows. The owner's full trial follows the tag, and what it finds is reviewed for the next release. There is no pull request into
   `main` for a release. `main` is updated only when the owner says, with the full tests.
 - **Only wrong wiring, a wrong BOM or lost work holds a tag.** Anything else goes on the roadmap. The last fixes get the quick
   check and the tests for the code they touch; agent and page tests that use the API run alongside or after.
@@ -176,8 +177,8 @@ rule changes, change it here, in the same commit as the change of practice.
   - **Roadmap items run as a rolling wave** ("Release shape" above): a lane keeps its
     worktree and build, and its context is cleared after each item. Items are merged locally into one
     branch, checked once, and go up as one PR.
-  - **Release:** the owner tries a stamped build of `dev`, and tags that commit. No PR into `main` and no
-    full suite: the last fixes have had the quick check and the tests of the code they touch. Only
+  - **Release:** the text is read once more, the full suite runs, a stamped build of `dev` is checked in its windows, and that
+    commit is tagged with the owner's yes. No PR into `main`. The owner's full trial follows. Only
     wrong wiring, a wrong BOM or lost work holds a tag; anything else goes on the roadmap.
   - **QA gate:** the PR from `dev` into `main`, occasional and only when the owner says. It runs the full
     suite (CI's full jobs, screenshots, `cargo xtask bench`). Only the owner merges it. Before it, the
@@ -341,7 +342,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   missing component is added to `ecad_widgets` and its gallery (`showcase::components`), not drawn in the
   panel.
 - Versions: product version in `Cargo.toml` (`dev` carries the next release with `-dev`; the last PR before
-  the owner's trial drops the suffix, and the tag follows), release tags `ecad-v…`, format
+  the tag drops the suffix), release tags `ecad-v…`, format
   versions independent of the product version.
 
 ## Where docs go
@@ -407,7 +408,7 @@ Loop for each brief in `docs/briefs/` (owner decisions, 2026-11-08 and 2026-11-1
 findings, and the re-test or re-review covers only what failed. After three failed rounds, stop and
 report to the owner.
 
-A release is the owner's trial of a stamped build of `dev`, then the tag. The QA gate is separate and
+A release is a stamped build of `dev`, checked, then the tag, then the owner's trial. The QA gate is separate and
 runs only when the owner asks: the tidy-up PR into `dev` (see "Branches and testing"), then a PR from
 `dev` into `main` with the full suite, screenshots and the full bench.
 

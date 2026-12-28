@@ -19,7 +19,8 @@ says how an item is built; it never holds an item this page does not.
 
 ## In progress
 
-**0.3.0:** what is left is under its heading below. 0.2.7, full parity, is tagged. The live list of work is the
+**0.3.0** is built: every item up to its heading below has its `✓`. The owner's full trial comes next, then a review of what it finds and
+of this page; the work after it starts with 0.4.0. The live list of work is the
 [open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are
 tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 
@@ -111,13 +112,13 @@ A panel book an engineer would hand to a panel builder, done better than the too
 ## Release 0.2.7: full parity
 
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. Its features are built;
-what is left makes its drawings trustworthy. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
+the rest made its drawings trustworthy. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
 
 **Project and tests**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-1 | The full test suite green, the memory the tests use explained, and the reference pack redrawn and compared as circuits ([brief](briefs/release-0.2.7.md#before-the-tag)) | In progress | Review |
+| TOOL-1 ✓ | The full test suite green, the memory the tests use explained, and the reference pack redrawn and compared as circuits ([brief](briefs/release-0.2.7.md#before-the-tag)) | Built: the full suite passes on Linux and Windows. The tests kept their windows; they free them, and the largest test program went from 6.1 GB to 0.6. The pack is redrawn by script with no wiring fault; six labels on the BOM differ | Review |
 
 ## Release 0.2.8: saving and the file
 
@@ -508,7 +509,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | --- | --- | --- | --- |
 | PAN-2 ✓ | A door and plate drawing at true size, so its holes measure right ([how](user/panel-layout.md#drilling-drawing)) | Built: a tick on a page of one view, with the corner the holes are measured from; every hole has its place, size and tag, and prints at 1:1 where the sheet holds it | Review |
 | PAN-3 ✓ | Size and Mounting columns in the Devices list ([how](user/devices.md#find-and-list-devices)) | Built: two columns, off until ticked, each edited in place as one undo step. A part has no size of its own, so none is shown as the part's | Design |
-| PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Part 1 is built ([how](user/panel-layout.md#sides)): twelve sides, ticked per page, holes seen from both sides, and a check for a side on no page. Part 2 is built ([how](user/panel-layout.md#fitted-plates)): gland, connector and side mounting plates with a part on the BOM, that take along the rails, trunking, cut-outs and devices put on them. Part 3 is built ([how](user/panel-layout.md#depth-does-the-door-shut)): the cabinet cut open from the left and the right, with the smallest gap, and a check for what meets with the door shut. Part 4 is built ([how](user/panel-3d.md#other-sides)): all twelve sides, fitted plates, the room in front of the plate and the depth behind of a device go to 3D and come back; the plugin locates each device, rail, trunking run and fitted plate on one of the twelve. Part 5 is built ([how](user/panel-3d.md#outlines-from-the-side)): a depth view draws each device on the plate and the door with its outline from 3D, from the right mirrored, and its box while none fits. Tried by hand in SolidCraft with a real cabinet | Owner |
+| PAN-33 ✓ | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Part 1 is built ([how](user/panel-layout.md#sides)): twelve sides, ticked per page, holes seen from both sides, and a check for a side on no page. Part 2 is built ([how](user/panel-layout.md#fitted-plates)): gland, connector and side mounting plates with a part on the BOM, that take along the rails, trunking, cut-outs and devices put on them. Part 3 is built ([how](user/panel-layout.md#depth-does-the-door-shut)): the cabinet cut open from the left and the right, with the smallest gap, and a check for what meets with the door shut. Part 4 is built ([how](user/panel-3d.md#other-sides)): all twelve sides, fitted plates, the room in front of the plate and the depth behind of a device go to 3D and come back; the plugin locates each device, rail, trunking run and fitted plate on one of the twelve. Part 5 is built ([how](user/panel-3d.md#outlines-from-the-side)): a depth view draws each device on the plate and the door with its outline from 3D, from the right mirrored, and its box while none fits. Tried by hand in SolidCraft with a real cabinet | Owner |
 | PAN-5 ✓ | Delete an enclosure from the app, with a question first ([how](user/panel-layout.md#delete-an-enclosure)) | Built: the ribbon, the right panel, the wheel on its outline and Delete on its page in the Browser all ask, with counts; one undo brings it back | Design |
 | PAN-6 ✓ | Comb busbars and notes on a panel from a button. A comb busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once ([how](user/panel-layout.md#comb-busbars), [design](design/panel-items.md)) | Built: Layout ▸ Mount ▸ **Comb busbar** lays the circuit's own device across the devices on a rail, from end to end of its runs or between two devices clicked, with one row on the BOM; Layout ▸ Annotate ▸ **Note**. The 3D file carries it, and SolidCraft leaves it where ECAD puts it | Use |
 | PAN-7 ✓ | Dimensions edited in the right panel ([how](user/panel-layout.md#dimensions)) | Built: its two ends, direction, offset and text, one undo step each; a text typed over the length is said to be, with a button back to the measured one | Design |
@@ -661,8 +662,7 @@ Work of its own beside the releases, one after the other, on the machine that ha
 A real job from the first page to an issued book and a tested panel, with no half-built parts and no new features. It is ready when:
 
 - every item of the 0.2.x releases above has its `✓`, or was moved by the owner;
-- the owner has done a real job in it from start to finish;
-- the reference pack is redrawn once more, and the full test gate passes;
+- the reference pack is redrawn once more, and the full test gate passes. The owner's full trial, a real job from start to finish, follows the tag;
 - every step still slower than its [recorded figure](reference/benchmarks.md) has been reviewed with the owner (TOOL-18);
 - the branch that leaves CADCraft is merged, and the repository is reorganised once: no seam, ECAD at the root, without the CADCraft
   workspace or its documents, licence and copyright notices kept. Full testing follows;
@@ -689,7 +689,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-5 W | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/fil-5-compact-form.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record, each with its two sizes, and [a table](developer/debugger.md#what-a-file-is-made-of) says what a file is made of, in the file and as JSON | Owner |
+| FIL-5 ✓ | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/fil-5-compact-form.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record, each with its two sizes, and [a table](developer/debugger.md#what-a-file-is-made-of) says what a file is made of, in the file and as JSON | Owner |
 | FIL-42 ✓ | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | Built. On the large project the changes of objects take 8.1 MB of the file, 20.8 before (as readable text 9.4 and 40.6); the whole history takes 99.0 MB, 107.2 before. What is left is objects made and removed, and one record for each step. The file on the disk is as large as before (134.7 MB): what is saved is free room in it. Verify and a merge's first preview take longer; the figures are in [the benchmarks](reference/benchmarks.md#the-project-file-by-kind-of-record) | Owner |
 | FIL-48 ✓ | Undoing and redoing over a thousand steps after a power cut is as quick as it was | Built: each undo and redo searched the history again for the edit it is about, to tell a Restore or a merge from an edit; now each older step is read once. On the large project, reopened after 5,000 undos, a redo and the undo after it took 0.4 s each; now only the first step does, and those after it about 0.05 ms, 62 ms at worst. That first one took 0.2 ms before a Restore had a kind of its own | Found building FIL-42 |
 
@@ -698,7 +698,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | REP-32 ✓ | Changing a field of a part, such as its supplier, leaves everything else on the strip that uses it: its end plates, brackets and other part lines stay on the BOM | Built: a field set on the part of a terminal, a terminal type or an accessory took the strip's own part lines off, and said nothing | Use |
-| WIR-92 W | Where several cables' screens or cores join at one shell or pin, the wire list and every other list give each the two ends its own cable has, and the label on each side of the joint names the cable that runs there | Built: they were paired in an order of their own, so a screen could be listed to a connector its cable does not go to, and the label on both sides of a joint named one cable. Two cables' screens between the same two shells, and cables in a ring, are still one short, as a net has one wire fewer than its points | Use |
+| WIR-92 ✓ | Where several cables' screens or cores join at one shell or pin, the wire list and every other list give each the two ends its own cable has, and the label on each side of the joint names the cable that runs there | Built: they were paired in an order of their own, so a screen could be listed to a connector its cable does not go to, and the label on both sides of a joint named one cable. Two cables' screens between the same two shells, and cables in a ring, are still one short, as a net has one wire fewer than its points | Use |
 
 ## Release 0.4.0: libraries, parts and standards
 
@@ -1005,6 +1005,24 @@ Items now built as part of another, so their numbers are not used again.
 | PAN-9 | PAN-33 |
 
 ## Released
+
+### v0.3.0, December 2026
+
+Tagged `ecad-v0.3.0` on `dev`; the build reports `0.3.0`. The app mostly complete: all that has a `✓` under the 0.2.8 to 0.3.0 headings above.
+
+- **The file:** saving is automatic, with a recovery journal; project files end in `.ecadproj` and are kept in a compact form, about an eighth
+  of the size on a large project. Opening, editing and the lists are quick on a project of 25,000 wires.
+- **Drawing and wiring:** the ribbon gone through tab by tab, multi-wire, cables and their screens, terminals and connectors by type, PLC cards with
+  an I/O list and an I/O test sheet.
+- **Panels and 3D:** every side of the enclosure, fitted plates, drilling drawings, the depth view, and Update from 3D with the SolidCraft plugin.
+- **The app:** one top bar on Windows and Linux, Home with pictures, light and dark themes, the guides in Help.
+- **The code:** ECADCraft stands on its own, without the CADCraft workspace.
+- **Format:** record version 15. Files of earlier versions do not open.
+
+### v0.2.7, December 2026
+
+Tagged `ecad-v0.2.7` on `dev`; the build reports `0.2.7`. Full parity with the reference pack, for a person and for an agent.
+[Brief](briefs/release-0.2.7.md).
 
 ### v0.2.6, December 2026
 
