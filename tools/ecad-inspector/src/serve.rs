@@ -17,7 +17,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -37,8 +37,10 @@ pub const MAX_HEAD: usize = 16 * 1024;
 pub const MAX_TEXT: usize = 1024 * 1024;
 /// The largest file dropped on the page.
 pub const MAX_DROP: u64 = 1 << 30;
-/// The most connections served at once (one page and its requests; more get 503).
+/// The most connections served at once (one page and its requests; more get 503 after [`PLACE_WAIT`]).
 pub const MAX_CONNECTIONS: usize = 4;
+/// How long a new connection waits for a place: one just answered gives its place up a moment after its answer is read.
+const PLACE_WAIT: Duration = Duration::from_millis(250);
 /// The longest a request head may take to arrive, in total.
 pub const HEAD_TIME: Duration = Duration::from_secs(10);
 
@@ -153,6 +155,11 @@ impl Server {
     pub fn run(self) {
         for stream in self.listener.incoming() {
             let Ok(mut stream) = stream else { continue };
+            // Only this thread takes places, so one seen free stays free until it is taken here.
+            let asked = Instant::now();
+            while self.shared.connections.load(Ordering::SeqCst) >= MAX_CONNECTIONS && asked.elapsed() < PLACE_WAIT {
+                std::thread::sleep(Duration::from_millis(2));
+            }
             if self.shared.connections.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
                 self.shared.connections.fetch_sub(1, Ordering::SeqCst);
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));

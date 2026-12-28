@@ -371,6 +371,17 @@ fn hostile_frames_never_stop_the_server() {
     let _ = ws.close(None);
 }
 
+/// Requests that follow each other are all served: none is refused for the place of the one before it.
+#[test]
+fn one_request_after_another_never_meets_the_connection_limit() {
+    let (port, token, _) = start(None);
+    let host = format!("127.0.0.1:{port}");
+    for n in 0..300 {
+        let (code, text) = http_raw(port, format!("GET /index.html?t={token} HTTP/1.1\r\nHost: {host}\r\n\r\n").as_bytes());
+        assert_eq!(code, 404, "request {n}: {text}");
+    }
+}
+
 #[test]
 fn hostile_http_never_stops_the_server() {
     let dir = TempDir::new("t029-http");
