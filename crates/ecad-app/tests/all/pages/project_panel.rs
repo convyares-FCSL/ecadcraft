@@ -346,9 +346,8 @@ pub(crate) fn fixture_p(h: &mut Harness<'static, App>) -> (PageId, PageId, PageI
     let cable = doc(h).cables().keys().next().copied().unwrap();
     ok(h, &format!(r#"addreference {{"cable":"{}","direction":"to","at":[65,5]}}"#, cable.hex()));
     ok(h, r#"newpage {"title":"Field"}"#);
-    // C1's other end on Field at (20,5), written as `addreference` writes it but without its stubs
-    // (a continuation needs wires leaving the page through the reference). The tests on this fixture
-    // are about pages and what the two ends say of each other.
+    // C1's other end on Field at (20,5), with no wires drawn from it: the tests on this fixture are about pages and what
+    // the two ends say of each other.
     let field = doc(h).page_order()[1];
     crate::common::reference_end(h.state_mut(), cable, field, (20.0, 5.0));
     ok(h, r#"newpage {"title":"Spare"}"#);

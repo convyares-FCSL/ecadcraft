@@ -119,10 +119,8 @@ fn continued() -> (R, Value) {
     (r, v)
 }
 
-/// Fixture R with the reference on Supply and C1's other reference end on Field at (20,5), written
-/// as `addreference` writes it but without its stubs ([`H::reference_end`]): a continuation needs
-/// wires leaving the page through the reference, which only `addreference` draws. For tests
-/// about the two ends' texts, flags and pages, not the wires.
+/// Fixture R with the reference on Supply and C1's other reference end on Field at (20,5), with no wires drawn from it
+/// ([`H::reference_end`]). For tests about the two ends' texts, flags and pages, not the wires.
 fn paired() -> R {
     let mut r = before_reference();
     r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
@@ -1621,10 +1619,8 @@ fn referenced(seed: u64) -> RPages {
     r
 }
 
-/// [`referenced`] with C1's other reference end on Field at (20,5), written as `addreference`
-/// writes it ([`H::reference_end`]) but without its stubs: a continuation needs wires leaving the
-/// page through the reference, which only `addreference` draws. For tests about the
-/// references themselves (texts, orphans, hostile documents, bounded derivation), not the wires.
+/// [`referenced`] with C1's other reference end on Field at (20,5), with no wires drawn from it ([`H::reference_end`]). For
+/// tests about the references themselves (texts, orphans, hostile documents, bounded derivation), not the wires.
 fn paired_pages(seed: u64) -> RPages {
     let mut r = referenced(seed);
     let field = r.field;

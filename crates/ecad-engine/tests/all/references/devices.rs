@@ -467,8 +467,7 @@ fn cable_groups_are_kept_on_the_index() {
     let k: ecad_model::CableId = id(&slash, "cable");
     h.run("addreference", json!({"cable": k.hex(), "direction": "to", "at": [60, 52]})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "2"})).unwrap(), "page");
-    // The other end on page 2, written as `addreference` writes it (`H::reference_end`): a
-    // continuation needs wires leaving the page through the reference.
+    // The other end on page 2.
     h.reference_end(k, p2, (10.0, 50.0));
     let _ = (p1, p2);
     let members: Vec<RepresentationId> = h.p(|p| p.reference().members(Group::Cable(k)).collect());
