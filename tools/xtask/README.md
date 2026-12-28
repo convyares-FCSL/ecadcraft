@@ -25,7 +25,8 @@ A command works on the checkout cargo runs it from, else on the one around the c
 - `demo`: writes the demo project.
 - `readme-shots`, `guide-pictures`: retake the pictures of the main README and of the user guides.
 - `i18n`: what the message catalogs lack, and the review sheet out and in ([localization](../../docs/developer/localization.md)).
-- `release` (`src/release.rs`): the programs to give to other people, without the builder's user folder in them.
+- `release` (`src/release.rs`): the programs to give to other people, without the builder's user folder in them; `release-plugin`
+  makes the SolidCraft plugin's package likewise.
 - `clean-builds` (`src/clean.rs`): deletes build folders and merged worktrees.
 
 ## Must not depend on

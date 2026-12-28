@@ -282,7 +282,15 @@ Limits of the rule:
 ## Build
 
 Needs Rust's `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`; no WASI: SolidCraft
-links none). From this folder:
+links none). From the repository's folder:
+
+```sh
+cargo xtask release-plugin
+```
+
+It builds the plugin and makes its package in `target/release/solidcraft-plugin`, the `<out-dir>` below. A plain release build keeps
+the full path of each library's source, and so the name of your user folder; this command gives those folders neutral names, reads
+the plugin back and fails when it still holds one. **Give nobody a package made another way.** The two steps by themselves, from this folder, for trying a change:
 
 ```sh
 cargo build --release --target wasm32-unknown-unknown -p ecad-solidcraft-plugin

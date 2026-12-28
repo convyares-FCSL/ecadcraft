@@ -5,6 +5,8 @@
 //! dependencies are compiled from cargo's folder, which is in the user's own folder. A plain release build therefore
 //! holds the builder's user name. This build gives those folders neutral names, then reads the programs back and fails
 //! when one still holds the user's folder or the checkout's. The sample projects go in a folder beside them.
+//!
+//! `cargo xtask release-plugin` does the same for the SolidCraft plugin and makes its package.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,6 +20,48 @@ const SAMPLES: &str = "samples";
 const SAMPLE_LIST: &str = "samples.json";
 /// How cargo separates the compiler flags in `CARGO_ENCODED_RUSTFLAGS`, so a path with a space stays one flag.
 const FLAG_SEPARATOR: &str = "\u{1f}";
+/// What the SolidCraft plugin is built for.
+const PLUGIN_TARGET: &str = "wasm32-unknown-unknown";
+
+/// The folders that are kept out of what is given to other people.
+struct Private {
+    home: PathBuf,
+    cargo_home: PathBuf,
+    repo: PathBuf,
+}
+
+impl Private {
+    fn of(repo: &Path) -> Result<Self, String> {
+        let home = std::env::home_dir().filter(|h| h.parent().is_some()).ok_or("no user folder to keep out of the programs")?;
+        let cargo_home = std::env::var_os("CARGO_HOME").map_or_else(|| home.join(".cargo"), PathBuf::from);
+        Ok(Self { home, cargo_home, repo: repo.to_path_buf() })
+    }
+
+    /// A release build in `folder` that gives these folders neutral names.
+    fn build(&self, folder: &Path) -> Command {
+        // The last flag that matches a path wins, so the folders inside the user's come after it.
+        let mut flags: Vec<String> = std::env::var("RUSTFLAGS").unwrap_or_default().split_whitespace().map(str::to_string).collect();
+        for (folder, name) in [(&self.home, "home"), (&self.cargo_home, "cargo"), (&self.repo, "ecadcraft")] {
+            flags.push(format!("--remap-path-prefix={}={name}", folder.display()));
+        }
+        let mut build = Command::new(env!("CARGO"));
+        build.args(["build", "--release", "--locked"]).env("CARGO_ENCODED_RUSTFLAGS", flags.join(FLAG_SEPARATOR)).current_dir(folder);
+        build
+    }
+
+    /// Read `file` back: an error when it still names the user's folder or the checkout.
+    fn check(&self, file: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        for folder in [&self.home, &self.repo] {
+            let found = mentions(&bytes, folder);
+            if found > 0 {
+                return Err(format!("{} holds {} {found} times: do not give it to anyone", file.display(), folder.display()));
+            }
+        }
+        println!("release: {} holds neither the user folder nor the checkout path", file.display());
+        Ok(())
+    }
+}
 
 /// Build [`PROGRAMS`] in release without the user's folder or the checkout's in them, and check them.
 pub(crate) fn release(args: &[String]) -> Result<(), String> {
@@ -25,37 +69,39 @@ pub(crate) fn release(args: &[String]) -> Result<(), String> {
         return Err("usage: cargo xtask release".into());
     }
     let root = ecad_root()?;
-    let repo = root.as_path();
-    let home = std::env::home_dir().filter(|h| h.parent().is_some()).ok_or("no user folder to keep out of the programs")?;
-    let cargo_home = std::env::var_os("CARGO_HOME").map_or_else(|| home.join(".cargo"), PathBuf::from);
-
-    // The last flag that matches a path wins, so the folders inside the user's come after it.
-    let mut flags: Vec<String> = std::env::var("RUSTFLAGS").unwrap_or_default().split_whitespace().map(str::to_string).collect();
-    for (folder, name) in [(home.as_path(), "home"), (cargo_home.as_path(), "cargo"), (repo, "ecadcraft")] {
-        flags.push(format!("--remap-path-prefix={}={name}", folder.display()));
-    }
-    let mut build = Command::new(env!("CARGO"));
-    build.args(["build", "--release", "--locked"]).env("CARGO_ENCODED_RUSTFLAGS", flags.join(FLAG_SEPARATOR)).current_dir(&root);
+    let private = Private::of(&root)?;
+    let mut build = private.build(&root);
     for p in PROGRAMS {
         build.args(["--package", p, "--bin", p]);
     }
     run(&mut build)?;
-
     for p in PROGRAMS {
-        let file = release_dir(&root).join(exe(p));
-        let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        for folder in [home.as_path(), repo] {
-            let found = mentions(&bytes, folder);
-            if found > 0 {
-                return Err(format!("{} holds {} {found} times: do not give it to anyone", file.display(), folder.display()));
-            }
-        }
-        println!("release: {} holds neither the user folder nor the checkout path", file.display());
+        private.check(&release_dir(&root).join(exe(p)))?;
     }
     let to = release_dir(&root).join(SAMPLES);
     let copied = copy_samples(&root.join(SAMPLES), &to)?;
     println!("release: {copied} sample projects in {}", to.display());
     Ok(())
+}
+
+/// Build the SolidCraft plugin and its package the same way, in `solidcraft-plugin` in the release folder, and check
+/// the module in it. The plugin is a workspace of its own, so its build files go in a folder of their own.
+pub(crate) fn release_plugin(args: &[String]) -> Result<(), String> {
+    if !args.is_empty() {
+        return Err("usage: cargo xtask release-plugin".into());
+    }
+    let root = ecad_root()?;
+    let private = Private::of(&root)?;
+    let workspace = root.join("plugins").join("solidcraft");
+    let to = release_dir(&root).join("solidcraft-plugin");
+    let to = std::path::absolute(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let builds = to.join("build");
+    run(private.build(&workspace).args(["--target", PLUGIN_TARGET, "--package", "ecad-solidcraft-plugin", "--target-dir"]).arg(&builds))?;
+    let module = builds.join(PLUGIN_TARGET).join("release").join("ecad_solidcraft_plugin.wasm");
+    let mut pack = Command::new(env!("CARGO"));
+    pack.args(["run", "--locked", "--package", "ecad-solidcraft-pack", "--target-dir"]).arg(&builds).arg("--").arg(&module).arg(&to);
+    run(pack.current_dir(&workspace))?;
+    private.check(&to.join("ecad-panel").join("ecad-panel.wasm"))
 }
 
 /// Copy the list in `from` and the samples it names to `to`, in place of what is there. How many samples there are.
@@ -108,6 +154,17 @@ mod tests {
         std::fs::write(from.join(SAMPLE_LIST), r#"{"samples": [{"file": "b.ecadproj"}]}"#).unwrap();
         assert!(copy_samples(&from, &to).unwrap_err().contains("b.ecadproj"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_names_the_user_folder_or_the_checkout_is_refused() {
+        let file = std::env::temp_dir().join(format!("ecad-xtask-private-{}", std::process::id()));
+        let private = Private { home: "/home/someone".into(), cargo_home: "/home/someone/.cargo".into(), repo: "/work/ecadcraft".into() };
+        for (holds, fine) in [("cargo/registry/x.rs", true), ("/home/someone/.cargo/registry/x.rs", false), ("/work/ecadcraft/y.rs", false)] {
+            std::fs::write(&file, holds).unwrap();
+            assert_eq!(private.check(&file).is_ok(), fine, "{holds}");
+        }
+        std::fs::remove_file(file).unwrap();
     }
 
     #[test]
