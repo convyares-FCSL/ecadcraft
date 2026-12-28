@@ -249,10 +249,10 @@ pub(super) fn is_rail(doc: &Document, r: RouteId, loose: &[End]) -> bool {
 /// on a connection point or another route), a line with no wire yet (any free end), a free end
 /// that looks connected, an end drawn away from its connection point. A supply's feed (one free end, the other on a
 /// connection point whose wires carry a potential) has no open end and no "no wire yet".
-pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) -> Vec<Check> {
+pub(crate) fn route_checks(doc: &Document, names: &NetNames, r: RouteId, grid: &Grid, tol: f64) -> Vec<Check> {
     let mut out = Vec::new();
     let Some(route) = doc.routes().get(&r) else { return out };
-    let which = route_sentence(doc, r);
+    let which = route_sentence(doc, names, r);
     let page = route.page;
     let v = &route.points;
     let loose = loose_ends(route);
@@ -316,13 +316,12 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
 /// The checks of conductor `c`: a colour of more than two colours, which no line is drawn in. `draws`: the project's wire
 /// wire types, read once by the caller's loop over conductors.
 pub(crate) fn conductor_checks(
-    doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, c: WireId,
+    doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, names: &NetNames, c: WireId,
 ) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
         return out;
     }
-    let which = conductor_sentence(doc, c);
     // Such a line is drawn in ink and listed as information.
     if let Some(code) = crate::cables::words::conductor_colour_in(doc, draws, c).filter(|code| code.list().len() > 2) {
         let (page, at) = conductor_place(doc, c, None);
@@ -331,11 +330,11 @@ pub(crate) fn conductor_checks(
             page,
             at,
             object: Object::Wire(c),
-            said: Sentence::new("{which} {code}").with("which", which).with("code", code.to_string()),
+            said: Sentence::new("{which} {code}").with("which", conductor_sentence(doc, names, c)).with("code", code.to_string()),
             fix: None,
         });
     }
-    out.extend(super::between_enclosures::wire_check(doc, enclosures, c));
+    out.extend(super::between_enclosures::wire_check(doc, enclosures, names, c));
     out
 }
 
@@ -343,6 +342,7 @@ pub(crate) fn conductor_checks(
 /// whose number has no room in the slot's row.
 pub fn page_checks(doc: &Document, page: PageId, m: &dyn ecad_model::look::Look) -> Vec<Check> {
     let draws = crate::styles::wire::WireDraws::new(doc);
+    let names = NetNames::default();
     let mut out = Vec::new();
     let left = crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &draws).left_out;
     if !left.is_empty() {
@@ -355,7 +355,7 @@ pub fn page_checks(doc: &Document, page: PageId, m: &dyn ecad_model::look::Look)
         page: Some(page),
         at: Some(at),
         object: Object::Wire(w),
-        said: conductor_sentence(doc, w),
+        said: conductor_sentence(doc, &names, w),
         fix: None,
     }));
     out

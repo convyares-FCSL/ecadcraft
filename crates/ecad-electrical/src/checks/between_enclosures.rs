@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 
-use super::places::{conductor_place, conductor_sentence};
+use super::places::{NetNames, conductor_place, conductor_sentence};
 use super::*;
 use crate::symbols::Side;
 use ecad_model::{DeviceType, LocationId, PartPlace};
@@ -50,7 +50,7 @@ impl Enclosures {
 }
 
 /// The row of wire `w` when it runs between two enclosures and is in no cable.
-pub(crate) fn wire_check(doc: &Document, enclosures: &Enclosures, w: WireId) -> Option<Check> {
+pub(crate) fn wire_check(doc: &Document, enclosures: &Enclosures, names: &NetNames, w: WireId) -> Option<Check> {
     let wire = doc.wires().get(&w).filter(|x| x.busbar.is_none())?;
     let ([a, b], [from, to]) = (wire.ends, wire.ends.map(|t| enclosures.at_point(doc, t)));
     let (from, to) = (from?, to?);
@@ -61,7 +61,7 @@ pub(crate) fn wire_check(doc: &Document, enclosures: &Enclosures, w: WireId) -> 
     let enclosure = |l: LocationId| Fill::name(About::Location(l), doc.project().location_designation(l).unwrap_or_default());
     let (page, at) = conductor_place(doc, w, None);
     let said = Sentence::new("{wire} runs from {a} in {from} to {b} in {to} and is in no cable: put it in a cable, or correct a location")
-        .with("wire", Fill::own(conductor_sentence(doc, w)))
+        .with("wire", Fill::own(conductor_sentence(doc, names, w)))
         .with("a", point(a))
         .with("from", enclosure(from))
         .with("b", point(b))
@@ -137,7 +137,7 @@ mod tests {
             }
             p.wires.insert(WireId(1), Wire::new(NetId(1), ConductorId(1), ConnectionPointId(1), ConnectionPointId(2)));
         });
-        wire_check(&doc, &Enclosures::default(), WireId(1)).map(|c| c.which())
+        wire_check(&doc, &Enclosures::default(), &NetNames::default(), WireId(1)).map(|c| c.which())
     }
 
     fn a(device_type: DeviceType) -> Device {

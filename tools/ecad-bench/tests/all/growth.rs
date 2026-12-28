@@ -197,6 +197,17 @@ fn a_wire_taken_off_a_rail_has_only_itself_read_again() {
 }
 
 #[test]
+fn a_rail_is_not_gone_through_again_for_each_of_its_wires() {
+    let walked = |wires| {
+        let before = ecad_model::connectivity::wire_order::nets_walked();
+        ecad_bench::measure::rail_cut(1, wires, false).unwrap();
+        ecad_model::connectivity::wire_order::nets_walked() - before
+    };
+    let (few, many) = (walked(50), walked(50 * TIMES));
+    assert!(few > 0 && many <= few * (TIMES as u64) * 2, "{TIMES} times the wires: {few} gone through, then {many}");
+}
+
+#[test]
 fn what_protects_a_rail_is_looked_for_once_not_from_each_wire() {
     let cut = |wires| ecad_bench::measure::rail_cut(1, wires, true).unwrap().1;
     let (few, many) = (cut(50), cut(50 * TIMES));

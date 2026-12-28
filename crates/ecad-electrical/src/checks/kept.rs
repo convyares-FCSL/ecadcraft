@@ -10,6 +10,7 @@ use super::devices::{component_checks_in, motor_supply, no_poles};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
+use super::places::NetNames;
 use super::reversed::reversed;
 use std::collections::BTreeSet;
 
@@ -116,13 +117,13 @@ impl Checks {
         }
         let draws = crate::styles::wire::WireDraws::new(doc);
         ch.enclosures = by_location(doc);
-        let enclosures = Enclosures::default();
+        let (enclosures, names) = (Enclosures::default(), NetNames::default());
         for c in doc.wires().keys() {
-            let v = conductor_checks(doc, &draws, &enclosures, *c);
+            let v = conductor_checks(doc, &draws, &enclosures, &names, *c);
             ch.set(Key::Wire(*c), v);
         }
         for r in doc.routes().keys() {
-            let v = route_checks(doc, *r, &ch.grid, tol);
+            let v = route_checks(doc, &names, *r, &ch.grid, tol);
             ch.set(Key::Route(*r), v);
         }
         for t in doc.connection_points().keys() {
@@ -519,16 +520,17 @@ impl Checks {
                 }
             }
         }
+        let names = NetNames::default();
         if !scope.wires.is_empty() {
             let draws = crate::styles::wire::WireDraws::new(doc);
             let enclosures = Enclosures::default();
             for c in &scope.wires {
-                let v = conductor_checks(doc, &draws, &enclosures, *c);
+                let v = conductor_checks(doc, &draws, &enclosures, &names, *c);
                 self.set(Key::Wire(*c), v);
             }
         }
         for r in &routes {
-            let v = route_checks(doc, *r, &self.grid, tol);
+            let v = route_checks(doc, &names, *r, &self.grid, tol);
             self.set(Key::Route(*r), v);
         }
         // A terminal's sides are one point: when one is touched, every side is checked again (one carries its row).
