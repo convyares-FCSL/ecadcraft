@@ -91,7 +91,8 @@ for every project. The steps a person follows are in the user guide
 ### What the design keeps
 
 **The panel**, in the plugin's own data in the design (`record.rs`): the export's fingerprint, project, enclosure, location, cut-outs, fitted plates and place in the
-exchange folder, and of each device its id, tag, description, location, size, part and place, and how much of it is behind its face when it goes through that. Another import replaces it, and no link is in it.
+exchange folder, and of each device its id, tag, description, location, size, part and place, and how much of it is behind its face when it goes through that. The enclosure's IP rating, a trunking type, a device's shape
+and printed terminals, and what a comb busbar lies across are read and checked in the file, and not kept. Another import replaces it, and no link is in it.
 
 **Which part is which**, on the components, so that an undo, a deleted part and a pasted copy need no repair:
 
@@ -172,6 +173,7 @@ A row on several parts keeps the one of them that is selected. Three things guar
 The box has the device's size, turned as in ECAD. It stands at the device's place on its face, on its rail when it has one. One that goes through the door or a wall has as much
 behind the face as ECAD says; when ECAD does not say, its front is 10 mm before the face, as what lies wholly behind it is not exported. With no place in ECAD, or no plate, door or enclosure to measure from, it stands to the right of
 everything. Only a box at its place in ECAD is exported as agreed with ECAD. A device with no size gets none.
+It is a plain box also for a device with a **Shape** in ECAD.
 
 ### Put on rail
 
@@ -430,6 +432,6 @@ folder, so `export` refuses it: import it from the file to export it back.
   `cargo build -p ecad-mcp`, debug or release) is missing, and **Locations** and two of **Export** without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or
   `cargo build -p ecad-electrical --example check_panel_drawing`). **A skipped run still shows as `ok`**: run
   it with `-- --ignored --nocapture` to see the `skipped:` line. They write only in
-  `C:\dev\ecad-try\plugin-e2e` (`ECAD_PLUGIN_E2E_DIR` elsewhere), the one folder they grant the plugin, with SolidCraft's settings in it too.
+  `C:\dev\ecad-try\plugin-e2e` on Windows and `ecad-plugin-e2e` in the temporary folder on Linux (`ECAD_PLUGIN_E2E_DIR` for another place), the one folder they grant the plugin, with SolidCraft's settings in it too.
 
 ECAD's CI does not build this folder.

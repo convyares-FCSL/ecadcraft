@@ -13,10 +13,13 @@ It uses `ecad-canvas` without its view, and it has no UI.
 - `commands/`, `generic.rs`: the command registry and shared helpers, and the one runner of the generic commands declared in `ecad-electrical`.
 - `pointer/`: what is under the cursor and the running tool's intent, marks drawn over pages, hover text, and what the click-based forms share (picking, capture, previews). Each form is in its feature area's `interact` module; the forms no feature owns (connect, convert, wire, add connection point) are in `properties/forms/`.
 - `convert.rs`: building the canvas's shapes from what the rules decide (with each feature area's `draw` module).
-- Feature areas, each the engine half of the same area in `ecad-electrical` (its session commands, drawing and click forms): `cables/`, `checks.rs`, `connectors/`, `continuations/`, `devices/`, `locations/`, `pages/`, `plc/`, `properties/`, `references/`, `releases/`, `reports/`, `styles/`, `symbols/`, `terminal_strips/`, `title_blocks/`, `wires/`.
+- Feature areas, each the engine half of the same area in `ecad-electrical` (its session commands, drawing and click forms): `cables/`, `checks.rs`, `connectors/`, `continuations/`, `devices/`, `images/`, `locations/`, `pages/`, `panel/`, `plc/`, `properties/`, `references/`, `releases/`, `reports/`, `styles/`, `symbols/`, `terminal_strips/`, `title_blocks/`, `wires/`.
+- `from_3d/`, `underlay/`, `import/`: Update from 3D, the exchange folder and a DXF as a background, and reading files of other programs.
+- `sketch.rs`: the page's drawing tools on a symbol or a title block being drawn.
+- `recents/`, `samples.rs`, `copies.rs`: what Home shows of a project without opening it, the sample projects, and the daily copies of a file.
 - `agent/`: the write gate and bridge for agents (shared by the window and `ecad-mcp`).
 - `background.rs`, `warm.rs`: work off the UI thread and the kept views' first builds.
-- `export/`: Print Book (PDF) and pages as DXF, through `craft-pdf` and `craft-dxf`.
+- `export/`: Print Book (PDF), printing, and pages as DXF, through `craft-pdf` and `craft-dxf`.
 - `dev/`: the debugger's copies and checks, verify, the snapshot, and `test_support` (`ProjectBuilder`, for tests of this and later crates).
 
 ## Must not depend on

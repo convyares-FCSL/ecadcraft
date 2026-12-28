@@ -13,15 +13,18 @@ A command works on the checkout cargo runs it from, else on the one around the c
 - `layers`: the crate-map rules, one module per family: `src/layers.rs` (layers, no OS in Core or the app, `anyhow`,
   `tokio` and `rayon`, dev tools apart), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
   text through the lookup), `src/drawn_text.rs`,
-  `src/errors.rs` (typed errors), `src/readme.rs` (a README per crate whose Contents names real files), and
+  `src/errors.rs` (typed errors), `src/test_paths.rs` (tests filed by feature), `src/readme.rs` (a README per crate whose Contents names real files), and
   the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but the
   SolidCraft plugin's generated glue, no history in the comments of
-  `src/` or `defaults/*.toml`).
+  `src/` or `defaults/*.toml`, one file ending, git libraries held to one commit).
 - `licences` (`src/licences.rs`): the licence of every package against `licenses/allowed.json`, and the notices `ATTRIBUTION.md` names.
 - `lint`, `ci`: fmt, clippy, tests (slow set included), layers, licences (the QA gate's run).
 - `doc`: the API docs, private items included, with every rustdoc warning an error (not in `lint` or `ci`).
 - `test-changed`: fast tests of the crates not pushed yet (`--with-dependents` adds their dependents).
-- `bench`, `demo`: the load benchmark and the demo session.
+- `bench`, `bench-gate`: the load benchmark, and its times held against the recorded figures.
+- `demo`: writes the demo project.
+- `readme-shots`, `guide-pictures`: retake the pictures of the main README and of the user guides.
+- `i18n`: what the message catalogs lack, and the review sheet out and in ([localization](../../docs/developer/localization.md)).
 - `release` (`src/release.rs`): the programs to give to other people, without the builder's user folder in them.
 - `clean-builds` (`src/clean.rs`): deletes build folders and merged worktrees.
 

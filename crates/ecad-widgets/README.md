@@ -21,6 +21,8 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 - `paging`: how a list longer than its room is shown (the "Long lists" setting: pages with a page bar, or scrolling); the
   table uses it, and any other list of rows goes through `paging::list` or `paging::rows` (a test fails on a
   `ScrollArea` outside its short allowlist).
+- `pick`: one value picked from a long list, with a search. `popover`: a small panel under the control that opened it. `ribbon`: a tool button and a tab.
+- `live`: words a screen reader says once when they change.
 - `dialog`, `splitter`, `wheel`, `icons`, `fonts`: dialogs, panes, the wheel, icons painted in code, embedded fonts.
 - `showcase`: a gallery page of every component in every state, used for screenshots.
 - `i18n`: on-screen text through the translator the app installs in the egui context (`install`, `t`,
@@ -30,7 +32,7 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
   installed.
 
 ## Must not depend on
-UI kit rule: only `egui`, `egui_extras` and `ecad-model` (for the canvas palette and its `Color`). No
+UI kit rule: only `egui`, `epaint`, `egui_extras` and `ecad-model` (for the canvas palette and its `Color`). No
 canvas, no Engine, no other Core crate. Colours, sizes and fonts come from here and never
 from local values (`cargo xtask layers` checks this, and refuses new raw `egui::TextEdit` or
 `ComboBox`).

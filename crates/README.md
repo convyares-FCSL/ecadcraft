@@ -1,7 +1,7 @@
 # ECAD crates: the overall structure
 
 ECAD is one Cargo workspace (`crates/`, `apps/`, `tools/`). Every crate belongs to
-one of the **layers** below, and a crate may use only crates in the layers above it. The full description
+one of the **layers** below, listed from the bottom up: a crate uses only crates of layers below its own. The full description
 is in [`docs/developer/architecture.md`](../docs/developer/architecture.md); the binding decisions on names, crates, layers and
 source layout are in [`docs/design/decisions.md`](../docs/design/decisions.md). ECAD is desktop-only: there is no web
 build.
@@ -10,45 +10,82 @@ build.
 
 | Layer | What it is |
 |---|---|
+| **Macro** | Macros that run while a crate is built. Used only by the crates that call them. |
 | **Core** | What an ECAD project *is* and what it *means*, including how its drawing is defined, with no screen and no drawing engine. |
 | **Canvas** | The drawing canvas: a page's shapes, picking and drawing them, and the page view. Knows nothing about projects. |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands. |
 | **UI kit** | ECAD's widgets and screen look: how a value, button, table or panel looks. Knows nothing about projects. |
 | **App** | The ECAD application: shell, workspaces, panels, dialogs, lists and tabs. |
-| **Programs** | Things a person or agent starts: one thin `main` each. |
+| **Programs** | Things a person or agent starts: each a thin start. |
 | **Dev** | Developer and test tools under `tools/`. Never shipped. |
 
 ## Who may use whom
 
-```text
-Programs   ecad-desktop   ecad-mcp                 (may also use each other)
-   |            |
-   v            v
-  App        ecad-app
-   |     \        \
-   v      v        v
-Engine  ecad-engine      UI kit: ecad-widgets             <- Engine and UI kit are siblings:
-   |            |                       |                      neither uses the other
-   v            v                       v
-       ecad-canvas                                 (for Engine, App, Programs, Dev)
-Core   model -> store -> file -> electrical -> drawing-style
-Dev    ecad-bench, ecad-inspector, xtask   (may use anything; nothing uses them)
+An arrow means "uses". One already implied by the way through another crate is left out: `ecad-app` also uses `ecad-canvas`, for example.
+
+```mermaid
+flowchart TD
+    subgraph Dev["Dev (never shipped)"]
+        bench[ecad-bench]
+        inspector[ecad-inspector]
+        xtask[xtask]
+    end
+    subgraph Programs
+        desktop[ecad-desktop]
+        mcp[ecad-mcp]
+    end
+    subgraph App
+        app[ecad-app]
+    end
+    subgraph Kit["UI kit"]
+        widgets[ecad-widgets]
+    end
+    subgraph Engine
+        engine[ecad-engine]
+    end
+    subgraph Canvas
+        canvas[ecad-canvas]
+    end
+    subgraph Core
+        style[ecad-drawing-style] --> electrical[ecad-electrical] --> file[ecad-file]
+        file --> store[ecad-store]
+        file --> model[ecad-model]
+    end
+    subgraph Macro["Macro (build time)"]
+        text[ecad-text-macros]
+        merge[ecad-merge-derive]
+    end
+    bench --> app
+    bench --> inspector
+    inspector --> file
+    desktop --> app
+    mcp --> engine
+    app --> engine
+    app --> widgets
+    app --> text
+    engine --> canvas
+    engine --> style
+    widgets --> model
+    model --> merge
 ```
+
+Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate.
 
 Inside Core the order is fixed: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
 `ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
 cycle cannot be written. The model defines what things are, electrical what they mean, and the
-drawing style how they look. The UI kit may use `ecad-model` (for the canvas palette) and nothing
-else of ours.
+drawing style how they look. The UI kit uses `ecad-model` for the canvas palette.
 
 ## Every crate
 
 | Crate | Layer | Purpose |
 |---|---|---|
+| [`ecad-text-macros`](ecad-text-macros/README.md) | Macro | `tr!`: an on-screen message by its id, checked while the app is built. |
+| [`ecad-merge-derive`](ecad-merge-derive/README.md) | Macro | `derive(Merge3)`: the three-way merge of a stored struct. |
 | [`ecad-model`](ecad-model/README.md) | Core | The document, ops, transactions, history, merge, numbering, nets, the canvas palette. |
 | [`ecad-store`](ecad-store/README.md) | Core | Bytes under the file: media, the writer lock, atomic replace. The only Core crate that touches the OS. |
 | [`ecad-file`](ecad-file/README.md) | Core | The `.ecadproj` file: records, integrity chain, read, save, recover. |
-| [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, checks, reports. |
+| [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, one folder per feature: devices, wires, cables, terminal strips, PLC, panels, checks, reports. |
 | [`ecad-drawing-style`](ecad-drawing-style/README.md) | Core | The look of a page on the model's definitions and the electrical rules. |
 | [`ecad-canvas`](ecad-canvas/README.md) | Canvas | The drawing canvas: shapes, snaps, text, the drawing commands and undo, with the page view behind a feature. |
 | [`ecad-engine`](ecad-engine/README.md) | Engine | The session: draws pages from the model, interaction, the generic command runner and the session commands, in feature folders. |
@@ -58,15 +95,15 @@ else of ours.
 | [`ecad-mcp`](../apps/ecad-mcp/README.md) | Programs | ECAD for agents over MCP, with a write gate. |
 | [`ecad-bench`](../tools/ecad-bench/README.md) | Dev | The load benchmark (`cargo xtask bench`). |
 | [`ecad-inspector`](../tools/ecad-inspector/README.md) | Dev | `ecadinspect`: look inside a `.ecadproj` file, text or web page. |
-| [`ecad-xtask`](../tools/xtask/README.md) (`xtask`) | Dev | The project's own commands: `ci`, `layers`, `bench`, `test-changed`. |
+| [`ecad-xtask`](../tools/xtask/README.md) (`xtask`) | Dev | The project's own commands: `ci`, `layers`, `bench`, `demo`, `test-changed`. |
 
 ## The rules `cargo xtask layers` checks
 
 - **Core has no UI and no drawing**: no `ecad-canvas`, no UI crate, nothing from a layer above it.
 - **OS access only in `ecad-store`**: other Core crates may not use files, environment, processes, network, clocks or randomness.
-- **Layer order**: each crate uses only the layers (and the Core order) above; nothing outside `tools/` uses a Dev crate, and a crate is under `tools/` exactly when it is Dev.
+- **Layer order**: each crate uses only what the layers and the Core order allow; nothing outside `tools/` uses a Dev crate, and a crate is under `tools/` exactly when it is Dev.
 - **Engine and UI kit stay apart**, and `ecad-canvas` uses no other crate of ours; the engine and `ecad-mcp` build without its view.
-- **`anyhow` only in Programs, `xtask` and `ecad-bench`'s binary**; libraries use their own error type.
+- **`anyhow` only in `xtask` and `ecad-bench`**; every other crate has its own error type.
 - **No `tokio`** in any ECAD crate.
 - **UI code uses `ecad-widgets` components**: no new raw `egui::TextEdit` or `ComboBox`.
 - **Every crate has a README** with the six headings and the right `Layer:` line, and every file or folder its
@@ -74,6 +111,8 @@ else of ours.
 - **Comments carry no history**: no brief, design, lane, finding or pull request numbers, section marks, rulings or
   dates in the comments of any `src/` or of a crate's built-in data (`defaults/*.toml`). History lives in git and
   `docs/`.
+
+The other checks it makes are in [Guards](../docs/developer/guards.md).
 
 To change a rule, edit the table in `tools/xtask/src/layers.rs` and the matching section of
 [`docs/developer/architecture.md`](../docs/developer/architecture.md), and tell the owner: layers are a recorded
