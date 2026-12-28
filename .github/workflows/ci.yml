@@ -21,6 +21,7 @@
 #   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
 #     the slow tests except those that only compute in memory, which run on Linux
 #     (`ci-windows` in .config/nextest.toml names them and says why; owner, 2026-11-14).
+#     Clippy and the doctests are one job, and the tests of each feature set two (owner, 2026-12-28);
 #     fmt and layers give the same result on any host, so they run on Linux only;
 #   - the large-tier load bench (`cargo xtask bench --tier large`), on pull requests into main and
 #     by hand; its results are kept as an artifact.
@@ -205,11 +206,11 @@ jobs:
           if-no-files-found: ignore
 
   ecad-windows:
-    name: ECAD workspace (Windows)
+    name: ECAD clippy and doctests (Windows)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       # ECAD files are LF (HOW-WE-WORK.md); the runner's Git would otherwise check out CRLF.
       - name: Check out with LF line endings
@@ -223,6 +224,45 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ecad-windows
+      # Code under cfg(windows) is linted only here.
+      - name: Clippy, all targets and features
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Clippy, default features
+        run: cargo clippy --workspace -- -D warnings
+      - name: Doctests, all features
+        run: cargo test --workspace --all-features --doc -- --include-ignored
+      - name: Doctests, default features
+        run: cargo test --workspace --doc
+
+  # Each half builds every test (up to 30 min), then runs its own: as one job they did not finish in 120 min.
+  ecad-windows-test:
+    name: ECAD tests (Windows, ${{ matrix.part.name }})
+    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
+    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          # All features, with the slow tests that touch the platform.
+          - { name: all features 1 of 2, key: all, save: true, run: "--all-features --profile ci-windows --run-ignored all --partition hash:1/2" }
+          - { name: all features 2 of 2, key: all, save: false, run: "--all-features --profile ci-windows --run-ignored all --partition hash:2/2" }
+          - { name: default features 1 of 2, key: default, save: true, run: "--profile ci --partition hash:1/2" }
+          - { name: default features 2 of 2, key: default, save: false, run: "--profile ci --partition hash:2/2" }
+    steps:
+      # ECAD files are LF (HOW-WE-WORK.md); the runner's Git would otherwise check out CRLF.
+      - name: Check out with LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # The halves build the same test binaries; one of them saves the cache.
+          shared-key: ecad-windows-${{ matrix.part.key }}
+          save-if: ${{ matrix.part.save }}
       - name: Install cargo-nextest
         shell: bash
         run: |
@@ -231,24 +271,13 @@ jobs:
           echo "$NEXTEST_SHA256_WINDOWS  $RUNNER_TEMP/nextest.tar.gz" | sha256sum -c -
           # From inside the folder: GNU tar reads a path like D:/a/_temp as host:file.
           cd "$RUNNER_TEMP" && tar -xzf nextest.tar.gz -C "$HOME/.cargo/bin"
-      # Code under cfg(windows) is linted only here.
-      - name: Clippy, all targets and features
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - name: Clippy, default features
-        run: cargo clippy --workspace -- -D warnings
-      - name: Tests with all features and the slow tests that touch the platform (nextest)
-        run: cargo nextest run --workspace --all-features --profile ci-windows --run-ignored all
-      - name: Doctests, all features
-        run: cargo test --workspace --all-features --doc -- --include-ignored
-      - name: Tests without extra features (nextest)
-        run: cargo nextest run --workspace --profile ci
-      - name: Doctests, default features
-        run: cargo test --workspace --doc
-      - name: Keep the JUnit reports
+      - name: Tests (nextest)
+        run: cargo nextest run --workspace ${{ matrix.part.run }}
+      - name: Keep the JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-windows
+          name: junit-windows-${{ strategy.job-index }}
           path: target/nextest/*/junit.xml
           if-no-files-found: ignore
 
