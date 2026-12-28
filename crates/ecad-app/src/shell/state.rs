@@ -408,9 +408,6 @@ pub struct ShellState {
     /// How wide the cards of each side are, by dragging their inner edge, in [`crate::shell::cards::Column`]'s order;
     /// `None`: as each workspace has them.
     pub side_width: [Option<f32>; 2],
-    /// The least width each side's headers need, in the same order. View state, set each frame, never stored.
-    #[serde(skip)]
-    pub side_least: [f32; 2],
     /// The release whose What's new was read or closed here; empty: none yet.
     pub news_seen: String,
     /// Which cards are on, open and pinned, and Auto-collapse.
@@ -492,7 +489,6 @@ impl Default for ShellState {
             card_want: [0.0; crate::shell::cards::Card::N],
             card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
             side_width: [None; 2],
-            side_least: [0.0; 2],
             news_seen: String::new(),
             card_open: crate::shell::cards::Cards::default(),
             other_side_open: None,

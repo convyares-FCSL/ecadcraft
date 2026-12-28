@@ -2,7 +2,7 @@
 
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::{Card, Column};
-use ecad_app::shell::layout::{LEFT_FLOAT_W, RIGHT_W_PUBLISH, RIGHT_W_WIDE};
+use ecad_app::shell::layout::{LEFT_FLOAT_W, RIGHT_W_PUBLISH, RIGHT_W_WIDE, SIDE_LEAST};
 use ecad_app::shell::left::{RESET_LAYOUT, edge_id};
 use ecad_app::shell::{ShellState, Tab, Workspace};
 use eframe::egui::{CursorIcon, Event, Modifiers, PointerButton, Pos2, vec2};
@@ -70,6 +70,15 @@ fn a_drag_of_the_edge_sets_every_panel_of_that_side() {
     assert!((after.clear().left() - before.clear().left() - 100.0).abs() <= 1.0, "the page's clear middle follows");
 }
 
+/// Both sides go down to the same least width, and stay there when the drag goes on past the window's own edge.
+#[test]
+fn a_drag_past_the_windows_edge_leaves_the_least_width() {
+    let mut h = window();
+    drag(&mut h, Column::Left, -900.0);
+    drag(&mut h, Column::Right, 900.0);
+    assert_eq!((width(&h, Card::Browser), width(&h, Card::Device)), (SIDE_LEAST, SIDE_LEAST));
+}
+
 /// The width is every workspace's; a view whose content needs more keeps its own; a double-click gives the defaults back.
 #[test]
 fn the_width_is_every_workspaces_and_a_double_click_gives_the_default() {
@@ -86,11 +95,11 @@ fn the_width_is_every_workspaces_and_a_double_click_gives_the_default() {
     drag(&mut h, Column::Right, 600.0);
     let narrow = h.state().shell.slots.unwrap().right.width();
     assert_eq!(narrow, RIGHT_W_PUBLISH, "Publish keeps what its settings need");
-    // Elsewhere the panels go on to the least their headers and fields need.
+    // Elsewhere the panels go on to their least, whatever is cut off there.
     assert_eq!(slots(&mut h, Workspace::Terminals).right.width(), narrow);
     drag(&mut h, Column::Right, 600.0);
     let least = h.state().shell.slots.unwrap().right.width();
-    assert!(least < RIGHT_W_WIDE && least >= h.state().shell.state.side_least[Column::Right as usize], "{least}");
+    assert_eq!(least, SIDE_LEAST);
     let at = edge(&h, Column::Right);
     h.event(Event::PointerMoved(at));
     h.run_steps(2);

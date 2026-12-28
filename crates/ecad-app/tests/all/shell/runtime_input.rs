@@ -685,6 +685,13 @@ fn enter_in_a_new_project_s_name_creates_it() {
     assert!(dir.path().join("Pump station.ecad").exists(), "the project is made in its folder");
 }
 
+/// Opens a message box: a second project beside the open one.
+fn message(h: &mut H) {
+    h.state_mut().open_project_in_background("another.ecad");
+    h.run_steps(3);
+    assert!(h.query_by_label("OK").is_some(), "the message box is open");
+}
+
 /// While ECAD draws the window's frame, a press on a side or a corner resizes the window from there. Inside the edges, and in a
 /// window with the desktop's own frame, a press resizes nothing.
 #[test]
@@ -725,4 +732,52 @@ fn the_window_is_resized_from_every_side_and_corner_when_ecad_draws_its_frame() 
         assert_eq!(drag(&mut h, at), [direction], "at {at:?}");
     }
     assert_eq!(drag(&mut h, egui::pos2(w / 2.0, y / 2.0)), [], "inside the window");
+    // A dialog stops the program's work, not its window.
+    message(&mut h);
+    for (at, direction) in places {
+        assert_eq!(drag(&mut h, at), [direction], "with a dialog open, at {at:?}");
+    }
+    assert!(h.query_by_label("OK").is_some(), "a press on an edge leaves the dialog open");
+}
+
+/// The window is moved by its bar, and minimized and maximized, with a dialog open as without one.
+#[test]
+fn a_dialog_leaves_the_window_its_bar() {
+    let mut h = shell();
+    h.state_mut().shell.window_buttons = true;
+    h.run_steps(3);
+    let asked = |h: &mut H, events: &[Event]| {
+        let mut asked = Vec::new();
+        for event in events {
+            h.input_mut().events.push(event.clone());
+            h.step();
+            if let Some(v) = h.output().viewport_output.get(&egui::ViewportId::ROOT) {
+                asked.extend(
+                    v.commands
+                        .iter()
+                        .filter(|c| {
+                            use egui::ViewportCommand as C;
+                            matches!(c, C::StartDrag | C::Minimized(_) | C::Maximized(_))
+                        })
+                        .cloned(),
+                );
+            }
+        }
+        asked
+    };
+    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for dialog in [false, true] {
+        if dialog {
+            message(&mut h);
+        }
+        let free = egui::pos2(1500.0, 17.0);
+        let to = free + vec2(60.0, 60.0);
+        let moved = asked(&mut h, &[Event::PointerMoved(free), button(free, true), Event::PointerMoved(to), button(to, false)]);
+        assert_eq!(moved, [egui::ViewportCommand::StartDrag], "dialog: {dialog}");
+        for (name, wanted) in [("Minimize", egui::ViewportCommand::Minimized(true)), ("Maximize", egui::ViewportCommand::Maximized(true))] {
+            let at = h.get_by_label(name).rect().center();
+            assert_eq!(asked(&mut h, &[Event::PointerMoved(at), button(at, true), button(at, false)]), [wanted], "{name}, dialog: {dialog}");
+        }
+        assert_eq!(h.query_by_label("OK").is_some(), dialog, "the dialog stays");
+    }
 }

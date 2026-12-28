@@ -3,8 +3,8 @@
 //! # Semantics
 //! - A window with the desktop's own frame is resized by that frame, so there are none ([`crate::shell::Shell::window_buttons`]).
 //!   Nor are there any while the window is maximized or full screen.
-//! - A band [`EDGE`] wide along each side, and a square [`CORNER`] wide in each corner, lie over everything the window shows. A press
-//!   there goes to the desktop, which resizes the window, and to nothing under it.
+//! - A band [`EDGE`] wide along each side, and a square [`CORNER`] wide in each corner, lie over everything the window shows, a dialog
+//!   too. A press there goes to the desktop, which resizes the window, and to nothing under it.
 //!
 //! Excludes: moving the window ([`crate::shell::title_bar`]) and its least size, which the desktop program sets.
 
@@ -43,7 +43,7 @@ pub fn show(ui: &mut egui::Ui) {
         return;
     }
     let window = ctx.content_rect();
-    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("ecad.window_edges"));
+    let layer = egui::LayerId::new(egui::Order::Debug, egui::Id::unique("ecad.window_edges"));
     let over = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(window));
     for (i, (edge, band, cursor)) in bands(window).into_iter().enumerate() {
         let r = over.interact(band, egui::Id::unique(("ecad.window_edge", i)), egui::Sense::DRAG).on_hover_cursor(cursor);

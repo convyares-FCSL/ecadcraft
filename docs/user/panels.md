@@ -34,8 +34,9 @@ nothing is; selecting something on a page never opens a panel you have closed. E
 
 Drag the inner edge of any panel, the edge towards the page, and every panel on that side takes the width: one width for the
 left and one for the right, in every workspace. The pointer turns to the resize arrows over the edge. Until you drag it, each
-workspace has its own width; a double-click on the edge gives that back. A side is never narrower than its headers and rows need nor
-wider than a third of the window, and Publish and the symbol builder keep at least the width their settings need. Long
+workspace has its own width; a double-click on the edge gives that back. A side goes down to 150 pixels, where
+long names and values are cut off, and up to a third of the window; Publish and the symbol builder keep at least the width their settings
+need. Long
 names in the lists use the new room. The drawing stays where it is while you drag; **Fit**, and a page opened for the first
 time, put the sheet between the panels as they stand. The width is kept on this computer, not in the project.
 
