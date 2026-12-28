@@ -114,6 +114,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         let coil = run(&mut h, "place", serde_json::json!({"symbol": "coil", "at": [100, 100]}))["device"].clone();
         run(&mut h, "setprop", serde_json::json!({"device": coil, "key": "location", "value": "+CP1"}));
         run(&mut h, "newpage", serde_json::json!({"location": "+CP1"}));
+        crate::common::to_panels(&mut h);
         assert!(h.state_mut().on_panel_page(), "a panel layout page is shown");
         let mut panel_groups = 0;
         for g in GROUPS.iter().skip(1) {

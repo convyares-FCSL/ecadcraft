@@ -16,6 +16,7 @@ pub(crate) mod messages;
 pub(crate) mod on_the_demo;
 pub(crate) mod paging;
 pub(crate) mod panels;
+mod panels_page;
 pub(crate) mod paths;
 pub(crate) mod recovery;
 mod report_problem;

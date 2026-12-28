@@ -204,9 +204,11 @@ impl App {
     /// Show `page` as a plain page switch (its stored view comes back).
     fn well_show(&mut self, page: PageId, sheet: usize) {
         let shown = if self.panel.sheets().page == Some(page) { self.panel.sheets().shown } else { 0 };
-        if self.panel.active == Some(page) && shown == sheet {
+        if (self.panel.active == Some(page) && shown == sheet && !self.shell.no_page) || self.waits_elsewhere(page) {
             return;
         }
+        // The page is open behind the empty screen.
+        self.shell.left_empty = None;
         if self.panel.active != Some(page) {
             self.shell.restore_view = true;
             let _ = self.show_page(page);
@@ -226,12 +228,15 @@ impl App {
     /// The first page of the group before (or after) the shown page's.
     pub fn step_group(&mut self, next: bool) {
         let at = self.well_group_of_active();
+        let own = self.own_pages();
+        let groups = &self.shell.well.groups;
+        let first = |g: &WellGroup| g.pages.iter().map(|(p, _, _)| *p).find(|p| own.as_ref().is_none_or(|own| own.contains(p)));
         let to = match at {
-            Some(i) if next => self.shell.well.groups.get(i + 1),
-            Some(i) => i.checked_sub(1).and_then(|j| self.shell.well.groups.get(j)),
-            None => self.shell.well.groups.first(),
+            Some(i) if next => groups.iter().skip(i + 1).find_map(first),
+            Some(i) => groups.iter().take(i).rev().find_map(first),
+            None => groups.iter().find_map(first),
         };
-        if let Some(pg) = to.and_then(|g| g.pages.first()).map(|(p, _, _)| *p) {
+        if let Some(pg) = to {
             self.well_show(pg, 0);
         }
     }
@@ -827,7 +832,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     // The page shown: its number, its place among the pages of the book (a report's every sheet is a page) and its
     // title, as one centred line: `402 · 8 of 14  Terminal plan`.
     let (place, total) = book_place(t);
-    let active = t.panel.active.and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| {
+    let active = t.panel.active.filter(|_| !t.shell.no_page).and_then(|a| t.panel.rows().iter().find(|r| r.id == a)).map(|r| {
         let shown = if t.panel.sheets().page == Some(r.id) { t.panel.sheets().shown } else { 0 };
         let number = t.panel.report_sheets(r.id).and_then(|n| n.get(shown)).cloned().unwrap_or_else(|| r.number.clone());
         (number, r.title.clone())

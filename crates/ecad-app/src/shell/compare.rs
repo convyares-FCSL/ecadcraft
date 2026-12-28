@@ -227,7 +227,7 @@ impl App {
 
     /// Open Compare on revision `from`, against `to` (`None`: the drawing as it stands).
     pub fn compare(&mut self, from: Option<String>, to: Option<String>) {
-        self.shell.state.set_workspace(crate::shell::Workspace::Draw);
+        self.set_workspace(crate::shell::Workspace::Draw);
         self.shell.state.compare = true;
         let revs = self.issued_revisions();
         self.shell.compare = CompareView { revs, from, to, reads: self.shell.compare.reads, ..CompareView::default() };
@@ -349,7 +349,7 @@ impl App {
         }
     }
 
-    fn page_exists(&mut self, page: PageId) -> bool {
+    pub(crate) fn page_exists(&mut self, page: PageId) -> bool {
         let Some(p) = self.project.clone() else { return false };
         p.read(&mut self.cad.session, |p, _| p.ledger.document().pages().contains_key(&page)).unwrap_or(false)
     }

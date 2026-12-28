@@ -1001,7 +1001,12 @@ impl crate::shell::app::App {
             App::LineRow if self.page_lines.picked().is_none() => return Err(AppError::refused(tr!("reports.page.click_a_line_first"))),
             App::LineRow => self.show_picked_row(),
             App::Print => self.open_print_here(),
-            App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
+            App::OpenPage => {
+                let page = page.ok_or(AppError::refused("no page"))?;
+                if !self.waits_elsewhere(page) {
+                    self.show_page(page)?;
+                }
+            }
             App::NewPage => {
                 // From a page row in a folder: a new page in that folder (as the row's menu did).
                 let folder = target

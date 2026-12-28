@@ -472,3 +472,9 @@ pub(crate) fn parts_list_with(more: &[&str]) -> serde_json::Value {
     let columns: Vec<_> = shipped.iter().chain(more).map(|c| serde_json::json!({"field": c})).collect();
     serde_json::json!({"report": "Parts list", "columns": columns})
 }
+
+/// Go to Panels as the person does: a panel layout page added elsewhere is shown there.
+pub(crate) fn to_panels(h: &mut Harness<'static, App>) {
+    h.state_mut().choose_workspace(ecad_app::shell::Workspace::Panels);
+    h.run_steps(4);
+}

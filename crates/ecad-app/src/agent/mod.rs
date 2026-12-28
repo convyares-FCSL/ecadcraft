@@ -709,7 +709,12 @@ impl App {
                 // The client gave up on it and was told it did not run.
                 continue;
             }
+            let before = self.page_open();
             let reply = self.agent_answer(w.req);
+            let now = self.page_open();
+            if now != before {
+                self.shell.agent_page = now;
+            }
             match reply {
                 Some((req, reply)) if k == Kind::Write => self.agent.unkept.push(Unkept { req, reply }),
                 Some((req, v)) => req.reply(v),

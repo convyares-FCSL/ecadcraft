@@ -152,6 +152,8 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if draw && keymap::take(ctx, "page_next") {
         t.step_page(true);
     }
+    // The empty screen takes the keys that open a page, and no tool's.
+    let draw = draw && !t.shell.no_page;
     let over_main = over_page(ctx, slots);
     let prompting = t.cad.session.prompting();
     if draw
