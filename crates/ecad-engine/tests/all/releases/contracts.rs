@@ -119,9 +119,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     assert_eq!(v["total"], 1, "{v}");
     assert_eq!(v["checks"][0]["which"], "-C01 /?");
     assert!(v["checks"][0]["object"]["reference"].is_string(), "{v}");
-    // Its other end on another page: the end has a partner. Written as `addreference` writes
-    // it (`H::reference_end`): a continuation needs wires leaving the page through the reference,
-    // which this test does not draw.
+    // Its other end on another page: the end has a partner.
     let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.reference_end(c1, field, (20.0, 5.0));
     assert!(orphans(&mut h).is_empty());

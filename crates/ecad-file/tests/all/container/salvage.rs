@@ -411,7 +411,7 @@ fn another_branch_is_shown_only_when_the_one_shown_last_is_lost_and_is_named() {
     let mut f = fixture();
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 40).unwrap();
     let (on_main, seq) = (f.ledger.document().clone(), f.ledger.head());
-    let (side, _) = project.create_branch("Trial", project.branch(), seq, Some(1), None).unwrap();
+    let (side, _) = project.create_branch(ecad_store::random_u128(), "Trial", project.branch(), seq, Some(1), None).unwrap();
     (f.ledger, _) = project.switch_to(&f.ledger, side, SEED).unwrap();
     // The first save of a branch writes a snapshot; the second is a step after it.
     for n in [3, 1] {

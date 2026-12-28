@@ -53,9 +53,7 @@ fn fixture() -> S {
 }
 
 /// [`fixture`] with C1's second reference end on Field at (20,5), so the two ends name each other.
-/// Not `addreference`: a continuation needs wires leaving the page through the reference. These
-/// tests are about the frame, the pages and what the reference texts say, so the end is written as
-/// the continuation writes it ([`H::reference_end`]).
+/// No wires are drawn from it: these tests are about the frame, the pages and what the reference texts say.
 fn fixture_paired() -> S {
     let (mut h, supply, field, c1) = pages_and_cable();
     h.reference_end(c1, field, (20.0, 5.0));

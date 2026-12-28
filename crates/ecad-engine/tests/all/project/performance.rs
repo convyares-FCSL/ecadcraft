@@ -57,9 +57,7 @@ fn ops_that_read_no_reference_touch_no_cable() {
 }
 
 /// A cable slashed on page Supply with a reference there, and its other end on page Field:
-/// (harness, cable, Supply, Field). The other end is written as `addreference` writes it
-/// ([`H::reference_end`]): these tests are about the references, not the wires that would leave
-/// the page through them.
+/// (harness, cable, Supply, Field). No wires are drawn from the other end: these tests are about the references.
 fn paired_cable(seed: u64) -> (H, ecad_model::CableId, ecad_model::PageId, ecad_model::PageId) {
     let mut h = H::new(seed);
     let supply = h.first_page();

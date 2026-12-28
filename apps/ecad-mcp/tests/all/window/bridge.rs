@@ -64,6 +64,31 @@ pub(crate) fn live_app() -> (H, u16) {
     (h, port)
 }
 
+/// A dropped window takes its context with it, also one an agent worked in: the tests of a run share one program, and a
+/// context holds the fonts it read.
+#[test]
+fn a_dropped_window_leaves_no_context_behind() {
+    struct Held(#[expect(dead_code, reason = "held, never read")] std::sync::Arc<()>);
+    impl eframe::egui::Plugin for Held {
+        fn debug_name(&self) -> &'static str {
+            "ecad test held"
+        }
+    }
+    let gone = |what: &str, h: H| {
+        let ours = std::sync::Arc::new(());
+        h.ctx.add_plugin(Held(ours.clone()));
+        drop(h);
+        assert_eq!(std::sync::Arc::strong_count(&ours), 1, "{what}: the context, and the plugin in it, is gone");
+    };
+    gone("a plain window", common::harness(Opts::new()));
+    let settings = tempfile::tempdir().unwrap();
+    gone("Settings", crate::window::ui::app_with(settings.path()));
+    let (mut h, port) = live_app();
+    let mut a = server(port, true, "tester");
+    a.exec(&mut h, "wire", wire(0.0));
+    gone("a window an agent works in", h);
+}
+
 /// The longest any answer is waited for. A busy machine takes many times as long as a free one, and an answer waits for a
 /// flush to the disk, so only something that hangs meets this.
 pub(crate) const GUARD: Duration = Duration::from_secs(240);

@@ -231,7 +231,7 @@ fn a_damaged_block_costs_its_own_steps_only() {
     let main = main_branch();
     // A branch from a step inside the block that will be damaged.
     let fork = BLOCK + 20;
-    let (branch, _) = proj.create_branch("Option B", main, fork, None, None).unwrap();
+    let (branch, _) = proj.create_branch(ecad_store::random_u128(), "Option B", main, fork, None, None).unwrap();
     let (mut other, _) = proj.switch_to(&f.ledger, branch, SEED ^ 2).unwrap();
     let id: ItemId = f.ids.fresh();
     let line = ItemKind::Primitive(Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(3.0, 9.0) });

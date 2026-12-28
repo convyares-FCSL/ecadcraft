@@ -30,7 +30,7 @@ fn branched(dir: &TempDir) -> (PathBuf, BranchId, Document, Document) {
     let (page, layer) = (f.page, f.layer);
     change(&mut f.ledger, page, layer, 901, "only on main");
     project.save(&mut f.ledger).unwrap();
-    let (b, _) = project.create_branch("Option B", main, fork, None, None).unwrap();
+    let (b, _) = project.create_branch(ecad_store::random_u128(), "Option B", main, fork, None, None).unwrap();
     let (mut l, _) = project.switch_to(&f.ledger, b, SEED ^ 2).unwrap();
     change(&mut l, page, layer, 902, "only on B");
     change(&mut l, page, layer, 901, "only on main");

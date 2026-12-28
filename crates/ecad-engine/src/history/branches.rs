@@ -123,8 +123,9 @@ impl Command for Branch {
             p.save_pending(pg).map_err(|e| CmdError::refused(e.to_string()))?;
             let by = Some(author_text(&p.caller.author));
             let v = p.file_mut(pg).ok_or(CmdError::refused(NEEDS_FILE))?;
-            let (id, rec) =
-                v.create_branch(&name, from.branch, from.seq, crate::project::now_ms(), by).map_err(|e| CmdError::refused(e.to_string()))?;
+            let (id, rec) = v
+                .create_branch(ecad_store::random_u128(), &name, from.branch, from.seq, crate::project::now_ms(), by)
+                .map_err(|e| CmdError::refused(e.to_string()))?;
             p.note_branch_change();
             let mut line = format!("Branch \"{}\" created from {}.", rec.name, from_text(p, &from));
             if switch {

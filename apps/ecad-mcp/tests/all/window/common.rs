@@ -239,47 +239,6 @@ pub(crate) fn wire_pp(t: &mut App, points: &[(f64, f64)]) -> serde_json::Value {
     t.cad.run("wire", serde_json::json!({ "points": pts })).unwrap()
 }
 
-/// A reference end of `cable` on `page` at `at`, linked to its first one (its Point and its `reference` representation,
-/// styled like the cable's first reference), applied to the project as one edit: the end a cable
-/// gains when it is continued on another page. Tests about what two ends say of each other (texts,
-/// previews, page panels) pair them so, without drawing the wires leaving the page through the
-/// reference that `addreference` needs.
-pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_model::PageId, at: (f64, f64)) {
-    use ecad_model::{Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Subject};
-    let p = t.project().unwrap().clone();
-    let (style, item, rep, first) = p
-        .configure(&mut t.cad.session, |p| {
-            let doc = p.ledger.document();
-            let style = doc
-                .representations_of(Subject::Cable(cable))
-                .filter(|(_, r)| r.role == ecad_model::Role::Reference)
-                .find_map(|(_, r)| r.items.first().and_then(|i| doc.items().get(i)).map(|i| i.style.clone()))
-                .expect("the cable has a reference to pair with");
-            let (item, rep): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
-            let first = doc.representations_of(Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id);
-            (style, item, rep, first)
-        })
-        .unwrap();
-    let ops = vec![
-        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
-        Op::LinkRepresentation {
-            id: rep,
-            rep: Representation {
-                texts: Default::default(),
-                description: None,
-                subject: Subject::Cable(cable),
-                page,
-                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: first },
-                role: ecad_model::Role::Reference,
-                items: vec![item],
-                connection_points: Default::default(),
-                locked: false,
-            },
-        },
-    ];
-    p.apply_ops(&mut t.cad.session, "Reference end", ops).unwrap();
-}
-
 /// Render the harness's last frame with egui-wgpu (the canvas uses its CPU path in tests, so the
 /// frame is plain egui shapes) and save it as PNG. `None` when no adapter is available.
 pub(crate) fn shot<S>(h: &Harness<'static, S>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {

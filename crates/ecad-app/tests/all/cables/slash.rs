@@ -200,6 +200,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 /// frame is plain egui shapes) and save it as PNG. `None` when no adapter is available.
 fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {
     use eframe::egui_wgpu::{self, wgpu};
+    let _alone = crate::common::graphics();
     let setup = egui_wgpu::WgpuSetup::without_display_handle();
     let instance = block_on(setup.new_instance());
     let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };

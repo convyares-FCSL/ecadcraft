@@ -25,7 +25,7 @@ by topic; a brief gets a number when it is approved.
 | [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.5.0 | Draft |
 | [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.5.0 | Draft |
 | [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Built |
-| [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
+| [Small code follow-ups](code-follow-ups.md) | Typed errors, an explicit branch seed, test windows and pictures (TOOL-5) | 0.3.0 | Built |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Built |
 | [SolidCraft link design](solidcraft-link-design.md) | Panel exchange file out, and a linked DXF back; the way back is now [Update from 3D](../design/panel-from-3d.md) | 0.2.5 | Built, then changed |
 | [Panel layout page design](panel-layout-design.md) | The mounting plate and door to scale, with every device at its size | 0.2.5 | Built |

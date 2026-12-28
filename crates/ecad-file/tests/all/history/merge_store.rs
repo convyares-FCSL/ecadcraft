@@ -35,7 +35,7 @@ fn the_merge_index_and_the_merged_status_follow_merge_undo_and_redo() {
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
     let fork = f.ledger.head();
-    let (b, _) = proj.create_branch("Option B", main, fork, Some(7), None).unwrap();
+    let (b, _) = proj.create_branch(ecad_store::random_u128(), "Option B", main, fork, Some(7), None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, b, SEED ^ 2).unwrap();
     let mut ids = IdAllocator::seeded(99);
     let added = line(&mut bl, &mut ids, f.page, f.layer, 50.0);

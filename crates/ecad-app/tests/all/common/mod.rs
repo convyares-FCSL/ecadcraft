@@ -164,6 +164,13 @@ fn a_dropped_harness_leaves_no_context_behind() {
     assert_eq!(std::sync::Arc::strong_count(&ours), 1, "the context, and the plugin in it, is gone");
 }
 
+/// Held while a picture is made. The system's graphics loader crashes when one thread opens a device while another opens or
+/// closes one, and the tests of a run share one program.
+pub(crate) fn graphics() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// A temporary folder, removed when dropped.
 pub(crate) struct Tmp(pub(crate) PathBuf);
 
@@ -311,46 +318,23 @@ pub(crate) fn wire_pp(t: &mut App, points: &[(f64, f64)]) -> serde_json::Value {
     t.cad.run("wire", serde_json::json!({ "points": pts })).unwrap()
 }
 
-/// A reference end of `cable` on `page` at `at` (its Point and its `reference` representation,
-/// styled like the cable's first reference), applied to the project as one edit: the end a cable
-/// gains when it is continued on another page. `addreference` needs wires leaving the page through the
-/// reference, so tests about what two ends say of each other (texts, previews, page panels) pair the ends
-/// with this instead.
+/// The end cable `cable` arrives at on `page` at `at`, linked to its first end: `addreference` with no wires drawn, for tests
+/// about what two ends say of each other (texts, previews, page panels). The page shown stays the one shown.
 pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_model::PageId, at: (f64, f64)) {
-    use ecad_model::{Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Subject};
     let p = t.project().unwrap().clone();
-    let (style, item, rep, first) = p
-        .configure(&mut t.cad.session, |p| {
-            let doc = p.ledger.document();
-            let style = doc
-                .representations_of(Subject::Cable(cable))
-                .filter(|(_, r)| r.role == ecad_model::Role::Reference)
-                .find_map(|(_, r)| r.items.first().and_then(|i| doc.items().get(i)).map(|i| i.style.clone()))
-                .expect("the cable has a reference to pair with");
-            let (item, rep): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
-            let first =
-                p.ledger.document().representations_of(Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id);
-            (style, item, rep, first)
-        })
-        .unwrap();
-    let ops = vec![
-        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
-        Op::LinkRepresentation {
-            id: rep,
-            rep: Representation {
-                texts: Default::default(),
-                description: None,
-                subject: Subject::Cable(cable),
-                page,
-                form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: first },
-                role: ecad_model::Role::Reference,
-                items: vec![item],
-                connection_points: Default::default(),
-                locked: false,
-            },
-        },
-    ];
-    p.apply_ops(&mut t.cad.session, "Reference end", ops).unwrap();
+    let (shown, first) = p.read(&mut t.cad.session, |p, _| (p.active_page(), first_reference(p.ledger.document(), cable))).unwrap();
+    p.open_page(&mut t.cad.session, page).unwrap();
+    let end = serde_json::json!({ "cable": cable.hex(), "direction": "from", "link": first.hex(), "at": [at.0, at.1] });
+    t.cad.run("addreference", end).unwrap();
+    if let Some(shown) = shown {
+        p.open_page(&mut t.cad.session, shown).unwrap();
+    }
+}
+
+/// The first reference end of `cable`.
+fn first_reference(doc: &ecad_model::Document, cable: ecad_model::CableId) -> ecad_model::RepresentationId {
+    let mut ends = doc.representations_of(ecad_model::Subject::Cable(cable));
+    ends.find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id).expect("the cable has a reference to pair with")
 }
 
 /// `p`, or the first point right of it that no card (header or open body) covers: the cards float over the

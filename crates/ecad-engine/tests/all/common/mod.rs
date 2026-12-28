@@ -484,40 +484,20 @@ impl H {
         self.run("wire", json!({"points": pts(points)}))
     }
 
-    /// A reference end of `cable` on `page` at `at` (its Point and its `reference` representation,
-    /// styled like the cable's first reference), applied to the project as one edit: the end a
-    /// cable gains when it is continued on another page. Tests about what two ends say of each
-    /// other (texts, zones, markers, checks) pair them so, without drawing wires that leave the
-    /// page through the reference.
+    /// The end cable `cable` arrives at on `page` at `at`, linked to its first end: `addreference` with no wires drawn, for
+    /// tests about what two ends say of each other (texts, zones, markers, checks). The page shown stays the one shown.
     pub(crate) fn reference_end(&mut self, cable: ecad_model::CableId, page: PageId, at: (f64, f64)) -> ecad_model::RepresentationId {
-        use ecad_model::{Form, Item, Op, Primitive, Representation, Subject};
         let doc = self.doc();
-        let style = doc
-            .representations_of(Subject::Cable(cable))
-            .filter(|(_, r)| r.role == ecad_model::Role::Reference)
-            .find_map(|(_, r)| r.items.first().and_then(|i| doc.items().get(i)).map(|i| i.style.clone()))
-            .expect("the cable has a reference to pair with");
-        let first = doc.representations_of(Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id);
-        let (item, rep): (ecad_model::ItemId, ecad_model::RepresentationId) = self.cfg(|p| (p.ids.fresh(), p.ids.fresh()));
-        let ops = vec![
-            Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) })) },
-            Op::LinkRepresentation {
-                id: rep,
-                rep: Representation {
-                    texts: Default::default(),
-                    description: None,
-                    subject: Subject::Cable(cable),
-                    page,
-                    form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::From, link: first },
-                    role: ecad_model::Role::Reference,
-                    items: vec![item],
-                    connection_points: Default::default(),
-                    locked: false,
-                },
-            },
-        ];
-        self.project.apply_ops(&mut self.s, "Reference end", ops).unwrap();
-        rep
+        let mut ends = doc.representations_of(ecad_model::Subject::Cable(cable));
+        let first = ends.find(|(_, r)| r.role == ecad_model::Role::Reference).map(|(id, _)| id).expect("the cable has a reference to pair with");
+        let shown = self.p(|p| p.active_page());
+        self.activate(page);
+        let end = json!({"cable": cable.hex(), "direction": "from", "link": first.hex(), "at": [at.0, at.1]});
+        let made = self.run("addreference", end).unwrap();
+        if let Some(shown) = shown {
+            self.activate(shown);
+        }
+        id(&made, "reference")
     }
 }
 
