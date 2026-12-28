@@ -13,12 +13,12 @@
 #   `cargo xtask ci` runs, split into parallel jobs (2026-11-14; as one job per platform it took
 #   52 min on Linux and 104 min on Windows on PR #99):
 #   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, and layers
-#     (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
+#     (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15), then the doctests, which
+#     nextest does not run;
 #   - every test with all features, the slow set included, through cargo-nextest in three shards:
 #     ecad-bench's tests except the slow translation test (its tier equivalence tests are the
 #     longest), and the rest, with the translation test, split in two;
 #   - the fast tests with default features, in two halves;
-#   - the doctests (nextest does not run doctests);
 #   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
 #     the slow tests except those that only compute in memory, which run on Linux
 #     (`ci-windows` in .config/nextest.toml names them and says why; owner, 2026-11-14).
@@ -101,7 +101,7 @@ jobs:
         run: cargo test --workspace --all-features --no-run
 
   ecad-lint:
-    name: ECAD lint (fmt, clippy, layers)
+    name: ECAD lint and doctests (Linux)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
@@ -118,6 +118,13 @@ jobs:
           shared-key: ecad-lint
       - name: fmt, clippy, layers
         run: cargo xtask lint
+      # nextest does not run doctests. They run whatever the lint says.
+      - name: Doctests, all features
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --all-features --doc -- --include-ignored
+      - name: Doctests, default features
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --doc
 
   ecad-test:
     name: ECAD tests with all features and the slow set (${{ matrix.shard.name }})
@@ -207,29 +214,8 @@ jobs:
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
-  # On their own, so they run whatever becomes of the tests.
-  ecad-doctests:
-    name: ECAD doctests
-    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
-    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: ecad-doctests
-      # nextest does not run doctests.
-      - name: Doctests, all features
-        run: cargo test --workspace --all-features --doc -- --include-ignored
-      - name: Doctests, default features
-        run: cargo test --workspace --doc
-
   ecad-windows:
-    name: ECAD clippy and doctests (Windows)
+    name: ECAD lint and doctests (Windows)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: windows-latest
@@ -253,8 +239,10 @@ jobs:
       - name: Clippy, default features
         run: cargo clippy --workspace -- -D warnings
       - name: Doctests, all features
+        if: ${{ !cancelled() }}
         run: cargo test --workspace --all-features --doc -- --include-ignored
       - name: Doctests, default features
+        if: ${{ !cancelled() }}
         run: cargo test --workspace --doc
 
   # Each half builds every test (up to 30 min), then runs its own: as one job they did not finish in 120 min.
