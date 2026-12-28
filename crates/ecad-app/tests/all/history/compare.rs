@@ -131,3 +131,20 @@ fn pictures_of_the_list_and_the_marks() {
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("rep1-compare-dark.png"));
 }
+
+/// A changed setting is what the workshop has to set again: the list names it, with what it was and what it is.
+#[test]
+fn a_changed_rating_says_which_it_is_what_it_was_and_what_it_is() {
+    let (_tmp, mut h, _, _) = issued("ratings", None);
+    for (device, key, value) in [("-Q11", "rating.current_range", "4–6.3 A"), ("-F11", "rating.trip_class", "20"), ("-G01", "rating.current", "10 A")]
+    {
+        ok(&mut h, &format!(r#"setprop {{"device":"{device}","key":"{key}","value":"{value}"}}"#));
+    }
+    let v = h.state_mut().cad.run("comparerevisions", json!({"from": "1"})).unwrap();
+    let words = |c: &serde_json::Value| ["thing", "field", "was", "now"].map(|k| c[k].as_str().unwrap_or_default().to_string()).join(" | ");
+    let said: Vec<String> = v["changes"].as_array().unwrap().iter().map(words).collect();
+    let want = ["-Q11 | Current setting range | 2.5–4 A | 4–6.3 A", "-F11 | Trip class | class 10 | class 20", "-G01 | Output current | 5 A | 10 A"];
+    assert_eq!(said.len(), want.len(), "{said:#?}");
+    // A tag is shown with its place before it.
+    assert!(want.iter().all(|w| said.iter().any(|s| s.ends_with(w))), "{said:#?}");
+}

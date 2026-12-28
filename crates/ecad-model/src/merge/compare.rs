@@ -3,6 +3,8 @@
 //! # Semantics
 //! - It reads an object's fields as the merge does, so a field has one name and one way to be shown: each field whose
 //!   value differs is one [`FieldChange`], with its words and what it was and is.
+//! - A device's type is the exception: a merge asks about it whole, and here each of its values, a rating or what is kept
+//!   beside the ratings, is listed by itself (`device_types`).
 //! - Only the objects asked for are read, and only one that both states hold: what was added or removed whole has no
 //!   fields to list.
 //! - The revision rows are not compared: they are the project's history.

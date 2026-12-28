@@ -47,7 +47,8 @@ The two choices over the drawing pick another pair: any two issued revisions, or
 
 The list under the drawing says for each change the **page**, **what** changed (`-K03`, `Wire 24V-05`), whether it was added,
 removed, moved or changed, and for a field what it **was** and is **now**. A wire put on another terminal reads
-`Goes to`, `-K02:A1`, `-K03:A1`. A symbol moved is one row; the lines that follow it are not listed. Sort by a heading,
+`Goes to`, `-K02:A1`, `-K03:A1`. Each rating of a device is a row of its own: `Current setting range`, `2.5–4 A`,
+`4–6.3 A`. A symbol moved is one row; the lines that follow it are not listed. Sort by a heading,
 filter, group by page or by change, and export with the list's buttons. Double-click a row, or click its page, to go to its place.
 
 The page marks the same changes, told apart by line as well as colour:

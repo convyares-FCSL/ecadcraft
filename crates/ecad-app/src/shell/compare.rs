@@ -80,7 +80,7 @@ impl TableSource for Rows {
             PAGE => Cell::Read { text: r.page_shown.clone(), go: r.page.is_some() },
             THING => Cell::Text(crate::text::said(&r.thing)),
             CHANGE => Cell::Badge(crate::text::label(r.kind.words()).to_string(), tone(r.kind)),
-            FIELD => Cell::Text(crate::text::label(&r.field).to_string()),
+            FIELD => Cell::Text(crate::text::item_label(&r.field)),
             WAS => Cell::read(r.was.clone()),
             NOW => Cell::Text(r.now.clone()),
             _ => Cell::Empty,
