@@ -25,7 +25,7 @@ by topic; a brief gets a number when it is approved.
 | [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.2.8 | Draft |
 | [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.2.8 | Draft |
 | [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Approved |
-| [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
+| [Small code follow-ups](code-follow-ups.md) | Typed errors, an explicit branch seed, test windows and pictures (TOOL-5) | 0.3.0 | Built, to be checked |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |
 | [SolidCraft link design](solidcraft-link-design.md) | Panel exchange file out, a linked DXF underlay with a device map back | 0.2.5 | Approved |
 | [Plugins: notes](plugins-notes.md) | What building the SolidCraft plugin taught us, for the design of our own plugins | 0.5.0 | Notes |
