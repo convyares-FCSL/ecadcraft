@@ -432,4 +432,5 @@ folder, so `export` refuses it: import it from the file to export it back.
   it with `-- --ignored --nocapture` to see the `skipped:` line. They write only in
   `C:\dev\ecad-try\plugin-e2e` (`ECAD_PLUGIN_E2E_DIR` elsewhere), the one folder they grant the plugin, with SolidCraft's settings in it too.
 
-ECAD's CI does not build this folder.
+GitHub builds, checks and tests this folder and makes the package when a pull request changes it
+(`.github/workflows/solidcraft-plugin.yml`). The end-to-end tests are not run there: they need SolidCraft.
