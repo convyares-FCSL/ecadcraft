@@ -65,6 +65,13 @@ fn changed(a: &BTreeMap<WireId, Option<(String, bool)>>, b: &BTreeMap<WireId, Op
     a.iter().filter(|(w, n)| b.get(*w) != Some(n)).map(|(w, _)| *w).collect()
 }
 
+/// Whether the potential of `w` is numbered: one that is not, such as PE, gives its wires its name, which comes back when it is
+/// taken off.
+fn numbered(d: &ecad_model::Document, w: &WireId) -> bool {
+    let net = d.connectivity().net(d.connectivity().net_of_conductor(*w).unwrap()).unwrap();
+    ecad_model::connectivity::wiring::net_potential(d, net).numbered
+}
+
 /// Pick everything drawn of `wires` on the page shown.
 pub(super) fn pick(h: &mut H, wires: &[WireId]) {
     let page = h.state().panel.active.unwrap();
@@ -95,10 +102,6 @@ fn number_wires_takes_the_wires_picked_or_the_project() {
     let page = ready(&mut h);
     let none = shown(&mut h);
     let on_page = wires_on(&doc(&mut h), page);
-    let numbered = |d: &ecad_model::Document, w: &WireId| {
-        let net = d.connectivity().net(d.connectivity().net_of_conductor(*w).unwrap()).unwrap();
-        ecad_model::connectivity::wiring::net_potential(d, net).numbered
-    };
     let d = doc(&mut h);
     let one = *on_page.iter().find(|w| numbered(&d, w)).unwrap();
     pick(&mut h, &[one]);
@@ -137,7 +140,9 @@ fn a_fixed_number_is_kept_until_it_is_freed_or_asked_for() {
     press(&mut h, "wire.fix");
     said(&h, "Pick the wires first.");
     press(&mut h, "numbering.wires.unnumbered");
-    let one = wires_on(&doc(&mut h), page).into_iter().next().unwrap();
+    let d = doc(&mut h);
+    // The demo's wires have other IDs each time, so the first may be any of them.
+    let one = wires_on(&d, page).into_iter().find(|w| numbered(&d, w)).unwrap();
     let before = shown(&mut h);
     pick(&mut h, &[one]);
     press(&mut h, "wire.fix");
