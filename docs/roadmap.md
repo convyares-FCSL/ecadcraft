@@ -679,7 +679,6 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-6 ✓ | A licence check on every dependency | Built: `cargo xtask licences` checks every package for Linux and Windows, and the notices of what is copied. Three exceptions stand in `licenses/allowed.json` with the owner's yes; the SolidCraft plugin's packages are not checked | Design |
 | TOOL-13 ✓ | The field reference lists every stored field and the settled words, and a test keeps the two together | Built: `docs/reference/fields.md` gives each field's word in the project file, and a stored field without a line, or a line without a field, fails the tests | Review |
 | TOOL-14 ✓ | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Built: a Restore is recorded as `restore`, beside `merge`, and an undo or redo is known by the step it goes back to | Design |
-| TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
 | TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more. The first page, the Devices list and the redraw did not show it when timed again, so the two versions are timed once more before anything is changed | Owner |
 | TOOL-19 ✓ | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | Built: only something that hangs meets the limit, 4 minutes. Why the group takes about five times as long on Windows as on Linux is not known | Use |
 | TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
@@ -729,6 +728,12 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
 | PAN-34 | Cabinets bolted together, in one 3D design: each keeps its own location and layout page, and the design is pulled and pushed as one | A design holds one cabinet | Owner |
+
+**The code**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
 
 **The browser and page numbers**
 
