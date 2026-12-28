@@ -96,7 +96,7 @@ fn embeds(ops: &[Op]) -> Vec<&Op> {
 #[test]
 fn every_family_places_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t034 Bibliothek mit Leerzeichen");
-    let path = dir.file("Bauteile -F01 (\u{e4}).ecad");
+    let path = dir.file("Bauteile -F01 (\u{e4}).ecadproj");
     let table = table();
     assert_eq!(table.len(), 66);
     let (fb, rcbo, k1) = {

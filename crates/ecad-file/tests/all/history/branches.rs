@@ -31,13 +31,13 @@ fn line(l: &mut Ledger, ids: &mut IdAllocator, page: PageId, layer: LayerId, x: 
 fn a_branch_forks_owns_its_log_and_leaves_main_unchanged() {
     let dir = TempDir::new("branch");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 2_000);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
     let fork = f.ledger.head();
     let main_doc = f.ledger.document().clone();
-    let (b, rec) = proj.create_branch("Option B", main, fork, Some(7), Some("CVA".into())).unwrap();
+    let (b, rec) = proj.create_branch(ecad_store::random_u128(), "Option B", main, fork, Some(7), Some("CVA".into())).unwrap();
     assert_eq!(rec.parent, Some(main));
     assert_eq!(rec.fork_point.as_ref().map(|p| p.seq), Some(fork));
     assert_eq!(rec.status, BranchStatus::Open);
@@ -81,7 +81,7 @@ fn a_branch_forks_owns_its_log_and_leaves_main_unchanged() {
 fn a_branch_from_an_older_point_snapshots_and_reads_its_ancestry() {
     let dir = TempDir::new("older");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 16);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
@@ -92,7 +92,7 @@ fn a_branch_from_an_older_point_snapshots_and_reads_its_ancestry() {
     proj.save(&mut f.ledger).unwrap();
     let at = f.ledger.head() - 7;
     let then = f.ledger.state_at(at).unwrap();
-    let (b, _) = proj.create_branch("Old", main, at, None, None).unwrap();
+    let (b, _) = proj.create_branch(ecad_store::random_u128(), "Old", main, at, None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, b, 5).unwrap();
     assert_eq!(bl.document(), &then);
     let mut ids = IdAllocator::seeded(7);
@@ -129,7 +129,7 @@ fn a_branch_from_an_older_point_snapshots_and_reads_its_ancestry() {
     assert_eq!(o.project.point_state(main, at).unwrap(), then);
     // A branch of the branch, from its step 3.
     let mut proj = o.project;
-    let (c, _) = proj.create_branch("Deeper", b, 3, None, None).unwrap();
+    let (c, _) = proj.create_branch(ecad_store::random_u128(), "Deeper", b, 3, None, None).unwrap();
     assert_eq!(proj.point_state(c, 0).unwrap(), full[3]);
     assert_eq!(proj.lineage().len(), 2);
     let (cl, _) = proj.switch_to(&o.ledger, c, 9).unwrap();
@@ -147,18 +147,23 @@ fn refused<T>(r: std::result::Result<T, BranchError>) -> bool {
 fn branch_names_and_states_follow_the_rules() {
     let dir = TempDir::new("names");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 2_000);
     let main = proj.branch();
     let head = f.ledger.head();
-    assert!(refused(proj.create_branch("  ", main, head, None, None)));
-    assert!(refused(proj.create_branch("Main", main, head, None, None)));
-    assert!(refused(proj.create_branch(&"x".repeat(61), main, head, None, None)));
-    assert!(refused(proj.create_branch("a\u{7}b", main, head, None, None)));
-    assert!(refused(proj.create_branch("B", main, head + 1, None, None)), "no such step");
-    let (b, rec) = proj.create_branch("  Option B ", main, head, None, None).unwrap();
+    assert!(refused(proj.create_branch(ecad_store::random_u128(), "  ", main, head, None, None)));
+    assert!(refused(proj.create_branch(ecad_store::random_u128(), "Main", main, head, None, None)));
+    assert!(refused(proj.create_branch(ecad_store::random_u128(), &"x".repeat(61), main, head, None, None)));
+    assert!(refused(proj.create_branch(ecad_store::random_u128(), "a\u{7}b", main, head, None, None)));
+    assert!(refused(proj.create_branch(ecad_store::random_u128(), "B", main, head + 1, None, None)), "no such step");
+    let (b, rec) = proj.create_branch(ecad_store::random_u128(), "  Option B ", main, head, None, None).unwrap();
     assert_eq!(rec.name, "Option B", "trimmed");
-    assert!(refused(proj.create_branch("option b", main, head, None, None)), "unique among open branches, any case");
+    assert!(refused(proj.create_branch(ecad_store::random_u128(), "option b", main, head, None, None)), "unique among open branches, any case");
+    // The seed alone makes the ID: a second branch from the same one is refused, and nothing is written.
+    let (twin, _) = proj.create_branch(7, "Seven", main, head, None, None).unwrap();
+    assert!(refused(proj.create_branch(7, "Seven again", main, head, None, None)), "one ID, one branch");
+    assert_eq!(twin.0, 7u128.to_be_bytes());
+    assert_eq!(proj.branches().unwrap().len(), 3);
     assert!(refused(proj.rename_branch(main, "Trunk")));
     assert!(refused(proj.set_branch_open(main, false)));
     proj.rename_branch(b, "Option C").unwrap();
@@ -166,7 +171,7 @@ fn branch_names_and_states_follow_the_rules() {
     assert_eq!(proj.branches().unwrap()[1].1.status, BranchStatus::Archived);
     assert!(refused(proj.switch_to(&f.ledger, b, 1)), "an archived branch is reopened first");
     // Another open branch takes the name: reopening asks for a new one.
-    proj.create_branch("Option C", main, head, None, None).unwrap();
+    proj.create_branch(ecad_store::random_u128(), "Option C", main, head, None, None).unwrap();
     assert_eq!(proj.set_branch_open(b, true), Err(BranchError::NameTaken("Option C".into())));
     proj.rename_branch(b, "Option D").unwrap();
     assert_eq!(proj.set_branch_open(b, true).unwrap().status, BranchStatus::Open);
@@ -190,7 +195,7 @@ fn unknown_fields_in_branch_and_version_rows_are_refused() {
     };
     let fresh = |name: &str| {
         let dir = TempDir::new(name);
-        let p = dir.path("p.ecad");
+        let p = dir.path("p.ecadproj");
         let proj = create(&p, &f.ledger, 2_000);
         let main = proj.branch();
         drop(proj);
@@ -239,7 +244,7 @@ fn unknown_fields_in_branch_and_version_rows_are_refused() {
 fn a_point_is_read_from_its_nearest_snapshot_never_further_back_than_the_interval() {
     let dir = TempDir::new("bounded");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let every = 16;
     let mut proj = create(&p, &f.ledger, every);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
@@ -253,7 +258,7 @@ fn a_point_is_read_from_its_nearest_snapshot_never_further_back_than_the_interva
     }
     proj.save(&mut f.ledger).unwrap();
     let head = f.ledger.head();
-    let (b, _) = proj.create_branch("Late", main, head - 3, None, None).unwrap();
+    let (b, _) = proj.create_branch(ecad_store::random_u128(), "Late", main, head - 3, None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, b, 2).unwrap();
     let mut ids = IdAllocator::seeded(5);
     for i in 0..60 {

@@ -97,16 +97,16 @@ mod tests {
         let (from, to) = (dir.join("from"), dir.join("to"));
         std::fs::create_dir_all(&from).unwrap();
         std::fs::create_dir_all(&to).unwrap();
-        std::fs::write(to.join("old.ecad"), "old").unwrap();
-        std::fs::write(from.join("a.ecad"), "a").unwrap();
+        std::fs::write(to.join("old.ecadproj"), "old").unwrap();
+        std::fs::write(from.join("a.ecadproj"), "a").unwrap();
         std::fs::write(from.join("notes.txt"), "not listed").unwrap();
-        std::fs::write(from.join(SAMPLE_LIST), r#"{"samples": [{"file": "a.ecad"}]}"#).unwrap();
+        std::fs::write(from.join(SAMPLE_LIST), r#"{"samples": [{"file": "a.ecadproj"}]}"#).unwrap();
         assert_eq!(copy_samples(&from, &to), Ok(1));
         let mut there: Vec<_> = std::fs::read_dir(&to).unwrap().map(|e| e.unwrap().file_name()).collect();
         there.sort();
-        assert_eq!(there, ["a.ecad", SAMPLE_LIST]);
-        std::fs::write(from.join(SAMPLE_LIST), r#"{"samples": [{"file": "b.ecad"}]}"#).unwrap();
-        assert!(copy_samples(&from, &to).unwrap_err().contains("b.ecad"));
+        assert_eq!(there, ["a.ecadproj", SAMPLE_LIST]);
+        std::fs::write(from.join(SAMPLE_LIST), r#"{"samples": [{"file": "b.ecadproj"}]}"#).unwrap();
+        assert!(copy_samples(&from, &to).unwrap_err().contains("b.ecadproj"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

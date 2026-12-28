@@ -999,7 +999,7 @@ fn exported_reports_and_the_printed_book_are_the_same_in_every_ui_language() {
     for language in ["en", "de", "fr"] {
         let tmp = tempfile::Builder::new().prefix(&format!("ecad-print-lang-{language}-")).tempdir().unwrap();
         let dir = tmp.path().to_path_buf();
-        let path = dir.join("demo.ecad").to_string_lossy().into_owned();
+        let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
         std::fs::copy(&demo, &path).unwrap();
         let mut h = harness_with(None);
         h.state_mut().language_command(&format!("ui.language {language}"));

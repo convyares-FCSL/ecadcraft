@@ -267,7 +267,7 @@ fn with_writes_off_the_revision_writes_are_refused() {
 #[test]
 fn the_pending_marker_survives_save_and_reopen() {
     let dir = crate::mcp_contracts::TempDir::new("pending");
-    let path = dir.file("pending.ecad");
+    let path = dir.file("pending.ecadproj");
     {
         let mut c = Client::new(ecad_mcp::EcadMcp::create(&path, ecad_mcp::Options { write: true, agent: None }).unwrap());
         crate::mcp_contracts::letters(&mut c);

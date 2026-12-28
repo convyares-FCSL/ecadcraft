@@ -40,7 +40,7 @@ fn symbol_type_and_prefixes_are_in_words() {
 }
 
 /// Whether an accessible name reads like an id (`ecad.props.title`, `settings.project.right`) rather than words: three
-/// or more lower-case parts joined by dots, or two that start with `ecad` (a file name such as `demo.ecad` has two).
+/// or more lower-case parts joined by dots, or two that start with `ecad` (a file name such as `demo.ecadproj` has two).
 fn looks_like_an_id(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
     (parts.len() >= 3 || (parts.len() == 2 && parts[0] == "ecad"))
@@ -61,7 +61,7 @@ fn the_id_test_tells_ids_from_words() {
     for id in ["ecad.props.title", "settings.project.right", "ecad.settings.pages.tabs.page_types", "ecad.ok"] {
         assert!(looks_like_an_id(id), "{id}");
     }
-    for words in ["Title", "Page 1 of 5", "e.g. -K01", "Rev. A", "1.5 mm", "-K01.A1", "demo.ecad", "Settings"] {
+    for words in ["Title", "Page 1 of 5", "e.g. -K01", "Rev. A", "1.5 mm", "-K01.A1", "demo.ecadproj", "Settings"] {
         assert!(!looks_like_an_id(words), "{words}");
     }
 }

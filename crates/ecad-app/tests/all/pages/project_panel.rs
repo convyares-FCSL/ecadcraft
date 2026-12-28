@@ -53,6 +53,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 /// Render the harness's last frame with egui-wgpu and save it as PNG; `None` without an adapter.
 pub(crate) fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {
     use eframe::egui_wgpu::{self, wgpu};
+    let _alone = crate::common::graphics();
     let setup = egui_wgpu::WgpuSetup::without_display_handle();
     let instance = block_on(setup.new_instance());
     let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };
@@ -346,9 +347,8 @@ pub(crate) fn fixture_p(h: &mut Harness<'static, App>) -> (PageId, PageId, PageI
     let cable = doc(h).cables().keys().next().copied().unwrap();
     ok(h, &format!(r#"addreference {{"cable":"{}","direction":"to","at":[65,5]}}"#, cable.hex()));
     ok(h, r#"newpage {"title":"Field"}"#);
-    // C1's other end on Field at (20,5), written as `addreference` writes it but without its stubs
-    // (a continuation needs wires leaving the page through the reference). The tests on this fixture
-    // are about pages and what the two ends say of each other.
+    // C1's other end on Field at (20,5), with no wires drawn from it: the tests on this fixture are about pages and what
+    // the two ends say of each other.
     let field = doc(h).page_order()[1];
     crate::common::reference_end(h.state_mut(), cable, field, (20.0, 5.0));
     ok(h, r#"newpage {"title":"Spare"}"#);
@@ -748,7 +748,7 @@ fn five_hundred_pages_cost_only_the_visible_rows() {
 fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     let dir = std::env::temp_dir().join(format!("ecad-016-ro-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("ro.ecad").display().to_string();
+    let path = dir.join("ro.ecadproj").display().to_string();
     let mut first = new_app();
     assert!(first.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     first.save_as(&path).unwrap();

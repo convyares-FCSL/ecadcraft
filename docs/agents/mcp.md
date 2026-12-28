@@ -22,16 +22,16 @@ program is `target/release/ecad-mcp` (`ecad-mcp.exe` on Windows).
 
 ```
 ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
-         [--launch] [--create] [--script <file> [--keep-going]] [<project.ecad>]
+         [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]
 ```
 
 | Option | Does |
 | --- | --- |
 | `--automation-read-root <dir>` | required: the folder the agent's files may be read from. Headless, the drawings of panels from 3D are looked for there, laid out as in the folder for the 3D link |
 | `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. The server refuses to start without both roots, or with a project outside them |
-| `<project.ecad>` | the project to open headless; without one, a new project in memory, with no file |
+| `<project.ecadproj>` | the project to open headless; without one, a new project in memory, with no file |
 | `--write` | let the agent change the project through ECAD commands; without it the server is read-only |
-| `--create` | create `<project.ecad>` (it must not exist yet, and its folder must) before serving |
+| `--create` | create `<project.ecadproj>` (it must not exist yet, and its folder must) before serving |
 | `--agent <name>` | record the agent's changes under this name instead of the client's own |
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
@@ -41,7 +41,7 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 Register it with Claude Code, headless on one file:
 
 ```sh
-claude mcp add ecad -- <path to ecad-mcp> --automation-read-root <folder> --automation-write-root <folder> --write <folder>/<project.ecad>
+claude mcp add ecad -- <path to ecad-mcp> --automation-read-root <folder> --automation-write-root <folder> --write <folder>/<project.ecadproj>
 ```
 
 or live, for every folder, with agent access turned on in the window (default port 47823):
@@ -51,7 +51,7 @@ claude mcp add --scope user ecad -- <path to ecad-mcp> --automation-read-root <f
 ```
 
 The same can go in a project's `.mcp.json`:
-`{"mcpServers": {"ecad": {"command": "<path to ecad-mcp>", "args": ["--automation-read-root", "<folder>", "--automation-write-root", "<folder>", "--write", "<folder>/<project.ecad>"]}}}`.
+`{"mcpServers": {"ecad": {"command": "<path to ecad-mcp>", "args": ["--automation-read-root", "<folder>", "--automation-write-root", "<folder>", "--write", "<folder>/<project.ecadproj>"]}}}`.
 
 **What the agent is told.** The server's instructions (sent on `initialize`) give a workflow: plan the devices
 and their tags first (a terminal strip is one device: every terminal of `-X1` has the tag `-X1`), place and wire
@@ -124,7 +124,7 @@ sensible:
 | --- | --- |
 | `dry_run` | `true`: nothing was recorded |
 | `label` | the transaction's label in the history (`null`: the command would record nothing) |
-| `ops` | every op the transaction would record, the commit's own passes included (the wire rewrite, wire numbers), each in its `.ecad` form ([../reference/file-format.md](../reference/file-format.md)) |
+| `ops` | every op the transaction would record, the commit's own passes included (the wire rewrite, wire numbers), each in its `.ecadproj` form ([../reference/file-format.md](../reference/file-format.md)) |
 | `diff` | what they would change: `added`, `changed`, `removed` (each `{kind, id, text, page?}`) and `nets`: `joined` (nets becoming one: `before`, `after`), `split` (one net coming apart) and `renumbered` (`points`, `from`, `to`); a net is shown as `{number, points}` |
 | `reply` | the command's own reply, as it would be |
 

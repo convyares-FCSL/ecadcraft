@@ -67,7 +67,7 @@ fn build(c: &mut Client) -> (String, String) {
 #[test]
 fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t033 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("Druck (P).ecad");
+    let path = dir.file("Druck (P).ecadproj");
     let (k1, bom, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let (k1, bom) = build(&mut c);

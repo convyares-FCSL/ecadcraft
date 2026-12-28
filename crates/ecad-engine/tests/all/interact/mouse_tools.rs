@@ -634,7 +634,7 @@ fn loose_ends_are_neutral_not_red_and_marks_keep_token_sizes() {
 fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     let dir = std::env::temp_dir().join(format!("ecad-tester-008-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("by prompts.ecad").display().to_string();
+    let path = dir.join("by prompts.ecadproj").display().to_string();
     let mut h = new_h();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     base(&mut h);

@@ -1593,10 +1593,10 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
 /// rated subjects, `rating.table` none, and saves back to a file that reopens equal.
 #[test]
 fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecadproj");
     let dir = std::env::temp_dir().join(format!("t057 alt ä {}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("golden project.ecad");
+    let path = dir.join("golden project.ecadproj");
     std::fs::copy(&src, &path).unwrap();
     let mut h = reopen(&path.display().to_string(), 5727);
     let doc = h.doc();
@@ -1609,7 +1609,7 @@ fn a_project_with_no_rating_data_opens_unchanged_with_no_rating_rows() {
         out.extend(ecad_model::Op::modify_cable(*id, c, ecad_model::Cable { rating: Default::default(), protected_by: None, ..c.clone() }));
     }
     h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "no rating data", out).map(|_| ()).unwrap());
-    let path = dir.join("no rating data.ecad");
+    let path = dir.join("no rating data.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     let mut h = reopen(&path.display().to_string(), 5728);
     let head = h.head();
@@ -1744,7 +1744,7 @@ fn core03_an_old_projects_spare_core_is_a_clear_warning() {
     let k = cored(&mut h, 100.0, "-W01", "4G1.5");
     let dir = std::env::temp_dir().join(format!("t057 cores ä {}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("old spare.ecad").display().to_string();
+    let path = dir.join("old spare.ecadproj").display().to_string();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     while !h.s.docs.is_empty() {
@@ -1763,8 +1763,8 @@ fn core03_an_old_projects_spare_core_is_a_clear_warning() {
     assert_eq!(h.head(), head, "opening and checking record nothing");
     assert!(!open_of(&mut h, k).is_empty());
     // The golden project: opened, checked; any core row reads clearly.
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
-    let old = dir.join("golden.ecad");
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecadproj");
+    let old = dir.join("golden.ecadproj");
     std::fs::copy(&src, &old).unwrap();
     let v2 = old.display().to_string();
     let mut s = ecad_canvas::Session::empty();

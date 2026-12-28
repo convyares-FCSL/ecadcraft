@@ -9,10 +9,10 @@ use crate::text;
 
 /// How `ecadinspect` is used.
 pub const USAGE: &str = "usage:
-  ecadinspect serve [<file.ecad>] [--port N]
+  ecadinspect serve [<file.ecadproj>] [--port N]
                              serve the inspector page and its protocol on 127.0.0.1 (read-only;
                              without a file, drop one on the page)
-  ecadinspect <file.ecad> <view>, where <view> is one of:
+  ecadinspect <file.ecadproj> <view>, where <view> is one of:
   tables                     row counts and sizes of every table, and meta
   sizes                      what the file is made of: how many of each kind, their size in the
                              file and as JSON

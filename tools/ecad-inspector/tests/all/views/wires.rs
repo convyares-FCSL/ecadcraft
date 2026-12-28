@@ -312,7 +312,7 @@ fn a_cores_label_colours_and_purpose_are_shown_raw_readable_and_on_the_cable_row
 #[test]
 fn cable_reference_points_are_shown_raw_and_readable() {
     // A cable reference places one named point per core, and
-    // the core lists its points. The .ecad is never a black box: both views show them.
+    // the core lists its points. The .ecadproj is never a black box: both views show them.
     use ecad_model::{Cable, CableId, Core, Form, Item, ItemId, ItemKind, PageId, Primitive, Pt, Representation, RepresentationId, Style, Subject};
     let dir = TempDir::new("072d-ref-points");
     let mut l = history();

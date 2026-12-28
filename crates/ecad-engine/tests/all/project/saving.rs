@@ -39,7 +39,7 @@ impl Kept {
             p.storage.persistence = Persistence::File;
             p.display.view_settings = settings(&dir);
         });
-        let path = dir.join("demo.ecad").display().to_string();
+        let path = dir.join("demo.ecadproj").display().to_string();
         h.run("saveas", json!({"path": path})).unwrap();
         Kept { h, dir, path, now: Instant::now() }
     }
@@ -75,7 +75,7 @@ impl Kept {
 
     /// What a copy of the file alone, made now, opens as.
     pub(super) fn in_the_file(&self) -> ecad_model::Document {
-        let copy = self.dir.join("copy.ecad");
+        let copy = self.dir.join("copy.ecadproj");
         std::fs::copy(&self.path, &copy).unwrap();
         let (mut h, _) = open(&self.dir.join("elsewhere"), &copy.display().to_string());
         h.doc()
@@ -184,7 +184,7 @@ fn whatever_needs_the_file_waits_for_the_write_under_way() {
         k.frame(Duration::ZERO);
         k.frame(IDLE_AFTER);
         k.wire(3);
-        let other = k.dir.join("other.ecad").display().to_string();
+        let other = k.dir.join("other.ecadproj").display().to_string();
         let mut path = k.path.clone();
         match action {
             "undo" => act(&mut k, "u", Value::Null),
@@ -285,7 +285,7 @@ fn a_file_that_cannot_be_written_blocks_nothing_and_loses_nothing() {
             // The project's own folder, so the settings folder stays.
             let folder = k.dir.join("work");
             std::fs::create_dir_all(&folder).unwrap();
-            let path = folder.join("demo.ecad");
+            let path = folder.join("demo.ecadproj");
             k.path = path.display().to_string();
             let p = k.path.clone();
             k.h.run("saveas", json!({"path": p})).unwrap();
@@ -305,7 +305,7 @@ fn a_file_that_cannot_be_written_blocks_nothing_and_loses_nothing() {
             let live = k.h.doc();
             let Some(mend) = mend else {
                 // The way out is Save As, with everything.
-                let other = k.dir.join("other.ecad").display().to_string();
+                let other = k.dir.join("other.ecadproj").display().to_string();
                 k.h.run("saveas", json!({"path": other})).unwrap();
                 assert_eq!(k.idle(), Saving::Saved, "{what}");
                 let (mut h, _) = k.crash_and_open(&other);
@@ -423,7 +423,7 @@ const CHILD_DIR: &str = "ECAD_SAVING_CHILD_DIR";
 fn child_that_draws() {
     use std::io::Write as _;
     let Some(dir) = std::env::var_os(CHILD_DIR).map(PathBuf::from) else { return };
-    let path = dir.join("demo.ecad").display().to_string();
+    let path = dir.join("demo.ecadproj").display().to_string();
     let (h, _) = open(&dir, &path);
     let mut k = Kept { h, path, now: Instant::now(), dir };
     let mut acks = std::fs::OpenOptions::new().append(true).create(true).open(k.dir.join("acks")).unwrap();
@@ -482,7 +482,7 @@ fn a_killed_process_loses_no_change_the_journal_had() {
 fn child_that_draws_while_a_flush_is_stuck() {
     let Some(dir) = std::env::var_os(CHILD_DIR).map(PathBuf::from) else { return };
     let drive = Drive::at(&dir);
-    let path = dir.join("demo.ecad").display().to_string();
+    let path = dir.join("demo.ecadproj").display().to_string();
     let (h, _) = open(&dir, &path);
     let mut k = Kept { h, path, now: Instant::now(), dir };
     let _stuck = drive.hold(Held::JournalFlushes);

@@ -43,7 +43,7 @@ fn tag_row(pv: &Value) -> Value {
 fn a_rename_into_the_other_sides_new_tag_renumbers_and_joins_the_right_device() {
     for pick in ["renumber_branch", "renumber_main", "one"] {
         let dir = TempDir::new(&format!("r026-into-{pick}"));
-        let (mut c, x) = project(&dir, "into.ecad");
+        let (mut c, x) = project(&dir, "into.ecadproj");
         c.exec("branch", json!({"name": "Option S"}));
         c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K05"}));
         c.exec("switchbranch", json!({"branch": "main"}));
@@ -77,7 +77,7 @@ fn a_rename_into_the_other_sides_new_tag_renumbers_and_joins_the_right_device() 
 #[test]
 fn make_them_one_cable_in_a_merge_moves_the_slash_drawings() {
     let dir = TempDir::new("r026-cable-one");
-    let (mut c, _x) = project(&dir, "cables.ecad");
+    let (mut c, _x) = project(&dir, "cables.ecadproj");
     c.exec("branch", json!({"name": "Option C"}));
     c.exec("wire", json!({"points": [[0, 80], [60, 80]]}));
     let bk = c.exec("cableslash", json!({"from": [30, 75], "to": [30, 85]}))["cable"].as_str().unwrap().to_string();
@@ -133,7 +133,7 @@ fn an_edit_and_a_finalise_issue_with_nothing_provisional_is_refused() {
 #[test]
 fn numbering_high_is_not_merged_as_a_property() {
     let dir = TempDir::new("r026-high");
-    let (mut c, _x) = project(&dir, "high.ecad");
+    let (mut c, _x) = project(&dir, "high.ecadproj");
     place(&mut c, "coil", [100.0, 0.0], None);
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option H"}));

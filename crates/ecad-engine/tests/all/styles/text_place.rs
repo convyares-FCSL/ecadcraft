@@ -285,7 +285,7 @@ fn a_moved_tag_survives_save_and_reopen() {
         h.s.execute("close", &json!({"index": 0})).unwrap();
     }
     let mut s = ecad_canvas::Session::empty();
-    let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &format!("{path}.ecad"), 0x31_06).unwrap();
+    let (project, _) = ecad_engine::ProjectHandle::open_file(&mut s, &format!("{path}.ecadproj"), 0x31_06).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let after = tag_row(&mut h, page, r);
     assert_eq!((after["moved"].clone(), after["at"].clone(), after["justify"].clone()), (json!(true), before["at"].clone(), json!("LT")));

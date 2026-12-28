@@ -57,7 +57,7 @@ fn reads(c: &mut Client) -> Value {
 #[test]
 fn page_type_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t054 Seitentypen mit Leerzeichen \u{e4}");
-    let path = dir.file("Projekt 054 (A).ecad");
+    let path = dir.file("Projekt 054 (A).ecadproj");
     let (before, page, folder, cover) = {
         let mut c = create(&path);
         let first = c.doc().page_order()[0].hex();
@@ -167,7 +167,7 @@ fn the_new_commands_are_listed() {
 #[test]
 fn the_cover_toggle_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t054b Deckblatt \u{e4}");
-    let path = dir.file("Projekt 054 (B).ecad");
+    let path = dir.file("Projekt 054 (B).ecadproj");
     {
         let mut c = create(&path);
         let (_, ops) = one_by_agent_then_undo(&mut c, "setdefault", json!({"key": "front.cover.notes", "level": "project", "value": "off"}));

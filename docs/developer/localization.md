@@ -124,7 +124,7 @@ written as a string literal right there, so a reader sees the English; where the
 case (`1 device has…`, `3 devices have…`) there is one template for each, chosen by the code, never a word
 patched into the middle of a sentence. `Check.said` holds it (`Sentence::subject(name)` for a row that only names
 its net, wire or point); `Check::which()` and `Display` give the English for CSV, the agent and refusals. Nothing
-of it is stored in the `.ecad`: it is built when the check is and rendered when shown.
+of it is stored in the `.ecadproj`: it is built when the check is and rendered when shown.
 
 The template is also the **catalog key**. `ecad_app::text::said(&sentence)` finds the message with that English
 (`checks.which.*`, or the one message that carries the same text) and fills it from the values, so a translation can

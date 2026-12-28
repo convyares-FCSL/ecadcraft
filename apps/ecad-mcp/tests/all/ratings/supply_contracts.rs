@@ -38,7 +38,7 @@ fn supplied_table(c: &mut Client) -> Vec<Value> {
 #[test]
 fn a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("d4 supply");
-    let path = dir.file("Motor feed.ecad");
+    let path = dir.file("Motor feed.ecadproj");
     let (motor, table) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let table = supplied_table(&mut c);

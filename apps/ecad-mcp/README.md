@@ -13,12 +13,13 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
   and the caps (`MAX_REQUEST_BYTES`, `MAX_BATCH`).
 - `bridge`: the bridged mode that sends calls to a running ECAD window (`--connect PORT`), over `craft-control`.
 - `args`, `launch`: command-line options, and starting the window (`--launch`).
-- `demo`, `src/bin/ecad-demo.rs`: a demo session.
+- `script`: a list of commands from a file or stdin, run without a client (`--script`, [scripts](../../docs/agents/scripts.md)).
+- `demo`, `src/bin/ecad-demo.rs`: builds the demo project from [`examples/`](../../examples/README.md) (`cargo xtask demo`).
 
 The gate itself is `ecad_engine::agent`, shared with the desktop app's live bridge: `drawing` (the drawing tools'
 definitions and reads), `channel` (the window's listening end and its token file), `policy` (what is read-only,
 what is never offered), `gate` (one `execute` call, its transaction cap `MAX_TRANSACTIONS_PER_CALL` and the agent
-as author, and dry runs), `tools` (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
+as author, and dry runs), `tools` (`ecad_connection`, `ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
 
 ## Must not depend on
 Programs rule: `ecad-engine`, and `ecad-canvas` without its view; no
@@ -35,4 +36,4 @@ cargo test -p ecad-mcp
 Tests are in `tests/all/`, one folder per feature; `mcp_contracts.rs` drives commands through `execute`.
 Every generic command that may edit has a row in `generic_commands_contracts.rs` (refused with writes
 off, one transaction by the agent with writes on); a new or changed session command gets a test of
-its own. To try it by hand, see [`docs/user/quick-start.md`](../../docs/user/quick-start.md).
+its own. To set it up and try it, see [`docs/agents/mcp.md`](../../docs/agents/mcp.md).

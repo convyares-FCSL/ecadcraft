@@ -537,7 +537,7 @@ impl EcadMcp {
         Self::build(None, Some(opener), Some(bridge::Link::new(port, launch)), opts)
     }
 
-    /// Open the project file at `path` (`~` and a missing `.ecad` are handled as in the desktop app).
+    /// Open the project file at `path` (`~` and a missing `.ecadproj` are handled as in the desktop app).
     /// Returns the server and what opening found, in words. A project another session is editing,
     /// or a damaged one, opens read-only: writes are then refused whatever `opts.write` says.
     ///

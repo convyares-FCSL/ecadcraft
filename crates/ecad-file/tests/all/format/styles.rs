@@ -86,7 +86,7 @@ fn style_ops_round_trip_through_a_project_file_and_its_snapshots() {
     let dir = TempDir::new("roundtrip");
     let ledger = styled();
     // Snapshot every transaction, and almost never: both reopen paths (snapshot and log replay).
-    for (name, every) in [("snap.ecad", 16), ("log.ecad", 1_000_000)] {
+    for (name, every) in [("snap.ecadproj", 16), ("log.ecadproj", 1_000_000)] {
         let p = dir.path(name);
         let store = Store::create(&p).unwrap();
         let proj = Project::create(store, PROJECT, &ledger, Some(1), WRITER, every).unwrap().0;

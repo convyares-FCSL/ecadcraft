@@ -1320,9 +1320,7 @@ fn kept_rows_follow_new_remove_assign_and_undo() {
 // ================================================================ cables on two pages, the picker, glands
 
 /// A cable slashed on page 1 with a reference there, and its other reference end on page 2:
-/// drawn on two pages. Returns (cable, page 1, page 2). The end on page 2 is written as
-/// `addreference` writes it ([`H::reference_end`]): a continuation needs wires leaving the page
-/// through the reference, which this helper does not draw.
+/// drawn on two pages. Returns (cable, page 1, page 2). No wires are drawn from the end on page 2.
 fn on_two_pages(h: &mut H) -> (CableId, ecad_model::PageId, ecad_model::PageId) {
     let p1 = h.first_page();
     for y in [0.0, 5.0, 10.0] {

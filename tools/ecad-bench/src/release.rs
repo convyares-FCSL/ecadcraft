@@ -80,7 +80,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
     let dir = scratch.join("release-bench");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let copy = dir.join("release.ecad");
+    let copy = dir.join("release.ecadproj");
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();
@@ -202,7 +202,7 @@ fn memory_mb(line: &str) -> u64 {
 /// # Errors
 /// Opening, or a refused print.
 pub(crate) fn whole_book(path: &Path, scratch: &Path) -> Result<String, String> {
-    let copy = crate::measure::copied(path, scratch, "whole-book.ecad")?;
+    let copy = crate::measure::copied(path, scratch, "whole-book.ecadproj")?;
     ecad_engine::install();
     let mut s = Session::empty();
     let (_project, _) =
@@ -228,7 +228,7 @@ pub(crate) fn measure_print(path: &Path, runs: usize, scratch: &Path) -> Result<
     let dir = scratch.join("print-bench");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let copy = dir.join("print.ecad");
+    let copy = dir.join("print.ecadproj");
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {
         ecad_engine::install();

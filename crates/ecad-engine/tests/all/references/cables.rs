@@ -119,10 +119,8 @@ fn continued() -> (R, Value) {
     (r, v)
 }
 
-/// Fixture R with the reference on Supply and C1's other reference end on Field at (20,5), written
-/// as `addreference` writes it but without its stubs ([`H::reference_end`]): a continuation needs
-/// wires leaving the page through the reference, which only `addreference` draws. For tests
-/// about the two ends' texts, flags and pages, not the wires.
+/// Fixture R with the reference on Supply and C1's other reference end on Field at (20,5), with no wires drawn from it
+/// ([`H::reference_end`]). For tests about the two ends' texts, flags and pages, not the wires.
 fn paired() -> R {
     let mut r = before_reference();
     r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
@@ -1621,10 +1619,8 @@ fn referenced(seed: u64) -> RPages {
     r
 }
 
-/// [`referenced`] with C1's other reference end on Field at (20,5), written as `addreference`
-/// writes it ([`H::reference_end`]) but without its stubs: a continuation needs wires leaving the
-/// page through the reference, which only `addreference` draws. For tests about the
-/// references themselves (texts, orphans, hostile documents, bounded derivation), not the wires.
+/// [`referenced`] with C1's other reference end on Field at (20,5), with no wires drawn from it ([`H::reference_end`]). For
+/// tests about the references themselves (texts, orphans, hostile documents, bounded derivation), not the wires.
 fn paired_pages(seed: u64) -> RPages {
     let mut r = referenced(seed);
     let field = r.field;
@@ -2042,7 +2038,7 @@ fn save_close_reopen_and_replay_give_the_same_cable_drawings_and_references() {
     r.h.run("movepage", json!({"page": r.field.hex(), "index": 1})).unwrap();
     r.h.run("renamepage", json!({"page": r.supply.hex(), "title": "Fält ⚡ 電源"})).unwrap();
     r.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.path("two pages.ecad");
+    let path = dir.path("two pages.ecadproj");
     r.h.run("saveas", json!({"path": path})).unwrap();
     let doc = r.h.doc();
     let references = r.h.run("cablereferences", json!({})).unwrap();
@@ -2082,7 +2078,7 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     let dir = TempDir::new("goto");
     let mut r = connected_pages(SEED_PAGES + 9);
     r.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.path("shared.ecad");
+    let path = dir.path("shared.ecadproj");
     r.h.run("saveas", json!({"path": path})).unwrap();
     // Close Field's tab, then jump to it from Supply by the typed JSON form.
     let fu = uid(&mut r.h, r.field);
@@ -2516,10 +2512,12 @@ fn a_large_cable_continues_in_bounded_time() {
     let field: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(field);
     let started = Instant::now();
-    let v = h.run("addreference", json!({"cable": c.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
+    // The command alone: the harness's check after a step replays the whole history.
+    let v = h.s.execute("addreference", &json!({"cable": c.hex(), "direction": "from", "link": "auto", "at": [20, 5], "toward": [40, 5]})).unwrap();
     let took = started.elapsed();
+    h.check();
     assert_eq!(v["routes"].as_array().map(Vec::len), Some(N));
-    assert!(took < Duration::from_secs(60), "continuing {N} wires took {took:?}");
+    assert!(took < Duration::from_secs(20), "continuing {N} wires took {took:?}");
     let rid = ref_on(&mut h, supply).unwrap();
     h.activate(supply);
     let u = uid(&mut h, supply);

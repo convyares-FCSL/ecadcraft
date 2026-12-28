@@ -95,7 +95,7 @@ fn branch_round(seed: u64, mode: CrashMode, cut: Option<u64>) -> Result<(u64, &'
         let mut made = None;
         step!(
             next,
-            proj.create_branch("B", main, at, Some(1), None).map(|(id, _)| {
+            proj.create_branch(ecad_store::random_u128(), "B", main, at, Some(1), None).map(|(id, _)| {
                 made = Some(id);
             })
         );
@@ -288,7 +288,7 @@ fn a_save_on_main_without_meta_active_leaves_the_branch_consistent() {
     for drop_branch_cache in [false, true] {
         let dir = TempDir::new("no-active");
         let mut f = fixture();
-        let p = dir.path("p.ecad");
+        let p = dir.path("p.ecadproj");
         let store = Store::create(&p).unwrap();
         let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 16).unwrap();
         f.ledger.mark_persisted(f.ledger.head()).unwrap();
@@ -300,7 +300,7 @@ fn a_save_on_main_without_meta_active_leaves_the_branch_consistent() {
         proj.save(&mut f.ledger).unwrap();
         let fork = f.ledger.head() - 2;
         let fork_doc = f.ledger.state_at(fork).unwrap();
-        let (b, _) = proj.create_branch("Option B", main, fork, None, None).unwrap();
+        let (b, _) = proj.create_branch(ecad_store::random_u128(), "Option B", main, fork, None, None).unwrap();
         let (mut bl, _) = proj.switch_to(&f.ledger, b, 3).unwrap();
         for _ in 0..25 {
             line(&mut bl, &mut rng);
@@ -359,11 +359,11 @@ fn a_save_on_main_without_meta_active_leaves_the_branch_consistent() {
 fn a_stale_meta_active_opens_on_main_and_an_unreadable_one_is_damage() {
     let dir = TempDir::new("active");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let store = Store::create(&p).unwrap();
     let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 2_000).unwrap();
     let main = proj.branch();
-    let (b, _) = proj.create_branch("Gone", main, f.ledger.head(), None, None).unwrap();
+    let (b, _) = proj.create_branch(ecad_store::random_u128(), "Gone", main, f.ledger.head(), None, None).unwrap();
     proj.set_branch_open(b, false).unwrap();
     drop(proj);
     let rows = [
@@ -396,14 +396,14 @@ fn a_stale_meta_active_opens_on_main_and_an_unreadable_one_is_damage() {
 fn a_reader_opened_earlier_reads_a_branch_written_later() {
     let dir = TempDir::new("reader");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let store = Store::create(&p).unwrap();
     let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 16).unwrap();
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
     let reader = Project::open(Store::open(&p, false).unwrap(), 2, "reader").unwrap();
     let mut rng = Rng::new(8);
-    let (b, _) = proj.create_branch("Late", main, f.ledger.head(), None, None).unwrap();
+    let (b, _) = proj.create_branch(ecad_store::random_u128(), "Late", main, f.ledger.head(), None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, b, 3).unwrap();
     for _ in 0..20 {
         line(&mut bl, &mut rng);
@@ -413,5 +413,5 @@ fn a_reader_opened_earlier_reads_a_branch_written_later() {
     assert_eq!(r.branches().unwrap().len(), 2);
     let (rl, _) = r.switch_to(&reader.ledger, b, 4).unwrap();
     assert_eq!(rl.document(), bl.document());
-    assert!(r.create_branch("Mine", main, 0, None, None).is_err(), "the reader writes nothing");
+    assert!(r.create_branch(ecad_store::random_u128(), "Mine", main, 0, None, None).is_err(), "the reader writes nothing");
 }

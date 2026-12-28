@@ -410,7 +410,7 @@ fn with_writes_off_every_write_is_refused_and_the_head_is_unchanged() {
         let known = matches!(cmd, "saveas" | "close");
         assert!(m.starts_with("Refused:") && m.contains(if known { "not available to agents" } else { "is not a command" }), "{cmd}: {m}");
     }
-    let m = c.refused("execute", json!({"command": "saveas", "params": {"path": "x.ecad"}}));
+    let m = c.refused("execute", json!({"command": "saveas", "params": {"path": "x.ecadproj"}}));
     assert!(m.contains("names a file"), "{m}");
     assert_eq!(c.log(), before);
     assert_eq!(c.doc(), doc);
@@ -429,7 +429,7 @@ fn with_writes_off_every_write_is_refused_and_the_head_is_unchanged() {
 #[test]
 fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
     let dir = TempDir::new("readonly");
-    let path = dir.file("held.ecad");
+    let path = dir.file("held.ecadproj");
     let mut first = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     first.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
     first.ok("save", json!({}));
@@ -451,7 +451,7 @@ fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
 #[test]
 fn a_file_of_another_version_is_refused_in_words_and_left_as_it_was() {
     let dir = TempDir::new("other-version");
-    let path = dir.file("newer.ecad");
+    let path = dir.file("newer.ecadproj");
     drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     let newer = ecad_file::SCHEMA_VERSION + 1;
     {
@@ -498,11 +498,11 @@ fn canvas_commands_cannot_get_round_ecads_refusals() {
 #[test]
 fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
     let dir = TempDir::new("save");
-    let path = dir.file("agent.ecad");
+    let path = dir.file("agent.ecadproj");
     {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
-        let m = c.refused("save", json!({"path": dir.file("other.ecad")}));
+        let m = c.refused("save", json!({"path": dir.file("other.ecadproj")}));
         assert!(m.contains("Save As stays"), "{m}");
         let saved = c.ok("save", json!({}));
         assert_eq!(saved["saved"], json!(true));
@@ -655,11 +655,11 @@ fn session(args: &[&str], lines: &[Value]) -> (Vec<Value>, bool, String) {
     (replies, out.status.success(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
-/// `--automation-read-root` and `--automation-write-root` at the folder of the `.ecad` among `args`, else `dir`.
+/// `--automation-read-root` and `--automation-write-root` at the folder of the `.ecadproj` among `args`, else `dir`.
 fn roots(args: &[&str], dir: &std::path::Path) -> Vec<String> {
     let folder = args
         .iter()
-        .find(|a| a.ends_with(".ecad"))
+        .find(|a| a.ends_with(".ecadproj"))
         .and_then(|a| std::path::Path::new(a).parent().map(std::path::Path::to_path_buf))
         .filter(|p| p.is_dir())
         .unwrap_or_else(|| dir.to_path_buf());
@@ -704,12 +704,12 @@ fn stdio_the_binary_serves_a_headless_session_and_exits_cleanly() {
 #[test]
 fn stdio_usage_errors_exit_with_a_message() {
     let settings = TempDir::new("usage");
-    for args in [&["--nope"][..], &["--agent"][..], &["--create"][..], &["a.ecad", "b.ecad"][..]] {
+    for args in [&["--nope"][..], &["--agent"][..], &["--create"][..], &["a.ecadproj", "b.ecadproj"][..]] {
         let out = spawn(args, &settings).wait_with_output().unwrap();
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(String::from_utf8_lossy(&out.stderr).contains("usage: ecad-mcp"), "{args:?}");
     }
-    let missing = settings.file("missing.ecad");
+    let missing = settings.file("missing.ecadproj");
     let out = spawn(&[&missing], &settings).wait_with_output().unwrap();
     assert!(!out.status.success(), "a missing project is an error, not a new project");
     let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg("--help").output().unwrap();
@@ -733,13 +733,13 @@ fn stdio_the_binary_needs_both_roots_and_a_project_inside_them() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("--automation-read-root"), "{args:?}");
     }
     // A project in the read root, created (a write): refused, nothing written.
-    let p = inside.join("p.ecad").to_string_lossy().into_owned();
+    let p = inside.join("p.ecadproj").to_string_lossy().into_owned();
     let out = run(&["--automation-read-root", &i, "--automation-write-root", &o, "--create", &p]);
     assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stderr).contains("outside the automation roots"));
     assert!(!std::path::Path::new(&p).exists());
     // In the write root it is created.
-    let p = out_dir.join("p.ecad").to_string_lossy().into_owned();
+    let p = out_dir.join("p.ecadproj").to_string_lossy().into_owned();
     let out = run(&["--automation-read-root", &i, "--automation-write-root", &o, "--create", &p]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(std::path::Path::new(&p).exists());
@@ -818,7 +818,7 @@ fn the_first_initialize_names_the_author_and_later_ones_do_not() {
 #[test]
 fn create_in_a_missing_folder_says_so() {
     let dir = TempDir::new("nofolder");
-    let path = dir.path().join("not-there").join("p.ecad");
+    let path = dir.path().join("not-there").join("p.ecadproj");
     let e = EcadMcp::create(&path.to_string_lossy(), Options { write: true, agent: None }).err().unwrap();
     assert!(e.contains("does not exist") && e.contains("not-there"), "{e}");
     assert!(!path.exists());
@@ -827,7 +827,7 @@ fn create_in_a_missing_folder_says_so() {
 #[test]
 fn stdio_a_clean_exit_releases_the_writer_lock() {
     let dir = TempDir::new("lock");
-    let path = dir.file("locked.ecad");
+    let path = dir.file("locked.ecadproj");
     let (_, ok, stderr) = session(&["--write", "--create", &path], &[rpc(1, "ping", json!({}))]);
     assert!(ok, "{stderr}");
     let lock = format!("{path}.lock");
@@ -1355,10 +1355,10 @@ pub(crate) fn letters(c: &mut Client) {
 fn a_failed_call_says_its_sentence_in_a_field_too() {
     let mut c = writer(91);
     let failing = [
-        ("execute", json!({"command": "open", "params": {"path": "x.ecad"}})),
+        ("execute", json!({"command": "open", "params": {"path": "x.ecadproj"}})),
         ("execute", json!({"command": "wire", "params": {"points": [[0, 0]]}})),
         ("execute", json!({"command": "wire", "params": {"points": [[0, 0], [10, 0]]}, "dry_run": true})),
-        ("save", json!({"path": "y.ecad"})),
+        ("save", json!({"path": "y.ecadproj"})),
         ("render", json!({"path": "z.png"})),
     ];
     for (tool, args) in failing {

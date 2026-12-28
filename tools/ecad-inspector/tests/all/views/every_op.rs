@@ -1,4 +1,4 @@
-//! The inspector's **Raw** and **Readable** views are what keep a `.ecad` file from being a black box. On a project
+//! The inspector's **Raw** and **Readable** views are what keep a `.ecadproj` file from being a black box. On a project
 //! holding every op kind (the list is read from `Op` itself, so a new op without a rendering fails
 //! here), every transaction renders in both forms through the protocol: the Tables view's row
 //! expand (`row`, raw and readable) and the History log's record (`log` with `detail`).

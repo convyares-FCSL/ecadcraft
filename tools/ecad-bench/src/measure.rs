@@ -227,10 +227,11 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<(Measured, Do
     }
     release_lock_file(app);
 
-    let (mut edit_ms, mut save_ms) = edit_and_save(path, &scratch.join("edit.ecad"), runs)?;
-    let (mut draw_move_ms, mut draw_window_ms, mut draw_wire_ms) = draw_edits(app, &scratch.join("draw.ecad"), runs)?;
-    let (mut switch_ms, mut preview_ms, mut panel_ms, mut devices_ms, mut goto_ms, mut devupd_ms) = switch_pages(app, &scratch.join("switch.ecad"))?;
-    let (mut place_ms, mut join_ms, mut tag_ms) = device_edits(app, &scratch.join("devices.ecad"), runs)?;
+    let (mut edit_ms, mut save_ms) = edit_and_save(path, &scratch.join("edit.ecadproj"), runs)?;
+    let (mut draw_move_ms, mut draw_window_ms, mut draw_wire_ms) = draw_edits(app, &scratch.join("draw.ecadproj"), runs)?;
+    let (mut switch_ms, mut preview_ms, mut panel_ms, mut devices_ms, mut goto_ms, mut devupd_ms) =
+        switch_pages(app, &scratch.join("switch.ecadproj"))?;
+    let (mut place_ms, mut join_ms, mut tag_ms) = device_edits(app, &scratch.join("devices.ecadproj"), runs)?;
     let mut nets_ms = Vec::with_capacity(runs);
     for _ in 0..runs {
         let t = Instant::now();
@@ -238,12 +239,12 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<(Measured, Do
         nets_ms.push(ms(t));
         std::hint::black_box(c);
     }
-    let (mut netupd_ms, mut netcut_ms, netcut_size) = net_edits(path, &scratch.join("nets.ecad"), runs)?;
+    let (mut netupd_ms, mut netcut_ms, netcut_size) = net_edits(path, &scratch.join("nets.ecadproj"), runs)?;
     // A debug build (the tests) uses a small rail: the release benchmark measures the real one.
     let (mut rail_ms, _) = rail_cut(runs, if cfg!(debug_assertions) { 200 } else { RAIL_WIRES }, false)?;
-    let mut sheet = sheet_edits(app, &scratch.join("sheets.ecad"), runs)?;
-    let numbering = numbering_edits(app, &scratch.join("numbering.ecad"), runs)?;
-    let mut xr = device_reference_edits(path, &scratch.join("references.ecad"), runs)?;
+    let mut sheet = sheet_edits(app, &scratch.join("sheets.ecadproj"), runs)?;
+    let numbering = numbering_edits(app, &scratch.join("numbering.ecadproj"), runs)?;
+    let mut xr = device_reference_edits(path, &scratch.join("references.ecadproj"), runs)?;
 
     let m = Measured {
         bytes,

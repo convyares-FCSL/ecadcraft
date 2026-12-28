@@ -26,7 +26,7 @@ fn a_file_of_another_version_is_refused_in_one_sentence_and_left_untouched() {
     for (file, age) in [(1, "an older"), (SCHEMA_VERSION - 1, "an older"), (SCHEMA_VERSION + 1, "a newer")] {
         for cache in [None, Some(br#"{"revision":{"every":64}}"#.as_slice())] {
             let dir = TempDir::new("format-other");
-            let p = dir.path("p.ecad");
+            let p = dir.path("p.ecadproj");
             with_version(&p, file);
             if let Some(cache) = cache {
                 let db = redb::Database::open(&p).unwrap();
@@ -67,7 +67,7 @@ fn a_file_of_this_version_with_a_broken_record_is_damaged() {
 #[test]
 fn a_file_without_a_schema_version_is_refused() {
     let dir = TempDir::new("d2-noversion");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     with_version(&p, 0);
     assert!(DiskProject::open(&p, SEED ^ 1, WRITER).is_err());
 }
@@ -76,7 +76,7 @@ fn a_file_without_a_schema_version_is_refused() {
 #[test]
 fn a_row_with_an_unknown_field_is_damage() {
     let dir = TempDir::new("format-unknown-field");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     with_version(&p, SCHEMA_VERSION);
     {
         let db = redb::Database::open(&p).unwrap();

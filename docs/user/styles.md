@@ -36,11 +36,11 @@ A project uses at most one **standard**: a named copy of a house style that hold
 default at the Standard level, and its own styles. Without one it uses **IEC (built in)**.
 
 In **Settings ▸ Standards** the header names the standard and offers **Make a standard…**,
-**Rename**, **Copy from project…** (reads another `.ecad` file, which is not changed) and
+**Rename**, **Copy from project…** (reads another `.ecadproj` file, which is not changed) and
 **Back to IEC**. Each says what it will do before anything is written. The bottom bar shows
 `Standard: <name>`.
 
-Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<other .ecad>"}`,
+Typed: `standard {}` (read), `standard {"new":"House"}`, `standard {"from":"<other .ecadproj>"}`,
 `standard {"remove":true}` (back to IEC, one undoable step).
 
 ## Style catalogues

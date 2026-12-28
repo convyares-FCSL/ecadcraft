@@ -64,9 +64,9 @@ pub(crate) fn run(args: &[&str]) -> std::result::Result<String, String> {
     ecad_inspector::cli::views(&args, &mut out).map(|()| String::from_utf8(out).unwrap())
 }
 
-/// `history` written as the project file `p.ecad` in `dir`; its path.
+/// `history` written as the project file `p.ecadproj` in `dir`; its path.
 pub(crate) fn written(dir: &TempDir, l: &Ledger) -> PathBuf {
-    let path = dir.path("p.ecad");
+    let path = dir.path("p.ecadproj");
     ecad_file::Project::create(ecad_file::Store::create(&path).unwrap(), PROJECT, l, Some(5), "test", 16).unwrap();
     path
 }
@@ -183,11 +183,11 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
         ],
     )
     .unwrap();
-    let path = dir.path("rich.v2.ecad");
+    let path = dir.path("rich.v2.ecadproj");
     let mut proj = Project::create(Store::create(&path).unwrap(), PROJECT, &l, Some(1), WRITER, 16).unwrap().0;
     l.mark_persisted(l.head()).unwrap();
     let main = proj.branch();
-    let (b, _) = proj.create_branch("Option B", main, at, None, None).unwrap();
+    let (b, _) = proj.create_branch(ecad_store::random_u128(), "Option B", main, at, None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&l, b, 12).unwrap();
     for i in 0..5 {
         let id: ItemId = ids.fresh();

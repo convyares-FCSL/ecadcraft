@@ -3,7 +3,7 @@
 //! A **sentence** is what a Checks row says of its own (`-X10's halves differ: …`, `+CP1's heat loss is 12 W;
 //! its capacity is 9 W at 40 °C`). Its template is English written once, with a `{name}` where a value goes; the values are kept
 //! beside it, typed by what they are: a name the author wrote (a tag, a net, a wire: never translated), a number,
-//! or a catalog word (`open`, translated when shown). Nothing here is stored in the `.ecad`: a sentence is built
+//! or a catalog word (`open`, translated when shown). Nothing here is stored in the `.ecadproj`: a sentence is built
 //! when the check is, and rendered when shown.
 //!
 //! The template is also the catalog key: a `checks.which.*` message whose English is the same text with the same

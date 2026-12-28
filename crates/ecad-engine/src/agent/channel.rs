@@ -14,7 +14,7 @@ use std::io;
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, channel, sync_channel};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use craft_control::auth::{App, remove_token_file};
@@ -112,6 +112,18 @@ pub struct Listener {
     pub requests: Receiver<Request>,
     port: u16,
     token: Arc<OnceLock<String>>,
+    wake: Wake,
+}
+
+/// What makes the window look at its requests, while there is a window.
+type Wake = Arc<Mutex<Option<Box<dyn Fn() + Send>>>>;
+
+/// The thread that listens outlives the window; what wakes the window, and the window's context in it, goes with it.
+impl Drop for Listener {
+    fn drop(&mut self) {
+        let wake = self.wake.lock().unwrap_or_else(PoisonError::into_inner).take();
+        drop(wake);
+    }
 }
 
 impl Listener {
@@ -129,8 +141,15 @@ impl Listener {
 pub fn listen(port: u16, wake: impl Fn() + Send + 'static) -> Listener {
     let (tx, requests) = sync_channel(QUEUE);
     let token = Arc::new(OnceLock::new());
+    let held: Wake = Arc::new(Mutex::new(Some(Box::new(wake))));
     if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
         let issued = Arc::clone(&token);
+        let held = Arc::clone(&held);
+        let wake = move || {
+            if let Some(wake) = held.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+                wake();
+            }
+        };
         std::thread::spawn(move || {
             let served = serve(listener, port, &issued, &tx, &wake);
             drop(tx);
@@ -140,7 +159,7 @@ pub fn listen(port: u16, wake: impl Fn() + Send + 'static) -> Listener {
             }
         });
     }
-    Listener { requests, port, token }
+    Listener { requests, port, token, wake: held }
 }
 
 fn serve(listener: TcpListener, port: u16, issued: &OnceLock<String>, window: &SyncSender<Request>, wake: &impl Fn()) -> io::Result<()> {

@@ -13,7 +13,7 @@ use crate::mcp_contracts::{AGENT, Client, TempDir};
 #[test]
 fn a_rating_field_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("d4 rating fields");
-    let path = dir.file("Fields.ecad");
+    let path = dir.file("Fields.ecadproj");
     let motor = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let m = c.exec("place", json!({"symbol": "motor3", "at": [100, 100]}))["device"].clone();
@@ -45,7 +45,7 @@ fn a_rating_field_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn a_datasheet_field_by_the_agent_is_saved_and_read_back() {
     let dir = TempDir::new("d4 indicator fields");
-    let path = dir.file("Lamp.ecad");
+    let path = dir.file("Lamp.ecadproj");
     let lamp = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let l = c.exec("place", json!({"symbol": "lamp", "at": [100, 100]}))["device"].clone();

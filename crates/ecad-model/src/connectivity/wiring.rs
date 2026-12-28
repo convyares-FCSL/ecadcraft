@@ -893,6 +893,7 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
     let conn = doc.connectivity();
     let mut nets = BTreeSet::new();
     let mut potential = BTreeSet::new();
+    let mut owners = BTreeSet::new();
     let add = |n: Node, nets: &mut BTreeSet<NetKey>| {
         if let Some(id) = conn.net_of(&n) {
             nets.insert(id);
@@ -937,8 +938,11 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
             }
             Op::AddConnectionPoint { id, connection_point } | Op::RemoveConnectionPoint { id, connection_point } => {
                 add(Node::ConnectionPoint(*id), &mut nets);
-                for (t, _) in doc.connection_points_of(connection_point.owner) {
-                    add(Node::ConnectionPoint(t), &mut nets);
+                // Once for each owner, not for each of its points.
+                if owners.insert(connection_point.owner) {
+                    for (t, _) in doc.connection_points_of(connection_point.owner) {
+                        add(Node::ConnectionPoint(t), &mut nets);
+                    }
                 }
             }
             Op::CreateDevice { id, .. } | Op::DeleteDevice { id, .. } => {

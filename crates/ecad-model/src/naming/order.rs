@@ -56,9 +56,27 @@ fn headings(a: &[String], b: &[String]) -> Ordering {
     differs.unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
+/// The run of digits of `s` at `from`: where its value starts, after any zeros, and where it ends.
+fn digits(s: &[u8], from: usize) -> (usize, usize) {
+    let (mut start, mut end) = (from, from);
+    while let Some(c) = s.get(end)
+        && c.is_ascii_digit()
+    {
+        if *c == b'0' && start == end {
+            start += 1;
+        }
+        end += 1;
+    }
+    (start, end)
+}
+
 /// Natural order: digit runs compare by value, so `-K2` comes before `-K10`; ASCII letters compare
 /// without case, then the strings as written, so the order is total. Allocates nothing.
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    // Rows of one group compare the same heading each time.
+    if a == b {
+        return Ordering::Equal;
+    }
     let (x, y) = (a.as_bytes(), b.as_bytes());
     let (mut i, mut j) = (0usize, 0usize);
     loop {
@@ -67,12 +85,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
             (None, Some(_)) => return Ordering::Less,
             (Some(_), None) => return Ordering::Greater,
             (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
-                let run = |s: &[u8], from: usize| {
-                    let end = s.iter().skip(from).position(|c| !c.is_ascii_digit()).map_or(s.len(), |n| from + n);
-                    let start = s.iter().take(end).skip(from).position(|c| *c != b'0').map_or(end, |n| from + n);
-                    (start, end)
-                };
-                let ((sa, ea), (sb, eb)) = (run(x, i), run(y, j));
+                let ((sa, ea), (sb, eb)) = (digits(x, i), digits(y, j));
                 let (na, nb) = (x.get(sa..ea).unwrap_or_default(), y.get(sb..eb).unwrap_or_default());
                 let o = na.len().cmp(&nb.len()).then_with(|| na.cmp(nb));
                 if o != Ordering::Equal {

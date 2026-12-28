@@ -31,7 +31,7 @@ fn meta_rows(p: &std::path::Path) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn an_unknown_meta_name_opens_read_only_and_names_it() {
     let dir = TempDir::new("strict-meta");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     with_unknown_meta(&p);
     let before = meta_rows(&p);
 
@@ -64,7 +64,7 @@ fn an_unknown_meta_name_opens_read_only_and_names_it() {
 #[test]
 fn a_file_with_only_known_meta_names_opens_writable() {
     let dir = TempDir::new("strict-meta-ok");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut f = fixture();
     let (d, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap();
     drop(d);

@@ -45,16 +45,16 @@ fn save_as_updates_the_page_window_path() {
     h.run("newpage", json!({"title": "2"})).unwrap();
     let p2 = h.doc().page_order()[1];
     h.activate(p1);
-    h.run("saveas", json!({"path": "first.ecad"})).unwrap();
+    h.run("saveas", json!({"path": "first.ecadproj"})).unwrap();
     let paths = |h: &mut common::H| {
         let i = h.s.active;
         (h.s.docs[i].path.clone(), h.p(|p| p.path.clone()))
     };
-    let first = Some("first.ecad".to_string());
+    let first = Some("first.ecadproj".to_string());
     assert_eq!(paths(&mut h), (first.clone(), first));
     h.activate(p2);
-    h.run("saveas", json!({"path": "second.ecad"})).unwrap();
-    let second = Some("second.ecad".to_string());
+    h.run("saveas", json!({"path": "second.ecadproj"})).unwrap();
+    let second = Some("second.ecadproj".to_string());
     assert_eq!(paths(&mut h), (second.clone(), second.clone()));
     assert_eq!(h.s.docs.len(), 1, "one page window");
     // A page window opened again later carries the project's path as well.
@@ -135,7 +135,7 @@ fn without_persistence_save_reports_unavailable_and_changes_nothing() {
     assert!(!s.doc_unsaved(0) && !s.close_needs_prompt(0));
     s.execute("wire", &json!({"points": [[0, 0], [30, 0]]})).unwrap();
     assert!(s.doc_unsaved(0) && s.close_needs_prompt(0), "an edit is unsaved design");
-    let target = dir.join("never.ecad");
+    let target = dir.join("never.ecadproj");
     for (cmd, params) in [("qsave", Value::Null), ("saveas", json!({"path": target.to_string_lossy()}))] {
         let e = s.execute(cmd, &params).unwrap_err().to_string();
         assert!(e.contains(ecad_engine::SAVE_UNAVAILABLE), "{cmd}: {e}");

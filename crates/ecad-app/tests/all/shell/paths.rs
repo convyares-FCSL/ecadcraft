@@ -34,7 +34,7 @@ enum Expect {
 }
 
 fn ecad(p: &Path) -> String {
-    format!("{}.ecad", p.display())
+    format!("{}.ecadproj", p.display())
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn typed_paths_are_expanded_completed_or_refused() {
         ("~/demo", true, Is(ecad(&profile.join("demo")))),
         (r"~\demo", true, Is(ecad(&profile.join("demo")))),
         ("~//demo", true, Is(ecad(&profile.join("demo")))),
-        ("  ~/ecad-projects/demo.ecad  ", true, Is(profile.join("ecad-projects").join("demo.ecad").display().to_string())),
+        ("  ~/ecad-projects/demo.ecadproj  ", true, Is(profile.join("ecad-projects").join("demo.ecadproj").display().to_string())),
         ("~/Schaltpläne/Anlage ü", true, Is(ecad(&profile.join("Schaltpläne").join("Anlage ü")))),
         // The rest is joined component by component: one separator throughout, the platform's.
         ("~/ecad-projects/demo", true, Is(ecad(&profile.join("ecad-projects").join("demo")))),
@@ -60,25 +60,25 @@ fn typed_paths_are_expanded_completed_or_refused() {
         ("~/", true, Refused("not a folder")),
         (r"C:\dev\ecad-projects\", false, Refused("not a folder")),
         // `~name` is an ordinary name, not a home folder.
-        ("~demo", false, Is("~demo.ecad".into())),
+        ("~demo", false, Is("~demo.ecadproj".into())),
         // Drive letters, backslashes, forward slashes, spaces, non-ASCII and UNC paths as typed.
-        (r"C:\dev\ecad-projects\demo", false, Is(r"C:\dev\ecad-projects\demo.ecad".into())),
-        (r"c:\DEV\ecad-projects\Demo.ECAD", false, Is(r"c:\DEV\ecad-projects\Demo.ECAD".into())),
-        ("C:/dev/My Projects/demo", false, Is("C:/dev/My Projects/demo.ecad".into())),
-        (r"D:\Projekte\Schaltschrank Ä\plan", false, Is(r"D:\Projekte\Schaltschrank Ä\plan.ecad".into())),
-        (r"\\server\share\ecad\demo", false, Is(r"\\server\share\ecad\demo.ecad".into())),
-        ("relative/demo", false, Is("relative/demo.ecad".into())),
+        (r"C:\dev\ecad-projects\demo", false, Is(r"C:\dev\ecad-projects\demo.ecadproj".into())),
+        (r"c:\DEV\ecad-projects\Demo.ECADPROJ", false, Is(r"c:\DEV\ecad-projects\Demo.ECADPROJ".into())),
+        ("C:/dev/My Projects/demo", false, Is("C:/dev/My Projects/demo.ecadproj".into())),
+        (r"D:\Projekte\Schaltschrank Ä\plan", false, Is(r"D:\Projekte\Schaltschrank Ä\plan.ecadproj".into())),
+        (r"\\server\share\ecad\demo", false, Is(r"\\server\share\ecad\demo.ecadproj".into())),
+        ("relative/demo", false, Is("relative/demo.ecadproj".into())),
         // Reserved device names, in any case, with or without the extension.
-        ("CON.ecad", false, Refused("reserves for a device")),
+        ("CON.ecadproj", false, Refused("reserves for a device")),
         ("con", false, Refused("reserves for a device")),
-        (r"C:\dev\Lpt1.ecad", false, Refused("reserves for a device")),
+        (r"C:\dev\Lpt1.ecadproj", false, Refused("reserves for a device")),
         ("~/nul", true, Refused("reserves for a device")),
-        ("aux.backup.ecad", false, Refused("reserves for a device")),
-        ("COM10.ecad", false, Is("COM10.ecad".into())),
-        ("console.ecad", false, Is("console.ecad".into())),
+        ("aux.backup.ecadproj", false, Refused("reserves for a device")),
+        ("COM10.ecadproj", false, Is("COM10.ecadproj".into())),
+        ("console.ecadproj", false, Is("console.ecadproj".into())),
         // Explorer's "Copy as path" quotes: one surrounding pair is removed.
-        (r#""C:\dev\ecad-projects\demo.ecad""#, false, Is(r"C:\dev\ecad-projects\demo.ecad".into())),
-        (r#"  "C:\My Projects\demo"  "#, false, Is(r"C:\My Projects\demo.ecad".into())),
+        (r#""C:\dev\ecad-projects\demo.ecadproj""#, false, Is(r"C:\dev\ecad-projects\demo.ecadproj".into())),
+        (r#"  "C:\My Projects\demo"  "#, false, Is(r"C:\My Projects\demo.ecadproj".into())),
         (r#""~/demo""#, true, Is(ecad(&profile.join("demo")))),
         (r#""""#, false, Refused("needs a file name")),
         // `.`, `..` and a bare extension are not file names.
@@ -86,19 +86,19 @@ fn typed_paths_are_expanded_completed_or_refused() {
         ("..", false, Refused("not ..")),
         (r"C:\dev\..", false, Refused("not ..")),
         ("~/.", true, Refused("not .")),
-        (".ecad", false, Refused("not .ecad")),
+        (".ecadproj", false, Refused("not .ecadproj")),
         // Drive-relative paths depend on a hidden current folder per drive.
         ("C:", false, Refused("relative to drive C:")),
         ("c:demo", false, Refused("relative to drive c:")),
-        ("C:demo.ecad", false, Refused("relative to drive C:")),
+        ("C:demo.ecadproj", false, Refused("relative to drive C:")),
         (r"C:\dev\a:b", false, Refused("cannot contain ':'")),
         // A trailing dot would be dropped by Windows.
         ("demo.", false, Refused("trailing dot")),
-        ("demo.ecad.", false, Refused("trailing dot")),
+        ("demo.ecadproj.", false, Refused("trailing dot")),
         // A dot file is a name like any other.
-        (".hidden", false, Is(".hidden.ecad".into())),
+        (".hidden", false, Is(".hidden.ecadproj".into())),
         // Other extensions and nothing at all.
-        ("plan.dxf", false, Refused(".ecad files, not .dxf")),
+        ("plan.dxf", false, Refused(".ecadproj files, not .dxf")),
         ("   ", false, Refused("needs a file name")),
     ];
     for (typed, known, expect) in rows {
@@ -232,7 +232,7 @@ fn files_save_and_reopen_under_awkward_folder_names() {
 #[test]
 fn tilde_paths_save_under_the_home_folder_with_either_separator() {
     let home = TempDir::new("home");
-    for (typed, file) in [("~/first", "first.ecad"), (r"~\second", "second.ecad")] {
+    for (typed, file) in [("~/first", "first.ecadproj"), (r"~\second", "second.ecadproj")] {
         let mut t = app_with_home(Some(&home.0));
         assert_eq!(save_as(&mut t, typed), None, "{typed}");
         let want = home.0.join(file).display().to_string();
@@ -265,10 +265,10 @@ fn the_default_folder_is_created_under_the_home_folder() {
     let home = TempDir::new("default");
     let mut t = app_with_home(Some(&home.0));
     t.request_save_as();
-    assert_eq!(t.dialog().map(|d| d.1.to_string()).as_deref(), Some("~/Documents/ECADCraft/untitled.ecad"));
+    assert_eq!(t.dialog().map(|d| d.1.to_string()).as_deref(), Some("~/Documents/ECADCraft/untitled.ecadproj"));
     t.confirm_dialog();
     assert!(t.dialog().is_none(), "{:?}", t.dialog());
-    assert!(home.0.join("Documents").join("ECADCraft").join("untitled.ecad").is_file());
+    assert!(home.0.join("Documents").join("ECADCraft").join("untitled.ecadproj").is_file());
     assert!(!home.0.join("~").exists());
     // Another missing folder is not created.
     let e = save_as(&mut t, "~/elsewhere/demo").unwrap_or_default();
@@ -284,7 +284,7 @@ fn the_dialog_suggests_the_platform_default_folder() {
     assert_eq!(kind, DialogKind::SaveAs);
     let sep = std::path::MAIN_SEPARATOR;
     let folder = ecad_app::shell::host::Host::default().default_folder;
-    assert_eq!(suggested, format!("{folder}{sep}untitled.ecad"));
+    assert_eq!(suggested, format!("{folder}{sep}untitled.ecadproj"));
     t.cancel_dialog();
     t.request_open();
     assert_eq!(t.dialog().unwrap().1, format!("{folder}{sep}"));
@@ -294,22 +294,24 @@ fn the_dialog_suggests_the_platform_default_folder() {
 fn a_case_variant_spelling_of_the_own_file_is_the_same_file() {
     let d = TempDir::new("case");
     let mut t = app_with_home(None);
-    let own = d.0.join("Demo.ecad").display().to_string();
+    let own = d.0.join("Demo.ecadproj").display().to_string();
     assert_eq!(save_as(&mut t, &own), None);
     t.cad.run("wire", json!({"points": [[0, 10], [40, 10]]})).unwrap();
     // Typed in another case: on Windows the same file, saved without asking to replace it; on a
     // case-sensitive file system a new file, also without asking.
-    let variant = d.0.join("DEMO.ecad").display().to_string();
+    let variant = d.0.join("DEMO.ecadproj").display().to_string();
     assert_eq!(save_as(&mut t, &variant), None, "no replace prompt for the project's own file");
     let s = t.status().unwrap();
     assert_eq!(s.unsaved, 0);
     if cfg!(windows) {
-        let files =
-            std::fs::read_dir(&d.0).unwrap().filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("ecad")));
+        let files = std::fs::read_dir(&d.0)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case(ecad_file::binding::ENDING)));
         assert_eq!(files.count(), 1, "one project file");
     }
     // A different existing file still asks first.
-    let other = d.0.join("other.ecad");
+    let other = d.0.join("other.ecadproj");
     std::fs::write(&other, b"someone else's file\n").unwrap();
     let e = save_as(&mut t, &other.display().to_string()).unwrap_or_default();
     assert!(e.contains("already exists"), "{e}");
@@ -319,7 +321,7 @@ fn a_case_variant_spelling_of_the_own_file_is_the_same_file() {
 fn a_reserved_device_name_is_refused_with_a_message() {
     let d = TempDir::new("reserved");
     let mut t = app_with_home(None);
-    for name in ["CON.ecad", "con", "Nul.ecad", "LPT1"] {
+    for name in ["CON.ecadproj", "con", "Nul.ecadproj", "LPT1"] {
         let typed = d.0.join(name).display().to_string();
         let e = save_as(&mut t, &typed).unwrap_or_default();
         assert!(e.contains("reserves for a device") && e.contains("choose another"), "{name}: {e}");
@@ -334,7 +336,7 @@ fn the_banner_names_the_file_as_saved() {
     let mut t = app_with_home(Some(&home.0));
     assert!(status_line(&t.status().unwrap()).contains("no file yet"));
     assert_eq!(save_as(&mut t, "~/demo"), None);
-    let file = home.0.join("demo.ecad").display().to_string();
+    let file = home.0.join("demo.ecadproj").display().to_string();
     assert_eq!(status_line(&t.status().unwrap()), format!("Project \"demo\": 1 page, file {file}."));
 }
 

@@ -23,14 +23,14 @@ fn change(l: &mut Ledger, page: PageId, layer: LayerId, session: u64, key: &str)
 /// A project with a branch forked below the head of main, each with steps the other does not have.
 fn branched(dir: &TempDir) -> (PathBuf, BranchId, Document, Document) {
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (mut project, _) = Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, 2_000).unwrap();
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let (main, fork) = (project.branch(), f.ledger.head());
     let (page, layer) = (f.page, f.layer);
     change(&mut f.ledger, page, layer, 901, "only on main");
     project.save(&mut f.ledger).unwrap();
-    let (b, _) = project.create_branch("Option B", main, fork, None, None).unwrap();
+    let (b, _) = project.create_branch(ecad_store::random_u128(), "Option B", main, fork, None, None).unwrap();
     let (mut l, _) = project.switch_to(&f.ledger, b, SEED ^ 2).unwrap();
     change(&mut l, page, layer, 902, "only on B");
     change(&mut l, page, layer, 901, "only on main");
@@ -101,7 +101,7 @@ fn a_list_of_names_that_is_lost_or_damaged_or_another_is_found_and_costs_nothing
             assert_eq!(o.ledger.document(), &b_doc, "{what} {name}");
             assert_eq!(o.report.damage.is_some(), branch == b, "{what} {name}: only the branch shown is asked for its own");
             // Saved as a new file, it has the list again.
-            let copy = dir.path("copy.ecad");
+            let copy = dir.path("copy.ecadproj");
             let _ = std::fs::remove_file(&copy);
             o.project.save_as(&copy, &mut o.ledger, Some(1), WRITER).unwrap();
             drop(o);

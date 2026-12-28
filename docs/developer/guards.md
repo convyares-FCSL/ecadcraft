@@ -213,6 +213,12 @@ extern block, outside `//` comments. The one file exempt is `plugins/solidcraft/
 Component Model glue wit-bindgen generates for the SolidCraft plugin, with no hand-written code, in a crate outside
 ECAD's workspace. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
 
+## One ending for project files
+
+`ending_guards.rs`, over every text file git tracks, the plugins' included. A project file ends in `.ecadproj`, held in
+`ecad_file::binding::ENDING`; it fails on a file or a line that names one by the bare program name after a dot. The history
+(`docs/archive/`, `docs/briefs/`) is left out, and `OTHER_USES` lists the few names with the same letters that are no file.
+
 ## The typed object model
 
 `types_guards.rs`, run on the product crates. Each is a plain ban, so values stay typed:

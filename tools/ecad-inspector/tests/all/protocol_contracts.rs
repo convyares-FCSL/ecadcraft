@@ -368,29 +368,29 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
     let mut redb_junk = b"redb".to_vec();
     redb_junk.extend(std::iter::repeat_n(0xA5u8, 5_000));
     let with_meta = |name: &str, value: Value| {
-        let p = dir.path(&format!("meta-{name}.ecad"));
+        let p = dir.path(&format!("meta-{name}.ecadproj"));
         std::fs::write(&p, &good).unwrap();
         set_meta(&p, name, value);
         std::fs::read(&p).unwrap()
     };
     // (case, name, bytes, what, an op that still works, an op that does not)
     let rows: Vec<(&str, &str, Vec<u8>, &str, Option<&str>, &str)> = vec![
-        ("1 empty", "x.ecad", Vec::new(), "empty", None, "tables"),
-        ("1 lock file", "x.ecad.lock", b"pid 7".to_vec(), "empty", None, "tables"),
-        ("2 JSON Lines", "lines.ecad", br#"{"crc":"00000000","rec":{"type":"header"}}"#.to_vec(), "not-ecad", None, "devices"),
+        ("1 empty", "x.ecadproj", Vec::new(), "empty", None, "tables"),
+        ("1 lock file", "x.ecadproj.lock", b"pid 7".to_vec(), "empty", None, "tables"),
+        ("2 JSON Lines", "lines.ecadproj", br#"{"crc":"00000000","rec":{"type":"header"}}"#.to_vec(), "not-ecad", None, "devices"),
         ("3 snapshot", "s.json", br#"{"format":"ecad-inspect/2","seq":1}"#.to_vec(), "snapshot", None, "devices"),
-        ("4 not ecad", "z.ecad", b"PK\x03\x04 a zip".to_vec(), "not-ecad", None, "tables"),
-        ("5 not a project", "lib.ecad", with_meta("format", json!("ecad-library")), "not-project", Some("tables"), "devices"),
-        ("6 container version", "c3.ecad", with_meta("container_version", json!(3)), "container-version", Some("tables"), "devices"),
+        ("4 not ecad", "z.ecadproj", b"PK\x03\x04 a zip".to_vec(), "not-ecad", None, "tables"),
+        ("5 not a project", "lib.ecadproj", with_meta("format", json!("ecad-library")), "not-project", Some("tables"), "devices"),
+        ("6 container version", "c3.ecadproj", with_meta("container_version", json!(3)), "container-version", Some("tables"), "devices"),
         (
             "7 schema version",
-            "snext.ecad",
+            "snext.ecadproj",
             with_meta("schema_version", json!(ecad_file::SCHEMA_VERSION + 1)),
             "schema-version",
             Some("rows"),
             "devices",
         ),
-        ("8 unreadable", "r.ecad", redb_junk, "unreadable", None, "tables"),
+        ("8 unreadable", "r.ecadproj", redb_junk, "unreadable", None, "tables"),
     ];
     for (case, name, bytes, want, works, refused) in rows {
         let f = FileSource::from_bytes(name, bytes);
@@ -408,7 +408,7 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
         f.wait_verified(Duration::from_secs(10));
     }
     // Row 4 shows the first bytes.
-    let f = FileSource::from_bytes("z.ecad", b"PK\x03\x04 a zip".to_vec());
+    let f = FileSource::from_bytes("z.ecadproj", b"PK\x03\x04 a zip".to_vec());
     assert_eq!(ok(&ask(src(&f), json!({"op": "summary"})))["head_hex"].as_str().unwrap().get(..8), Some("504b0304"));
 }
 
@@ -500,7 +500,7 @@ fn hostile_files_get_a_reply_never_a_panic() {
     // Truncations, at a stride (every byte is in the slow set below).
     let stride = (good.len() / 97).max(1);
     for cut in (0..good.len()).step_by(stride) {
-        let f = FileSource::from_bytes("cut.ecad", good.get(..cut).unwrap().to_vec());
+        let f = FileSource::from_bytes("cut.ecadproj", good.get(..cut).unwrap().to_vec());
         every_op(&f);
         f.wait_verified(Duration::from_secs(30));
     }
@@ -510,11 +510,11 @@ fn hostile_files_get_a_reply_never_a_panic() {
         if seed % 2 == 0 {
             b.splice(0..4, *b"redb");
         }
-        every_op(&FileSource::from_bytes("noise.ecad", b));
+        every_op(&FileSource::from_bytes("noise.ecadproj", b));
     }
     // A flipped byte in one row of each table.
     for table in ecad_file::store::TABLES {
-        let p = dir.path(&format!("flip-{table}.ecad"));
+        let p = dir.path(&format!("flip-{table}.ecadproj"));
         std::fs::write(&p, &good).unwrap();
         let db = redb::Database::open(&p).unwrap();
         let w = db.begin_write().unwrap();
@@ -578,7 +578,7 @@ fn every_truncation_gets_a_reply() {
     let dir = TempDir::new("hostile-all");
     let good = std::fs::read(rich(&dir, "Main")).unwrap();
     for cut in 0..good.len() {
-        every_op(&FileSource::from_bytes("cut.ecad", good.get(..cut).unwrap().to_vec()));
+        every_op(&FileSource::from_bytes("cut.ecadproj", good.get(..cut).unwrap().to_vec()));
     }
 }
 

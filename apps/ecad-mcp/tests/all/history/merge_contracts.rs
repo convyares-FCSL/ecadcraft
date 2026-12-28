@@ -43,7 +43,7 @@ fn status(c: &mut Client, name: &str) -> String {
 #[test]
 fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
     let dir = TempDir::new("merge");
-    let (mut c, coil, _) = project(&dir, "merge.ecad");
+    let (mut c, coil, _) = project(&dir, "merge.ecadproj");
     c.exec("checkpoint", json!({"name": "Before change"}));
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
@@ -96,7 +96,7 @@ fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
 #[test]
 fn a_conflict_is_listed_refused_without_a_choice_and_merged_with_one() {
     let dir = TempDir::new("merge-conflict");
-    let (mut c, coil, _) = project(&dir, "conflict.ecad");
+    let (mut c, coil, _) = project(&dir, "conflict.ecadproj");
     c.exec("branch", json!({"name": "Option C"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -127,7 +127,7 @@ fn a_conflict_is_listed_refused_without_a_choice_and_merged_with_one() {
 #[test]
 fn update_from_main_is_a_merge_on_the_branch_and_the_next_merge_back_starts_from_it() {
     let dir = TempDir::new("merge-update");
-    let (mut c, coil, _) = project(&dir, "update.ecad");
+    let (mut c, coil, _) = project(&dir, "update.ecadproj");
     c.exec("branch", json!({"name": "Option D"}));
     c.exec("wire", json!({"points": [[0, 120], [60, 120]]}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -167,7 +167,7 @@ fn update_from_main_is_a_merge_on_the_branch_and_the_next_merge_back_starts_from
 #[test]
 fn with_writes_off_the_merge_preview_reads_and_merge_is_refused() {
     let dir = TempDir::new("merge-readonly");
-    let (mut c, coil, path) = project(&dir, "ro.ecad");
+    let (mut c, coil, path) = project(&dir, "ro.ecadproj");
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.ok("save", json!({}));
@@ -194,7 +194,7 @@ fn exec_call(id: u64, command: &str, params: Value) -> Value {
 #[test]
 fn a_merge_over_the_cap_is_taken_back_close_false_undo_and_edit_rules() {
     let dir = TempDir::new("merge-review");
-    let (mut c, coil, path) = project(&dir, "review.ecad");
+    let (mut c, coil, path) = project(&dir, "review.ecadproj");
     let _ = &path;
     c.exec("branch", json!({"name": "Option R"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump R"}));

@@ -3,13 +3,13 @@
 //! the snapshot) is an error and the session goes on.
 //!
 //! - **Corpus** (`tests/damaged/redb-panics.txt`): one damaged copy of a project file per redb panic site seen,
-//!   kept as byte patches to `tests/damaged/base.ecad`: a copy of the golden project, kept fixed so
+//!   kept as byte patches to `tests/damaged/base.ecadproj`: a copy of the golden project, kept fixed so
 //!   the patches' offsets do not move. It is read through [`Store`], below the records, so a change of what a
 //!   record holds does not touch it; only a new table or a new redb file format would (then: copy the golden file there and find the
 //!   patches again by a seeded search, as the slow probe below damages files).
 //! - **A read after open**: a storage backend that panics on demand, armed after the project opened.
 //! - **Seeded probe**, in the slow set: random damage (flipped bits, random blocks, zeroed 4 KiB, truncation) to
-//!   `base.ecad`, each copy opened, read back and verified. `ECAD_DAMAGE_ROUNDS` sets the rounds (default
+//!   `base.ecadproj`, each copy opened, read back and verified. `ECAD_DAMAGE_ROUNDS` sets the rounds (default
 //!   300); a failure prints its round's seed.
 
 use std::io;
@@ -24,7 +24,7 @@ use ecad_file::{Project, Store, StoreError};
 use ecad_model::*;
 use ecad_store::dev::power::Rng;
 
-const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/damaged/base.ecad");
+const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/damaged/base.ecadproj");
 const CORPUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/damaged/redb-panics.txt");
 
 /// One corpus case: its name, the redb line that panics, and the damaged bytes.
@@ -86,7 +86,7 @@ fn every_file_of_the_damaged_page_corpus_is_refused_in_words_never_a_crash() {
     let dir = TempDir::new("damaged-pages");
     let sound = Store::from_bytes(std::fs::read(GOLDEN).unwrap()).unwrap();
     for (name, site, bytes) in cases {
-        let p = dir.path(&format!("{name}.ecad"));
+        let p = dir.path(&format!("{name}.ecadproj"));
         for read_only in [false, true] {
             std::fs::write(&p, &bytes).unwrap();
             // Read both ways, no record decoded: the storage engine stops on the page itself, for some pages one way only.
@@ -229,7 +229,7 @@ fn seeded_damage_to_the_golden_file_never_crashes_open_reads_or_verify() {
     for round in 0..rounds {
         let seed = 0xDA4A_0000 + round;
         let bytes = damaged(&golden, &mut Rng::new(seed));
-        let p = dir.path(&format!("r{round}.ecad"));
+        let p = dir.path(&format!("r{round}.ecadproj"));
         std::fs::write(&p, &bytes).unwrap();
         // An escaped panic fails this test; the seed names the round.
         let run = std::panic::catch_unwind(|| match DiskProject::open(&p, SEED, WRITER) {

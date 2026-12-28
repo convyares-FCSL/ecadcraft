@@ -66,8 +66,8 @@ impl Project {
         }
     }
 
-    /// Create a branch named `name` forking from `from` at its transaction `seq` (a random
-    /// ID; written at once, in a write transaction of its own; no snapshot is written).
+    /// Create a branch named `name` forking from `from` at its transaction `seq` (its
+    /// ID is made from `seed`, 128 random bits; written at once, in a write transaction of its own; no snapshot is written).
     /// A fork at a branch's `seq` 0 is its parent's fork point, so the new branch's parent is the
     /// branch that holds the transaction. The caller saves pending transactions first.
     ///
@@ -75,7 +75,7 @@ impl Project {
     /// [`BranchError`]: the file is read-only, the name is refused, the point does not exist, or
     /// the engine failed.
     pub fn create_branch(
-        &mut self, name: &str, from: BranchId, seq: u64, created_ms: Option<u64>, created_by: Option<String>,
+        &mut self, seed: u128, name: &str, from: BranchId, seq: u64, created_ms: Option<u64>, created_by: Option<String>,
     ) -> Result<(BranchId, BranchRecord), BranchError> {
         self.check_writable()?;
         let name = check_branch_name(name)?;
@@ -107,7 +107,7 @@ impl Project {
         };
         let names = r.names(at)?.at(seq).forked();
         drop(r);
-        let id = BranchId::from_seed(ecad_store::random_u128());
+        let id = BranchId::from_seed(seed);
         let seed = chain::branch_seed(self.project.0, &id.0, &fork_chain);
         let rec = BranchRecord {
             name: name.clone(),

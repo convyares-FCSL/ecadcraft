@@ -50,7 +50,7 @@ fn exec(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<(f64, s
 /// The copy cannot be made or opened, or a command fails.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPages, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("pages.ecad");
+    let copy = scratch.join("pages.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let mut out = MeasuredPages::default();

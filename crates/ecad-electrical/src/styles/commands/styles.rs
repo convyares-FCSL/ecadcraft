@@ -918,7 +918,7 @@ pub struct StylesParams {
 }
 
 /// The project's standard. No fields reads it; otherwise the first given of these is done, in one transaction:
-/// `new` makes one, `name` renames it, `from` copies the standard of a .ecad file, `remove` goes back to IEC
+/// `new` makes one, `name` renames it, `from` copies the standard of a .ecadproj file, `remove` goes back to IEC
 /// (`replace_with` moves the users of standard-only styles).
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -929,7 +929,7 @@ pub struct StandardParams {
     /// Rename the standard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Copy the standard of this .ecad file (opened read-only).
+    /// Copy the standard of this .ecadproj file (opened read-only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
     /// Back to IEC.

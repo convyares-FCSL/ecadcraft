@@ -16,7 +16,7 @@ fn routes_come_back_from_the_snapshot_and_the_log() {
     f.ledger.commit(Author::User, "draw", vec![Op::AddRoute { id: r1, route: a.clone() }, Op::AddRoute { id: r2, route: tee }]).unwrap();
     // Snapshot every transaction for one file, never for the other: both open the same routes.
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();
@@ -51,7 +51,7 @@ fn core_positions_come_back_from_the_snapshot_and_the_log() {
         )
         .unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();
@@ -83,7 +83,7 @@ fn number_by_is_stored_as_a_word_and_comes_back_from_the_snapshot_and_the_log() 
     after.wiring.number_by = NumberBy::Conductor;
     f.ledger.commit(Author::User, "number by", vec![Op::SetProjectSettings { before, after }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();
@@ -118,7 +118,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
         )
         .unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();

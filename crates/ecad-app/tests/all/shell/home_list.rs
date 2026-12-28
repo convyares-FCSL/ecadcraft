@@ -69,9 +69,9 @@ fn app() -> H {
     h
 }
 
-/// The demo project as `<name>.ecad` in the person's folder.
+/// The demo project as `<name>.ecadproj` in the person's folder.
 fn project(dir: &tempfile::TempDir, name: &str) -> PathBuf {
-    let path = dir.path().join("mine").join(format!("{name}.ecad"));
+    let path = dir.path().join("mine").join(format!("{name}.ecadproj"));
     let made = dir.path().join(format!("made {name}"));
     std::fs::create_dir_all(&made).unwrap();
     std::fs::rename(crate::checks::ui::demo_file(&made), &path).unwrap();
@@ -200,7 +200,7 @@ fn a_file_that_is_not_there_is_found_again_only_when_it_is_the_same_project() {
 #[ignore = "run by a_file_that_is_not_there_is_found_again_only_when_it_is_the_same_project in a child process"]
 fn child_a_file_that_is_gone() {
     let Some((dir, mut h)) = start("ecad-home-gone") else { return };
-    let (a, b) = (project(&dir, "Panel A"), dir.path().join("mine").join("Panel B.ecad"));
+    let (a, b) = (project(&dir, "Panel A"), dir.path().join("mine").join("Panel B.ecadproj"));
     // B is a project of its own.
     h.state_mut().new_project().unwrap();
     h.state_mut().save_as(&b.display().to_string()).unwrap();
@@ -213,7 +213,7 @@ fn child_a_file_that_is_gone() {
     press(&mut h, &format!("{}{}", home::STAR, a.display()));
     settled(&mut h);
     assert_eq!(pictures(&dir).len(), 2);
-    let moved = dir.path().join("mine").join("Moved.ecad");
+    let moved = dir.path().join("mine").join("Moved.ecadproj");
     std::fs::rename(&a, &moved).unwrap();
     // Home is shown again: its files are looked at again.
     open(&mut h, &b);
@@ -248,7 +248,7 @@ fn child_a_file_that_is_gone() {
     settled(&mut h);
     pick(&mut h, &a);
     press(&mut h, home::DAILY_COPY);
-    assert!(h.query_all_by_label("Panel A.ecad cannot be read").next().is_some());
+    assert!(h.query_all_by_label("Panel A.ecadproj cannot be read").next().is_some());
 }
 
 #[test]
@@ -288,9 +288,9 @@ fn child_work_is_put_back() {
 fn samples(dir: &tempfile::TempDir) -> (PathBuf, PathBuf) {
     let folder = dir.path().join("samples");
     std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join("starter.ecad");
+    let path = folder.join("starter.ecadproj");
     std::fs::rename(project(dir, "Starter"), &path).unwrap();
-    let list = json!({"format": "ecad-samples/1", "samples": [{"file": "starter.ecad", "name": "Motor starter", "about": "One motor."}]});
+    let list = json!({"format": "ecad-samples/1", "samples": [{"file": "starter.ecadproj", "name": "Motor starter", "about": "One motor."}]});
     std::fs::write(folder.join("samples.json"), list.to_string()).unwrap();
     (folder, path)
 }
@@ -367,7 +367,7 @@ fn child_samples() {
     assert_eq!(different.len(), 3, "{ids:?}");
     close(&mut h);
     let mine = names(&dir.path().join("mine"));
-    assert_eq!(mine, ["Motor starter 2.ecad", "Motor starter.ecad"]);
+    assert_eq!(mine, ["Motor starter 2.ecadproj", "Motor starter.ecadproj"]);
     assert_eq!(h.state().shell.views.recent.len(), 2);
     assert_eq!(names(&folder), beside);
     assert!(std::fs::read(&path).unwrap() == before, "byte for byte");
@@ -381,11 +381,11 @@ fn id(h: &mut H) -> String {
 #[test]
 fn fifty_projects_are_kept_and_one_with_a_star_is_never_the_one_that_goes() {
     let mut views = ecad_app::shell::Views::default();
-    let of = |n: u64, star| Recent { path: format!("/p/{n}.ecad"), worked_ms: n, star, ..Recent::default() };
+    let of = |n: u64, star| Recent { path: format!("/p/{n}.ecadproj"), worked_ms: n, star, ..Recent::default() };
     for n in 1..=50 {
         assert!(views.note_recent(of(n, n <= 2)).is_empty());
     }
-    assert_eq!(views.note_recent(of(51, false)), ["/p/3.ecad"], "the oldest without a star");
+    assert_eq!(views.note_recent(of(51, false)), ["/p/3.ecadproj"], "the oldest without a star");
     assert_eq!(views.recent.len(), 50);
     assert_eq!((views.recent[0].worked_ms, views.recent[49].worked_ms), (51, 1));
     let again = ecad_app::shell::Views::from_stored(Some(&views.to_stored())).0;
@@ -456,7 +456,7 @@ const PROJECTS: [(&str, u64, usize); 10] = [
 ];
 
 fn at(dir: &tempfile::TempDir, n: usize) -> PathBuf {
-    dir.path().join("mine").join(format!("{}.ecad", PROJECTS[n].0))
+    dir.path().join("mine").join(format!("{}.ecadproj", PROJECTS[n].0))
 }
 
 /// Ten projects, two with a star; then one file is gone, and the program ends with work not in another's file. What the app
@@ -486,7 +486,7 @@ fn ten_projects(dir: &tempfile::TempDir) -> String {
     pick(&mut h, &at(dir, 9));
     take(&mut h, &deltas, "ten-projects");
 
-    std::fs::rename(at(dir, 2), dir.path().join("away.ecad")).unwrap();
+    std::fs::rename(at(dir, 2), dir.path().join("away.ecadproj")).unwrap();
     open(&mut h, &at(dir, 9));
     h.state_mut().set_home(true);
     take(&mut h, &deltas, "over-the-open-project");

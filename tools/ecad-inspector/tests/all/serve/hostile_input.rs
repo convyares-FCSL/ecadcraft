@@ -207,18 +207,18 @@ fn a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files() {
     let (port, token, _) = start(Some(&a));
     let mut ws = connect(port, &token, None, None).unwrap();
     let before = ask(&mut ws, json!({"v":1,"id":1,"op":"hello"}));
-    assert_eq!(before["ok"]["source"]["name"], "rich.v2.ecad", "{before}");
+    assert_eq!(before["ok"]["source"]["name"], "rich.v2.ecadproj", "{before}");
     let pages_a = ask(&mut ws, json!({"v":1,"id":2,"op":"pages"}));
     assert!(pages_a.to_string().contains("First file"), "{pages_a}");
     let bytes = std::fs::read(&b).unwrap();
-    ws.send(Message::text(json!({"v":1,"id":"drop","op":"open","name":"C:\\Users\\x\\secret\\dropped.ecad","size":bytes.len()}).to_string()))
+    ws.send(Message::text(json!({"v":1,"id":"drop","op":"open","name":"C:\\Users\\x\\secret\\dropped.ecadproj","size":bytes.len()}).to_string()))
         .unwrap();
     ws.send(Message::binary(bytes.clone())).unwrap();
     let sum = read(&mut ws);
     assert_eq!(sum["id"], "drop", "{sum}");
     assert!(sum["ok"].is_object(), "{sum}");
     let after = ask(&mut ws, json!({"v":1,"id":3,"op":"hello"}));
-    assert_eq!(after["ok"]["source"]["name"], "dropped.ecad", "a name only, never the path: {after}");
+    assert_eq!(after["ok"]["source"]["name"], "dropped.ecadproj", "a name only, never the path: {after}");
     assert_eq!(after["ok"]["source"]["size"], bytes.len());
     let pages_b = ask(&mut ws, json!({"v":1,"id":4,"op":"pages"}));
     assert!(!pages_b.to_string().contains("First file"), "{pages_b}");
@@ -237,7 +237,7 @@ fn a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files() {
     // `reload` goes back to the file named on the command line.
     let r = ask(&mut ws, json!({"v":1,"id":"re","op":"reload"}));
     assert!(r["ok"].is_object(), "{r}");
-    assert_eq!(ask(&mut ws, json!({"v":1,"id":7,"op":"hello"}))["ok"]["source"]["name"], "rich.v2.ecad");
+    assert_eq!(ask(&mut ws, json!({"v":1,"id":7,"op":"hello"}))["ok"]["source"]["name"], "rich.v2.ecadproj");
     let _ = ws.close(None);
     assert_eq!(std::fs::read(&a).unwrap(), a_bytes, "never written");
     assert_eq!(std::fs::metadata(&a).unwrap().modified().unwrap(), a_time);
@@ -321,24 +321,24 @@ fn hostile_frames_never_stop_the_server() {
     // A binary frame with no `open` before it, a size mismatch, an oversized announcement, no name.
     ws.send(Message::binary(vec![1u8, 2, 3])).unwrap();
     assert_eq!(what(&read(&mut ws)), "bad-request");
-    ws.send(Message::text(json!({"v":1,"id":"o","op":"open","name":"x.ecad","size":10}).to_string())).unwrap();
+    ws.send(Message::text(json!({"v":1,"id":"o","op":"open","name":"x.ecadproj","size":10}).to_string())).unwrap();
     ws.send(Message::binary(vec![0u8; 3])).unwrap();
     let r = read(&mut ws);
     assert_eq!((what(&r), r["id"].clone()), ("bad-request", json!("o")), "{r}");
-    let r = ask(&mut ws, json!({"v":1,"id":"o2","op":"open","name":"x.ecad","size":(1u64 << 30) + 1}));
+    let r = ask(&mut ws, json!({"v":1,"id":"o2","op":"open","name":"x.ecadproj","size":(1u64 << 30) + 1}));
     assert_eq!(what(&r), "too-large", "{r}");
     for bad in [
         json!({"v":1,"id":"o3","op":"open","size":3}),
         json!({"v":1,"id":"o4","op":"open","name":"","size":3}),
         json!({"v":1,"id":"o5","op":"open","name":"n".repeat(300),"size":3}),
-        json!({"v":1,"id":"o6","op":"open","name":"x.ecad","size":-3}),
+        json!({"v":1,"id":"o6","op":"open","name":"x.ecadproj","size":-3}),
     ] {
         let r = ask(&mut ws, bad.clone());
         assert_eq!(what(&r), "bad-request", "{bad} -> {r}");
     }
     // Junk dropped as a file: a message, never a panic; then the old file comes back on reload.
     for junk in [Vec::new(), b"{\"crc\":1}\n".to_vec(), vec![0x50, 0x4B, 3, 4, 0, 0], (0..4096u32).map(|i| (i * 31 % 251) as u8).collect()] {
-        ws.send(Message::text(json!({"v":1,"id":"j","op":"open","name":"junk.ecad","size":junk.len()}).to_string())).unwrap();
+        ws.send(Message::text(json!({"v":1,"id":"j","op":"open","name":"junk.ecadproj","size":junk.len()}).to_string())).unwrap();
         ws.send(Message::binary(junk)).unwrap();
         let r = read(&mut ws);
         assert_eq!(r["id"], "j", "{r}");
@@ -369,6 +369,17 @@ fn hostile_frames_never_stop_the_server() {
     let r = ask(&mut ws, json!({"v":1,"id":"after","op":"hello"}));
     assert_eq!(r["id"], "after", "{r}");
     let _ = ws.close(None);
+}
+
+/// Requests that follow each other are all served: none is refused for the place of the one before it.
+#[test]
+fn one_request_after_another_never_meets_the_connection_limit() {
+    let (port, token, _) = start(None);
+    let host = format!("127.0.0.1:{port}");
+    for n in 0..300 {
+        let (code, text) = http_raw(port, format!("GET /index.html?t={token} HTTP/1.1\r\nHost: {host}\r\n\r\n").as_bytes());
+        assert_eq!(code, 404, "request {n}: {text}");
+    }
 }
 
 #[test]
@@ -414,7 +425,7 @@ fn hostile_http_never_stops_the_server() {
 /// The escaping fixture (criterion 11): the payload in a page title, a device tag, a property, a
 /// wire number, a cable tag, a project property, a branch name and a version name. The protocol
 /// sends it back as plain JSON text; the page check is done in a browser. With
-/// `ECAD_TESTER029_EXPORT=<folder>` the file is kept there as `escape.v2.ecad`.
+/// `ECAD_TESTER029_EXPORT=<folder>` the file is kept there as `escape.v2.ecadproj`.
 #[test]
 fn hostile_text_comes_back_as_plain_json_strings() {
     use ecad_file::{Project, Store};
@@ -490,15 +501,15 @@ fn hostile_text_comes_back_as_plain_json_strings() {
     let at = l.head();
     l.commit(Author::User, "Version", vec![Op::NameVersion { name: ecad_model::PointName::version(X).unwrap(), at, description: Some(X.into()) }])
         .unwrap();
-    let path = dir.path("escape.v2.ecad");
+    let path = dir.path("escape.v2.ecadproj");
     let mut proj = Project::create(Store::create(&path).unwrap(), PROJECT, &l, Some(1), WRITER, 16).unwrap().0;
     l.mark_persisted(l.head()).unwrap();
     let main = proj.branch();
-    let _ = proj.create_branch(X, main, at, None, None).unwrap();
+    let _ = proj.create_branch(ecad_store::random_u128(), X, main, at, None, None).unwrap();
     drop(proj);
     if let Ok(out) = std::env::var("ECAD_TESTER029_EXPORT") {
         std::fs::create_dir_all(&out).unwrap();
-        std::fs::copy(&path, std::path::Path::new(&out).join("escape.v2.ecad")).unwrap();
+        std::fs::copy(&path, std::path::Path::new(&out).join("escape.v2.ecadproj")).unwrap();
     }
     let (port, token, _) = start(Some(&path));
     let mut ws = connect(port, &token, None, None).unwrap();

@@ -171,7 +171,7 @@ drawing round a small thing; it is greyed while nothing is.
 ## What is remembered
 
 Where each panel sits, how wide each side is, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
-kept in the program's own settings on this computer, not in the `.ecad` file. At the start the right panel is
+kept in the program's own settings on this computer, not in the `.ecadproj` file. At the start the right panel is
 closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
 cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.
 

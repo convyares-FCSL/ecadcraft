@@ -103,7 +103,7 @@ pub(crate) fn populate(s: &mut Session, pages: &[PageId]) -> Result<usize, Strin
 /// Opening, a refused command, or a project with no pages.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredConnectors, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("connectors.ecad");
+    let copy = scratch.join("connectors.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {

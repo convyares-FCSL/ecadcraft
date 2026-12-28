@@ -27,7 +27,7 @@ pub struct DryRun {
     /// The transaction's label in the history (none: the command would record nothing).
     pub label: Option<String>,
     /// Every op the transaction would record, the commit's own passes included, each in its
-    /// `.ecad` form.
+    /// `.ecadproj` form.
     pub ops: Vec<Value>,
     /// What those ops would change.
     pub diff: Diff,

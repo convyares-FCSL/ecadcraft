@@ -119,7 +119,7 @@ fn a_fill_is_the_pages_own_and_goes_with_a_copy_and_the_file() {
     assert!(!t.h.doc().pages()[&page].panel_looks.contains_key(&run));
     t.h.run("undo", json!({})).unwrap();
     let dir = tmp_dir("panel-fills");
-    let path = crate::styles::contracts::save_as(&mut t.h, &dir, "fills.ecad");
+    let path = crate::styles::contracts::save_as(&mut t.h, &dir, "fills.ecadproj");
     close_all(&mut t.h.s);
     let mut h = reopen(&path, 0xF1_0044);
     let looks = h.doc().pages()[&page].panel_looks.clone();

@@ -51,7 +51,7 @@ fn panel_records_come_back_from_the_snapshot_and_the_log() {
         )
         .unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();
@@ -70,7 +70,7 @@ fn panel_records_come_back_from_the_snapshot_and_the_log() {
 #[test]
 fn part_views_are_kept_with_the_panel_and_read_only_when_asked_for() {
     let dir = TempDir::new("panel-views");
-    let (p, q) = (dir.path("p.ecad"), dir.path("q.ecad"));
+    let (p, q) = (dir.path("p.ecadproj"), dir.path("q.ecadproj"));
     let mut f = fixture();
     assert_eq!(f.ledger.document().part_views(), views().into_iter().collect());
     drop(DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap());
@@ -97,7 +97,7 @@ fn part_views_are_kept_with_the_panel_and_read_only_when_asked_for() {
 #[test]
 fn a_file_without_its_part_views_opens_saves_and_is_copied() {
     let dir = TempDir::new("panel-views-gone");
-    let (p, q) = (dir.path("p.ecad"), dir.path("q.ecad"));
+    let (p, q) = (dir.path("p.ecadproj"), dir.path("q.ecadproj"));
     let mut f = fixture();
     drop(DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap());
     let db = redb::Database::open(&p).unwrap();

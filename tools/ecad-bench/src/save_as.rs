@@ -23,7 +23,7 @@ pub struct SaveAs {
 /// # Errors
 /// The copy not opened, or a Save As that failed.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<SaveAs, String> {
-    let (from, to) = (scratch.join("from.ecad"), scratch.join("to.ecad"));
+    let (from, to) = (scratch.join("from.ecadproj"), scratch.join("to.ecadproj"));
     let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
     ecad_engine::install();
     let (mut whole, mut window) = (Vec::new(), Vec::new());

@@ -123,7 +123,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measured, Str
     let (verify_chain_ms, verify_ms, verify_full_checks) = verify_timed(path)?;
 
     // Save per edit.
-    let copy = scratch.join("v2-save.ecad");
+    let copy = scratch.join("v2-save.ecadproj");
     copy_file(path, &copy)?;
     let mut save_ms = Vec::with_capacity(runs);
     {
@@ -140,7 +140,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measured, Str
     crate::measure::remove(&copy);
 
     // Open after a crash: a child saves and exits without closing the file.
-    let copy = scratch.join("v2-crash.ecad");
+    let copy = scratch.join("v2-crash.ecadproj");
     copy_file(path, &copy)?;
     let mut crash_ms = Vec::with_capacity(runs);
     for _ in 0..runs {
@@ -160,7 +160,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measured, Str
     crate::measure::remove(&copy);
 
     // Open after the history grew tenfold.
-    let copy = scratch.join("v2-x10.ecad");
+    let copy = scratch.join("v2-x10.ecadproj");
     copy_file(path, &copy)?;
     {
         let mut o = open(&copy)?;
@@ -349,14 +349,14 @@ pub fn compression(path: &Path) -> Result<Compression, String> {
     Ok(Compression { raw_rows, raw_chunks, codecs })
 }
 
-/// A growth probe (developer use, `ecad-bench --growth <file.v2.ecad> <batches>`): append
+/// A growth probe (developer use, `ecad-bench --growth <file.v2.ecadproj> <batches>`): append
 /// `batches` saves of 1 000 property changes to a copy of `path`, printing the file size, the
 /// bytes each table stores and the size after compaction every tenth batch.
 ///
 /// # Errors
 /// Opening, saving or reading failed.
 pub fn growth(path: &Path, batches: u64) -> Result<(), String> {
-    let copy = path.with_extension("growth.ecad");
+    let copy = path.with_extension("growth.ecadproj");
     copy_file(path, &copy)?;
     let mut o = open(&copy)?;
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
@@ -410,13 +410,13 @@ fn mb(b: u64) -> f64 {
     b as f64 / 1_048_576.0
 }
 
-/// A probe (developer use, `ecad-bench --probe <file.v2.ecad>`): open a copy three times, then
+/// A probe (developer use, `ecad-bench --probe <file.v2.ecadproj>`): open a copy three times, then
 /// save ten one-wire edits, printing each time.
 ///
 /// # Errors
 /// Opening or saving failed.
 pub fn probe(path: &Path) -> Result<(), String> {
-    let copy = path.with_extension("probe.ecad");
+    let copy = path.with_extension("probe.ecadproj");
     copy_file(path, &copy)?;
     for _ in 0..3 {
         let t = Instant::now();

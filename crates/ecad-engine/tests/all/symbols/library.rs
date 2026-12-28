@@ -398,7 +398,7 @@ fn save_close_and_reopen_keep_the_library_devices() {
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let dir = std::env::temp_dir().join(format!("ecad-034-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("library.ecad").display().to_string();
+    let path = dir.join("library.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let live = h.doc();
     while !h.s.docs.is_empty() {
@@ -1340,7 +1340,7 @@ fn save_and_reopen_keeps_everything() {
     let head = h.head();
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("Bibliothek -K01 (Rev A).ecad").display().to_string();
+    let path = dir.join("Bibliothek -K01 (Rev A).ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     h.close_all();
     drop(h);

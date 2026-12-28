@@ -26,7 +26,7 @@ fn journal(path: &str) -> std::path::PathBuf {
 #[test]
 fn every_change_an_agent_made_is_there_again_with_its_author() {
     let dir = TempDir::new("journal-recover");
-    let path = dir.file("j.ecad");
+    let path = dir.file("j.ecadproj");
     left_by_a_crash(&path, 3);
     let (s, _) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
     let mut c = Client::new(s);
@@ -44,7 +44,7 @@ fn every_change_an_agent_made_is_there_again_with_its_author() {
 #[test]
 fn with_writes_off_the_work_is_shown_and_nothing_on_the_disk_changes() {
     let dir = TempDir::new("journal-read");
-    let path = dir.file("j.ecad");
+    let path = dir.file("j.ecadproj");
     left_by_a_crash(&path, 2);
     let disk = || (std::fs::read(&path).unwrap(), std::fs::read(journal(&path)).unwrap());
     let before = disk();
@@ -95,7 +95,7 @@ fn wires(path: &str) -> usize {
 #[test]
 fn a_change_that_was_answered_is_there_after_the_server_is_killed_on_the_reply() {
     let dir = TempDir::new("journal-kill");
-    let path = dir.file("j.ecad");
+    let path = dir.file("j.ecadproj");
     left_by_a_crash(&path, 0);
     let mut answered = 0;
     for round in 0..8 {
@@ -114,11 +114,11 @@ fn a_change_that_was_answered_is_there_after_the_server_is_killed_on_the_reply()
 #[test]
 fn the_file_gets_the_last_change_though_no_other_call_comes() {
     let dir = TempDir::new("journal-idle");
-    let path = dir.file("j.ecad");
+    let path = dir.file("j.ecadproj");
     left_by_a_crash(&path, 0);
     let mut p = Process::start(&path, &dir);
     p.wire(10);
-    let copy = dir.file("copy.ecad");
+    let copy = dir.file("copy.ecadproj");
     let start = std::time::Instant::now();
     loop {
         // The file alone, without its journal. On Windows it cannot be copied while it is written: the next round does.

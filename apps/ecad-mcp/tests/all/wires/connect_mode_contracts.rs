@@ -206,7 +206,7 @@ fn launch_finds_the_desktop_in_order_and_starts_it_with_the_port() {
     assert_eq!(launch::NOT_FOUND, "--launch could not find ecad-desktop; set ECAD_DESKTOP to its path.");
     // The arguments: --control <port>, then the project when one was given.
     assert_eq!(launch::desktop_args(47823, None), vec!["--control".to_string(), "47823".to_string()]);
-    assert_eq!(launch::desktop_args(5000, Some(r"C:\p q\a b.ecad")), vec!["--control".to_string(), "5000".into(), r"C:\p q\a b.ecad".into()]);
+    assert_eq!(launch::desktop_args(5000, Some(r"C:\p q\a b.ecadproj")), vec!["--control".to_string(), "5000".into(), r"C:\p q\a b.ecadproj".into()]);
     // The command: null stdio (never the MCP stream).
     let cmd = launch::command(&beside, &launch::desktop_args(47823, None));
     let args: Vec<&std::ffi::OsStr> = cmd.get_args().collect();

@@ -102,12 +102,12 @@ fn save_as_gives_a_file_and_later_changes_go_there_by_themselves() {
     let (kind, suggested, _) = t.dialog().unwrap();
     assert_eq!(kind, DialogKind::SaveAs);
     let sep = std::path::MAIN_SEPARATOR;
-    assert_eq!(suggested, format!("{}{sep}untitled.ecad", ecad_app::shell::host::Host::default().default_folder));
+    assert_eq!(suggested, format!("{}{sep}untitled.ecadproj", ecad_app::shell::host::Host::default().default_folder));
     t.cancel_dialog();
     assert!(t.status().unwrap().unsaved > 0, "cancel saves nothing");
     // Saved to a chosen file (the extension is added).
     save_via_dialog(&mut t, &d.path("demo"));
-    let path = d.path("demo.ecad");
+    let path = d.path("demo.ecadproj");
     let s = t.status().unwrap();
     assert_eq!((s.name.as_str(), s.unsaved, s.file.path.as_deref()), ("demo", 0, Some(path.as_str())));
     assert!(!t.cad.session.doc_unsaved(0));
@@ -147,7 +147,7 @@ fn the_title_names_the_project_and_a_clean_close_deletes_the_lock_file() {
     save_via_dialog(&mut t, &d.path("Panel A"));
     let title = t.window_title();
     assert!(title.starts_with("Panel A") && title.ends_with(TITLE), "{title}");
-    let lock = ecad_store::disk::lock_path(std::path::Path::new(&d.path("Panel A.ecad")));
+    let lock = ecad_store::disk::lock_path(std::path::Path::new(&d.path("Panel A.ecadproj")));
     assert!(lock.exists(), "an open project holds its lock");
     t.close_project();
     assert!(!t.project_open());
@@ -158,7 +158,7 @@ fn the_title_names_the_project_and_a_clean_close_deletes_the_lock_file() {
 #[test]
 fn save_as_over_an_existing_file_asks_once_more() {
     let d = TempDir::new("replace");
-    let other = d.path("other.ecad");
+    let other = d.path("other.ecadproj");
     std::fs::write(&other, b"someone else's file\n").unwrap();
     let mut t = new_app(None);
     edit(&mut t);
@@ -179,7 +179,7 @@ fn a_failed_save_keeps_the_dialog_open_with_the_reason() {
     let mut t = new_app(None);
     edit(&mut t);
     t.request_save_as();
-    t.set_dialog_path(&d.missing_folder("p.ecad"));
+    t.set_dialog_path(&d.missing_folder("p.ecadproj"));
     t.confirm_dialog();
     let (_, _, error) = t.dialog().unwrap();
     let error = error.unwrap_or_default().to_string();
@@ -188,7 +188,7 @@ fn a_failed_save_keeps_the_dialog_open_with_the_reason() {
     assert_eq!(t.status().unwrap().unsaved, 1);
     t.set_dialog_path("x.dxf");
     t.confirm_dialog();
-    assert!(t.dialog().unwrap().2.unwrap_or_default().contains(".ecad"));
+    assert!(t.dialog().unwrap().2.unwrap_or_default().contains(".ecadproj"));
 }
 
 /// A project with a file closes without a question, with everything in it. Here a project with no file has no
@@ -207,15 +207,15 @@ fn closing_asks_only_when_it_would_lose_work() {
     t.close_project();
     t.answer(Answer::SaveAs);
     assert!(t.project_open(), "still open while the file name is asked");
-    t.set_dialog_path(&d.path("closing.ecad"));
+    t.set_dialog_path(&d.path("closing.ecadproj"));
     t.confirm_dialog();
     assert!(!t.project_open(), "saved, then closed");
     // With a file: an edit and a close, nothing asked, nothing lost.
-    t.open_project(&d.path("closing.ecad")).unwrap();
+    t.open_project(&d.path("closing.ecadproj")).unwrap();
     edit(&mut t);
     t.close_project();
     assert!(t.pending_close().is_none() && t.dialog().is_none() && !t.project_open());
-    t.open_project(&d.path("closing.ecad")).unwrap();
+    t.open_project(&d.path("closing.ecadproj")).unwrap();
     assert!(t.notice().is_none(), "{:?}", t.notice());
     assert_eq!(doc(&mut t).routes().len(), 2, "both lines are there");
 }
@@ -276,17 +276,17 @@ fn quitting_that_would_lose_work_asks_and_otherwise_just_quits() {
     assert!(t.request_quit());
     t.after_logic();
     t.answer(Answer::SaveAs);
-    t.set_dialog_path(&d.path("quit.ecad"));
+    t.set_dialog_path(&d.path("quit.ecadproj"));
     t.confirm_dialog();
     assert!(t.cad.quit_requested, "saved, then the app quits");
     // A project with a file: the quit writes what is left and is not held.
-    let mut t = App::with_file(None, &d.path("quit.ecad")).unwrap();
+    let mut t = App::with_file(None, &d.path("quit.ecadproj")).unwrap();
     edit(&mut t);
     let live = doc(&mut t);
     assert!(!t.request_quit(), "nothing to ask");
     assert!(t.pending_close().is_none());
     drop(t);
-    let mut t = App::with_file(None, &d.path("quit.ecad")).unwrap();
+    let mut t = App::with_file(None, &d.path("quit.ecadproj")).unwrap();
     assert_eq!(doc(&mut t), live);
     drop(t);
     let mut t = new_app(None);
@@ -300,7 +300,7 @@ fn quitting_that_would_lose_work_asks_and_otherwise_just_quits() {
 #[test]
 fn open_reopens_a_saved_project_with_its_history() {
     let d = TempDir::new("open");
-    let path = d.path("p.ecad");
+    let path = d.path("p.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
     t.cad.run("newpage", json!({"title": "2"})).unwrap();
@@ -323,7 +323,7 @@ fn open_reopens_a_saved_project_with_its_history() {
     assert_eq!(doc(&mut t).page_order().len(), 1);
     // A file that is not a project is refused in the dialog.
     t.close_project();
-    let junk = d.path("junk.ecad");
+    let junk = d.path("junk.ecadproj");
     std::fs::write(&junk, b"hello\n").unwrap();
     t.request_open();
     t.set_dialog_path(&junk);
@@ -339,7 +339,7 @@ fn open_reopens_a_saved_project_with_its_history() {
 #[test]
 fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
     let d = TempDir::new("other-version");
-    let path = d.path("old.ecad");
+    let path = d.path("old.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
     save_via_dialog(&mut t, &path);
@@ -369,7 +369,7 @@ fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
 #[test]
 fn a_second_window_on_the_same_file_is_read_only() {
     let d = TempDir::new("second");
-    let path = d.path("shared.ecad");
+    let path = d.path("shared.ecadproj");
     let mut first = new_app(None);
     edit(&mut first);
     save_via_dialog(&mut first, &path);
@@ -385,10 +385,10 @@ fn a_second_window_on_the_same_file_is_read_only() {
     second.close_project();
     second.answer(Answer::SaveAs);
     assert!(matches!(second.dialog(), Some((DialogKind::SaveAs, ..))));
-    second.set_dialog_path(&d.path("mine.ecad"));
+    second.set_dialog_path(&d.path("mine.ecadproj"));
     second.confirm_dialog();
     assert!(!second.project_open());
-    assert!(std::path::Path::new(&d.path("mine.ecad")).exists());
+    assert!(std::path::Path::new(&d.path("mine.ecadproj")).exists());
 }
 
 #[test]
@@ -536,7 +536,7 @@ fn the_quick_start_runs_headless() {
     // 7. Save, close and reopen: connectivity, IDs and history survive. The guide's `~/` path,
     // under a temporary home folder; this save creates the folder for new projects.
     save_via_dialog(&mut t, "~/Documents/ECADCraft/demo");
-    let path = home.0.join("Documents").join("ECADCraft").join("demo.ecad").display().to_string();
+    let path = home.0.join("Documents").join("ECADCraft").join("demo.ecadproj").display().to_string();
     assert_eq!(
         ecad_app::shell::app::status_line(&t.status().unwrap()),
         format!("Project \"demo\": 2 pages, file {path}."),
@@ -606,7 +606,7 @@ fn the_file_dialog_takes_typed_text_and_enter() {
     frame_with(&mut t, &ctx, vec![enter(true), enter(false)]);
     frame_with(&mut t, &ctx, vec![]);
     assert!(t.dialog().is_none(), "Enter saves: {:?}", t.dialog());
-    assert_eq!(t.status().unwrap().file.path, Some(d.path("typed.ecad")));
+    assert_eq!(t.status().unwrap().file.path, Some(d.path("typed.ecadproj")));
 }
 
 /// New and Open from the Project menu with a project open close it first, as Close does: a
@@ -641,18 +641,18 @@ fn new_and_open_close_the_open_project_first() {
 
 fn ecad_files(folder: &std::path::Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(folder)
-        .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".ecad")).collect())
+        .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".ecadproj")).collect())
         .unwrap_or_default();
     v.sort();
     v
 }
 
-/// The Open dialog lists the `.ecad` files in the typed folder, and one click opens one.
+/// The Open dialog lists the `.ecadproj` files in the typed folder, and one click opens one.
 #[test]
 fn open_lists_the_project_files_in_the_folder_to_pick_from() {
     use ecad_app::pages::project_panel::Action;
     let d = TempDir::new("pick");
-    let path = d.path("picked.ecad");
+    let path = d.path("picked.ecadproj");
     let mut t = new_app(None);
     t.files.list_projects = ecad_files;
     edit(&mut t);
@@ -663,8 +663,8 @@ fn open_lists_the_project_files_in_the_folder_to_pick_from() {
     assert!(!t.project_open(), "saved, so closed without a question");
     t.set_dialog_path(&format!("{}{}", d.0.display(), std::path::MAIN_SEPARATOR));
     let (folder, names) = t.dialog_projects().unwrap();
-    assert_eq!((folder, names), (d.0.clone(), vec!["picked.ecad".to_string()]), "only .ecad files");
-    t.pick_project("picked.ecad");
+    assert_eq!((folder, names), (d.0.clone(), vec!["picked.ecadproj".to_string()]), "only .ecadproj files");
+    t.pick_project("picked.ecadproj");
     assert!(t.dialog().is_none(), "{:?}", t.dialog());
     assert_eq!(doc(&mut t), saved);
 }
@@ -686,7 +686,7 @@ fn a_project_always_opens_on_draw() {
     // A saved project opened again, from Draw and from Project, through the Open dialog's list and
     // through a typed path, with frames run after it as the window does.
     let d = TempDir::new("opens-on-draw");
-    let path = d.path("drawn.ecad");
+    let path = d.path("drawn.ecadproj");
     let ctx = eframe::egui::Context::default();
     let mut t = new_app(None);
     t.files.list_projects = ecad_files;
@@ -699,7 +699,7 @@ fn a_project_always_opens_on_draw() {
         one_frame(&mut t, &ctx);
         if by_list {
             t.set_dialog_path(&format!("{}{}", d.0.display(), std::path::MAIN_SEPARATOR));
-            t.pick_project("drawn.ecad");
+            t.pick_project("drawn.ecadproj");
         } else {
             t.set_dialog_path(&path);
             t.confirm_dialog();
@@ -783,7 +783,7 @@ fn the_interface_scale_is_stored_and_comes_back() {
 fn the_status_says_opened_until_a_write_says_saved() {
     use ecad_app::shell::status_bar::{SaveState, Since};
     let d = TempDir::new("opened");
-    let path = d.path("p.ecad");
+    let path = d.path("p.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
     save_via_dialog(&mut t, &path);
@@ -817,7 +817,7 @@ fn the_status_says_opened_until_a_write_says_saved() {
 #[test]
 fn closing_an_unchanged_project_writes_nothing() {
     let d = TempDir::new("untouched");
-    let path = d.path("u.ecad");
+    let path = d.path("u.ecadproj");
     let mut t = new_app(None);
     edit(&mut t);
     save_via_dialog(&mut t, &path);

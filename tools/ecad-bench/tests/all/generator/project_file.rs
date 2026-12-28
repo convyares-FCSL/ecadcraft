@@ -35,7 +35,7 @@ fn shape(path: &Path) -> Shape {
 
 /// Written straight to the project file, as the bench does.
 fn direct(g: &Generated, dir: &Path) -> PathBuf {
-    let out = dir.join(format!("{}-{}.ecad", g.tier.name, g.variant.name()));
+    let out = dir.join(format!("{}-{}.ecadproj", g.tier.name, g.variant.name()));
     ecad_bench::container::write(g, &out).unwrap();
     out
 }
@@ -84,7 +84,7 @@ fn every_transaction_written_straight_to_version_2_matches_the_generated_history
 fn writing_over_a_stale_file_regenerates_it() {
     let tmp = dir("stale");
     let d = tmp.path();
-    let path = d.join("tiny-lean.ecad");
+    let path = d.join("tiny-lean.ecadproj");
     // Something else at the bench's file name.
     let g = generate(TINY, Variant::Lean).unwrap();
     std::fs::write(&path, b"{\"stale\": true}\n").unwrap();

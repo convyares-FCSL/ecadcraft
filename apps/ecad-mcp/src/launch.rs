@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn arguments_and_display() {
         assert_eq!(desktop_args(47823, None), ["--control", "47823"]);
-        assert_eq!(desktop_args(47823, Some("a.ecad")), ["--control", "47823", "a.ecad"]);
+        assert_eq!(desktop_args(47823, Some("a.ecadproj")), ["--control", "47823", "a.ecadproj"]);
         if cfg!(windows) {
             assert!(has_display(None, None));
         } else {

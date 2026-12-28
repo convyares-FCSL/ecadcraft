@@ -78,6 +78,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 /// Render the harness's last frame with egui-wgpu and save it as PNG; `None` without an adapter.
 fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {
     use eframe::egui_wgpu::{self, wgpu};
+    let _alone = crate::common::graphics();
     let setup = egui_wgpu::WgpuSetup::without_display_handle();
     let instance = block_on(setup.new_instance());
     let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };
@@ -465,7 +466,7 @@ fn lineweight_display_keeps_the_users_choice_across_projects() {
     assert!(h.state().cad.session.settings.lwdisplay, "on after the first project opens");
     // The user turns it off (LWDISPLAY, as Show/Hide Lineweight does).
     h.state_mut().cad.session.settings.lwdisplay = false;
-    let path = work.0.join("lw.ecad").display().to_string();
+    let path = work.0.join("lw.ecadproj").display().to_string();
     h.state_mut().save_as(&path).unwrap();
     // Closing the project (the Project panel's Close; nothing unsaved, so nothing is asked).
     h.state_mut().close_project();

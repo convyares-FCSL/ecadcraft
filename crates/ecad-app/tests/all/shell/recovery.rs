@@ -75,7 +75,7 @@ fn reopened(path: &str) -> App {
 #[test]
 fn work_a_crash_kept_from_the_file_is_put_back_without_a_question() {
     let d = TempDir::new("recover");
-    let path = d.path("r.ecad");
+    let path = d.path("r.ecadproj");
     let live = crashed(&path, 2);
     let mut t = reopened(&path);
     assert_eq!(doc(&mut t), live);

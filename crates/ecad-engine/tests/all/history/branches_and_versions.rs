@@ -37,7 +37,7 @@ impl Drop for TempDir {
 pub(crate) fn saved(d: &TempDir, seed: u64) -> (H, String) {
     let (mut h, ..) = small_project(seed);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = d.path("p.ecad");
+    let path = d.path("p.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     (h, path)
 }
@@ -347,7 +347,7 @@ fn save_as_after_a_read_only_switch_keeps_the_branch() {
     assert_eq!(current(&mut h2), "B");
     h2.run("newpage", json!({"title": "mine"})).unwrap();
     let mine = h2.doc();
-    let other = d.path("rescued.ecad");
+    let other = d.path("rescued.ecadproj");
     let r = raw(&mut h2, "saveas", json!({"path": other}));
     assert!(r.is_ok(), "{r:?}");
     assert_eq!(current(&mut h2), "B");

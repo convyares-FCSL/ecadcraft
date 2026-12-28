@@ -68,7 +68,7 @@ fn write(path: &std::path::Path, ledger: &Ledger, base: u64) -> Writer {
 #[test]
 fn what_is_written_reads_back_after_the_files_head() {
     let dir = TempDir::new("journal-roundtrip");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(6);
     let head = l.head();
     let w = write(&path, &l, 2);
@@ -84,7 +84,7 @@ fn what_is_written_reads_back_after_the_files_head() {
 #[test]
 fn appending_skips_what_is_written_and_refuses_a_gap() {
     let dir = TempDir::new("journal-append");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(4);
     let mut w = write(&path, &l, 0);
     assert_eq!(w.append(l.log()).unwrap(), 0, "the transactions written already are skipped");
@@ -96,13 +96,13 @@ fn appending_skips_what_is_written_and_refuses_a_gap() {
 #[test]
 fn a_torn_last_frame_ends_the_prefix_without_being_called_damage() {
     let dir = TempDir::new("journal-torn");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(5);
     write(&path, &l, 0);
     let full = std::fs::read(&path).unwrap();
     // Every cut inside the last frame keeps the transactions before it, and never panics.
     let last_start = {
-        let shorter = dir.path("b.ecad.journal");
+        let shorter = dir.path("b.ecadproj.journal");
         let mut minus: Vec<Transaction> = l.log().to_vec();
         minus.pop();
         let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
@@ -120,7 +120,7 @@ fn a_torn_last_frame_ends_the_prefix_without_being_called_damage() {
 #[test]
 fn a_damaged_frame_is_cut_with_its_reason() {
     let dir = TempDir::new("journal-flip");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(3);
     write(&path, &l, 0);
     let bytes = std::fs::read(&path).unwrap();
@@ -141,7 +141,7 @@ fn a_damaged_frame_is_cut_with_its_reason() {
 #[test]
 fn a_record_longer_than_the_cap_is_damage() {
     let dir = TempDir::new("journal-long");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(2);
     write(&path, &l, 0);
     let mut b = std::fs::read(&path).unwrap();
@@ -155,7 +155,7 @@ fn a_record_longer_than_the_cap_is_damage() {
 #[test]
 fn a_journal_that_does_not_belong_is_refused() {
     let dir = TempDir::new("journal-foreign");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(3);
     write(&path, &l, 1);
     let bytes = std::fs::read(&path).unwrap();
@@ -178,7 +178,7 @@ fn a_journal_that_does_not_belong_is_refused() {
 #[test]
 fn a_journal_larger_than_the_cap_is_refused_unread() {
     let dir = TempDir::new("journal-huge");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let f = std::fs::File::create(&path).unwrap();
     f.set_len(journal::MAX_JOURNAL + 1).unwrap();
     drop(f);
@@ -189,7 +189,7 @@ fn a_journal_larger_than_the_cap_is_refused_unread() {
 #[test]
 fn a_journal_whose_work_was_saved_offers_nothing() {
     let dir = TempDir::new("journal-saved");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(3);
     write(&path, &l, 0);
     let r = journal::read(&path, &head_at(&l, l.head())).unwrap().unwrap();
@@ -199,7 +199,7 @@ fn a_journal_whose_work_was_saved_offers_nothing() {
 #[test]
 fn writing_resumes_after_the_transactions_kept() {
     let dir = TempDir::new("journal-resume");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(5);
     let short: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 3).cloned().collect();
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
@@ -217,7 +217,7 @@ fn writing_resumes_after_the_transactions_kept() {
 #[test]
 fn a_full_journal_refuses_the_batch_and_keeps_what_it_holds() {
     let dir = TempDir::new("journal-full");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(4);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
     let mut w = Writer::create(&path, &header, Names::default()).unwrap();
@@ -235,7 +235,7 @@ fn a_full_journal_refuses_the_batch_and_keeps_what_it_holds() {
 #[test]
 fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
     let dir = TempDir::new("journal-reopen");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(4);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
     let mut w = Writer::create(&path, &header, Names::default()).unwrap();
@@ -256,7 +256,7 @@ fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
 #[test]
 fn whatever_part_of_an_unflushed_tail_reached_the_disk_the_flushed_changes_read_back() {
     let dir = TempDir::new("journal-power");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(6);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
     let mut w = Writer::create(&path, &header, Names::default()).unwrap();
@@ -293,7 +293,7 @@ fn whatever_part_of_an_unflushed_tail_reached_the_disk_the_flushed_changes_read_
 #[test]
 fn a_journal_opened_again_after_a_failed_flush_has_every_change_until_they_are_written_again() {
     let dir = TempDir::new("journal-again");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(4);
     let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
     let mut w = Writer::create(&path, &header, Names::default()).unwrap();
@@ -311,7 +311,7 @@ fn a_journal_opened_again_after_a_failed_flush_has_every_change_until_they_are_w
 #[test]
 fn a_damaged_length_before_the_last_frame_is_damage_not_a_torn_end() {
     let dir = TempDir::new("journal-length");
-    let path = dir.path("a.ecad.journal");
+    let path = dir.path("a.ecadproj.journal");
     let l = ledger(3);
     write(&path, &l, 0);
     let mut b = std::fs::read(&path).unwrap();

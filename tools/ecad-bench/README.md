@@ -3,12 +3,13 @@
 Layer: Dev
 
 ## Purpose
-The load benchmark. It builds synthetic projects, writes them as `.ecad` files, and times opening,
+The load benchmark. It builds synthetic projects, writes them as `.ecadproj` files, and times opening,
 deriving, the first page and saving one change. It is a developer tool and is never shipped.
 
 ## Contents
 - `generate`: builds a project of a given tier (`small`, `medium`, `large`; `PRINT_TIER` for print tests).
-- `pages`, `cables`, `strips`, `ratings`, `bom`, `reports`, `wires_nets`, `symbols`, `styles`, `text`, `title_blocks`, `plc`, `connectors`, `history`, `release`, `views`, `container`: one module per area, each building or timing that area.
+- `pages`, `cables`, `strips`, `ratings`, `bom`, `reports`, `wires_nets`, `symbols`, `styles`, `text`, `title_blocks`, `plc`, `panel`, `power`, `underlay`, `connectors`, `history`, `release`, `views`, `container`: one module per area, each building or timing that area.
+- `rich`: a project of a tier with the domain's other objects too. `saves`, `save_as`: what writing changes to a file, and Save As, cost.
 - `per_edit`: the per-edit cost of `setstyle`, `wire` and `wiretype` as landed wires accumulate, 40 to a page
   (`--per-edit <file|new> 100,200,400`), what every generic command copies to put back on a refusal
   (`--refusal <file>`), and `wire` on a page of free wires 0.01 mm apart against one 5 mm apart (`--stacked`), and one step of a drag

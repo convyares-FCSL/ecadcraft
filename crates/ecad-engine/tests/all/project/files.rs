@@ -47,9 +47,9 @@ fn save_close_and_reopen_keep_connectivity_ids_and_history() {
     assert!(e.contains("no file yet"), "{e}");
     assert!(h.p(|p| p.unsaved()));
 
-    // Save As with a bare name: `.ecad` is added, the project and its pages are bound to it.
+    // Save As with a bare name: `.ecadproj` is added, the project and its pages are bound to it.
     let r = h.run("saveas", json!({"path": d.path("demo")})).unwrap();
-    let path = d.path("demo.ecad");
+    let path = d.path("demo.ecadproj");
     assert_eq!(r["path"], path);
     assert!(!h.p(|p| p.unsaved()));
     assert_eq!(h.p(|p| p.name.clone()), "demo");
@@ -110,7 +110,7 @@ fn a_second_session_opens_read_only_and_can_save_a_copy() {
     let d = TempDir::new("second");
     let (mut h, ..) = small_project(32);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = d.path("shared.ecad");
+    let path = d.path("shared.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
 
     let mut s = Session::empty();
@@ -125,7 +125,7 @@ fn a_second_session_opens_read_only_and_can_save_a_copy() {
     assert_eq!(std::fs::read(&path).unwrap(), before, "the other session's file is untouched");
     // Save As to another file keeps the work and the project ID.
     let id = h.p(|p| p.id);
-    let copy = d.path("mine.ecad");
+    let copy = d.path("mine.ecadproj");
     h2.run("saveas", json!({"path": copy})).unwrap();
     assert!(!h2.p(|p| p.unsaved()));
     assert_eq!(h2.p(|p| p.id), id);
@@ -135,19 +135,22 @@ fn a_second_session_opens_read_only_and_can_save_a_copy() {
 #[test]
 fn file_names_are_checked_and_completed() {
     assert!(normalize("  ").is_err());
-    assert!(normalize("plan.dxf").unwrap_err().to_string().contains(".ecad"));
-    assert_eq!(normalize("a/b").unwrap(), "a/b.ecad");
-    assert_eq!(normalize("a/B.ECAD").unwrap(), "a/B.ECAD");
+    assert!(normalize("plan.dxf").unwrap_err().to_string().contains(".ecadproj"));
+    assert_eq!(normalize("a/b").unwrap(), "a/b.ecadproj");
+    assert_eq!(normalize("a/B.ECADPROJ").unwrap(), "a/B.ECADPROJ");
+    // The program's own name is no ending of a project file: refused like any other, never kept or completed.
+    let typed = format!("plan.{}", "ecad");
+    assert_eq!(normalize(&typed).unwrap_err().to_string(), format!("ECAD projects are saved as .ecadproj files, not .{} ({typed})", "ecad"));
     // `~` is the home folder from the user profile, not `HOME` (see `crates/ecad-app/tests/all/paths_contracts.rs`).
     if let Some(home) = ecad_engine::home() {
-        assert_eq!(normalize("~/p").unwrap(), format!("{}.ecad", home.join("p").display()));
+        assert_eq!(normalize("~/p").unwrap(), format!("{}.ecadproj", home.join("p").display()));
     }
     let (mut h, ..) = small_project(33);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     assert!(h.run("saveas", json!({"path": ""})).unwrap_err().contains("needs a file name"));
-    assert!(h.run("saveas", json!({"path": "x.dwg"})).unwrap_err().contains(".ecad"));
+    assert!(h.run("saveas", json!({"path": "x.dwg"})).unwrap_err().contains(".ecadproj"));
     let d = TempDir::new("missing");
-    let missing = d.0.join("missing-folder").join("p.ecad").display().to_string();
+    let missing = d.0.join("missing-folder").join("p.ecadproj").display().to_string();
     let e = h.run("saveas", json!({"path": missing})).unwrap_err();
     assert!(e.contains("not saved") && e.contains("unchanged"), "{e}");
     assert!(h.p(|p| p.unsaved() && p.path.is_none()));
@@ -156,7 +159,7 @@ fn file_names_are_checked_and_completed() {
 #[test]
 fn opening_a_file_that_is_not_a_project_reports_why() {
     let d = TempDir::new("notproject");
-    let p = d.path("notes.ecad");
+    let p = d.path("notes.ecadproj");
     std::fs::write(&p, b"hello\n").unwrap();
     let mut s = Session::empty();
     let e = ProjectHandle::open_file(&mut s, &p, 1).err().unwrap();
@@ -167,7 +170,7 @@ fn opening_a_file_that_is_not_a_project_reports_why() {
     let e = ProjectHandle::open_file(&mut s, &d.path("missing"), 1).err().unwrap();
     assert!(matches!(e, ProjectFileError::NotFound(_)) && e.to_string().contains("there is no file there"), "{e:?}");
     let e = ProjectHandle::open_file(&mut s, &d.path("plan.dxf"), 1).err().unwrap();
-    assert!(matches!(e, ProjectFileError::Path(_)) && e.to_string().contains(".ecad files, not .dxf"), "{e:?}");
+    assert!(matches!(e, ProjectFileError::Path(_)) && e.to_string().contains(".ecadproj files, not .dxf"), "{e:?}");
 }
 
 /// Each way opening, saving or switching a branch fails reaches the caller as the variant the person's choice
@@ -177,10 +180,10 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
     use ecad_file::binding::BindingError as B;
     use ecad_file::disk::{DiskError as D, OpenFailure as F};
     use ecad_file::{BranchError, FileError, OpenError, SaveError, StoreError as S};
-    let open = |error: F| B::Disk(D::Open { path: "p.ecad".into(), error });
+    let open = |error: F| B::Disk(D::Open { path: "p.ecadproj".into(), error });
     type Is = fn(&ProjectFileError) -> bool;
     let rows: Vec<(B, Is)> = vec![
-        (B::NotAProject("p.ecad".into()), |e| matches!(e, ProjectFileError::NotAProject(_))),
+        (B::NotAProject("p.ecadproj".into()), |e| matches!(e, ProjectFileError::NotAProject(_))),
         (B::NoFileYet, |e| matches!(e, ProjectFileError::NoFileYet(_))),
         (open(F::NoFile), |e| matches!(e, ProjectFileError::NotFound(_))),
         (open(F::Store(S::Halted("a damaged page".into()))), |e| matches!(e, ProjectFileError::Damaged(_))),
@@ -190,11 +193,11 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
         (open(F::Store(S::Busy)), |e| matches!(e, ProjectFileError::Locked(_))),
         (open(F::Store(S::Denied("Access is denied.".into()))), |e| matches!(e, ProjectFileError::Denied(_))),
         (open(F::Store(S::Engine("I/O error".into()))), |e| matches!(e, ProjectFileError::Io(_))),
-        (B::Disk(D::TargetLocked { path: "p.ecad".into() }), |e| matches!(e, ProjectFileError::Locked(_))),
+        (B::Disk(D::TargetLocked { path: "p.ecadproj".into() }), |e| matches!(e, ProjectFileError::Locked(_))),
         (B::Disk(D::ReadOnly("it is damaged".into())), |e| matches!(e, ProjectFileError::ReadOnly(_))),
         (B::Disk(D::Save(SaveError::ReadOnly("it is damaged".into()))), |e| matches!(e, ProjectFileError::ReadOnly(_))),
-        (B::Disk(D::Replaced("p.ecad".into())), |e| matches!(e, ProjectFileError::Replaced(_))),
-        (B::Disk(D::Save(SaveError::ExternalChange("p.ecad".into()))), |e| matches!(e, ProjectFileError::Replaced(_))),
+        (B::Disk(D::Replaced("p.ecadproj".into())), |e| matches!(e, ProjectFileError::Replaced(_))),
+        (B::Disk(D::Save(SaveError::ExternalChange("p.ecadproj".into()))), |e| matches!(e, ProjectFileError::Replaced(_))),
         (B::Disk(D::Unconfirmed("no flush".into())), |e| matches!(e, ProjectFileError::Unconfirmed(_))),
         (B::Disk(D::BeforeReplacement { error: "busy".into() }), |e| matches!(e, ProjectFileError::Io(_))),
     ];
@@ -214,8 +217,8 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
         assert!(is(&e), "{words}: {e:?}");
         assert_eq!(e.to_string(), words);
     }
-    let e = ProjectFileError::from(B::Disk(D::Replaced("p.ecad".into()))).not_saved("demo");
-    assert!(matches!(&e, ProjectFileError::Replaced(m) if m.starts_with("demo was not saved: the file at p.ecad")), "{e:?}");
+    let e = ProjectFileError::from(B::Disk(D::Replaced("p.ecadproj".into()))).not_saved("demo");
+    assert!(matches!(&e, ProjectFileError::Replaced(m) if m.starts_with("demo was not saved: the file at p.ecadproj")), "{e:?}");
 }
 
 /// The read-only open (an agent with writes off) refuses a file that is not a project in the
@@ -223,7 +226,7 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
 #[test]
 fn opening_a_non_project_read_only_reports_why() {
     let d = TempDir::new("notproject-ro");
-    let p = d.path("notes.ecad");
+    let p = d.path("notes.ecadproj");
     std::fs::write(
         &p, b"hello
 ",
@@ -245,7 +248,7 @@ fn strip_project(d: &TempDir, name: &str, seed: u64) -> (H, String, String) {
     let strip = v["strip"].as_str().unwrap().to_string();
     h.run("strip", json!({"strip": strip, "offer": "8+1PE"})).unwrap();
     h.run("saveas", json!({"path": d.path(name)})).unwrap();
-    (h, d.path(&format!("{name}.ecad")), strip)
+    (h, d.path(&format!("{name}.ecadproj")), strip)
 }
 
 /// Reopen `path` in a fresh session.
@@ -317,7 +320,7 @@ fn a_justified_text_saves_and_reopens_aligned() {
     h.run("text", json!({"at": [100, 80], "text": "LEFT", "height": 2.5})).unwrap();
     h.run("saveas", json!({"path": d.path("justify")})).unwrap();
     let before = h.doc();
-    let mut h = reopen(&mut h, &d.path("justify.ecad"), 0x31_05);
+    let mut h = reopen(&mut h, &d.path("justify.ecadproj"), 0x31_05);
     let after = h.doc();
     assert_eq!(after.items(), before.items(), "the items reopen as saved");
     let align = |v: &str| {
@@ -354,7 +357,7 @@ fn save_project_as_refuses_another_existing_file_unless_replace_and_saves_the_ow
     let d = TempDir::new("saveprojectas");
     let (mut h, ..) = small_project(32);
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let other = d.0.join("other.ecad");
+    let other = d.0.join("other.ecadproj");
     std::fs::write(&other, b"not the project").unwrap();
 
     // Another file is there: refused, and it is left as it was.
@@ -370,7 +373,7 @@ fn save_project_as_refuses_another_existing_file_unless_replace_and_saves_the_ow
     ecad_engine::save_project_as(&mut h.s, &other, Some(&other), false).unwrap();
 
     // A path with nothing there saves too.
-    let fresh = d.0.join("fresh.ecad");
+    let fresh = d.0.join("fresh.ecadproj");
     ecad_engine::save_project_as(&mut h.s, &fresh, Some(&other), false).unwrap();
     assert!(fresh.exists());
 }

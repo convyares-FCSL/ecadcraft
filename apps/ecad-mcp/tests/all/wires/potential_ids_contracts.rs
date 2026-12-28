@@ -27,7 +27,7 @@ fn rows_named(doc: &Document, name: &str) -> Vec<PotentialId> {
 #[test]
 fn two_branches_adding_the_same_new_potential_merge_to_one_row() {
     let dir = TempDir::new("potential-ids-merge");
-    let (mut c, a, b) = project(&dir, "merge.ecad");
+    let (mut c, a, b) = project(&dir, "merge.ecadproj");
     c.exec("branch", json!({"name": "Option P"}));
     c.exec("potential", json!({"line": a.hex(), "value": "48V"}));
     c.exec("switchbranch", json!({"branch": "main"}));
@@ -46,7 +46,7 @@ fn two_branches_adding_the_same_new_potential_merge_to_one_row() {
 #[test]
 fn a_renamed_potentials_old_name_typed_again_is_a_new_row() {
     let dir = TempDir::new("potential-ids-reuse");
-    let (mut c, a, b) = project(&dir, "reuse.ecad");
+    let (mut c, a, b) = project(&dir, "reuse.ecadproj");
     c.exec("potential", json!({"line": a.hex(), "value": "48V"}));
     let first = c.doc().routes()[&a].potential.expect("48V on the first line");
     c.exec("renamepotential", json!({"from": "48V", "to": "48VDC"}));

@@ -9,7 +9,7 @@
 //! - Ten mixed switches (JSON toggle, JSON explicit, typed + click, pickfirst selection, the
 //!   trunk clicked) leave the document, the log, the head, the ID allocator, `derive::nets`, the
 //!   change count and every tab's unsaved marker as they were.
-//! - Switching writes nothing to the `.ecad` file and never marks the project unsaved; save and
+//! - Switching writes nothing to the `.ecadproj` file and never marks the project unsaved; save and
 //!   reopen restore each cable's own view through `ECAD_SETTINGS_DIR` (child process, so the env var
 //!   never races another test and a real settings folder is never read); a read-only second
 //!   window reads the views; a hostile settings file (missing, garbage, truncated, wrong types,
@@ -412,7 +412,7 @@ fn views_are_remembered_per_cable_across_reopen() {
     assert!(text.ends_with('\n') && !text.contains('\r'));
 
     let mut s = Session::empty();
-    let path = dir.path("g.ecad");
+    let path = dir.path("g.ecadproj");
     let (handle, summary) = ProjectHandle::open_file_in(&mut s, &path, 9, Settings::at(&settings.0)).unwrap();
     assert!(!summary.contains(views::UNREADABLE), "{summary}");
     let mut h = H { s, project: handle, trail: Vec::new() };
@@ -445,7 +445,7 @@ fn an_unreadable_settings_file_starts_traditional() {
     let file = settings.0.join(views::FILE_NAME);
     std::fs::write(&file, [0xff, 0x00, 0x7b, 0x22, 0xfe]).unwrap();
     let mut s = Session::empty();
-    let (handle, summary) = ProjectHandle::open_file_in(&mut s, &dir.path("g.ecad"), 9, Settings::at(&settings.0)).unwrap();
+    let (handle, summary) = ProjectHandle::open_file_in(&mut s, &dir.path("g.ecadproj"), 9, Settings::at(&settings.0)).unwrap();
     assert_eq!(summary.matches(views::UNREADABLE).count(), 1, "{summary}");
     let mut h = H { s, project: handle, trail: Vec::new() };
     assert_eq!(views_of(&mut h)[g.c1.hex()], "traditional");
@@ -1064,7 +1064,7 @@ fn json_form_results_and_errors_table() {
 
 // --------------------------------------------------------------------------------------- Remembering views
 
-/// Switching never writes the `.ecad` file; a save in fan view writes the same project as one
+/// Switching never writes the `.ecadproj` file; a save in fan view writes the same project as one
 /// in traditional view.
 #[test]
 fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
@@ -1075,7 +1075,7 @@ fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
         p.storage.persistence = Persistence::File;
         p.display.view_settings = Settings::at(&settings.0);
     });
-    let path = dir.path("g.ecad");
+    let path = dir.path("g.ecadproj");
     g.h.run("saveas", json!({"path": dir.path("g")})).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
@@ -1084,15 +1084,15 @@ fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
         assert!(!g.h.p(|p| p.unsaved()), "a switch is not an unsaved change");
     }
     set(&mut g.h, g.c1, "fan");
-    assert_eq!(std::fs::read(&path).unwrap(), bytes, "the .ecad file is untouched");
+    assert_eq!(std::fs::read(&path).unwrap(), bytes, "the .ecadproj file is untouched");
     assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), modified);
     // Save while in fan view, then Save As copies in each view: the same project every time.
     g.h.write().unwrap();
     g.h.run("saveas", json!({"path": dir.path("fan")})).unwrap();
     set(&mut g.h, g.c1, "traditional");
     g.h.run("saveas", json!({"path": dir.path("trad")})).unwrap();
-    let fan = std::fs::read(dir.path("fan.ecad")).unwrap();
-    let trad = std::fs::read(dir.path("trad.ecad")).unwrap();
+    let fan = std::fs::read(dir.path("fan.ecadproj")).unwrap();
+    let trad = std::fs::read(dir.path("trad.ecadproj")).unwrap();
     assert!(!String::from_utf8_lossy(&fan).contains(views::LAYER), "no cable layer in the file");
     assert!(!String::from_utf8_lossy(&fan).contains("ecad-cable-views"), "no view in the file");
     let doc = g.h.doc();
@@ -1102,8 +1102,8 @@ fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
     }
     for (name, b) in [("fan", &fan), ("trad", &trad), ("g", &std::fs::read(&path).unwrap())] {
         let mut s = Session::empty();
-        let (handle, _) =
-            ProjectHandle::open_file_in(&mut s, &dir.path(&format!("{name}.ecad")), 3, Settings::none()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (handle, _) = ProjectHandle::open_file_in(&mut s, &dir.path(&format!("{name}.ecadproj")), 3, Settings::none())
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
         let mut h = H { s, project: handle, trail: Vec::new() };
         assert_eq!(h.doc(), doc, "{name}: the document");
         assert_eq!(h.p(|p| p.ledger.full_log().unwrap()), log, "{name}: the log");
@@ -1160,7 +1160,7 @@ fn child_reopen_through_env() {
         wire_pp(&mut g.h, json!([[0, y], [60, y]])).unwrap();
     }
     let c2: CableId = id(&g.h.run("cableslash", json!({"from": [30, 25], "to": [30, 45], "tag": "C2"})).unwrap(), "cable");
-    let path = work.join("two.ecad").display().to_string();
+    let path = work.join("two.ecadproj").display().to_string();
     g.h.run("saveas", json!({"path": path})).unwrap();
     assert_eq!(set(&mut g.h, g.c1, "fan")["remembered"], true);
     assert_eq!(set(&mut g.h, c2, "fan")["remembered"], true);
@@ -1366,7 +1366,7 @@ fn hostile_settings_files_never_fail_open_or_save() {
     let work = Tmp::new("hostile");
     let mut g = fixture_views();
     g.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = work.path("h.ecad");
+    let path = work.path("h.ecadproj");
     g.h.run("saveas", json!({"path": path})).unwrap();
     let (project, c1) = (g.h.p(|p| p.id).hex(), g.c1.hex());
     let doc = g.h.doc();
@@ -1421,7 +1421,7 @@ fn bom_and_folder_that_is_a_file() {
     let work = Tmp::new("bom");
     let mut g = fixture_views();
     g.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = work.path("b.ecad");
+    let path = work.path("b.ecadproj");
     g.h.run("saveas", json!({"path": path})).unwrap();
     let (project, c1) = (g.h.p(|p| p.id).hex(), g.c1.hex());
     while !g.h.s.docs.is_empty() {
@@ -2041,7 +2041,7 @@ fn round2_m1_a_locked_file_is_left_alone() {
     assert!(line.contains("(not remembered: "), "{line}");
     // A read-only second window opened while the file is locked: never fails, says so.
     let mut s = Session::empty();
-    let (_h2, summary) = ProjectHandle::open_file_in(&mut s, &work.path("l.ecad"), 4, Settings::at(&dir.0)).unwrap();
+    let (_h2, summary) = ProjectHandle::open_file_in(&mut s, &work.path("l.ecadproj"), 4, Settings::at(&dir.0)).unwrap();
     assert!(summary.contains(views::UNREADABLE), "{summary}");
     drop(lock);
     assert_eq!(stamp(&file), before, "same bytes and mtime after the lock is gone");
@@ -2154,7 +2154,7 @@ fn round2_m3_two_windows() {
     });
     g.h.run("saveas", json!({"path": work.path("m3")})).unwrap();
     let mut s2 = Session::empty();
-    let (h2, summary) = ProjectHandle::open_file_in(&mut s2, &work.path("m3.ecad"), 6, Settings::at(&settings.0)).unwrap();
+    let (h2, summary) = ProjectHandle::open_file_in(&mut s2, &work.path("m3.ecadproj"), 6, Settings::at(&settings.0)).unwrap();
     assert!(summary.contains("read-only"), "{summary}");
     let mut w2 = H { s: s2, project: h2, trail: Vec::new() };
     // Window 2 switches C2; afterwards (not at the same moment) window 1 switches C1.

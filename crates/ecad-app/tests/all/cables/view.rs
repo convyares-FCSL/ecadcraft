@@ -197,6 +197,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 /// Render the harness's last frame with egui-wgpu and save it as PNG; `None` without an adapter.
 fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path::Path) -> Option<egui::ColorImage> {
     use eframe::egui_wgpu::{self, wgpu};
+    let _alone = crate::common::graphics();
     let setup = egui_wgpu::WgpuSetup::without_display_handle();
     let instance = block_on(setup.new_instance());
     let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };
@@ -463,7 +464,7 @@ fn child_app_reopen() {
         settings: views::Settings::for_user(|k| std::env::var_os(k)),
         ..ecad_app::shell::host::Host::default()
     });
-    let path = work.join("app.ecad").display().to_string();
+    let path = work.join("app.ecadproj").display().to_string();
     let (fan_id, trad_id) = two_cables_saved(&path);
     // Reopen through the app (the host's settings folder).
     let t = App::with_file(None, &path).unwrap();

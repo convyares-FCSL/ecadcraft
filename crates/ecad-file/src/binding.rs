@@ -1,5 +1,5 @@
 //! A project's file on disk (container version 2): the
-//! binding between a project (ecad-engine's `Project`) and its `.ecad` file, through
+//! binding between a project (ecad-engine's `Project`) and its `.ecadproj` file, through
 //! [`crate::disk::DiskProject`], and the checks on a path typed for one.
 //!
 //! It reads no environment: the home folder is passed in ([`normalize_with`]).
@@ -7,10 +7,9 @@
 use crate::Report;
 use ecad_model::{Ledger, ProjectId};
 
-/// What Save says when a project has never been saved and no file was chosen.
-pub(crate) const NO_FILE_YET: &str = "this project has no file yet; use Save As and choose a .ecad file";
-/// What Save As says without a file name.
-pub const SAVE_AS_NEEDS_PATH: &str = "Save As needs a file name (a .ecad file)";
+/// The ending of a project file's name, without its dot. Every place that names a project file, looks for one or
+/// chooses one takes it from here.
+pub const ENDING: &str = "ecadproj";
 
 /// Why a path typed for a project file cannot be used ([`normalize_with`], [`expand_home`]).
 ///
@@ -25,10 +24,10 @@ pub const SAVE_AS_NEEDS_PATH: &str = "Save As needs a file name (a .ecad file)";
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PathError {
     /// Nothing was typed.
-    #[error("{SAVE_AS_NEEDS_PATH}")]
+    #[error("Save As needs a file name (a .{ENDING} file)")]
     Empty,
     /// A folder, not a file.
-    #[error("{SAVE_AS_NEEDS_PATH}, not a folder ({0})")]
+    #[error("Save As needs a file name (a .{ENDING} file), not a folder ({0})")]
     Folder(String),
     /// `C:` or `C:name`: relative to that drive's current folder.
     #[error("{path} is relative to drive {drive}:'s current folder; type a full path such as {drive}:\\dev\\ecad-projects\\demo")]
@@ -39,8 +38,8 @@ pub enum PathError {
     /// The expanded path is not valid Unicode.
     #[error("{0} is not a valid Unicode path")]
     NotUnicode(String),
-    /// `.`, `..` or `.ecad`: no file name.
-    #[error("{SAVE_AS_NEEDS_PATH}, not {name} ({path})")]
+    /// `.`, `..` or `.ecadproj`: no file name.
+    #[error("Save As needs a file name (a .{ENDING} file), not {name} ({path})")]
     NoName { name: String, path: String },
     /// `:` in the file name.
     #[error("{0} cannot be used: a file name cannot contain ':'")]
@@ -54,8 +53,8 @@ pub enum PathError {
     /// A device name Windows reserves (`CON`, `NUL`, `COM1`, …).
     #[error("{name} cannot be used: {device} is a name Windows reserves for a device; choose another")]
     Reserved { name: String, device: String },
-    /// An extension other than `.ecad`.
-    #[error("ECAD projects are saved as .ecad files, not .{ext} ({path})")]
+    /// An extension other than `.ecadproj`.
+    #[error("ECAD projects are saved as .{ENDING} files, not .{ext} ({path})")]
     Extension { ext: String, path: String },
 }
 
@@ -70,7 +69,7 @@ pub enum BindingError {
     #[error("could not open {0}: it is not an ECAD project file")]
     NotAProject(String),
     /// Save with no file yet.
-    #[error("{NO_FILE_YET}")]
+    #[error("this project has no file yet; use Save As and choose a .{ENDING} file")]
     NoFileYet,
     /// Opening or saving on disk failed.
     #[error(transparent)]
@@ -162,7 +161,7 @@ fn not_a_project(path: &str) -> Result<(), BindingError> {
 /// What a path starting with `~` says when the home folder is not known.
 pub const HOME_UNKNOWN: &str = "the home folder is not known, so ~ cannot be used; type the full path";
 
-/// Device names Windows reserves in every folder (`CON.ecad` is the console, not a file). Refused
+/// Device names Windows reserves in every folder (`CON.ecadproj` is the console, not a file). Refused
 /// on every platform, so that a project's file name works everywhere.
 const RESERVED: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5",
@@ -185,13 +184,13 @@ pub fn expand_home(path: &str, home: Option<&std::path::Path>) -> Result<std::pa
     Ok(rest.split(['/', '\\']).filter(|c| !c.is_empty()).fold(home.to_path_buf(), |p, c| p.join(c)))
 }
 
-/// A `.ecad` path from what the user typed, with the home folder given: surrounding spaces
-/// trimmed, a leading `~` expanded to `home`, and `.ecad` added when there is no extension.
+/// A `.ecadproj` path from what the user typed, with the home folder given: surrounding spaces
+/// trimmed, a leading `~` expanded to `home`, and `.ecadproj` added when there is no extension.
 ///
 /// # Errors
-/// Empty, no file name (a folder, `.`, `..`, `.ecad`), a drive-relative path (`C:`, `C:name`),
+/// Empty, no file name (a folder, `.`, `..`, `.ecadproj`), a drive-relative path (`C:`, `C:name`),
 /// `:` or `"` in the file name, a trailing dot, `~` without a known home, a reserved device name
-/// (`CON.ecad`), or a different extension. A path it returns normalises to itself.
+/// (`CON.ecadproj`), or a different extension. A path it returns normalises to itself.
 pub fn normalize_with(path: &str, home: Option<&std::path::Path>) -> Result<String, PathError> {
     let mut p = path.trim();
     // Explorer's "Copy as path" puts the path in double quotes.
@@ -215,7 +214,7 @@ pub fn normalize_with(path: &str, home: Option<&std::path::Path>) -> Result<Stri
     let p = full.to_str().ok_or_else(|| PathError::NotUnicode(full.display().to_string()))?;
     // The last component after either separator, so that a Windows path reads the same everywhere.
     let name = p.rsplit(['/', '\\']).next().unwrap_or(p);
-    if name == "." || name == ".." || name.eq_ignore_ascii_case(".ecad") {
+    if name == "." || name == ".." || name.strip_prefix('.').is_some_and(|n| n.eq_ignore_ascii_case(ENDING)) {
         return Err(PathError::NoName { name: name.to_string(), path: p.to_string() });
     }
     if name.contains(':') {
@@ -233,8 +232,8 @@ pub fn normalize_with(path: &str, home: Option<&std::path::Path>) -> Result<Stri
     }
     let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
     match ext.as_deref() {
-        None => Ok(format!("{p}.ecad")),
-        Some("ecad") => Ok(p.to_string()),
+        None => Ok(format!("{p}.{ENDING}")),
+        Some(ENDING) => Ok(p.to_string()),
         Some(other) => Err(PathError::Extension { ext: other.to_string(), path: p.to_string() }),
     }
 }

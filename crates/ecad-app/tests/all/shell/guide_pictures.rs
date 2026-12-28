@@ -242,7 +242,7 @@ impl Stage {
             h.state_mut().close_project();
             h.run_steps(2);
             // Of its own: what a picture is set up with is saved in it.
-            let own = folder.path().join("demo.ecad");
+            let own = folder.path().join("demo.ecadproj");
             std::fs::copy(demo, &own).unwrap();
             h.state_mut().open_project(&own.to_string_lossy()).unwrap();
         }

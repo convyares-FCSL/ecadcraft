@@ -34,18 +34,18 @@ pub struct Faults {
 /// Whether a project can be saved, and how.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Persistence {
-    /// Automated tests only: saving writes the real `.ecad` format (`ecad-file`) to a database
+    /// Automated tests only: saving writes the real `.ecadproj` format (`ecad-file`) to a database
     /// in memory and marks the project clean. No file is written to disk.
     TestStore,
     /// No persistence: Save and Save As report that saving is unavailable, change nothing and
     /// never mark the project clean.
     Unavailable,
-    /// Project files on disk (`.ecad`): Save writes to the bound file,
+    /// Project files on disk (`.ecadproj`): Save writes to the bound file,
     /// Save As (and the first save) writes a new one; see [`crate::file`].
     File,
 }
 
-/// The test-only project file: the real `.ecad` format (`ecad-file`), a redb database held in
+/// The test-only project file: the real `.ecadproj` format (`ecad-file`), a redb database held in
 /// memory. It is written on the first save; until then it is empty.
 #[derive(Debug, Default)]
 pub struct MemoryStore {

@@ -10,7 +10,7 @@
 //!    random edits across three pages (moves, rotations, mirrors, joins, erasures, offers,
 //!    placements, renumbering, page moves, settings, cables, undo and redo), and through branch
 //!    switch, merge and update-from-main.
-//! 2. Save and reopen of `.ecad` v2: the index and every drawn reference part match; a project
+//! 2. Save and reopen of `.ecadproj` v2: the index and every drawn reference part match; a project
 //!    without the reference properties saves back byte-identical.
 //! 3. Contact labelling: offers, too many contacts, contacts with no coil, a coil with no
 //!    contacts, duplicate tags.
@@ -403,7 +403,7 @@ fn save_and_reopen_keep_contacts_and_mirror() {
     let e = x.h.run("projectprops", json!({"contact_mirror": "sideways"})).unwrap_err();
     assert!(e.contains("contact_mirror"), "{e}");
     let tmp = tempfile::Builder::new().prefix("ecad-025-").tempdir().unwrap();
-    let path = tmp.path().join("x.ecad").to_string_lossy().into_owned();
+    let path = tmp.path().join("x.ecadproj").to_string_lossy().into_owned();
     x.h.cfg(|p| p.storage.persistence = Persistence::File);
     x.h.run("saveas", json!({"path": path})).unwrap();
     let live = x.h.doc();
@@ -467,8 +467,7 @@ fn cable_groups_are_kept_on_the_index() {
     let k: ecad_model::CableId = id(&slash, "cable");
     h.run("addreference", json!({"cable": k.hex(), "direction": "to", "at": [60, 52]})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "2"})).unwrap(), "page");
-    // The other end on page 2, written as `addreference` writes it (`H::reference_end`): a
-    // continuation needs wires leaving the page through the reference.
+    // The other end on page 2.
     h.reference_end(k, p2, (10.0, 50.0));
     let _ = (p1, p2);
     let members: Vec<RepresentationId> = h.p(|p| p.reference().members(Group::Cable(k)).collect());
@@ -830,7 +829,7 @@ fn branch_switch_merge_and_update_keep_the_index() {
     let dir = TempDir::new("branch");
     let mut x = fixture_probe(2501);
     x.h.cfg(|p| p.storage.persistence = Persistence::File);
-    x.h.run("saveas", json!({"path": dir.path("b.ecad")})).unwrap();
+    x.h.run("saveas", json!({"path": dir.path("b.ecadproj")})).unwrap();
     raw(&mut x.h, "branch", json!({"name": "B"})).unwrap();
     // On B: an offer, a moved table, a new contact on 110, page 105 renumbered.
     x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+2NO+1NC"})).unwrap();
@@ -879,7 +878,7 @@ fn branch_switch_merge_and_update_keep_the_index() {
 #[test]
 fn save_reopen_keeps_index_and_texts() {
     let dir = TempDir::new("reopen");
-    let path = dir.path("x.ecad");
+    let path = dir.path("x.ecadproj");
     let mut x = fixture_probe(2502);
     x.h.cfg(|p| p.storage.persistence = Persistence::File);
     x.h.run("saveas", json!({"path": path})).unwrap();
@@ -931,9 +930,9 @@ fn save_reopen_keeps_index_and_texts() {
 /// The golden project (records without the reference properties) opens with no transaction and no error.
 #[test]
 fn old_v1_golden_opens_with_an_index_and_no_transaction() {
-    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecadproj");
     let dir = TempDir::new("golden");
-    let path = dir.path("old.ecad");
+    let path = dir.path("old.ecadproj");
     std::fs::copy(&golden, &path).unwrap();
     let v2 = path.clone();
     let mut s = Session::empty();

@@ -270,7 +270,7 @@ function showEmpty() {
   $("tabs").hidden = true;
   $("fileinfo").textContent = "";
   $("status").innerHTML = `<span class="pill">local only</span>`;
-  $("out").innerHTML = `<div id="drop">No file is open. Drop a <code>.ecad</code> file anywhere on the page, or start with <code>ecadinspect serve &lt;file&gt;</code>.</div>`;
+  $("out").innerHTML = `<div id="drop">No file is open. Drop a <code>.ecadproj</code> file anywhere on the page, or start with <code>ecadinspect serve &lt;file&gt;</code>.</div>`;
 }
 
 async function loadSummary(reply) {
@@ -608,7 +608,7 @@ if (server) {
     e.preventDefault();
     const fs = [...e.dataTransfer.files];
     if (fs.some((f) => !/\.json$/i.test(f.name))) {
-      $("out").innerHTML = `<div class="msg">Reading a .ecad needs the inspector server: run <code>ecadinspect serve &lt;file&gt;</code> and open the address it prints.</div>`;
+      $("out").innerHTML = `<div class="msg">Reading a .ecadproj needs the inspector server: run <code>ecadinspect serve &lt;file&gt;</code> and open the address it prints.</div>`;
       return;
     }
     load(fs);

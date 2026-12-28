@@ -340,7 +340,7 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
 #[test]
 fn with_writes_off_the_changes_are_refused_and_cablereferences_and_cablegoto_only_read() {
     let dir = TempDir::new("readonly");
-    let path = dir.file("cables.ecad");
+    let path = dir.file("cables.ecadproj");
     {
         let mut w = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         continued(&mut w);

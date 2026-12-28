@@ -14,10 +14,10 @@ use serde_json::{Value, json};
 
 use crate::mcp_contracts::{AGENT, Client, TempDir};
 
-/// A project saved as `<dir>/demo.ecad`: three loose wires, cable C1 with one reference end (an
+/// A project saved as `<dir>/demo.ecadproj`: three loose wires, cable C1 with one reference end (an
 /// orphan), an issued Rev A and a pending Rev B; returns the writer and the file.
 fn project(dir: &TempDir) -> (Client, String) {
-    let path = dir.file("demo.ecad");
+    let path = dir.file("demo.ecadproj");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     for y in [0, 5, 10] {
@@ -40,7 +40,7 @@ fn project(dir: &TempDir) -> (Client, String) {
 
 /// The temporary folder itself.
 fn root(dir: &TempDir) -> std::path::PathBuf {
-    Path::new(&dir.file("demo.ecad")).parent().unwrap().to_path_buf()
+    Path::new(&dir.file("demo.ecadproj")).parent().unwrap().to_path_buf()
 }
 
 fn manifest(dir: &Path) -> Value {
@@ -146,7 +146,7 @@ fn with_writes_off_release_of_the_pending_revision_is_refused_and_an_issued_one_
     assert_eq!(r.log(), before, "nothing recorded with writes off");
 }
 
-/// What is on disk for a project: the `.ecad` file's size and time, the versions it names (read by
+/// What is on disk for a project: the `.ecadproj` file's size and time, the versions it names (read by
 /// a fresh read-only server), and every path under `release/`.
 fn on_disk(dir: &TempDir, path: &str) -> (u64, std::time::SystemTime, Vec<String>, Vec<String>) {
     let meta = std::fs::metadata(path).unwrap();
@@ -169,7 +169,7 @@ fn on_disk(dir: &TempDir, path: &str) -> (u64, std::time::SystemTime, Vec<String
     (meta.len(), meta.modified().unwrap(), versions, files)
 }
 
-/// Every way an agent's release is refused leaves the `.ecad` file and the release folder exactly
+/// Every way an agent's release is refused leaves the `.ecadproj` file and the release folder exactly
 /// as they were: an error without `accept`, provisional items without a choice, an existing folder
 /// without `existing`, a release after another write on the same request line, and Finalise with
 /// the issue after another write (over the cap before anything is written).

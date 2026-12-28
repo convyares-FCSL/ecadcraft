@@ -85,14 +85,14 @@ fn merge_preview(c: &mut Client, from: &str) -> Value {
 #[test]
 fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t050 Hausstandard mit Leerzeichen \u{e4}");
-    let other = dir.file("Panel Std (other).ecad");
+    let other = dir.file("Panel Std (other).ecadproj");
     {
         let mut o = create(&other);
         o.exec("standard", json!({"new": "Panel Std"}));
         o.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "Q"}));
         o.ok("save", json!({}));
     }
-    let path = dir.file("Projekt 050 (A).ecad");
+    let path = dir.file("Projekt 050 (A).ecadproj");
     let before = {
         let mut c = create(&path);
         let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["device"].as_str().unwrap().to_string();
@@ -211,7 +211,7 @@ fn verify(path: &str) {
 #[test]
 fn the_same_style_on_both_branches_is_one_conflict_named_by_the_style() {
     let dir = TempDir::new("t050-merge-same");
-    let path = dir.file("same.ecad");
+    let path = dir.file("same.ecadproj");
     let mut c = create(&path);
     c.exec("standard", json!({"new": "House"}));
     let large = own_id(&c.exec("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag"})));
@@ -253,7 +253,7 @@ fn the_same_style_on_both_branches_is_one_conflict_named_by_the_style() {
 #[test]
 fn different_styles_values_and_edits_merge_cleanly() {
     let dir = TempDir::new("t050-merge-clean");
-    let (mut c, path) = branched(&dir, "clean.ecad");
+    let (mut c, path) = branched(&dir, "clean.ecadproj");
     c.exec("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"colour": "RD"}}));
     let own = own_id(&c.exec("setstyle", json!({"catalogue": "location", "new": true, "name": "Field box", "copy_of": "box", "layer": "standard"})));
     c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "Q"}));
@@ -289,7 +289,7 @@ fn different_styles_values_and_edits_merge_cleanly() {
 #[test]
 fn the_standard_header_is_one_unit() {
     let dir = TempDir::new("t050-merge-header");
-    let (mut c, _) = branched(&dir, "header.ecad");
+    let (mut c, _) = branched(&dir, "header.ecadproj");
     c.exec("standard", json!({"name": "Branch name"}));
     to_main(&mut c);
     c.exec("standard", json!({"name": "Main name"}));
@@ -297,7 +297,7 @@ fn the_standard_header_is_one_unit() {
     assert_eq!(pv["conflicts"].as_array().map(Vec::len), Some(1), "{pv}");
     // A standard made only on a branch merges in whole.
     let dir2 = TempDir::new("t050-merge-new-std");
-    let path = dir2.file("n.ecad");
+    let path = dir2.file("n.ecadproj");
     let mut c = create(&path);
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Std"}));
@@ -318,7 +318,7 @@ fn the_standard_header_is_one_unit() {
 #[test]
 fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t050b Drahttypen \u{e4}");
-    let path = dir.file("Leitungen (B).ecad");
+    let path = dir.file("Leitungen (B).ecadproj");
     let (w, before) = {
         let mut c = create(&path);
         let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
@@ -378,7 +378,7 @@ fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn wire_type_merges() {
     let dir = TempDir::new("t050b-merge");
-    let path = dir.file("cat.ecad");
+    let path = dir.file("cat.ecadproj");
     let mut c = create(&path);
     let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
     c.ok("save", json!({}));

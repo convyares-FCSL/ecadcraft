@@ -45,7 +45,7 @@ fn line(ids: &mut IdAllocator, page: PageId, layer: LayerId, x: f64) -> Op {
 fn build(name: &str) -> Fx {
     let dir = TempDir::new(&format!("t029-{name}"));
     let mut f = fixture();
-    let path = dir.path("p.ecad");
+    let path = dir.path("p.ecadproj");
     let mut proj = Project::create(Store::create(&path).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, EVERY).unwrap().0;
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     for i in 0..40 {
@@ -61,7 +61,7 @@ fn build(name: &str) -> Fx {
         .unwrap();
     proj.save(&mut f.ledger).unwrap();
     let main = proj.branch();
-    let (branch, _) = proj.create_branch(BRANCH, main, at, None, None).unwrap();
+    let (branch, _) = proj.create_branch(ecad_store::random_u128(), BRANCH, main, at, None, None).unwrap();
     let (mut bl, _) = proj.switch_to(&f.ledger, branch, SEED ^ 7).unwrap();
     for i in 0..20 {
         let op = line(&mut f.ids, f.page, f.layer, 500.0 + f64::from(i));
@@ -280,7 +280,7 @@ fn export(f: &Fx, case: &str, want: &str) {
     if let Ok(dir) = std::env::var("ECAD_TESTER029_EXPORT") {
         let dir = PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::copy(&f.path, dir.join(format!("{case}.ecad"))).unwrap();
+        std::fs::copy(&f.path, dir.join(format!("{case}.ecadproj"))).unwrap();
         std::fs::write(dir.join(format!("{case}.want")), want).unwrap();
     }
 }
@@ -569,7 +569,7 @@ fn verify_never_panics_on_truncated_or_byte_flipped_files() {
     let f = build("hostile");
     let bytes = std::fs::read(&f.path).unwrap();
     let dir = TempDir::new("t029-hostile-cuts");
-    let p = dir.path("cut.ecad");
+    let p = dir.path("cut.ecadproj");
     let step = (bytes.len() / 24).max(1);
     let mut n = 0;
     for cut in (0..bytes.len()).step_by(step) {

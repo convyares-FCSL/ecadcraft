@@ -238,7 +238,7 @@ the project: it is saved, counts as a change and undoes.
 
 ### Remembered views
 
-Views are remembered per person and per project, outside the `.ecad` file, in `cable-views.json`:
+Views are remembered per person and per project, outside the `.ecadproj` file, in `cable-views.json`:
 `%APPDATA%\ECAD\` on Windows, `$XDG_CONFIG_HOME/ecad/` or `~/.config/ecad/` on Linux. The
 environment variable `ECAD_SETTINGS_DIR` names another folder. Someone else opening the file sees
 every cable traditional.

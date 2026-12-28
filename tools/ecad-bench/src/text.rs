@@ -39,7 +39,7 @@ pub struct MeasuredText {
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredText, String> {
     // The ECAD commands (textstyle, setprop) must be in the registry; a second call does nothing.
     let _ = ecad_engine::install();
-    let copy = scratch.join("text.ecad");
+    let copy = scratch.join("text.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {

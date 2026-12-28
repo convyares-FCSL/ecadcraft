@@ -78,7 +78,7 @@ pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<
 /// As [`measure`].
 pub fn measure_with(path: Option<&Path>, counts: &[usize], scratch: &Path, journal: bool) -> Result<Vec<PerEdit>, String> {
     let max = counts.iter().copied().max().unwrap_or(0);
-    let copy = scratch.join("per-edit.ecad");
+    let copy = scratch.join("per-edit.ecadproj");
     remove(&copy);
     ecad_engine::install();
     let mut s = Session::empty();
@@ -158,7 +158,7 @@ pub struct RefusalSnapshot {
 /// # Errors
 /// The copy not opened.
 pub fn refusal_snapshot(path: &Path, runs: usize, scratch: &Path) -> Result<RefusalSnapshot, String> {
-    let copy = scratch.join("refusal.ecad");
+    let copy = scratch.join("refusal.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     ecad_engine::install();

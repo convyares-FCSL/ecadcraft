@@ -28,7 +28,7 @@ impl Bench {
         // The checks of verify mode go through the whole project: not what is counted here.
         ecad_model::document::ledger::set_verify_every(10_000);
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("growth.ecad");
+        let path = folder.path().join("growth.ecadproj");
         ecad_bench::container::write(&ecad_bench::generate(tier, Variant::Lean).unwrap(), &path).unwrap();
         let (server, _) = EcadMcp::open(path.to_str().unwrap(), Options { write: true, agent: Some("bench".into()) }).unwrap();
         let mut b = Bench { server, _folder: folder };
@@ -194,6 +194,17 @@ fn a_wire_taken_off_a_rail_has_only_itself_read_again() {
     let cut = |wires| ecad_bench::measure::rail_cut(1, wires, false).unwrap().1;
     let (few, many) = (cut(50), cut(50 * TIMES));
     assert_eq!(few, many, "the other wires of the rail say what they said, however many they are");
+}
+
+#[test]
+fn a_rail_is_not_gone_through_again_for_each_of_its_wires() {
+    let walked = |wires| {
+        let before = ecad_model::connectivity::wire_order::nets_walked();
+        ecad_bench::measure::rail_cut(1, wires, false).unwrap();
+        ecad_model::connectivity::wire_order::nets_walked() - before
+    };
+    let (few, many) = (walked(50), walked(50 * TIMES));
+    assert!(few > 0 && many <= few * (TIMES as u64) * 2, "{TIMES} times the wires: {few} gone through, then {many}");
 }
 
 #[test]

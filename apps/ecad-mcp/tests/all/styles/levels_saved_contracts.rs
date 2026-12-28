@@ -54,7 +54,7 @@ fn level(c: &mut Client, strip: &str, pos: &str, key: &str) -> String {
 #[test]
 fn level_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t036 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("Klemmen -X01 (L N PE).ecad");
+    let path = dir.file("Klemmen -X01 (L N PE).ecadproj");
     let (x1, x2, fuse, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         for x in [100, 110, 120, 200, 210, 220, 300, 310, 320, 400, 500, 510] {

@@ -141,7 +141,7 @@ pub fn writer() -> String {
     format!("ecad {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// A project's name from its file path: the file name without `.ecad`.
+/// A project's name from its file path: the file name without `.ecadproj`.
 fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned())
 }

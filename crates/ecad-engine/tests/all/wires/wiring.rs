@@ -1048,7 +1048,7 @@ fn a_file_with_ends_that_meet_opens_unchanged() {
     wire_answer(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({}));
     wire_answer(&mut h, &[(50.0, 0.0), (50.0, -20.0)], json!({"join": false}));
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("alte Zeichnung 1.ecad").display().to_string();
+    let path = dir.join("alte Zeichnung 1.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let head = h.head();
     let doc = h.doc();
@@ -1527,7 +1527,7 @@ fn label_settings_round_trip_and_default_when_absent() {
     let mut h = H::new(0x7032_0160);
     h.run("wiresettings", json!({"label_rule": "each", "label_min_length": 12.5})).unwrap();
     h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.join("Etiketten ä.ecad").display().to_string();
+    let path = dir.join("Etiketten ä.ecadproj").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     h.close_all();
     drop(h);

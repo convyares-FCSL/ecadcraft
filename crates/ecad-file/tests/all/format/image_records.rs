@@ -17,7 +17,7 @@ fn picture() -> AssetHash {
 #[test]
 fn a_picture_two_images_share_is_kept_once_and_opening_reads_neither() {
     let dir = TempDir::new("image-records");
-    let (p, q) = (dir.path("p.ecad"), dir.path("q.ecad"));
+    let (p, q) = (dir.path("p.ecadproj"), dir.path("q.ecadproj"));
     let mut f = fixture();
     drop(DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap());
     let mut o = DiskProject::open(&p, SEED ^ 1, WRITER).unwrap();
@@ -37,7 +37,7 @@ fn a_picture_two_images_share_is_kept_once_and_opening_reads_neither() {
 #[test]
 fn a_file_without_the_picture_opens_saves_and_is_copied() {
     let dir = TempDir::new("image-gone");
-    let (p, q) = (dir.path("p.ecad"), dir.path("q.ecad"));
+    let (p, q) = (dir.path("p.ecadproj"), dir.path("q.ecadproj"));
     let mut f = fixture();
     drop(DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap());
     let db = redb::Database::open(&p).unwrap();
@@ -60,7 +60,7 @@ fn a_file_without_the_picture_opens_saves_and_is_copied() {
 #[test]
 fn a_clean_up_leaves_every_picture_the_history_names() {
     let dir = TempDir::new("image-unused");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut f = fixture();
     let (mut d, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap();
     let before = d.project_mut().remove_unused_assets().unwrap();

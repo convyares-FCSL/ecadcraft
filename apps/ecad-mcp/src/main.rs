@@ -1,7 +1,7 @@
 //! `ecad-mcp`: ECAD over MCP on stdin and stdout, headless.
 //!
 //! Usage: `ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
-//! [--launch] [--create] [--script <file> [--keep-going]] [<project.ecad>]`. Logs go to stderr only; stdout carries JSON-RPC, or
+//! [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]`. Logs go to stderr only; stdout carries JSON-RPC, or
 //! a script's answers. See `docs/user/quick-start.md` and `docs/agents/scripts.md`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 

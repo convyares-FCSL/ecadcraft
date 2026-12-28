@@ -11,11 +11,11 @@ use ecad_engine::project::autosave::Saving;
 use ecad_store::dev::drive::{Drive, Held};
 use serde_json::json;
 
-/// A project in `demo.ecad` with one change the file does not have, in a folder whose new files a test can hold back.
+/// A project in `demo.ecadproj` with one change the file does not have, in a folder whose new files a test can hold back.
 fn ready(tag: &str, seed: u64) -> (Drive, Kept, String) {
     let mut k = Kept::new(tag, seed);
     k.wire(0);
-    let two = k.dir.join("two.ecad").display().to_string();
+    let two = k.dir.join("two.ecadproj").display().to_string();
     (Drive::at(&k.dir), k, two)
 }
 
@@ -108,10 +108,10 @@ fn work_goes_on_while_the_file_is_copied_and_belongs_to_the_new_file() {
     assert_eq!(k.in_the_file(), live);
     k.h.cfg(|p| p.journal_flush());
     assert_eq!(std::fs::read(&one).unwrap(), before, "the old file is as it was");
-    assert_eq!(names(&k.dir), ["copy.ecad", "demo.ecad", "two.ecad", "two.ecad.lock"]);
+    assert_eq!(names(&k.dir), ["copy.ecadproj", "demo.ecadproj", "two.ecadproj", "two.ecadproj.lock"]);
     let dir = k.dir.clone();
     drop(k);
-    assert_ne!(opened(&dir, "demo.ecad").0, live);
+    assert_ne!(opened(&dir, "demo.ecadproj").0, live);
     let (mut h, _) = open(&dir, &two);
     h.run("undo", json!({})).unwrap();
     assert_ne!(h.doc(), live, "undo goes on across the copy");
@@ -138,7 +138,7 @@ fn a_computer_that_stops_during_the_copy_loses_nothing() {
     let live = k.h.doc();
     // Before the new file has its name: the old one has it all.
     let stopped = as_it_is_now(&k, "before");
-    let (doc, summary) = opened(&stopped, "demo.ecad");
+    let (doc, summary) = opened(&stopped, "demo.ecadproj");
     assert_eq!(doc, live, "{summary}");
     // After it has, and before the window knows.
     drop(hold);
@@ -148,7 +148,7 @@ fn a_computer_that_stops_during_the_copy_loses_nothing() {
         std::thread::sleep(Duration::from_millis(5));
     }
     let stopped = as_it_is_now(&k, "after");
-    let (doc, summary) = opened(&stopped, "two.ecad");
+    let (doc, summary) = opened(&stopped, "two.ecadproj");
     assert_eq!(doc, live, "{summary}");
     ended(&mut k).unwrap();
 }
@@ -166,8 +166,8 @@ fn a_copy_that_fails_leaves_the_project_in_its_file_with_every_change() {
         // The new file's own drive, where it is not the project's.
         let other = (what == "drive gone").then(|| Drive::at(&there));
         let two = match what {
-            "no right" => k.dir.join("not made").join("two.ecad"),
-            _ => there.join("two.ecad"),
+            "no right" => k.dir.join("not made").join("two.ecadproj"),
+            _ => there.join("two.ecadproj"),
         };
         let hold = other.as_ref().unwrap_or(&drive).hold(Held::NewFiles);
         start(&mut k, &two.display().to_string());
@@ -211,7 +211,7 @@ fn a_close_and_what_needs_the_file_let_the_copy_end_first() {
     close_all(&mut k.h.s);
     let dir = k.dir.clone();
     drop(k);
-    let (doc, summary) = opened(&dir, "two.ecad");
+    let (doc, summary) = opened(&dir, "two.ecadproj");
     assert_eq!(doc, live);
     assert!(!summary.contains("put back"), "{summary}");
 
@@ -221,8 +221,8 @@ fn a_close_and_what_needs_the_file_let_the_copy_end_first() {
     k.wire(1);
     k.h.run("branch", json!({"name": "Option B"})).unwrap();
     assert_eq!(file_of(&mut k), two);
-    let three = k.dir.join("three.ecad").display().to_string();
-    let four = k.dir.join("four.ecad").display().to_string();
+    let three = k.dir.join("three.ecadproj").display().to_string();
+    let four = k.dir.join("four.ecadproj").display().to_string();
     start(&mut k, &three);
     k.wire(2);
     k.h.run("saveas", json!({"path": four})).unwrap();
@@ -239,7 +239,7 @@ fn what_is_drawn_while_a_file_without_its_history_is_made_is_in_it() {
     let share = k.dir.join("share");
     std::fs::create_dir_all(&share).unwrap();
     let away = Drive::at(&share);
-    let path = share.join("demo.ecad").display().to_string();
+    let path = share.join("demo.ecadproj").display().to_string();
     k.h.run("saveas", json!({"path": path})).unwrap();
     k.wire(0);
     away.go();
@@ -247,7 +247,7 @@ fn what_is_drawn_while_a_file_without_its_history_is_made_is_in_it() {
     std::fs::create_dir_all(&here).unwrap();
     let drive = Drive::at(&here);
     let hold = drive.hold(Held::NewFiles);
-    let two = here.join("two.ecad").display().to_string();
+    let two = here.join("two.ecadproj").display().to_string();
     start(&mut k, &two);
     k.wire(1);
     let live = k.h.doc();
