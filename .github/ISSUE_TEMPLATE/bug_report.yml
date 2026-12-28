@@ -23,7 +23,7 @@ body:
     id: reproduce
     attributes:
       label: How to reproduce it
-      description: The smallest steps or commands that show it. An `.ecad` file helps (zip it to attach it), as long as it holds nothing private.
+      description: The smallest steps or commands that show it. An `.ecadproj` file helps (zip it to attach it), as long as it holds nothing private.
   - type: input
     id: version
     attributes:

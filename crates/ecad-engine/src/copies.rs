@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ecad_file::binding::ENDING;
 use ecad_file::project::{CopyError, FileCopy, check_copy};
 use ecad_store::WriterLock;
 use ecad_store::disk::{self, LockAttempt};
@@ -96,7 +97,7 @@ pub fn day_of(ms: u64) -> String {
 
 /// The name of the copy of `day`.
 fn name(day: &str) -> String {
-    format!("{day}.ecad")
+    format!("{day}.{ENDING}")
 }
 
 /// Whether `day` is written `YYYY-MM-DD`: nothing else in a list becomes part of a path.
@@ -203,7 +204,7 @@ pub fn open_as_new(copy: &DailyCopy, file: &Path, other: Option<&Path>, named: i
     let bytes = disk::read(&copy.path)?;
     let new_in = |folder: &Path| {
         for n in 1..=MOST_SAME_NAMES {
-            let path = folder.join(format!("{}.ecad", named(n)));
+            let path = folder.join(format!("{}.{ENDING}", named(n)));
             match disk::write_new_file(&path, &bytes) {
                 Ok(()) => return Ok(path),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}

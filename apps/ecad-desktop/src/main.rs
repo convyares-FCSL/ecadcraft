@@ -1,7 +1,7 @@
 //! `ecad-desktop`: the ECAD desktop program. It runs ecad-app's [`ecad_app::shell::app::App`] in an
 //! eframe window.
 //!
-//! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecad>]` (see
+//! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecadproj>]` (see
 //! [`ecad_desktop::args`]).
 //!
 //! With a project file, the app opens it; otherwise it starts a new, unsaved project.

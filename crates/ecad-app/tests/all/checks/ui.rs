@@ -37,11 +37,11 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     use serde_json::{Map, Value, json};
     const COMMANDS: &str = include_str!("../../../../../examples/demo/commands.jsonl");
-    let path = dir.join("demo.ecad").to_string_lossy().into_owned();
+    let path = dir.join("demo.ecadproj").to_string_lossy().into_owned();
     // A folder that already holds a demo (a test that builds it twice in one folder) keeps that project's
     // journal: it would be refused on open with a notice that blocks every click and key.
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with("demo.ecad") {
+        if entry.file_name().to_string_lossy().starts_with("demo.ecadproj") {
             let _ = std::fs::remove_file(entry.path());
         }
     }

@@ -29,7 +29,7 @@ fn one_by_agent_then_undo(c: &mut Client, cmd: &str, params: Value) -> Value {
 #[test]
 fn rating_and_ratingtable_are_one_agent_transaction_and_refused_with_writes_off() {
     let dir = TempDir::new("lane057");
-    let path = dir.file("Ratings 057.ecad");
+    let path = dir.file("Ratings 057.ecadproj");
     {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let w = c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));

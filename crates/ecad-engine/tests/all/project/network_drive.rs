@@ -20,7 +20,7 @@ fn on_a_drive(tag: &str, seed: u64) -> (Drive, Kept) {
     let share = k.dir.join("share");
     std::fs::create_dir_all(&share).unwrap();
     let drive = Drive::at(&share);
-    k.path = share.join("demo.ecad").display().to_string();
+    k.path = share.join("demo.ecadproj").display().to_string();
     let path = k.path.clone();
     k.h.run("saveas", json!({"path": path})).unwrap();
     k.wire(0);
@@ -63,7 +63,7 @@ fn where_folders_cannot_be_flushed_a_new_file_is_saved_and_the_work_is_in_the_fi
     k.wire(1);
     let one = k.path.clone();
     let left_in_one = k.h.doc();
-    let two = PathBuf::from(&one).with_file_name("two.ecad").display().to_string();
+    let two = PathBuf::from(&one).with_file_name("two.ecadproj").display().to_string();
     k.h.run("saveas", json!({"path": two})).unwrap();
     assert_eq!(k.saving(), Saving::Saved);
     k.wire(2);
@@ -85,7 +85,7 @@ fn where_folders_cannot_be_flushed_a_new_file_is_saved_and_the_work_is_in_the_fi
 fn the_old_files_journal_goes_while_the_old_file_is_still_being_let_go_of() {
     let (drive, mut k) = on_a_drive("drive-let-go", 416);
     let one = k.path.clone();
-    let two = PathBuf::from(&one).with_file_name("two.ecad");
+    let two = PathBuf::from(&one).with_file_name("two.ecadproj");
     // The journal is still being written while the new file is made, so it turns to the new one only once the old file's
     // lock is on its way out.
     let (writes, lock) = (drive.hold(Held::JournalWrites), drive.hold(Held::LocksLetGo));
@@ -114,7 +114,7 @@ fn after_a_save_as_that_cannot_be_confirmed_the_new_file_still_has_the_newest_wo
     k.wire(1);
     let before = k.h.doc();
     drive.folder_flush_fails(true);
-    for (i, n) in ["two.ecad", "three.ecad"].iter().enumerate() {
+    for (i, n) in ["two.ecadproj", "three.ecadproj"].iter().enumerate() {
         let e = k.h.run("saveas", json!({"path": name(n)})).unwrap_err().to_string();
         assert!(e.contains("could not confirm"), "{e}");
         assert!(why(&mut k).contains("could not confirm"));
@@ -128,14 +128,14 @@ fn after_a_save_as_that_cannot_be_confirmed_the_new_file_still_has_the_newest_wo
         let (project, _) = ProjectHandle::open_file_read_only(&mut s, path, 7, ecad_engine::cables::views::Settings::none()).unwrap();
         H { s, project, trail: Vec::new() }.doc()
     };
-    assert_eq!(look(&name("three.ecad")), live);
+    assert_eq!(look(&name("three.ecadproj")), live);
     assert_eq!(look(&one), before);
     // Confirmed at last: the old files' journals are not needed any more.
     drive.folder_flush_fails(false);
     assert!(tried(&mut k, |s| *s == Saving::Saved), "{:?}", k.saving());
     k.h.cfg(|p| p.journal_flush());
-    assert_eq!(look(&name("three.ecad")), live);
-    for n in [one.clone(), name("two.ecad"), name("three.ecad")] {
+    assert_eq!(look(&name("three.ecadproj")), live);
+    for n in [one.clone(), name("two.ecadproj"), name("three.ecadproj")] {
         assert!(!beside(&n).exists(), "{n}");
     }
 }
@@ -227,7 +227,7 @@ fn a_file_somebody_else_changed_meanwhile_is_left_alone_and_save_as_keeps_the_wo
 
         let live = k.h.doc();
         let log = k.h.p(|p| p.ledger.full_log().unwrap());
-        let copy = k.dir.join("copy of mine.ecad").display().to_string();
+        let copy = k.dir.join("copy of mine.ecadproj").display().to_string();
         k.h.run("saveas", json!({"path": copy})).unwrap();
         assert_eq!(k.idle(), Saving::Saved);
         assert!(disk(&k) == before, "nor by Save As");
@@ -271,7 +271,7 @@ fn save_as_while_the_drive_is_away_keeps_the_drawing_and_says_the_history_stayed
     k.wire(1);
     k.idle();
     let live = k.h.doc();
-    let copy = k.dir.join("copy.ecad").display().to_string();
+    let copy = k.dir.join("copy.ecadproj").display().to_string();
     k.h.run("saveas", json!({"path": copy})).unwrap();
     assert!(k.h.s.log.iter().any(|l| l.contains("without its earlier history")));
     k.wire(2);
@@ -316,7 +316,7 @@ fn a_project_opened_read_only_says_how_many_changes_its_file_lacks_and_shows_the
     let Kept { h, dir, path, now } = k;
     drop(h);
     drive.back();
-    let k = Kept { h: open(&dir.join("other computer"), &dir.join("demo.ecad").display().to_string()).0, dir, path, now };
+    let k = Kept { h: open(&dir.join("other computer"), &dir.join("demo.ecadproj").display().to_string()).0, dir, path, now };
     let before = journals(&k);
     assert_eq!(before.1.len(), 1);
     let (doc, summary) = look(&k, true);

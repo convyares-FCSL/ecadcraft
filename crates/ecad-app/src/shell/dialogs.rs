@@ -301,7 +301,7 @@ impl App {
     }
 
     fn file_dialog(&mut self, ctx: &egui::Context) {
-        let example = self.in_default_folder("demo.ecad");
+        let example = self.in_default_folder(&format!("demo.{}", ecad_file::binding::ENDING));
         let projects = self.dialog_projects();
         let mut picked: Option<String> = None;
         let Some(d) = &mut self.files.dialog else { return };

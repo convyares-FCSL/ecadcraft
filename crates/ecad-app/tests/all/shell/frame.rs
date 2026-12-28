@@ -334,11 +334,11 @@ fn opening_a_project_by_clicks_from_project_lands_on_draw() {
     use crate::pages::project_panel::{click, project_menu};
     let dir = std::env::temp_dir().join(format!("ecad-app-click-open-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("clicked.ecad");
+    let path = dir.join("clicked.ecadproj");
     let mut h = harness();
     h.state_mut().files.list_projects = |folder| {
         let mut v: Vec<String> = std::fs::read_dir(folder)
-            .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".ecad")).collect())
+            .map(|r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".ecadproj")).collect())
             .unwrap_or_default();
         v.sort();
         v
@@ -352,7 +352,7 @@ fn opening_a_project_by_clicks_from_project_lands_on_draw() {
     h.run_steps(3);
     h.state_mut().set_dialog_path(&format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR));
     h.run_steps(3);
-    click(&mut h, "ecad.file.pick.clicked.ecad");
+    click(&mut h, "ecad.file.pick.clicked.ecadproj");
     h.run_steps(5);
     assert!(h.state().dialog().is_none() && h.state().project_open());
     assert_eq!(h.state().shell_state().workspace, Workspace::Draw);

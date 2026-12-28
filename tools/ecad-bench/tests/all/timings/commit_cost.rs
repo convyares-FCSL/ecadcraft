@@ -7,7 +7,7 @@
 //! - `views::drawings_on_page`;
 //! - the page projection itself.
 //!
-//! It runs only when `ECAD_KEPT_PROJECT` names a kept `.ecad` file.
+//! It runs only when `ECAD_KEPT_PROJECT` names a kept `.ecadproj` file.
 
 use std::collections::BTreeSet;
 use std::time::Instant;
@@ -41,7 +41,7 @@ fn whole_document_work_per_commit() {
         return;
     };
     ecad_engine::install();
-    let copy = dir.join("cost.ecad");
+    let copy = dir.join("cost.ecadproj");
     std::fs::copy(&path, &copy).unwrap();
     let mut s = Session::empty();
     let (project, _) = ProjectHandle::open_file_in(&mut s, copy.to_str().unwrap(), 14, ecad_engine::cables::views::Settings::none()).unwrap();

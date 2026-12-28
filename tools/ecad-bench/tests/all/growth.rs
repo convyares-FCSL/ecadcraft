@@ -28,7 +28,7 @@ impl Bench {
         // The checks of verify mode go through the whole project: not what is counted here.
         ecad_model::document::ledger::set_verify_every(10_000);
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("growth.ecad");
+        let path = folder.path().join("growth.ecadproj");
         ecad_bench::container::write(&ecad_bench::generate(tier, Variant::Lean).unwrap(), &path).unwrap();
         let (server, _) = EcadMcp::open(path.to_str().unwrap(), Options { write: true, agent: Some("bench".into()) }).unwrap();
         let mut b = Bench { server, _folder: folder };

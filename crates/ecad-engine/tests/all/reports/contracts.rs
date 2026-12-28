@@ -1393,7 +1393,7 @@ fn save_and_reopen_keep_boxes_locations_and_generated_pages() {
         h.run("newpage", json!({"generated": g})).unwrap();
     }
     h.run("newpage", json!({"report": "Parts list"})).unwrap();
-    let path = d.path("t.ecad");
+    let path = d.path("t.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     let doc = h.doc();
     let bom = h.run("bom", json!({})).unwrap()["rows"].clone();
@@ -1434,7 +1434,7 @@ fn a_project_without_location_data_opens_unchanged() {
     place(&mut h, "coil", (100.0, 100.0));
     h.run("pageprops", json!({"location": "+OLD"})).unwrap();
     h.run("pline", json!({"vertices": pts(&[(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]), "closed": true})).unwrap();
-    let path = d.path("old.ecad");
+    let path = d.path("old.ecadproj");
     h.run("saveas", json!({"path": path})).unwrap();
     let doc = h.doc();
     let head = h.head();
@@ -1462,8 +1462,8 @@ fn a_project_without_location_data_opens_unchanged() {
 #[test]
 fn the_golden_project_opens_and_reports_build() {
     let d = TempDir::new("golden");
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
-    let path = d.path("golden.ecad");
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecadproj");
+    let path = d.path("golden.ecadproj");
     std::fs::copy(&src, &path).unwrap();
     let mut h = reopen(&path, 0x24_7505);
     let head = h.head();
@@ -1488,7 +1488,7 @@ fn merging_a_branch_with_a_box_edited_on_both_sides() {
     let k2 = place(&mut h, "coil", (250.0, 100.0));
     let r = h.run("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [160, 140]]})).unwrap();
     let (bc, item): (AidId, ItemId) = (id(&r, "aid"), id(&r, "item"));
-    h.run("saveas", json!({"path": d.path("m.ecad")})).unwrap();
+    h.run("saveas", json!({"path": d.path("m.ecadproj")})).unwrap();
     // Branch: move the box over k2 and relabel it.
     raw(&mut h, "branch", json!({"name": "B", "switch": true})).unwrap();
     h.activate(page);

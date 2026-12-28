@@ -34,7 +34,7 @@ pub struct SaveRow {
 /// # Errors
 /// The copy not opened, or a write that failed.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Vec<SaveRow>, String> {
-    let copy = scratch.join("saves.ecad");
+    let copy = scratch.join("saves.ecadproj");
     let journal = scratch.join("saves.journal");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;

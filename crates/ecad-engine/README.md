@@ -9,7 +9,7 @@ It uses `ecad-canvas` without its view, and it has no UI.
 
 ## Contents
 - `project/`, `access.rs`: `Project` owns the document and the open page drawings, with its session state in groups (`project/parts.rs`: storage, display, counts, frame, indexes, defaults, asks, caller); `ProjectHandle` is the only way to reach it from outside, under a lock. `project/journal.rs` writes the recovery journal on its own thread and puts back what one holds on open; `project/autosave.rs` writes the file by itself ([saving](../../docs/design/saving.md)).
-- `translate/`, `history/`, `file.rs`: turning drawing commands' changes into transactions, undo and redo, versions, branches and merging, and the `.ecad` file bound to a project.
+- `translate/`, `history/`, `file.rs`: turning drawing commands' changes into transactions, undo and redo, versions, branches and merging, and the `.ecadproj` file bound to a project.
 - `commands/`, `generic.rs`: the command registry and shared helpers, and the one runner of the generic commands declared in `ecad-electrical`.
 - `pointer/`: what is under the cursor and the running tool's intent, marks drawn over pages, hover text, and what the click-based forms share (picking, capture, previews). Each form is in its feature area's `interact` module; the forms no feature owns (connect, convert, wire, add connection point) are in `properties/forms/`.
 - `convert.rs`: building the canvas's shapes from what the rules decide (with each feature area's `draw` module).

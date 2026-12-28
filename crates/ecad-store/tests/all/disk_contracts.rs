@@ -35,7 +35,7 @@ fn acquired(project: &Path, who: &str) -> (WriterLock, Option<String>) {
 #[test]
 fn an_active_lock_refuses_other_writers_and_a_crash_never_locks_out() {
     let d = TempDir::new("lock");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     let (lock, leftover) = acquired(&p, "pid 1 since t0");
     assert_eq!(leftover, None, "a new lock file has no leftover record");
     // A second writer (another handle, even in this process) is refused. Who holds it: see
@@ -50,7 +50,7 @@ fn an_active_lock_refuses_other_writers_and_a_crash_never_locks_out() {
     let _still_running = lock; // the handle stays open, like a process that is still running
     // A session that ended without releasing (a crash): the OS releases its lock, the record
     // stays. Simulated by writing a record into an unlocked lock file.
-    let q = d.path("q.ecad");
+    let q = d.path("q.ecadproj");
     std::fs::write(disk::lock_path(&q), "pid 4 since t1 (crashed)").unwrap();
     let (_lock, leftover) = acquired(&q, "pid 5");
     assert_eq!(leftover.as_deref(), Some("pid 4 since t1 (crashed)"), "reclaimed and reported");
@@ -68,7 +68,7 @@ fn expected_holder(record: &str) -> Option<&str> {
 #[test]
 fn a_refused_writer_is_told_who_holds_the_lock_where_the_system_shows_it() {
     let d = TempDir::new("holder");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     let (_lock, _) = acquired(&p, "pid 1 since t0");
     match WriterLock::try_acquire(&p, "pid 2").unwrap() {
         LockAttempt::HeldByOther { holder } => assert_eq!(holder.as_deref(), expected_holder("pid 1 since t0")),
@@ -79,7 +79,7 @@ fn a_refused_writer_is_told_who_holds_the_lock_where_the_system_shows_it() {
 #[test]
 fn a_lock_file_that_cannot_be_opened_is_an_error_not_another_writer() {
     let d = TempDir::new("nolock");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     // Something that is not a file where the lock file belongs: no lock can be taken.
     std::fs::create_dir(disk::lock_path(&p)).unwrap();
     assert!(WriterLock::try_acquire(&p, "pid 1").is_err());
@@ -88,7 +88,7 @@ fn a_lock_file_that_cannot_be_opened_is_an_error_not_another_writer() {
 #[test]
 fn replacement_steps_are_atomic_and_identity_tracks_the_file() {
     let d = TempDir::new("replace");
-    let target = d.path("p.ecad");
+    let target = d.path("p.ecadproj");
     std::fs::write(&target, b"old").unwrap();
     let temp = disk::temp_path(&target);
     assert_eq!(temp.parent(), target.parent(), "same folder, so the rename is atomic");
@@ -103,14 +103,14 @@ fn replacement_steps_are_atomic_and_identity_tracks_the_file() {
     // An identity holds its file open and follows it when renamed. That the path now names a different file than
     // before: see `identity_changes_when_another_file_replaces_the_path`.
     assert_eq!(handle, FileIdentity::at(&target).unwrap());
-    assert_eq!(disk::parent_dir(Path::new("x.ecad")), PathBuf::from("."));
-    assert_eq!(disk::sibling(&target, ".lock"), d.path("p.ecad.lock"));
+    assert_eq!(disk::parent_dir(Path::new("x.ecadproj")), PathBuf::from("."));
+    assert_eq!(disk::sibling(&target, ".lock"), d.path("p.ecadproj.lock"));
 }
 
 #[test]
 fn identity_changes_when_another_file_replaces_the_path() {
     let d = TempDir::new("identity");
-    let target = d.path("p.ecad");
+    let target = d.path("p.ecadproj");
     std::fs::write(&target, b"old").unwrap();
     // Renamed over.
     let before = FileIdentity::at(&target).unwrap();
@@ -147,7 +147,7 @@ fn only_a_folder_that_cannot_be_flushed_counts_as_flushed_with_its_file() {
 
     let d = TempDir::new("settle");
     let drive = ecad_store::dev::drive::Drive::at(&d.0);
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     std::fs::write(&p, b"new").unwrap();
     drive.has_no_folder_flush();
     disk::settle_entry(&p).unwrap();
@@ -159,7 +159,7 @@ fn only_a_folder_that_cannot_be_flushed_counts_as_flushed_with_its_file() {
 #[test]
 fn a_lock_lost_with_its_drive_is_noticed_and_the_next_holders_is_left_alone() {
     let d = TempDir::new("lost-lock");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     let drive = ecad_store::dev::drive::Drive::at(&d.0);
     let (first, _) = acquired(&p, "first");
     assert!(first.held());
@@ -177,7 +177,7 @@ fn a_lock_lost_with_its_drive_is_noticed_and_the_next_holders_is_left_alone() {
 #[test]
 fn a_lock_file_deleted_and_made_again_by_another_session_is_not_this_ones() {
     let d = TempDir::new("other-lock");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     let (first, _) = acquired(&p, "first");
     if std::fs::remove_file(disk::lock_path(&p)).is_err() || disk::lock_path(&p).exists() {
         return; // Windows keeps a file that is open.
@@ -224,7 +224,7 @@ fn a_replacement_waits_for_a_program_that_briefly_holds_the_target() {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_SHARE_READ: u32 = 1;
     let d = TempDir::new("sharing");
-    let target = d.path("p.ecad");
+    let target = d.path("p.ecadproj");
     std::fs::write(&target, b"old").unwrap();
     let hold = || std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&target).unwrap();
     // Released after 150 ms: the replacement succeeds.
@@ -288,7 +288,7 @@ fn child_holding_lock(project: &Path) -> (std::process::Child, String) {
 #[test]
 fn a_killed_writer_releases_its_lock() {
     let d = TempDir::new("crash");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     let (mut child, child_record) = child_holding_lock(&p);
     assert!(matches!(WriterLock::try_acquire(&p, "parent").unwrap(), LockAttempt::HeldByOther { .. }), "the child's lock was not respected");
     // A crash: the process is killed without releasing anything.
@@ -311,7 +311,7 @@ fn a_killed_writer_releases_its_lock() {
 #[test]
 fn another_process_is_told_who_holds_the_lock_where_the_system_shows_it() {
     let d = TempDir::new("holder-process");
-    let p = d.path("p.ecad");
+    let p = d.path("p.ecadproj");
     let (mut child, child_record) = child_holding_lock(&p);
     let attempt = WriterLock::try_acquire(&p, "parent").unwrap();
     child.kill().unwrap();

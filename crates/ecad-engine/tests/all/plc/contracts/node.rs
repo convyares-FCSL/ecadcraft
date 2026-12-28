@@ -212,7 +212,7 @@ fn tmp(tag: &str) -> std::path::PathBuf {
 fn save_and_reopen_keep_nodes_slots_and_the_node_reference() {
     let Node { mut h, cpu, slots } = node(4505);
     h.run("setprop", json!({"device": slots[1].hex(), "key": "plc.channels", "value": "32"})).unwrap();
-    let path = tmp("roundtrip").join("plc.ecad").display().to_string();
+    let path = tmp("roundtrip").join("plc.ecadproj").display().to_string();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": path})).unwrap();
     let saved = h.doc();

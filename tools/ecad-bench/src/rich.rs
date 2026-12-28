@@ -67,7 +67,7 @@ pub fn generate_rich(tier: Tier) -> Result<Generated, CorpusError> {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let dir = scratch_dir(&format!("rich-{}-{}", tier.name, N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
         .map_err(|e| CorpusError::Project(e.to_string()))?;
-    let path = dir.join("rich.ecad");
+    let path = dir.join("rich.ecadproj");
     let result = enrich(&g, &path);
     release_lock_file(&path);
     remove(&path);

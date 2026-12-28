@@ -14,7 +14,7 @@
 //!   text, and what the click-based forms of the commands share (each form is in its feature's `interact` module).
 //! - [`convert`] and each feature's `draw` module: building canvas entities, text styles and fonts from
 //!   what the rules decide.
-//! - [`mod@file`]: the project's `.ecad` file on disk, the home folder and path rules.
+//! - [`mod@file`]: the project's `.ecadproj` file on disk, the home folder and path rules.
 //! - [`history`]: the History tab: versions, points, restore, branches and merging.
 //! - [`agent`]: what an agent may run, its caps, its author name and its read tools.
 //! - [`recents`], [`samples`]: what Home shows of the projects on its list, and the sample projects.

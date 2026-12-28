@@ -556,7 +556,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
     ok(&mut h, &format!("addconnectionpoint {}", json!({"handle": left, "at": [0, 10], "label": "2"})));
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
     ok(&mut h, r#"wire {"points":[[40,10],[70,10],[70,0],[95,0]]}"#);
-    h.state_mut().save_as(&dir.join("hover.ecad").display().to_string()).unwrap();
+    h.state_mut().save_as(&dir.join("hover.ecadproj").display().to_string()).unwrap();
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(3);
     let before = (head(&mut h), h.state().cad.session.selection(), unsaved(&mut h));

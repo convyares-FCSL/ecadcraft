@@ -43,7 +43,7 @@ fn reads(c: &mut Client) -> Value {
 #[test]
 fn rating_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t057 Leitungspr\u{fc}fung mit Leerzeichen");
-    let path = dir.file("Ratings (Synth).ecad");
+    let path = dir.file("Ratings (Synth).ecadproj");
     let (w, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let w = build(&mut c);

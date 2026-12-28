@@ -18,7 +18,7 @@
 </div>
 
 ECADCraft draws electrical schematics and panel books. It works out wires, nets, cables, cross-references and reports from
-what you draw, instead of asking you to set up databases, projects and libraries first. Every project is one `.ecad` file
+what you draw, instead of asking you to set up databases, projects and libraries first. Every project is one `.ecadproj` file
 that records every change, so it opens anywhere, works offline, and is never a black box.
 
 It is for the designer who draws control panels without a CAD administrator: one person, or a team of two or three. Why
@@ -31,7 +31,7 @@ and how: [What ECAD is for](docs/design/product.md).
 ## What works today
 
 **Drawing and the project**
-- One `.ecad` file per project: save, a lock against two writers, recovery from a damaged file, and an undo history saved
+- One `.ecadproj` file per project: save, a lock against two writers, recovery from a damaged file, and an undo history saved
   with the project, with branches. A [recovery journal](docs/user/recovery.md) keeps unsaved work through a crash.
 - Devices with several symbols each, wire numbers and potentials, cross-references that follow renumbering, continuation
   arrows across pages, connectors with mating halves, and a symbol builder.
@@ -112,7 +112,7 @@ the roadmap's [In progress](docs/roadmap.md#in-progress) section.
 | Why it works the way it does | [What ECAD is for](docs/design/product.md), [Decisions](docs/design/decisions.md) |
 | How the code is built | [Architecture](docs/developer/architecture.md), [crates](crates/README.md), [Testing](docs/developer/testing.md) |
 | Agents and automation | [ecad-mcp](docs/agents/mcp.md), [control protocol](docs/agents/control-protocol.md) |
-| The `.ecad` file | [File format](docs/reference/file-format.md) |
+| The `.ecadproj` file | [File format](docs/reference/file-format.md) |
 | What comes next | [Roadmap](docs/roadmap.md) |
 
 Every document is listed in [`docs/README.md`](docs/README.md).

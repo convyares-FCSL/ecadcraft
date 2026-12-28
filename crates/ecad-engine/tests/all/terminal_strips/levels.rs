@@ -688,7 +688,7 @@ fn symbol_of(d: &Document, t: ConnectionPointId) -> Option<(ecad_model::Represen
 /// A hand-made file: save the ledger as it is (after raw commits), then open it as a user would.
 fn reload(mut h: H, tag: &str, seed: u64) -> H {
     let dir = tmp_dir(tag);
-    let path = dir.join("hand made.ecad").display().to_string();
+    let path = dir.join("hand made.ecadproj").display().to_string();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     h.close_all();
@@ -1483,7 +1483,7 @@ fn save_and_reopen_keep_everything() {
     let before_plan = m.h.run("stripplan", json!({"limit": 5000})).unwrap();
     let before_bom = m.h.run("bom", json!({"limit": 5000})).unwrap();
     let dir = tmp_dir("save");
-    let path = dir.join("Klemmen -X01 (L N PE).ecad").to_string_lossy().to_string();
+    let path = dir.join("Klemmen -X01 (L N PE).ecadproj").to_string_lossy().to_string();
     m.h.cfg(|p| p.storage.persistence = Persistence::File);
     m.h.run("saveas", json!({"path": path})).unwrap();
     m.h.close_all();

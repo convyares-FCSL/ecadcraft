@@ -234,7 +234,7 @@ fn undo_and_redo_take_the_cable_and_its_slash_together() {
 fn a_slash_survives_save_and_reopen() {
     let dir = std::env::temp_dir().join(format!("ecad-004-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("slash.ecad").display().to_string();
+    let path = dir.join("slash.ecadproj").display().to_string();
     let mut f = fixture();
     f.h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let r = slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
@@ -876,7 +876,7 @@ fn save_close_reopen_keeps_cable_members_order_and_slash() {
     let r = slash(&mut f.h, (32.0, 18.0), (28.0, -3.0)).unwrap();
     f.h.run("cableslash", json!({"from": [80, -1], "to": [80, 1], "tag": "C2"})).unwrap_err();
     let k: CableId = id(&r, "cable");
-    let path = dir.path("slash.ecad");
+    let path = dir.path("slash.ecadproj");
     f.h.run("saveas", json!({"path": path})).unwrap();
     let live = f.h.doc();
     let log = f.h.p(|p| p.ledger.full_log().unwrap());
@@ -1032,7 +1032,7 @@ fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     let dir = TempDir::new("readonly");
     let mut f = fixture_crossing(SEED_CROSSING);
     f.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.path("shared.ecad");
+    let path = dir.path("shared.ecadproj");
     f.h.run("saveas", json!({"path": path})).unwrap();
     let mut s = Session::empty();
     let (project, summary) = ProjectHandle::open_file(&mut s, &path, 7).unwrap();
@@ -1047,7 +1047,7 @@ fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     // The quick-start limitation: "edits work in memory; use Save As to keep them".
     let k: CableId = id(&sl.unwrap(), "cable");
     let live = h2.doc();
-    let copy = dir.path("mine.ecad");
+    let copy = dir.path("mine.ecadproj");
     h2.run("saveas", json!({"path": copy})).unwrap();
     assert!(!h2.p(|p| p.unsaved()));
     assert_eq!(std::fs::read(&path).unwrap(), file, "Save As does not touch the original");

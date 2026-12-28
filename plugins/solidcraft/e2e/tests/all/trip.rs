@@ -37,7 +37,7 @@ impl Trip {
     }
 
     fn project(&self) -> PathBuf {
-        self.dir.join("panel.ecad")
+        self.dir.join("panel.ecadproj")
     }
 
     fn design(&self) -> PathBuf {

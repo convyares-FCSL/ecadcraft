@@ -1196,7 +1196,7 @@ fn save_and_reopen_keep_core_labels_and_replay_matches() {
     f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "BK", "grün/gelb", null]})).unwrap();
     f.h.run("cablecore", json!({"wire": f.wires[3].hex(), "core": "PE"})).unwrap();
     let (_, rep) = reference_end_cores(&mut f.h, f.page, f.c1, Pt::new(125.0, 21.25), 1);
-    let path = work.path("cores.ecad");
+    let path = work.path("cores.ecadproj");
     f.h.run("saveas", json!({"path": path})).unwrap();
     assert!(!f.h.p(|p| p.unsaved()));
     let (doc, log) = (f.h.doc(), f.h.p(|p| p.ledger.full_log().unwrap()));
@@ -1784,7 +1784,7 @@ fn switching_stays_presentation_only_with_cores_and_references() {
     f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "2", "3", "4"]})).unwrap();
     reference_end_cores(&mut f.h, f.page, f.c1, Pt::new(125.0, 21.25), 1);
     f.h.run("cablecore", json!({"wire": f.wires[0].hex(), "core": "PE"})).unwrap();
-    f.h.run("saveas", json!({"path": work.path("v.ecad")})).unwrap();
+    f.h.run("saveas", json!({"path": work.path("v.ecadproj")})).unwrap();
     let doc = f.h.doc();
     let log = f.h.p(|p| p.ledger.full_log().unwrap());
     let head = f.h.head();
@@ -1950,7 +1950,7 @@ fn cablefan_json_contract_table() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Save and reopen keep the moved joins (a real `.ecad` file); undo after the reopen takes the last
+/// Save and reopen keep the moved joins (a real `.ecadproj` file); undo after the reopen takes the last
 /// join back; the reopened log equals the saved one and replay matches.
 #[test]
 fn cablefan_join_survives_save_and_reopen() {
@@ -1967,7 +1967,7 @@ fn cablefan_join_survives_save_and_reopen() {
     let (left, right) = (junction(&saved, 22.5), junction(&saved, 97.5));
     assert!(near(left, Pt::new(22.5, 15.0)), "{left:?}");
     // Fraction 0 on end B is the top core (y = 15), on end A the bottom one.
-    let path = work.path("join.ecad");
+    let path = work.path("join.ecadproj");
     f.h.run("saveas", json!({"path": path})).unwrap();
     let (doc, log) = (f.h.doc(), f.h.p(|p| p.ledger.full_log().unwrap()));
     while !f.h.s.docs.is_empty() {

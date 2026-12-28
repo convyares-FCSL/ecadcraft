@@ -541,7 +541,7 @@ fn wire_type_records_and_choices_round_trip() {
     let want = h.doc();
     let rows = styles(&mut h, "wire");
     let dir = tmp_dir("cat");
-    let mut h = save_and_reopen(h, &dir, "Kategorien (1).ecad", 0x50b_1804);
+    let mut h = save_and_reopen(h, &dir, "Kategorien (1).ecadproj", 0x50b_1804);
     assert!(h.doc() == want);
     assert_eq!(styles(&mut h, "wire"), rows);
     assert_eq!(draw_wire_type(&mut h, a), Some(ac));

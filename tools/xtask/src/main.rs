@@ -52,6 +52,7 @@ use ui_style::*;
 mod bench_gate;
 mod clean;
 mod drawn_text;
+mod ending_guards;
 mod engine_guards;
 mod errors;
 mod guide_pictures;
@@ -233,6 +234,7 @@ fn layers() -> Result<(), String> {
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
     v.extend(unsafe_guards::violations(&ecad_root()?)?);
+    v.extend(ending_guards::violations(&ecad_root()?)?);
     if v.is_empty() {
         println!("layers: OK");
         Ok(())
@@ -299,8 +301,8 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
         delete target in each folder under <folder> and under <folder>/_tmp,
         skipping folders a cargo or rustc is using; remove git worktrees whose branch is merged
         into origin/dev (never with uncommitted changes); print the space freed
-  demo [<path.ecad>] [--force]
-        write the demo project (default demo.ecad in ECADCraft in your
+  demo [<path.ecadproj>] [--force]
+        write the demo project (default demo.ecadproj in ECADCraft in your
         Documents folder) from examples/demo/commands.jsonl; an existing file needs --force
   readme-shots [--out <folder>]
         retake the main README's pictures from the demo (release build; opens a window and drives it
@@ -320,7 +322,7 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
         docs/reference/benchmarks.md: which steps are above them and by how much";
 
 /// The demo project (`ecad-demo`, built from `examples/demo/commands.jsonl` through the MCP
-/// `execute` tool), with `args` passed through: `[<path.ecad>] [--force]`.
+/// `execute` tool), with `args` passed through: `[<path.ecadproj>] [--force]`.
 fn demo(args: &[String]) -> Result<(), String> {
     run(Command::new(env!("CARGO"))
         .args(["run", "--release", "--package", "ecad-mcp", "--bin", "ecad-demo", "--"])

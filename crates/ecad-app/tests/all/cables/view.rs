@@ -463,7 +463,7 @@ fn child_app_reopen() {
         settings: views::Settings::for_user(|k| std::env::var_os(k)),
         ..ecad_app::shell::host::Host::default()
     });
-    let path = work.join("app.ecad").display().to_string();
+    let path = work.join("app.ecadproj").display().to_string();
     let (fan_id, trad_id) = two_cables_saved(&path);
     // Reopen through the app (the host's settings folder).
     let t = App::with_file(None, &path).unwrap();

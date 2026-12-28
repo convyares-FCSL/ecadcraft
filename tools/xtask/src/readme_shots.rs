@@ -39,7 +39,7 @@ pub(crate) fn readme_shots(args: &[String]) -> Result<(), String> {
     let bin = release_dir(&root);
     let scratch = std::env::temp_dir().join(format!("ecad-readme-shots-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
-    let demo = scratch.join("demo.ecad");
+    let demo = scratch.join("demo.ecadproj");
     run(Command::new(bin.join(exe("ecad-demo"))).arg(&demo).arg("--force"))?;
     let token = token_path(PORT)?;
     let _ = std::fs::remove_file(&token);

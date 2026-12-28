@@ -23,6 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use craft_host::{PickRequest, Picked};
+use ecad_file::binding::ENDING;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
@@ -97,7 +98,7 @@ pub const PICTURES: &str = "picture";
 pub const PICTURE_TYPES: &[&str] = &["png", "jpg", "jpeg"];
 
 /// The paths most fields hold.
-pub const ECAD_FILE: PathSpec = PathSpec::open(PROJECTS, Some(("ECAD", &["ecad"])));
+pub const ECAD_FILE: PathSpec = PathSpec::open(PROJECTS, Some(("ECAD", &[ENDING])));
 pub const DXF_FILE: PathSpec = PathSpec::open(DRAWINGS, Some(("DXF", &["dxf"])));
 pub const LOGO_FILE: PathSpec = PathSpec::open(PICTURES, Some(("PNG, JPEG, DXF", &["png", "jpg", "jpeg", "dxf"])));
 pub const CSV_FILE: PathSpec = PathSpec::open(TABLES, Some(("CSV", &["csv", "txt"])));
@@ -250,20 +251,20 @@ impl App {
         Some(match what {
             PickFor::OpenProject => {
                 let here = self.status().and_then(|s| s.file.path).as_deref().and_then(file).and_then(|p| p.parent().map(Path::to_path_buf));
-                start(here, PickRequest::open(PROJECTS).title(tr!("shell.pick.open_project")).filter(tr!("shell.pick.ecad_project"), &["ecad"]))
+                start(here, PickRequest::open(PROJECTS).title(tr!("shell.pick.open_project")).filter(tr!("shell.pick.ecad_project"), &[ENDING]))
             }
             PickFor::FindProject(path) => {
                 let was = file(path).and_then(|p| p.parent().map(Path::to_path_buf));
-                start(was, PickRequest::open(PROJECTS).title(tr!("shell.home.find_file")).filter(tr!("shell.pick.ecad_project"), &["ecad"]))
+                start(was, PickRequest::open(PROJECTS).title(tr!("shell.home.find_file")).filter(tr!("shell.pick.ecad_project"), &[ENDING]))
             }
             PickFor::SaveAs => {
                 let status = self.status();
                 let current = status.as_ref().and_then(|s| s.file.path.as_deref()).and_then(file);
-                let name = status.map(|s| format!("{}.ecad", s.name.to_lowercase())).unwrap_or_else(|| "project.ecad".into());
+                let name = status.map(|s| s.name.to_lowercase()).unwrap_or_else(|| "project".into()) + "." + ENDING;
                 let r = PickRequest::save(PROJECTS)
                     .title(tr!("shell.pick.save_project_as"))
-                    .filter(tr!("shell.pick.ecad_project"), &["ecad"])
-                    .suggested_extension("ecad")
+                    .filter(tr!("shell.pick.ecad_project"), &[ENDING])
+                    .suggested_extension(ENDING)
                     .save_as(true);
                 // A first save starts in the folder for new projects; ECAD's own is made for it if missing (as a typed
                 // save does), and a chosen one that is gone is not.

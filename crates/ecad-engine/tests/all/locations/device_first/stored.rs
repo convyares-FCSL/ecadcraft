@@ -323,7 +323,7 @@ impl Drop for TempDir {
 fn save_and_reopen(h: &mut H, dir: &TempDir, name: &str, seed: u64) -> H {
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.s.execute("saveas", &json!({"path": dir.path(name)})).unwrap();
-    let path = dir.path(&format!("{name}.ecad"));
+    let path = dir.path(&format!("{name}.ecadproj"));
     close_all(&mut h.s);
     let mut s = Session::empty();
     let (project, _) = ProjectHandle::open_file(&mut s, &path, seed).unwrap();

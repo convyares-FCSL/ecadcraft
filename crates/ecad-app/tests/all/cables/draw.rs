@@ -465,7 +465,7 @@ fn lineweight_display_keeps_the_users_choice_across_projects() {
     assert!(h.state().cad.session.settings.lwdisplay, "on after the first project opens");
     // The user turns it off (LWDISPLAY, as Show/Hide Lineweight does).
     h.state_mut().cad.session.settings.lwdisplay = false;
-    let path = work.0.join("lw.ecad").display().to_string();
+    let path = work.0.join("lw.ecadproj").display().to_string();
     h.state_mut().save_as(&path).unwrap();
     // Closing the project (the Project panel's Close; nothing unsaved, so nothing is asked).
     h.state_mut().close_project();

@@ -205,7 +205,7 @@ fn it_goes_and_comes_back_with_its_page() {
 fn a_path_under_the_project_folder_is_kept_relative_and_read_from_there() {
     let (mut h, page, layout) = project();
     let dir = tmp_dir("underlay-relative");
-    h.run("saveas", json!({"path": dir.join("p.ecad").to_str().unwrap()})).unwrap();
+    h.run("saveas", json!({"path": dir.join("p.ecadproj").to_str().unwrap()})).unwrap();
     std::fs::create_dir_all(dir.join("plans")).unwrap();
     let file = dir.join("plans").join("room.dxf");
     std::fs::write(&file, dxf()).unwrap();
@@ -234,7 +234,7 @@ fn a_path_under_the_project_folder_is_kept_relative_and_read_from_there() {
 fn it_is_there_after_a_crash_right_after_it_was_placed() {
     let (mut h, page, _) = project();
     let dir = tmp_dir("underlay-crash");
-    let path = dir.join("p.ecad").display().to_string();
+    let path = dir.join("p.ecadproj").display().to_string();
     h.cfg(|p| {
         p.storage.persistence = ecad_engine::Persistence::File;
         p.display.view_settings = ecad_engine::cables::views::Settings::at(dir.join("settings"));

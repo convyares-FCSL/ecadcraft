@@ -30,7 +30,7 @@ fn line(l: &mut Ledger, ids: &mut IdAllocator, page: PageId, layer: LayerId, x: 
 fn the_merge_index_and_the_merged_status_follow_merge_undo_and_redo() {
     let dir = TempDir::new("merge-index");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
@@ -147,7 +147,7 @@ fn an_older_reader_refuses_a_merge_record_and_a_bad_merge_kind_is_refused() {
 fn verify_refuses_a_main_row_that_open_refuses() {
     let dir = TempDir::new("merge-verify-main");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let proj = create(&p, &f.ledger);
     let main = proj.branch();
     let mut rec = proj.store().reader().unwrap().branch(main).unwrap().unwrap();
@@ -165,7 +165,7 @@ fn verify_refuses_a_main_row_that_open_refuses() {
 fn verify_refuses_a_merge_row_with_no_live_merge_behind_it() {
     let dir = TempDir::new("merge-verify-row");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let proj = create(&p, &f.ledger);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();

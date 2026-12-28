@@ -264,7 +264,7 @@ fn parse_ack(line: &str) -> Option<Ack> {
 fn killed_mid_save_reopens_at_the_last_acknowledged_save() {
     let dir = std::env::temp_dir().join(format!("ecad-crash-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("crash.ecad");
+    let file = dir.join("crash.ecadproj");
     let n = rounds(100) / 3 + 1;
     let n = if std::env::var("ECAD_CRASH_ROUNDS").is_ok() { rounds(100) } else { n.max(100) };
     let mut rng = Rng::new(0xC0FFEE);
@@ -392,7 +392,7 @@ fn child_save_as_writer() {
     let mut acks = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("acks")).unwrap();
     let mut rng = Rng::new(u64::from(std::process::id()) ^ 0x5A5A);
     let mut f = fixture();
-    let first = dir.join("p0.ecad");
+    let first = dir.join("p0.ecadproj");
     let (mut disk, _) = ecad_file::disk::DiskProject::create(&first, PROJECT, &mut f.ledger, None, None, "crash child").unwrap();
     let mut ledger = f.ledger;
     ack(&mut acks, &format!("f {} {} {}", first.display(), ledger.head(), digest(ledger.document())));
@@ -402,7 +402,7 @@ fn child_save_as_writer() {
         disk.save(&mut ledger).unwrap();
         ack(&mut acks, &format!("f {} {} {}", disk.path().display(), ledger.head(), digest(ledger.document())));
         if rng.below(2) == 0 {
-            let target = dir.join(format!("p{i}.ecad"));
+            let target = dir.join(format!("p{i}.ecadproj"));
             disk.save_as(&target, &mut ledger, None, "crash child").unwrap();
             ack(&mut acks, &format!("f {} {} {}", target.display(), ledger.head(), digest(ledger.document())));
         } else {
@@ -410,7 +410,7 @@ fn child_save_as_writer() {
             let mut g = fixture();
             let n = 1 + rng.below(50);
             edit(&mut g.ledger, &mut rng, n, false);
-            let target = dir.join(format!("n{i}.ecad"));
+            let target = dir.join(format!("n{i}.ecadproj"));
             let (d, _) = ecad_file::disk::DiskProject::create(&target, PROJECT, &mut g.ledger, None, None, "crash child").unwrap();
             drop(d);
             ack(&mut acks, &format!("f {} {} {}", target.display(), g.ledger.head(), digest(g.ledger.document())));
@@ -463,7 +463,7 @@ fn killed_during_save_as_or_a_first_save_leaves_only_whole_files() {
         }
         for entry in std::fs::read_dir(&dir).unwrap().flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("ecad") {
+            if path.extension().and_then(|e| e.to_str()) != Some(ecad_file::binding::ENDING) {
                 continue;
             }
             files_checked += 1;

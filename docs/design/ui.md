@@ -78,7 +78,7 @@ The layout is pure arithmetic from the window's size and the shell state to a re
   relearned on switching (Ctrl+1 to Ctrl+9). A go-to from a row, a check or a reference switches for you, and
   Back (Alt+Left) returns.
 - **The window's own state is not the project's.** Which workspace and panels are open, and each page's zoom,
-  are kept in the app's own storage per user, never in the `.ecad` file: a view is how one person looks at a
+  are kept in the app's own storage per user, never in the `.ecadproj` file: a view is how one person looks at a
   project, not part of it.
 
 The app draws the whole window except the drawing area itself. The page view (`ecad_canvas::view`) draws the page

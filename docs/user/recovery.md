@@ -9,7 +9,7 @@ with its undo history. A message over the page says how many changes were put ba
 and goes by itself. If you do not want them, undo them.
 
 **A project that had no file yet** opens again by itself at the next start of `ecad-desktop` (with no project
-named). It gets a file in the folder for new projects, `Untitled.ecad` or the next free name, and a message says where.
+named). It gets a file in the folder for new projects, `Untitled.ecadproj` or the next free name, and a message says where.
 
 ## What you can expect
 
@@ -44,7 +44,7 @@ ECAD keeps a copy of a project for each of the last seven days you opened it, in
 - **The copy is made after the project is open**, once a day, and nothing waits for it. It holds what the file held then. It
   is checked before the oldest copy goes.
 - **When a file cannot be read**, because it is damaged, empty or gone, ECAD shows the days it has copies of. The one you
-  choose opens as a new file beside the old one, `Panel A (copy of 2026-12-25).ecad`, or in the folder for new projects when
+  choose opens as a new file beside the old one, `Panel A (copy of 2026-12-25).ecadproj`, or in the folder for new projects when
   that folder cannot be written. The old file is never changed.
 - **When only part of a file is lost**, the rest opens read-only as before, and the copies are offered too.
 - **Settings ▸ Projects and copies** sets how many days are kept, 3, 7, 14 or 30, and the folder. Copies already made stay in the
@@ -60,11 +60,11 @@ is on this computer only, so it does not replace a backup of your disk.
 
 | File | What it is |
 | --- | --- |
-| `<name>.ecad.journal` | Changes on their way into the file; gone when the file has them |
-| `<name>.ecad.journal.refused` | A journal, or a part of one, that could not be used, kept for inspection |
+| `<name>.ecadproj.journal` | Changes on their way into the file; gone when the file has them |
+| `<name>.ecadproj.journal.refused` | A journal, or a part of one, that could not be used, kept for inspection |
 | `recovery/<project ID>.journal` in the settings folder | The same for a project with no file yet, or whose folder cannot be written or whose drive is away |
 | `pictures/<number>.png` in the settings folder | The picture [Home](projects.md#recent) shows of each project on its list; gone when the project is taken off it |
-| `copies/<name>-<number>/<date>.ecad` in the settings folder | The [daily copies](#daily-copies) of one project, with `copies.json`, the list of them |
+| `copies/<name>-<number>/<date>.ecadproj` in the settings folder | The [daily copies](#daily-copies) of one project, with `copies.json`, the list of them |
 
 Leave them where they are while ECAD runs. A `.refused` file can be deleted at any time.
 

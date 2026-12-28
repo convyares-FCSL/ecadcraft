@@ -11,7 +11,7 @@ Everything that happens to a project is a step (a transaction) in the history of
 append-only: nothing recorded is changed. A **version** is a name for a point in a branch's history. A
 **revision** is an issued release: a named point plus its release data. A **branch** is an alternative design
 with its own history. A **merge** brings one branch's work into another as one new step. It all lives inside
-the one `.ecad` file; people never see git.
+the one `.ecadproj` file; people never see git.
 
 Why: engineers need to try an alternative without copying files, go back to what was issued, and see who
 changed what. One self-contained file, with its whole history, is what they share and archive.
@@ -45,7 +45,7 @@ are caches, never versions; the History tab hides them unless its toggle shows t
 5. **Determinism.** Replaying a branch gives the same state every time, on every machine. Replay applies the
    recorded ops; nothing is recomputed.
 6. **Undo is per branch.** Undoing a merge or an issue asks first (`undomerge`, `undoissue`).
-7. **One self-contained file.** Everything needed to open, replay, compare and merge is in the `.ecad` file.
+7. **One self-contained file.** Everything needed to open, replay, compare and merge is in the `.ecadproj` file.
    Snapshots only make opening faster; none is needed to share the file.
 8. **Open reads only what is needed:** the active branch's latest snapshot and the steps after it. Other
    branches, older points and full histories are read when used. A write adds only what is new.

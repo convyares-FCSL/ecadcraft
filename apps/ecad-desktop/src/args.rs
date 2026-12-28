@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 /// Command-line usage.
 pub const USAGE: &str = concat!(
-    "usage: ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecad>]\n\n\
-ECAD. Opens <project.ecad> if given, otherwise starts a new\n\
-project. Save and Save As write .ecad project files; keep them in a local folder such as ",
+    "usage: ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecadproj>]\n\n\
+ECAD. Opens <project.ecadproj> if given, otherwise starts a new\n\
+project. Save and Save As write .ecadproj project files; keep them in a local folder such as ",
     crate::default_folder!(),
     ".\n--snapshots <dir>  allow exporting inspector snapshots (diagnostic files, not saved projects)\n\
 --control <port>   agent access on for this run (Read and change, 127.0.0.1:<port>; not remembered)\n\

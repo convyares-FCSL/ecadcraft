@@ -8,7 +8,7 @@ use ecad_model::*;
 #[test]
 fn ecadinspect_refuses_a_file_that_is_not_a_project() {
     let dir = TempDir::new("not-project");
-    let src = dir.path("demo.ecad");
+    let src = dir.path("demo.ecadproj");
     // A JSON Lines file.
     std::fs::write(&src, br#"{"crc":"00000000","rec":{"type":"header"}}"#).unwrap();
     let e = run(&[src.to_str().unwrap(), "tables"]).unwrap_err();

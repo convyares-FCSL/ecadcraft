@@ -140,7 +140,7 @@ fn a_step_under_the_snapshot_is_undone_and_redone() {
     ];
     f.ledger.commit(Author::User, "several", ops).unwrap();
     let end = f.ledger.document().clone();
-    let p = dir.path("a.ecad");
+    let p = dir.path("a.ecadproj");
     let every = ecad_file::schema::SNAPSHOT_EVERY_RANGE.0;
     ecad_file::Project::create(ecad_file::Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
     let mut o = ecad_file::Project::open(ecad_file::Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();

@@ -112,7 +112,7 @@ fn the_websocket_needs_the_token_a_local_host_and_a_local_origin() {
     for origin in [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")] {
         let mut ws = connect(port, &token, None, Some(&origin)).unwrap();
         let hello = send(&mut ws, json!({"v": 1, "id": "h", "op": "hello"}));
-        assert_eq!(hello["ok"]["source"]["name"], "rich.v2.ecad");
+        assert_eq!(hello["ok"]["source"]["name"], "rich.v2.ecadproj");
         ws.close(None).unwrap();
         while ws.read().is_ok() {}
     }
@@ -152,20 +152,21 @@ fn a_dropped_file_replaces_the_source_and_limits_hold() {
     let mut ws = connect(port, &token, None, None).unwrap();
     assert_eq!(send(&mut ws, json!({"op": "summary"}))["error"]["what"], "not-open");
     let bytes = std::fs::read(rich(&dir, "Dropped")).unwrap();
-    ws.send(Message::text(json!({"v": 1, "id": "o", "op": "open", "name": "C:\\elsewhere\\drop.ecad", "size": bytes.len()}).to_string())).unwrap();
+    ws.send(Message::text(json!({"v": 1, "id": "o", "op": "open", "name": "C:\\elsewhere\\drop.ecadproj", "size": bytes.len()}).to_string()))
+        .unwrap();
     ws.send(Message::binary(bytes.clone())).unwrap();
     let opened = read(&mut ws);
     assert_eq!(opened["id"], "o");
     assert_eq!(opened["ok"]["source"]["kind"], "bytes");
-    assert_eq!(opened["ok"]["source"]["name"], "drop.ecad", "a file name only, never a path");
+    assert_eq!(opened["ok"]["source"]["name"], "drop.ecadproj", "a file name only, never a path");
     let pages = send(&mut ws, json!({"op": "pages"}));
     assert_eq!(pages["ok"]["rows"][0]["title"], "Dropped");
     // Too large to drop (row 12), a size that does not match, bytes with no open, a request
     // over 1 MiB, reload of a dropped file.
-    let big = send(&mut ws, json!({"op": "open", "name": "x.ecad", "size": (1u64 << 30) + 1}));
+    let big = send(&mut ws, json!({"op": "open", "name": "x.ecadproj", "size": (1u64 << 30) + 1}));
     assert_eq!(big["error"]["what"], "too-large");
     assert!(big["error"]["way_out"].as_str().unwrap().contains("ecadinspect serve <file>"));
-    ws.send(Message::text(json!({"op": "open", "name": "x.ecad", "size": 10}).to_string())).unwrap();
+    ws.send(Message::text(json!({"op": "open", "name": "x.ecadproj", "size": 10}).to_string())).unwrap();
     ws.send(Message::binary(vec![1u8, 2, 3])).unwrap();
     assert_eq!(read(&mut ws)["error"]["what"], "bad-request");
     ws.send(Message::binary(vec![1u8, 2, 3])).unwrap();
@@ -202,7 +203,7 @@ fn the_banner_prints_the_address_with_the_token() {
     let dir = TempDir::new("serve-banner");
     let s = Server::bind(Some(&rich(&dir, "Main")), 0).unwrap();
     let b = s.banner();
-    assert!(b.contains("serving rich.v2.ecad (") && b.contains("read-only"), "{b}");
+    assert!(b.contains("serving rich.v2.ecadproj (") && b.contains("read-only"), "{b}");
     assert!(b.contains(&format!("open http://127.0.0.1:{}/?t={}", s.port(), s.token())), "{b}");
     assert_eq!(s.token().len(), 24, "96 bits as hex");
 }

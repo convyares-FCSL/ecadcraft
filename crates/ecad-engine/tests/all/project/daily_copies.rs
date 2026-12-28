@@ -18,7 +18,7 @@ const LONG: Duration = Duration::from_secs(60);
 fn project(tag: &str, seed: u64) -> (String, PathBuf) {
     let dir = tmp_dir(tag);
     std::fs::create_dir_all(dir.join("mine")).unwrap();
-    let path = dir.join("mine").join("Panel A.ecad").display().to_string();
+    let path = dir.join("mine").join("Panel A.ecadproj").display().to_string();
     let (mut h, ..) = small_project(seed);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": path})).unwrap();
@@ -67,17 +67,17 @@ fn seven_days_are_kept_and_the_eighth_takes_the_place_of_the_oldest() {
     assert_eq!(days(&all, &path).len(), 7);
     // What ECAD did not write there stays, even with a name like a copy's.
     let folder = copies_of(&all, path.as_ref())[0].path.parent().unwrap().to_path_buf();
-    for name in ["2020-01-01.ecad", "notes.txt"] {
+    for name in ["2020-01-01.ecadproj", "notes.txt"] {
         std::fs::write(folder.join(name), "mine").unwrap();
     }
     opened_on(&path, &all, "2030-03-08");
     assert_eq!(days(&all, &path), (2..=8).rev().map(|d| format!("2030-03-0{d}")).collect::<Vec<_>>());
-    let mut there: Vec<String> = (2..=8).map(|d| format!("2030-03-0{d}.ecad")).collect();
-    there.insert(0, "2020-01-01.ecad".into());
+    let mut there: Vec<String> = (2..=8).map(|d| format!("2030-03-0{d}.ecadproj")).collect();
+    there.insert(0, "2020-01-01.ecadproj".into());
     there.extend(["copies.json".into(), "notes.txt".into()]);
     assert_eq!(names(&folder), there);
     // The person's own folder holds the project as it was, and nothing else.
-    assert_eq!(names(Path::new(&path).parent().unwrap()), ["Panel A.ecad"]);
+    assert_eq!(names(Path::new(&path).parent().unwrap()), ["Panel A.ecadproj"]);
     assert!(std::fs::read(&path).unwrap() == before);
 }
 
@@ -105,14 +105,14 @@ fn a_copy_opens_as_a_new_file_and_nothing_is_replaced() {
     let named = |n: u32| if n == 1 { "Panel A".into() } else { format!("Panel A {n}") };
     let made: Vec<PathBuf> = (0..2).map(|_| open_as_new(&copy, path.as_ref(), None, named).unwrap()).collect();
     let folder = Path::new(&path).parent().unwrap();
-    assert_eq!(made, [folder.join("Panel A 2.ecad"), folder.join("Panel A 3.ecad")]);
+    assert_eq!(made, [folder.join("Panel A 2.ecadproj"), folder.join("Panel A 3.ecadproj")]);
     assert!(std::fs::read(&path).unwrap() == vec![0u8; 5000], "the damaged file is as it was");
     assert_eq!(open(&made[0].display().to_string()).doc(), doc);
     assert_eq!(days(&all, &path), ["2030-03-01"]);
     // A folder that cannot be written: the new file goes in the other one.
     let other = all.parent().unwrap().join("projects");
-    let gone = folder.join("gone").join("Panel A.ecad");
-    assert_eq!(open_as_new(&copy, &gone, Some(&other), named).unwrap(), other.join("Panel A.ecad"));
+    let gone = folder.join("gone").join("Panel A.ecadproj");
+    assert_eq!(open_as_new(&copy, &gone, Some(&other), named).unwrap(), other.join("Panel A.ecadproj"));
 }
 
 #[test]

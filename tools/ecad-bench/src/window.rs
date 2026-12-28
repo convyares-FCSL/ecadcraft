@@ -134,7 +134,7 @@ fn window(path: &Path, scratch: &Path) -> Result<Window, String> {
 /// # Errors
 /// The copy cannot be opened, or a wire was refused.
 pub fn measure(path: &Path, scratch: &Path) -> Result<ByHand, String> {
-    let copy = copied(path, scratch, "window.ecad")?;
+    let copy = copied(path, scratch, "window.ecadproj")?;
     let r = drawn(&copy, scratch);
     remove(&copy);
     r

@@ -56,7 +56,7 @@ fn snapshots(path: &Path) -> Vec<(schema::VersionRecord, ModelMeta)> {
 #[test]
 fn a_save_caches_the_marks_the_history_gives_with_cable_tags() {
     let dir = TempDir::new("tag-marks-new");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let l = history();
     create(&p, &l);
     let mut with_cables = 0;
@@ -77,7 +77,7 @@ fn a_save_caches_the_marks_the_history_gives_with_cable_tags() {
 #[test]
 fn verify_fails_a_snapshot_whose_marks_differ_from_the_history() {
     let dir = TempDir::new("tag-marks-verify");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let l = history();
     create(&p, &l);
     assert!(ecad_file::verify::verify(&Store::open(&p, false).unwrap()).ok);

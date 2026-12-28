@@ -259,12 +259,12 @@ fn wiring_settings_without_the_label_rule_read_with_its_defaults() {
     assert_eq!((w.label_rule, w.label_min_length, w.label_height), (None, None, None));
 }
 
-/// The golden project (`tests/golden/project.ecad`, written by this build from the fixture) opens to
+/// The golden project (`tests/golden/project.ecadproj`, written by this build from the fixture) opens to
 /// the same history and document. When the format changes,
 /// regenerate it with `ECAD_UPDATE_GOLDEN=1` in the same commit.
 #[test]
 fn the_golden_project_opens() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/project.ecad");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/project.ecadproj");
     let mut f = fixture();
     if std::env::var_os("ECAD_UPDATE_GOLDEN").is_some() {
         std::fs::write(path, written(&mut f.ledger)).unwrap();

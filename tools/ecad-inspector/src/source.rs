@@ -1,5 +1,5 @@
 //! Where the protocol reads from: a [`Source`]. Today a
-//! [`FileSource`], a `.ecad` file opened read-only by path or from dropped bytes. A live app
+//! [`FileSource`], a `.ecadproj` file opened read-only by path or from dropped bytes. A live app
 //! session can be another source later.
 
 use std::path::{Path, PathBuf};
@@ -110,7 +110,7 @@ const HEAD: usize = 4_096;
 const CONTAINER_VERSION: u64 = 2;
 const CODEC: &str = "bin/1";
 
-/// A `.ecad` file, read-only.
+/// A `.ecadproj` file, read-only.
 pub struct FileSource {
     info: SourceInfo,
     head: Vec<u8>,
@@ -175,7 +175,7 @@ fn classify_head(name: &str, size: u64, head: &[u8]) -> Option<Problem> {
     Some(Problem::new(
         "not-ecad",
         format!("Not an ECAD project file (it starts with `{}`).", hex(head.get(..4).unwrap_or(head))),
-        "Open a `.ecad` file.",
+        "Open a `.ecadproj` file.",
     ))
 }
 

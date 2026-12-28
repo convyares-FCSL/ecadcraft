@@ -601,7 +601,7 @@ fn pin_names_and_an_ignored_row_round_trip() {
     let family = |rows: Vec<ecad_electrical::checks::Check>| rows.into_iter().find(|r| r.kind.name() == "connector-family");
     let row = family(ecad_engine::checks::all(&h.doc(), 1e-6)).expect("family row");
     h.run("ignorecheck", json!({"finding": row.finding(), "reason": "adapter fitted"})).unwrap();
-    let path = dir.join("roundtrip.ecad").display().to_string();
+    let path = dir.join("roundtrip.ecadproj").display().to_string();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     let before = h.doc().devices()[&c].clone();
@@ -899,7 +899,7 @@ fn page_no(d: &Document, p: PageId) -> String {
 /// Save the ledger as it is (also after raw commits) and open it as a user would.
 fn reload(mut h: H, tag: &str, seed: u64) -> (H, String) {
     let dir = tmp_dir(tag);
-    let path = dir.join("Stecker -X01 (S P).ecad").display().to_string();
+    let path = dir.join("Stecker -X01 (S P).ecadproj").display().to_string();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     h.close_all();

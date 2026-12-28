@@ -88,7 +88,7 @@ fn a_chosen_order_stays_when_things_move_come_and_go_and_when_saved() {
     h.cmdline("u");
     h.cmdline("u");
     assert_eq!(run(&mut h, &p), ("1 3 0 2".into(), true));
-    let path = d.join("order.ecad").to_str().unwrap().to_string();
+    let path = d.join("order.ecadproj").to_str().unwrap().to_string();
     h.cfg(|p| p.storage.persistence = ecad_engine::project::Persistence::File);
     raw(&mut h, "saveas", json!({"path": path})).unwrap();
     close_all(&mut h.s);
@@ -104,7 +104,7 @@ fn a_chosen_order_merges() {
     let d = tmp_dir("wire-order-merge");
     let (mut h, p, _) = four(0x75_04);
     h.cfg(|p| p.storage.persistence = ecad_engine::project::Persistence::File);
-    raw(&mut h, "saveas", json!({"path": d.join("m.ecad").to_str().unwrap()})).unwrap();
+    raw(&mut h, "saveas", json!({"path": d.join("m.ecadproj").to_str().unwrap()})).unwrap();
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
     put(&mut h, &p, 3, Some(1));
     raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();

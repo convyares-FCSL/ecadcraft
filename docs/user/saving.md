@@ -1,6 +1,6 @@
 # Saving
 
-There is no Save button. ECAD puts your work into the project's `.ecad` file by itself, and nothing asks you to
+There is no Save button. ECAD puts your work into the project's `.ecadproj` file by itself, and nothing asks you to
 save, also when you close. This guide says how your work is kept and how to get back to an earlier state.
 
 ## How your work is kept
@@ -8,7 +8,7 @@ save, also when you close. This guide says how your work is kept and how to get 
 - Every change is kept on the disk at once, in a **recovery journal** beside the file. If ECAD or the computer
   stops, the next open puts it back ([Recovery](recovery.md)).
 - No command waits for the file. Only closing, a release, a branch, and adding a picture, a background or an update from 3D do.
-- The changes go into the `.ecad` file about **2 seconds after your last change**, and at least every
+- The changes go into the `.ecadproj` file about **2 seconds after your last change**, and at least every
   **30 seconds** while you keep working. Copy the file a moment after you stop and the copy has everything.
 - Closing the project or the window writes what is left first. When the disk is busy the window says **Saving** and the
   project's name until the file has everything, and then closes by itself. **Cancel** there goes back to the project.

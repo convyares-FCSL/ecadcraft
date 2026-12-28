@@ -1020,7 +1020,7 @@ fn type_sheets_round_trip_through_save_and_open() {
     let before: Vec<(String, String)> = p.iter().map(|x| (sheet_text(&mut h, *x), type_of(&mut h, *x))).collect();
     let doc = h.doc();
     let dir = tmp_dir("054 fp3");
-    let mut h = save_and_reopen(h, &dir, "Projekt Seitentypen.ecad", 0x54_0605);
+    let mut h = save_and_reopen(h, &dir, "Projekt Seitentypen.ecadproj", 0x54_0605);
     assert!(h.doc() == doc, "the document reads back equal");
     let after: Vec<(String, String)> = p.iter().map(|x| (sheet_text(&mut h, *x), type_of(&mut h, *x))).collect();
     assert_eq!(after, before);

@@ -31,7 +31,7 @@ fn line(l: &mut Ledger, ids: &mut IdAllocator, page: PageId, layer: LayerId, x: 
 fn a_branch_forks_owns_its_log_and_leaves_main_unchanged() {
     let dir = TempDir::new("branch");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 2_000);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
@@ -81,7 +81,7 @@ fn a_branch_forks_owns_its_log_and_leaves_main_unchanged() {
 fn a_branch_from_an_older_point_snapshots_and_reads_its_ancestry() {
     let dir = TempDir::new("older");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 16);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
     let main = proj.branch();
@@ -147,7 +147,7 @@ fn refused<T>(r: std::result::Result<T, BranchError>) -> bool {
 fn branch_names_and_states_follow_the_rules() {
     let dir = TempDir::new("names");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let mut proj = create(&p, &f.ledger, 2_000);
     let main = proj.branch();
     let head = f.ledger.head();
@@ -190,7 +190,7 @@ fn unknown_fields_in_branch_and_version_rows_are_refused() {
     };
     let fresh = |name: &str| {
         let dir = TempDir::new(name);
-        let p = dir.path("p.ecad");
+        let p = dir.path("p.ecadproj");
         let proj = create(&p, &f.ledger, 2_000);
         let main = proj.branch();
         drop(proj);
@@ -239,7 +239,7 @@ fn unknown_fields_in_branch_and_version_rows_are_refused() {
 fn a_point_is_read_from_its_nearest_snapshot_never_further_back_than_the_interval() {
     let dir = TempDir::new("bounded");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let every = 16;
     let mut proj = create(&p, &f.ledger, every);
     f.ledger.mark_persisted(f.ledger.head()).unwrap();

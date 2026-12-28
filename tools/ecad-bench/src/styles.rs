@@ -79,8 +79,8 @@ fn time_open(file: &Path, runs: usize) -> Result<f64, String> {
 /// A copy cannot be made or opened, or a command fails.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyles, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("styles.ecad");
-    let styled = scratch.join("styled.ecad");
+    let copy = scratch.join("styles.ecadproj");
+    let styled = scratch.join("styled.ecadproj");
     remove(&copy);
     remove(&styled);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;

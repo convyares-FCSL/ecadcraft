@@ -748,7 +748,7 @@ fn five_hundred_pages_cost_only_the_visible_rows() {
 fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     let dir = std::env::temp_dir().join(format!("ecad-016-ro-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("ro.ecad").display().to_string();
+    let path = dir.join("ro.ecadproj").display().to_string();
     let mut first = new_app();
     assert!(first.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     first.save_as(&path).unwrap();

@@ -123,7 +123,7 @@ fn a_generated_project_opens_in_a_session_and_shows_every_page() {
     let dir = tmp.path().to_path_buf();
     let g = generate(TINY, Variant::Churned).unwrap();
     // Written straight in the version 2 format the app opens.
-    let v2 = dir.join("tiny.ecad");
+    let v2 = dir.join("tiny.ecadproj");
     ecad_bench::container::write(&g, &v2).unwrap();
 
     // The whole measurement path, once.

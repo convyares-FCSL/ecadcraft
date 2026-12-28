@@ -78,7 +78,7 @@ fn wiredraw(s: &mut Session, runs: usize) -> Result<f64, String> {
 /// Opening, a refused command, or a project with no pages.
 pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredSymbols, String> {
     let _ = ecad_engine::install();
-    let copy = scratch.join("symbols.ecad");
+    let copy = scratch.join("symbols.ecadproj");
     remove(&copy);
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let result = (|| {

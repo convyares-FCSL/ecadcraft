@@ -254,7 +254,7 @@ fn writes_are_refused_with_writes_off_and_the_previews_read() {
 #[test]
 fn merge_choice_one_makes_two_devices_one_in_the_merge_transaction() {
     let dir = TempDir::new("merge-one");
-    let path = dir.file("one.ecad");
+    let path = dir.file("one.ecadproj");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));

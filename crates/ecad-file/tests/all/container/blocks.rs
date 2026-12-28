@@ -75,7 +75,7 @@ fn packed(p: &Path, every: u64, rounds: usize) -> (Project, Fixture) {
 #[test]
 fn every_step_reads_the_same_packed_and_by_itself() {
     let dir = TempDir::in_memory("blocks-same");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (proj, f) = packed(&p, 50, 18);
     let log = f.ledger.full_log().unwrap();
     let head = f.ledger.head();
@@ -128,7 +128,7 @@ fn every_step_reads_the_same_packed_and_by_itself() {
 #[test]
 fn steps_are_packed_with_a_snapshot_and_not_before() {
     let dir = TempDir::in_memory("blocks-when");
-    let (mut proj, mut f) = packed(&dir.path("p.ecad"), 100_000, 0);
+    let (mut proj, mut f) = packed(&dir.path("p.ecadproj"), 100_000, 0);
     let before = rows(proj.store());
     while f.ledger.head() < 3 * BLOCK {
         edits(&mut f, 9);
@@ -226,7 +226,7 @@ fn flip_last(row: &mut [u8]) {
 #[test]
 fn a_damaged_block_costs_its_own_steps_only() {
     let dir = TempDir::in_memory("blocks-damaged");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (mut proj, mut f) = packed(&p, 50, 18);
     let main = main_branch();
     // A branch from a step inside the block that will be damaged.
@@ -277,7 +277,7 @@ fn a_damaged_block_costs_its_own_steps_only() {
 #[test]
 fn a_damaged_step_is_not_packed_and_the_save_goes_on() {
     let dir = TempDir::in_memory("blocks-loose");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (mut proj, mut f) = packed(&p, 100_000, 0);
     let start = blocks(proj.store()).last().map_or(0, |b| b.1);
     while f.ledger.head() < start + 4 * BLOCK {
@@ -312,7 +312,7 @@ fn a_damaged_step_is_not_packed_and_the_save_goes_on() {
 #[test]
 fn hostile_blocks_are_refused_in_words() {
     let dir = TempDir::in_memory("blocks-hostile");
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let (proj, _) = packed(&p, 50, 12);
     let good = proj.store().reader().unwrap().step_rows(main_branch(), 1..=1).unwrap().remove(0).1;
     let sound = StepRow::read(BLOCK, &good).unwrap().steps().unwrap();
@@ -355,11 +355,11 @@ fn hostile_blocks_are_refused_in_words() {
 #[test]
 fn a_copy_cut_inside_a_block_keeps_the_steps_before_the_cut() {
     let dir = TempDir::in_memory("blocks-cut");
-    let (proj, f) = packed(&dir.path("p.ecad"), 50, 12);
+    let (proj, f) = packed(&dir.path("p.ecadproj"), 50, 12);
     let log = f.ledger.full_log().unwrap();
     let r = proj.store().reader().unwrap();
     for cut in [1, BLOCK - 1, BLOCK, BLOCK + 5, f.ledger.head()] {
-        let to = Store::create(&dir.path(&format!("copy{cut}.ecad"))).unwrap();
+        let to = Store::create(&dir.path(&format!("copy{cut}.ecadproj"))).unwrap();
         let mut w = to.writer().unwrap();
         w.copy_all(&r, Some((main_branch(), cut))).unwrap();
         w.commit().unwrap();

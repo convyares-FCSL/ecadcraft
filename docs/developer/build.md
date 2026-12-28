@@ -74,7 +74,7 @@ puts the sample projects in `samples` beside the programs.
 lists them; no code changes. `about` is one sentence on what it holds:
 
 ```json
-{ "format": "ecad-samples/1", "samples": [{ "file": "motor.ecad", "name": "Motor starter", "about": "One motor with its protection." }] }
+{ "format": "ecad-samples/1", "samples": [{ "file": "motor.ecadproj", "name": "Motor starter", "about": "One motor with its protection." }] }
 ```
 
 ECAD's crates build unoptimised so a change recompiles quickly. Dependencies are optimised once and cached, which
@@ -105,7 +105,7 @@ cargo run --release -p ecad-desktop
 
 **WSL.** Clone inside the Linux file system (your home folder), not under `/mnt/c`: builds on the Windows mount
 are much slower. A window needs WSLg, which Windows 11 provides: `echo $WAYLAND_DISPLAY $DISPLAY` prints
-something and `/mnt/wslg` exists. Keep `.ecad` files in the Linux home folder; file locking and durability on
+something and `/mnt/wslg` exists. Keep `.ecadproj` files in the Linux home folder; file locking and durability on
 Windows drives under `/mnt` are not verified. Do not edit in a WSL clone and a Windows clone at once: keep one
 for editing and pull into the other.
 
@@ -143,10 +143,10 @@ the output to a file.
 
 ```sh
 cargo run --release -p ecad-desktop                              # a new project
-cargo run --release -p ecad-desktop -- <path>.ecad               # open a project
+cargo run --release -p ecad-desktop -- <path>.ecadproj               # open a project
 cargo run --release -p ecad-desktop -- --snapshots <folder>      # allow exporting inspector snapshots
 cargo run --release -p ecad-desktop -- --control <port>          # agent access on for this run (127.0.0.1)
-cargo xtask demo [<path>.ecad] [--force]                         # write the demo project
+cargo xtask demo [<path>.ecadproj] [--force]                         # write the demo project
 cargo xtask readme-shots [--out <folder>]                        # retake the README's pictures from the demo
 cargo xtask guide-pictures [--out <folder>]                      # retake the pictures of the user guides
 ```

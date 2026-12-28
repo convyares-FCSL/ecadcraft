@@ -42,7 +42,7 @@ pub(super) struct Fixture2 {
 pub(super) fn build(name: &str) -> Fixture2 {
     let dir = TempDir::new(name);
     let mut f = fixture();
-    let path = dir.path("p.ecad");
+    let path = dir.path("p.ecadproj");
     let mut proj = {
         let store = Store::create(&path).unwrap();
         Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, EVERY).unwrap().0

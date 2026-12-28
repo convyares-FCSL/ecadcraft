@@ -22,7 +22,7 @@ static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The demo project at a path with a name of its own.
 fn demo() -> (tempfile::TempDir, H, Deltas) {
     let tmp = tempfile::Builder::new().prefix("ecad-report-").tempdir().unwrap();
-    let path = tmp.path().join("Brewery Pumps.ecad");
+    let path = tmp.path().join("Brewery Pumps.ecadproj");
     std::fs::rename(demo_file(tmp.path()), &path).unwrap();
     let deltas = Deltas::default();
     let mut h = harness_with(Some(deltas.clone()));
@@ -143,7 +143,9 @@ fn nothing_of_the_project_is_in_the_report() {
     assert!(names.len() > 20, "{names:?}");
     // An error with every one of them in it, as an error writes a name: alone, in a sentence and in quotation marks.
     for n in &names {
-        for words in [format!("{n} is not on the page."), format!("The device {n} has no symbol: \"{n}\" is in {}/{n}.ecad", tmp.path().display())] {
+        for words in
+            [format!("{n} is not on the page."), format!("The device {n} has no symbol: \"{n}\" is in {}/{n}.ecadproj", tmp.path().display())]
+        {
             h.state_mut().refuse("Go to", words, None);
             h.state_mut().open_report_problem();
             let error = report(&h).error.expect("the last error");
@@ -166,9 +168,9 @@ fn only_ecads_own_words_stay() {
     assert_eq!(own("The device is not on the page."), "The device is not on the page.");
     assert_eq!(own("The pump room has no device."), "The … has no device.");
     assert_eq!(own("-K5 and =A1+B2-X1:4 are on page 12"), "… and … are on page …");
-    assert_eq!(own("The file /home/someone/My jobs/line 4.ecad could not be read"), "The file … could not be read");
+    assert_eq!(own("The file /home/someone/My jobs/line 4.ecadproj could not be read"), "The file … could not be read");
     assert_eq!(own("No device is named \"the wire\"."), "No device is named …");
-    assert_eq!(own("Motor control.ecad could not be read"), "… could not be read");
+    assert_eq!(own("Motor control.ecadproj could not be read"), "… could not be read");
     assert_eq!(own("The page Zurbrugg is open"), "The page … is open");
 }
 

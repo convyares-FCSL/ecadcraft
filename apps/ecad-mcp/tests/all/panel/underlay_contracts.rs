@@ -46,7 +46,7 @@ fn path_refused(c: &mut Client, file: &str) {
 #[test]
 fn panelexport_returns_the_exchange_as_data_with_writes_on_and_off_and_refuses_a_path() {
     let dir = TempDir::new("solidlink export");
-    let path = dir.file("panel.ecad");
+    let path = dir.file("panel.ecadproj");
     let out = dir.file("+CP1.panel.json");
     let (device, first) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
@@ -90,7 +90,7 @@ pub(super) fn by_agent(c: &mut Client, before: usize, command: &str) {
 #[test]
 fn the_underlay_commands_record_one_agent_transaction_each_and_are_refused_with_writes_off() {
     let dir = TempDir::new("background drawing");
-    let path = dir.file("panel.ecad");
+    let path = dir.file("panel.ecadproj");
     let file = dir.file("room.dxf");
     let page = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());

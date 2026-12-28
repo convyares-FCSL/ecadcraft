@@ -505,7 +505,7 @@ fn a_close_that_waits_for_the_file_says_so_and_can_be_cancelled() {
     std::fs::create_dir_all(&work).unwrap();
     let drive = Drive::at(&work);
     let mut h = demo(dir.path());
-    let file = work.join("busy.ecad");
+    let file = work.join("busy.ecadproj");
     h.state_mut().save_as(&file.to_string_lossy()).unwrap();
     h.run_steps(2);
     // The dialog, not what a screen reader was told last.
@@ -682,12 +682,12 @@ fn enter_in_a_new_project_s_name_creates_it() {
     keys(&mut h, Modifiers::NONE, Key::Enter);
     assert!(h.state().shell.home.new.is_none(), "Enter closes the box");
     h.run_steps(5);
-    assert!(dir.path().join("Pump station.ecad").exists(), "the project is made in its folder");
+    assert!(dir.path().join("Pump station.ecadproj").exists(), "the project is made in its folder");
 }
 
 /// Opens a message box: a second project beside the open one.
 fn message(h: &mut H) {
-    h.state_mut().open_project_in_background("another.ecad");
+    h.state_mut().open_project_in_background("another.ecadproj");
     h.run_steps(3);
     assert!(h.query_by_label("OK").is_some(), "the message box is open");
 }

@@ -39,7 +39,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
     };
     f.ledger.commit(Author::User, "edit", vec![Op::ModifyConnectionPoint { id: t, before: made.clone(), after: after.clone() }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
-    for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
+    for (name, every) in [("snap.ecadproj", lo), ("log.ecadproj", hi)] {
         let p = dir.path(name);
         Project::create(Store::create(&p).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
         let mut opened = Project::open(Store::open(&p, true).unwrap(), SEED ^ 1, WRITER).unwrap();

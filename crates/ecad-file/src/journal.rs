@@ -1,8 +1,8 @@
 //! The recovery journal: a side file that holds a project's newest transactions until they are written
-//! to the `.ecad` file, so a session that stops before that loses nothing.
+//! to the `.ecadproj` file, so a session that stops before that loses nothing.
 //!
 //! # Semantics
-//! - **Where.** Beside the project file, `<name>.ecad.journal` ([`beside`]); for a project with no
+//! - **Where.** Beside the project file, `<name>.ecadproj.journal` ([`beside`]); for a project with no
 //!   file, or whose file is not where it was, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
 //!   holding the project's writer lock writes or reads it.
 //! - **Header.** One line: `ecad-journal/3`, the project ID, the branch ID, and the base (the
@@ -11,7 +11,7 @@
 //! - **Frames.** One per transaction after the base, in order: the record's length (`u32`, little
 //!   endian), the transaction record exactly as it is written to the file ([`crate::compact`]), its chain
 //!   value (32 bytes), and CRC-32C over the three (`u32`, little endian). No record type, field or
-//!   op of its own: a journal holds `.ecad` transaction records and nothing else.
+//!   op of its own: a journal holds `.ecadproj` transaction records and nothing else.
 //! - **Names.** A record uses the names and sessions of the steps before it by number. Those up to the base are in the
 //!   file; each one after comes with the first record that uses it, so a journal needs nothing of the file but that.
 //! - **Reading** ([`read`]) checks the header against the file, then each frame: its size, its

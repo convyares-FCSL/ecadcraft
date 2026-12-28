@@ -2042,7 +2042,7 @@ fn save_close_reopen_and_replay_give_the_same_cable_drawings_and_references() {
     r.h.run("movepage", json!({"page": r.field.hex(), "index": 1})).unwrap();
     r.h.run("renamepage", json!({"page": r.supply.hex(), "title": "Fält ⚡ 電源"})).unwrap();
     r.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.path("two pages.ecad");
+    let path = dir.path("two pages.ecadproj");
     r.h.run("saveas", json!({"path": path})).unwrap();
     let doc = r.h.doc();
     let references = r.h.run("cablereferences", json!({})).unwrap();
@@ -2082,7 +2082,7 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     let dir = TempDir::new("goto");
     let mut r = connected_pages(SEED_PAGES + 9);
     r.h.cfg(|p| p.storage.persistence = Persistence::File);
-    let path = dir.path("shared.ecad");
+    let path = dir.path("shared.ecadproj");
     r.h.run("saveas", json!({"path": path})).unwrap();
     // Close Field's tab, then jump to it from Supply by the typed JSON form.
     let fu = uid(&mut r.h, r.field);

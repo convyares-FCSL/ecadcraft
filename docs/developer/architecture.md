@@ -77,7 +77,7 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
   fields, the kinds of text, the defaults registry's mechanism and the canvas palette.
 - `ecad-store` is the storage under the project file: the redb database handle, the writer lock, atomic
   replacement, the clock and randomness.
-- `ecad-file` is the `.ecad` format: records, the history chain, opening, saving, recovery and Verify.
+- `ecad-file` is the `.ecadproj` format: records, the history chain, opening, saving, recovery and Verify.
 - `ecad-electrical` decides what things mean electrically: devices, wires, cables, terminal strips, references,
   checks, reports, locations, revisions. It reads a `Document` and returns plain data or ops.
 - `ecad-drawing-style` decides how things look: built-in title blocks and frames, text styles, fonts and text
@@ -153,7 +153,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | --- | --- | --- |
 | `ecad-model` | Core | The typed document and how it changes: objects, ops, transactions, history, merge, numbering, nets; definitions (title blocks, text kinds, the registry mechanism) and the canvas palette (`ecad_model::palette`) |
 | `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
-| `ecad-file` | Core | The `.ecad` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
+| `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
 | `ecad-canvas` | Canvas | The drawing: shapes, text, commands, snaps, pictures and the page view; no ECAD knowledge |
@@ -165,7 +165,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-text-macros` | Macro | `tr!`: an on-screen message by its stable id, checked against the calling crate's English catalog while it compiles |
 | `ecad-merge-derive` | Macro | `#[derive(Merge3)]`: a stored struct's three-way merge, field by field, made from its definition |
 | `ecad-bench` | Dev | The load benchmark (`cargo xtask bench`) |
-| `ecad-inspector` | Dev | `ecadinspect`: look inside a `.ecad` file, as text or a local web page |
+| `ecad-inspector` | Dev | `ecadinspect`: look inside a `.ecadproj` file, as text or a local web page |
 | `ecad-xtask` | Dev | The workspace's own commands (`cargo xtask …`) |
 
 `ecad-app` holds no rules, no disk access, no OS access and no parsing of domain values: those belong to Core
@@ -236,7 +236,7 @@ cables, device links, project settings, styles and the project's standard, and n
 
 ## The project file
 
-The `.ecad` file is one format, a redb database written through `ecad-file` and `ecad-store`. The full
+The `.ecadproj` file is one format, a redb database written through `ecad-file` and `ecad-store`. The full
 description is [`../reference/file-format.md`](../reference/file-format.md). What every crate relies on:
 
 - **Self-contained.** The file holds the whole history and every definition the project uses.
@@ -267,7 +267,7 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Saving never depends on the person.** Every committed transaction is kept without anyone pressing a button.
   Data integrity comes before speed.
 - **A buffer, then the ledger.** Each commit goes into a short-lived buffer, the recovery journal. An autosave writes
-  the buffer into the `.ecad` ledger on an interval or when the project is idle; the ledger is not written on every
+  the buffer into the `.ecadproj` ledger on an interval or when the project is idle; the ledger is not written on every
   commit. The buffer, the interval and the idle rule are where write speed and responsiveness are tuned.
 - **Undo stays atomic and lasting.** Undo and redo are whole transactions. Snapshots store the undo and redo stacks
   (at most 1,024 entries each, `ecad_file::STACK_CAP`), so undo survives closing and reopening.
@@ -312,7 +312,7 @@ and Release ▸ Checks (`checks/`).
   folds by itself. With Auto-collapse off, everything stays as the person left it. The setting is in Settings ▸
   Appearance and `ui.autocollapse on|off`; a panel's pin is in its header and its "…" menu, and `ui.pin
   <browser|devices|history|page|device|symbol|checks> on|off`. Which dock a panel is in, its pin and the setting are the
-  person's (with the window's layout), never in the `.ecad` file; a section's pin lasts the session.
+  person's (with the window's layout), never in the `.ecadproj` file; a section's pin lasts the session.
 - **The panel is never stale.** It rebuilds after any change that touches what it shows, and after a
   language change (below).
 

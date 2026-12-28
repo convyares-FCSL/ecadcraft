@@ -1,11 +1,11 @@
-# The `.ecad` file format
+# The `.ecadproj` file format
 
 What a project file holds and how ECAD reads and writes it, as built. The code is `ecad-file` (the tables,
 records, canonical form, hash chain, snapshots, opening, saving and Verify) on top of `ecad-store` (the redb
 database handle, the writer lock, the steps of an atomic replace). Where this page and the code differ, the code
 is right and this page is wrong.
 
-Words: a **project file** is one `.ecad` file. A **branch** is a line of history; the original one is `main`. A
+Words: a **project file** is one `.ecadproj` file. A **branch** is a line of history; the original one is `main`. A
 **transaction** is one recorded step (an edit, an undo, a redo or a merge), made of **ops**. A **version** is a
 name a person gives a point in history; a **revision** is an issued one (Rev A, B…). A **snapshot** is the
 document's state at a point, stored as **chunks**, so opening does not replay the whole history.
@@ -267,7 +267,7 @@ written as the program's own types write them, which is not everywhere the shape
 page does not list those shapes: a reader that must rest on what is written here reads the steps.
 
 To check your reader, compare it with `ecadinspect <file> log main --last 50` and the page's Readable view ([the
-inspector](../developer/debugger.md#the-inspector)). `ecad-file/tests/golden/project.ecad` is a small file to begin with.
+inspector](../developer/debugger.md#the-inspector)). `ecad-file/tests/golden/project.ecadproj` is a small file to begin with.
 
 ## The compact form
 
@@ -1142,7 +1142,7 @@ The project becomes read-only, and Save As goes as for damage found beside the o
   `sizes` test adds up what a file is made of, to the byte.
 - **Damaged pages** (`ecad-file/tests/all/container/damaged_pages.rs`): a corpus of damaged copies of the golden
   file, one per redb panic site seen (`ecad-file/tests/damaged/redb-panics.txt`, kept as byte patches to
-  `tests/damaged/base.ecad`, a copy of the golden file kept as it was, since it is read below the
+  `tests/damaged/base.ecadproj`, a copy of the golden file kept as it was, since it is read below the
   records; only a new table or a new redb file format replaces it), is refused
   in words; a panic in a read after open leaves the session going. In the slow set, seeded damage (flipped bits,
   random blocks, zeroed 4 KiB, truncation) to the golden file is opened, read back and verified without a panic

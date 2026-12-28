@@ -37,7 +37,7 @@ fn reads(c: &mut Client, cable: &str) -> Value {
 #[test]
 fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project() {
     let dir = TempDir::new("t028 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("Klemmen -X01 (A).ecad");
+    let path = dir.file("Klemmen -X01 (A).ecadproj");
     let (strip, cable, terms, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         for x in [100, 120, 140, 160] {

@@ -668,17 +668,17 @@ fn save_as_saves_the_demo_where_the_dialog_chose() {
     let dir = tmp.path().to_path_buf();
     let folder = dir.join("made by the dialog");
     std::fs::create_dir_all(&folder).unwrap();
-    let target = folder.join("conveyor.ecad");
+    let target = folder.join("conveyor.ecadproj");
     let asked = picker(&mut h, vec![craft_host::Picked::Saved { path: target.clone(), file_type: None }]);
     h.state_mut().request_save_as();
     h.run_steps(6);
     let request = asked.requests().first().cloned().expect("the system's Save dialog was asked for");
     assert_eq!(request.kind, craft_host::PickKind::Save);
-    assert_eq!(request.file_name.as_deref(), Some("demo.ecad"), "it suggests the current file's name");
+    assert_eq!(request.file_name.as_deref(), Some("demo.ecadproj"), "it suggests the current file's name");
     assert_eq!(file_of(&mut h), Some(target.to_string_lossy().into_owned()), "saved where chosen");
     assert!(std::fs::metadata(&target).is_ok_and(|m| m.len() > 0));
     let log: Vec<String> = h.state().cad.session.log.iter().rev().take(10).cloned().collect();
-    assert!(log.iter().any(|l| l.starts_with("Saved to ") && l.contains("conveyor.ecad")), "{log:?}");
+    assert!(log.iter().any(|l| l.starts_with("Saved to ") && l.contains("conveyor.ecadproj")), "{log:?}");
     assert!(log.iter().filter(|l| l.starts_with("Saved")).all(|l| !l.contains("transaction")), "{log:?}");
     assert!(matches!(h.state().shell.saved_at, Some((_, ecad_app::shell::status_bar::Since::Saved))), "the status bar says saved");
 }
@@ -730,7 +730,7 @@ fn the_demo_opens_on_the_background_pool() {
     // A file that is no project: nothing opens and a dialog says why.
     h.state_mut().close_project();
     h.run_steps(2);
-    let not = dir.join("not a project.ecad");
+    let not = dir.join("not a project.ecadproj");
     std::fs::write(&not, b"text").unwrap();
     h.state_mut().open_project_in_background(&not.to_string_lossy());
     assert!(!h.state_mut().wait_opened(std::time::Duration::from_secs(20)));

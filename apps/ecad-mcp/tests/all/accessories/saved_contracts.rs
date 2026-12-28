@@ -36,7 +36,7 @@ fn reads(c: &mut Client) -> Value {
 #[test]
 fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t030 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("Klemmen -X01 (A).ecad");
+    let path = dir.file("Klemmen -X01 (A).ecadproj");
     let (strip, terms, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         for x in [100, 110, 120, 130, 140, 150, 160, 170] {

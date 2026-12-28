@@ -191,7 +191,7 @@ pub fn reply_to(source: Option<&dyn Source>, req: &Request) -> String {
 
 /// `not-open`.
 pub fn not_open() -> Problem {
-    Problem::new("not-open", "No file is open.", "Drop a .ecad file on the page, or start with: ecadinspect serve <file>")
+    Problem::new("not-open", "No file is open.", "Drop a .ecadproj file on the page, or start with: ecadinspect serve <file>")
 }
 
 /// What `source` offers.
@@ -243,9 +243,10 @@ fn op(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
         "row" => store(s).and_then(|st| row(st, req)),
         "check_chain" => match s.chain() {
             Some(c) => Ok(report_json(c)),
-            None => {
-                Err(s.problem().cloned().unwrap_or_else(|| Problem::new("unavailable", "The chain was not checked.", "Open a `.ecad` project file.")))
-            }
+            None => Err(s
+                .problem()
+                .cloned()
+                .unwrap_or_else(|| Problem::new("unavailable", "The chain was not checked.", "Open a `.ecadproj` project file."))),
         },
         "invariants" => model(s).map(|o| invariants(&o.doc)),
         "verify" => Ok(verify_json(&s.verify())),
@@ -261,7 +262,7 @@ fn store(s: &dyn Source) -> Result<&Store, Problem> {
     s.store().ok_or_else(|| {
         s.problem()
             .cloned()
-            .unwrap_or_else(|| Problem::new("unavailable", "The file has no tables this build reads.", "Open a `.ecad` project file."))
+            .unwrap_or_else(|| Problem::new("unavailable", "The file has no tables this build reads.", "Open a `.ecadproj` project file."))
     })
 }
 

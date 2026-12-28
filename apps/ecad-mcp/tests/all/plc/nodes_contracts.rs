@@ -142,7 +142,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
 #[test]
 fn plc_node_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045a Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("SPS -N01 (Node).ecad");
+    let path = dir.file("SPS -N01 (Node).ecadproj");
     let (ids, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let ids = writes_a(&mut c);
@@ -174,7 +174,7 @@ fn plc_node_writes_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn plc_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("SPS -N01 (Node).ecad");
+    let path = dir.file("SPS -N01 (Node).ecadproj");
     let (ids, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let ids = writes_a(&mut c);
@@ -239,7 +239,7 @@ fn hostile_plc_params_are_refused_and_record_nothing() {
 #[test]
 fn merge_preview_names_nodes_by_tag() {
     let dir = TempDir::new("t045 merge");
-    let path = dir.file("merge plc.ecad");
+    let path = dir.file("merge plc.ecadproj");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     let a01 = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "node");
     let a20 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [200, 0], "tag": "-A20"})), "node");
@@ -293,7 +293,7 @@ fn the_plc_commands_describe_and_answer_as_their_types() {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
     let dir = TempDir::new("plc typed");
-    let mut c = Client::new(EcadMcp::create(&dir.file("plc.ecad"), Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&dir.file("plc.ecadproj"), Options { write: true, agent: None }).unwrap());
     for id in [
         "plcslot",
         "plcnodes",

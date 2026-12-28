@@ -101,7 +101,7 @@ fn a_project_held_by_another_is_busy() {
 #[test]
 fn a_file_that_is_damaged_is_a_damaged_file() {
     let dir = TempDir::new("refusal-damaged");
-    let path = dir.file("cabinet.ecad");
+    let path = dir.file("cabinet.ecadproj");
     drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     // Every page after the first is spoilt.
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();

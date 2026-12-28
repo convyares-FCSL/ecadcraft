@@ -58,7 +58,7 @@ fn assert_consistent(t: &StartupTiming) {
 #[test]
 fn headless_marks_are_monotonic_and_add_up() {
     // (before main, project file, expected origin)
-    let missing = std::env::temp_dir().join("ecad-startup-contracts-no-such-file.ecad");
+    let missing = std::env::temp_dir().join("ecad-startup-contracts-no-such-file.ecadproj");
     let missing = missing.to_string_lossy().into_owned();
     let rows: Vec<(Option<Duration>, Option<&str>, Origin)> = vec![
         (None, None, Origin::Main),
@@ -241,7 +241,7 @@ fn the_clock_rate_is_read_from_the_auxiliary_vector() {
 fn opening_a_saved_project_marks_the_shell_then_the_project() {
     let tmp = tempfile::Builder::new().prefix("ecad-startup-tester-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    let path = dir.join("timed.ecad").to_string_lossy().into_owned();
+    let path = dir.join("timed.ecadproj").to_string_lossy().into_owned();
     {
         let mut first = App::new(None).unwrap();
         first.save_as(&path).unwrap();

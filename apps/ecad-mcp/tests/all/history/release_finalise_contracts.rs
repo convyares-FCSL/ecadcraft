@@ -11,13 +11,13 @@ use serde_json::{Value, json};
 use crate::mcp_contracts::{AGENT, Client, TempDir};
 
 fn root(dir: &TempDir) -> PathBuf {
-    Path::new(&dir.file("demo.ecad")).parent().unwrap().to_path_buf()
+    Path::new(&dir.file("demo.ecadproj")).parent().unwrap().to_path_buf()
 }
 
-/// Saved `<dir>/demo.ecad`: one wire, drawing number D-1001, Rev A issued, Rev B pending; with
+/// Saved `<dir>/demo.ecadproj`: one wire, drawing number D-1001, Rev A issued, Rev B pending; with
 /// `provisional`, two provisional coils.
 fn project(dir: &TempDir, provisional: bool) -> (Client, String) {
-    let path = dir.file("demo.ecad");
+    let path = dir.file("demo.ecadproj");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     c.exec("wire", json!({"points": [[60, 0], [120, 0]]}));

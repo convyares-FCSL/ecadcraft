@@ -9,7 +9,7 @@ its input and pass hooks run each frame). What a person sees and clicks inside t
 
 ## Contents
 - `src/main.rs`: the thin `main`.
-- `args`: `parse_args` and `Invocation`: the command line (`[<project.ecad>]`, `--snapshots <folder>`, `--control PORT`).
+- `args`: `parse_args` and `Invocation`: the command line (`[<project.ecadproj>]`, `--snapshots <folder>`, `--control PORT`).
 - `window`: window size and place, who draws its frame, and whether a window state was saved.
 - `surface`, `samples`: how frames are presented, and the samples per pixel.
 - `folder`, `host`: the folder for new projects, the login name, the file manager, the local clock and the page view's file dialog: everything the app needs from the operating system.

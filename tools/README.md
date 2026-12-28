@@ -11,7 +11,7 @@ scripts either: a script is a command of `xtask`, so it is the same on Windows a
 | --- | --- |
 | [`xtask/`](xtask/README.md) | The project's own commands, run as `cargo xtask <command>`: checks, tests of what changed, the demo, the release build |
 | [`ecad-bench/`](ecad-bench/README.md) | Measures opening, drawing, editing and saving on made-up projects of three sizes |
-| [`ecad-inspector/`](ecad-inspector/README.md) | Shows what an `.ecad` file holds, as text or in a web page. It never writes one |
+| [`ecad-inspector/`](ecad-inspector/README.md) | Shows what an `.ecadproj` file holds, as text or in a web page. It never writes one |
 
 ## What it may depend on
 

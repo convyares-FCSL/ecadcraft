@@ -27,7 +27,7 @@ fn row(p: &std::path::Path, key: &[u8]) -> Option<serde_json::Value> {
 fn an_unknown_version_kind_row_is_kept() {
     let dir = TempDir::new("merge-forward");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let store = Store::create(&p).unwrap();
     let mut proj = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 2_000).unwrap().0;
     f.ledger.mark_persisted(f.ledger.head()).unwrap();

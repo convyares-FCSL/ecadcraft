@@ -328,7 +328,7 @@ fn with_writes_off_every_catalogued_command_but_the_read_ones_is_refused_and_not
 #[test]
 fn with_writes_off_notifications_cannot_change_or_save_the_project() {
     let dir = TempDir::new("notify");
-    let path = dir.file("held.ecad");
+    let path = dir.file("held.ecadproj");
     {
         let mut w = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         w.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
@@ -470,7 +470,7 @@ fn multi_line_text_and_draw_order_are_not_offered_through_mcp() {
 #[test]
 fn saving_in_a_folder_with_spaces_and_reopening_without_ecad_mcp_shows_the_agent() {
     let dir = TempDir::new("save");
-    let path = dir.file("agent project.ecad");
+    let path = dir.file("agent project.ecadproj");
     {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         three_wires(&mut c);
@@ -499,7 +499,7 @@ fn saving_in_a_folder_with_spaces_and_reopening_without_ecad_mcp_shows_the_agent
 #[test]
 fn without_write_the_save_tool_leaves_the_file_byte_for_byte() {
     let dir = TempDir::new("nosave");
-    let path = dir.file("p.ecad");
+    let path = dir.file("p.ecadproj");
     {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
@@ -509,7 +509,7 @@ fn without_write_the_save_tool_leaves_the_file_byte_for_byte() {
     {
         let (s, _) = EcadMcp::open(&path, Options::default()).unwrap();
         let mut c = Client::new(s);
-        for args in [json!({}), json!({"path": null}), json!({"path": dir.file("q.ecad")})] {
+        for args in [json!({}), json!({"path": null}), json!({"path": dir.file("q.ecadproj")})] {
             let r = c.call("save", args.clone());
             assert_eq!(r["isError"], json!(true), "{args}: {r}");
         }
@@ -519,7 +519,7 @@ fn without_write_the_save_tool_leaves_the_file_byte_for_byte() {
         }
     }
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
-    assert!(!std::path::Path::new(&dir.file("q.ecad")).exists());
+    assert!(!std::path::Path::new(&dir.file("q.ecadproj")).exists());
 }
 
 // ---------- hostile input ----------
@@ -696,8 +696,8 @@ fn scripted_session(path: &str) -> Vec<u8> {
 #[test]
 fn stdio_the_binary_on_a_path_with_spaces_with_and_without_write() {
     let dir = TempDir::new("stdio");
-    let path = dir.file("agent project.ecad");
-    let other = dir.file("other copy.ecad");
+    let path = dir.file("agent project.ecadproj");
+    let other = dir.file("other copy.ecadproj");
 
     // Create the project (the person's step), then serve it without --write.
     let (_, code, err) = run_binary(&["--create", &path], b"", &dir);
@@ -752,7 +752,7 @@ fn stdio_the_binary_on_a_path_with_spaces_with_and_without_write() {
 fn stdio_a_backslash_path_and_a_second_server_on_a_held_file() {
     let dir = TempDir::new("held");
     // Backslashes on Windows; the platform separator elsewhere.
-    let path = dir.file("held.ecad");
+    let path = dir.file("held.ecadproj");
     let (_, code, err) = run_binary(&["--create", &path], b"", &dir);
     assert_eq!(code, Some(0), "{err}");
     // --create on an existing file is refused, and the file is kept.

@@ -192,10 +192,10 @@ fn closing_a_page_window_asks_about_the_project() {
     h.run("newpage", json!({"title": "2"})).unwrap();
     // A project that was never saved has no file name: Save asks for one (Save As).
     h.s.active = 0;
-    h.run("saveas", json!({"path": "demo.ecad"})).unwrap();
+    h.run("saveas", json!({"path": "demo.ecadproj"})).unwrap();
     h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
     assert_eq!(h.s.docs.len(), 1, "one page window");
-    assert_eq!(h.s.docs[0].path.as_deref(), Some("demo.ecad"), "the page window carries the project path");
+    assert_eq!(h.s.docs[0].path.as_deref(), Some("demo.ecadproj"), "the page window carries the project path");
     // The desktop app's `keep_open`: closing the page window asks nothing and the project stays open,
     // unsaved, with no page shown; showing a page opens the window again.
     h.project.configure(&mut h.s, |p| p.display.keep_open = true).unwrap();

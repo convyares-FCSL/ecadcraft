@@ -50,29 +50,29 @@ fn save_as(t: &mut App, typed: &str) -> Option<String> {
 fn reserved_device_names_are_refused_in_every_spelling() {
     let home = Path::new(if cfg!(windows) { r"C:\Users\tester" } else { "/home/tester" });
     let refused = [
-        "CON .ecad",
-        "con.tar.ecad",
+        "CON .ecadproj",
+        "con.tar.ecadproj",
         "dir/Prn",
-        r"dir\AUX.ecad",
-        r"~\COM9.ecad",
-        "~/lpt9.ECAD",
-        r"\\server\share\NUL.ecad",
+        r"dir\AUX.ecadproj",
+        r"~\COM9.ecadproj",
+        "~/lpt9.ECADPROJ",
+        r"\\server\share\NUL.ecadproj",
         "C:/dev/ecad-projects/com1",
     ];
     for typed in refused {
         let e = normalize_with(typed, Some(home)).expect_err(typed).to_string();
         assert!(e.contains("reserve"), "{typed:?}: {e}");
     }
-    for ok in ["COM10.ecad", "NULL.ecad", "conduit", "AUXILIARY.ecad", "lpt.ecad", "prn-plan"] {
+    for ok in ["COM10.ecadproj", "NULL.ecadproj", "conduit", "AUXILIARY.ecadproj", "lpt.ecadproj", "prn-plan"] {
         assert!(normalize_with(ok, Some(home)).is_ok(), "{ok:?}");
     }
 }
 
-/// Windows strips a trailing dot from a file name, so `demo.ecad.` would silently become another
-/// name: it must not be accepted as a `.ecad` path as typed.
+/// Windows strips a trailing dot from a file name, so `demo.ecadproj.` would silently become another
+/// name: it must not be accepted as a `.ecadproj` path as typed.
 #[test]
 fn a_trailing_dot_is_not_accepted_as_typed() {
-    for typed in ["demo.ecad.", "demo.", r"C:\dev\demo.ecad."] {
+    for typed in ["demo.ecadproj.", "demo.", r"C:\dev\demo.ecadproj."] {
         let got = normalize_with(typed, None);
         assert!(got.as_deref().map_or(true, |p| !p.ends_with('.')), "{typed:?} gave {got:?}");
     }
@@ -96,8 +96,8 @@ fn hostile_paths_never_panic() {
         "C:".into(),
         r"\\".into(),
         r"\\?\C:\dev\x".into(),
-        "\u{202e}gnp.ecad".into(),
-        "con\u{0}.ecad".into(),
+        "\u{202e}gnp.ecadproj".into(),
+        "con\u{0}.ecadproj".into(),
         long.clone(),
         format!("~/{long}"),
         "....".into(),
@@ -187,10 +187,10 @@ fn a_missing_folder_is_not_created() {
 fn a_case_variant_opens_the_same_project_on_windows() {
     let d = TempDir::new("case-open");
     let mut t = new_app(None, None);
-    let own = d.0.join("Plan.ecad").display().to_string();
+    let own = d.0.join("Plan.ecadproj").display().to_string();
     assert_eq!(save_as(&mut t, &own), None);
     t.close_project();
-    let upper = d.0.join("PLAN.ECAD").display().to_string();
+    let upper = d.0.join("PLAN.ECADPROJ").display().to_string();
     t.open_project(&upper).unwrap();
     assert!(t.status().unwrap().file.read_only.is_none());
     t.cad.run("wire", json!({"points": [[0, 20], [40, 20]]})).unwrap();
@@ -199,7 +199,7 @@ fn a_case_variant_opens_the_same_project_on_windows() {
     let files = std::fs::read_dir(&d.0)
         .unwrap()
         .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("ecad")))
+        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case(ecad_file::binding::ENDING)))
         .count();
     assert_eq!(files, 1);
 }
@@ -211,9 +211,9 @@ fn a_case_variant_opens_the_same_project_on_windows() {
 fn a_second_opener_through_another_spelling_is_read_only() {
     let d = TempDir::new("case-lock");
     let mut first = new_app(None, None);
-    let own = d.0.join("Shared.ecad").display().to_string();
+    let own = d.0.join("Shared.ecadproj").display().to_string();
     assert_eq!(save_as(&mut first, &own), None);
-    let other = d.0.join("sHARED.ecad").display().to_string().replace('\\', "/");
+    let other = d.0.join("sHARED.ecadproj").display().to_string().replace('\\', "/");
     ecad_engine::install();
     let mut second = App::with_file(None, &other).unwrap();
     let s = second.status().unwrap();
@@ -310,7 +310,7 @@ fn tilde_without_a_home_says_what_to_do() {
 fn an_unopenable_project_argument_is_reported_in_the_window() {
     let d = TempDir::new("missing-arg");
     ecad_engine::install();
-    for name in ["nothere.ecad", "CON.ecad"] {
+    for name in ["nothere.ecadproj", "CON.ecadproj"] {
         let typed = d.0.join(name).display().to_string();
         let t = App::with_file(None, &typed).unwrap();
         let notice = t.notice().unwrap_or_default().to_string();
@@ -336,7 +336,7 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     }
     let mut t = new_app(None, None);
     let typed = unc.join("over unc").display().to_string();
-    let saved_as = format!("{typed}.ecad");
+    let saved_as = format!("{typed}.ecadproj");
     let model = t.cad.session.doc().unwrap().model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).count();
     let p = t.project().unwrap().clone();
     let history = p.read(&mut t.cad.session, |p, _| p.ledger.head() as usize).unwrap();
@@ -345,7 +345,7 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     let s = t.status().unwrap();
     assert!(!s.file.unconfirmed, "{:?}", s.file);
     assert_eq!(s.file.path.as_deref(), Some(saved_as.as_str()), "bound to the written file");
-    assert!(d.0.join("over unc.ecad").is_file());
+    assert!(d.0.join("over unc.ecadproj").is_file());
     t.close_project();
     assert!(t.pending_close().is_none(), "nothing to ask");
     t.open_project(&saved_as).unwrap();
@@ -373,9 +373,9 @@ fn dot_and_drive_relative_names_are_refused_in_the_dialog() {
         ("..", "not .."),
         ("C:", "relative to drive C:"),
         ("C:name", "relative to drive C:"),
-        ("d:demo.ecad", "relative to drive d:"),
+        ("d:demo.ecadproj", "relative to drive d:"),
         ("demo.", "trailing dot"),
-        (".ecad", "not .ecad"),
+        (".ecadproj", "not .ecadproj"),
     ];
     for (typed, why) in rows {
         let e = save_as(&mut t, typed).unwrap_or_default();
@@ -385,7 +385,7 @@ fn dot_and_drive_relative_names_are_refused_in_the_dialog() {
     assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 0);
 }
 
-/// `.ecad` is added exactly once, also when the `saveas` command normalises again, and quoted
+/// `.ecadproj` is added exactly once, also when the `saveas` command normalises again, and quoted
 /// paths (Explorer's "Copy as path"), with or without spaces, save to the unquoted file.
 #[test]
 fn the_extension_is_added_once_and_quotes_are_stripped() {
@@ -393,11 +393,11 @@ fn the_extension_is_added_once_and_quotes_are_stripped() {
     std::fs::create_dir_all(d.0.join("My Projects")).unwrap();
     let base = d.0.display().to_string();
     let rows = [
-        (format!("{base}{s}a.ecad", s = std::path::MAIN_SEPARATOR), "a.ecad"),
-        (format!("{base}{s}b", s = std::path::MAIN_SEPARATOR), "b.ecad"),
-        (format!("\"{base}{s}c.ecad\"", s = std::path::MAIN_SEPARATOR), "c.ecad"),
-        (format!("  \"{base}{s}My Projects{s}d e\"  ", s = std::path::MAIN_SEPARATOR), "My Projects/d e.ecad"),
-        (format!("{base}{s}.hidden", s = std::path::MAIN_SEPARATOR), ".hidden.ecad"),
+        (format!("{base}{s}a.ecadproj", s = std::path::MAIN_SEPARATOR), "a.ecadproj"),
+        (format!("{base}{s}b", s = std::path::MAIN_SEPARATOR), "b.ecadproj"),
+        (format!("\"{base}{s}c.ecadproj\"", s = std::path::MAIN_SEPARATOR), "c.ecadproj"),
+        (format!("  \"{base}{s}My Projects{s}d e\"  ", s = std::path::MAIN_SEPARATOR), "My Projects/d e.ecadproj"),
+        (format!("{base}{s}.hidden", s = std::path::MAIN_SEPARATOR), ".hidden.ecadproj"),
     ];
     for (typed, file) in rows {
         let mut t = new_app(None, None);
@@ -406,10 +406,10 @@ fn the_extension_is_added_once_and_quotes_are_stripped() {
         let got = t.status().unwrap().file.path.unwrap();
         assert!(std::fs::canonicalize(&got).is_ok_and(|g| g == std::fs::canonicalize(&want).unwrap()), "{typed} -> {got}");
         assert!(!got.contains('"'), "{got}");
-        assert!(!got.to_ascii_lowercase().ends_with(".ecad.ecad"), "{got}");
+        assert!(!got.to_ascii_lowercase().ends_with(".ecadproj.ecadproj"), "{got}");
     }
     let names: Vec<_> = std::fs::read_dir(&d.0).unwrap().filter_map(Result::ok).map(|e| e.file_name()).collect();
-    assert!(!names.iter().any(|n| n.to_string_lossy().ends_with(".ecad.ecad")), "{names:?}");
+    assert!(!names.iter().any(|n| n.to_string_lossy().ends_with(".ecadproj.ecadproj")), "{names:?}");
 }
 
 /// Mismatched or single quotes never panic and never save a file whose name has a quote.
@@ -445,20 +445,20 @@ fn mismatched_quotes_never_panic() {
 fn legitimate_paths_are_still_accepted() {
     let home = Path::new(if cfg!(windows) { r"C:\Users\tester" } else { "/home/tester" });
     let ok = [
-        (r"C:\demo", r"C:\demo.ecad"),
-        ("C:/demo", "C:/demo.ecad"),
-        (r"C:\dev\..\dev\demo.ecad", r"C:\dev\..\dev\demo.ecad"),
-        (r"\\server\share\demo", r"\\server\share\demo.ecad"),
-        (r"\\server\share\My Folder\demo.ecad", r"\\server\share\My Folder\demo.ecad"),
-        (r"\\?\C:\dev\demo", r"\\?\C:\dev\demo.ecad"),
-        (".hidden", ".hidden.ecad"),
-        ("v1.2", "v1.2.ecad"),
-        ("plan.v2.ecad", "plan.v2.ecad"),
-        ("/home/zoë/plan", "/home/zoë/plan.ecad"),
+        (r"C:\demo", r"C:\demo.ecadproj"),
+        ("C:/demo", "C:/demo.ecadproj"),
+        (r"C:\dev\..\dev\demo.ecadproj", r"C:\dev\..\dev\demo.ecadproj"),
+        (r"\\server\share\demo", r"\\server\share\demo.ecadproj"),
+        (r"\\server\share\My Folder\demo.ecadproj", r"\\server\share\My Folder\demo.ecadproj"),
+        (r"\\?\C:\dev\demo", r"\\?\C:\dev\demo.ecadproj"),
+        (".hidden", ".hidden.ecadproj"),
+        ("v1.2", "v1.2.ecadproj"),
+        ("plan.v2.ecadproj", "plan.v2.ecadproj"),
+        ("/home/zoë/plan", "/home/zoë/plan.ecadproj"),
     ];
     for (typed, want) in ok {
         let got = normalize_with(typed, Some(home));
-        // `v1.2` has the extension `2`: refusing it as "not .ecad" is acceptable; anything else must pass.
+        // `v1.2` has the extension `2`: refusing it as "not .ecadproj" is acceptable; anything else must pass.
         if typed == "v1.2" {
             continue;
         }
@@ -491,13 +491,13 @@ fn tilde_paths_use_one_separator_throughout() {
     let home = Path::new(if cfg!(windows) { r"C:\Users\tester" } else { "/home/tester" });
     let foreign = if cfg!(windows) { '/' } else { '\\' };
     let rows = [
-        ("~/ecad-projects/demo", home.join("ecad-projects").join("demo.ecad")),
-        (r"~\ecad-projects\demo", home.join("ecad-projects").join("demo.ecad")),
-        (r"~/a\b", home.join("a").join("b.ecad")),
-        (r"~\a/b", home.join("a").join("b.ecad")),
-        ("~//a///b", home.join("a").join("b.ecad")),
-        (r"~\\a\\b.ecad", home.join("a").join("b.ecad")),
-        ("~/./a", home.join(".").join("a.ecad")),
+        ("~/ecad-projects/demo", home.join("ecad-projects").join("demo.ecadproj")),
+        (r"~\ecad-projects\demo", home.join("ecad-projects").join("demo.ecadproj")),
+        (r"~/a\b", home.join("a").join("b.ecadproj")),
+        (r"~\a/b", home.join("a").join("b.ecadproj")),
+        ("~//a///b", home.join("a").join("b.ecadproj")),
+        (r"~\\a\\b.ecadproj", home.join("a").join("b.ecadproj")),
+        ("~/./a", home.join(".").join("a.ecadproj")),
     ];
     for (typed, want) in rows {
         let got = normalize_with(typed, Some(home)).unwrap();
@@ -516,7 +516,7 @@ fn the_banner_shows_the_expanded_path_with_one_separator() {
     let home = TempDir::new("r3-banner");
     std::fs::create_dir_all(home.0.join("ecad-projects")).unwrap();
     let foreign = if cfg!(windows) { '/' } else { '\\' };
-    for (typed, file) in [("~/ecad-projects/demo", "demo.ecad"), (r"~\ecad-projects\demo2", "demo2.ecad")] {
+    for (typed, file) in [("~/ecad-projects/demo", "demo.ecadproj"), (r"~\ecad-projects\demo2", "demo2.ecadproj")] {
         let mut t = new_app(Some(&home.0), None);
         assert_eq!(save_as(&mut t, typed), None, "{typed}");
         let want = home.0.join("ecad-projects").join(file).display().to_string();

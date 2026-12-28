@@ -392,7 +392,7 @@ fn raw_methods_are_refused_and_change_nothing_and_a_request_without_the_token_is
     let reqs: Vec<Value> = [
         ("cmdline.input", json!({"text": "line 0,0 1,1"})),
         ("cmdline.script", json!({"text": "line 0,0 1,1\n"})),
-        ("app.open", json!({"path": "x.ecad"})),
+        ("app.open", json!({"path": "x.ecadproj"})),
         ("app.save", json!({})),
         ("ui.click", json!({"x": 1, "y": 1})),
         ("ui.key", json!({"key": "Enter"})),
@@ -572,7 +572,7 @@ fn an_agent_author_found_between_frames_is_reset_and_access_stays_on() {
 fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recorded() {
     let dir = std::env::temp_dir().join(format!("ecad-035-lock-{}", ecad_engine::session_seed()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("lock.ecad").to_string_lossy().into_owned();
+    let path = dir.join("lock.ecadproj").to_string_lossy().into_owned();
     drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
     let port = free_port();
     // The server is given the file, and its first call is a read while no window is open.
@@ -623,7 +623,7 @@ fn an_agent_restore_over_the_persons_steps_is_refused_and_over_its_own_works() {
     // Restore works on a saved project (branches live in its file).
     let dir = std::env::temp_dir().join(format!("ecad-035-restore-{}", ecad_engine::session_seed()));
     std::fs::create_dir_all(&dir).unwrap();
-    h.state_mut().save_as(&dir.join("restore.ecad").to_string_lossy()).unwrap();
+    h.state_mut().save_as(&dir.join("restore.ecadproj").to_string_lossy()).unwrap();
     h.run_steps(1);
     let mut a = server(port, true, "tester");
     let start = log_len(&mut h) as u64;
@@ -1173,8 +1173,8 @@ fn bridged_replies_and_refusals_match_headless_byte_for_byte() {
     lock();
     // The agent refusals and an engine failure: the same words over the bridge and headless.
     let calls: Vec<(&str, Value)> = vec![
-        ("open", json!({"path": "x.ecad"})),
-        ("saveas", json!({"path": "y.ecad"})),
+        ("open", json!({"path": "x.ecadproj"})),
+        ("saveas", json!({"path": "y.ecadproj"})),
         ("new", json!({})),
         ("close", json!({})),
         ("export", json!({"path": "z.dxf"})),
@@ -1239,7 +1239,7 @@ fn refused_failed_and_panicking_agent_calls_leave_the_person_as_author() {
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     // Refused by policy.
-    a.exec_refused(&mut live, "open", json!({"path": "x.ecad"}));
+    a.exec_refused(&mut live, "open", json!({"path": "x.ecadproj"}));
     assert_eq!(live.author(), (Author::User, None));
     assert_eq!(live.person_wire(0.0).author, Author::User, "after a refusal");
     // Failing in the engine.
@@ -1437,7 +1437,7 @@ fn raw_methods_are_refused_and_change_nothing() {
     let mut live = Live::new("write");
     let p = live.port;
     let before = live.log();
-    let target = dir.join("evil.ecad").to_string_lossy().into_owned();
+    let target = dir.join("evil.ecadproj").to_string_lossy().into_owned();
     let cases: Vec<(&str, Value, &str)> = vec![
         ("cmdline.input", json!({"text": "line 0,0 10,0 "}), "ECAD changes go through"),
         ("cmdline.script", json!({"script": "LINE 0,0 10,0\n"}), "ECAD changes go through"),
@@ -1864,13 +1864,13 @@ fn hostile_ecad_requests_are_refused_without_running() {
     let hostile = vec![
         exec(11, json!({"name": "someone else"})),
         exec(12, json!({"command": 5})),
-        exec(13, json!({"command": "open", "params": {"path": "x.ecad"}})),
+        exec(13, json!({"command": "open", "params": {"path": "x.ecadproj"}})),
         exec(14, json!({"params": {"points": [[[[[[0]]]]]]}})),
         exec(15, json!({"line": -1})),
         exec(16, json!({"line": "x"})),
         exec(17, json!({"params": {"points": [[0, 0], [1e308, 1e308]]}})),
         exec(18, json!({"command": "agentaccess", "params": {"mode": "write"}})),
-        line(p, 19, "ecad.tool", json!({"session": s, "name": AGENT, "line": 2, "tool": "save", "arguments": {"path": "elsewhere.ecad"}})),
+        line(p, 19, "ecad.tool", json!({"session": s, "name": AGENT, "line": 2, "tool": "save", "arguments": {"path": "elsewhere.ecadproj"}})),
         line(p, 20, "ecad.tool", json!({"session": s, "name": AGENT, "line": 3, "tool": "nosuchtool", "arguments": {}})),
         line(p, 21, "ecad.tool", json!({"session": s, "name": AGENT, "line": 4, "tool": "ecad_history", "arguments": {"limit": u64::MAX}})),
         line(p, 22, "ecad.bye", json!({"session": session_id(0xFFFF)})),
@@ -2150,7 +2150,7 @@ fn an_agents_change_is_answered_once_the_journal_has_it_and_no_frame_waits_for_t
     let work = live.dir.join("work");
     std::fs::create_dir_all(&work).unwrap();
     let drive = Drive::at(&work);
-    live.h.state_mut().save_as(&work.join("busy.ecad").to_string_lossy()).unwrap();
+    live.h.state_mut().save_as(&work.join("busy.ecadproj").to_string_lossy()).unwrap();
     let mut a = Agent::start(&mut live, "x", true);
     let busy = drive.hold(Held::JournalFlushes);
     let before = live.wires();

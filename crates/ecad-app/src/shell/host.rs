@@ -34,7 +34,7 @@ pub struct Host {
     pub keep_private: ecad_engine::recents::pictures::Keep,
     /// The folder of the sample projects that came with the program ([`ecad_engine::samples`]), when it has one.
     pub samples: Option<std::path::PathBuf>,
-    /// The `.ecad` file names in a folder, sorted (none when it cannot be read); the Open dialog
+    /// The `.ecadproj` file names in a folder, sorted (none when it cannot be read); the Open dialog
     /// lists them to pick from.
     pub list_projects: fn(&Path) -> Vec<String>,
     /// The wall clock, milliseconds since the epoch.

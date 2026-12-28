@@ -288,7 +288,7 @@ fn a_save_on_main_without_meta_active_leaves_the_branch_consistent() {
     for drop_branch_cache in [false, true] {
         let dir = TempDir::new("no-active");
         let mut f = fixture();
-        let p = dir.path("p.ecad");
+        let p = dir.path("p.ecadproj");
         let store = Store::create(&p).unwrap();
         let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 16).unwrap();
         f.ledger.mark_persisted(f.ledger.head()).unwrap();
@@ -359,7 +359,7 @@ fn a_save_on_main_without_meta_active_leaves_the_branch_consistent() {
 fn a_stale_meta_active_opens_on_main_and_an_unreadable_one_is_damage() {
     let dir = TempDir::new("active");
     let f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let store = Store::create(&p).unwrap();
     let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 2_000).unwrap();
     let main = proj.branch();
@@ -396,7 +396,7 @@ fn a_stale_meta_active_opens_on_main_and_an_unreadable_one_is_damage() {
 fn a_reader_opened_earlier_reads_a_branch_written_later() {
     let dir = TempDir::new("reader");
     let mut f = fixture();
-    let p = dir.path("p.ecad");
+    let p = dir.path("p.ecadproj");
     let store = Store::create(&p).unwrap();
     let (mut proj, _) = Project::create(store, PROJECT, &f.ledger, Some(1), WRITER, 16).unwrap();
     f.ledger.mark_persisted(f.ledger.head()).unwrap();

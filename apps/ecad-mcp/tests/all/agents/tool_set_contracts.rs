@@ -147,7 +147,7 @@ fn a_dry_run_returns_the_ops_and_a_diff_and_the_commit_records_those_ops() {
 #[test]
 fn a_dry_run_runs_with_writes_off_and_records_nothing() {
     let dir = TempDir::new("dryrun");
-    let path = dir.file("dry.ecad");
+    let path = dir.file("dry.ecadproj");
     let (from, to) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let (k1, k2) = (coil(&mut c, [30, 65]), coil(&mut c, [90, 65]));

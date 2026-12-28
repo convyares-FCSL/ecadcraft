@@ -7088,7 +7088,7 @@
     "status": "draft"
   },
   "settings.standards.path_of_a_ecad_project": {
-    "en": "Path of a .ecad project",
+    "en": "Path of a .ecadproj project",
     "status": "draft"
   },
   "settings.standards.project_value": {
@@ -7380,7 +7380,7 @@
     "status": "draft"
   },
   "shell.app.ecadcraft_keep_ecad_files_in_a": {
-    "en": "ECAD: keep .ecad files in a local folder.",
+    "en": "ECAD: keep .ecadproj files in a local folder.",
     "status": "draft"
   },
   "shell.app.ecadcraft_the_project_panel_on_the": {
@@ -7564,7 +7564,7 @@
     "status": "draft"
   },
   "shell.dialogs.a_ecad_project_file_the_extension": {
-    "en": "A .ecad project file (the extension is added if missing). Keep projects in a local folder, for example {example}; other locations are unverified.",
+    "en": "A .ecadproj project file (the extension is added if missing). Keep projects in a local folder, for example {example}; other locations are unverified.",
     "status": "draft"
   },
   "shell.dialogs.issue_anyway": {
@@ -7576,7 +7576,7 @@
     "status": "draft"
   },
   "shell.dialogs.no_ecad_files_in_folder": {
-    "en": "No .ecad files in {folder}.",
+    "en": "No .ecadproj files in {folder}.",
     "status": "draft"
   },
   "shell.dialogs.open_project": {

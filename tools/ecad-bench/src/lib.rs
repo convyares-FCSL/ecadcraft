@@ -1,7 +1,7 @@
 //! ecad-bench
 //!
 //! The project load benchmark, run on demand with `cargo xtask bench` (release
-//! build). It generates synthetic projects ([`mod@generate`]), writes them as `.ecad` files, times
+//! build). It generates synthetic projects ([`mod@generate`]), writes them as `.ecadproj` files, times
 //! opening, deriving, the first page and saving one change ([`measure`]), prints a table and
 //! writes the results as JSON to `target/bench/` ([`report`]).
 //!
@@ -143,7 +143,7 @@ pub fn ecad_root(given: Option<&Path>, current: &Path) -> Result<PathBuf, String
 
 /// The file one tier and variant is written to, in `folder`.
 pub fn project_file(folder: &Path, tier: Tier, variant: Variant) -> PathBuf {
-    folder.join(format!("{}-{}.ecad", tier.name, variant.name()))
+    folder.join(format!("{}-{}.{}", tier.name, variant.name(), ecad_file::binding::ENDING))
 }
 
 /// Copy the project an earlier `--keep` wrote to `from` to `to`, to measure the copy.
