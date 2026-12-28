@@ -93,7 +93,7 @@ tables, title-block DXF files, a standard copied from another project). A path i
 folder for new projects) and fills that path in. Where the system cannot show its dialog (some Linux desktops
 without a file-chooser portal), the message says so, and from then on paths are typed: ECAD's own path dialog
 asks for Open and Save As (type a path and press Enter), and the path fields take typing. `.ecadproj` is added when
-missing. In its **Open project…** the `.ecadproj` files of the folder in the path are listed below it: click one to
+missing, and a name with another ending is refused in words. In its **Open project…** the `.ecadproj` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). New projects go in
 **ECADCraft in your Documents folder** on every system, and the first project made there creates it.

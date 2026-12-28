@@ -138,6 +138,9 @@ fn file_names_are_checked_and_completed() {
     assert!(normalize("plan.dxf").unwrap_err().to_string().contains(".ecadproj"));
     assert_eq!(normalize("a/b").unwrap(), "a/b.ecadproj");
     assert_eq!(normalize("a/B.ECADPROJ").unwrap(), "a/B.ECADPROJ");
+    // The program's own name is no ending of a project file: refused like any other, never kept or completed.
+    let typed = format!("plan.{}", "ecad");
+    assert_eq!(normalize(&typed).unwrap_err().to_string(), format!("ECAD projects are saved as .ecadproj files, not .{} ({typed})", "ecad"));
     // `~` is the home folder from the user profile, not `HOME` (see `crates/ecad-app/tests/all/paths_contracts.rs`).
     if let Some(home) = ecad_engine::home() {
         assert_eq!(normalize("~/p").unwrap(), format!("{}.ecadproj", home.join("p").display()));
