@@ -13,7 +13,7 @@
 [Quick start](docs/user/quick-start.md) · [User guides](docs/README.md#user-guides) ·
 [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/convyares-FCSL/ecadcraft/discussions)
 
-<img src="docs/images/main-window.png" alt="ECADCraft's main window: the page list on the left, a motor control schematic on an A3 sheet in the middle, and the page's properties on the right" width="100%">
+<img src="docs/images/main-window.png" alt="ECADCraft's main window: the page list on the left, a motor control schematic on an A3 sheet in the middle, and the panels for the page, its checks and devices closed on the right" width="100%">
 
 </div>
 
