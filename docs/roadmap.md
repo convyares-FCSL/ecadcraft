@@ -730,6 +730,13 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
 | PAN-34 | Cabinets bolted together, in one 3D design: each keeps its own location and layout page, and the design is pulled and pushed as one | A design holds one cabinet | Owner |
 
+**The browser and page numbers**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| UI-39 | The browser's head on one line: the search beside its three icons, and no **Renumber pages** button there | The search has a line of its own under the icons, and the # renumbers | Owner |
+| UI-40 | **Renumber pages** asks first: a box says how many pages get another number, with the old and the new beside each other, and nothing changes until it is confirmed | One press renumbers every page | Owner |
+
 **The website, the videos and the icon**, straight after 0.3.0; the owner is asked first about the web page and the icon
 
 | # | What you get | Today | From |
