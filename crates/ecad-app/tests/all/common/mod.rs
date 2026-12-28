@@ -164,6 +164,13 @@ fn a_dropped_harness_leaves_no_context_behind() {
     assert_eq!(std::sync::Arc::strong_count(&ours), 1, "the context, and the plugin in it, is gone");
 }
 
+/// Held while a picture is made. The system's graphics loader crashes when one thread opens a device while another opens or
+/// closes one, and the tests of a run share one program.
+pub(crate) fn graphics() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// A temporary folder, removed when dropped.
 pub(crate) struct Tmp(pub(crate) PathBuf);
 
