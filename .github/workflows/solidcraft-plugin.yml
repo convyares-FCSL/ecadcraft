@@ -1,0 +1,64 @@
+# The SolidCraft plugin (plugins/solidcraft) has a workspace of its own, which ci.yml does not build. This builds, checks
+# and tests it and makes its package, on a pull request that changes it or what its package is made of, and by hand.
+#
+# Not run here: the end-to-end tests, which need SolidCraft itself (they are ignored, so a run without them does not
+# count them as passed). plugins/solidcraft/README.md says how to run them.
+#
+# No cache is kept: the store is for the main workspace, and this one is small.
+name: SolidCraft plugin
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - plugins/solidcraft/**
+      - LICENSE-MIT
+      - LICENSE-APACHE
+      - rust-toolchain.toml
+      - .github/workflows/solidcraft-plugin.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solidcraft-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_INCREMENTAL: 0
+  WASM: wasm32-unknown-unknown
+
+jobs:
+  plugin:
+    name: SolidCraft plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: plugins/solidcraft
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: rustfmt, clippy
+      # Run in the repository, so it is added to the toolchain rust-toolchain.toml names.
+      - name: WebAssembly target
+        run: rustup target add "$WASM"
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy, as SolidCraft loads it
+        run: cargo clippy --target "$WASM" -p ecad-solidcraft-plugin --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: The component
+        run: cargo build --release --target "$WASM" -p ecad-solidcraft-plugin --locked
+      # The packer checks the package it made, and stops when anything is missing.
+      - name: The package
+        run: cargo run --locked -p ecad-solidcraft-pack -- "target/$WASM/release/ecad_solidcraft_plugin.wasm" "$RUNNER_TEMP/package"
