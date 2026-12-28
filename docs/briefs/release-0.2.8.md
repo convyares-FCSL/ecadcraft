@@ -39,7 +39,7 @@ Recorded sizes of the large bench project (500 pages, 5,000 devices, 25,000 wire
 | lean, about 34,000 changes | 67 MB | [inspector design](../archive/designs/029-inspector.md), section 1 |
 | churned, about 170,000 changes | 134 MB | [saving](../design/saving.md), "Why these times" |
 
-The owner expects 20 to 30 MB with the chosen encoding and compression. The [encoding brief](eep-0003-binary-encoding.md)
+The owner expects 20 to 30 MB with the chosen encoding and compression. The [encoding brief](../archive/plans/eep-0003-binary-encoding.md)
 estimates 25 to 35 MB, or 12 to 20 MB with Zstandard, for the churned project in its own container; that is not measured, and
 the database adds to it. File size does not hold up any earlier release.
 
@@ -56,7 +56,7 @@ open time does not grow with history).
 2. Decide with the numbers: keep `json/1` (perhaps with a better Zstandard setting), or build `bin/1`.
    `bin/1` needs its own canonical form for hashing, a spec section, a codec flag on open, and loses files
    readable by eye; weigh that against size on long histories. The case is file size, not open speed. The
-   binary-encoding proposal is the seed: [eep-0003-binary-encoding.md](eep-0003-binary-encoding.md).
+   binary-encoding proposal is the seed: [eep-0003-binary-encoding.md](../archive/plans/eep-0003-binary-encoding.md).
 3. Whatever is chosen is settled before the freeze. Before it, older files need not open.
 
 ## 2. Freeze readiness

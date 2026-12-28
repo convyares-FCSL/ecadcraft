@@ -376,6 +376,11 @@ struct Mark {
 /// continue the file. Damage after a valid prefix is not an error: [`Recoverable::cut`] says why
 /// the prefix ends.
 pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, JournalError> {
+    whole(path)?.map(|bytes| check(&bytes, file)).transpose()
+}
+
+/// The bytes of the journal at `path`; `None` when there is none, or an empty one.
+fn whole(path: &Path) -> Result<Option<Vec<u8>>, JournalError> {
     let len = match disk::len(path) {
         Ok(0) => return Ok(None),
         Ok(n) => n,
@@ -393,7 +398,57 @@ pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, Journal
     if bytes.iter().all(|b| *b == 0) {
         return Ok(None);
     }
-    check(&bytes, file).map(Some)
+    Ok(Some(bytes))
+}
+
+/// The header of a journal's bytes, and where its first frame begins.
+fn header_of(bytes: &[u8]) -> Result<(Header, usize), JournalError> {
+    let end = bytes.iter().take(MAX_HEADER).position(|b| *b == b'\n').ok_or(JournalError::Header)?;
+    let line = std::str::from_utf8(bytes.get(..end).unwrap_or_default()).map_err(|_| JournalError::Header)?;
+    Ok((Header::parse(line).ok_or(JournalError::Header)?, end + 1))
+}
+
+/// One transaction of a journal, as it is stored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    pub seq: u64,
+    /// The frame's bytes: the record with its length, chain value and checksum.
+    pub frame: Vec<u8>,
+    pub chain: Hash,
+    /// The record as JSON.
+    pub record: serde_json::Value,
+}
+
+/// Every transaction the journal at `path` holds, saved to the file since or not, up to the first that does not read, and why that one does
+/// not (`None` at the journal's end, or a torn last frame). `names` gives the names of a branch of the file. `Ok(None)` as [`read`].
+/// It does not check that the journal continues the file.
+///
+/// # Errors
+/// The journal cannot be read, is too large, or has no valid header; or `names` failed.
+pub fn list(
+    path: &Path, names: impl FnOnce([u8; 16]) -> Result<Names, crate::StoreError>,
+) -> Result<Option<(Vec<Listed>, Option<String>)>, JournalError> {
+    let Some(bytes) = whole(path)? else { return Ok(None) };
+    let (header, mut at) = header_of(&bytes)?;
+    let mut names = names(header.branch).map_err(|e| JournalError::Io(e.to_string()))?.at(header.base_seq);
+    let (mut chain, mut seq) = (header.base_chain, header.base_seq);
+    let mut out = Vec::new();
+    while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
+        match frame(rest, &chain, seq, &mut names) {
+            Frame::Torn => break,
+            Frame::Bad(_) if ends_in_zeros(rest) => break,
+            Frame::Bad(why) => return Ok(Some((out, Some(format!("transaction {}: {why}", seq.saturating_add(1)))))),
+            Frame::Good { tx, chain: own, used } => {
+                let stored = rest.get(..used).unwrap_or_default();
+                let record = stored.get(4..used.saturating_sub(FRAME_OVERHEAD - 4)).unwrap_or_default();
+                let record = record::value(record, &names).map_err(|e| JournalError::Io(e.to_string()))?;
+                (chain, seq) = (own, tx.seq);
+                out.push(Listed { seq, frame: stored.to_vec(), chain, record });
+                at = at.saturating_add(used);
+            }
+        }
+    }
+    Ok(Some((out, None)))
 }
 
 /// The header of the journal at `path`, read alone (at most [`MAX_HEADER`] bytes): what a journal of
@@ -413,9 +468,7 @@ pub fn read_header(path: &Path) -> Result<Header, JournalError> {
 /// # Errors
 /// As [`read`].
 pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError> {
-    let head_end = bytes.iter().take(MAX_HEADER).position(|b| *b == b'\n').ok_or(JournalError::Header)?;
-    let line = std::str::from_utf8(bytes.get(..head_end).unwrap_or_default()).map_err(|_| JournalError::Header)?;
-    let header = Header::parse(line).ok_or(JournalError::Header)?;
+    let (header, mut at) = header_of(bytes)?;
     if header.project != file.project {
         return Err(JournalError::OtherProject);
     }
@@ -428,7 +481,6 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
     if header.base_seq == file.seq && header.base_chain != file.chain {
         return Err(JournalError::Diverged(file.seq));
     }
-    let mut at = head_end + 1;
     let mut names = file.names.clone().at(header.base_seq);
     let mut mark = Mark { end: at as u64, seq: header.base_seq, chain: header.base_chain, frames: 0, names: names.len() };
     let mut start = mark;

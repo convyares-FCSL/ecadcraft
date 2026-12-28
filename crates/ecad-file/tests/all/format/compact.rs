@@ -31,6 +31,18 @@ fn every_kind_of_value_reads_back_the_same() {
     assert_eq!(round(&all), all);
 }
 
+/// The example in `docs/reference/file-format.md`, "The compact form".
+#[test]
+fn the_example_of_the_format_page_reads_as_it_says() {
+    let page = include_str!("../../../../../docs/reference/file-format.md");
+    let example = page.split("For example, read with no names").nth(1).unwrap();
+    let hex: String = example.split("```").nth(1).unwrap().split_whitespace().collect();
+    let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+    let said: Value = serde_json::from_str(example.split("are `").nth(1).unwrap().split('`').next().unwrap()).unwrap();
+    assert_eq!(compact::read::<Value>(&bytes, &Names::default()).unwrap(), said);
+    assert!(example.starts_with(&format!(" known before, these {} bytes", bytes.len())), "{}", bytes.len());
+}
+
 #[test]
 fn every_number_reads_back_as_the_same_number() {
     let mut numbers = vec![0.0, -0.0, 0.1, -0.1, 0.001, 12.5, -2.54, 25.4, 1.0 / 3.0, 1e21, 1e-7, 0.0005, 9e15, 1e300, f64::MIN_POSITIVE, f64::MAX];

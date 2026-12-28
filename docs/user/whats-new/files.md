@@ -2,6 +2,7 @@
 
 - **Home shows your projects as pictures.** Each project on the list has a small picture, its folder and when you last worked on
   it, and the one you pick shows the page it was left on, its pages and its checks. It opens at that page.
+- **A project file is much smaller**, above all one with a long history: a large test project of 170,000 changes went from 135 MB to 17 MB. Nothing is left out of it.
 - **A star keeps a project at the top** of Home, and fifty projects are listed.
 - **Home says when work was kept out of a file**, for example by a power cut, and opens the project to put it back.
 - **A project whose file has moved can be found again** from Home, or taken off the list. ECAD checks that it is the same project.

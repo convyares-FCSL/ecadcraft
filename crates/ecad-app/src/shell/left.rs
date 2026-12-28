@@ -177,21 +177,6 @@ pub fn edge_id(side: Column, card: Option<Card>) -> egui::Id {
     egui::Id::unique(("ecad.shell.side.edge", side as usize, card.map(Card::index)))
 }
 
-/// The least width the headers of each side's cards need: the grip, the longest name, the pin, the menu and the chevron.
-pub(crate) fn sync_least(t: &mut App, ui: &egui::Ui) {
-    for side in [Column::Left, Column::Right] {
-        let names = t
-            .shell
-            .state
-            .cards
-            .column(side)
-            .iter()
-            .map(|c| crate::shell::bar::text_width(ui, c.name(), ecad_widgets::tokens::ui_type::BODY_EMPHASIS));
-        let name = names.fold(0.0, f32::max);
-        t.shell.state.side_least[side as usize] = (space::M + space::L + name + space::S + 2.5 * MORE_W + space::L).ceil();
-    }
-}
-
 /// The inner edge of the cards at each side: drag it and every card there takes that width, in every workspace; a
 /// double-click gives back each workspace's own.
 pub(crate) fn side_edges(t: &mut App, ui: &egui::Ui, slots: &Slots) {
@@ -541,19 +526,22 @@ pub(crate) fn float_card(
     for (dx, dy) in [(0.0, -3.5), (0.0, 0.0), (0.0, 3.5), (3.5, -3.5), (3.5, 0.0), (3.5, 3.5)] {
         ui.painter().circle_filled(pos2(head.left() + space::M + dx, y + dy), 0.8, ecad_widgets::color(dots));
     }
-    let x = crate::shell::bar::text_at(
-        ui,
-        head.left() + space::M + space::L,
-        y,
-        name,
-        ecad_widgets::tokens::ui_type::BODY_EMPHASIS,
-        ecad_widgets::color(s.text),
-    );
     // The chevron and the "…" menu at the right end.
     let chevron = Rect::from_center_size(pos2(head.right() - space::L, y), vec2(CHEVRON, CHEVRON));
     let more = Rect::from_center_size(pos2(chevron.center().x - MORE_W, y), vec2(MORE_W, head.height() - 2.0 * space::XS));
     // The pin, left of the "…" menu.
     let pin = Rect::from_center_size(pos2(more.left() - MORE_W / 2.0, y), vec2(MORE_W, head.height() - 2.0 * space::XS));
+    // The name, cut where the buttons begin.
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        name.to_string(),
+        crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY_EMPHASIS),
+        ecad_widgets::color(s.text),
+    );
+    let from = head.left() + space::M + space::L;
+    job.wrap = egui::text::TextWrapping::truncate_at_width((pin.left() - space::XS - from).max(0.0));
+    let shown = ui.painter().layout_job(job);
+    let x = from + shown.size().x;
+    ui.painter().galley(pos2(from, y - shown.size().y / 2.0), shown, ecad_widgets::color(s.text));
     let room = pin.left() - space::S - x;
     // Cut to a letter or two it says nothing.
     let least = SUMMARY_LEAST.min(crate::shell::bar::text_width(ui, summary, ecad_widgets::tokens::ui_type::SMALL));

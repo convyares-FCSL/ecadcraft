@@ -679,7 +679,6 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-6 ✓ | A licence check on every dependency | Built: `cargo xtask licences` checks every package for Linux and Windows, and the notices of what is copied. Three exceptions stand in `licenses/allowed.json` with the owner's yes; the SolidCraft plugin's packages are not checked | Design |
 | TOOL-13 ✓ | The field reference lists every stored field and the settled words, and a test keeps the two together | Built: `docs/reference/fields.md` gives each field's word in the project file, and a stored field without a line, or a line without a field, fails the tests | Review |
 | TOOL-14 ✓ | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Built: a Restore is recorded as `restore`, beside `merge`, and an undo or redo is known by the step it goes back to | Design |
-| TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
 | TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more. The first page, the Devices list and the redraw did not show it when timed again, so the two versions are timed once more before anything is changed | Owner |
 | TOOL-19 ✓ | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | Built: only something that hangs meets the limit, 4 minutes. Why the group takes about five times as long on Windows as on Linux is not known | Use |
 | TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
@@ -689,17 +688,16 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-5 | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/fil-5-compact-form.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Partly built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record as before. Not built: the sizes in the inspector | Owner |
+| FIL-5 W | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/fil-5-compact-form.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record, each with its two sizes, and [a table](developer/debugger.md#what-a-file-is-made-of) says what a file is made of, in the file and as JSON | Owner |
 | FIL-42 ✓ | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | Built. On the large project the changes of objects take 8.1 MB of the file, 20.8 before (as readable text 9.4 and 40.6); the whole history takes 99.0 MB, 107.2 before. What is left is objects made and removed, and one record for each step. The file on the disk is as large as before (134.7 MB): what is saved is free room in it. Verify and a merge's first preview take longer; the figures are in [the benchmarks](reference/benchmarks.md#the-project-file-by-kind-of-record) | Owner |
 | FIL-48 ✓ | Undoing and redoing over a thousand steps after a power cut is as quick as it was | Built: each undo and redo searched the history again for the edit it is about, to tell a Restore or a merge from an edit; now each older step is read once. On the large project, reopened after 5,000 undos, a redo and the undo after it took 0.4 s each; now only the first step does, and those after it about 0.05 ms, 62 ms at worst. That first one took 0.2 ms before a Restore had a kind of its own | Found building FIL-42 |
-| FIL-6 | Snapshots kept apart from the program's own types | Not built | Design |
 
 **Wiring and reports**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| REP-32 W | Changing a field of a part, such as its supplier, leaves everything else on the strip that uses it: its end plates, brackets and other part lines stay on the BOM | Built: a field set on the part of a terminal, a terminal type or an accessory took the strip's own part lines off, and said nothing | Use |
-| WIR-92 W | Where several cables' screens or cores join at one shell or pin, the wire list and every other list give each the two ends its own cable has | Built: they were paired in an order of their own, so a screen could be listed to a connector its cable does not go to. Two cables' screens between the same two shells, and cables in a ring, are still one short, as a net has one wire fewer than its points | Use |
+| REP-32 ✓ | Changing a field of a part, such as its supplier, leaves everything else on the strip that uses it: its end plates, brackets and other part lines stay on the BOM | Built: a field set on the part of a terminal, a terminal type or an accessory took the strip's own part lines off, and said nothing | Use |
+| WIR-92 W | Where several cables' screens or cores join at one shell or pin, the wire list and every other list give each the two ends its own cable has, and the label on each side of the joint names the cable that runs there | Built: they were paired in an order of their own, so a screen could be listed to a connector its cable does not go to, and the label on both sides of a joint named one cable. Two cables' screens between the same two shells, and cables in a ring, are still one short, as a net has one wire fewer than its points | Use |
 
 ## Release 0.4.0: libraries, parts and standards
 
@@ -730,6 +728,19 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
 | PAN-34 | Cabinets bolted together, in one 3D design: each keeps its own location and layout page, and the design is pulled and pushed as one | A design holds one cabinet | Owner |
+
+**The code**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
+
+**The browser and page numbers**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| UI-39 | The browser's head on one line: the search beside its three icons, and no **Renumber pages** button there | The search has a line of its own under the icons, and the # renumbers | Owner |
+| UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** is the first to ask it; others join as they are found | One press renumbers every page | Owner |
 
 **The website, the videos and the icon**, straight after 0.3.0; the owner is asked first about the web page and the icon
 
@@ -769,7 +780,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | UI-36 | A learning path: short lessons in the app, one after the other, from a first circuit to a finished panel, on the sample projects (SYM-19) | Not built; Quick start and the guides | Owner |
 | UI-37 | More themes: high contrast, and a warm one with a cream page; the themes people commonly use elsewhere are looked at first, and the colours are our own | Light, dark and full dark (UI-1) | Owner |
 | UI-4 | An editor in its own window, for a second screen: the drawing on one, and Devices, Terminals or any other list on the other | Not built | Owner |
-| UI-38 | One top bar, on Windows and on Linux: the line with ECAD, File, the project, the search and Help is the window's own top bar, with minimize, maximize and close at its right end, and the near empty bar above it goes. To check: snapping to the screen's edges and the Snap menu, resizing at every edge, a taskbar that hides, two screens of different scale, a second window and the dialogs, closing while saving; on Linux also a tiling desktop, where the desktop keeps its frame | On Windows it is built ([how](user/workspace.md)), with resizing at every edge and corner. Still open: Linux, where ECAD draws its own bar only where the desktop draws none | Hand |
+| UI-38 W | One top bar, on Windows and on Linux: the line with ECAD, File, the project, the search and Help is the window's own top bar, with minimize, maximize and close at its right end, and the near empty bar above it goes. To check: snapping to the screen's edges and the Snap menu, resizing at every edge, a taskbar that hides, two screens of different scale, a second window and the dialogs, closing while saving; on Linux also a tiling desktop, where the desktop keeps its frame | Built on Windows and on Linux ([how](user/workspace.md)), with resizing at every edge and corner. A tiling desktop on Linux keeps its frame. Not tried by hand yet: a tiling desktop, KDE, and two screens of different scale | Hand |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 
 **Routing**
@@ -931,7 +942,8 @@ zones, rails and trunking at an angle, extend, offset and break, a separate wire
 its own went from the rows that held them.
 
 Dropped on 27 December 2026: a live link with SolidCraft (PAN-18: files both ways are enough), and room kept in the records for what later
-releases store (FIL-13: the file changes freely until 0.5.0).
+releases store (FIL-13: the file changes freely until 0.5.0), and snapshots kept apart from the program's own types (FIL-6: two copies of every
+type to keep in step; looked at again only if old files need it once they have to open).
 
 ## Joined
 

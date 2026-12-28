@@ -101,6 +101,11 @@ by all the other cores. Any other core goes by those whose lines leave no choice
 joins those two, or a net of two points. A core with none to go by goes where the [order of its net](wires.md#draw-a-wire) takes it,
 as a wire of no cable does. With arrows, any of the lines takes the slash, also the one between the arrow and the T.
 
+**Labels at a joint:** where the lines of two cables meet above a pin, the label on each side of the joint is that of the cable
+whose core runs there, also beyond an arrow. A line drawn past the joint in one go has a label for each cable's part of it; each
+moves along its own part. The short piece from the joint down to the pin belongs to both cables, and has no label of its own when it is part of
+a longer line; drawn as a line by itself, it names one of the two. A slash takes the core that runs where it crosses the line.
+
 **What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
 points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there.
 

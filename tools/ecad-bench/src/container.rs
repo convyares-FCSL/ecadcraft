@@ -283,6 +283,12 @@ pub struct Compression {
     pub codecs: Vec<Codec>,
 }
 
+/// The step a `transactions` key names.
+fn seq_of(key: &[u8]) -> Result<u64, ecad_file::StoreError> {
+    let key = key.try_into().map_err(|_| ecad_file::StoreError::Engine("a key of the wrong length".into()))?;
+    Ok(ecad_file::schema::key_seq(key))
+}
+
 /// Compare the `zstd` crate at levels 1 and 3 on the rows and chunks of the version 2 file at `path`.
 ///
 /// # Errors
@@ -295,7 +301,7 @@ pub fn compression(path: &Path) -> Result<Compression, String> {
     let engine = |e: ecad_file::FileError| ecad_file::StoreError::Engine(e.to_string());
     r.raw_rows(|table, key, v| {
         match table {
-            "transactions" => rows.push(ecad_file::steps::StepRow::read(crate::sizes::seq_of(key)?, v).and_then(|r| r.unpacked()).map_err(engine)?),
+            "transactions" => rows.push(ecad_file::steps::StepRow::read(seq_of(key)?, v).and_then(|r| r.unpacked()).map_err(engine)?),
             "chunks" => {
                 let flag = *v.first().ok_or_else(|| ecad_file::StoreError::Engine("empty chunk".into()))?;
                 chunks.push(ecad_file::pack::unpack(flag, v.get(1..).unwrap_or_default()).map_err(engine)?);

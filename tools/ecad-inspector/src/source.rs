@@ -12,6 +12,8 @@ use ecad_file::{Project, Report, Store};
 use ecad_model::Document;
 use serde_json::{Value, json};
 
+use crate::sizes::{self, JournalSteps, Sizes};
+
 /// A refusal in words: a stable `what`, a sentence `why` and a `way_out`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
@@ -62,6 +64,15 @@ pub enum VerifyState {
     },
 }
 
+/// The sizes of what the file is made of, worked out when they are first asked for.
+#[derive(Debug, Clone)]
+pub enum SizesState {
+    NotRun,
+    Running { elapsed_ms: u64 },
+    Done { elapsed_ms: u64, sizes: Arc<Sizes> },
+    Failed(String),
+}
+
 /// A source of everything the protocol shows.
 pub trait Source: Send + Sync {
     fn describe(&self) -> SourceInfo;
@@ -79,6 +90,13 @@ pub trait Source: Send + Sync {
     /// The chain check, computed once on load.
     fn chain(&self) -> Option<&VerifyReport>;
     fn verify(&self) -> VerifyState;
+    /// The sizes of what the file is made of. The first call starts working them out on a thread of its own; none waits for them.
+    fn sizes(&self) -> SizesState;
+    /// The recovery journal beside the file, read now; `None` when there is none, or the file was not opened by path.
+    ///
+    /// # Errors
+    /// It does not read, in words.
+    fn journal(&self) -> Result<Option<JournalSteps>, String>;
     /// The first bytes of the file (shown for unreadable files).
     fn head(&self) -> &[u8];
     /// The file changed on disk since it was opened (served by path only).
@@ -101,8 +119,8 @@ pub struct FileSource {
     opened: Result<Opened, Problem>,
     chain: Option<VerifyReport>,
     verify: Arc<Mutex<(Instant, VerifyState)>>,
-    /// Set when this source is dropped (replaced by a dropped file or a reload): its Verify thread
-    /// stops at its next check.
+    sizes: Arc<Mutex<(Instant, SizesState)>>,
+    /// Set when this source is dropped (replaced by a dropped file or a reload): its threads stop at their next check.
     stop: Arc<AtomicBool>,
     /// The path, length and modified time it was read with (served by path).
     identity: Option<(PathBuf, u64, Option<SystemTime>)>,
@@ -250,6 +268,7 @@ impl FileSource {
             opened: Err(no),
             chain: None,
             verify: Arc::new(Mutex::new((Instant::now(), VerifyState::NotRun))),
+            sizes: Arc::new(Mutex::new((Instant::now(), SizesState::NotRun))),
             stop: Arc::new(AtomicBool::new(false)),
             identity: None,
         }
@@ -335,6 +354,38 @@ impl FileSource {
         }
     }
 
+    /// Start working out the sizes, on a thread of its own.
+    fn start_sizes(&self, store: Arc<Store>) -> SizesState {
+        let (path, len) = (self.path().map(Path::to_path_buf), self.info.size);
+        let (slot, stop) = (self.sizes.clone(), self.stop.clone());
+        let spawned = std::thread::Builder::new().name("ecadinspect-sizes".into()).spawn(move || {
+            let started = Instant::now();
+            let stop = || stop.load(Ordering::Relaxed);
+            let found = match &path {
+                Some(path) => sizes::of_file(path, false, &stop),
+                // Dropped bytes are in the one database in memory: there is nothing to open again.
+                None => store.reader().map(|r| {
+                    let again = || Err(ecad_file::StoreError::Engine("the file is in memory only and cannot be opened again".into()));
+                    sizes::of(Some((r, store)), &again, len, false, &stop)
+                }),
+            };
+            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let state = match found {
+                // Stopped: nobody reads the result any more.
+                Ok(None) => return,
+                Ok(Some(sizes)) => SizesState::Done { elapsed_ms, sizes: Arc::new(sizes) },
+                Err(e) => SizesState::Failed(e.to_string()),
+            };
+            if let Ok(mut g) = slot.lock() {
+                g.1 = state;
+            }
+        });
+        match spawned {
+            Ok(_) => SizesState::Running { elapsed_ms: 0 },
+            Err(e) => SizesState::Failed(e.to_string()),
+        }
+    }
+
     /// Whether this source asked its Verify thread to stop (tests).
     pub fn stopping(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
@@ -384,6 +435,23 @@ impl Source for FileSource {
             },
             Err(_) => VerifyState::NotRun,
         }
+    }
+
+    fn sizes(&self) -> SizesState {
+        let (Ok(mut g), Some(store)) = (self.sizes.lock(), &self.store) else { return SizesState::NotRun };
+        match &g.1 {
+            SizesState::NotRun => {
+                // The thread takes the lock only once it is done, so it waits for this.
+                *g = (Instant::now(), self.start_sizes(store.clone()));
+                g.1.clone()
+            }
+            SizesState::Running { .. } => SizesState::Running { elapsed_ms: u64::try_from(g.0.elapsed().as_millis()).unwrap_or(u64::MAX) },
+            done => done.clone(),
+        }
+    }
+
+    fn journal(&self) -> Result<Option<JournalSteps>, String> {
+        self.path().map_or(Ok(None), sizes::journal_of)
     }
 
     fn head(&self) -> &[u8] {

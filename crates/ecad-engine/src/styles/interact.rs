@@ -364,6 +364,7 @@ impl TextPlace {
             Which::Only => (None, None),
             Which::Leg(l) => (Some(l), None),
             Which::Place(n) => (None, Some(n)),
+            Which::Stretch(x) => (None, Some(x.n)),
             Which::End(_) => return Err(other(ecad_electrical::styles::commands::text_places::END_STAYS)),
         };
         let params = TextplaceParams {

@@ -67,14 +67,41 @@ reads a `.ecad` file and never writes one. Run it from the repository's folder.
 cargo run --release -p ecad-inspector --bin ecadinspect -- <file>.ecad tables
 ```
 
-Views: `tables` (rows and bytes per table, and `meta`), `branches` (each branch, its head and fork point),
+Views: `tables` (rows and bytes per table, and `meta`), `sizes` ([what the file is made of](#what-a-file-is-made-of)), `branches` (each branch, its head and fork point),
 `log <branch> --last 20` (the newest transactions, one JSON record each with its stored size), `versions`
 (named versions, issued revisions and automatic snapshots), `chunk <hash>` (one snapshot chunk) and `verify` (the
 chain, the replay with the commit-time check, then the full check at every snapshot and branch end).
 
+#### What a file is made of
+
+The page's **Tables** tab begins with it, and `ecadinspect <file>.ecad sizes` prints it: for each kind of thing in the file how many there are, the room they
+take, and the size of the same records written out as JSON, the largest first, with the file as the total.
+
+| Row | What it counts |
+| --- | --- |
+| Steps of the history | every step of every branch |
+| Pieces of snapshots | the pieces snapshots are stored in; one that several snapshots share is there once |
+| List of versions and snapshots | versions, revisions, snapshots and merges, each with the pieces it needs |
+| Names and sessions the steps use | written once here instead of in every step, so they have no JSON size |
+| Pictures and other files | kept as they are, so no JSON size |
+| Branches; Facts about the file | the branches; the file's version, project and writer |
+| Index | the keys of all records and the pages by which they are found |
+| Free room | all the rest: empty pages and the ends of pages, with the few the database keeps for itself; later saves use it |
+| Beside it: the recovery journal | steps not in the file yet; not in the total |
+
+- The rows add up to the file, to the byte. JSON is counted without spaces.
+- It reads the whole file, so it is worked out only when the tab is shown, while the page goes on working: about 2 s for the
+  large project. **Reload** counts again.
+- What is damaged counts in the file and not as JSON, and a list under the table says what does not read and why. Records on a damaged page
+  have a row of their own.
+- A step or piece you open says its own two sizes in **Raw** and in **Readable**, and so does a step of the journal, which is in the
+  list of tables as **journal** while there is one. A step in a block has its share of the block in the History tab.
+- `ecad-bench --part sizes <file>` prints the same table and, below it, each op of the history and each kind of object in the snapshots.
+  All of them use `ecad_inspector::sizes`.
+
 **The page, served.** `ecadinspect serve [<file>.ecad] [--port N]` prints an address on `127.0.0.1` carrying a
 per-run token; open it in a browser. The page shows the file's facts, a chain check and Verify's result, and tabs
-for the project and pages, devices, wires and nets, history (branches, log, versions), raw tables (each row
+for the project and pages, devices, wires and nets, history (branches, log, versions), tables (what the file is made of, then each row
 **Readable** or **Raw**) and checks. Lists page 200 rows at a time with a search box; times are UTC. Drop another
 `.ecad` on the page to look at it (held in memory only); **Reload** re-opens the file named on the command line.
 Ctrl+C stops the server.

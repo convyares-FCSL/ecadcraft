@@ -257,12 +257,12 @@ impl LastWindow {
     }
 }
 
-/// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it on Windows, so that
-/// its title bar is the window's only one, and elsewhere only where the desktop draws none (GNOME on Wayland). `ECADCRAFT_TITLEBAR`
-/// (`app` or `system`) decides over both.
+/// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it on Windows and on
+/// Linux, so that its title bar is the window's only one; a tiling desktop keeps its own frame, and so does macOS. `ECADCRAFT_TITLEBAR`
+/// (`app` or `system`) decides over all of them.
 pub fn frame() -> Option<Decision> {
     let decision = policy::decide_for(craft_window::Prefix::new("ECADCRAFT"), Backend::from_env(), TitleBarPref::Integrated);
-    (cfg!(windows) || decision.desktop.ssd == Some(false) || decision.overridden.is_some()).then_some(decision)
+    (!cfg!(target_os = "macos") || decision.overridden.is_some()).then_some(decision)
 }
 
 /// Whether ECAD's title bar carries the window's buttons under `frame`: the frame is ECAD's, and not on macOS, where
@@ -293,13 +293,34 @@ pub fn options(restoring: bool) -> eframe::NativeOptions {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_SIZE, FirstFit, LastWindow, MIN_SIZE, Saved, Screen, Xy, fit_to_monitor, options, saved_window, without_unusable_window};
+    use super::{
+        DEFAULT_SIZE, FirstFit, LastWindow, MIN_SIZE, Saved, Screen, Xy, draws_buttons, fit_to_monitor, options, saved_window,
+        without_unusable_window,
+    };
+    use craft_window::policy::{Backend, Desktop, DesktopKind, Os, Runtime, TitleBarPref, WindowKind, decide};
     use std::time::Duration;
 
     use eframe::egui::{Context, RawInput, Rect, ViewportCommand, ViewportId, ViewportInfo, pos2, vec2};
 
     /// Left panel, tool strip, main view's minimum and right panel at their defaults.
     const THREE_REGIONS: f32 = 264.0 + 48.0 + 760.0 + 340.0;
+
+    #[test]
+    fn on_linux_the_top_bar_is_ecads_but_on_a_tiling_desktop_or_when_asked() {
+        let ours = |kind, backend, asked| {
+            let desktop = Desktop { kind, ssd: None, gtk_theme: None, icon_theme: None };
+            let d = decide(Os::Linux, Runtime::Native, backend, &desktop, WindowKind::Main, TitleBarPref::Integrated, asked);
+            draws_buttons(Some(&d), false)
+        };
+        for backend in [Backend::X11, Backend::Wayland] {
+            for kind in [DesktopKind::Gnome, DesktopKind::Kde, DesktopKind::Other] {
+                assert!(ours(kind, backend, None), "{kind:?} on {backend:?}");
+                assert!(!ours(kind, backend, Some("system")), "{kind:?} on {backend:?}, asked for the desktop's");
+            }
+            assert!(!ours(DesktopKind::Tiling, backend, None), "a tiling desktop on {backend:?}");
+            assert!(ours(DesktopKind::Tiling, backend, Some("app")), "a tiling desktop on {backend:?}, asked for ECAD's");
+        }
+    }
 
     #[test]
     fn the_default_size_shows_the_right_panel_and_fits_1920_by_1080() {

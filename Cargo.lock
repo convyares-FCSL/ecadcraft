@@ -1864,6 +1864,7 @@ dependencies = [
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",
+ "ecad-inspector",
  "ecad-mcp",
  "ecad-model",
  "ecad-store",

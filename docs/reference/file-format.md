@@ -49,6 +49,8 @@ tests, never a routine update.
 | `chunks` | chunk hash (32 bytes) | `flag` ‖ body |
 | `assets` | SHA-256 of the uncompressed bytes (32 bytes) | compression flag (u8) ‖ media type length (u8) ‖ media type ‖ body |
 
+- redb checks the types a table is opened with. Values are `&[u8]` in every table. Keys are `&str` in `meta`, `&[u8]` in `versions`, and
+  arrays of bytes of the length given in the others (`[u8; 16]`, `[u8; 24]`, `[u8; 32]`).
 - Integers in keys are big-endian, so key order is numeric order.
 - `meta`, `branches` and `versions` values are JSON, small enough to read by eye.
 - One `transactions` table holds every branch, so the schema stays fixed as branches come and go.
@@ -185,9 +187,9 @@ content.
 
 | Key | Holds |
 | --- | --- |
-| `page:<PageId>` | the page, the items on it and the representations on it |
+| `page:<PageId>` | `page`, and by ID `items`, `representations` and `routes` (left out while empty): what is on the page |
 | `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM, the output sets and the reports a person made or changed (each left out while empty) |
-| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
+| `model:<kind>:<b>` | by ID, the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -243,6 +245,30 @@ A PNG or JPEG asset is compressed already, so it is stored raw without trying; s
 capped at 64 MiB. For an asset the cap counts the bytes as they come out, whatever size the frame claims, and a frame
 that refers back more than 64 MiB is refused.
 
+## Reading a file with a program of your own
+
+You need redb (the version above, or one that reads its files), Zstandard and SHA-256. To read the whole history of `main`:
+
+1. Open the database for reading only. Check `meta`: `format`, `container_version`, `codec` and `schema_version` ([Versions](#versions-of-the-format)).
+2. `file_id` is the project's ID. `main`'s branch ID and the chain value before its first step come from it ([Hashes](#hashes)). The
+   other branches are in `branches`, each with the step it forked from.
+3. Read the branch's row in `names` into two lists, names and sessions ([Names and sessions](#names-and-sessions)). The whole list may be
+   used from the first step on: a number never changes its meaning on a branch.
+4. Go through `transactions` from the branch ID ‖ 0 to the branch ID ‖ 2^64 − 1. The first byte of a row says whether it is a step (0, 1)
+   or a block (2, 3); cut a block into its records ([Blocks of steps](#blocks-of-steps)).
+5. Work out each step's chain value from the one before it and the record's bytes, and compare it with the row's. After the last one, compare it
+   with the branch's `head`.
+6. Read each record by [the compact form](#the-compact-form). What comes out is the JSON object described at
+   [Transaction records](#transaction-records), and its `ops` applied in order to an empty project give the drawing.
+
+To read only the drawing as it is now, take the branch's row in `versions` that `meta.cache.latest` names, read its `chunks` (each by itself, with
+no names from elsewhere), and apply the steps after its `point`. What a chunk holds is at [`chunks`](#chunks). The objects in it are
+written as the program's own types write them, which is not everywhere the shape a step gives them (`"ByLayer"` for `"by_layer"`), and this
+page does not list those shapes: a reader that must rest on what is written here reads the steps.
+
+To check your reader, compare it with `ecadinspect <file> log main --last 50` and the page's Readable view ([the
+inspector](../developer/debugger.md#the-inspector)). `ecad-file/tests/golden/project.ecad` is a small file to begin with.
+
 ## The compact form
 
 Steps (in the file and in the recovery journal) and chunks are written in a form of ECAD's own (`ecad-file/src/compact/`). It says
@@ -269,6 +295,28 @@ seven bits to a byte, the lowest first, the top bit set on all but the last byte
 | 14 | a list of `n` values | the values |
 | 15 | an object of `n` fields | each key (text, a name or an ID) and its value |
 
+For example, read with no names known before, these 32 bytes
+
+```
+3f  0a 03 74 61 67  28 4b 31  1a 02 61 74  2e f5 b5 13 24  2a 02 69 64  0c 05 00 00 00 00 00 00 00 04
+```
+
+are `{"tag": "K1", "at": [2.5, -3], "id": "953deb0d47b9380a1062fbbe4197f737"}`:
+
+| Bytes | Kind and `n` | Is |
+| --- | --- | --- |
+| `3f` | 15, 3 | an object of three fields |
+| `0a 03 74 61 67` | 10, 0 | the key `tag`, which is name 0 from here on |
+| `28 4b 31` | 8, 2 | the text `K1` |
+| `1a 02 61 74` | 10, 1 | the key `at`, name 1 |
+| `2e` | 14, 2 | a list of two |
+| `f5 b5 13` | 5, 15 + 2,485 | 2,500 thousandths |
+| `24` | 4, 2 | −1 − 2 |
+| `2a 02 69 64` | 10, 2 | the key `id`, name 2 |
+| `0c`, 8 bytes, `04` | 12, 0 | the ID of session 5, session 0 from here on, with the count 0 + 2 |
+
+- "The ID before it" is the one before it written by its session (11 or 12), anywhere in the step or chunk. A whole ID (13) does not
+  count.
 - A number is written as a whole number or as thousandths when that gives exactly the same double back.
 - A key is a name, and so is a type's word where the program writes the type itself (in chunks); one of over 60 bytes is text. In a step,
   words are text, as they come from its JSON.
@@ -283,7 +331,8 @@ Each name and each session is written out once, where it is first used, with the
   may give one number to two names.
 - **The `names` table** holds the list of each branch, so a step is read without reading all before it: CRC-32C of the rest (`u32`), how many
   names there are and how many of them came from the parent (`u32` each), each name's step (`u64`, a parent's step for one from there), length (1
-  byte) and text, how many sessions came from the parent (`u32`), and each session's step and number (`u64` each).
+  byte) and text, how many sessions came from the parent (`u32`), and each session's step and number (`u64` each) up to the end of
+  the row.
 - **The list says nothing the steps do not.** Each new name is in the bytes of the step that uses it first, so the chain covers it. Verify
   makes the list from the steps and compares; a list that is lost or damaged is made again from them.
 - The list is written with the steps that bring something new, in the same write. The program keeps it in memory for the open branch.
@@ -299,8 +348,9 @@ upper half = m(session XOR m(count))
 lower half = m(upper half XOR rotate_left(count, 17) XOR 0x9E3779B97F4A7C15)
 ```
 
-Each step of `m` can be undone, so from the two halves: `count = rotate_right(m⁻¹(lower) XOR upper XOR 0x9E3779B97F4A7C15, 17)` and
-`session = m⁻¹(upper) XOR m(count)`. An ID whose count comes out at 2^40 or more was made some other way, and is written whole.
+A reader needs only these two lines. A writer needs the way back. Each step of `m` can be undone, so from the two halves: `count = rotate_right(m⁻¹(lower) XOR upper XOR 0x9E3779B97F4A7C15, 17)` and
+`session = m⁻¹(upper) XOR m(count)`. `m⁻¹(z)` is `z ^= (z >> 31) ^ (z >> 62); z *= 0x319642B2D24D8EC3; z ^= (z >> 27) ^ (z >> 54);
+z *= 0x96DE1B173F119089; z ^= (z >> 30) ^ (z >> 60); z -= 0x9E3779B97F4A7C15`. An ID whose count comes out at 2^40 or more was made some other way, and is written whole.
 So is the first ID of a session (count 1) that is not in the list yet: each core of a cable has a session of its own with that one ID, which
 would fill the list for nothing. The second ID of a session puts it in the list.
 
@@ -309,6 +359,20 @@ would fill the list for nothing. The second ID of a session puts it in the list.
 Every length is checked against the bytes that are there before anything is read or room is taken for it. Nesting is at most 128 deep, and the text
 that numbers of names and IDs stand for is at most 64 MiB in one value. Bytes after the value, text that is not UTF-8, and a number that no
 name or session has are errors.
+
+## The recovery journal
+
+Beside the project file, `<file>.journal` holds the steps that are not in the file yet (`ecad-file/src/journal.rs`). It is there while a
+project is open and after a crash; a reader that leaves it out misses at most the last seconds of work.
+
+- **Header:** one line of text: `ecad-journal/3`, the project ID and the branch ID (32 hex digits each), then the `seq` (decimal) and the
+  chain value (64 hex digits) of the step it goes on from, with one space between them and a line feed (`\n`) at the end; at most 4,096 bytes.
+- **Then a frame for each step:** the record's length (`u32`), the record, its chain value (32 bytes), and CRC-32C of those three
+  (`u32`). Both numbers are little endian. The record is the one the file gets, never compressed, and goes on from the names the branch
+  had at the header's `seq`.
+- A step whose `seq` is not above the branch's head is in the file already. The first frame that is cut short or does not fit its checksum or chain
+  value ends the journal.
+- **Limits:** a record 16 MiB, 1,000,000 frames, the journal 256 MiB.
 
 ## Transaction records
 
@@ -1073,8 +1137,9 @@ The project becomes read-only, and Save As goes as for damage found beside the o
   any other; the power cut at every disk operation of a save that packs; a damaged block costs its own steps only; a damaged step is
   not packed; blocks of hostile bytes are refused.
 - **The compact form** (`ecad-file/tests/all/format/compact.rs`, `container/names.rs`): every kind of value, every record of the fixture and
-  damaged and hostile bytes; the names of two branches, and a list of names lost, damaged or exchanged. The inspector's
-  `every_op` test writes every op there is and reads it from the file as JSON, Raw and Readable; an op it does not have fails it.
+  the example on this page, damaged and hostile bytes; the names of two branches, and a list of names lost, damaged or exchanged. The inspector's
+  `every_op` test writes every op there is and reads it from the file as JSON, Raw and Readable; an op it does not have fails it. Its
+  `sizes` test adds up what a file is made of, to the byte.
 - **Damaged pages** (`ecad-file/tests/all/container/damaged_pages.rs`): a corpus of damaged copies of the golden
   file, one per redb panic site seen (`ecad-file/tests/damaged/redb-panics.txt`, kept as byte patches to
   `tests/damaged/base.ecad`, a copy of the golden file kept as it was, since it is read below the

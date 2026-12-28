@@ -112,9 +112,10 @@ pub struct Edge {
 const EDGE_W: f32 = 6.0;
 
 impl Edge {
-    /// The width of the cards with the edge under `x`.
+    /// The width of the cards with the edge under `x`: none beyond their outer side.
     pub fn width_at(&self, x: f32) -> f32 {
-        (x - self.outer).abs()
+        let inwards = (self.strip.center().x - self.outer).signum();
+        ((x - self.outer) * inwards).max(0.0)
     }
 
     /// Of `cards`, which stand from `outer`.
@@ -148,10 +149,8 @@ pub const HEAD_H: f32 = 32.0;
 pub const HEAD_GAP: f32 = 6.0;
 /// The left panels' width (Browser, Devices, History).
 pub const LEFT_FLOAT_W: f32 = 262.0;
-/// The least width a card's rows need to be read whole: the left panels' lists, and the fields of the cards about the
-/// selection.
-const LIST_LEAST: f32 = 244.0;
-const FIELDS_LEAST: f32 = 320.0;
+/// The least width of the cards at a side. What does not fit in them is cut off: how narrow they are is the person's choice.
+pub const SIDE_LEAST: f32 = 150.0;
 
 /// How near either end a dragged bottom bar docks there.
 pub const BAR_SNAP: f32 = 48.0;
@@ -190,8 +189,8 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     }
 }
 
-/// The width of the cards at `side` in a window `window` wide: the one its edge was dragged to, never less than the
-/// headers, the rows and the view's content need nor more than a third of the window, or the view's own until then.
+/// The width of the cards at `side` in a window `window` wide: the one its edge was dragged to, never less than
+/// [`SIDE_LEAST`] or what the view's content needs, nor more than a third of the window, or the view's own until then.
 pub(crate) fn side_width(state: &ShellState, side: Column, window: f32) -> f32 {
     // The symbol builder and Publish have content of a fixed width.
     let (own, content) = match side {
@@ -201,8 +200,7 @@ pub(crate) fn side_width(state: &ShellState, side: Column, window: f32) -> f32 {
             (own, if state.own_right() { own } else { 0.0 })
         }
     };
-    let rows = state.cards.column(side).iter().map(|c| if c.is_navigation() { LIST_LEAST } else { FIELDS_LEAST });
-    let least = rows.fold(state.side_least[side as usize], f32::max).max(content);
+    let least = content.max(SIDE_LEAST);
     state.side_width[side as usize].filter(|w| w.is_finite()).map_or(own, |w| w.min(window / 3.0).max(least))
 }
 

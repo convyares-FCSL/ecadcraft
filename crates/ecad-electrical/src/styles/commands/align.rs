@@ -58,6 +58,7 @@ impl TagAt {
             Which::Only => (None, None),
             Which::Place(n) => (Some(n), None),
             Which::Leg(n) => (None, Some(n)),
+            Which::Stretch(x) => (Some(x.n), None),
             Which::End(_) => return None,
         };
         Some(TagAt { representation: l.rep, place, leg })
