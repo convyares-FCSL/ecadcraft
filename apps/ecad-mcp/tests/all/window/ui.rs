@@ -23,7 +23,7 @@ fn dir(what: &str) -> std::path::PathBuf {
 }
 
 /// An app with its own settings folder, Settings ▸ Agent access open.
-fn app_with(settings: &std::path::Path) -> H {
+pub(crate) fn app_with(settings: &std::path::Path) -> H {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();
     t.agent.use_settings(Settings::at(settings));
