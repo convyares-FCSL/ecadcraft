@@ -1,14 +1,16 @@
 # Pictures in the main README and the user guides
 
-**What it is.** The pictures that the repository's [`README.md`](../../README.md) shows and, in `guides/`, those of the
-[user guides](../user/). They are made from the demo project, or from a new one.
+**What it is.** The pictures of the repository's [`README.md`](../../README.md), of two design documents and, in `guides/`, of the
+[user guides](../user/). Those of the app are made from the demo project, or from a new one.
 
 **What it is not.** Never a picture of another product or of a real project.
 
 ## What is in it
 
 - `main-window.png`, `panel-layout.png`, `reports.png`, `schematic-page.png`: taken by `cargo xtask readme-shots`.
-- `panel-3d.jpg`: a page with the drawing SolidCraft made of the demo's panel. It is taken by hand.
+- `panel-3d.jpg`: shown nowhere now. It is an earlier window, and a way of placing a drawing from 3D that is gone. A new one is taken by hand.
+- `panel-side-views.png` and `panel-items.svg`: drawings of a design, not of the app, shown in [side views of a cabinet](../design/panel-side-views.md)
+  and [items on a panel](../design/panel-items.md).
 - `guides/`: taken by `cargo xtask guide-pictures`, never by hand. They are in the program, and Help shows them. The list, with what
   each picture shows, is in `crates/ecad-app/tests/all/shell/guide_pictures.rs`. One with a part of the window on it has a second one
   for the dark theme, `<name>-dark.png`, which Help takes by itself.

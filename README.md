@@ -17,7 +17,7 @@
 
 </div>
 
-ECADCraft draws electrical schematics and panel books. It works out wires, nets, cables, cross-references and reports from
+ECADCraft draws electrical schematics and panel layouts. It works out wires, nets, cables, cross-references and reports from
 what you draw, instead of asking you to set up databases, projects and libraries first. Every project is one `.ecadproj` file
 that records every change, so it opens anywhere, works offline, and is never a black box.
 
@@ -25,47 +25,62 @@ It is for the designer who draws control panels without a CAD administrator: one
 and how: [What ECAD is for](docs/design/product.md).
 
 > **Pre-alpha.** The file format and the model are still changing, and a file from one build may not open in the next until
-> the format is fixed in 0.5.0. Don't use it for production drawings yet. ECADCraft runs natively on Windows and Linux; there
-> is no web build.
+> the format is fixed in 0.5.0. Don't use it for production drawings yet. There is no installer or download: you
+> [build it from source](#try-it), on Windows or Linux.
 
-## What works today
+## What it does today
 
-**Drawing and the project**
-- One `.ecadproj` file per project: save, a lock against two writers, recovery from a damaged file, and an undo history saved
-  with the project, with branches. A [recovery journal](docs/user/recovery.md) keeps unsaved work through a crash.
-- Devices with several symbols each, wire numbers and potentials, cross-references that follow renumbering, continuation
-  arrows across pages, connectors with mating halves, and a symbol builder.
-- Cables from a slash across wires, with cores, traditional and fan views, and a cable manager.
-- Terminal strips and their pages; PLC nodes, slots, channels, signals and an I/O list.
-- Page types, frames, title blocks and generated front pages.
+**Schematics**
+- [Devices](docs/user/devices.md) with several symbols each, such as a coil and its contacts on other pages, with
+  [cross-references](docs/user/references.md) and contact tables that follow every change. A built-in set of IEC symbols, and a
+  [symbol builder](docs/user/library.md) for your own.
+- [Wires](docs/user/wires.md) with numbers and potentials, [cables](docs/user/cables.md) from a slash across the wires, and
+  [connectors](docs/user/connectors.md) with mating halves.
+- [Terminal strips](docs/user/terminal-strips.md) with levels and jumper bars, and [PLC](docs/user/plc.md) nodes, slots, channels and
+  networks, with an I/O list and an I/O test sheet.
+- [Pages](docs/user/pages.md) with frames, title blocks, a cover and a contents page, printed in English, French or German.
 
-**Panel, power and output**
-- A [panel layout](docs/user/panel-layout.md) page: enclosure, plate and door, DIN rails, trunking, cut-outs,
-  dimensions, and devices placed from the schematic.
-- Rule checks, wire and cable ratings, the parts list and other [reports](docs/user/reports.md), and the PDF book.
-  [DXF export](docs/user/publish.md) of every page.
-- [Power budgets and enclosure heat](docs/user/power.md), a
-  [potentials editor](docs/user/wires.md#the-potentials-table), the link to SolidCraft for
-  [3D panel layout](docs/user/panel-3d.md) (export, a SolidCraft plugin, and the 2D drawing placed back),
-  [French and German](docs/user/projects.md#project-info-and-project-settings), and an
-  [Agent panel](docs/user/agent-access.md#the-agent-panel) in the app.
+**Panels**
+- A [panel layout](docs/user/panel-layout.md) to scale: the mounting plate, the door and every side of the enclosure, inside and outside, with
+  rails, trunking (slotted, closed, tray or your own type), comb busbars, cut-outs and fitted plates. A device can be round, stepped or a shape of your own. A depth
+  view shows whether the door shuts, and a drilling drawing gives the holes.
+- The [link to SolidCraft](docs/user/panel-3d.md): the enclosure's devices go to a 3D cabinet through a plugin, and the places, sizes and pictures come
+  back onto the layout page.
 
-**For agents and developers**
-- An MCP server (`ecad-mcp`) with typed reads and dry runs, so an AI agent can read a project and, when you allow it, draw in
-  the running app. Its changes are recorded under its own name and can be undone as one session
-  ([agent access](docs/user/agent-access.md)).
-- A read-only debugger, the `ecadinspect` file inspector, and a load benchmark.
+**Checks and output**
+- [Checks](docs/user/checks.md) of the wiring, tags, parts, ratings and panel. They point things out and never stop you, and each can be turned off.
+- [Wire and cable sizing](docs/user/circuits.md), and [power budgets and enclosure heat](docs/user/power.md).
+- [Reports](docs/user/reports.md) that follow the drawing: the BOM, a purchase list, wire, cable, terminal and connector lists, on a page or as CSV and
+  Excel. [Label files](docs/user/labels.md) for ferrules and devices.
+- [PDF, DXF and print](docs/user/publish.md), and [revisions](docs/user/releases.md) with a comparison and clouds round what changed.
 
-Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, and network pages.
+**The app and the file**
+- [Home](docs/user/projects.md#home) shows your projects as pictures. The [window](docs/user/workspace.md) has one top bar on Windows and Linux, and
+  light, dark and full dark [themes](docs/user/drawing.md#themes). The guides are in the app, under Help.
+- [Saving](docs/user/saving.md) is automatic: there is no Save button, and a [recovery journal](docs/user/recovery.md) keeps the last changes through a crash.
+  The compact file keeps the whole [history](docs/user/history.md), with undo, branches and merge.
+- The interface is in English, with [French and German](docs/user/projects.md#project-info-and-project-settings) as drafts no native speaker has checked.
+- An AI agent can read a project and, when you allow it, draw in it. Its changes carry its name and can be undone as one
+  session ([agent access](docs/user/agent-access.md)).
+
+## What it does not do yet
+
+- **Libraries and parts.** There are no library files to share between projects and no parts catalogue: you type a part's data yourself.
+- **US style.** The built-in symbols are IEC; there are no US symbols or ladder pages.
+- **Routing.** ECADCraft does not route wires through the trunking, so it does not know wire lengths from the panel or how full a run is.
+- **Fault protection.** No earth loop, short circuit or selectivity calculation.
+- **Other systems.** It exports DXF and takes a DXF as a background, but reads no other electrical CAD's projects. There is no macOS or web version.
+
+What is planned, and for when: the [roadmap](docs/roadmap.md).
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/panel-layout.png" alt="A panel layout page: the mounting plate with a DIN rail of devices and trunking, and the door with its buttons and lamp"></td>
-    <td width="50%"><img src="docs/images/panel-3d.jpg" alt="A page holding the 2D drawing of the panel built in SolidCraft, with the plate and door views"></td>
+    <td width="50%"><img src="docs/images/guides/panel-layout-drilling.png" alt="The top of a door's drilling drawing: three holes of 22.5 mm with their tags, measured from the door's corner"></td>
   </tr>
   <tr>
     <td align="center"><b>Panel layout</b>: plate and door, rails, trunking and devices at real size</td>
-    <td align="center"><b>Back from 3D</b>: SolidCraft builds the panel and its drawing comes back to a page</td>
+    <td align="center"><b>Drilling drawing</b>: the holes of a door, a side or a plate, measured from its corner</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/reports.png" alt="The Devices workspace's parts list, grouped by location, with the panel's rail, trunking and enclosure"></td>
@@ -79,18 +94,22 @@ Not yet: symbol libraries and a parts catalogue (0.4.0), tests and FAT sheets, a
 
 ## Try it
 
-You need Rust through [rustup](https://rustup.rs) (the toolchain is pinned, so rustup fetches the right one), a C compiler
-and linker, and git.
+You need git, Rust through [rustup](https://rustup.rs) (it fetches the pinned toolchain by itself), and a C compiler and linker:
+
+- **Windows 11:** the Visual Studio Build Tools with the "Desktop development with C++" workload.
+- **Linux:** `build-essential` and `pkg-config` on Debian or Ubuntu.
+
+The same commands work on both. The first build takes several minutes and several GB of disk.
 
 ```sh
 git clone https://github.com/convyares-FCSL/ecadcraft.git
 cd ecadcraft
-cargo xtask demo                     # writes a small demo project
-cargo run --release -p ecad-desktop  # then open the demo, or start a new project
+cargo xtask demo                     # writes demo.ecadproj, a small motor control panel, and says where
+cargo run --release -p ecad-desktop  # starts the app: Open project… for the demo, or New project
 ```
 
-The [quick start](docs/user/quick-start.md) walks through a first circuit, and
-[Building ECAD](docs/developer/build.md) covers machine setup, Linux packages and build folder sizes.
+Then draw a first circuit with the [quick start](docs/user/quick-start.md). [Building ECAD](docs/developer/build.md) has the rest:
+build settings, WSL and folder sizes.
 
 ## Contributing
 
@@ -110,7 +129,7 @@ the roadmap's [In progress](docs/roadmap.md#in-progress) section.
 | --- | --- |
 | Using ECAD | [Quick start](docs/user/quick-start.md), then the [user guides](docs/README.md#user-guides) by feature |
 | Why it works the way it does | [What ECAD is for](docs/design/product.md), [Decisions](docs/design/decisions.md) |
-| How the code is built | [Architecture](docs/developer/architecture.md), [crates](crates/README.md), [Testing](docs/developer/testing.md) |
+| How the code is built | [Architecture](docs/developer/architecture.md), [crates and how they fit together](crates/README.md), [Testing](docs/developer/testing.md) |
 | Agents and automation | [ecad-mcp](docs/agents/mcp.md), [control protocol](docs/agents/control-protocol.md) |
 | The `.ecadproj` file | [File format](docs/reference/file-format.md) |
 | What comes next | [Roadmap](docs/roadmap.md) |
@@ -119,7 +138,7 @@ Every document is listed in [`docs/README.md`](docs/README.md).
 
 ## What is in this repository
 
-Each folder has a README that says what it is, what it is not and what is in it.
+Each folder with a link has a README that says what it is, what it is not and what is in it.
 
 | Folder | What it holds |
 | --- | --- |
@@ -127,11 +146,12 @@ Each folder has a README that says what it is, what it is not and what is in it.
 | [`crates/`](crates/README.md) | The libraries the programs are made of, one job each |
 | [`plugins/`](plugins/README.md) | Add-ons for other programs (SolidCraft) |
 | [`assets/`](assets/README.md) | The fonts built into the app, each with its licence |
-| [`examples/`](examples/README.md) | The demo project |
+| [`examples/`](examples/README.md) | The demo project and a script, as lists of commands |
+| `samples/` | The list of sample projects that Home offers; it has none yet |
 | [`tests/`](tests/README.md) | Test files that several crates share |
 | [`tools/`](tools/README.md) | For developers, never shipped: the project's commands, the benchmark, the file inspector |
 | [`docs/`](docs/README.md) | The roadmap, the user guides, the design and developer documents, and the archive |
-| [`licenses/`](licenses/README.md) | Licence texts of other people's code that must travel with ours |
+| [`licenses/`](licenses/README.md) | Licence texts of other people's code that must travel with ours, and the licences a dependency may have |
 
 ## Licence
 
