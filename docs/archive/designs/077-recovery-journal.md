@@ -1,7 +1,9 @@
+Historical record (2026-12-01). Not current; see [user/recovery.md](../../user/recovery.md).
+
 # Recovery journal: design
 
-Status: Approved (overseer, 2026-12-01), in review. Item 1 of [release 0.2.5](release-0.2.5.md). The user guide is
-[Recovering unsaved work](../user/recovery.md).
+Status: Approved (overseer, 2026-12-01), in review. Item 1 of [release 0.2.5](../plans/release-0.2.5.md). The user guide is
+[Recovering unsaved work](../../user/recovery.md).
 
 Unsaved transactions live only in the ledger in memory until Save writes them to the `.ecad` file, so a crash
 loses everything since the last save. The journal is a side file that holds those transactions until Save

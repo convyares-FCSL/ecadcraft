@@ -1,3 +1,5 @@
+Historical record (2026-12-03). Not current; see [design/agent.md](../../design/agent.md).
+
 # Agent panel and status: design
 
 Status: Approved 2026-12-03 (all twelve recommendations; owner answers below)
@@ -31,9 +33,9 @@ After the second try:
    switches carry their words after them, wrapping (`control::switch_row`), so no language cuts them.
 9. **Off says how to connect**: turn access on, then `ecad-mcp --connect` with the port shown.
 10. **Closed at the start.** A stored open Agent tab starts as the closed rail on Device.
-Brief: [release-0.2.5.md](release-0.2.5.md), item 8. Builds on the agent tool set
-([agent-tools-design.md](agent-tools-design.md)) and the live bridge as the user guide describes it
-([../user/agent-access.md](../user/agent-access.md)).
+Brief: [release-0.2.5.md](../plans/release-0.2.5.md), item 8. Builds on the agent tool set
+([agent-tools-design.md](076-agent-tools.md)) and the live bridge as the user guide describes it
+([../user/agent-access.md](../../user/agent-access.md)).
 
 ## The goal
 
@@ -144,7 +146,7 @@ Connected:
 - Buttons: **Pause writes** / **Resume** (`agent.panel.pause`), **Disconnect** (`agent.panel.disconnect`,
   quiet). The same commands as the popup.
 
-`control::link` `How to connect an agent` that opens the user guide [agent-access.md](../user/agent-access.md) the way other help links do.
+`control::link` `How to connect an agent` that opens the user guide [agent-access.md](../../user/agent-access.md) the way other help links do.
 Finished: `claude-code finished at 14:31 · 12 changes`, with
 **Dismiss** (`agent.panel.dismiss`, runs `agentsession {"do":"dismiss"}`), which clears the kept record and
 takes the tab off the rail if access is Off.

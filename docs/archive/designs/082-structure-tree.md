@@ -1,10 +1,12 @@
+Historical record (2026-12-04). Not current; see [user/locations.md](../../user/locations.md).
+
 # Design: locations and functions as trees
 
 Status: Approved 2026-12-04. The owner answered all eleven questions as recommended (section 9); the overseer
 approved FP1–FP3 and took FP4's recommendation (section 3). Changed since by the owner: no code for older projects (so
 nothing splits an old flat code), the unused `tag` of an entry goes, and how a symbol's tag shows a location or a function
 is a project setting (5.5).
-Releases: UI groundwork in [0.2.6](release-0.2.6.md), the tree itself in [0.2.8](release-0.2.8.md) (section 6).
+Releases: UI groundwork in [0.2.6](../plans/release-0.2.6.md), the tree itself in [0.2.8](../plans/release-0.2.8.md) (section 6).
 Asked for: the owner, trying the panel layout page: the project's locations and functions are a flat list, which
 is clunky, will not scale, and cannot say "this location is inside that one".
 

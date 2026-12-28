@@ -1,8 +1,10 @@
+Historical record (2026-12-01). Not current; see [agents/mcp.md](../../agents/mcp.md).
+
 # Agent tool set: design
 
 Status: Approved by the overseer 2026-12-01 (all four points); built on `feature/0.2.5-agenttools`, in review
-Brief: [release-0.2.5.md](release-0.2.5.md), item 2. Builds on the agent gate and `list_commands` in
-[../agents/mcp.md](../agents/mcp.md) and [../agents/commands.md](../agents/commands.md).
+Brief: [release-0.2.5.md](../plans/release-0.2.5.md), item 2. Builds on the agent gate and `list_commands` in
+[../agents/mcp.md](../../agents/mcp.md) and [../agents/commands.md](../../agents/commands.md).
 
 ## What an agent gets
 

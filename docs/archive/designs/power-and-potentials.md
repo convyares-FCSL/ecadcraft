@@ -4,7 +4,7 @@ Historical record (2026-12-27). Not current; see [user/power.md](../../user/powe
 
 Status: Approved 2026-12-02. The owner accepted every recommendation in section 16; the overseer approved
 FP1–FP6 (section 1). Matched to the approved panel layout design.
-Brief: [release-0.2.5.md](../../briefs/release-0.2.5.md) items 5 (Power) and 6 ([potentials editor](../../briefs/potentials-editor.md)).
+Brief: [release-0.2.5.md](../plans/release-0.2.5.md) items 5 (Power) and 6 ([potentials editor](../briefs/075-potentials-editor.md)).
 Sources: the rev 4 build spec ("Power: current", "Power: heat", boards 2.07 and 2.08, the Project tabs;
 `docs/archive/discussions/ui-rev4-build-spec.md`), the rating checks design
 (`docs/archive/designs/057-rating-checks.md`) and its user guide [circuits.md](../../user/circuits.md), the rating
@@ -642,7 +642,7 @@ installation, heat transfer, dissipation (enclosure comes from the panel layout)
 - Losses in wires inside the enclosure (I²R of the panel wiring).
 - Power factor and efficiency of loads other than as typed currents; harmonics; phase balance (later: per phase
   sums are a small step once potentials have kinds).
-- Filling datasheet values from parts (0.4.0, [ratings from parts](../../briefs/ratings-from-parts.md)).
+- Filling datasheet values from parts (0.4.0, [ratings from parts](../../briefs/090-ratings-from-parts.md)).
 - 3D, airflow inside the enclosure.
 
 ## 16. Owner questions

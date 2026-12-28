@@ -1,10 +1,12 @@
+Historical record (2026-12-04). Not current; see [user/publish.md](../../user/publish.md).
+
 # DXF export
 
 Status: Approved 2026-12-04 (design and owner answers below); being built on `feature/0.2.5-dxf`
-Brief: [release-0.2.5.md](release-0.2.5.md), item 7.
+Brief: [release-0.2.5.md](../plans/release-0.2.5.md), item 7.
 
 Export pages as DXF beside PDF and Print Book. It goes in the engine's `export/` folder with the other
-formats ([design/layout.md](../design/layout.md)).
+formats ([design/layout.md](../../design/layout.md)).
 
 ## In one paragraph
 

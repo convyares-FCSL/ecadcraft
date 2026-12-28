@@ -1,8 +1,10 @@
+Historical record (2026-12-23). Not current; see [developer/architecture.md](../../developer/architecture.md).
+
 # Leaving CADCraft: one canvas of our own
 
 Status: Approved (owner, 2026-12-23), built: CADCraft is out of the repository, its results are kept as records, and the repository is reorganised as section 6 says
 Release: the doorway (step 0) in `dev` before 0.2.8; the rest on its own branch beside the 0.2.x releases, merged last, as
-part of 0.3.0 ([roadmap](../roadmap.md))
+part of 0.3.0 ([roadmap](../../roadmap.md))
 
 ## Goal
 
@@ -118,7 +120,7 @@ the interactive prompts were not tested.
 | Plain shapes in a title block | A title block has its own list (`BlockItem`): lines and texts, no rectangle, circle, arc or polyline | The same shapes as a page and a symbol, beside its fields, logo and revision table |
 
 A symbol's drawing is already the same list of shapes as a page's (`Primitive`), so one change covers both. These
-rows change the file format, so they belong to the format work of [0.2.8](release-0.2.8.md), before the freeze; this
+rows change the file format, so they belong to the format work of [0.2.8](../plans/release-0.2.8.md), before the freeze; this
 branch only draws and edits them, and storing them is joined on at the [bring-together](#bringing-the-halves-together).
 
 Three fills are the whole list: solid, 45° lines, dots. Another is added when a real drawing needs it. No pattern

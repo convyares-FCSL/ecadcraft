@@ -5,8 +5,8 @@ Historical record (2026-12-01). Not current; see [roadmap.md](../../roadmap.md).
 Status: Done. Merged into `dev` on 2026-12-01 (PR #122).
 Branch: `refactor/0.2.4`, cut from `dev`. Each lane works on its own `feature/0.2.4-<lane>` branch and is
 merged into `refactor/0.2.4` with `--no-ff`; `cargo xtask ci` runs there. One PR goes into `dev` at the end.
-Release ladder: 0.2.4 tidy-up → [0.2.5 features](../../briefs/release-0.2.5.md) → [0.2.6 UI](../../briefs/release-0.2.6.md) →
-[0.2.7 format release](../../briefs/release-0.2.7.md) → 0.3.0, the functional core done well and the format freeze
+Release ladder: 0.2.4 tidy-up → [0.2.5 features](release-0.2.5.md) → [0.2.6 UI](release-0.2.6.md) →
+[0.2.7 format release](release-0.2.7.md) → 0.3.0, the functional core done well and the format freeze
 ([roadmap](../../roadmap.md)).
 
 ## Goal
@@ -282,6 +282,6 @@ New findings, all in this release:
   now follows the ladder and has a "Format freeze at 0.3.0" section (with #179). **B20** = item 6.
 - Already planned: **B13** with item 5.
 
-Placed elsewhere: the format items (B3–B6, A1) in [the format release](../../briefs/release-0.2.7.md), where A2 and A3
+Placed elsewhere: the format items (B3–B6, A1) in [the format release](release-0.2.7.md), where A2 and A3
 are decided too; A4 in phase D; B7 (recovery journal) and A5 (the agent tool set) in
-[0.2.5](../../briefs/release-0.2.5.md); B19 (open off the UI thread) in [0.2.6](../../briefs/release-0.2.6.md).
+[0.2.5](release-0.2.5.md); B19 (open off the UI thread) in [0.2.6](release-0.2.6.md).

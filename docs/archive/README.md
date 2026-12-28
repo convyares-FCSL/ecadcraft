@@ -100,6 +100,12 @@ before them are here too.
 | 073 | | Renames (ecad-engine, dev/xtask) | no brief file; done in commits; no brief file | |
 | 074 | 2026-11-17 | [Engine thinning](briefs/074-engine-thinning.md) | ecad-engine is only the CADCraft adapter; rules to ecad-electrical/model | facts now in [developer/architecture.md](../developer/architecture.md) |
 |  | 2026-12-03 | [Panel layout: the parts still to build](briefs/panel-layout-remaining.md) | What the panel layout page of 0.2.5 left out: trunking fill, deleting an enclosure, the Devices list's Size and Mounting columns | facts now in [user/panel-layout.md](../user/panel-layout.md), [user/devices.md](../user/devices.md) |
+| 058 | 2026-11-14 | [Paged reports](briefs/058-paged-reports.md) | Each report sheet a page of its own; built in 0.2.6 as pages of the book, not step by step from this brief | facts now in [user/reports.md](../user/reports.md) |
+| 075 | 2026-12-01 | [Potentials editor](briefs/075-potentials-editor.md) | The potentials table in project settings | facts now in [user/power.md](../user/power.md) |
+| 081 | 2026-12-04 | [DXF export](briefs/081-dxf-export.md) | Pages as DXF | facts now in [user/publish.md](../user/publish.md) |
+| 083 | 2026-12-23 | [Leaving CADCraft](briefs/083-leaving-cadcraft.md) | Outputs and shell onto `craft-libs`, one canvas crate of our own, the repository reorganised | facts now in [developer/architecture.md](../developer/architecture.md) |
+| 084 | 2026-12-25 | [Small code follow-ups](briefs/084-code-follow-ups.md) | Typed errors, an explicit branch seed, test windows and pictures | facts now in [developer/architecture.md](../developer/architecture.md) |
+| 085 | 2026-12-27 | [The compact form of the project file](briefs/085-compact-form.md) | Encodings and packing measured on the large project, and the form taken | facts now in [reference/file-format.md](../reference/file-format.md) |
 
 ## Quick starts
 
@@ -240,6 +246,13 @@ the short topic notes in [design/](../design/).
 |  | 2026-11-21 | [commands (owner decision 5)](designs/commands-migration.md) | §1 classification of engine src/cmd/* files G/S; §2 the generic runner (Generic, Cx, Outcome, I/O, gate) | facts now in [developer/commands.md](../developer/commands.md) |
 |  | 2026-11-22 | [Source layout: walkthroughs and order of the moves](designs/layout-history.md) | The parts of the layout plan that described the 0.2.3 moves | facts now in [design/layout.md](../design/layout.md) |
 |  | 2026-12-27 | [Power and the potentials editor](designs/power-and-potentials.md) | Power and Heat as designed: the load tree, diversity, derating, the enclosure's heat, the potentials table, and the owner's answers | facts now in [user/power.md](../user/power.md), [user/wires.md](../user/wires.md) |
+| 058 | 2026-11-14 | [paged reports](designs/058-paged-reports.md) | The design for brief 058 | facts now in [user/reports.md](../user/reports.md) |
+| 076 | 2026-12-01 | [agent tool set](designs/076-agent-tools.md) | Typed reads, `connectpoints`, `dry_run` on `execute` | facts now in [agents/mcp.md](../agents/mcp.md) |
+| 077 | 2026-12-01 | [recovery journal](designs/077-recovery-journal.md) | A side journal of unsaved transactions, put back on open | facts now in [user/recovery.md](../user/recovery.md) |
+| 078 | 2026-12-01 | [panel layout page](designs/078-panel-layout.md) | The mounting plate and door to scale, with every device at its size | facts now in [user/panel-layout.md](../user/panel-layout.md) |
+| 079 | 2026-12-03 | [SolidCraft link](designs/079-solidcraft-link.md) | Panel exchange file out and a linked DXF back; the way back is now Update from 3D | facts now in [design/panel-from-3d.md](../design/panel-from-3d.md) |
+| 080 | 2026-12-03 | [agent panel and status](designs/080-agent-panel.md) | The Agent panel, its icon and Settings ▸ Agent access | facts now in [design/agent.md](../design/agent.md) |
+| 082 | 2026-12-04 | [locations and functions as trees](designs/082-structure-tree.md) | Locations inside locations, with move and merge | facts now in [user/locations.md](../user/locations.md) |
 
 ## Discussions
 
@@ -290,3 +303,7 @@ Proposals, roadmaps, the decision log by date and the format specifications as w
 |  | 2026-12-01 | [Release 0.2.4](plans/release-0.2.4.md) | Upstream sync, typed commands and errors, UI string table, rating reader, guards at zero | history only |
 |  | 2026-11-08 | [Road to ECAD v0.1](plans/roadmap-v0.1.md) | v0.1 scope, the target panel, lanes, what was left out | facts now in [roadmap.md](../roadmap.md) |
 |  | 2026-11-09 | [EEP-0002: .ecad format v1](plans/eep-0002-format-v1.md) | The JSON Lines v1 format: record schema, canonical form, hash chain | facts now in [reference/file-format.md](../reference/file-format.md) |
+|  | 2026-12-01 | [Release 0.2.5](plans/release-0.2.5.md) | Features: agent tools, recovery journal, potentials, panel layout, DXF, the SolidCraft link | facts now in [roadmap.md](../roadmap.md) |
+|  | 2026-12-10 | [Release 0.2.6](plans/release-0.2.6.md) | Good to draw with, good to print: the UI, sizes on paper, reports as pages | facts now in [roadmap.md](../roadmap.md) |
+|  | 2026-12-13 | [Release 0.2.7](plans/release-0.2.7.md) | Full parity with the reference pack, for a person and for an agent | facts now in [roadmap.md](../roadmap.md) |
+|  | 2026-12-01 | [Release 0.2.8](plans/release-0.2.8.md) | The format release as first planned; its work was done from the roadmap, with a compact form instead of a freeze | facts now in [reference/file-format.md](../reference/file-format.md) |

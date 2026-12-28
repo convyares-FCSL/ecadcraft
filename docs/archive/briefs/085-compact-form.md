@@ -1,8 +1,10 @@
+Historical record (2026-12-27). Not current; see [reference/file-format.md](../../reference/file-format.md).
+
 # FIL-5: which compact form for the project file
 
 Status: Approved 2026-12-27: the own form, in blocks of 64, no dictionary, no dependency, `prev` not stored. All four steps of "Steps to build"
-are built, as [the format page](../reference/file-format.md#the-compact-form) and [the inspector's guide](../developer/debugger.md#what-a-file-is-made-of) say. As built, the names are a list for each
-branch and not one for the file, and a snapshot chunk carries its own. Follows [EEP-0003](../archive/plans/eep-0003-binary-encoding.md).
+are built, as [the format page](../../reference/file-format.md#the-compact-form) and [the inspector's guide](../../developer/debugger.md#what-a-file-is-made-of) say. As built, the names are a list for each
+branch and not one for the file, and a snapshot chunk carries its own. Follows [EEP-0003](../plans/eep-0003-binary-encoding.md).
 
 **In one line:** the large project's file goes from 134.7 MB to 16.8 MB. Two things do it, and neither is the choice of encoding: old
 steps packed together in blocks (134.7 to 33.7), and IDs written as a session and a count (33.7 to 16.8). The encoding decides the speed.

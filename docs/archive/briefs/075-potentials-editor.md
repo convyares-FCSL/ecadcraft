@@ -1,3 +1,5 @@
+Historical record (2026-12-01). Not current; see [user/power.md](../../user/power.md).
+
 # A potentials editor in the app
 
 Status: Approved for 0.2.5 (2026-12-01), not started

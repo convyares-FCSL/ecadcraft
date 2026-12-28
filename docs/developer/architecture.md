@@ -175,7 +175,7 @@ types, how to test) and its `//!` doc is the detailed reference.
 
 **Plugins for other programs** sit outside this table and outside the workspace: `plugins/<program>/` is a
 Cargo workspace of its own, built on its own (its README), with no ECAD crate as a dependency and no layer. Its
-only contract with ECAD is the published file formats, and ECAD's CI does not build it. `plugins/solidcraft/`
+only contract with ECAD is the published file formats, and it has a check of its own on GitHub. `plugins/solidcraft/`
 is the SolidCraft plugin, built to [the panel exchange file](../reference/panel-exchange.md).
 
 ## The canvas

@@ -112,18 +112,18 @@ A panel book an engineer would hand to a panel builder, done better than the too
 ## Release 0.2.7: full parity
 
 A person through the UI and an agent through MCP can each recreate the reference drawing pack faithfully. Its features are built;
-the rest made its drawings trustworthy. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
+the rest made its drawings trustworthy. Brief: [release-0.2.7.md](archive/plans/release-0.2.7.md).
 
 **Project and tests**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-1 ✓ | The full test suite green, the memory the tests use explained, and the reference pack redrawn and compared as circuits ([brief](briefs/release-0.2.7.md#before-the-tag)) | Built: the full suite passes on Linux and Windows. The tests kept their windows; they free them, and the largest test program went from 6.1 GB to 0.6. The pack is redrawn by script with no wiring fault; six labels on the BOM differ | Review |
+| TOOL-1 ✓ | The full test suite green, the memory the tests use explained, and the reference pack redrawn and compared as circuits ([brief](archive/plans/release-0.2.7.md#before-the-tag)) | Built: the full suite passes on Linux and Windows. The tests kept their windows; they free them, and the largest test program went from 6.1 GB to 0.6. The pack is redrawn by script with no wiring fault; six labels on the BOM differ | Review |
 
 ## Release 0.2.8: saving and the file
 
 Work saves itself, and the records settle so the lanes that follow can store what they need. Brief:
-[release-0.2.8.md](briefs/release-0.2.8.md).
+[release-0.2.8.md](archive/plans/release-0.2.8.md).
 
 **Files, history and format**
 
@@ -133,7 +133,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-1 ✓ | No Save button: work goes into the file as you draw, with a way back to where the session started | Built | Owner |
 | FIL-2 ✓ | Saving tested on OneDrive and on a network drive, and what works said plainly | Built and tested on the PC, 24 December: a Windows share that goes and comes back, somebody else in the file meanwhile, and an OneDrive folder, nothing lost. Not tried: two computers on a real server, a server that hangs, and whether OneDrive had uploaded the file | Review |
 | FIL-7 ✓ | A loaded project is checked in the released app too: the drawing as it opens, the history just after | Built | Design |
-| FIL-10 ✓ | Locations inside locations (site, room, cabinet) and functions as trees, with move and merge ([brief](briefs/structure-tree-design.md)) | Built | Owner |
+| FIL-10 ✓ | Locations inside locations (site, room, cabinet) and functions as trees, with move and merge ([brief](archive/README.md#designs)) | Built | Owner |
 | FIL-25 ✓ | Locations and functions lose their unused tag and keep a description per language; with FIL-10 | Built: the tag is gone; each description is kept under its language, typed in Properties, the table or by command, and the drawings show the drawing language's, else the first there is. Two branches that add one code merge into one entry | Review |
 | FIL-29 ✓ | A page can be drawn on straight after a branch is made or shown | Built | Found by the saving lane |
 | FIL-30 ✓ | The opt-in picture tests look for the sheet's colours of today | Built: they take each colour from the sheet shown, and the drawing's ink from the canvas | Found by the saving lane |
@@ -639,7 +639,7 @@ The app looks and feels finished to someone who opens it for the first time.
 
 ## In parallel: leaving CADCraft
 
-ECAD's life as a CADCraft fork ends here ([brief](briefs/leaving-cadcraft.md)). ECAD has a canvas crate of its own, based on
+ECAD's life as a CADCraft fork ends here ([brief](archive/README.md#briefs)). ECAD has a canvas crate of its own, based on
 CADCraft's work: the drawing, snaps, grips, selection, the command prompt and the editing commands ECAD uses, and nothing else. DXF,
 PDF and printing are on the shared `craft-libs` crates, and CADCraft's code is out of the repository. What is left:
 
@@ -655,7 +655,7 @@ Work of its own beside the releases, one after the other, on the machine that ha
 | PAN-32 ✓ | In the 3D program, three steps: **Pull** the devices and tags from ECAD, as data, into the design of a finished cabinet, again whenever ECAD changes, without touching what is in 3D; **Assign** a tag to a 3D component, one of your own or from its library; **Push** the drawing, with where each stands, its size and its part, for ECAD's **Update from 3D** (PAN-31) | All three are there. **Import/Refresh** brings the data and draws nothing; again, it brings it up to date and names what is new or gone. **Assign/Unassign** gives a part to a device, the mounting plate, the door or the enclosure, one at a time or all that are called as in ECAD, and **Make box** makes a box for a device with no model. The list does not follow an undo or an opened design by itself, as SolidCraft gives such a run too little time: Import/Refresh does. Going to a part inside the cabinet hides the door and the enclosure, which is a step to undo, as SolidCraft has no other way for a plugin. **Export** writes the drawing as a file that **Update from 3D** takes, with what is left out by name. The first update asks once for each rail and trunking run ECAD has already whether 3D's takes its place. A panel stays in SolidCraft's list until its file is deleted by hand, and a copy of a project made with Save As shares the original's subfolder | Owner |
 | FIL-41 ✓ | A panel laid out in 3D arrives as ordinary panel items: each device's place, its rails, trunking, plate and door, and one view for each part, stored once. An update records only what changed, so every old step can be shown and nothing is dropped. No drawing is kept. Dimensions, tags and notes are added in ECADCraft. **Detach** leaves a normal layout. A DXF placed by hand stays, as a plain background with no link to devices | SolidCraft writes all of it to a file (**Export**) and the command `panelfrom3d` takes it into the project; `paneldetach` leaves a normal layout. A layout page draws each device with its view, and the window does all of it. It is the only way back from 3D. A DXF is placed by hand on any page, from the window, by command or by an agent, and is a background only. Tried on a panel of 12 devices: 0.05 MB once, then about 110 bytes for a device moved. A door device's cut-out is drawn at the middle of its box, which for some makers' models is not the axis of the button: 0.7 mm beside it on two tried | Owner |
 | PAN-31 ✓ | **Update from 3D**, one button: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Built, in the window and as commands, with the checks | Owner |
-| PAN-11 ✓ | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
+| PAN-11 ✓ | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](archive/README.md#designs)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
 
 ## Release 0.3.0: the app mostly complete
 
@@ -673,9 +673,9 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
+| TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](archive/README.md#briefs)) | Built | Owner |
 | TOOL-4 ✓ | Every README read and brought up to date, with new screenshots and diagrams | Built: the texts, the diagram of the crates and the pictures are up to date | Owner |
-| TOOL-5 ✓ | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Built: every library crate's errors are typed, or are words that a caller only shows; the seed of a new branch is passed in; a closed window's context goes with it, also when an agent worked in it; pictures of a test run are taken one at a time, as the graphics loader crashed otherwise; tests draw a cable's second end with `addreference`. The hash of a symbol definition stays in ecad-file | Design |
+| TOOL-5 ✓ | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](archive/README.md#briefs)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Built: every library crate's errors are typed, or are words that a caller only shows; the seed of a new branch is passed in; a closed window's context goes with it, also when an agent worked in it; pictures of a test run are taken one at a time, as the graphics loader crashed otherwise; tests draw a cable's second end with `addreference`. The hash of a symbol definition stays in ecad-file | Design |
 | TOOL-6 ✓ | A licence check on every dependency | Built: `cargo xtask licences` checks every package for Linux and Windows, and the notices of what is copied. Three exceptions stand in `licenses/allowed.json` with the owner's yes; the SolidCraft plugin's packages are not checked | Design |
 | TOOL-13 ✓ | The field reference lists every stored field and the settled words, and a test keeps the two together | Built: `docs/reference/fields.md` gives each field's word in the project file, and a stored field without a line, or a line without a field, fails the tests | Review |
 | TOOL-14 ✓ | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Built: a Restore is recorded as `restore`, beside `merge`, and an undo or redo is known by the step it goes back to | Design |
@@ -689,7 +689,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-5 ✓ | The project file is converted from readable records to a compact form that is not read by eye ([brief](briefs/fil-5-compact-form.md)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record, each with its two sizes, and [a table](developer/debugger.md#what-a-file-is-made-of) says what a file is made of, in the file and as JSON | Owner |
+| FIL-5 ✓ | The project file is converted from readable records to a compact form that is not read by eye ([brief](archive/README.md#briefs)). Several encodings and compressions are measured on the large project, for size, opening and saving, and the best is taken. The inspector's Raw and Readable views still show everything in the file, with the size of each part before and after | Built. Steps, snapshots and the recovery journal are in a compact form of ECAD's own ([file format](reference/file-format.md#the-compact-form)), and old steps are packed together, 64 to a block: the large project's file is 16.8 MB, 134.7 at the start. The inspector's Raw and Readable views show every record, each with its two sizes, and [a table](developer/debugger.md#what-a-file-is-made-of) says what a file is made of, in the file and as JSON | Owner |
 | FIL-42 ✓ | A step in the history stores only the fields it changed, with their old and new values, for every kind of object. Undo, compare, merge and the inspector's Raw and Readable views work as before. Measured before and after on the large project, with FIL-5 | Built. On the large project the changes of objects take 8.1 MB of the file, 20.8 before (as readable text 9.4 and 40.6); the whole history takes 99.0 MB, 107.2 before. What is left is objects made and removed, and one record for each step. The file on the disk is as large as before (134.7 MB): what is saved is free room in it. Verify and a merge's first preview take longer; the figures are in [the benchmarks](reference/benchmarks.md#the-project-file-by-kind-of-record) | Owner |
 | FIL-48 ✓ | Undoing and redoing over a thousand steps after a power cut is as quick as it was | Built: each undo and redo searched the history again for the edit it is about, to tell a Restore or a merge from an edit; now each older step is read once. On the large project, reopened after 5,000 undos, a redo and the undo after it took 0.4 s each; now only the first step does, and those after it about 0.05 ms, 62 ms at worst. That first one took 0.2 ms before a Restore had a kind of its own | Found building FIL-42 |
 
@@ -715,11 +715,11 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | --- | --- | --- | --- |
 | SYM-4 | Symbols and terminal types come from library files (`.ecadlib`) to open, share and update from, with a notice when one has a newer version; the program ships none of its own. A project lists the terminal types it offers, and an edited terminal symbol keeps its type on the strip. A library also holds cables, manufacturers' parts, reports and styles: the ISO, the US and a company's own standard are each built this way | In the code | Owner |
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings. The standard brings the rest with it, not a setting for each: IEC is mm, A sizes and IEC symbols; US is inches, US paper sizes and US symbols; a company's is what it chooses. Every length typed or read on a page follows: spacing, snap, grid, distances | IEC only. A project's file already says mm or inches and the drawing follows it in part; the window writes mm in about 25 places | Owner |
-| SET-1 | A UK, an EU, a US or a company style to start a project from: pick one, add a logo, draw. It is a library file (SYM-4), with the differences shown before it is applied ([brief](briefs/company-standard-file.md)) | Not built | Review |
+| SET-1 | A UK, an EU, a US or a company style to start a project from: pick one, add a logo, draw. It is a library file (SYM-4), with the differences shown before it is applied ([brief](briefs/README.md)) | Not built | Review |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-9 | US style: symbols and tag letters, a grid right in both inch and millimetres, and ladder pages (two rails, numbered rungs, references by line number) | Not built | Owner |
 | SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in (manufacturer, supplier, description, pack sizes, links); filtered by poles, contact, standard and manufacturer. What is typed on a device is its override, and blank is as the part says | **Library ▸ Parts** lists the parts the project uses | Owner |
-| SYM-11 | A part sets its device's ratings and size, terminal types and PLC channels included, and a check shows a typed value that differs ([brief](briefs/ratings-from-parts.md)) | Not built | Owner |
+| SYM-11 | A part sets its device's ratings and size, terminal types and PLC channels included, and a check shows a typed value that differs ([brief](briefs/README.md)) | Not built | Owner |
 | REP-31 | A report of your own (its data, columns, headings, filter, sort and group) kept in a library and used in other projects | A report belongs to its project | Owner |
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |
@@ -801,9 +801,9 @@ One after the other. It needs more of the panel layout than there is today, so n
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-4 | Older and newer files: an older one is called older, never damaged, and is brought up to date; one from a newer app opens safely or says why not ([brief](briefs/forward-compatibility.md)). Sample files of each released version are kept to test it | Not built | Owner |
+| FIL-4 | Older and newer files: an older one is called older, never damaged, and is brought up to date; one from a newer app opens safely or says why not ([brief](briefs/README.md)). Sample files of each released version are kept to test it | Not built | Owner |
 | FIL-19 | A written statement of what is fixed in the file format from this release on, with the words inside the file settled | Not built | Design |
-| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
+| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/README.md)) | Not built | Owner |
 | FIL-49 | **New project from an existing one**: its pages, standard and devices in a project of its own, with no history or revisions of the old one. What is emptied (job number, customer, dates) is agreed first | New project copies another's standard only; a file saved under another name stays the same project to ECAD | Owner |
 | FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 
@@ -826,17 +826,17 @@ One after the other. It needs more of the panel layout than there is today, so n
 
 From 0.5.0, the first public release, the project file is fixed: a release opens every file an earlier release from 0.5.0 on wrote. Until
 then it may change, and older files need not open. It is fixed only when every item of
-[the format release](briefs/release-0.2.8.md) is done:
+[the format release](archive/plans/release-0.2.8.md) is done:
 
 - the codec decided and settled (`json/1` with its Zstandard setting, or `bin/1`);
 - migration: an upcast layer, and a golden corpus of every released version that opens and verifies;
 - snapshot chunks apart from the live model types, or declared a rebuildable cache with its own number;
 - the invariant check of a loaded snapshot run in release builds, always or in the background;
-- [versioned built-in defaults](briefs/versioned-defaults.md), and unparsable stored values shown as Checks
+- [versioned built-in defaults](briefs/README.md), and unparsable stored values shown as Checks
   rows;
 - field-level modify ops as the stored form of typed fields; branches and merge fixed deliberately or marked
   experimental;
-- [forward compatibility of stored words](briefs/forward-compatibility.md) decided;
+- [forward compatibility of stored words](briefs/README.md) decided;
 - the salvage test: a file with damaged redb pages opens read-only at what verifies, or is refused, and never
   crashes;
 - one written statement of what is fixed: records and ops, chunks, meta and the `.ecadlib` seams.
@@ -862,7 +862,7 @@ Agreed ideas for after 0.5.0. The owner places them; none is dropped.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-21 | Checkpoints, Save a Copy As, and history that can be made smaller ([brief](briefs/checkpoints.md)) | On hold | Design |
+| FIL-21 | Checkpoints, Save a Copy As, and history that can be made smaller ([brief](briefs/README.md)) | On hold | Design |
 | FIL-27 ✓ | Merging two branches that each drew the same connector pin, its mate drawn, works out the nets right | Built | Use |
 | FIL-17 | When merging, see the page as on each side and the checks it causes, and merge into any branch | Not built | Design |
 
@@ -1022,11 +1022,11 @@ Tagged `ecad-v0.3.0` on `dev`; the build reports `0.3.0`. The app mostly complet
 ### v0.2.7, December 2026
 
 Tagged `ecad-v0.2.7` on `dev`; the build reports `0.2.7`. Full parity with the reference pack, for a person and for an agent.
-[Brief](briefs/release-0.2.7.md).
+[Brief](archive/plans/release-0.2.7.md).
 
 ### v0.2.6, December 2026
 
-Tagged `ecad-v0.2.6` on `main`; the build reports `0.2.6`. [Brief](briefs/release-0.2.6.md).
+Tagged `ecad-v0.2.6` on `main`; the build reports `0.2.6`. [Brief](archive/plans/release-0.2.6.md).
 
 - **Drawing:** wires that carry their data (potentials, sizes, colours, a wire panel), orthogonal wires that go
   round symbol bodies, movable tags, drawings at printed density, the isolator and motor-breaker symbols, the
@@ -1039,7 +1039,7 @@ Tagged `ecad-v0.2.6` on `main`; the build reports `0.2.6`. [Brief](briefs/releas
 
 ### v0.2.5, December 2026
 
-Tagged `ecad-v0.2.5` on `main`; the build reports `0.2.5`. [Brief](briefs/release-0.2.5.md).
+Tagged `ecad-v0.2.5` on `main`; the build reports `0.2.5`. [Brief](archive/plans/release-0.2.5.md).
 
 - **Features:** a recovery journal for unsaved work; typed agent reads, `connectpoints` and dry runs; the panel
   layout page (enclosure, plate, door, devices at size); DXF export; power, enclosure heat and the potentials editor;

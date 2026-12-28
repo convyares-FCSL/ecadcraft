@@ -5,13 +5,14 @@ starts, discussions, reviews and plans, as written) is in the [archive](archive/
 goes is in "Where docs go" in [`../HOW-WE-WORK.md`](../HOW-WE-WORK.md).
 
 - [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
+- [repository.md](repository.md): the map of the repository, every folder on one page and where to change what.
 - Contributing: [`../CONTRIBUTING.md`](../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
 - [images/](images/README.md): the pictures of the repository README and the user guides, made from the demo project.
 
 ## Briefs
 
-[`briefs/`](briefs/README.md) holds how a piece of work on the roadmap is to be built: a brief per release, briefs with their designs, and drafts for
-work put off. Its page lists them all with their status. When the work is finished its facts move into the docs below and the brief to the archive.
+[`briefs/`](briefs/README.md) holds how a piece of work on the roadmap is to be built, and drafts for
+work put off, each with a number. Its page lists them all with their status. When the work is finished its facts move into the docs below and the brief to the archive.
 
 ## User guides
 
