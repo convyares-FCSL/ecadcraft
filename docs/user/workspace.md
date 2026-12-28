@@ -17,7 +17,7 @@ From the left:
   close the Agent panel ([Agent access](agent-access.md)). Then the sun or moon, which switches between
   your default light and dark [themes](drawing.md#themes), **Settings**, and **?**,
   whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
-  **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.2.7 · build 1a2b3c4d5`).
+  **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.3.0 · build 1a2b3c4d5`).
 - On Windows and Linux the top bar is the window's own title bar: minimize, maximize and close are at its right end, dragging its free part
   moves the window, and a double click there maximizes or restores it. The window is resized from any side or corner. A tiling desktop on
   Linux keeps its own frame. To have the desktop's title bar back, start ECAD with `ECADCRAFT_TITLEBAR=system`.
@@ -72,7 +72,7 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
 
 An open card takes the height its content needs, up to the room there is; its "…" menu and its resize bar set
 another. One too short for its list and the buttons at its foot keeps the list: New page is on the ribbon too. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
-at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
+at (`v0.3.0 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
 
