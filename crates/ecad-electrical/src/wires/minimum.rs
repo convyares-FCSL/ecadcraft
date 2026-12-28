@@ -12,8 +12,8 @@
 //! - A cable core and a busbar's run have no minimum, nor has a wire with no size. A size in AWG is not compared.
 
 use crate::circuits::paths::Paths;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use ecad_model::connectivity::wiring::PotentialName;
 use ecad_model::geometry::units::Mm2;
@@ -88,17 +88,17 @@ pub struct Minimum {
 }
 
 /// The minimum sizes of one document state, each net's worked out once.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Minimums {
     of: BTreeMap<PotentialId, Mm2>,
-    nets: RefCell<BTreeMap<NetKey, Option<Minimum>>>,
+    nets: Mutex<BTreeMap<NetKey, Option<Minimum>>>,
 }
 
 impl Minimums {
     pub(crate) fn new(doc: &Document) -> Minimums {
         let mut of = from_default(doc);
         of.extend(doc.settings().wiring.potentials.iter().filter_map(|p| Some((p.id, p.minimum_size?))));
-        Minimums { of, nets: RefCell::default() }
+        Minimums { of, nets: Mutex::default() }
     }
 
     /// Whether any potential has one.
@@ -112,16 +112,20 @@ impl Minimums {
         all.max_by(|a, b| a.size.0.total_cmp(&b.size.0))
     }
 
+    fn kept(&self) -> std::sync::MutexGuard<'_, BTreeMap<NetKey, Option<Minimum>>> {
+        self.nets.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The minimum size of the panel wires of net `n`.
     pub(crate) fn of_net(&self, doc: &Document, n: NetKey) -> Option<Minimum> {
         if !self.any() {
             return None;
         }
-        if let Some(known) = self.nets.borrow().get(&n) {
+        if let Some(known) = self.kept().get(&n) {
             return *known;
         }
         let found = self.largest(crate::circuits::supply::feeding(&Paths::new(doc), n).0);
-        self.nets.borrow_mut().insert(n, found);
+        self.kept().insert(n, found);
         found
     }
 }

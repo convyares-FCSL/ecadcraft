@@ -4,8 +4,8 @@
 //! (`All slots`). Description, Address and Pins are inputs that run `plcchannel`, a channel's type and signal are picked
 //! from lists ([`offers`]) for every channel picked; everything else is read.
 //!
-//! **Update map.** The rows and tiles come from the report models' PLC lists (`ReportModels::plc`), once they are worked out
-//! again. Only the slots whose rows differ are patched in the table, so what is selected, edited and scrolled to stays; the
+//! **Update map.** The rows and tiles come from the kept PLC model (`Views::plc`) and the document, read again at each change: the
+//! list waits for no other report. Only the slots whose rows differ are patched in the table, so what is selected, edited and scrolled to stays; the
 //! shown node's few tiles are made again. A page renumber changes only the link words of the tiles whose pages moved.
 //! Full rebuild only on first show, or another node chip.
 //!
@@ -31,10 +31,10 @@ const ADD_ROW: &str = "ecad.plc.add";
 use crate::plc::colours::Colours;
 use crate::plc::offers;
 use ecad_electrical::plc::iolist::{self, Field, Row};
+use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::node::{SlotKind, SlotType};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::signals;
-use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
@@ -1049,8 +1049,7 @@ impl IoView {
     }
 
     /// Make the shown chip's tiles again.
-    fn build_strip(&mut self, doc: &Document, o: &ReportModels) {
-        let plc = &o.plc;
+    fn build_strip(&mut self, doc: &Document, plc: &Plc) {
         let now = overview::chips(plc);
         let keep = self.chips.get(self.chip).cloned();
         let added = std::mem::take(&mut self.added);
@@ -1160,13 +1159,15 @@ impl IoView {
         self.built = None;
     }
 
-    /// Bring the view up to date with the models (the update map in the module docs). `writable`:
-    /// the project can be written now.
-    pub fn sync(&mut self, serial: u64, doc: &Document, o: &ReportModels, writable: bool) {
-        let slots: Vec<DeviceId> = iolist::slots_in_order(&o.plc).into_iter().map(|c| c.id).collect();
+    /// Bring the view up to date with `doc`, `at` changes on, and its PLC model (the update map in the module docs).
+    /// `writable`: the project can be written now.
+    pub fn sync(&mut self, serial: u64, at: u64, doc: &Document, plc: &Plc, writable: bool) {
+        let slots: Vec<DeviceId> = iolist::slots_in_order(plc).into_iter().map(|c| c.id).collect();
         // A changed display name heads the columns again: read everything again (rare).
         let colours = Colours::of(doc);
-        if self.source.writable != writable || self.source.names != *o.field_names() || self.source.colours != colours {
+        let moved = self.built != Some(serial) || self.read != at;
+        let names = if moved { ecad_electrical::required_fields::renamed(doc) } else { self.source.names.clone() };
+        if self.source.writable != writable || self.source.names != names || self.source.colours != colours {
             self.source.writable = writable;
             self.source.colours = colours;
             self.built = None;
@@ -1176,36 +1177,36 @@ impl IoView {
             self.source = IoSource {
                 writable,
                 colours: self.source.colours.clone(),
-                names: o.field_names().clone(),
+                names,
                 per_page: self.source.per_page,
                 page: self.source.page,
                 ..IoSource::default()
             };
-            for slot in iolist::slots_in_order(&o.plc) {
-                self.source.set_slot(slot.id, iolist::rows_of(doc, &o.plc, slot));
+            for slot in iolist::slots_in_order(plc) {
+                self.source.set_slot(slot.id, iolist::rows_of(doc, plc, slot));
             }
-            self.build_strip(doc, o);
+            self.build_strip(doc, plc);
             self.source.set_scope(only);
             self.source.order(&slots);
             self.built = Some(serial);
-            self.read = o.build_id;
+            self.read = at;
             self.rebuilds += 1;
             self.table.reset();
             self.table.update(&self.source, Changed::All);
             self.apply_scope(&slots);
-            self.after_sync(doc, o);
+            self.after_sync(doc, plc);
             return;
         }
-        if o.build_id == self.read {
+        if at == self.read {
             self.renumbered(doc);
             self.apply_scope(&slots);
-            self.after_sync(doc, o);
+            self.after_sync(doc, plc);
             return;
         }
-        self.read = o.build_id;
+        self.read = at;
         let mut touched = Vec::new();
-        for slot in iolist::slots_in_order(&o.plc) {
-            let rows = iolist::rows_of(doc, &o.plc, slot);
+        for slot in iolist::slots_in_order(plc) {
+            let rows = iolist::rows_of(doc, plc, slot);
             if !self.source.holds(slot.id, &rows) {
                 touched.extend(self.source.set_slot(slot.id, rows));
                 self.patched += 1;
@@ -1216,19 +1217,18 @@ impl IoView {
         for c in gone {
             touched.extend(self.source.set_slot(c, Vec::new()));
         }
-        self.build_strip(doc, o);
+        self.build_strip(doc, plc);
         if !touched.is_empty() {
             self.source.order(&slots);
             self.table.update(&self.source, Changed::Keys(touched));
         }
         self.apply_scope(&slots);
-        self.after_sync(doc, o);
+        self.after_sync(doc, plc);
     }
 
     /// The node heading, the slot header and the book's overview page, from the kept
     /// model (words only; no rows made).
-    fn after_sync(&mut self, doc: &Document, o: &ReportModels) {
-        let plc = &o.plc;
+    fn after_sync(&mut self, doc: &Document, plc: &Plc) {
         self.project_name = ecad_electrical::pages::frames::project_text(doc, ecad_electrical::pages::frames::TITLE)
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())

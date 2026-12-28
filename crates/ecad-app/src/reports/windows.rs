@@ -108,6 +108,7 @@ impl App {
                 let checks = p.pump_checks();
                 let current = p.pump_reports();
                 r.building = !checks || p.last_reports().is_none();
+                r.sync_plc(serial, p);
                 if checks {
                     r.sync(serial, p);
                 }
