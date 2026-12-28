@@ -59,6 +59,10 @@ fn headings(a: &[String], b: &[String]) -> Ordering {
 /// Natural order: digit runs compare by value, so `-K2` comes before `-K10`; ASCII letters compare
 /// without case, then the strings as written, so the order is total. Allocates nothing.
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    // Rows of one group compare the same heading each time.
+    if a == b {
+        return Ordering::Equal;
+    }
     let (x, y) = (a.as_bytes(), b.as_bytes());
     let (mut i, mut j) = (0usize, 0usize);
     loop {

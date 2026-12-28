@@ -352,19 +352,23 @@ fn big(n: u32) -> Demo {
 #[test]
 fn ten_thousand_rows_sort_and_filter_within_a_generous_bound() {
     let src = big(10_000);
-    let mut v = ViewModel::default();
-    v.rebuild(&src);
-    let t = Instant::now();
-    v.set_sort(&src, Some((TAG, Dir::Asc)));
-    let sort = t.elapsed().as_secs_f64() * 1e3;
-    let t = Instant::now();
-    v.set_group(&src, Some(KIND));
-    let group = t.elapsed().as_secs_f64() * 1e3;
-    let t = Instant::now();
-    v.set_query(&src, "number 12");
-    let filter = t.elapsed().as_secs_f64() * 1e3;
+    // The best of three, so another program on the machine is not measured.
+    let mut best = [f64::MAX; 3];
+    for _ in 0..3 {
+        let mut v = ViewModel::default();
+        v.rebuild(&src);
+        let mut time = |step: usize, run: &mut dyn FnMut(&mut ViewModel<u32>)| {
+            let t = Instant::now();
+            run(&mut v);
+            best[step] = best[step].min(t.elapsed().as_secs_f64() * 1e3);
+        };
+        time(0, &mut |v| v.set_sort(&src, Some((TAG, Dir::Asc))));
+        time(1, &mut |v| v.set_group(&src, Some(KIND)));
+        time(2, &mut |v| v.set_query(&src, "number 12"));
+        assert_eq!(v.visible_keys().len(), 111, "12, 120–129, 1200–1299");
+    }
+    let [sort, group, filter] = best;
     assert!(sort <= 200.0 && group <= 200.0 && filter <= 100.0, "sort {sort:.1} ms, group {group:.1} ms, filter {filter:.1} ms");
-    assert_eq!(v.visible_keys().len(), 111, "12, 120–129, 1200–1299");
 }
 
 type State = (Table<u32>, Demo, Vec<TableEvent<u32>>);
