@@ -735,7 +735,6 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
-| TOOL-24 | An edit made while the reports are worked out off the window's thread costs no more than any other: today it first copies the project, 65 to 115 ms on the large project against 5 | Not built. The time in which it can happen is down from 430 to about 140 ms after an edit | Speed review |
 
 **The browser and page numbers**
 
@@ -849,6 +848,13 @@ Agreed ideas for after 0.5.0. The owner places them; none is dropped.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-4 | A chat with an agent inside the app, with forms and choices drawn in it | Not built | Owner |
+
+**The code**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-25 | A full review of how the app is built: each job done in one place by one shared function or factory. Code written at different times often made its own version of the same thing; each is found, joined into one, and kept so by a check | Not started | Owner |
+| TOOL-24 | An edit made while the reports are worked out off the window's thread costs no more than any other: today it first copies the project, 65 to 115 ms on the large project against 5 | Not built. The time in which it can happen is down from 430 to about 140 ms after an edit | Speed review; looked at in TOOL-25 |
 
 **Files, history and format**
 
