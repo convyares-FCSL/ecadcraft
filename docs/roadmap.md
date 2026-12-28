@@ -735,7 +735,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-39 | The browser's head on one line: the search beside its three icons, and no **Renumber pages** button there | The search has a line of its own under the icons, and the # renumbers | Owner |
-| UI-40 | **Renumber pages** asks first: a box says how many pages get another number, with the old and the new beside each other, and nothing changes until it is confirmed | One press renumbers every page | Owner |
+| UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** is the first to ask it; others join as they are found | One press renumbers every page | Owner |
 
 **The website, the videos and the icon**, straight after 0.3.0; the owner is asked first about the web page and the icon
 
