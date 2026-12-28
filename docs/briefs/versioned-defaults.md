@@ -4,7 +4,7 @@ Status: Draft, not started; in release 0.5.0, as nothing is kept for older proje
 
 ## Today
 
-While ECAD is pre-alpha there is one built-in defaults set, edited freely, and every project reads the
+Until the file format is fixed there is one built-in defaults set, edited freely, and every project reads the
 current built-ins: a changed built-in moves every project that did not choose its own value. A stored value
 that does not parse silently falls back to its built-in. How the defaults work now is in
 [design/defaults.md](../design/defaults.md).

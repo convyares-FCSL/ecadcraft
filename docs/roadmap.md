@@ -37,9 +37,9 @@ tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 | 0.2.13 | Reports, revisions, printing and sharing |
 | 0.2.14 | The window, settings, Home and the themes |
 | 0.2.15 | Kept free for what real jobs find |
-| **0.3.0** | **The app mostly complete** |
+| **0.3.0** | **The app mostly complete: the alpha** |
 | 0.4.0 | Libraries, parts and standards |
-| 0.5.0 | Manufacturer data, and the first public release |
+| 0.5.0 | Manufacturer data, and the first public release: the beta |
 | 0.6.0 | Looked into then: ECADCraft on macOS and in a browser |
 | [Deferred](#deferred) | Agreed ideas for after 0.5.0 |
 

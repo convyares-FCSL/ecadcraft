@@ -7,7 +7,7 @@
 [![Rust](https://img.shields.io/badge/Rust-1.95%2B-b7410e?logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Platforms](https://img.shields.io/badge/desktop-Windows%20%7C%20Linux-2f6fb3)](docs/developer/build.md)
 [![Licence](https://img.shields.io/badge/licence-MIT%20%2F%20Apache--2.0-3c873a)](#licence)
-[![Status](https://img.shields.io/badge/status-pre--alpha-d97706)](docs/roadmap.md)
+[![Status](https://img.shields.io/badge/status-alpha-d97706)](docs/roadmap.md)
 [![CI](https://github.com/convyares-FCSL/ecadcraft/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/convyares-FCSL/ecadcraft/actions/workflows/ci.yml)
 
 [Quick start](docs/user/quick-start.md) · [User guides](docs/README.md#user-guides) ·
@@ -24,9 +24,10 @@ that records every change, so it opens anywhere, works offline, and is never a b
 It is for the designer who draws control panels without a CAD administrator: one person, or a team of two or three. Why
 and how: [What ECAD is for](docs/design/product.md).
 
-> **Pre-alpha, version 0.3.0.** The file format and the model are still changing, and a file from one build may not open in the next until
-> the format is fixed in 0.5.0. Don't use it for production drawings yet. There is no installer or download: you
-> [build it from source](#try-it), on Windows or Linux.
+> **Alpha, version 0.3.0.** You can take a job from the first page to an issued book and a panel layout, and most of what the app is
+> meant to do is there. It is not for production drawings yet: the file format is still changing, and a file from one version may not
+> open in the next until the format is fixed in 0.5.0, the planned beta and first public release. There is no installer or download:
+> you [build it from source](#try-it), on Windows or Linux.
 
 ## What it does today
 

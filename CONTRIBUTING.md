@@ -1,6 +1,6 @@
 # Contributing to ECADCraft
 
-Thank you for helping. ECADCraft is a pre-alpha electrical CAD, and contributions of every
+Thank you for helping. ECADCraft is an electrical CAD in alpha, and contributions of every
 size are welcome: a bug report with a small project file, a translation fix, a test, a feature. People who draw electrical
 schematics for a living are especially welcome. Real-world pain points shape what gets built next.
 
