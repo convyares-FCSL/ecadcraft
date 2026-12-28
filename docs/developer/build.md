@@ -90,7 +90,7 @@ and indexing in tests only.
 sudo apt-get update && sudo apt-get install -y build-essential pkg-config git curl
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 . "$HOME/.cargo/env"
-cd <checkout>/ecad
+cd <checkout>
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 cargo run --release -p ecad-desktop
 ```
@@ -130,7 +130,7 @@ Install Git for Windows, the Visual Studio Build Tools (above) and Rust from <ht
 PowerShell window so `cargo` is on the `PATH`.
 
 ```powershell
-cd <checkout>\ecad
+cd <checkout>
 $env:CARGO_PROFILE_DEV_DEBUG = "0"; $env:CARGO_PROFILE_TEST_DEBUG = "0"
 cargo run --release -p ecad-desktop
 ```
@@ -143,10 +143,10 @@ the output to a file.
 
 ```sh
 cargo run --release -p ecad-desktop                              # a new project
-cargo run --release -p ecad-desktop -- <path>.ecadproj               # open a project
+cargo run --release -p ecad-desktop -- <path>.ecadproj           # open a project
 cargo run --release -p ecad-desktop -- --snapshots <folder>      # allow exporting inspector snapshots
 cargo run --release -p ecad-desktop -- --control <port>          # agent access on for this run (127.0.0.1)
-cargo xtask demo [<path>.ecadproj] [--force]                         # write the demo project
+cargo xtask demo [<path>.ecadproj] [--force]                     # write the demo project
 cargo xtask readme-shots [--out <folder>]                        # retake the README's pictures from the demo
 cargo xtask guide-pictures [--out <folder>]                      # retake the pictures of the user guides
 ```
@@ -158,8 +158,7 @@ go through `ecad-mcp` ([`../agents/mcp.md`](../agents/mcp.md)).
 `cargo xtask readme-shots` retakes the main README's pictures from the demo: it writes the demo to a scratch
 folder, opens it in a release `ecad-desktop` with agent access on a local port, and takes the control page as it
 prints (`ui.render` on paper), the window on that page, the panel layout and the parts list (`ui.screenshot`)
-into `docs/images`. Run it after a change to the demo or to how pages look; the picture from SolidCraft
-(`panel-3d.jpg`) is not retaken.
+into `docs/images`. Run it after a change to the demo or to how pages look.
 
 `cargo xtask guide-pictures` retakes the pictures of the user guides into `docs/images/guides`, without a window
 ([`../images/README.md`](../images/README.md)).

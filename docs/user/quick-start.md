@@ -103,11 +103,11 @@ ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it fro
    is the Visual Studio Build Tools with the "Desktop development with C++" workload; open a new
    PowerShell window afterwards so that `cargo` is found. On Linux it is `build-essential`,
    `pkg-config` and `curl`.
-2. Clone the repository and build and start the desktop program from its `ecad` folder:
+2. Clone the repository and build and start the desktop program:
 
    ```sh
    git clone https://github.com/convyares-FCSL/ecadcraft.git
-   cd ecadcraft/ecad
+   cd ecadcraft
    cargo run --release -p ecad-desktop
    ```
 

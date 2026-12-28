@@ -19,7 +19,7 @@ says how an item is built; it never holds an item this page does not.
 
 ## In progress
 
-**0.2.7, full parity:** built and on `dev`, not tagged. What is left is under its heading below. The live list of work is the
+**0.3.0:** what is left is under its heading below. 0.2.7, full parity, is tagged. The live list of work is the
 [open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are
 tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 
@@ -683,7 +683,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-19 ✓ | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | Built: only something that hangs meets the limit, 4 minutes. Why the group takes about five times as long on Windows as on Linux is not known | Use |
 | TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
 | TOOL-22 ✓ | `cargo xtask` works on the checkout it is run in and names that folder, also when two checkouts share a build folder; outside a checkout it refuses | Built | Found on the PC |
-| TOOL-23 | The build steps in the guides are right: Quick start and the build guide no longer go into an `ecad` folder, which is gone, and `cargo xtask` with no command lists `readme-shots` and `guide-pictures` and names the localization guide | Not done | Found reading the READMEs |
+| TOOL-23 W | The build steps in the guides are right: Quick start and the build guide no longer go into an `ecad` folder, which is gone, and `cargo xtask` with no command lists `readme-shots` and `guide-pictures` and names the localization guide | Built | Found reading the READMEs |
 
 **Files, history and format**
 
