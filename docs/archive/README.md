@@ -274,8 +274,8 @@ Reviews, assessments and reports.
 
 ## Plans
 
-Proposals, roadmaps, the decision log by date and the format specifications as written. Proposals still open (the upstream sync policy) are draft briefs in
-[docs/briefs/](../briefs/README.md).
+Proposals, roadmaps, the decision log by date and the format specifications as written. Work still to come is on the
+[roadmap](../roadmap.md).
 
 | No. | Date | Title | What it was | Facts now in |
 | --- | --- | --- | --- | --- |

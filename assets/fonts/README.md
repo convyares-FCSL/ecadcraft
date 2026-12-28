@@ -1,20 +1,18 @@
 # ECAD's interface and sheet fonts
 
-ECAD embeds two font families in its binary (brief 037, owner answer Q1, 2026-11-13: the fonts
-live in ECAD's repository, not in `storytold/craft-fonts`; offering them there is a later,
-owner-approved step). `ecad-ui` includes the bytes with `include_bytes!` on native and wasm, so
-the faces are always present and nothing is read from disk at run time.
+Two font families, built into the programs so that they are there on every computer. IBM Plex Sans is in
+`ecad-widgets`, Barlow Semi Condensed in `ecad-model`, as the page is drawn with it.
 
 | Family | Use | Licence |
 | --- | --- | --- |
 | IBM Plex Sans | All interface text (egui family `ui`, and the first face of `Proportional`) | SIL Open Font License 1.1 (`OFL-1.1`), `ibm-plex-sans/OFL.txt` |
-| Barlow Semi Condensed | Page text and reports (egui family `sheet`; the sheet switches to it in U4a) | SIL Open Font License 1.1 (`OFL-1.1`), `barlow-semi-condensed/OFL.txt` |
+| Barlow Semi Condensed | Page text and reports (egui family `sheet`) | SIL Open Font License 1.1 (`OFL-1.1`), `barlow-semi-condensed/OFL.txt` |
 
 Every file is **unmodified** from its official source: the font files byte for byte, and each
 family's licence text as published (IBM ships Plex's licence as `LICENSE.txt`; it is stored here
 as `OFL.txt` with its content unchanged, CRLF line ends included). `.gitattributes` in this
-folder keeps git from converting them. A test in `ecad-ui` (`fonts_embedded`) checks that the
-SHA-256 of every file below equals the committed bytes.
+folder keeps git from converting them. The test `fonts_embedded` of `ecad-widgets` holds each file to the size and SHA-256
+in the table below.
 
 Do not edit, subset or re-save these files. To update a font, download the new release from the
 same source, replace the file, and update its row (version, URL, SHA-256, size).
@@ -30,8 +28,8 @@ Copyright © 2017 IBM Corp., with Reserved Font Name "Plex".
 
 **Barlow Semi Condensed**: font version 1.408, from
 [`google/fonts` `ofl/barlowsemicondensed`](https://github.com/google/fonts/tree/3218ae2acc5bce7ccd97c477965b5b4094241fb0/ofl/barlowsemicondensed)
-at commit `3218ae2acc5bce7ccd97c477965b5b4094241fb0` (the latest commit touching that folder on
-2026-11-13), each file from
+at commit `3218ae2acc5bce7ccd97c477965b5b4094241fb0` (the last to touch that folder when they were
+taken), each file from
 `https://raw.githubusercontent.com/google/fonts/3218ae2acc5bce7ccd97c477965b5b4094241fb0/ofl/barlowsemicondensed/<file>`.
 Copyright 2017 The Barlow Project Authors (<https://github.com/jpt/barlow>).
 

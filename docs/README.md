@@ -1,34 +1,23 @@
 # ECAD docs
 
-Every current doc, one line each. They describe ECAD as it is now; open work is in [briefs](briefs/README.md). The history (briefs, design specs, quick
+Every current doc, one line each. They describe ECAD as it is now; work to come is on the [roadmap](roadmap.md). The history (briefs, design specs, quick
 starts, discussions, reviews and plans, as written) is in the [archive](archive/README.md). Where a new doc
 goes is in "Where docs go" in [`../HOW-WE-WORK.md`](../HOW-WE-WORK.md).
 
 - [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
 - Contributing: [`../CONTRIBUTING.md`](../CONTRIBUTING.md), how to build, test and get a pull request reviewed.
-- [images/](images/): the pictures of the repository README and the user guides, made from the demo project.
+- [images/](images/README.md): the pictures of the repository README and the user guides, made from the demo project.
 
-## Open briefs
+## Briefs
 
-Work not started or in progress lives in [`briefs/`](briefs/README.md), outside the current docs: a brief per
-release and a draft brief for each piece of deferred work. When the work is done, its facts move into the
-docs below and the brief moves to the archive.
-
-- Releases: [0.2.5 features](briefs/release-0.2.5.md),
-  [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.8 the format release](briefs/release-0.2.8.md).
-- Briefs and drafts: paged reports (with its design),
-  [versioned built-in defaults](briefs/versioned-defaults.md),
-  [forward compatibility of stored words](briefs/forward-compatibility.md),
-  [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
-  [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
-  [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
-  [notes for plugins](briefs/plugins-notes.md). The
-  [index](briefs/README.md) gives each one's release and status.
+[`briefs/`](briefs/README.md) holds how a piece of work on the roadmap is to be built: a brief per release, briefs with their designs, and drafts for
+work put off. Its page lists them all with their status. When the work is finished its facts move into the docs below and the brief to the archive.
 
 ## User guides
 
 - [Quick start](user/quick-start.md): install, open a project, draw a first circuit, close and reopen.
 - [Workspace](user/workspace.md): the bars, panels and workspaces of the window.
+- [The panels](user/panels.md): what each panel beside the page shows, and how to move, pin and fold them.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): new, open, Save As, locks, read-only files and project settings.
 - [What's new](user/whats-new/README.md): one file per feature of the release being built, shown on Home ▸ What's new.
@@ -79,6 +68,7 @@ docs below and the brief moves to the archive.
 
 ## For agents
 
+- [Overview](agents/README.md): what these pages cover.
 - [ecad-mcp](agents/mcp.md): the MCP tools, the agent gate and authorship.
 - [Control protocol](agents/control-protocol.md): ECAD's control port.
 - [Scripts](agents/scripts.md): a list of commands from a file or stdin, run without a client.
@@ -88,9 +78,10 @@ docs below and the brief moves to the archive.
 
 - [Glossary](reference/glossary.md): the words used in everything a person sees, with their code names.
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
+- [Fields](reference/fields.md): every field ECAD stores, by object, and its word in the project file.
 - [File format](reference/file-format.md): the `.ecadproj` file as built.
 - [Panel exchange file](reference/panel-exchange.md): the enclosure file ECAD writes for a 3D program.
-- [Panel drawing file](reference/panel-drawing.md): what a 3D program writes back; the SolidCraft plugin writes it, ECAD can read it, and nothing uses it yet.
+- [Panel drawing file](reference/panel-drawing.md): what a 3D program writes back, read by **Update from 3D**.
 - [Speed](reference/benchmarks.md): what each step took in each version, on which machine, and how to time a build.
 - [Design tokens](reference/tokens.md): every colour, size and line weight (read by the doc-sync tests).
 
