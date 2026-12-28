@@ -573,7 +573,6 @@ impl App {
             (Workspace::Release, Tab::Revisions) => self.shell.release = ReleaseTab::Revisions,
             _ => {}
         }
-        left::sync_least(self, ui);
         let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
         self.shell.slots = Some(slots);
         if self.shell.window_buttons {

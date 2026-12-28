@@ -72,8 +72,14 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     crate::shell::fill(ui, rect, s.panel);
     ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     // The free area first, so the buttons drawn over it take their own clicks.
+    // While a dialog is open they lie over it: a dialog stops the program's work, not its window.
+    let mut over = ui.ctx().memory(|m| m.top_modal_layer()).is_some().then(|| {
+        ui.new_child(
+            egui::UiBuilder::new().layer_id(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("ecad.title_bar.over"))).max_rect(rect),
+        )
+    });
     if t.shell.window_buttons {
-        let drag = ui.interact(rect, egui::Id::unique("ecad.title_bar.drag"), egui::Sense::click_and_drag());
+        let drag = over.as_mut().unwrap_or(ui).interact(rect, egui::Id::unique("ecad.title_bar.drag"), egui::Sense::click_and_drag());
         if drag.double_clicked() {
             let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
@@ -166,7 +172,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // About, Report a problem, the version), Settings, the agent icon.
     let mut right = rect.right();
     if t.shell.window_buttons {
-        right = window_buttons(ui, rect);
+        right = window_buttons(over.as_mut().unwrap_or(ui), rect);
     }
     right -= space::M;
     let help = square(right - BUTTON, BUTTON);
