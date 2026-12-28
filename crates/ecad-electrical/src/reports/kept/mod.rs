@@ -111,10 +111,7 @@ impl ReportModels {
             ..ReportModels::parts(doc)
         };
         let cx = PageCx::of(doc);
-        let mut numbers = doc.connectivity().nets().flat_map(|(_, n)| ecad_model::connectivity::wiring::shown_on(doc, n)).collect();
-        for w in doc.wires().keys() {
-            o.add_wire(doc, *w, &cx, &mut numbers);
-        }
+        o.add_wires(doc, &cx);
         o.add_ferrules(doc);
         o.strips = crate::terminal_strips::strip_model::Strips::build(doc, &o, &cx);
         o.plc = crate::plc::kept::Plc::build_with(doc, m);
@@ -140,9 +137,7 @@ impl ReportModels {
         for (e, items) in read::runs_by_enclosure(doc) {
             o.add_panel(doc, e, &items);
         }
-        for k in doc.cables().keys() {
-            o.add_cable(doc, *k);
-        }
+        o.add_cables(doc);
         o
     }
 

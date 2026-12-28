@@ -359,7 +359,8 @@ System: linux
 - `79f8cecd2` is a build between 0.2.7 and 0.2.8.
 - Each version was timed with the benchmark and the generated project of its own, so a step can have come to include more under the
   same name. `plc.iolistupd` does: since the reports are worked out when they are read and no longer in each edit, it holds the whole of
-  that. `plc.plcimport` now matches the channels of one CPU, and matched all of them before.
+  that. From 0.3.0 it is the edit and the I/O list alone, every row of it (24 ms on the large project), and `plc.reportsupd` is every report
+  worked out after that edit (141 ms). `plc.plcimport` now matches the channels of one CPU, and matched all of them before.
 - The first figure of 0.2.6 on the medium project was started right after a build, and can read a little high.
 - Not recorded for 0.2.6 and 0.2.7: `calls.…` and `by_hand.…`, which their benchmark did not have.
 

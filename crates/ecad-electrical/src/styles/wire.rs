@@ -542,7 +542,7 @@ pub fn filled(r: &Resolved<'_>) -> Option<String> {
 }
 
 /// The wire types of a project read once, for many conductors (a page, a report).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct WireDraws {
     /// Potential (a row of the table) → the wire type that is its default, the first by ID.
     by_potential: BTreeMap<ecad_model::PotentialId, StyleRef>,
@@ -554,7 +554,7 @@ pub struct WireDraws {
     minimums: crate::wires::minimum::Minimums,
     /// The wire type of the project and its standard that each wire is bought by, `None` where several name different parts.
     /// Read when first asked for.
-    by_wire: std::cell::OnceCell<BTreeMap<WireOf, Option<StyleRef>>>,
+    by_wire: std::sync::OnceLock<BTreeMap<WireOf, Option<StyleRef>>>,
 }
 
 /// What tells one wire to buy from another: its size, colours and insulation, each as stored, blank when not set.
