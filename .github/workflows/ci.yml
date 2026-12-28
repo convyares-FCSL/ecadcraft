@@ -17,7 +17,8 @@
 #   - every test with all features, the slow set included, through cargo-nextest in three shards:
 #     ecad-bench's tests except the slow translation test (its tier equivalence tests are the
 #     longest), and the rest, with the translation test, split in two;
-#   - the fast tests with default features, and the doctests (nextest does not run doctests);
+#   - the fast tests with default features, in two halves;
+#   - the doctests (nextest does not run doctests);
 #   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
 #     the slow tests except those that only compute in memory, which run on Linux
 #     (`ci-windows` in .config/nextest.toml names them and says why; owner, 2026-11-14).
@@ -168,11 +169,15 @@ jobs:
           if-no-files-found: ignore
 
   ecad-test-default:
-    name: ECAD tests with default features, and doctests
+    name: ECAD tests with default features (${{ matrix.half }} of 2)
     # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
     if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -180,7 +185,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          # Both halves build the same test binaries; one of them saves the cache.
           shared-key: ecad-test-default
+          save-if: ${{ matrix.half == 1 }}
       - name: Install cargo-nextest
         shell: bash
         run: |
@@ -191,19 +198,35 @@ jobs:
           cd "$RUNNER_TEMP" && tar -xzf nextest.tar.gz -C "$HOME/.cargo/bin"
       # What the plain `cargo test --workspace` step ran: the fast set with default features.
       - name: Tests without extra features (nextest)
-        run: cargo nextest run --workspace --profile ci
-      # The doctests both cargo test runs used to include.
-      - name: Doctests, all features
-        run: cargo test --workspace --all-features --doc -- --include-ignored
-      - name: Doctests, default features
-        run: cargo test --workspace --doc
+        run: cargo nextest run --workspace --profile ci --partition hash:${{ matrix.half }}/2
       - name: Keep the JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-linux-default
+          name: junit-linux-default-${{ matrix.half }}
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
+
+  # On their own, so they run whatever becomes of the tests.
+  ecad-doctests:
+    name: ECAD doctests
+    # The gate: pull requests into main, pushes to main, by hand; never a push to dev.
+    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: ecad-doctests
+      # nextest does not run doctests.
+      - name: Doctests, all features
+        run: cargo test --workspace --all-features --doc -- --include-ignored
+      - name: Doctests, default features
+        run: cargo test --workspace --doc
 
   ecad-windows:
     name: ECAD clippy and doctests (Windows)
