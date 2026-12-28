@@ -742,6 +742,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | --- | --- | --- | --- |
 | UI-39 | The browser's head on one line: the search beside its three icons, and no **Renumber pages** button there | The search has a line of its own under the icons, and the # renumbers | Owner |
 | UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** is the first to ask it; others join as they are found | One press renumbers every page | Owner |
+| PAN-41 | The folder for the 3D link can be changed: **Change…** beside **Copy** on the card in **Panels ▸ 3D**, with today's folder as the default. The card says that SolidCraft has to approve the new one: remove the plugin, install it again | The folder is always `ECADCraft/3D link` in the home folder; some want another drive | Owner |
 
 **The website, the videos and the icon**, straight after 0.3.0; the owner is asked first about the web page and the icon
 
