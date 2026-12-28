@@ -12,7 +12,7 @@ for every project. The steps a person follows are in the user guide
 
 - Its own Cargo workspace, outside ECAD's. It uses no ECAD crate: the two JSON formats are the whole contract.
 - A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `panel-plugin` with the interface `dialog-provider`),
-  checked against SolidCraft 0.72.1. The interface file `wit/plugin.wit` is SolidCraft's published
+  checked against SolidCraft 0.75.0. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
   plugin guide says to; its copyright and licence notice is `wit/NOTICE`, which goes along in the package with the texts of both licences. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
   plugin's own: its world with the interface `folders`, by which it reads a file of more than 1 MiB in pieces, and `dialog-provider`, by which the forms of `location` and `put-on-rail` open filled in.
