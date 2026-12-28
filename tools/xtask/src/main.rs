@@ -30,7 +30,8 @@
 //!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev.
 //! - `i18n`: ECAD's message catalogs: the completeness report, the review sheet out and back in, and
 //!   folding the pending files (see [`mod@i18n`]).
-//! - `release`: the programs as they are given to other people, without the user's folder in them (see [`mod@release`]).
+//! - `release`: the programs as they are given to other people, without the user's folder in them; `release-plugin`: the
+//!   SolidCraft plugin's package, likewise (see [`mod@release`]).
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -278,7 +279,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|release|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|release|release-plugin|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/localization.md)
@@ -315,6 +316,9 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
         program still holds one
+  release-plugin
+        build the SolidCraft plugin the same way and make its package, in solidcraft-plugin in the
+        release folder (needs the wasm32-unknown-unknown target)
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
         project load benchmark (release build), run on demand only; not part of ci
   bench-gate <machine> [--results <file>] [--record <version>]
@@ -542,6 +546,7 @@ fn work(args: &[String]) -> Result<(), String> {
         "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
         "release" => release::release(rest),
+        "release-plugin" => release::release_plugin(rest),
         "test-changed" => test_changed(rest),
         "clean-builds" => clean::clean_builds(rest, &root),
         "i18n" => i18n::run(rest),

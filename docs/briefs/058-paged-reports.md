@@ -1,6 +1,6 @@
 # Brief 058: Paged reports
 
-Status: Draft, not started; planned for 0.2.6 (designer, 2026-11-14; written against the pre-0.2.3 tree,
+Status: Draft; reports became pages of the book in 0.2.6 without following this brief step by step (designer, 2026-11-14; written against the pre-0.2.3 tree,
 so re-check paths and the design against the current code before building; owner questions in design §15, format decisions for the
 overseer in design §11)
 Branch: to be cut from `dev` when the work starts

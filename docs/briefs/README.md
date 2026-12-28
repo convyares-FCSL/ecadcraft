@@ -12,15 +12,15 @@ by topic; a brief gets a number when it is approved.
 | --- | --- | --- |
 | 0.2.5 | [Features](release-0.2.5.md) | Released |
 | 0.2.6 | [Good to draw with, good to print](release-0.2.6.md) | Released |
-| 0.2.7 | [Full parity](release-0.2.7.md) | Built; the last items are on the roadmap |
-| 0.2.8 | [The format release](release-0.2.8.md) | Draft |
+| 0.2.7 | [Full parity](release-0.2.7.md) | Released |
+| 0.2.8 | [The format release](release-0.2.8.md) | Not built from this brief: its work was done item by item from the roadmap |
 
 ## Briefs and drafts
 
 | Brief | What | Release | Status |
 | --- | --- | --- | --- |
-| [058 Paged reports](058-paged-reports.md), [design](058-paged-reports-design.md) | Each report sheet a page of its own, updated per sheet | 0.2.6 | Draft |
-| [Leaving CADCraft](leaving-cadcraft.md) | Outputs and shell onto `craft-libs`, one canvas crate of our own for pages, symbols and title blocks | merged; the reorganisation in 0.3.0 | Under way |
+| [058 Paged reports](058-paged-reports.md), [design](058-paged-reports-design.md) | Each report sheet a page of its own, updated per sheet | 0.2.6 | Built in 0.2.6 as pages of the book, not from this brief step by step |
+| [Leaving CADCraft](leaving-cadcraft.md) | Outputs and shell onto `craft-libs`, one canvas crate of our own for pages, symbols and title blocks | 0.3.0 | Built |
 | [FIL-5: which compact form](fil-5-compact-form.md) | Encodings and packing measured on the large project, and the form taken | 0.3.0 | Approved; built |
 | [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.5.0 | Draft |
 | [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.5.0 | Draft |

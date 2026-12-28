@@ -3,7 +3,7 @@
 A panel layout page shows any side of a cabinet, outside and inside, and the cabinet cut open from the side, which tells whether the shut door
 clears what stands behind it.
 
-**Built**, and not yet tried by hand; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
+**Built**, and tried by hand with a real cabinet; the work is PAN-33 on the [roadmap](../roadmap.md). The twelve faces and the views of them, by hand, are
 built ([Panel layout](../user/panel-layout.md#sides)). So are fitted plates, by hand ([Fitted plates](../user/panel-layout.md#fitted-plates)), and the
 depth views with their check, from sizes ([Depth](../user/panel-layout.md#depth-does-the-door-shut)). Walls and fitted plates go
 to 3D and come back ([Panel layout in 3D](../user/panel-3d.md#other-sides)), and the depth views draw a device with its outline from 3D

@@ -1,6 +1,6 @@
 # Small code follow-ups
 
-Status: Built, waiting for the overseer's check; the row TOOL-5 of the [roadmap](../roadmap.md)
+Status: Built; the row TOOL-5 of the [roadmap](../roadmap.md)
 
 - **Typed errors.** The library crates have no `Result<_, String>` (`cargo xtask layers` holds that at zero). The few functions that
   give a fixed sentence or no reason (`&'static str`, `()`) stay: each has one kind of failure or a caller that only shows the

@@ -28,7 +28,7 @@ Crashes and panics on ordinary input are bugs: report them as [issues](https://g
 
 ## What to expect
 
-ECADCraft is pre-alpha and maintained in spare time, so there is no fixed response time. We aim to acknowledge a report
+ECADCraft is an alpha and maintained in spare time, so there is no fixed response time. We aim to acknowledge a report
 within a week, agree a fix and a disclosure date with you, and credit you in the advisory unless you prefer not to be
 named. Only the latest code on `dev` and the latest release get fixes.
 

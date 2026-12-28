@@ -1,6 +1,6 @@
 # Release 0.2.8: the format release
 
-Status: Draft, not started
+Status: Draft of December 2026, not built from: its work was done item by item from the [roadmap](../roadmap.md), with a compact form instead of a freeze
 Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) →
 [0.2.6 UI](release-0.2.6.md) → 0.2.7 full parity → 0.2.8 format release → 0.3.0, the functional core done well: good structure,
 a good build checked against the reference drawing pack, and the solid foundation `.ecadlib` builds on

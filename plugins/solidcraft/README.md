@@ -12,7 +12,7 @@ for every project. The steps a person follows are in the user guide
 
 - Its own Cargo workspace, outside ECAD's. It uses no ECAD crate: the two JSON formats are the whole contract.
 - A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `panel-plugin` with the interface `dialog-provider`),
-  checked against SolidCraft 0.72.1. The interface file `wit/plugin.wit` is SolidCraft's published
+  checked against SolidCraft 0.75.0. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
   plugin guide says to; its copyright and licence notice is `wit/NOTICE`, which goes along in the package with the texts of both licences. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
   plugin's own: its world with the interface `folders`, by which it reads a file of more than 1 MiB in pieces, and `dialog-provider`, by which the forms of `location` and `put-on-rail` open filled in.
@@ -282,7 +282,15 @@ Limits of the rule:
 ## Build
 
 Needs Rust's `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`; no WASI: SolidCraft
-links none). From this folder:
+links none). From the repository's folder:
+
+```sh
+cargo xtask release-plugin
+```
+
+It builds the plugin and makes its package in `target/release/solidcraft-plugin`, the `<out-dir>` below. A plain release build keeps
+the full path of each library's source, and so the name of your user folder; this command gives those folders neutral names, reads
+the plugin back and fails when it still holds one. **Give nobody a package made another way.** The two steps by themselves, from this folder, for trying a change:
 
 ```sh
 cargo build --release --target wasm32-unknown-unknown -p ecad-solidcraft-plugin
