@@ -74,7 +74,7 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
-   for none. In Details, each point's row also says how many wires it takes (two unless you change it) and
+   for none. The label stands where a page writes it beside the symbol. In Details, each point's row also says how many wires it takes (two unless you change it) and
    whether it is the + or the - of a DC device, and, for a power supply, a transformer or a protective device, whether it is on the supply
    side or is an output: every copy you place starts with that side (left as **not set**, the point's marking says it,
    as for the built-in symbols). For a breaker or fuse whose points say neither, the builder asks which are its poles and

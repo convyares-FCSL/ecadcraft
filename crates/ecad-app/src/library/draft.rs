@@ -118,6 +118,16 @@ pub struct Draft {
     redo: Vec<Shape>,
 }
 
+/// A point's label as it stands beside the symbol: its alignment point and its capitals' height in millimetres.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PointLabelAt {
+    pub text: String,
+    pub at: Pt,
+    pub height: f64,
+    pub h: TextHAlign,
+    pub v: TextVAlign,
+}
+
 /// A row of the Missing list: which item, in the rules' words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
@@ -727,6 +737,21 @@ impl Draft {
             bridges: None,
             device_type: ecad_model::DeviceType::General,
         }
+    }
+
+    /// The labels of its points as a page of `doc` writes them beside the symbol placed upright, each with its height.
+    pub(crate) fn point_labels(&self, doc: &Document) -> Vec<PointLabelAt> {
+        use ecad_electrical::devices::texts::{TagSizes, TextOf, texts_for};
+        use ecad_model::look::{Look as _, TextKind};
+        let look = &ecad_engine::styles::draw::LOOK;
+        let labels: Vec<(TextOf, String, Pt)> =
+            self.shape.points.iter().filter_map(|p| Some((TextOf::Tag, p.label.as_ref()?.to_string(), p.at))).collect();
+        let Ok(def) = (Content { name: self.shown_name().to_string(), ..self.content() }).definition() else { return Vec::new() };
+        let width = |v: &str| look.text_width(doc, TextKind::PointLabel, v);
+        texts_for(&def, &ecad_model::Placement::default(), None, &labels, TagSizes::of(doc, look), &width, &|_| false)
+            .into_iter()
+            .map(|(_, text, at, height, h, v)| PointLabelAt { text, at, height, h, v })
+            .collect()
     }
 
     /// The Missing list: the commands' own rules, each with its item. `lineage`
