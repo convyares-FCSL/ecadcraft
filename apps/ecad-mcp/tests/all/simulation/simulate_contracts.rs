@@ -1,7 +1,7 @@
 //! `simulate` through `execute` (follows "Trying the circuit" in `docs/agents/commands.md`): it reads only, answers how the demo's circuit
 //! stands and what came of a test, and says all that is wrong with a test at once.
 
-use ecad_electrical::circuits::simulation::command::{DeviceRow, SimulateReply};
+use ecad_electrical::circuits::simulation::command::{DeviceRow, SimulateReply, ValueRow};
 use ecad_mcp::{EcadMcp, Options, demo};
 use ecad_model::connectivity::derive::connection_point_position;
 use serde_json::{Value, json};
@@ -53,7 +53,8 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
     // Every step is in the schema an agent reads.
     let d = c.ok("describe_command", json!({"id": "simulate"}));
     let schema = d["params"].to_string();
-    for word in ["press", "give_back", "burnt_out", "wait_ms", "within_ms", "for_ms", "no_notice", "speed", "ecad-test/1"] {
+    for word in ["press", "give_back", "burnt_out", "wait_ms", "within_ms", "for_ms", "no_notice", "speed", "ramp", "over_ms", "value", "ecad-test/1"]
+    {
         assert!(schema.contains(&format!("\"{word}\"")), "{word}: {schema}");
     }
 }
@@ -174,15 +175,19 @@ fn point(c: &mut Client, hex: &str, label: &str) -> [f64; 2] {
     [at.x, at.y]
 }
 
-/// A sensor, a PLC's card, a plain coil and a plain valve, each the right way round (01) and reversed (02).
+/// A sensor, a PLC's card, a plain coil, a plain valve and a transmitter, each the right way round (01) and reversed (02).
 #[test]
 fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
     let mut c = writer(0x51_0001);
     let mut x = 40.0;
-    for (symbol, tag, ends) in [("prox3", "B", ["1", "3"]), ("plcdi", "A", ["L+", "M"]), ("coil", "K", ["A1", "A2"]), ("valve", "Y", ["A1", "A2"])] {
+    let plain = [("prox3", "B", ["1", "3"]), ("plcdi", "A", ["L+", "M"]), ("coil", "K", ["A1", "A2"]), ("valve", "Y", ["A1", "A2"])];
+    for (symbol, tag, ends) in plain.into_iter().chain([("pressuretx", "P", ["+", "-"])]) {
         for (n, potentials) in [("01", ["24V", "0V"]), ("02", ["0V", "24V"])] {
             let placed = c.exec("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": format!("{tag}{n}")}));
             let device = placed["device"].as_str().unwrap().to_string();
+            if symbol == "pressuretx" {
+                c.exec("setprop", json!({"device": format!("-{tag}{n}"), "key": "rating.signal", "value": "4..20 mA"}));
+            }
             for ((label, potential), out) in ends.into_iter().zip(potentials).zip([25.0, -25.0]) {
                 let [px, py] = point(&mut c, &device, label);
                 c.exec("place", json!({"symbol": "terminal_block", "at": [px, py + out], "tag": "X91"}));
@@ -191,11 +196,62 @@ fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
             x += 40.0;
         }
     }
-    let want = |tags: [&str; 2]| (tags.map(String::from).to_vec(), tags.map(String::from).to_vec());
-    assert_eq!(wrong_way_round(&mut c), want(["-A02", "-B02"]), "a plain coil and valve work either way");
+    let want = |tags: [&str; 3]| (tags.map(String::from).to_vec(), tags.map(String::from).to_vec());
+    assert_eq!(wrong_way_round(&mut c), want(["-A02", "-B02", "-P02"]), "a plain coil and valve work either way");
     for tag in ["-Y01", "-Y02"] {
         c.exec("setprop", json!({"device": tag, "key": "has_polarity", "value": "yes"}));
     }
     c.exec("setprop", json!({"device": "-B02", "key": "has_polarity", "value": "no"}));
-    assert_eq!(wrong_way_round(&mut c), want(["-A02", "-Y02"]));
+    assert_eq!(wrong_way_round(&mut c), want(["-A02", "-P02", "-Y02"]));
+}
+
+/// A pressure transmitter in a loop with an analogue input, tried as an agent does it.
+#[test]
+fn a_value_goes_from_a_transmitter_to_an_analogue_input() {
+    let mut c = writer(0x51_0002);
+    let device = |placed: Value| placed["device"].as_str().unwrap().to_string();
+    let tx = device(c.exec("place", json!({"symbol": "pressuretx", "at": [60.0, 150.0], "tag": "B01"})));
+    for (key, value) in [("rating.signal", "4..20 mA"), ("rating.range", "0..10 bar")] {
+        c.exec("setprop", json!({"device": "-B01", "key": key, "value": value}));
+    }
+    let card = device(c.exec("place", json!({"symbol": "plcai", "at": [220.0, 150.0], "tag": "A01"})));
+    c.exec("place", json!({"symbol": "chai", "at": [140.0, 60.0], "device": "-A01"}));
+    for (hex, label, potential, out) in [(&tx, "+", "24V", 25.0), (&card, "L+", "24V", 25.0), (&card, "M", "0V", 25.0)] {
+        let [x, y] = point(&mut c, hex, label);
+        c.exec("place", json!({"symbol": "terminal_block", "at": [x, y + out], "tag": "X91"}));
+        c.exec("wire", json!({"points": [[x, y + out], [x, y]], "potential": potential}));
+    }
+    // From - of the transmitter to the channel's point for a current.
+    let doc = c.doc();
+    let page = doc.page_order()[0];
+    let id = doc.devices().keys().copied().find(|d| d.hex() == card).unwrap();
+    let is_current = |x: &ecad_model::ConnectionPoint| {
+        x.key.as_ref().and_then(|k| k.channel()).is_some_and(|(_, role)| role == ecad_model::ChannelRole::CurrentPlus)
+    };
+    let (current, _) = doc.connection_points_of(id).find(|(_, x)| is_current(x)).unwrap();
+    let to = connection_point_position(&doc, page, current).unwrap();
+    let from = point(&mut c, &tx, "-");
+    c.exec("wire", json!({"points": [from, [from[0], 100.0], [to.x, 100.0], [to.x, to.y]]}));
+
+    let r = simulate(&mut c, json!({"supply": "24 V DC"}));
+    assert!(r.notices.is_empty(), "{:?}", r.notices);
+    let sensor = &device_values(&r, "-B01")[0];
+    assert_eq!((sensor.what.as_str(), sensor.value.as_str(), sensor.takes.as_str()), ("-B01", "0 bar", "0..10 bar"));
+    let input = device_values(&r, "-A01").iter().find(|v| v.value == "4 mA").unwrap_or_else(|| panic!("{:?}", r.devices)).what.clone();
+
+    let steps = json!([
+        {"wait_ms": 20}, {"do": "set", "what": "-B01", "to": 5}, {"check": input, "above": 11.9}, {"check": input, "below": 12.1, "of": "value"},
+        {"do": "ramp", "what": "-B01", "to": 10, "over_ms": 3000}, {"check": input, "above": 19.9},
+        {"do": "force", "what": input, "to": 4}, {"check": input, "below": 4.1}
+    ]);
+    let r = simulate(&mut c, json!({"supply": "24 V DC", "test": test(steps)}));
+    assert!(r.outcome.as_ref().is_some_and(|o| o.passed) && r.took_ms == 3_020, "{r:?}");
+    let steps = json!([{"do": "set", "what": "-B01", "to": 12}, {"do": "set", "what": input, "to": 5}]);
+    let (kind, said) = refused(&mut c, json!({"supply": "24 V DC", "test": test(steps)}));
+    assert_eq!(kind, json!("needs_value"));
+    assert!(said.contains("step 1: cannot set -B01 to 12: it takes 0..10 bar") && said.contains("step 2: cannot set"), "{said}");
+}
+
+fn device_values<'r>(r: &'r SimulateReply, name: &str) -> &'r [ValueRow] {
+    &device(r, name).values
 }

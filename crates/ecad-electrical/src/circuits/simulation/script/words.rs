@@ -32,8 +32,10 @@ fn done(action: Action, what: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         Action::Fail { fault: Fault::CoilStuck } => write!(f, "have the contacts of {what} stick"),
         Action::Fail { fault: Fault::Jammed } => write!(f, "jam {what}"),
         Action::Fail { fault: Fault::BurntOut } => write!(f, "burn out {what}"),
-        Action::Force { to: Some(to) } => write!(f, "force {what} to {}", u8::from(to)),
+        Action::Force { to: Some(to) } => write!(f, "force {what} to {to}"),
         Action::Force { to: None } => write!(f, "stop forcing {what}"),
+        Action::Set { to } => write!(f, "set {what} to {to}"),
+        Action::Ramp { to, over_ms } => write!(f, "ramp {what} to {to} over {over_ms} ms"),
     }
 }
 
@@ -56,6 +58,8 @@ impl fmt::Display for Expect {
             Expect::Is(is) => is.fmt(f),
             Expect::Above { of: Measure::Speed, than } => write!(f, "turns at more than {than} %"),
             Expect::Below { of: Measure::Speed, than } => write!(f, "turns at less than {than} %"),
+            Expect::Above { of: Measure::Value, than } => write!(f, "is above {than}"),
+            Expect::Below { of: Measure::Value, than } => write!(f, "is below {than}"),
             Expect::Above { of, than } => write!(f, "has more than {than} {}", of.unit()),
             Expect::Below { of, than } => write!(f, "has less than {than} {}", of.unit()),
         }
@@ -83,6 +87,7 @@ impl Measure {
             Measure::Amps => "A",
             Measure::Volts => "V",
             Measure::Speed => "%",
+            Measure::Value => "",
         }
     }
 }

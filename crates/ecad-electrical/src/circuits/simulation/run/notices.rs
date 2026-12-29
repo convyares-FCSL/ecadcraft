@@ -87,6 +87,55 @@ pub enum What {
     },
     /// The reset of a safety relay came while its feedback loop was open: a contactor that hangs, or a contact missing in the loop.
     FeedbackOpen,
+    /// The output of a supply is marked + and - and wired the other way round, so all that it feeds has them swapped.
+    OutputSwapped,
+    /// The signal of a sensor, or of an output of a PLC, finds no way from its one point to the other.
+    GoesNowhere {
+        channel: Option<u32>,
+    },
+    /// The two points of a signal are joined with nothing between.
+    SignalShorted {
+        channel: Option<u32>,
+    },
+    /// A current cannot be driven through its loop: there is too much in it, or too little voltage.
+    NotDriven {
+        channel: Option<u32>,
+        milliamps: f64,
+        wanted: f64,
+    },
+    /// An analogue input finds its loop broken: by the current it reads, or because a thermometer is not there with all its points.
+    LoopBroken {
+        channel: u32,
+        milliamps: Option<f64>,
+    },
+    /// The sensor or the output an analogue input is wired to gives nothing.
+    NoSignal {
+        channel: u32,
+    },
+    OverEnd {
+        channel: u32,
+        reads: f64,
+        end: f64,
+        unit: &'static str,
+    },
+    /// An analogue input has its signal the wrong way round.
+    InputReversed {
+        channel: u32,
+    },
+    /// An analogue input is wired to something that gives another signal than it reads.
+    OtherSignal {
+        channel: u32,
+        gives: &'static str,
+        reads: &'static str,
+    },
+    TwoSensors {
+        channel: u32,
+    },
+    /// An analogue input is wired at its point for the other sort of signal.
+    OtherPoint {
+        channel: u32,
+        reads: &'static str,
+    },
 }
 
 /// Why a breaker, a fuse or an overload relay tripped by itself.
@@ -103,11 +152,44 @@ pub enum Trip {
 impl What {
     /// Whether two of them say the same, whatever their figures.
     pub(in super::super) fn is_like(&self, other: &What) -> bool {
-        if let (What::InputUnclear { channel: a, .. }, What::InputUnclear { channel: b, .. }) = (self, other) {
-            return a == b;
-        }
-        std::mem::discriminant(self) == std::mem::discriminant(other)
+        std::mem::discriminant(self) == std::mem::discriminant(other) && self.channel() == other.channel()
     }
+
+    /// The channel of a PLC card it is about.
+    fn channel(&self) -> Option<u32> {
+        match self {
+            What::InputUnclear { channel, .. }
+            | What::LoopBroken { channel, .. }
+            | What::NoSignal { channel }
+            | What::OverEnd { channel, .. }
+            | What::InputReversed { channel }
+            | What::OtherSignal { channel, .. }
+            | What::TwoSensors { channel }
+            | What::OtherPoint { channel, .. } => Some(*channel),
+            What::GoesNowhere { channel } | What::SignalShorted { channel } | What::NotDriven { channel, .. } => *channel,
+            What::Tripped(_)
+            | What::Overloaded { .. }
+            | What::Shorted { .. }
+            | What::TooHigh { .. }
+            | What::TooLow { .. }
+            | What::Broken { .. }
+            | What::WrongSort { .. }
+            | What::Reversed
+            | What::PhaseMissing
+            | What::WindingsWrong
+            | What::Chatters
+            | What::Mixed { .. }
+            | What::ChannelsJoined
+            | What::ChannelStayed { .. }
+            | What::FeedbackOpen
+            | What::OutputSwapped => None,
+        }
+    }
+}
+
+/// Whose signal it is: `the signal of channel 2`.
+fn signal(channel: Option<u32>) -> String {
+    channel.map_or_else(|| "its signal".to_string(), |channel| format!("the signal of channel {channel}"))
 }
 
 impl fmt::Display for What {
@@ -134,6 +216,22 @@ impl fmt::Display for What {
             What::ChannelsJoined => write!(f, "its two channels are joined to each other"),
             What::ChannelStayed { channel } => write!(f, "only one channel opened: channel {channel} did not"),
             What::FeedbackOpen => write!(f, "its reset came while its feedback loop is open"),
+            What::OutputSwapped => write!(f, "plus and minus of its output are wired the wrong way round"),
+            What::GoesNowhere { channel } => write!(f, "{} goes nowhere: nothing leads from its one point back to the other", signal(*channel)),
+            What::SignalShorted { channel } => write!(f, "the two sides of {} are joined with nothing between", signal(*channel)),
+            What::NotDriven { channel, milliamps, wanted } => {
+                write!(f, "{} is {milliamps:.1} mA where it should be {wanted:.1} mA: there is too much in its loop", signal(*channel))
+            }
+            What::LoopBroken { channel, milliamps: Some(milliamps) } => {
+                write!(f, "input {channel} reads {milliamps:.1} mA: a wire of its loop is broken or missing")
+            }
+            What::LoopBroken { channel, milliamps: None } => write!(f, "input {channel} reads nothing: a wire to its sensor is broken or missing"),
+            What::NoSignal { channel } => write!(f, "input {channel} reads nothing: what gives its signal does not have its supply"),
+            What::OverEnd { channel, reads, end, unit } => write!(f, "input {channel} has {reads:.1} {unit}, past its end of {end:.0} {unit}"),
+            What::InputReversed { channel } => write!(f, "input {channel} has its signal the wrong way round"),
+            What::OtherSignal { channel, gives, reads } => write!(f, "input {channel} is for {reads}, and what it is wired to gives {gives}"),
+            What::TwoSensors { channel } => write!(f, "input {channel} is wired to more than one sensor"),
+            What::OtherPoint { channel, reads } => write!(f, "input {channel} is for {reads}, and is wired at its point for another signal"),
         }
     }
 }

@@ -2,8 +2,8 @@
 //!
 //! # Semantics
 //! - **The kind** is the stored type's ([`DeviceType`]), and how a hand switch works that of its built-in symbol
-//!   ([`super::super::kinds`]). A type the simulation does not try yet (a sensor that gives a signal) and a device of no type are
-//!   [`Unknown::Kind`]. The slots of a PLC are in [`plc`].
+//!   ([`super::super::kinds`]). A device of no type is [`Unknown::Kind`]. The slots of a PLC are in [`plc`], the sensors that give a value
+//!   in [`sensor`].
 //! - **A sensor with a PNP or an NPN output** gives its plus or its minus at the one point of it that is neither. It is taken as open
 //!   at rest: whether it is a normally closed one is not stored. One with more outputs, or with a contact drawn as well, does not say
 //!   which of them moves how: that is [`Unknown::Contact`].
@@ -16,6 +16,7 @@
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
 
 mod plc;
+mod sensor;
 
 use std::collections::BTreeSet;
 
@@ -29,7 +30,7 @@ use ecad_model::objects::devices::{
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointRole, Polarity, Subject};
 
 use super::super::kinds::{self, Worked};
-use super::super::model::{Breaker, Coil, Device, Feed, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way};
+use super::super::model::{Breaker, Coil, Device, Feed, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way, Wired};
 use super::{Is, Joins, Source};
 use crate::circuits::{budget, trace};
 use crate::symbols::Starter;
@@ -78,7 +79,7 @@ pub(super) fn read(source: &Source<'_>, joins: &mut Joins) -> Found {
                 Output::Contact => x.moving(Some(Kind::Sensor), Vec::new(), Moves::WithDevice),
                 Output::Pnp => x.fed_sensor(Polarity::Plus, s.supply),
                 Output::Npn => x.fed_sensor(Polarity::Minus, s.supply),
-                Output::Thermocouple | Output::Signal => x.moving(None, Vec::new(), Moves::WithDevice),
+                Output::Thermocouple | Output::Signal => x.transmitter(s),
             }),
             DeviceType::PowerSupply(p) => found.devices.push(x.supply(p, joins)),
             DeviceType::Motor(m) => {
@@ -251,7 +252,8 @@ impl<'s, 'd> Drawn<'s, 'd> {
 
     /// The device as one of the circuit's.
     fn whole(&self, kind: Option<Kind>, ways: Vec<Way>, mut unknown: Vec<Unknown>) -> (Device, Option<String>) {
-        if kind.is_none() {
+        // One of these says more of why it has none.
+        if kind.is_none() && !unknown.iter().any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::NotTried)) {
             unknown.push(Unknown::Kind);
         }
         unknown.sort_unstable();
@@ -504,7 +506,10 @@ impl<'s, 'd> Drawn<'s, 'd> {
         // Fed by three phases it is counted on two of them.
         unknown.extend((inputs.len() > 2).then_some(Unknown::Amps));
         let (output_volts, output_dc) = gives.unwrap_or_default();
-        let kind = Supply { input, input_volts, output: output_ends, output_volts, output_dc, output_amps: amps };
+        let is_swapped = is_marked([self.polarity(*a), self.polarity(*b)])
+            && crate::devices::polarity::has_polarity(&self.source.doc, self.id)
+            && crate::checks::is_swapped(&self.source.doc, [*a, *b]);
+        let kind = Supply { input, input_volts, output: output_ends, output_volts, output_dc, output_amps: amps, is_swapped };
         self.moving(Some(Kind::Supply(kind)), unknown, Moves::WithDevice)
     }
 
@@ -560,6 +565,10 @@ pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[
         Some(Kind::Latching(latching)) => vec![latching.set.ends, latching.reset.ends],
         Some(Kind::Timer(timer)) => vec![timer.coil.ends],
         Some(Kind::FedSensor(feed)) => vec![feed.ends],
+        Some(Kind::Transmitter(made)) => match &made.wired {
+            Wired::Loop(feed) | Wired::Fed { feed, .. } => vec![feed.ends],
+            Wired::Thermometer(_) => Vec::new(),
+        },
         Some(Kind::SafetyRelay(relay)) => vec![relay.feed.ends],
         Some(Kind::Card(card)) => card.feed.iter().map(|feed| feed.ends).collect(),
         Some(Kind::Supply(supply)) => vec![supply.input],
@@ -568,6 +577,43 @@ pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[
     };
     pairs.retain(|pair| is_marked(pair.map(mark)));
     pairs
+}
+
+/// The points of device `d` that nothing is known of: all but its earth when it has no kind, and of a card those of the channels it is not
+/// told of.
+pub(super) fn not_known(source: &Source<'_>, d: &Device) -> Vec<Point> {
+    let doc = &source.doc;
+    let points = || doc.connection_points_of(d.id);
+    match &d.kind {
+        None => points().filter(|(_, x)| !x.protective_earth).filter_map(|(t, _)| source.at(t)).collect(),
+        Some(Kind::Card(card)) => {
+            let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(n) } else { None });
+            let inputs = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel));
+            let known: BTreeSet<u32> = outputs.chain(inputs).chain(card.value_outputs.iter().map(|x| x.channel)).collect();
+            let first = crate::plc::channels::first_number(doc, d.id);
+            let is_other = |t: &ConnectionPointId| {
+                let channel = crate::plc::channels::point_of(doc, *t).map(|(i, _)| i.saturating_add(first));
+                channel.is_some_and(|channel| !known.contains(&channel))
+            };
+            points().map(|(t, _)| t).filter(is_other).filter_map(|t| source.at(t)).collect()
+        }
+        Some(
+            Kind::Passthrough
+            | Kind::Disconnect
+            | Kind::Breaker(_)
+            | Kind::Hand(_)
+            | Kind::Sensor
+            | Kind::FedSensor(_)
+            | Kind::Transmitter(_)
+            | Kind::Coil(_)
+            | Kind::Impulse(_)
+            | Kind::Latching(_)
+            | Kind::Timer(_)
+            | Kind::SafetyRelay(_)
+            | Kind::Supply(_)
+            | Kind::Load(_),
+        ) => Vec::new(),
+    }
 }
 
 /// A breaker rated `rated`, and what is not known of it.

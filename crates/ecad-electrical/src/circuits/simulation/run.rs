@@ -14,6 +14,7 @@
 //! - DC the wrong way round does nothing for a device whose points are marked + and -, and is said; a motor turns the other way.
 //! - A motor with six ends has three windings, each between its own two: in star it turns and draws a third, in delta it has its
 //!   rated current, and joined wrongly it is what that makes of it.
+//! - What a sensor senses and an analogue output gives is a value a person sets ([`values`]).
 //! - A motor with a phase missing does not start, and one that loses a phase runs down: it is no picture of the hum and the heat.
 
 mod coils;
@@ -22,6 +23,7 @@ mod felt;
 mod notices;
 mod parts;
 mod safety;
+mod values;
 mod why;
 
 pub use notices::{About, Notice, Trip, What};
@@ -31,7 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::WireId;
 
-use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Volts};
+use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Volts};
+use super::signals::Span;
 use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, solve};
 use fed::CardPart;
 use parts::{BreakerPart, Standing, Tripped};
@@ -40,7 +43,7 @@ use parts::{BreakerPart, Standing, Tripped};
 const STEP_MS: u32 = 5;
 
 /// What a person or a test does to a circuit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Act {
     /// Works a switch: one that springs back is held, one that stays goes over to its other position.
     Press(Part),
@@ -71,11 +74,22 @@ pub enum Act {
         channel: u32,
         on: bool,
     },
-    /// Has an input of a PLC card read this value whatever its voltage, or its voltage again.
+    /// Has an input of a PLC card read this value whatever its voltage. `None`: what it has again, of an analogue one too.
     Force {
         device: Part,
         channel: u32,
         value: Option<bool>,
+    },
+    /// Sets a sensor that gives a value, or an analogue output, to one of the values it takes ([`Circuit::takes`]).
+    Set {
+        thing: Thing,
+        to: f64,
+    },
+    /// Has an analogue input read this value, whatever it has.
+    ForceValue {
+        device: Part,
+        channel: u32,
+        to: f64,
     },
     Cut(WireId),
     MendWire(WireId),
@@ -115,7 +129,7 @@ ecad_model::word_enum! {
 }
 
 /// Why something cannot be done. Nothing has changed then.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Refused {
     #[error("the circuit has no such device")]
     NoSuchDevice,
@@ -133,6 +147,8 @@ pub enum Refused {
     NoSuchChannel,
     #[error("the switch has no such position")]
     NoSuchPosition,
+    #[error("{value} is not one of its values: it takes {takes}")]
+    Outside { value: f64, takes: Span },
 }
 
 /// How a device stands.
@@ -204,6 +220,8 @@ pub struct Run {
     circuit: Circuit,
     figures: Figures,
     wires: BTreeMap<WireId, usize>,
+    /// The points with a wire, cut or not.
+    wired: BTreeSet<Point>,
     now_ms: u64,
     parts: Vec<Standing>,
     mains: Vec<MainsPart>,
@@ -217,6 +235,7 @@ impl Run {
     pub fn new(circuit: Circuit, figures: Figures) -> Run {
         let mut run = Run {
             wires: circuit.wires.iter().enumerate().map(|(i, w)| (w.id, i)).collect(),
+            wired: circuit.wires.iter().flat_map(|w| w.ends).collect(),
             circuit,
             figures,
             now_ms: 0,
@@ -308,6 +327,8 @@ impl Run {
             }
             Act::Output { device, channel, on } => self.card_of(device)?.set_output(channel, on)?,
             Act::Force { device, channel, value } => self.card_of(device)?.force(channel, value)?,
+            Act::Set { thing, to } => self.set(thing, to)?,
+            Act::ForceValue { device, channel, to } => self.force_value(device, channel, to)?,
             Act::Cut(id) => *self.cut_of(id)? = true,
             Act::MendWire(id) => *self.cut_of(id)? = false,
             Act::Lose(source) => self.set_source(source, true)?,
@@ -460,6 +481,7 @@ impl Run {
     }
 
     fn step(&mut self, ms: u32) {
+        let is_first = self.now_ms == 0;
         self.now_ms += u64::from(ms);
         let mut changed = false;
         for (device, part) in self.parts.iter_mut().enumerate() {
@@ -478,7 +500,7 @@ impl Run {
         }
         if changed {
             self.settle();
-        } else if self.notices.iter().any(|n| n.what == What::Chatters) {
+        } else if is_first || self.notices.iter().any(|n| n.what == What::Chatters) {
             self.tell();
         }
     }
@@ -504,6 +526,7 @@ impl Run {
             mains: self.mains.iter().map(|m| *m == MainsPart::There).collect(),
             supplies: self.parts.iter().map(|p| matches!(p, Standing::Supply(s) if s.gives)).collect(),
             takes: self.parts.iter().map(Standing::takes).collect(),
+            gives: self.parts.iter().map(Standing::gives).collect(),
         };
         self.solution = solve(&self.circuit, &setting, Some(&self.solution));
     }
@@ -611,6 +634,7 @@ impl Run {
         for (device, part) in self.parts.iter().enumerate() {
             out.extend(part.wrongs(&self.solution, &self.figures).into_iter().map(|what| (About::Device(Part(device)), what)));
         }
+        out.extend(self.value_wrongs());
         out.extend(self.mixed());
         out
     }

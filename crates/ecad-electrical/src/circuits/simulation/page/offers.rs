@@ -4,6 +4,7 @@
 //! - Every offer can be done: the run takes its act.
 //! - What works a device comes first, and a plain click does it ([`Offer::on_click`]). A click never makes a fault, never cuts a wire and
 //!   never takes a supply away.
+//! - Of what has a value the offers are its two ends; [`Circuit::takes`](super::super::model::Circuit::takes) says what lies between.
 //! - A device that nothing can be done to has no offers: a terminal, or one that nothing says the kind of.
 
 use std::collections::BTreeSet;
@@ -13,7 +14,7 @@ use super::super::model::{Hand, Kind, Moves, Part, Shows, Thing};
 use super::super::run::{Act, Fault, Run, Source, State};
 
 /// Something a person can do now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Offer {
     pub act: Act,
     /// It is held for as long as the button of the mouse is, and this is done when that is let go.
@@ -36,6 +37,8 @@ impl fmt::Display for Offer {
             Act::Output { on, .. } => write!(f, "Set to {}", u8::from(on)),
             Act::Force { value: Some(on), .. } => write!(f, "Force to {}", u8::from(on)),
             Act::Force { value: None, .. } => write!(f, "Stop forcing"),
+            Act::Set { to, .. } => write!(f, "Set to {to}"),
+            Act::ForceValue { to, .. } => write!(f, "Force to {to}"),
             Act::Cut(_) => write!(f, "Cut"),
             Act::MendWire(_) | Act::Mend(_) => write!(f, "Mend"),
             Act::Lose(_) => write!(f, "Take the supply away"),
@@ -65,6 +68,18 @@ impl Offers {
 /// What can be done to `thing` now. `failed`: the parts a person made a fault in.
 pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Part>) -> Vec<Offer> {
     let mut out = Offers::default();
+    if let Some(takes) = run.circuit().takes(thing) {
+        let ends = [takes.low, takes.high];
+        if let Thing::Input(device, channel) = thing {
+            let forced = run.forced_to(device, channel);
+            if forced.is_some() {
+                out.click(Act::Force { device, channel, value: None });
+            }
+            ends.into_iter().filter(|to| forced != Some(*to)).for_each(|to| out.add(Act::ForceValue { device, channel, to }));
+        } else {
+            ends.into_iter().filter(|to| run.set_to(thing) != Some(*to)).for_each(|to| out.add(Act::Set { thing, to }));
+        }
+    }
     match thing {
         Thing::Part(part) => of_part(run, part, failed.contains(&part), &mut out),
         Thing::Output(device, channel) => {
@@ -164,7 +179,7 @@ fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
             }
             out.add(fail(Fault::BurntOut));
         }
-        Kind::SafetyRelay(_) | Kind::Card(_) => {}
+        Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_) => {}
     }
     if is_broken || has_failed {
         out.add(Act::Mend(part));

@@ -60,6 +60,12 @@ letter or a point's number.
   series get half the voltage each and neither pulls in, and a neutral that has come off shows what it does.
 - **Three phases** stand 120° apart in the order of the project's potentials. So 400 V stands between two and 230 V to N, and a motor knows
   which way it turns.
+- **A value goes over its wires.** A 4 to 20 mA signal is a current in its loop, held back by a resistance until the amps are right, so a
+  loop that is open or has too much in it shows. A 0 to 10 V signal is a voltage behind 10 ohms. A sensor with two wires, marked + and -, is
+  fed by its loop; one with a supply of its own has a third point, or two more that are marked. An input takes 250 ohms for a current and a
+  megohm for a voltage, and reads what is there. A thermometer has no volts: its input reads it while every wire between them is whole.
+- **Where a signal goes wrong it is said:** a loop that is broken, turned round or on an input for another signal, a sensor with no supply, an
+  output that reaches nothing. What goes to a device nothing is known of is not judged.
 - **It goes in steps.** Volts, then what moves because of them, then volts again, until nothing moves. A relay that switches itself off
   through its own contact is said to chatter; it never holds the program up.
 - **Two sides of a supply joined with nothing between** is a short circuit. The smallest breaker in that way trips at once; with none, the
@@ -85,6 +91,10 @@ and 5 V of an input (a type 3 input already reads 1 from 11 V). Not found in a s
 | above it, it trips after | 5 s. A real one may take an hour, which nobody waits for |
 | and at once from | 3, 5 and 10 times for curve B, C and D |
 | A motor runs up in | 1 s |
+
+The figures for signals, not found in a source yet: a sensor with two wires keeps 10 V for itself, an input for 4 to 20 mA has a broken loop
+under 3.6 mA, and any input is past its end from 5 % over it. A thermometer with no range typed takes what its type can measure (Pt100: -200 to
+850 °C) and begins at the low end.
 
 ### Sensors that follow a device
 

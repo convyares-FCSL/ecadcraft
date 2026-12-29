@@ -18,6 +18,12 @@ pub(super) enum Planned {
         device: Part,
         on: bool,
     },
+    /// Moves a value evenly to another.
+    Ramp {
+        thing: Thing,
+        to: f64,
+        over_ms: u32,
+    },
     Wait {
         ms: u32,
     },
@@ -34,7 +40,15 @@ pub(super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Result<Planned,
     match step {
         Step::Do { action, what } => {
             let thing = find(what)?;
-            deed(*action, thing, run).ok_or_else(|| Wrong::DoesNotFit(step.to_string()))
+            let planned = deed(*action, thing, run).ok_or_else(|| Wrong::DoesNotFit(step.to_string()))?;
+            let to = match planned {
+                Planned::Act(Act::Set { to, .. } | Act::ForceValue { to, .. }) | Planned::Ramp { to, .. } => Some(to),
+                Planned::Act(_) | Planned::Put { .. } | Planned::Wait { .. } | Planned::Look { .. } => None,
+            };
+            match run.circuit().takes(thing).filter(|takes| to.is_some_and(|to| !takes.holds(to))) {
+                Some(takes) => Err(Wrong::Outside { step: step.to_string(), takes: takes.to_string() }),
+                None => Ok(planned),
+            }
         }
         Step::Wait { ms } => Ok(Planned::Wait { ms: *ms }),
         Step::Check(Check { what, expect, within_ms, for_ms }) => {
@@ -49,7 +63,35 @@ pub(super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Result<Planned,
 
 /// What `action` does to `thing`. `None`: it does not fit.
 fn deed(action: Action, thing: Thing, run: &Run) -> Option<Planned> {
+    // What has a value is set, and only its input forced.
+    let has_value = run.circuit().takes(thing).is_some();
+    let can_be_set = has_value && !matches!(thing, Thing::Input(..));
+    if let Action::Set { to } = action {
+        return can_be_set.then_some(Planned::Act(Act::Set { thing, to }));
+    }
+    if let Action::Ramp { to, over_ms } = action {
+        return can_be_set.then_some(Planned::Ramp { thing, to, over_ms });
+    }
     let act = match thing {
+        Thing::Output(..) if has_value => return None,
+        Thing::Input(device, channel) if has_value => match action {
+            Action::Force { to: Some(to) } => Act::ForceValue { device, channel, to },
+            Action::Force { to: None } => Act::Force { device, channel, value: None },
+            Action::On
+            | Action::Off
+            | Action::Press
+            | Action::LetGo
+            | Action::Trip
+            | Action::Reset
+            | Action::Turn { .. }
+            | Action::Cut
+            | Action::Mend
+            | Action::Lose
+            | Action::GiveBack
+            | Action::Fail { .. }
+            | Action::Set { .. }
+            | Action::Ramp { .. } => return None,
+        },
         Thing::Part(device) => return on_part(action, device, run),
         Thing::Output(device, channel) => match action {
             Action::On | Action::Press => Act::Output { device, channel, on: true },
@@ -62,10 +104,18 @@ fn deed(action: Action, thing: Thing, run: &Run) -> Option<Planned> {
             | Action::Lose
             | Action::GiveBack
             | Action::Fail { .. }
-            | Action::Force { .. } => return None,
+            | Action::Force { .. }
+            | Action::Set { .. }
+            | Action::Ramp { .. } => return None,
         },
         Thing::Input(device, channel) => {
-            let Action::Force { to: value } = action else { return None };
+            let Action::Force { to } = action else { return None };
+            let value = match to {
+                None => None,
+                Some(1.0) => Some(true),
+                Some(0.0) => Some(false),
+                Some(_) => return None,
+            };
             Act::Force { device, channel, value }
         }
         Thing::Wire(id) => match action {
@@ -81,7 +131,9 @@ fn deed(action: Action, thing: Thing, run: &Run) -> Option<Planned> {
             | Action::Lose
             | Action::GiveBack
             | Action::Fail { .. }
-            | Action::Force { .. } => return None,
+            | Action::Force { .. }
+            | Action::Set { .. }
+            | Action::Ramp { .. } => return None,
         },
         Thing::Mains(mains) => source(action, Source::Mains(mains))?,
     };
@@ -100,7 +152,9 @@ fn source(action: Action, source: Source) -> Option<Act> {
         | Action::Cut
         | Action::Mend
         | Action::Fail { .. }
-        | Action::Force { .. } => None,
+        | Action::Force { .. }
+        | Action::Set { .. }
+        | Action::Ramp { .. } => None,
     }
 }
 
@@ -145,7 +199,7 @@ fn worked(device: &Device) -> Worked {
         Some(Kind::Supply(_)) => Worked::Supply,
         Some(Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_)) => Worked::Coil,
         Some(Kind::Load(load)) => Worked::Load { jams: load.shows != Shows::Lights },
-        Some(Kind::SafetyRelay(_) | Kind::Card(_)) => Worked::Electronics,
+        Some(Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_)) => Worked::Electronics,
         Some(Kind::Passthrough) | None => Worked::Nothing,
     }
 }
@@ -176,7 +230,7 @@ fn on_part(action: Action, device: Part, run: &Run) -> Option<Planned> {
             let breaks = matches!(is, Worked::Supply | Worked::Coil | Worked::Load { .. } | Worked::Electronics | Worked::Sensed { fed: true });
             act(breaks, Act::Mend(device))
         }
-        Action::Lose | Action::GiveBack | Action::Cut | Action::Force { .. } => None,
+        Action::Lose | Action::GiveBack | Action::Cut | Action::Force { .. } | Action::Set { .. } | Action::Ramp { .. } => None,
     }
 }
 

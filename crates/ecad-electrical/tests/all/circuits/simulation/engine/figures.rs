@@ -138,10 +138,10 @@ fn a_transformer_feeds_a_supply() {
     let mut d = Drawing::default();
     d.one_phase();
     let (input, output) = (["L", "N"].map(|p| d.point(p)), ["T 1", "T 2"].map(|p| d.point(p)));
-    let transformer = Supply { input, input_volts: Some(230.0), output, output_volts: 48.0, output_dc: false, output_amps: None };
+    let transformer = Supply { input, input_volts: Some(230.0), output, output_volts: 48.0, output_dc: false, output_amps: None, is_swapped: false };
     let transformer = d.device(Some(Kind::Supply(transformer)), &[]);
     let (input, output) = (["T 1", "T 2"].map(|p| d.point(p)), ["+", "-"].map(|p| d.point(p)));
-    let second = Supply { input, input_volts: Some(48.0), output, output_volts: 24.0, output_dc: true, output_amps: None };
+    let second = Supply { input, input_volts: Some(48.0), output, output_volts: 24.0, output_dc: true, output_amps: None, is_swapped: false };
     d.device(Some(Kind::Supply(second)), &[]);
     d.lamp("+", "-", 24.0, Some(2.0));
     let b = d.tried();

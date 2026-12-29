@@ -22,6 +22,8 @@ use super::{Expect, Is, Refusal, Script, each};
 pub const LIMIT_MS: u64 = 600_000;
 /// The longest time between two looks.
 const LOOK_MS: u32 = 5;
+/// The time between two values of one that moves evenly.
+const RAMP_MS: u64 = 50;
 
 /// A test being run.
 #[derive(Debug, Clone)]
@@ -37,6 +39,8 @@ pub struct Runner {
     began_ms: u64,
     /// Since when the check has been true.
     true_since: Option<u64>,
+    /// Of a value that moves, where it began and how long it had moved when it was set last.
+    ramp: Option<(f64, u64)>,
     results: Vec<StepResult>,
     told: Vec<Notice>,
 }
@@ -152,6 +156,7 @@ impl Runner {
             failed: false,
             began_ms: 0,
             true_since: None,
+            ramp: None,
             results: Vec::new(),
             told: Vec::new(),
         };
@@ -255,6 +260,25 @@ impl Runner {
                     self.act(Act::Press(device))
                 }
             }
+            Planned::Ramp { thing, to, over_ms } => {
+                let over = u64::from(over_ms);
+                let (from, last) = *self.ramp.get_or_insert((self.run.set_to(thing).unwrap_or(to), 0));
+                if ran < over {
+                    if ran < last + RAMP_MS {
+                        return false;
+                    }
+                    self.ramp = Some((from, ran));
+                    let now = from + (to - from) * (ran as f64 / over as f64);
+                    let set = self.act(Act::Set { thing, to: now });
+                    if set.is_ok() {
+                        self.listen();
+                        return false;
+                    }
+                    set
+                } else {
+                    self.act(Act::Set { thing, to })
+                }
+            }
             Planned::Wait { ms } => {
                 if ran < u64::from(ms) {
                     return false;
@@ -301,12 +325,13 @@ impl Runner {
         self.done += 1;
         self.began_ms = self.run.now_ms();
         self.true_since = None;
+        self.ramp = None;
     }
 
     /// How long the step it is at can still take, at least 1 ms.
     fn still_ms(&self) -> u32 {
         let (since, ms) = match self.now() {
-            Some(Planned::Wait { ms }) => (self.began_ms, ms),
+            Some(Planned::Wait { ms } | Planned::Ramp { over_ms: ms, .. }) => (self.began_ms, ms),
             Some(Planned::Look { within_ms, for_ms, .. }) => self.true_since.map_or((self.began_ms, within_ms), |since| (since, for_ms)),
             Some(Planned::Act(_) | Planned::Put { .. }) | None => (self.began_ms, 0),
         };

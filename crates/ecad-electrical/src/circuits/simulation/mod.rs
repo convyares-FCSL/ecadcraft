@@ -20,4 +20,5 @@ pub mod page;
 pub mod read;
 pub mod run;
 pub mod script;
+pub mod signals;
 pub mod solve;

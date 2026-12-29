@@ -10,6 +10,7 @@ use ecad_electrical::circuits::simulation::script::{
 use ecad_model::WireId;
 
 use super::engine::control::starter;
+use super::engine::values::a_loop;
 use super::engine::whole::{emergency_stop, machine, star_delta};
 
 /// Names given by hand.
@@ -92,8 +93,15 @@ fn all_steps() -> Vec<(&'static str, Step, &'static str)> {
         (r#"{"do":"fail","what":"-K1","fault":"stuck"}"#, act(Action::Fail { fault: Fault::CoilStuck }, "-K1"), "have the contacts of -K1 stick"),
         (r#"{"do":"fail","what":"-M1","fault":"jammed"}"#, act(Action::Fail { fault: Fault::Jammed }, "-M1"), "jam -M1"),
         (r#"{"do":"fail","what":"-M1","fault":"burnt_out"}"#, act(Action::Fail { fault: Fault::BurntOut }, "-M1"), "burn out -M1"),
-        (r#"{"do":"force","what":"%I0.0","to":1}"#, act(Action::Force { to: Some(true) }, "%I0.0"), "force %I0.0 to 1"),
+        (r#"{"do":"force","what":"%I0.0","to":1}"#, act(Action::Force { to: Some(1.0) }, "%I0.0"), "force %I0.0 to 1"),
         (r#"{"do":"force","what":"%I0.0","to":null}"#, act(Action::Force { to: None }, "%I0.0"), "stop forcing %I0.0"),
+        (r#"{"do":"force","what":"%IW2","to":12.5}"#, act(Action::Force { to: Some(12.5) }, "%IW2"), "force %IW2 to 12.5"),
+        (r#"{"do":"set","what":"-A2:AO0","to":5}"#, act(Action::Set { to: 5.0 }, "-A2:AO0"), "set -A2:AO0 to 5"),
+        (
+            r#"{"do":"ramp","what":"-A2:AO0","to":10,"over_ms":3000}"#,
+            act(Action::Ramp { to: 10.0, over_ms: 3_000 }, "-A2:AO0"),
+            "ramp -A2:AO0 to 10 over 3000 ms",
+        ),
         (r#"{"wait_ms":500}"#, Step::Wait { ms: 500 }, "wait 500 ms"),
         (r#"{"check":"-K1","is":"on","within_ms":200}"#, check("-K1", Expect::Is(Is::On), Some(200), None), "check -K1 is on within 200 ms"),
         (
@@ -116,6 +124,12 @@ fn all_steps() -> Vec<(&'static str, Step, &'static str)> {
             r#"{"check":"-M1","below":10.0,"of":"volts"}"#,
             check("-M1", Expect::Below { of: Measure::Volts, than: 10.0 }, None, None),
             "check -M1 has less than 10 V",
+        ),
+        (r#"{"check":"-B1","above":4.5}"#, check("-B1", Expect::Above { of: Measure::Value, than: 4.5 }, None, None), "check -B1 is above 4.5"),
+        (
+            r#"{"check":"-B1","below":5.5,"within_ms":20}"#,
+            check("-B1", Expect::Below { of: Measure::Value, than: 5.5 }, Some(20), None),
+            "check -B1 is below 5.5 within 20 ms",
         ),
         (
             r#"{"check":"-M1","above":90.0,"of":"speed","within_ms":1500,"for_ms":100}"#,
@@ -148,19 +162,21 @@ fn a_word_that_is_not_known_is_refused_with_its_step() {
     for (step, why) in [
         (r#"{"do":"on","what":"-Q1","when":3}"#, r#""when" does not belong here"#),
         (r#"{"do":"kick","what":"-Q1"}"#, "unknown step word `kick` (allowed: on, off, press, let_go,"),
-        (r#"{"do":"ramp","what":"-B1","to":3}"#, r#""ramp" is for analogue values, which cannot be tried yet"#),
+        (r#"{"do":"ramp","what":"-B1","to":3}"#, r#""over_ms" is missing"#),
+        (r#"{"do":"ramp","what":"-B1","over_ms":3}"#, r#""to" is missing"#),
+        (r#"{"do":"set","what":"-B1"}"#, r#""to" is missing"#),
+        (r#"{"do":"set","what":"-B1","to":"much"}"#, r#""to" is to be a number"#),
         (r#"{"do":"on"}"#, r#""what" is missing"#),
         (r#"{"do":"turn","what":"-S1"}"#, r#""to" is missing"#),
         (r#"{"do":"force","what":"-A1"}"#, r#""to" is missing"#),
-        (r#"{"do":"force","what":"-A1","to":2}"#, r#""to" is to be 1, 0 or null, not 2"#),
+        (r#"{"do":"force","what":"-A1","to":"on"}"#, r#""to" is to be 1, 0, a value or null, not "on""#),
         (r#"{"do":"fail","what":"-K1","fault":"tired"}"#, "unknown fault word `tired` (allowed: welded, stuck, jammed, burnt_out)"),
         (r#"{"wait_ms":-5}"#, r#""wait_ms" is to be a whole number from 0, not -5"#),
         (r#"{"wait_ms":5,"do":"on","what":"-Q1"}"#, r#""wait_ms" does not belong here"#),
         (r#"{"check":"-K1"}"#, r#"a check says one of "is", "above" and "below""#),
         (r#"{"check":"-K1","is":"on","above":3}"#, "a check says one of"),
         (r#"{"check":"-K1","is":"happy"}"#, "unknown state word `happy`"),
-        (r#"{"check":"-K1","above":3}"#, r#""of" is missing"#),
-        (r#"{"check":"-K1","above":3,"of":"litres"}"#, "unknown figure word `litres` (allowed: amps, volts, speed)"),
+        (r#"{"check":"-K1","above":3,"of":"litres"}"#, "unknown figure word `litres` (allowed: amps, volts, speed, value)"),
         (r#"{"check":"-K1","is":"on","withinms":3}"#, r#""withinms" does not belong here"#),
         ("{}", "it says neither"),
         ("7", "a step is an object, not 7"),
@@ -287,7 +303,8 @@ fn the_schema_of_a_test_takes_every_step_that_is_read_and_no_other() {
         r#"{"wait_ms":-1}"#,
         r#"{"check":"-K1"}"#,
         r#"{"check":"-K1","is":"on","above":3,"of":"amps"}"#,
-        r#"{"check":"-K1","above":3}"#,
+        r#"{"do":"ramp","what":"-B1","to":3}"#,
+        r#"{"do":"set","what":"-B1","to":null}"#,
     ] {
         assert!(!fits(step_schema, &serde_json::from_str(json).unwrap()), "{json}");
         assert!(Script::from_json(&format!(r#"{{ "format": "ecad-test/1", "test": "x", "steps": [{json}] }}"#)).is_err(), "{json}");
@@ -379,10 +396,13 @@ fn on_and_off_do_what_fits_the_thing() {
     let refused = Runner::new(
         &on.0,
         Figures::default(),
-        script(r#"{"do":"turn","what":"-S1","to":3}, {"do":"on","what":"-S1"}, {"do":"on","what":"%I0.0"}"#),
+        script(
+            r#"{"do":"turn","what":"-S1","to":3}, {"do":"on","what":"-S1"}, {"do":"on","what":"%I0.0"}, {"do":"force","what":"%I0.0","to":2},
+            {"do":"set","what":"%Q0.0","to":1}, {"check":"-K1","above":3}"#,
+        ),
         &on.1,
     );
-    assert!(matches!(refused, Err(Refusal::Steps(wrong)) if wrong.len() == 3));
+    assert!(matches!(refused, Err(Refusal::Steps(wrong)) if wrong.len() == 6));
 }
 
 #[test]
@@ -562,4 +582,69 @@ fn an_emergency_stop_as_a_script() {
     );
     let out = tried(&on, &format!(r#"{steps}, {{"check":"-K0","is":"on"}}"#));
     assert_eq!(found(&out), "expected that it is on, found off, and waits for its feedback loop");
+}
+
+/// The loop of [`a_loop`], by the names of a drawing.
+fn analogue() -> (Circuit, Called) {
+    let a = a_loop();
+    let mut names = called(&[("-B1", a.sensor), ("-A1", a.card)]);
+    names.0.insert("%IW2".to_string(), Thing::Input(a.card, 1));
+    names.0.extend(a.wires.iter().enumerate().map(|(i, id)| (format!("W{i}"), Thing::Wire(*id))));
+    (a.bench.run.circuit().clone(), names)
+}
+
+#[test]
+fn a_value_is_set_ramped_and_looked_at() {
+    let on = analogue();
+    let out = passes(
+        &on,
+        r#"
+        {"wait_ms":20}, {"check":"%IW2","above":3.9}, {"check":"%IW2","below":4.1,"of":"value"},
+        {"do":"set","what":"-B1","to":5}, {"check":"-B1","above":4.9}, {"check":"%IW2","above":11.9}, {"check":"%IW2","above":2.9,"of":"volts"},
+        {"do":"ramp","what":"-B1","to":10,"over_ms":3000}, {"check":"%IW2","above":19.9},
+        {"do":"force","what":"%IW2","to":4.5}, {"check":"%IW2","below":4.6}, {"do":"force","what":"%IW2","to":null}, {"check":"%IW2","above":19.9},
+        {"do":"cut","what":"W1"}, {"check":"%IW2","below":0.1}, {"check":"-B1","is":"off","within_ms":10}"#,
+    );
+    assert_eq!((out.steps[7].at_ms, out.steps[7].step.as_str()), (Some(3_020), "ramp -B1 to 10 over 3000 ms"));
+    assert!(out.notices.iter().all(|n| n.about == "-A1" && n.at_ms == 3_020), "{:?}", out.notices);
+    let out = tried(&on, r#"{"wait_ms":20}, {"do":"set","what":"-B1","to":5}, {"check":"-B1","above":6}"#);
+    assert_eq!(found(&out), "expected that it is above 6, found 5 bar");
+    let out = tried(&on, r#"{"do":"cut","what":"W0"}, {"wait_ms":20}, {"check":"-B1","above":-1}"#);
+    assert_eq!(found(&out), "expected that it is above -1, found no value");
+}
+
+#[test]
+fn a_ramp_goes_evenly_from_where_the_value_is() {
+    let (circuit, names) = analogue();
+    let steps = r#"{"wait_ms":20}, {"do":"set","what":"-B1","to":8}, {"do":"ramp","what":"-B1","to":4,"over_ms":1000}"#;
+    let mut runner = Runner::new(&circuit, Figures::default(), script(steps), &names).unwrap();
+    let sensor = names.find("-B1").unwrap();
+    runner.advance(20);
+    for (ms, value) in [(250, 7.0), (250, 6.0), (250, 5.0), (250, 4.0)] {
+        assert!(!runner.is_over());
+        runner.advance(ms);
+        let is = runner.run().set_to(sensor).unwrap();
+        assert!((is - value).abs() < 1e-9, "{is} is not {value}");
+    }
+    assert!(runner.is_over() && runner.outcome().passed);
+}
+
+#[test]
+fn a_value_that_does_not_fit_is_said_before_anything_runs() {
+    let (circuit, names) = analogue();
+    let steps = r#"{"do":"set","what":"-B1","to":11}, {"do":"ramp","what":"-B1","to":-1,"over_ms":5}, {"do":"force","what":"%IW2","to":1},
+        {"do":"set","what":"%IW2","to":5}, {"do":"on","what":"-B1"}, {"check":"-A1","above":5}, {"check":"%IW2","is":"on"}"#;
+    let refusal = Runner::new(&circuit, Figures::default(), script(steps), &names).unwrap_err();
+    let Refusal::Steps(wrong) = &refusal else { panic!("{refusal:?}") };
+    let said: Vec<String> = wrong.iter().map(ToString::to_string).collect();
+    assert_eq!(said.len(), 7, "{said:?}");
+    assert_eq!(
+        said[..3],
+        [
+            "step 1: cannot set -B1 to 11: it takes 0..10 bar",
+            "step 2: cannot ramp -B1 to -1 over 5 ms: it takes 0..10 bar",
+            "step 3: cannot force %IW2 to 1: it takes 4..20 mA"
+        ]
+    );
+    assert!(said[3..].iter().all(|s| s.ends_with("that does not fit what it is")), "{said:?}");
 }

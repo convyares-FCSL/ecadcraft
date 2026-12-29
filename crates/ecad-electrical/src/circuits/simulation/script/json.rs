@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use super::super::model::{Circuit, Figures, Names};
 use super::super::run::Run;
 use super::plan::plan;
-use super::{Action, Check, Expect, Is, MOST_REPEATS, MOST_STEPS, Refusal, Runner, Script, Step, Wrong, each};
+use super::{Action, Check, Expect, Is, MOST_REPEATS, MOST_STEPS, Measure, Refusal, Runner, Script, Step, Wrong, each};
 
 #[derive(Serialize, Deserialize)]
 enum Format {
@@ -163,11 +163,10 @@ ecad_model::word_enum! {
         GiveBack,
         Fail,
         Force,
+        Set,
+        Ramp,
     }
 }
-
-/// What a person may ask for and cannot have yet.
-const ANALOGUE: [&str; 2] = ["set", "ramp"];
 
 /// The words of a step that were not read yet.
 struct Words(Map<String, Value>);
@@ -198,16 +197,23 @@ impl Words {
         value.as_f64().map(Some).ok_or_else(|| Wrong::Unfit { word, needs: "a number", found: value.to_string() })
     }
 
-    fn forced(&mut self) -> Result<Option<bool>, Wrong> {
-        let (word, needs) = ("to", "1, 0 or null");
+    fn forced(&mut self) -> Result<Option<f64>, Wrong> {
+        let (word, needs) = ("to", "1, 0, a value or null");
         match self.0.remove(word) {
             Some(Value::Null) => Ok(None),
-            Some(Value::Bool(to)) => Ok(Some(to)),
-            Some(Value::Number(n)) if n.as_u64() == Some(0) => Ok(Some(false)),
-            Some(Value::Number(n)) if n.as_u64() == Some(1) => Ok(Some(true)),
-            Some(other) => Err(Wrong::Unfit { word, needs, found: other.to_string() }),
+            Some(Value::Bool(to)) => Ok(Some(f64::from(u8::from(to)))),
+            Some(other) => other.as_f64().map(Some).ok_or_else(|| Wrong::Unfit { word, needs, found: other.to_string() }),
             None => Err(Wrong::Missing { word, needs }),
         }
+    }
+
+    fn value(&mut self) -> Result<f64, Wrong> {
+        self.number("to")?.ok_or(Wrong::Missing { word: "to", needs: "a value" })
+    }
+
+    /// The figure a check looks at: the value of the thing when it does not say.
+    fn figure(&mut self) -> Result<Measure, Wrong> {
+        if self.0.contains_key("of") { self.one("of", "figure") } else { Ok(Measure::Value) }
     }
 }
 
@@ -231,11 +237,6 @@ fn step(value: &Value) -> Result<Step, Wrong> {
 }
 
 fn action(words: &mut Words) -> Result<Action, Wrong> {
-    if let Some(Value::String(word)) = words.0.get("do")
-        && ANALOGUE.contains(&word.as_str())
-    {
-        return Err(Wrong::Analogue(word.clone()));
-    }
     Ok(match words.one::<Do>("do", "step")? {
         Do::On => Action::On,
         Do::Off => Action::Off,
@@ -250,6 +251,12 @@ fn action(words: &mut Words) -> Result<Action, Wrong> {
         Do::GiveBack => Action::GiveBack,
         Do::Fail => Action::Fail { fault: words.one("fault", "fault")? },
         Do::Force => Action::Force { to: words.forced()? },
+        Do::Set => Action::Set { to: words.value()? },
+        Do::Ramp => {
+            let to = words.value()?;
+            let over_ms = words.whole("over_ms")?.ok_or(Wrong::Missing { word: "over_ms", needs: "how long it takes, in milliseconds" })?;
+            Action::Ramp { to, over_ms }
+        }
     })
 }
 
@@ -258,11 +265,22 @@ fn check(words: &mut Words) -> Result<Check, Wrong> {
     let is = if words.0.contains_key("is") { Some(words.one::<Is>("is", "state")?) } else { None };
     let expect = match (is, words.number("above")?, words.number("below")?) {
         (Some(is), None, None) => Expect::Is(is),
-        (None, Some(than), None) => Expect::Above { of: words.one("of", "figure")?, than },
-        (None, None, Some(than)) => Expect::Below { of: words.one("of", "figure")?, than },
+        (None, Some(than), None) => Expect::Above { of: words.figure()?, than },
+        (None, None, Some(than)) => Expect::Below { of: words.figure()?, than },
         _ => return Err(Wrong::NoExpectation),
     };
     Ok(Check { what, expect, within_ms: words.whole("within_ms")?, for_ms: words.whole("for_ms")? })
+}
+
+/// A value as a person writes it: `5`, and not `5.0`.
+fn plain(value: f64) -> Value {
+    // A whole number up to here is the same as either.
+    if value.fract() == 0.0 && value.abs() < 1e15 { Value::from(value as i64) } else { Value::from(value) }
+}
+
+/// The figure a check looks at, when it has to be said.
+fn said(of: Measure) -> Option<Measure> {
+    Some(of).filter(|of| *of != Measure::Value)
 }
 
 impl Serialize for Step {
@@ -274,7 +292,12 @@ impl Serialize for Step {
                 map.serialize_entry("what", what)?;
                 match action {
                     Action::Turn { to } => map.serialize_entry("to", to)?,
-                    Action::Force { to } => map.serialize_entry("to", &to.map(u8::from))?,
+                    Action::Force { to } => map.serialize_entry("to", &to.map(plain))?,
+                    Action::Set { to } => map.serialize_entry("to", &plain(*to))?,
+                    Action::Ramp { to, over_ms } => {
+                        map.serialize_entry("to", &plain(*to))?;
+                        map.serialize_entry("over_ms", over_ms)?;
+                    }
                     Action::Fail { fault } => map.serialize_entry("fault", fault)?,
                     Action::On
                     | Action::Off
@@ -295,11 +318,11 @@ impl Serialize for Step {
                     Expect::Is(is) => map.serialize_entry("is", &is)?,
                     Expect::Above { of, than } => {
                         map.serialize_entry("above", &than)?;
-                        map.serialize_entry("of", &of)?;
+                        said(of).map_or(Ok(()), |of| map.serialize_entry("of", &of))?;
                     }
                     Expect::Below { of, than } => {
                         map.serialize_entry("below", &than)?;
-                        map.serialize_entry("of", &of)?;
+                        said(of).map_or(Ok(()), |of| map.serialize_entry("of", &of))?;
                     }
                 }
                 for (word, ms) in [("within_ms", check.within_ms), ("for_ms", check.for_ms)] {
@@ -329,6 +352,8 @@ impl Action {
             Action::GiveBack => Do::GiveBack,
             Action::Fail { .. } => Do::Fail,
             Action::Force { .. } => Do::Force,
+            Action::Set { .. } => Do::Set,
+            Action::Ramp { .. } => Do::Ramp,
         }
     }
 }

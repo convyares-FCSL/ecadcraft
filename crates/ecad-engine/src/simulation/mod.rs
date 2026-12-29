@@ -206,6 +206,8 @@ impl Trial {
             | Act::Turn { .. }
             | Act::Output { .. }
             | Act::Force { .. }
+            | Act::Set { .. }
+            | Act::ForceValue { .. }
             | Act::Lose(_)
             | Act::GiveBack(_) => {}
         }

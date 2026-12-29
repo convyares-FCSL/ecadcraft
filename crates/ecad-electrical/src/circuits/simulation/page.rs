@@ -24,9 +24,10 @@ use ecad_model::connectivity::wiring::net_potential;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Form, ItemKind, NetKey, PageId, PotentialId, Primitive, Pt, RepresentationId, RouteId};
 use ecad_model::{Representation, Subject, WireId};
 
-use super::model::{Device, Kind, Moves, Part, Point, Thing, Way};
+use super::model::{Device, Kind, Moves, Part, Point, Thing, Way, reads_at, signal_points};
 use super::read::{Is, Read};
 use super::run::{About, Run, State};
+use super::solve::signals::{Source, sources};
 use super::solve::{Current, Flow, drawing};
 use lines::{Along, Lines, Piece, Via, cut_step, halves};
 pub use offers::{Offer, offers};
@@ -147,12 +148,14 @@ pub struct Contact {
 }
 
 /// A channel of a PLC card a symbol draws.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Channel {
     pub number: u32,
     pub output: bool,
-    /// What it gives or reads.
+    /// What it gives or reads. Of an analogue one, whether it gives or reads anything.
     pub on: bool,
+    /// The value of an analogue one, with its unit: `12.4 mA`, or `no value`.
+    pub text: Option<String>,
     /// It reads what a person has it read.
     pub forced: bool,
     pub at: Pt,
@@ -173,7 +176,7 @@ pub struct Symbol {
     pub flashes: bool,
     /// What is wrong with its part.
     pub says: Vec<String>,
-    /// What it shows that is no volts and no amps: a speed, a time, a position.
+    /// What it shows that is no volts and no amps: a speed, a time, a position, the value of a sensor.
     pub text: Option<String>,
 }
 
@@ -277,7 +280,8 @@ impl Index {
         }
         // What a load lets a voltage through to.
         let mut beyond: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for [a, b] in run.circuit().devices.iter().flat_map(drawing).flat_map(|(_, pairs)| pairs) {
+        let loads = run.circuit().devices.iter().flat_map(drawing).flat_map(|(_, pairs)| pairs);
+        for [a, b] in loads.chain(sources(run.circuit()).iter().map(Source::branch_ends)) {
             if let (true, true, Some(x), Some(y)) = (now.live(a), now.live(b), now.node(a), now.node(b)) {
                 beyond.entry(x).or_default().push(y);
                 beyond.entry(y).or_default().push(x);
@@ -536,6 +540,11 @@ fn points_of(device: &Device) -> BTreeSet<Point> {
     match &device.kind {
         Some(Kind::Supply(supply)) => out.extend(supply.input.into_iter().chain(supply.output)),
         Some(Kind::SafetyRelay(relay)) => out.extend([Some(relay.channel), relay.second, relay.feedback].into_iter().flatten().flatten()),
+        Some(Kind::Transmitter(made)) => out.extend(signal_points(made)),
+        Some(Kind::Card(card)) => {
+            out.extend(card.value_outputs.iter().flat_map(|x| x.ends));
+            out.extend(card.value_inputs.iter().flat_map(reads_at));
+        }
         Some(
             Kind::Passthrough
             | Kind::Disconnect
@@ -547,7 +556,6 @@ fn points_of(device: &Device) -> BTreeSet<Point> {
             | Kind::Impulse(_)
             | Kind::Latching(_)
             | Kind::Timer(_)
-            | Kind::Card(_)
             | Kind::Load(_),
         )
         | None => {}
@@ -581,7 +589,11 @@ fn stood(doc: &Document, read: &Read, id: RepresentationId, r: &Representation, 
             }
         }
         if let Some(Kind::Card(card)) = &device.kind {
-            channels.extend(card.inputs.iter().filter_map(|x| Some((x.channel, false, *place.get(&x.ends[0]).or(place.get(&x.ends[1]))?))));
+            let first = |points: &[Point]| points.iter().find_map(|p| place.get(p)).copied();
+            channels.extend(card.inputs.iter().filter_map(|x| Some((x.channel, false, first(&x.ends)?))));
+            // The last of its points can be the common of all.
+            channels.extend(card.value_outputs.iter().filter_map(|x| Some((x.channel, true, first(&x.ends[..1])?))));
+            channels.extend(card.value_inputs.iter().filter_map(|x| Some((x.channel, false, first(reads_at(x).get(..1)?)?))));
         }
         let is_known = device.kind.is_some() && (!points.is_empty() || place.is_empty() || device.kind == Some(Kind::Passthrough));
         Some(Stood { rep: id, part: Part(i), at, contacts, channels, points, is_known })
@@ -617,12 +629,18 @@ impl Stood {
             .contacts
             .iter()
             .filter_map(|(n, ends)| Some(Contact { ends: *ends, closed: run.is_closed(self.part, *n)?, power: device.ways.get(*n)?.power }));
-        let channels = self.channels.iter().map(|(number, output, at)| Channel {
-            number: *number,
-            output: *output,
-            on: if *output { run.output(self.part, *number) } else { run.input(self.part, *number) }.unwrap_or(false),
-            forced: !output && run.forced(self.part, *number).is_some(),
-            at: *at,
+        let channels = self.channels.iter().map(|(number, output, at)| {
+            let thing = if *output { Thing::Output(self.part, *number) } else { Thing::Input(self.part, *number) };
+            let value = run.value(thing);
+            let on = if *output { run.output(self.part, *number) } else { run.input(self.part, *number) };
+            Channel {
+                number: *number,
+                output: *output,
+                on: on.unwrap_or_else(|| value.as_ref().is_some_and(|v| v.is.is_some())),
+                text: value.map(|v| v.to_string()),
+                forced: !output && (run.forced(self.part, *number).is_some() || run.forced_to(self.part, *number).is_some()),
+                at: *at,
+            }
         });
         let mut says: Vec<String> = run.notices().iter().filter(|n| n.about == About::Device(self.part)).map(|n| n.what.to_string()).collect();
         let flashes = matches!(state, State::Tripped | State::Broken);
@@ -665,6 +683,9 @@ impl Stood {
 fn text(run: &Run, part: Part, state: State) -> Option<String> {
     if let Some(time) = run.timing(part) {
         return Some(format!("{:.1} s left", f64::from(time.of_ms.saturating_sub(time.ran_ms)) / 1000.0));
+    }
+    if let Some(value) = run.value(Thing::Part(part)) {
+        return Some(value.to_string());
     }
     match state {
         State::Turning { forward, speed } => Some(format!("{} {:.0} %", if forward { "forward" } else { "backward" }, speed * 100.0)),

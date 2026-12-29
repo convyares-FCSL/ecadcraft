@@ -240,6 +240,7 @@ pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
     let mut parts = Vec::new();
     for (d, _) in &found.devices {
         circuit.polarised.extend(devices::polarised(&source, d, &points));
+        circuit.not_known.extend(devices::not_known(&source, d));
     }
     for (i, (d, part)) in found.devices.into_iter().enumerate() {
         by_device.entry(d.id).or_default().push(i);

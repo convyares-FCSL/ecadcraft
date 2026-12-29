@@ -78,7 +78,9 @@ impl Named {
             if let Some(Kind::Card(card)) = &d.kind {
                 let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some((n, Thing::Output(part, n))) } else { None });
                 let inputs = card.inputs.iter().map(|x| (x.channel, Thing::Input(part, x.channel)));
-                all.extend(outputs.chain(inputs).map(|(n, thing)| channel(doc, d.id, n, thing, &mut blocks)));
+                let values = card.value_outputs.iter().map(|x| (x.channel, Thing::Output(part, x.channel)));
+                let read = card.value_inputs.iter().map(|x| (x.channel, Thing::Input(part, x.channel)));
+                all.extend(outputs.chain(inputs).chain(values).chain(read).map(|(n, thing)| channel(doc, d.id, n, thing, &mut blocks)));
             }
         }
         all.extend(read.circuit.wires.iter().map(|w| wire(doc, w.id)));
