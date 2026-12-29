@@ -97,6 +97,8 @@ pub struct Slots {
     /// Compare revisions' header over the canvas and its list of changes
     /// under it, while Compare is open in Draw.
     pub compare: Option<(Rect, Rect)>,
+    /// How high the line is that stands at the top of the page, under the ribbon (Simulation; else 0).
+    pub over_page: f32,
 }
 
 /// The inner edge of a side's cards, which sets their width.
@@ -126,7 +128,7 @@ impl Edge {
 }
 
 impl Slots {
-    /// The part of `rect` (the canvas) that the floating ribbon, bottom bar, and the cards at both sides leave
+    /// The part of `rect` (the canvas) that the floating ribbon, a line that stands over the page, bottom bar, and the cards at both sides leave
     /// clear.
     pub fn clear_of_ribbon(&self, rect: Rect) -> Rect {
         let left = self.left_cover.map_or(rect.left(), |r| rect.left().max(r + size::FLOAT_INSET));
@@ -135,6 +137,7 @@ impl Slots {
         // anywhere else it floats over the page like a card.
         let bottom = if self.bar_place == BarPlace::Bottom { rect.bottom().min(self.status.top() - size::FLOAT_INSET) } else { rect.bottom() };
         let top = if self.bar_place == BarPlace::Top { self.status.bottom() + size::FLOAT_INSET } else { self.ribbon.bottom() };
+        let top = top + self.over_page;
         Rect::from_min_max(pos2(left.min(right), rect.top().max(top)), pos2(right.max(left), bottom.max(rect.top())))
     }
 
@@ -182,7 +185,7 @@ fn stack(opens: &[Option<f32>], x0: f32, x1: f32, top: f32, bottom: f32) -> Vec<
 /// The inspector's open width in `workspace` (`builder`: the symbol builder is shown).
 pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
     match workspace {
-        Workspace::Draw | Workspace::Panels => RIGHT_W,
+        Workspace::Draw | Workspace::Panels | Workspace::Simulation => RIGHT_W,
         Workspace::Library if builder => RIGHT_W_BUILDER,
         Workspace::Release => RIGHT_W_PUBLISH,
         _ => RIGHT_W_WIDE,
@@ -288,11 +291,21 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let left = if swapped { window.left() + inset } else { (window.right() - inset - right_w).max(window.left()) };
         Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
     };
+    // Simulation's panel stands over the page as the cards do.
+    let floats = own_right && draw;
+    let over_page = if state.workspace == Workspace::Simulation { crate::simulation::bar::HEIGHT } else { 0.0 };
     // Library and Publish draw their own right column.
-    let own_column = Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), own_top), pos2(window.right(), bottom.max(own_top)));
+    let own_column = if floats {
+        let left = (window.right() - inset - right_w).max(window.left());
+        Rect::from_min_max(pos2(left, top0), pos2(window.right() - inset, bottom.max(top0)))
+    } else {
+        Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), own_top), pos2(window.right(), bottom.max(own_top)))
+    };
     // A table sits as a card in from the edges; Properties beside it, at the right, or at the left
     // when the table was dragged to the right.
-    let view_right = if own_right {
+    let view_right = if floats {
+        window.right()
+    } else if own_right {
         own_column.left()
     } else if table && (swapped || !beside) {
         window.right() - inset
@@ -394,6 +407,9 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let all = cards.filter(|r| r.is_positive()).reduce(|a, b| a.union(b));
         let at_left = col == Column::Left || swapped;
         edges[col as usize] = all.filter(|_| drag.is_none()).map(|all| Edge::of(all, if at_left { all.left() } else { all.right() }));
+    }
+    if floats {
+        right_cover = Some(own_column.left());
     }
     if own_right {
         edges[Column::Right as usize] = Some(Edge::of(own_column, own_column.right()));
@@ -507,6 +523,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         bar_snap,
         right_rail,
         compare,
+        over_page,
     }
 }
 

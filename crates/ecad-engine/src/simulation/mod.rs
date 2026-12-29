@@ -10,17 +10,23 @@
 //! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
 //!
+//! - A trial can assume what the drawing does not say, the supply that comes in ([`Assumed`]). That is never stored in the project.
+//!
 //! What a line, a symbol or a click means is `ecad-electrical`'s
 //! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
+
+pub mod supply;
+pub mod things;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
 use ecad_electrical::circuits::simulation::model::{Figures, Part, Thing};
+use ecad_electrical::circuits::simulation::names::Named;
 use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
-use ecad_electrical::circuits::simulation::read::{Read, read};
-use ecad_electrical::circuits::simulation::run::{Act, Refused, Run};
+use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_with};
+use ecad_electrical::circuits::simulation::run::{Act, Refused, Run, Source};
 use ecad_model::{PageId, Pt, WireId};
 
 use crate::ProjectError;
@@ -78,6 +84,7 @@ struct Kept {
 pub struct Trial {
     read: Read,
     index: Index,
+    named: Named,
     run: Run,
     /// Time passes. A paused one still takes what a person does.
     pub is_running: bool,
@@ -87,6 +94,8 @@ pub struct Trial {
     pub shows: Shows,
     /// The parts a person made a fault in.
     failed: BTreeSet<Part>,
+    /// The supplies a person took away.
+    lost: Vec<Source>,
     /// The page each wire was cut on.
     cut_on: BTreeMap<WireId, PageId>,
     /// Counts what can have moved something: time and acts.
@@ -95,10 +104,11 @@ pub struct Trial {
 }
 
 impl Trial {
-    fn of(doc: &ecad_model::Document) -> Trial {
-        let read = read(doc);
+    fn of(doc: &ecad_model::Document, assumed: &Assumed) -> Trial {
+        let read = read_with(doc, assumed);
         Trial {
             index: Index::of(doc, &read),
+            named: Named::of(doc, &read),
             run: Run::new(read.circuit.clone(), Figures::default()),
             read,
             is_running: true,
@@ -106,6 +116,7 @@ impl Trial {
             left_ms: 0.0,
             shows: Shows::default(),
             failed: BTreeSet::new(),
+            lost: Vec::new(),
             cut_on: BTreeMap::new(),
             moved: 0,
             pages: BTreeMap::new(),
@@ -127,8 +138,14 @@ impl Trial {
         self.run.reset();
         self.left_ms = 0.0;
         self.failed.clear();
+        self.lost.clear();
         self.cut_on.clear();
         self.moved += 1;
+    }
+
+    /// Counts what can have moved something: while it stays, so does all that a trial shows.
+    pub fn moved(&self) -> u64 {
+        self.moved
     }
 
     /// How many times real time it goes.
@@ -205,9 +222,13 @@ impl Trial {
             | Act::Sense { .. }
             | Act::Turn { .. }
             | Act::Output { .. }
-            | Act::Force { .. }
-            | Act::Lose(_)
-            | Act::GiveBack(_) => {}
+            | Act::Force { .. } => {}
+            Act::Lose(source) => {
+                if !self.lost.contains(&source) {
+                    self.lost.push(source);
+                }
+            }
+            Act::GiveBack(source) => self.lost.retain(|s| *s != source),
         }
         self.moved += 1;
         Ok(())
@@ -225,10 +246,18 @@ impl Project {
     /// # Errors
     /// An earlier state of the project is shown.
     pub fn start_trial(&mut self) -> Result<&mut Trial, ProjectError> {
+        self.start_trial_with(&Assumed::default())
+    }
+
+    /// [`Project::start_trial`] with what is `assumed` where the drawing does not say it.
+    ///
+    /// # Errors
+    /// As [`Project::start_trial`].
+    pub fn start_trial_with(&mut self, assumed: &Assumed) -> Result<&mut Trial, ProjectError> {
         if self.display.revision_view.is_some() {
             return Err(ProjectError::refused(PAST));
         }
-        Ok(self.display.trial.insert(Box::new(Trial::of(self.ledger.document()))))
+        Ok(self.display.trial.insert(Box::new(Trial::of(self.ledger.document(), assumed))))
     }
 
     /// Ends the trial. Nothing of it stays.

@@ -1,0 +1,217 @@
+//! The demo project in the Simulation workspace, worked by the mouse as a person does.
+
+use ecad_app::commands::ribbon::SimulationRun;
+use ecad_app::shell::Workspace;
+use ecad_app::shell::app::App;
+use ecad_app::shell::theme::Choice;
+use ecad_canvas::geom::Vec2;
+use ecad_electrical::circuits::simulation::model::{Part, Thing};
+use ecad_electrical::circuits::simulation::run::{Act, State};
+use ecad_electrical::devices::tags::tag_shown_of;
+use ecad_engine::simulation::Trial;
+use ecad_model::connectivity::derive::connection_point_position;
+use ecad_model::{DeviceId, PageId};
+use ecad_widgets::Theme;
+use eframe::egui::{Event, Modifiers, PointerButton, Pos2, vec2};
+use egui_kittest::Harness;
+use serde_json::{Value, json};
+
+use crate::canvas::mouse::{Collect, Deltas};
+use crate::checks::ui::demo_file;
+use crate::pages::project_panel::{doc, rev3_app};
+
+/// Where things of the demo are drawn, in millimetres of their page: on "Control" the breaker, the stop and the start button, and the
+/// contactor's coil.
+pub(super) const BREAKER: [f64; 2] = [45.0, 250.0];
+pub(super) const START: [f64; 2] = [45.0, 205.0];
+/// On the line from the overload relay's contact to the coil.
+pub(super) const WIRE: [f64; 2] = [45.0, 167.5];
+
+fn part(trial: &Trial, tag: &str) -> Part {
+    let mut parts = (0..trial.run().circuit().devices.len()).map(Part);
+    parts.find(|p| trial.name(Thing::Part(*p)) == tag).unwrap_or_else(|| panic!("no {tag}"))
+}
+
+pub(super) struct Stage {
+    pub(super) h: Harness<'static, App>,
+    pub(super) deltas: Deltas,
+    _folder: tempfile::TempDir,
+}
+
+impl Stage {
+    pub(super) fn new(theme: Theme) -> Stage {
+        let folder = tempfile::tempdir().unwrap();
+        let demo = demo_file(folder.path());
+        let deltas = Deltas::default();
+        let mut app = rev3_app();
+        app.shell.state.theme = Choice::One(theme);
+        app.shell.state.points = false;
+        let mut h = Harness::builder()
+            .with_context_setup(crate::common::context)
+            .with_size(vec2(1920.0, 1080.0))
+            // A frame of the window, so that a contactor has its time.
+            .with_step_dt(1.0 / 30.0)
+            .renderer(Collect(deltas.clone()))
+            .build_ui_state(
+                |ui, t: &mut App| {
+                    t.logic(&ui.ctx().clone());
+                    t.ui(ui);
+                },
+                app,
+            );
+        h.run_steps(4);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&demo).unwrap();
+        h.run_steps(4);
+        Stage { h, deltas, _folder: folder }
+    }
+
+    pub(super) fn run(&mut self, command: &str, params: Value) -> Value {
+        let done = self.h.state_mut().cad.run(command, params.clone());
+        self.h.run_steps(2);
+        done.unwrap_or_else(|e| panic!("{command} {params}: {e}"))
+    }
+
+    /// Show the page with this title, whole.
+    pub(super) fn page(&mut self, title: &str) -> PageId {
+        let d = doc(&mut self.h);
+        let page = *d.page_order().iter().find(|p| d.pages()[*p].title == *title).unwrap_or_else(|| panic!("no page {title:?}"));
+        self.show(page);
+        page
+    }
+
+    pub(super) fn show(&mut self, page: PageId) {
+        self.h.state_mut().show_page(page).unwrap();
+        self.h.run_steps(4);
+        self.h.state_mut().fit_sheet();
+        self.h.run_steps(3);
+    }
+
+    pub(super) fn enter(&mut self) {
+        self.h.state_mut().choose_workspace(Workspace::Simulation);
+        self.h.run_steps(4);
+        self.h.state_mut().fit_sheet();
+        self.h.run_steps(3);
+    }
+
+    pub(super) fn press_ribbon(&mut self, run: SimulationRun) {
+        self.h.state_mut().simulation_run(run);
+        self.h.run_steps(2);
+    }
+
+    /// Run, with the supply a person types where nothing feeds the drawing.
+    pub(super) fn run_fed(&mut self) {
+        self.press_ribbon(SimulationRun::Run);
+        self.h.state_mut().simulate_with("400/230 V 3~ 50 Hz");
+        self.h.run_steps(4);
+    }
+
+    pub(super) fn screen(&self, at: [f64; 2]) -> Pos2 {
+        self.h.state().cad.canvas.xf.expect("a page is shown").to_screen(Vec2::new(at[0], at[1]))
+    }
+
+    pub(super) fn hover(&mut self, at: Pos2) {
+        self.h.event(Event::PointerMoved(at));
+        self.h.run_steps(2);
+    }
+
+    pub(super) fn button(&mut self, at: Pos2, button: PointerButton, pressed: bool) {
+        self.h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
+        self.h.run_steps(1);
+    }
+
+    pub(super) fn click(&mut self, at: [f64; 2]) {
+        self.click_with(at, PointerButton::Primary);
+    }
+
+    pub(super) fn click_with(&mut self, at: [f64; 2], button: PointerButton) {
+        let at = self.screen(at);
+        self.hover(at);
+        self.button(at, button, true);
+        self.button(at, button, false);
+    }
+
+    /// Lets this many tenths of a second go by.
+    pub(super) fn wait(&mut self, tenths: usize) {
+        self.h.run_steps(3 * tenths);
+    }
+
+    /// How the device `tag` stands. `None`: no circuit is tried.
+    pub(super) fn state(&mut self, tag: &str) -> Option<State> {
+        let project = self.h.state().project().unwrap().clone();
+        let session = &mut self.h.state_mut().cad.session;
+        project.read(session, |p, _| p.trial().and_then(|t| t.run().state(part(t, tag)))).unwrap()
+    }
+
+    /// Does `act` to the device `tag`.
+    pub(super) fn act(&mut self, tag: &str, act: fn(Part) -> Act) {
+        let project = self.h.state().project().unwrap().clone();
+        let session = &mut self.h.state_mut().cad.session;
+        let done = project.configure(session, |p| p.trial_mut().map(|t| t.act(act(part(t, tag)))));
+        done.unwrap().expect("a trial").unwrap();
+        self.h.run_steps(2);
+    }
+
+    /// A page with a card of outputs and one of inputs: an output works a contactor and one a lamp, and the contactor's contact and a
+    /// switch come back to inputs.
+    pub(super) fn plc_page(&mut self) -> PageId {
+        self.run("newpage", json!({"title": "PLC"}));
+        let page = *doc(&mut self.h).page_order().last().unwrap();
+        self.show(page);
+        let rows = "1;signal;0\n2;signal;1\nM;common;0-1\nL+;supply in;0-1;A";
+        for (symbol, tag, x, texts) in
+            [("plcdq", "A91", 150.0, ["Pump on", "Running lamp"]), ("plcdi", "A92", 330.0, ["Pump is on", "Auto selected"])]
+        {
+            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag}));
+            self.run("plcterminals", json!({"slot": format!("-{tag}"), "rows": rows}));
+            for (i, text) in texts.into_iter().enumerate() {
+                self.run("plcchannel", json!({"slot": format!("-{tag}"), "channel": i, "text": text}));
+            }
+            self.arrow_over(page, "24V", tag, "L+", 190.0);
+            self.arrow_over(page, "0V", tag, "M", 190.0);
+        }
+        // What the outputs work, from the channel at the top down to 0V.
+        for (symbol, tag, x, ends) in [("coil", "K91", 60.0, ["A1", "A2"]), ("lamp", "H91", 90.0, ["X1", "X2"])] {
+            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag}));
+            let top = self.pin(page, tag, ends[0]);
+            self.run("wire", json!({"points": [top, [top[0], top[1] + 40.0]]}));
+            self.run("plcchannels", json!({"slot": "-A91", "from": [top[0] - 8.0, top[1] + 30.0], "to": [top[0] + 8.0, top[1] + 30.0]}));
+            self.arrow_under(page, "0V", tag, ends[1], 110.0);
+        }
+        // What comes back to the inputs, from 24V at the top down to the channel.
+        for (symbol, tag, x, ends) in [("no", "K91", 230.0, ["13", "14"]), ("sel", "S91", 260.0, ["13", "14"])] {
+            self.run("place", json!({"symbol": symbol, "at": [x, 200.0], "tag": tag}));
+            self.arrow_over(page, "24V", tag, ends[0], 235.0);
+            let low = self.pin(page, tag, ends[1]);
+            self.run("wire", json!({"points": [low, [low[0], low[1] - 50.0]]}));
+            self.run("plcchannels", json!({"slot": "-A92", "from": [low[0] - 8.0, low[1] - 40.0], "to": [low[0] + 8.0, low[1] - 40.0]}));
+        }
+        page
+    }
+
+    fn arrow_over(&mut self, page: PageId, name: &str, tag: &str, label: &str, y: f64) {
+        let to = self.pin(page, tag, label);
+        self.run("place", json!({"symbol": "continuation", "at": [to[0], y], "rotation": 180, "name": name}));
+        self.run("wire", json!({"points": [[to[0], y], to]}));
+    }
+
+    fn arrow_under(&mut self, page: PageId, name: &str, tag: &str, label: &str, y: f64) {
+        let from = self.pin(page, tag, label);
+        self.run("place", json!({"symbol": "continuation", "at": [from[0], y], "name": name}));
+        self.run("wire", json!({"points": [from, [from[0], y]]}));
+    }
+
+    /// Where the point `label` of `tag` is on `page`.
+    pub(super) fn pin(&mut self, page: PageId, tag: &str, label: &str) -> [f64; 2] {
+        let d = doc(&mut self.h);
+        let tagged = |c: &DeviceId| tag_shown_of(&d, *c).is_some_and(|t| t.trim_start_matches('-') == tag);
+        let device = *d.devices().keys().find(|c| tagged(c)).unwrap_or_else(|| panic!("no {tag}"));
+        let named = d.connection_points_of(device).filter(|(_, p)| p.label.as_deref() == Some(label));
+        let at = named.filter_map(|(t, _)| connection_point_position(&d, page, t)).next();
+        at.map(|p| [p.x, p.y]).unwrap_or_else(|| {
+            let has: Vec<_> = d.connection_points_of(device).map(|(_, p)| p.label.as_ref().map(ToString::to_string)).collect();
+            panic!("{tag}:{label} of {has:?}")
+        })
+    }
+}

@@ -417,6 +417,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "SolidCraft",
             "Excel",
             "Browser",
+            "Simulation",
+            "Live",
             "Ortho",
             "Text",
             "Text (T)",
@@ -433,6 +435,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
         "fr",
         &[
             "Excel",
+            "Simulation",
+            "Pause",
             "Images",
             "Horizontal",
             "Vertical",

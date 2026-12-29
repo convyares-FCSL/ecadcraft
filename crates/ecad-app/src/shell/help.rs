@@ -101,6 +101,7 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Data", "Terminal strips", "terminal-strips"),
     guide!("Data", "PLC", "plc"),
     guide!("Data", "Circuits", "circuits"),
+    guide!("Data", "Simulation", "simulation"),
     guide!("Data", "Power and heat", "power"),
     guide!("Data", "Checks", "checks"),
     guide!("Checks", "Wiring that can't work", "checks/wiring"),
@@ -245,6 +246,7 @@ pub(crate) fn guide_for(w: Workspace, tab: Tab) -> usize {
         (Workspace::Panels, _) => "panel-layout",
         (Workspace::Calculations, _) => "power",
         (Workspace::Library, _) => "library",
+        (Workspace::Simulation, _) => "simulation",
         (Workspace::Release, Tab::Revisions) => "releases",
         (Workspace::Release, _) => "publish",
     })

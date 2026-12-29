@@ -142,7 +142,8 @@ fn workspaces_left_tabs_and_the_text_panel() {
     let numbers = [Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num1];
     for (i, k) in numbers.into_iter().enumerate() {
         keys(&mut h, Modifiers::COMMAND, k);
-        let w = Workspace::ALL[(i + 1) % Workspace::ALL.len()];
+        // The tenth has no key.
+        let w = Workspace::ALL[(i + 1) % 9];
         assert_eq!(h.state().shell_state().workspace, w);
         assert_eq!(h.query_by_label("Device (A)").is_some(), w == Workspace::Draw, "{w:?}");
     }

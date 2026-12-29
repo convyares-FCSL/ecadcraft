@@ -39,6 +39,9 @@ use crate::shell::app::App;
 /// The readable zoom a page first opens at: a tag is this tall, px.
 pub const TAG_PX: f64 = 13.0;
 
+/// How strong the crosshair is where nothing is drawn.
+const NO_CROSSHAIR: f32 = 0.0;
+
 /// What the painter keeps between frames (in egui's temporary data, so the app's own state is
 /// unchanged).
 #[derive(Debug, Default)]
@@ -148,6 +151,10 @@ fn colours() -> ecad_canvas::view::theme::Colours {
 fn apply_preferences(t: &mut App) {
     let tokens = ecad_widgets::SHELL.page;
     t.cad.options.colours = colours();
+    if t.simulation_shown() {
+        // A finger points there, not the crosshair one draws with.
+        t.cad.options.colours.ink = t.cad.options.colours.ink.gamma_multiply(NO_CROSSHAIR);
+    }
     // The project is projected in the colours of the sheet it is shown on: tell it, and redraw,
     // on a change. With no page window open there is nothing to redraw; the sheet is kept for the
     // next page shown.

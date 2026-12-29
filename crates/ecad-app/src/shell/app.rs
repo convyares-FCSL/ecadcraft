@@ -224,6 +224,8 @@ pub struct App {
     pub settings: settings::Settings,
     /// Live agent access (preference, listener, bridge sessions, the session shown).
     pub agent: agent::Agent,
+    /// The circuit being tried in Simulation, as the window shows it.
+    pub simulation: crate::simulation::Simulation,
     /// The shell around the drawing (workspaces, panels, the developer switch).
     pub shell: shell::Shell,
     /// The project's files: snapshots, the file dialog, Save As and closing.
@@ -638,6 +640,7 @@ impl App {
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
             },
+            simulation: Default::default(),
             dialogs: Box::new(Dialogs {
                 notice: None,
                 last_error: None,

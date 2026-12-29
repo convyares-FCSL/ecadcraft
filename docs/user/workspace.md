@@ -26,7 +26,7 @@ From the left:
 
 The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 go to the workspaces in its
 order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Library** and
-**Release**. Each line in the switcher says what the workspace is for and names its tabs.
+**Release**. The tenth, **Simulation**, has no key. Each line in the switcher says what the workspace is for and names its tabs.
 
 | Workspace | Shows |
 | --- | --- |
@@ -35,6 +35,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
+| **Simulation** | The pages of Draw with the circuit working on them, and what to operate and watch ([Simulation](simulation.md)) |
 
 Draw and Panels each show their own pages, and each keeps the one you had open there. ECAD never changes workspace by itself: pick a
 page of the other one in the Browser or the bottom bar and it waits there, with a line that says so (`Page 3 is open in Panels
@@ -42,7 +43,7 @@ page of the other one in the Browser or the bottom bar and it waits there, with 
 Search commands do take you to the workspace of what they show, and Alt+Left goes back. With no page of its own open, a
 workspace says so, and how to open or add one.
 
-Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
+Simulation shows the pages of Draw. Leaving it ends the trial that runs there. Library, Release ▸ Publish and Simulation keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
 ## The panels: Browser, Devices, Symbol library, History and Properties

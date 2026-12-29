@@ -23,6 +23,7 @@ mod lists;
 mod panels;
 mod plc;
 mod release;
+mod simulation;
 mod terminals;
 mod view;
 mod wiring;
@@ -35,6 +36,7 @@ pub use lists::{RowRun, TableExport};
 pub use panels::{LabelRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PlcRun};
 pub use release::{PublishRun, RevisionRun};
+pub use simulation::SimulationRun;
 pub use terminals::{PLAIN_ON_PAGE, TerminalsRun};
 pub(crate) use view::SIDE_PANELS;
 pub use wiring::{CABLES_ON_PAGE, CableRun, WIRES_ON_PAGE};
@@ -161,6 +163,8 @@ pub enum ShellRun {
     Parts(PartsRun),
     /// One of Devices \u{25b8} Structure's own actions.
     Structure(StructureRun),
+    /// One of Simulation's own actions.
+    Simulation(SimulationRun),
 }
 
 /// A ribbon button's own list.
@@ -335,14 +339,12 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         Workspace::Calculations => calculations::groups(tab),
         Workspace::Release => release::groups(tab),
         Workspace::Library => library::groups(tab),
+        Workspace::Simulation => simulation::groups(),
     }
 }
 
 /// Every group of every tab, for the tests.
 pub fn all() -> impl Iterator<Item = &'static Group> {
-    [&[VIEW], draw::TABS, panels::TABS, devices::TABS, terminals::TABS, plc::TABS, wiring::TABS, calculations::TABS, release::TABS, library::TABS]
-        .into_iter()
-        .flatten()
-        .copied()
-        .flatten()
+    let of = [draw::TABS, panels::TABS, devices::TABS, terminals::TABS, plc::TABS, wiring::TABS, calculations::TABS, release::TABS, library::TABS];
+    [&[VIEW][..]].into_iter().chain(of).chain([simulation::TABS]).flatten().copied().flatten()
 }

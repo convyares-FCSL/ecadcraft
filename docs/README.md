@@ -36,6 +36,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Terminal strips](user/terminal-strips.md): terminal blocks and levels, accessories, jumper bars, strip pages.
 - [PLC](user/plc.md): nodes, slots, channels, signals and the I/O list.
 - [Circuits](user/circuits.md): ratings, wire and cable sizing, volt drop and protection.
+- [Simulation](user/simulation.md): trying a circuit on its pages before it is built.
 - [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
