@@ -472,6 +472,8 @@ check_kinds! {
     /// A drawn cable whose cores land in more than one place at one end, or one core that runs apart from the others: a
     /// cable has two ends.
     CableEndPlaces = "cable-end-places", Cables, Warning, "Cable cores do not run between the same two places";
+    /// A cable's core, or a line beside one, that the wire list has no line for: a net has one wire fewer than its points.
+    WireListShort = "wire-list-short", Cables, Warning, "Line missing from the wire list";
     /// A wire between two enclosures that is in no cable.
     WireBetweenEnclosures = "wire-between-enclosures", Cables, Warning, "Wire between two enclosures in no cable";
     /// A drawn cable end no gland type suits, by the cable's outer diameter, shield and armour.
@@ -523,6 +525,8 @@ check_kinds! {
     DimensionOrphan = "dimension-orphan", Panel, Note, "A dimension lost its end";
     /// A laid busbar with nothing to lie across on its rail: an end device that left it, or with Auto ends no device its runs join.
     BusbarOffRail = "busbar-off-rail", Panel, Warning, "Comb busbar not drawn: a device left its rail";
+    /// A laid busbar whose runs also join devices on another rail: the BOM counts the piece on its own rail only (one row per other rail).
+    BusbarTwoRails = "busbar-two-rails", Panel, Warning, "Comb busbar on two rails, counted on one";
     /// A panel item's note that a page showing the item has no room for (one row per page).
     PanelNoteNotShown = "panel-note-not-shown", Panel, Warning, "Panel note does not fit its page";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on

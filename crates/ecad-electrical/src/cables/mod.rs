@@ -36,7 +36,7 @@ pub(crate) fn member_pages(doc: &Document, m: &ecad_model::Core) -> BTreeSet<Pag
     }
 }
 
-/// A cable end: `From` is the cabinet end, `To` the field end.
+/// A cable end, in the order the cable is drawn ([`ends`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Side {
     From,
@@ -44,7 +44,7 @@ pub enum Side {
 }
 
 impl Side {
-    /// Both ends, cabinet first.
+    /// Both ends, From first.
     pub const BOTH: [Side; 2] = [Side::From, Side::To];
 
     /// `from`, `to`: the JSON word and the stored key's part.
@@ -55,11 +55,11 @@ impl Side {
         }
     }
 
-    /// `cabinet end`, `field end`, in words.
+    /// `From end`, `To end`, in words.
     pub fn words(self) -> &'static str {
         match self {
-            Side::From => "cabinet end",
-            Side::To => "field end",
+            Side::From => "From end",
+            Side::To => "To end",
         }
     }
 }
@@ -172,7 +172,7 @@ impl CableField {
         CableField::ALL.into_iter().find(|f| f.key() == key)
     }
 
-    /// The field's name in words (`Length`, `Gland, field end`).
+    /// The field's name in words (`Length`, `Gland, To end`).
     pub fn label(self) -> String {
         match self {
             CableField::Tag => "Tag".into(),
@@ -198,7 +198,7 @@ impl CableField {
         }
     }
 
-    /// The field's name in the middle of a sentence (`length`, `gland, field end`), as a value the catalog
+    /// The field's name in the middle of a sentence (`length`, `gland, To end`), as a value the catalog
     /// translates when shown.
     pub fn phrase(self) -> Fill {
         let side = |s: Side| Fill::Word(s.words());

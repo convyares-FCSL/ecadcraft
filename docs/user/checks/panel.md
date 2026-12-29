@@ -229,6 +229,29 @@ Comb busbar**). **Delete** takes it off the panel; the device stays.
 
 **Settings.** None of its own.
 
+## Comb busbar on two rails, counted on one
+
+**What it means.** One comb busbar joins devices on two rails. It lies in one place, so only its piece on one rail is drawn and counted. Whoever
+buys from the BOM is a piece short.
+
+**The rule.** A comb busbar is laid on a rail, and one of its runs ends at a device on another rail, of this enclosure or of another. One row for each
+such rail.
+
+**Exceptions.** A device that is on no rail, or not in the panel yet, has no row. A comb busbar that is not drawn has [the row that says
+why](#comb-busbar-not-drawn-a-device-left-its-rail) instead.
+
+**What it leaves out.** A comb busbar on no panel yet. The length of the piece that is not counted. Whether you left the comb busbar off the BOM.
+
+**Fine.** -WB1 joins -Q01 to -Q03 on rail 1, each 45 mm wide: 3 × 45 = 135 mm, and the BOM has 0.135 m. -WB2 joins -Q04 and -Q05 on rail 2: 0.09 m
+more. **Not fine.** -WB1 joins all five: the BOM still has 0.135 m, not 0.225 m, and the row says `-WB1 is counted for rail 1 on +CP1 only, but also joins devices
+on rail 2 on +CP1: give the piece there its own tag`.
+
+**To put it right.** Pick the lines between the devices on the other rail, make them a [busbar](../wires.md#busbars) of their own (-WB2), and lay that on
+its rail. The line that goes from one rail to the other is a wire. Give both the same part: when they are cut from one length, see [Comb
+busbars](../panel-layout.md#comb-busbars). Or move the devices to one rail.
+
+**Settings.** None of its own.
+
 ## Panel note does not fit its page
 
 **What it means.** A note was typed for a rail, a run or a cut-out, and there is no room to print it.

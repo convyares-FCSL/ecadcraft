@@ -236,3 +236,47 @@ fn a_busbar_and_a_note_are_put_on_the_panel_by_clicks() {
     h.run_steps(12);
     let _ = take(&h, &deltas, "7-bom-row.png");
 }
+
+/// A breaker the comb busbar joins, moved to a rail of its own: Checks says that the piece there is not counted, and its row goes to the
+/// busbar.
+#[test]
+fn a_busbar_on_two_rails_is_a_row_in_checks_that_goes_to_it() {
+    use ecad_electrical::checks::{Kind, Object};
+    let deltas = Deltas::default();
+    let (_dir, mut h, e, overview) = layout(&deltas);
+    let (rail, breakers, bar) = three_breakers(&mut h, e);
+    let code = panel::checks::code(&doc(&mut h), &doc(&mut h).enclosures()[&e]);
+    let item = run(&mut h, "panelbusbar", json!({"device": bar.hex(), "rail": rail.hex()}))["item"].as_str().and_then(PanelItemId::parse).unwrap();
+    let other = run(&mut h, "rail", json!({"location": code, "from": [50, 150], "length": 200}))["item"].as_str().unwrap().to_string();
+    let rows = |h: &mut H| {
+        h.state_mut().show_checks();
+        h.run_steps(6);
+        h.state().panel.checks.rows().iter().filter(|r| r.check.kind == Kind::BusbarTwoRails).cloned().collect::<Vec<_>>()
+    };
+    assert!(rows(&mut h).is_empty(), "all three on its rail");
+    run(&mut h, "removefootprint", json!({"device": breakers[2].hex()}));
+    run(&mut h, "placefootprint", json!({"device": breakers[2].hex(), "page": overview.hex(), "at": [109, 150], "rail": other}));
+    let found = rows(&mut h);
+    let [row] = &found[..] else { panic!("one row: {found:?}") };
+    let numbers: std::collections::BTreeMap<_, _> = panel::checks::run_numbers(&doc(&mut h), e).into_iter().collect();
+    let said = row.check.which();
+    assert!(said.starts_with(&tag_words(&doc(&mut h), bar)), "{said}");
+    for r in [rail, PanelItemId::parse(&other).unwrap()] {
+        assert!(said.contains(&format!("{} on {code}", numbers[&r].to_lowercase())), "{said}");
+    }
+    assert_eq!((row.check.object, row.check.page), (Object::PanelItem(item), Some(overview)));
+    crate::pages::project_panel::click(&mut h, &ecad_app::checks::panel::row_label(row));
+    h.run_steps(4);
+    let _ = take(&h, &deltas, "busbar-two-rails-checks.png");
+    h.get_by_label("Go to its page").click();
+    h.run_steps(8);
+    assert!(!h.state().checks_shown());
+    assert_eq!(h.state().panel.active, Some(overview));
+    let ring = {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.read(&mut t.cad.session, |p, _| p.display.goto_ring).unwrap()
+    };
+    assert!(ring.is_some_and(|(page, at, _)| page == overview && Some(at) == row.check.at), "{ring:?}");
+    let _ = take(&h, &deltas, "busbar-two-rails-page.png");
+}

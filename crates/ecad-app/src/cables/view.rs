@@ -1,7 +1,7 @@
-//! The drawn cable at the top of Project ▸ Cables: the cabinet end
-//! and the field end with their connection points, the cable body with its tag, type and length,
+//! The drawn cable at the top of Project ▸ Cables: the From end
+//! and the To end with their connection points, the cable body with its tag, type and length,
 //! a gland at each end, each core in its own colour through to its point, and open ends in red.
-//! **Swap ends** (the ribbon's) swaps the cable's ends in the project, so the other end is drawn as the cabinet end;
+//! **Swap ends** (the ribbon's) swaps the cable's ends in the project, so the other end is drawn as From;
 //! **Cores only** hides it. The core colours come from the
 //! cable's cable type (`core_colours`, [`ecad_electrical::styles::cable::core_colours`]); a core
 //! labelled with a colour code (`GNYE`) is drawn in it.
@@ -30,8 +30,8 @@ pub struct Core {
     /// Its connection point at each end (`-X01:1`), empty when open.
     pub from: String,
     pub to: String,
-    /// The wire beyond the field end (`L1-04`), when there is one.
-    pub field_wire: String,
+    /// The wire beyond the To end (`L1-04`), when there is one.
+    pub to_wire: String,
     /// Ticked Not used: drawn as a spare, no open end.
     pub unused: bool,
 }
@@ -57,7 +57,7 @@ pub struct Drawing {
     /// Not drawn yet: the ends show the plan (`=PUMP +CAB1
     /// (planned)`), the cores are thin and grey, with no points and no open ends.
     pub not_drawn: bool,
-    /// Each end's gland size, cabinet then field (`M20`); empty when none.
+    /// Each end's gland size, From then To (`M20`); empty when none.
     pub glands: [String; 2],
 }
 
@@ -158,7 +158,7 @@ pub(crate) fn height(n: usize) -> f32 {
     (n.max(1) as f32) * PITCH + HEAD + FOOT
 }
 
-/// Draw `d` in the width available, the cabinet end at the left.
+/// Draw `d` in the width available, the From end at the left.
 pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
     let s = ecad_widgets::SHELL;
     let (area, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height(d.cores.len())), Sense::hover());
@@ -175,7 +175,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
     let end_h = HEAD + n as f32 * PITCH + space::XS;
     let left = Rect::from_min_size(pos2(area.left(), top), vec2(end_w, end_h));
     let right = Rect::from_min_size(pos2(area.right() - end_w, top), vec2(end_w, end_h));
-    let (l_title, r_title, l_sub, r_sub) = (&d.from, &d.to, tr!("cables.editor.cabinet_end"), tr!("cables.editor.field_end"));
+    let (l_title, r_title, l_sub, r_sub) = (&d.from, &d.to, tr!("cables.list.from"), tr!("cables.list.to"));
     let planned = |t: &String| if d.not_drawn && !t.is_empty() { format!("{t} (planned)") } else { t.clone() };
     let (l_title, r_title) = (&planned(l_title), &planned(r_title));
     // The two end boxes.
@@ -275,9 +275,8 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing) {
                 p.text(b.center(), egui::Align2::CENTER_CENTER, words, small.clone(), ecad_widgets::color(s.text));
             }
         }
-        // The cabinet end's words: the wire and the point.
-        // Each end's words: the wire there and the point (the field end too).
-        let (l_wire, r_wire) = (&c.wire, &c.field_wire);
+        // Each end's words: the wire there and the point.
+        let (l_wire, r_wire) = (&c.wire, &c.to_wire);
         let words = |wire: &String, pt: &String| match (wire.is_empty(), pt.is_empty()) {
             (_, true) if c.unused => tr!("cables.list.not_used_2").to_string(),
             (_, true) => crate::text::label("open").to_string(),

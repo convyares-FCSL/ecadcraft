@@ -18,7 +18,14 @@
     "shell.home.let_go_of": "Let go of {name}",
     "shell.home.close_notice": "Close this notice",
     "sure.let_go": "ECAD no longer offers the work on {name}, and it gets no file.",
-    "sure.work_stays": "What was drawn stays in the recovery folder of ECAD's settings, with .let-go after its name."
+    "sure.work_stays": "What was drawn stays in the recovery folder of ECAD's settings, with .let-go after its name.",
+    "checks.kind.wire_list_short": "Line missing from the wire list",
+    "checks.which.core_not_listed_joined_already": "{name} core {core}, from {from} to {to}, is not in the wire list: other wires join these two points already.",
+    "checks.which.core_not_listed_line_leads_to_joined_points": "{name} core {core} is not in the wire list: other wires join the points its line leads to already.",
+    "checks.which.core_listed_elsewhere_joined_already": "{name} core {core}, from {from} to {to}, is not in the wire list, which has it as {listed}: other wires join these two points already.",
+    "checks.which.second_line_not_listed": "The second line from {from} to {to} is not in the wire list: the one listed is {core}.",
+    "checks.kind.busbar_two_rails": "Comb busbar on two rails, counted on one",
+    "checks.which.bar_is_counted_for_one_rail_only": "{bar} is counted for {rail} only, but also joins devices on {other}: give the piece there its own tag"
   },
   "fr": {
     "inspector.properties_of": "Propriétés : {what}",
@@ -39,7 +46,14 @@
     "shell.home.let_go_of": "Abandonner {name}",
     "shell.home.close_notice": "Fermer cet avis",
     "sure.let_go": "ECAD ne propose plus le travail sur {name}, et il n'a pas de fichier.",
-    "sure.work_stays": "Ce qui a été dessiné reste dans le dossier recovery des réglages d'ECAD, avec .let-go après son nom."
+    "sure.work_stays": "Ce qui a été dessiné reste dans le dossier recovery des réglages d'ECAD, avec .let-go après son nom.",
+    "checks.kind.wire_list_short": "Ligne absente de la liste des fils",
+    "checks.which.core_not_listed_joined_already": "{name} conducteur {core}, de {from} à {to}, n'est pas dans la liste des fils : d'autres fils relient déjà ces deux points.",
+    "checks.which.core_not_listed_line_leads_to_joined_points": "{name} conducteur {core} n'est pas dans la liste des fils : d'autres fils relient déjà les points auxquels mène sa ligne.",
+    "checks.which.core_listed_elsewhere_joined_already": "{name} conducteur {core}, de {from} à {to}, n'est pas dans la liste des fils, qui l'indique comme {listed} : d'autres fils relient déjà ces deux points.",
+    "checks.which.second_line_not_listed": "La seconde ligne de {from} à {to} n'est pas dans la liste des fils : celle qui y figure est {core}.",
+    "checks.kind.busbar_two_rails": "Peigne sur deux rails, compté sur un seul",
+    "checks.which.bar_is_counted_for_one_rail_only": "{bar} n'est compté que pour {rail}, mais relie aussi des appareils sur {other} : donnez au morceau qui s'y trouve son propre repère"
   },
   "de": {
     "inspector.properties_of": "Eigenschaften: {what}",
@@ -60,6 +74,13 @@
     "shell.home.let_go_of": "{name} verwerfen",
     "shell.home.close_notice": "Diesen Hinweis schließen",
     "sure.let_go": "ECAD bietet die Arbeit an {name} nicht mehr an, und sie bekommt keine Datei.",
-    "sure.work_stays": "Das Gezeichnete bleibt im Ordner recovery der ECAD-Einstellungen, mit .let-go nach seinem Namen."
+    "sure.work_stays": "Das Gezeichnete bleibt im Ordner recovery der ECAD-Einstellungen, mit .let-go nach seinem Namen.",
+    "checks.kind.wire_list_short": "Zeile fehlt in der Drahtliste",
+    "checks.which.core_not_listed_joined_already": "{name} Ader {core}, von {from} nach {to}, steht nicht in der Drahtliste: Andere Drähte verbinden diese beiden Punkte bereits.",
+    "checks.which.core_not_listed_line_leads_to_joined_points": "{name} Ader {core} steht nicht in der Drahtliste: Andere Drähte verbinden die Punkte, zu denen ihre Linie führt, bereits.",
+    "checks.which.core_listed_elsewhere_joined_already": "{name} Ader {core}, von {from} nach {to}, steht nicht in der Drahtliste, die sie als {listed} führt: Andere Drähte verbinden diese beiden Punkte bereits.",
+    "checks.which.second_line_not_listed": "Die zweite Linie von {from} nach {to} steht nicht in der Drahtliste: Aufgeführt ist {core}.",
+    "checks.kind.busbar_two_rails": "Phasenschiene auf zwei Tragschienen, nur auf einer gezählt",
+    "checks.which.bar_is_counted_for_one_rail_only": "{bar} wird nur für {rail} gezählt, verbindet aber auch Geräte auf {other}: Geben Sie dem Stück dort ein eigenes Kennzeichen"
   }
 }

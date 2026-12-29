@@ -335,6 +335,7 @@ calculate is in [circuits.md](circuits.md).
 | [Cable with no length](checks/cables.md#cable-with-no-length) | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
 | [Cable end drawn away from its plan](checks/cables.md#cable-end-drawn-away-from-its-plan) | `cable-end-off-plan` | Warning |
 | [Cable cores do not run between the same two places](checks/cables.md#cable-cores-do-not-run-between-the-same-two-places) | `cable-end-places` | Warning |
+| [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list) | `wire-list-short` | Warning |
 | [Wire between two enclosures in no cable](checks/cables.md#wire-between-two-enclosures-in-no-cable) | `wire-between-enclosures` | Warning |
 | [Cable end no gland type suits](checks/cables.md#cable-end-no-gland-type-suits) | `no-gland` | Note |
 | [Gland that does not suit its cable](checks/cables.md#gland-that-does-not-suit-its-cable) | `gland-unsuited` | Warning |
@@ -413,6 +414,7 @@ calculate is in [circuits.md](circuits.md).
 | [Mounting plate too large for its enclosure](checks/panel.md#mounting-plate-too-large-for-its-enclosure) | `plate-too-big` | Warning |
 | [A dimension lost its end](checks/panel.md#a-dimension-lost-its-end) | `dimension-orphan` | Note |
 | [Comb busbar not drawn: a device left its rail](checks/panel.md#comb-busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
+| [Comb busbar on two rails, counted on one](checks/panel.md#comb-busbar-on-two-rails-counted-on-one) | `busbar-two-rails` | Warning |
 | [Panel note does not fit its page](checks/panel.md#panel-note-does-not-fit-its-page) | `panel-note-not-shown` | Warning |
 | [Loose part also drawn on a panel](checks/panel.md#loose-part-also-drawn-on-a-panel) | `loose-and-drawn` | Note |
 | [Panel not as in 3D](checks/panel.md#panel-not-as-in-3d) | `differs-from-3d` | Warning |
