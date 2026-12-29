@@ -10,8 +10,9 @@
 //!   unfolded at once. The project's symbols come first in each.
 //! - **Favourites** are the person's, in every project ([`crate::shell::state::ShellState::favourites`]): a built-in symbol is
 //!   in all of them, a project's own where that project has it.
-//! - **A right-click** places, edits or copies a symbol, starts a new one from it, makes it a favourite or shows it in
-//!   Library ([`App::symbol_menu_act`]).
+//! - **A right-click** places, edits, copies or deletes a symbol, starts a new one from it, makes it a favourite or shows it
+//!   in Library ([`App::symbol_menu_act`]); on a heading it starts a new symbol in that group, or folds or opens them all.
+//!   Library ▸ Symbols has the same headings and the same two menus ([`head`], [`menu`], [`heading_menu`]).
 //! - **Tiles** are of one size; a wider list has more in a row.
 //! - **Keyboard**: Tab reaches the search, the icons, the headings and the tiles; the arrows move between them (left, right,
 //!   up and down to the nearest control that way, as everywhere in the window); Enter starts placing.
@@ -25,6 +26,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use ecad_electrical::symbols;
+use ecad_electrical::symbols::builder::{DeleteParams, Symboldelete};
 use ecad_electrical::symbols::commands::Content;
 use ecad_electrical::symbols::groups::family_of;
 use ecad_model::SymbolFamily;
@@ -112,9 +114,11 @@ impl Source {
 }
 
 /// A heading of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Heading {
     Favourites,
+    /// The symbols being drawn and not saved (Library).
+    Drafts,
     Group(SymbolFamily),
     /// What the search found, by where it comes from.
     Found {
@@ -123,9 +127,10 @@ pub enum Heading {
 }
 
 impl Heading {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Heading::Favourites => tr!("shell.symbol_library.favourites"),
+            Heading::Drafts => tr!("library.browser.drafts"),
             Heading::Group(g) => group_name(g),
             Heading::Found { built_in: false } => Source::Project.label(),
             Heading::Found { built_in: true } => Source::BuiltIn.label(),
@@ -136,6 +141,7 @@ impl Heading {
     pub fn word(self) -> &'static str {
         match self {
             Heading::Favourites => "favourites",
+            Heading::Drafts => "drafts",
             Heading::Group(g) => g.word(),
             Heading::Found { built_in: false } => "found_project",
             Heading::Found { built_in: true } => "found_built_in",
@@ -327,6 +333,8 @@ pub enum Ask {
     NewFrom,
     Copy,
     ShowInLibrary,
+    /// Delete one of the project's own.
+    Delete,
 }
 
 impl Ask {
@@ -339,6 +347,7 @@ impl Ask {
             Ask::NewFrom => "new_from",
             Ask::Copy => "copy",
             Ask::ShowInLibrary => "show",
+            Ask::Delete => "delete",
         }
     }
 
@@ -351,6 +360,7 @@ impl Ask {
             Ask::NewFrom => tr!("shell.symbol_library.new_from"),
             Ask::Copy => tr!("shell.symbol_library.copy"),
             Ask::ShowInLibrary => tr!("inspector.images.show_in_library"),
+            Ask::Delete => tr!("shell.symbol_library.delete"),
         }
     }
 
@@ -358,10 +368,38 @@ impl Ask {
     fn off(self, tile: Tile, writable: bool) -> Option<&'static str> {
         let built_in = matches!(tile, Tile::Builtin(_));
         match self {
-            Ask::Edit | Ask::NewFrom | Ask::Copy if !writable => Some(crate::text::label(crate::commands::actions::READ_ONLY)),
+            Ask::Edit | Ask::NewFrom | Ask::Copy | Ask::Delete if !writable => Some(crate::text::label(crate::commands::actions::READ_ONLY)),
             Ask::Edit if built_in => Some(tr!("shell.symbol_library.built_in_no_edit")),
             Ask::Copy if !built_in => Some(tr!("shell.symbol_library.copy_is_here")),
             _ => None,
+        }
+    }
+}
+
+/// What is asked of a heading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnHeading {
+    /// A new symbol of this kind.
+    New(SymbolFamily),
+    FoldAll,
+    OpenAll,
+}
+
+impl OnHeading {
+    /// Its word in ids.
+    fn word(self) -> &'static str {
+        match self {
+            OnHeading::New(_) => "new",
+            OnHeading::FoldAll => "fold_all",
+            OnHeading::OpenAll => "open_all",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            OnHeading::New(_) => tr!("commands.actions.new_symbol"),
+            OnHeading::FoldAll => tr!("shell.symbol_library.fold_all"),
+            OnHeading::OpenAll => tr!("shell.symbol_library.open_all"),
         }
     }
 }
@@ -374,17 +412,28 @@ pub(crate) enum Did {
     /// Escape in the search.
     Left,
     Asked(Ask, Tile),
+    /// A new symbol in this group.
+    New(SymbolFamily),
     /// The connector builder's tile.
     Connector,
+}
+
+/// What the right-click menus go by.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Offers<'a> {
+    pub favourites: &'a [SymbolId],
+    /// The project takes changes.
+    pub writable: bool,
+    /// The menu is Library's own, which shows the symbol already.
+    pub in_library: bool,
 }
 
 /// What the list is given to show.
 pub(crate) struct Shown<'a> {
     pub project: &'a [ProjectSymbol],
-    pub favourites: &'a [SymbolId],
     /// The symbol being placed, drawn as chosen.
     pub chosen: Option<Tile>,
-    pub writable: bool,
+    pub offers: Offers<'a>,
 }
 
 impl SymbolList {
@@ -428,7 +477,7 @@ impl SymbolList {
     fn tiles(&mut self, ui: &mut egui::Ui, with: &Shown<'_>) -> Option<Did> {
         let mut did = None;
         let searching = !self.query.trim().is_empty();
-        let shown = sections(self, with.project, with.favourites);
+        let shown = sections(self, with.project, with.offers.favourites);
         let scroll = egui::ScrollArea::vertical().id_salt("ecad.symbol_library.scroll").auto_shrink([false, false]);
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -439,7 +488,16 @@ impl SymbolList {
                 let open = searching || self.open.contains(heading);
                 // The connector builder is no symbol: the count is Library's.
                 let symbols = tiles.iter().filter(|e| e.item != Item::Connector).count();
-                if head(ui, *heading, symbols, (!searching).then_some(open)) {
+                let row = head(ui, GROUP, *heading, symbols, (!searching).then_some(open));
+                if !searching {
+                    row.context_menu(|ui| match heading_menu(ui, *heading, with.offers.writable) {
+                        Some(OnHeading::New(g)) => did = Some(Did::New(g)),
+                        Some(OnHeading::FoldAll) => self.open.clear(),
+                        Some(OnHeading::OpenAll) => self.open.extend(shown.iter().map(|(h, _)| *h)),
+                        None => {}
+                    });
+                }
+                if row.clicked() {
                     if !self.open.remove(heading) {
                         self.open.insert(*heading);
                     }
@@ -471,7 +529,7 @@ impl SymbolList {
                                 did = Some(Did::Asked(Ask::Place, tile));
                             }
                             r.context_menu(|ui| {
-                                if let Some(ask) = menu(ui, tile, with) {
+                                if let Some(ask) = menu(ui, tile, &with.offers) {
                                     did = Some(Did::Asked(ask, tile));
                                 }
                             });
@@ -492,9 +550,9 @@ fn said(ui: &mut egui::Ui, words: &str) {
     ui.add_space(space::S);
 }
 
-/// A heading's row: its mark, its name and, at the right, its count. `open`: it folds, and is open or not. Whether it was
-/// clicked.
-fn head(ui: &mut egui::Ui, heading: Heading, count: usize, open: Option<bool>) -> bool {
+/// A heading's row: its mark, its name and, at the right, its count. `open`: it folds, and is open or not. `base` starts its
+/// stable id.
+pub(crate) fn head(ui: &mut egui::Ui, base: &str, heading: Heading, count: usize, open: Option<bool>) -> egui::Response {
     let s = ecad_widgets::SHELL;
     let sense = if open.is_some() { Sense::click() } else { Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW_LIST), sense);
@@ -507,7 +565,7 @@ fn head(ui: &mut egui::Ui, heading: Heading, count: usize, open: Option<bool>) -
         Some(open) => egui::WidgetInfo::selected(egui::Role::Button, true, open, &spoken),
         None => egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken),
     });
-    ecad_widgets::prim::author_id(&resp, &format!("{GROUP}.{}", heading.word()));
+    ecad_widgets::prim::author_id(&resp, &format!("{base}.{}", heading.word()));
     let p = ui.painter();
     if open.is_some() && resp.hovered() {
         p.rect_filled(r, ecad_widgets::style::corner(radius::CHIP), ecad_widgets::color(s.hover));
@@ -531,29 +589,56 @@ fn head(ui: &mut egui::Ui, heading: Heading, count: usize, open: Option<bool>) -
     bar::text_at(ui, x, r.center().y, heading.name(), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
     let at = pos2(r.right() - space::XS, r.center().y);
     p.text(at, egui::Align2::RIGHT_CENTER, count.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
-    resp.clicked()
+    resp
+}
+
+/// One line of a right-click menu, greyed with the reason `off`. Whether it was chosen, which closes the menu.
+fn menu_item(ui: &mut egui::Ui, word: &str, label: &str, off: Option<&str>) -> bool {
+    let mut r = ui.add_enabled(off.is_none(), egui::Button::new(label));
+    ecad_widgets::prim::author_id(&r, &format!("{MENU}.{word}"));
+    if let Some(why) = off {
+        r = r.on_disabled_hover_text(why);
+    }
+    if r.clicked() {
+        ui.close();
+    }
+    r.clicked()
 }
 
 /// What a right-click on `tile` offers; what was chosen.
-fn menu(ui: &mut egui::Ui, tile: Tile, with: &Shown<'_>) -> Option<Ask> {
+pub(crate) fn menu(ui: &mut egui::Ui, tile: Tile, with: &Offers<'_>) -> Option<Ask> {
     let mut asked = None;
     let kept = symbol_of(tile).is_some_and(|id| with.favourites.contains(&id));
-    let parts: [&[Ask]; 3] = [&[Ask::Place, Ask::Favourite(!kept)], &[Ask::Edit, Ask::NewFrom, Ask::Copy], &[Ask::ShowInLibrary]];
-    for (i, part) in parts.into_iter().enumerate() {
+    let show: &[Ask] = if with.in_library { &[] } else { &[Ask::ShowInLibrary] };
+    let delete: &[Ask] = if matches!(tile, Tile::Project(_)) { &[Ask::Delete] } else { &[] };
+    let parts: [&[Ask]; 4] = [&[Ask::Place, Ask::Favourite(!kept)], &[Ask::Edit, Ask::NewFrom, Ask::Copy], show, delete];
+    for (i, part) in parts.into_iter().filter(|p| !p.is_empty()).enumerate() {
         if i > 0 {
             ui.separator();
         }
         for ask in part {
-            let off = ask.off(tile, with.writable);
-            let mut r = ui.add_enabled(off.is_none(), egui::Button::new(ask.label()));
-            ecad_widgets::prim::author_id(&r, &format!("{MENU}.{}", ask.word()));
-            if let Some(why) = off {
-                r = r.on_disabled_hover_text(why);
-            }
-            if r.clicked() {
+            if menu_item(ui, ask.word(), ask.label(), ask.off(tile, with.writable)) {
                 asked = Some(*ask);
-                ui.close();
             }
+        }
+    }
+    asked
+}
+
+/// What a right-click on `heading` offers; what was chosen.
+pub(crate) fn heading_menu(ui: &mut egui::Ui, heading: Heading, writable: bool) -> Option<OnHeading> {
+    let mut asked = None;
+    if let Heading::Group(g) = heading {
+        let off = (!writable).then(|| crate::text::label(crate::commands::actions::READ_ONLY));
+        let new = OnHeading::New(g);
+        if menu_item(ui, new.word(), new.label(), off) {
+            asked = Some(new);
+        }
+        ui.separator();
+    }
+    for all in [OnHeading::FoldAll, OnHeading::OpenAll] {
+        if menu_item(ui, all.word(), all.label(), None) {
+            asked = Some(all);
         }
     }
     asked
@@ -657,10 +742,45 @@ impl App {
                 self.show_symbol_in_library(tile);
                 Ok(())
             }
+            Ask::Delete => self.delete_symbol(tile),
         };
-        if let Err(e) = r {
-            self.refuse(ask.label(), e.to_string(), None);
+        let in_library = self.shell.state.workspace == crate::shell::Workspace::Library;
+        self.library.browser.refused = None;
+        match r {
+            // The line that says it on a page is not in Library.
+            Err(e) if in_library => {
+                let words = format!("{}: {e}", ask.label());
+                self.note_error(None, &words);
+                self.cad.session.echo(words.clone());
+                self.library.browser.refused = Some(words);
+            }
+            Err(e) => self.refuse(ask.label(), e.to_string(), None),
+            Ok(()) => {}
         }
+    }
+
+    /// Delete the project's symbol `tile`; one that is used is refused, and the refusal says where.
+    fn delete_symbol(&mut self, tile: Tile) -> Result<(), AppError> {
+        let Tile::Project(lineage) = tile else { return Ok(()) };
+        let r = self.call::<Symboldelete>(DeleteParams { lineage });
+        self.after_logic();
+        let gone = r?.version;
+        if self.library.browser.selected == Some(tile) {
+            self.library.browser.selected = None;
+        }
+        self.cad.session.echo(tr!("shell.symbol_library.deleted", name = gone.name.unwrap_or_default()));
+        Ok(())
+    }
+
+    /// Open the symbol builder on a new symbol of kind `group`.
+    pub(crate) fn new_symbol_in(&mut self, group: SymbolFamily) {
+        if self.cad.session.running.is_some() {
+            self.cad.session.cancel();
+        }
+        self.library.back_to_page = false;
+        let mut draft = Draft::new();
+        draft.family = group.word().to_string();
+        self.open_builder(draft);
     }
 
     /// Start the connector builder.
@@ -702,6 +822,9 @@ impl App {
             }
             Tile::Draft(_) => return Ok(()),
         };
+        if self.shell.state.workspace == crate::shell::Workspace::Library {
+            self.go_to_a_drawing_page();
+        }
         // What the tool refuses it says itself.
         let _ = self.start_pick(pick);
         Ok(())
@@ -806,7 +929,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut did = None;
     let stale = t.shell.tools.symbols.stale;
     let view = &mut t.shell.tools.symbol_library;
-    let with = Shown { project: &project, favourites: &t.shell.state.favourites, chosen, writable };
+    let with = Shown { project: &project, chosen, offers: Offers { favourites: &t.shell.state.favourites, writable, in_library: false } };
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, space::S))), |ui| {
         did = view.search_line(ui);
         if stale > 0 {
@@ -821,6 +944,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     });
     match did {
         Some(Did::Asked(ask, tile)) => t.symbol_menu_act(ask, tile),
+        Some(Did::New(group)) => t.new_symbol_in(group),
         Some(Did::Connector) => t.build_connector(),
         Some(Did::Entered) => t.enter_search(),
         // Escape ends the tool, as it does on the page.

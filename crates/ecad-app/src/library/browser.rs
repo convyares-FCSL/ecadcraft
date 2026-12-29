@@ -16,6 +16,7 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::shell::bar;
+use crate::shell::symbol_library::{Ask, Heading, Offers, OnHeading, head as heading_row, heading_menu, menu};
 
 /// A point mark's ring stroke, px, and where its label sits.
 const PIN_PX: f32 = 1.25;
@@ -40,6 +41,10 @@ pub(crate) const FORGET: &str = "library.browser.forget";
 pub const PLACED_NEXT: &str = "library.browser.placed-next";
 /// A tile is `library.browser.tile.<lineage hex>` (a project symbol) or `.<key>` (a built-in).
 pub const TILE: &str = "library.browser.tile";
+/// A group's heading is `library.browser.group.<word>` ([`Heading::word`]).
+pub const GROUP: &str = "library.browser.group";
+/// Why what a right-click asked was not done.
+pub const REFUSED: &str = "library.browser.refused";
 /// The tree's width inside the main view.
 pub(crate) const TREE_W: f32 = 236.0;
 /// A tile's size: its picture, a name of two lines and its source.
@@ -129,7 +134,8 @@ pub struct Browser {
     pub selected: Option<Tile>,
     /// After Save: "Placed next: `<name>`" with its Place button.
     pub placed_next: Option<String>,
-    pub collapsed: BTreeSet<u8>,
+    /// What was asked of a symbol and could not be done, with the reason, under the tiles.
+    pub refused: Option<String>,
     /// The tool that waits on the page meanwhile, by its name: a button goes back to it.
     pub waits: Option<String>,
 }
@@ -276,14 +282,17 @@ impl Listing {
 }
 
 /// The heading a tile is listed under in the centre: Drafts, then the groups, a project's symbols first in each.
-fn heading_of(e: &Entry) -> (Option<SymbolFamily>, &'static str) {
-    (e.group, e.group.map_or(tr!("library.browser.drafts"), group_name))
+fn heading_of(e: &Entry) -> Heading {
+    e.group.map_or(Heading::Drafts, Heading::Group)
 }
 
 /// What the browser asks of the window.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
-    New,
+    /// A new symbol of this kind.
+    New(SymbolFamily),
+    /// What the right-click menu of a symbol asks.
+    Asked(Ask, Tile),
     Place(Tile),
     Edit(Tile),
     Resume(u64),
@@ -361,10 +370,14 @@ fn filter_label(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).font(bar::font(ui, ui_type::SMALL)).color(c32(ecad_widgets::SHELL.text_3)));
 }
 
-/// The browser in the main view.
-pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, sheet: &ecad_model::palette::Sheet) -> Vec<Act> {
+/// The browser in the main view; `folded` are its folded headings.
+pub(crate) fn show(
+    ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, sheet: &ecad_model::palette::Sheet, offers: &Offers<'_>,
+    folded: &mut BTreeSet<Heading>,
+) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let line = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line));
+    let was = (b.selected, b.category, b.source);
     let mut acts = Vec::new();
     ui.painter().rect_filled(main, 0.0, c32(s.bg));
 
@@ -473,9 +486,9 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
 
     // The tiles, grouped by category.
     let grid = Rect::from_min_max(pos2(tree.right(), filters.bottom()), main.max);
-    let footer_h = if b.placed_next.is_some() { 40.0 } else { 0.0 };
+    let footer_h = if b.placed_next.is_some() || b.refused.is_some() { 40.0 } else { 0.0 };
     let body = Rect::from_min_max(grid.min, pos2(grid.right(), grid.bottom() - footer_h));
-    let mut groups: Vec<((Option<SymbolFamily>, &'static str), Vec<&Entry>)> = Vec::new();
+    let mut groups: Vec<(Heading, Vec<&Entry>)> = Vec::new();
     for e in &shown {
         let g = heading_of(e);
         match groups.iter_mut().find(|(k, _)| *k == g) {
@@ -483,30 +496,62 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             None => groups.push((g, vec![e])),
         }
     }
-    groups.sort_by_key(|((g, _), _)| g.and_then(|g| GROUPS.iter().position(|(x, _)| *x == g)));
+    groups.sort_by_key(|(h, _)| GROUPS.iter().position(|(g, _)| *h == Heading::Group(*g)));
+    // What a search finds, and the one group picked at the left, are always open.
+    let folds = b.query.trim().is_empty() && !matches!(b.category, Category::Group(_));
     ui.scope_builder(egui::UiBuilder::new().max_rect(body.shrink2(vec2(space::XL, space::L))), |ui| {
         egui::ScrollArea::vertical().id_salt("library.browser.scroll").auto_shrink([false, false]).show(ui, |ui| {
+            // Clear of the scroll bar.
+            ui.set_max_width(ui.available_width() - space::S);
             if shown.is_empty() {
                 ui.label(egui::RichText::new(tr!("library.browser.nothing_matches_query", query = b.query.trim().to_string())).color(c32(s.text_3)));
             }
-            for ((_, name), entries) in &groups {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(*name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
-                    let n = entries.len();
-                    ui.label(egui::RichText::new(tr!("library.browser.n_symbol", n = n as u64)).color(c32(s.text_3)));
-                });
+            for (heading, entries) in &groups {
+                let open = !folds || !folded.contains(heading);
+                let row = heading_row(ui, GROUP, *heading, entries.len(), folds.then_some(open));
+                if folds {
+                    row.context_menu(|ui| match heading_menu(ui, *heading, offers.writable) {
+                        Some(OnHeading::New(g)) => acts.push(Act::New(g)),
+                        Some(OnHeading::FoldAll) => folded.extend(groups.iter().map(|(h, _)| *h)),
+                        Some(OnHeading::OpenAll) => folded.clear(),
+                        None => {}
+                    });
+                }
+                if row.clicked() {
+                    if !folded.remove(heading) {
+                        folded.insert(*heading);
+                    }
+                    ui.ctx().request_repaint();
+                }
+                if !open {
+                    continue;
+                }
                 ui.add_space(space::S);
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(space::M, space::M);
                     for e in entries {
-                        tile(ui, b, e, sheet, &mut acts);
+                        tile(ui, b, e, sheet, offers, &mut acts);
                     }
                 });
                 ui.add_space(space::L);
             }
         });
     });
-    if let Some(name) = b.placed_next.clone() {
+    if let Some(words) = b.refused.clone() {
+        let f = Rect::from_min_max(pos2(grid.left(), grid.bottom() - footer_h), grid.max);
+        ui.painter().rect_filled(f, 0.0, c32(s.panel));
+        ui.painter().hline(f.x_range(), f.top() + 0.5, line);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(f.shrink2(vec2(space::L, space::XS))), |ui| {
+            ui.horizontal_centered(|ui| {
+                let shut = ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Close, tr!("developer.debugger.close")));
+                if shut.clicked() {
+                    b.refused = None;
+                }
+                let l = ui.add(egui::Label::new(egui::RichText::new(&words).color(c32(s.error))).truncate()).on_hover_text(&words);
+                ecad_widgets::prim::author_id(&l, REFUSED);
+            });
+        });
+    } else if let Some(name) = b.placed_next.clone() {
         let f = Rect::from_min_max(pos2(grid.left(), grid.bottom() - footer_h), grid.max);
         ui.painter().rect_filled(f, 0.0, c32(s.panel));
         ui.painter().hline(f.x_range(), f.top() + 0.5, line);
@@ -523,17 +568,68 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             });
         });
     }
+    // The refusal is about what was asked last.
+    if was != (b.selected, b.category, b.source) {
+        b.refused = None;
+    }
     acts
 }
 
 /// One tile: the symbol on paper, its name and its source; hover names its points and slots.
-fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palette::Sheet, acts: &mut Vec<Act>) {
-    let s = ecad_widgets::SHELL;
+fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palette::Sheet, offers: &Offers<'_>, acts: &mut Vec<Act>) {
     let (r, resp) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, b.selected == Some(e.tile), &e.name));
     ecad_widgets::prim::author_id(&resp, &e.tile.name());
+    if ui.is_rect_visible(r) {
+        paint_tile(ui, r, &resp, b.selected == Some(e.tile), e, sheet);
+    }
+    if resp.clicked() {
+        b.selected = Some(e.tile);
+    }
+    if resp.double_clicked() {
+        acts.push(match e.tile {
+            Tile::Draft(n) => Act::Resume(n),
+            t => Act::Place(t),
+        });
+    }
+    if !matches!(e.tile, Tile::Draft(_)) {
+        resp.context_menu(|ui| acts.extend(menu(ui, e.tile, offers).map(|ask| Act::Asked(ask, e.tile))));
+    }
+    if let Some(d) = &e.def {
+        resp.on_hover_ui(|ui| {
+            ui.label(egui::RichText::new(&e.name).strong());
+            let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
+            let n = keys.len();
+            ui.label(
+                egui::RichText::new(tr!(
+                    "library.browser.points_keys",
+                    points = tr!("library.browser.n_connection_point", n = n as u64),
+                    keys = keys.join(", ")
+                ))
+                .color(c32(ecad_widgets::SHELL.connect)),
+            );
+            if !d.texts.is_empty() {
+                let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();
+                ui.label(tr!(
+                    "library.browser.count_slots",
+                    count = tr!("library.browser.n_text_slot", n = slots.len() as u64),
+                    slots = slots.join(", ")
+                ));
+            }
+            if let Some(px) = e.prefix {
+                ui.label(
+                    egui::RichText::new(tr!("library.browser.tag_letter_px", px = (ecad_electrical::fields::tag_prefix(px)).to_string()))
+                        .color(c32(ecad_widgets::SHELL.text_2)),
+                );
+            }
+        });
+    }
+}
+
+/// Draw tile `e` in `r`; `chosen`: it is the one picked.
+fn paint_tile(ui: &egui::Ui, r: Rect, resp: &egui::Response, chosen: bool, e: &Entry, sheet: &ecad_model::palette::Sheet) {
+    let s = ecad_widgets::SHELL;
     let p = ui.painter_at(r);
-    let chosen = b.selected == Some(e.tile);
     p.rect_filled(r, 6.0, c32(if chosen { s.accent_soft } else { s.panel }));
     p.rect_stroke(
         r,
@@ -578,44 +674,6 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
         ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::CAPTION.size),
         c32(tone),
     );
-    if resp.clicked() {
-        b.selected = Some(e.tile);
-    }
-    if resp.double_clicked() {
-        acts.push(match e.tile {
-            Tile::Draft(n) => Act::Resume(n),
-            t => Act::Place(t),
-        });
-    }
-    if let Some(d) = &e.def {
-        resp.on_hover_ui(|ui| {
-            ui.label(egui::RichText::new(&e.name).strong());
-            let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
-            let n = keys.len();
-            ui.label(
-                egui::RichText::new(tr!(
-                    "library.browser.points_keys",
-                    points = tr!("library.browser.n_connection_point", n = n as u64),
-                    keys = keys.join(", ")
-                ))
-                .color(c32(ecad_widgets::SHELL.connect)),
-            );
-            if !d.texts.is_empty() {
-                let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();
-                ui.label(tr!(
-                    "library.browser.count_slots",
-                    count = tr!("library.browser.n_text_slot", n = slots.len() as u64),
-                    slots = slots.join(", ")
-                ));
-            }
-            if let Some(px) = e.prefix {
-                ui.label(
-                    egui::RichText::new(tr!("library.browser.tag_letter_px", px = (ecad_electrical::fields::tag_prefix(px)).to_string()))
-                        .color(c32(ecad_widgets::SHELL.text_2)),
-                );
-            }
-        });
-    }
 }
 
 /// The selected symbol in the right panel.
@@ -659,7 +717,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     };
     let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
     fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
-        kv(ui, tr!("library.browser.category"), heading_of(e).1);
+        kv(ui, tr!("library.browser.category"), heading_of(e).name());
         if let Some(px) = e.prefix {
             kv(ui, tr!("library.browser.tag_letter"), &ecad_electrical::fields::tag_prefix(px));
         }

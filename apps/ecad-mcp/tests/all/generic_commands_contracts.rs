@@ -319,6 +319,10 @@ const DEVICES: &[(&str, Params)] = &[
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "description", "value": "Pump contactor"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "size", "value": "45x90x75"})),
+    ("symboldelete", |c, _| {
+        let v = c.exec("symbolnew", float_switch(json!({})));
+        json!({"lineage": v["lineage"]})
+    }),
     ("symboledit", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
