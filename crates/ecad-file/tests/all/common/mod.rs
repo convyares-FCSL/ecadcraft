@@ -396,14 +396,45 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
     // A location box whose label runs up its right edge.
     let boxed: ecad_model::AidId = f.ids.fresh();
-    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
+    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter, outside: false };
     let values =
         ecad_model::LocationBox { label: Some(label), shows: Some(ecad_model::objects::aid::BoxShows::Tag), ..ecad_model::LocationBox::default() };
     f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
-    // The outline of a device.
+    // The outline of a device, and in the same step:
     let outline = ecad_model::objects::aid::DeviceOutline { device: c1, label: Some(label) };
     let outlined: ecad_model::AidId = f.ids.fresh();
-    f.commit("Device outline", vec![Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) }]);
+    // A PLC node's overview, one point on the page.
+    let (shown, overview, corner): (ecad_model::AidId, ecad_model::RepresentationId, ecad_model::ItemId) =
+        (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let of_symbol = f.ledger.document().representations().get(&rid).and_then(|r| f.ledger.document().items().get(r.items.first()?)).unwrap();
+    let point = ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at: Pt::new(30.0, 250.0) });
+    let point = ecad_model::Item::new(of_symbol.page, of_symbol.style.clone(), point);
+    let drawn = ecad_model::Representation {
+        texts: Default::default(),
+        description: None,
+        subject: Subject::Aid(shown),
+        page: point.page,
+        form: Form::Drawn,
+        role: ecad_model::Role::NodeOverview,
+        items: vec![corner],
+        connection_points: Default::default(),
+        locked: false,
+    };
+    // Two reference arrows joined with each other.
+    let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
+    let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
+    use ecad_model::objects::aid::ReferenceDirection::{From, To};
+    f.commit(
+        "Device outline, node overview and linked references",
+        vec![
+            Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
+            Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
+            Op::AddItem { id: corner, item: point },
+            Op::LinkRepresentation { id: overview, rep: drawn },
+            Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
+            Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
+        ],
+    );
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };
@@ -1636,6 +1667,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         p.test_pulse = Some(ecad_model::objects::test_pulse::TestPulse { name: "T2".parse().unwrap(), from: Some(placed) });
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
+    settings.letter_words.extend(ecad_model::naming::prefix::TagPrefix::stored("K").map(|k| (k, "Contactors and relays".parse().unwrap())));
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),

@@ -171,6 +171,8 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     fill(&mut h, details::KEY, "float1");
     fill(&mut h, details::PREFIX, "B");
     h.run_steps(2);
+    fill(&mut h, details::LETTER_WORDS, "Sensors");
+    h.run_steps(2);
     let before = head(&mut h);
     press_save(&mut h);
     h.run_steps(4);
@@ -178,6 +180,7 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "float1").expect("saved");
     assert_eq!(v.seq, 1);
+    assert_eq!(ecad_electrical::devices::type_letters::words(&d, "B"), Some("Sensors"), "what its letter stands for");
     assert!(h.state().library.builder.is_none(), "back to the browser");
     assert_eq!(h.state().library.browser.selected, Some(browser::Tile::Project(v.lineage)));
     assert!(h.query_by_id(&browser::Tile::Project(v.lineage).name()).is_some(), "its tile");

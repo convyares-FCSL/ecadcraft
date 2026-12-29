@@ -40,7 +40,7 @@ pub enum Class {
 /// The class of a component representation by its symbol alone (a second head is made `Other`
 /// by [`device`]): a head by its type ([`crate::symbols::reps::rep_type`]), a child when its symbol carries
 /// poles.
-pub(super) fn raw_class(doc: &Document, r: &Representation) -> Class {
+pub(crate) fn raw_class(doc: &Document, r: &Representation) -> Class {
     if crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Head {
         return Class::Head;
     }
@@ -153,12 +153,16 @@ pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) 
     }
 }
 
+/// Device `c`'s head: the first on a page with checks and references on.
+pub(crate) fn head_of(doc: &Document, c: DeviceId) -> Option<RepresentationId> {
+    crate::symbols::reps::heads(doc, c)
+        .into_iter()
+        .find(|h| doc.representations().get(h).is_some_and(|r| ecad_model::document::sheet::page_checks(doc, r.page)))
+}
+
 /// Device `c` as the reference rule sees it: O(its representations).
 pub fn device(doc: &Document, c: DeviceId) -> Device {
-    // The first head on a page with checks and references on.
-    let head = crate::symbols::reps::heads(doc, c)
-        .into_iter()
-        .find(|h| doc.representations().get(h).is_some_and(|r| ecad_model::document::sheet::page_checks(doc, r.page)));
+    let head = head_of(doc, c);
     let mut children = Vec::new();
     let mut poles = Vec::new();
     for (rid, r) in doc.representations_of(Subject::Device(c)) {

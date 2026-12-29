@@ -176,6 +176,15 @@ pub fn verify_page_pending(
     for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
+    // The overviews of PLC nodes, derived the same way: how many parts each has.
+    let mut overview_parts: Vec<(ecad_electrical::plc::drawn_overview::DrawnOverview, usize)> = Vec::new();
+    for o in ecad_electrical::plc::drawn_overview::on_page(doc, page) {
+        let parts = crate::plc::draw::sheets::node_overview(doc, &draw, page, o.node, o.at);
+        overview_parts.push((o, parts.len()));
+        for part in parts {
+            *fan_expected.entry(computed_key(&crate::pages::frame::entity(&part, Handle(0)))).or_default() += 1;
+        }
+    }
     // Level ticks, derived the same way.
     for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
@@ -526,6 +535,15 @@ pub fn verify_page_pending(
         let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::TABLE_GROUP, rep.0);
         if members.len() != parts.len() || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("the contact table of representation {rep} is not grouped with exactly its parts"));
+        }
+    }
+    for (o, parts) in overview_parts {
+        wanted_groups += 1;
+        let drawn = (0u32..).take(parts).filter_map(|i| map.reference(o.rep, i));
+        let members: BTreeSet<Handle> = map.item(o.item).into_iter().chain(drawn).collect();
+        let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::OVERVIEW_GROUP, o.rep.0);
+        if members.len() != parts + 1 || groups.get(name.as_str()).is_none_or(|g| *g != members) {
+            problems.push(format!("the node's overview of representation {} is not grouped with exactly its parts", o.rep));
         }
     }
     let labels = panel_seen.iter().filter(|(of, parts)| matches!(of, crate::panel::draw::PanelObject::Label(_)) && **parts > 1);

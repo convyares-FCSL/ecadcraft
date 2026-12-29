@@ -21,7 +21,7 @@ drawn so far.
 whose points are `A` and `B`: `-F01 has no poles marked: ECAD can't tell what it protects. Is it fed at A, with B to the load?`
 
 **To put it right.** Press **Yes, mark them** when the row has it right, or **Other way round**. The row offers the usual pairs: `13` with
-`14`, `IN1` with `OUT1`, else the points two by two in order. For anything else set **Side** for each point in **Properties ▸ Symbol ▸
+`14`, `IN1` with `OUT1`, else the points two by two in order. For anything else set **Side** for each point in **Symbol properties ▸
 Connection points**. Points with no such pair of numbers go together in order, the first that is fed with the first to the load. To
 have it right for every copy, edit the symbol: the builder asks for its poles.
 
@@ -78,7 +78,7 @@ A motor has a row when:
 - *A device on a drive, a soft starter or an inverter.* What comes out of it is not the supply before it, so the way back ends there
   and nothing is compared, also when a bypass contactor leads round it to the lines. Any device that ECAD does not know the
   inside of counts as one when it is on the way, on a net that has no potential. Where such a device only takes its
-  supply, set the point's **Side** to the supply side in **Properties ▸ Symbol ▸ Connection points**, and it no longer does.
+  supply, set the point's **Side** to the supply side in **Symbol properties ▸ Connection points**, and it no longer does.
 - *The star of a star-delta starter.* The motor is compared with the lines before the contactors, at the voltage between them,
   never with what a winding sees while it starts in star.
 - *What a transformer or a power supply gives,* unless the wires after it name a potential with a supply of its own.
@@ -124,7 +124,7 @@ wires are not judged.
 
 - *An auxiliary contact.* Only what is on a breaker's or fuse's own poles is behind it. A wire on its auxiliary contact (`13`–`14`,
   `21`–`22`, `95`–`96`) is sized for the device that feeds the contact, however large the breaker the contact is part of. Which points
-  are the poles' is each point's **Side** in **Properties ▸ Symbol ▸ Connection points**, set when the symbol is placed, not its number.
+  are the poles' is each point's **Side** in **Symbol properties ▸ Connection points**, set when the symbol is placed, not its number.
 - *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
   feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
   - all that the wire feeds, through terminals and branches, is breakers, fuses, fuse banks or electronic circuit protectors, each with its rating typed. A

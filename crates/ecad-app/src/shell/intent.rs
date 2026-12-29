@@ -1,6 +1,6 @@
 //! The intent line: a 28 px strip that
 //! replaces the command line while a tool prompts. It sits at the top of the
-//! canvas, so it never covers the title block, and shows only when it has something to say
+//! canvas, or at its foot where the tool's card or the pointer is in the way, and shows only when it has something to say
 //! (nothing permanent sits over the sheet). Output only: typing still goes to the running prompt,
 //! as before.
 //!
@@ -60,8 +60,22 @@ pub struct Intent {
     log_tool: Option<String>,
     /// The result line shown (its text) and since when (egui time, seconds).
     result: Option<(String, f64)>,
+    /// The line shown last frame; none when none was.
+    up: Option<Up>,
     /// The page view's prompt tooltip setting while a prompt that takes no point holds it off.
     dynprompt: Option<bool>,
+}
+
+/// The line as it was put up.
+#[derive(Debug, Clone)]
+struct Up {
+    /// What it was put up for: the message, or the tool that prompts.
+    says: String,
+    /// Where the pointer was then. The line keeps clear of that place and not of the pointer, which may be on its way to
+    /// a button of it.
+    pointer: Option<egui::Pos2>,
+    /// Where it stood.
+    at: Rect,
 }
 
 /// A command's name as a person reads it, in the language shown: its title (`deviceprops` is
@@ -123,6 +137,7 @@ impl App {
         if let Some(words) = ecad_canvas::view::measured::words(&self.cad) {
             crate::shell::status_bar::read_out(ui.ctx(), &words);
         }
+        let up = self.shell.tools.intent.up.take();
         let now = ui.ctx().input(|i| i.time);
         if let Some(left) = self.shell.tools.intent.expire(now) {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
@@ -171,15 +186,23 @@ impl App {
             .shadow(ecad_widgets::style::shadow())
             // The line's name for screen readers takes a gap at its left.
             .inner_margin(egui::Margin { left: (space::L - space::M) as i8, ..egui::Margin::symmetric(space::L as i8, space::S as i8) });
-        // In the middle, clear of the tool card.
+        // In the middle, clear of the tool card and of what is under the pointer.
         let max_w = (rect.width() - 2.0 * space::XXL).max(200.0);
         let last = ui.ctx().memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent")));
         let size = last.map_or(egui::vec2(max_w, HEIGHT), |r| r.size());
         // With the pointer on the line it keeps its place, so nothing on it moves away under the mouse
-        // when what the line says changes width.
-        let on_line = |r: &Rect| ui.ctx().pointer_hover_pos().is_some_and(|p| r.contains(p)) && !card.is_some_and(|c| c.intersects(*r));
-        let at = last.filter(on_line).map_or_else(|| crate::shell::tool_card::line_beside(rect, card, size), |r| r.min);
-        egui::Area::new(egui::Id::unique("ecad.shell.intent")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
+        // when what the line says changes width. One that comes up is clear of the pointer.
+        let hover = ui.ctx().pointer_hover_pos();
+        let says = match (&refusal, &note) {
+            (Some(r), _) => format!("{}: {}", r.what, r.why),
+            (None, Some(n)) if parts.is_empty() => n.clone(),
+            _ => title.clone(),
+        };
+        let up = up.filter(|u| u.says == says);
+        let pointer = up.as_ref().map_or(hover, |u| u.pointer);
+        let on_line = |r: &Rect| hover.is_some_and(|p| r.contains(p)) && !card.is_some_and(|c| c.intersects(*r));
+        let at = up.map(|u| u.at).filter(on_line).map_or_else(|| crate::shell::tool_card::line_place(rect, card, size, pointer), |r| r.min);
+        let shown_line = egui::Area::new(egui::Id::unique("ecad.shell.intent")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
             frame.show(ui, |ui| {
                 ui.set_max_width(max_w);
                 ui.horizontal(|ui| {
@@ -233,6 +256,7 @@ impl App {
                 });
             });
         });
+        self.shell.tools.intent.up = Some(Up { says, pointer, at: shown_line.response.rect });
         self.shell.tools.intent_text = text;
         if let Some(answer) = option {
             self.take_option(answer);
@@ -263,7 +287,8 @@ impl App {
             let symbol = placing.symbol.map(ecad_electrical::symbols::catalogue::starter);
             return (ecad_widgets::tokens::Icon::Pin, crate::shell::placing::placed_name(placing.own.as_ref(), symbol).to_string());
         }
-        let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
+        let named = self.box_action().and_then(crate::commands::actions::find);
+        let a = named.or_else(|| crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool)));
         match a {
             Some(a) => (a.icon, crate::text::label(a.label).to_string()),
             None => (ecad_widgets::tokens::Icon::Select, command_label(&tool)),

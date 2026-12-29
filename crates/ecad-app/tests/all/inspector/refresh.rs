@@ -39,7 +39,7 @@ fn the_panel_follows_a_language_change() {
     let (_tmp, mut h, _) = demo("refresh-lang");
     let rep = coil(&mut h);
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     let left = panel_left(&h);
     let english = names(&h, left);
@@ -79,7 +79,7 @@ fn the_tag_position_reads_where_a_drag_put_it() {
     let at = crate::canvas::mouse::screen(&h, body.x, body.y);
     crate::common::click(&mut h, at);
     h.run_steps(3);
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     let position =
         |h: &H| h.query_by_id(&format!("{}.0", ecad_app::inspector::POSITION)).and_then(|n| n.accesskit_node().value()).unwrap_or_default();

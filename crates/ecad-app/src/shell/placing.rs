@@ -94,7 +94,6 @@ pub struct State {
 #[derive(Debug, Clone)]
 struct Before {
     cards: Lent,
-    right_tab: crate::shell::state::RightTab,
     query: String,
     /// The heading unfolded for the symbol being placed.
     unfolded: Option<Heading>,
@@ -454,7 +453,6 @@ impl App {
         }
         let mut before = st.lent.take().unwrap_or_else(|| Before {
             cards: Lent::new(self.shell.state.card_open),
-            right_tab: self.shell.state.right_tab,
             query: self.shell.tools.symbol_library.query.clone(),
             unfolded: None,
         });
@@ -477,26 +475,17 @@ impl App {
         }
         // Last: the library opened in the same column folds it.
         if device {
-            self.open_inspector(crate::shell::RightTab::Device);
+            self.open_inspector();
         }
         before.cards.set(self.shell.state.card_open);
         self.shell.tools.placing.lent = Some(before);
         true
     }
 
-    /// The Symbol library with the search `query`, for the Place Symbol just started.
-    pub(crate) fn choose_among(&mut self, query: &str) {
-        self.open_for_placing(self.placing_step());
-        self.shell.tools.symbol_library.query = query.to_string();
-    }
-
     /// Put the cards and the search back as they were before the tool opened some. Whether it had.
     pub(crate) fn put_cards_back(&mut self) -> bool {
         let Some(before) = self.shell.tools.placing.lent.take() else { return false };
         self.change_cards(|c, _| before.cards.put_back(c));
-        if self.shell.state.right_tab == crate::shell::RightTab::Device {
-            self.shell.state.right_tab = before.right_tab;
-        }
         self.shell.tools.symbol_library.query = before.query;
         self.fold_again(before.unfolded);
         true

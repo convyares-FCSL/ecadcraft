@@ -24,6 +24,8 @@ use ecad_model::DeviceId;
 use ecad_model::objects::report::{DeviceColumn, SortLine};
 use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
 
+use ecad_widgets::tokens::Icon;
+
 use crate::devices::list::{self as dl, DevicesSource, NOT_PLACED};
 use crate::pages::project_panel::Action;
 use crate::reports::to_page::{Aspect, ListPage, OnScreen, Pages};
@@ -56,7 +58,7 @@ pub(crate) fn device_label(e: &DeviceEntry) -> String {
 type Editing = (DeviceId, &'static str, String);
 
 /// The panel's texts.
-pub const FIND: &str = "Find a device or tag";
+pub const FIND: &str = "Find a device";
 /// Under "Not on a page yet".
 pub const PLACE_HINT: &str = "Click one, then the page, or drag it there.";
 pub(crate) const FOOTER: &str = "Click goes to it. Edit many at once in Project.";
@@ -78,6 +80,8 @@ pub(crate) const DEVICE_ROW_H: f32 = 27.0;
 const GROUP_CAP: usize = 8;
 /// A row's Place button, and the least room a description is shown in.
 const PLACE_BUTTON: f32 = 22.0;
+/// The least width of the search with the groupings beside it.
+const SEARCH_MIN: f32 = 104.0;
 const DESCRIPTION_MIN: f32 = 48.0;
 /// The room a tag has before its description, and the gap after a longer one (a sub-part's full name).
 const TAG_W: f32 = 52.0;
@@ -88,30 +92,108 @@ fn after_tag(x: f32, tag: Rect) -> f32 {
     (x + TAG_W).max(tag.right() + TAG_GAP)
 }
 
+/// The right-click menu of a device's row. `ready` is whether it has a symbol to place on the page shown, or why not.
+fn device_menu(resp: &egui::Response, e: &DeviceEntry, writable: bool, on_panel: bool, ready: Result<(), &str>, out: &mut Vec<Action>) {
+    crate::pages::project_panel::menu_of(resp, |ui| {
+        let mut item = |ui: &mut egui::Ui, words: &str, can: Result<(), &str>, act: Action| {
+            let r = ui.add_enabled(can.is_ok(), egui::Button::new(words));
+            let r = match can {
+                Ok(()) => r,
+                Err(why) => r.on_disabled_hover_text(why),
+            };
+            if r.clicked() {
+                out.push(act);
+                ui.close();
+            }
+        };
+        let edit = if writable { Ok(()) } else { Err(crate::text::label(crate::commands::actions::READ_ONLY)) };
+        let drawn = if e.symbols.is_empty() { Err(crate::text::label(NOT_PLACED)) } else { Ok(()) };
+        item(ui, tr!("cables.manager.go_to"), drawn, Action::GotoSymbols(e.symbols.iter().map(|x| x.rep).collect()));
+        item(ui, tr!("commands.actions.properties"), Ok(()), Action::DeviceMenu(e.id, DeviceDo::Properties));
+        let own_tag = if e.named_in.is_some() { Err(tr!("devices.panel.named_by_another")) } else { edit };
+        item(ui, tr!("devices.panel.rename"), own_tag, Action::DeviceMenu(e.id, DeviceDo::Rename));
+        ui.separator();
+        item(ui, tr!("devices.panel.place_its_next_symbol"), ready, Action::PlaceDevice { device: e.id, dragged: false });
+        item(ui, tr!("devices.panel.go_to_in_devices"), Ok(()), Action::DeviceMenu(e.id, DeviceDo::InDevices));
+        let placed = if on_panel { Ok(()) } else { Err(tr!("devices.panel.on_no_panel")) };
+        item(ui, tr!("devices.panel.go_to_on_the_panel"), placed, Action::DeviceMenu(e.id, DeviceDo::OnPanel));
+        ui.separator();
+        item(ui, tr!("commands.actions.duplicate"), edit, Action::DeviceMenu(e.id, DeviceDo::Duplicate));
+        item(ui, tr!("commands.actions.delete"), edit, Action::DeviceMenu(e.id, DeviceDo::Delete));
+    });
+}
+
+impl crate::shell::app::App {
+    /// Do `what` of a device's right-click menu to device `d`.
+    pub(crate) fn device_do(&mut self, d: DeviceId, what: DeviceDo) {
+        self.panel.devices.selected = Some(d);
+        let row = [crate::workspace::rows::Row::Device(d)];
+        match what {
+            DeviceDo::Properties => {
+                let entry = self.panel.devices.source.row(d).map(|r| r.entry.symbols.iter().map(|x| x.rep).collect::<Vec<_>>());
+                match entry.filter(|reps| !reps.is_empty()) {
+                    Some(reps) => {
+                        let _ = self.goto_symbols(&reps);
+                        self.open_inspector();
+                    }
+                    // With no symbol to pick, its row in Devices has its properties beside it.
+                    None => self.show_device_row(d),
+                }
+            }
+            DeviceDo::Rename => {
+                let tag = self.read_doc(|doc| ecad_electrical::devices::tags::tag_of(doc, d).unwrap_or_default().to_string()).unwrap_or_default();
+                self.open_name_box(crate::shell::app::NameBoxKind::DeviceTag(d), tag);
+            }
+            DeviceDo::InDevices => self.show_device_row(d),
+            DeviceDo::OnPanel => self.show_on_panel(d),
+            DeviceDo::Duplicate => self.duplicate_rows(&row),
+            DeviceDo::Delete => self.delete_rows(&row),
+        }
+    }
+}
+
 /// How the devices are grouped.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Grouping {
-    None,
+    Type,
     #[default]
     Location,
     Function,
-    Type,
+    None,
+}
+
+/// What a device's right-click menu does to it, besides going to its symbols and placing the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceDo {
+    Properties,
+    Rename,
+    /// Its row in the Devices workspace.
+    InDevices,
+    OnPanel,
+    Duplicate,
+    Delete,
 }
 
 impl Grouping {
-    pub const ALL: [Grouping; 4] = [Grouping::None, Grouping::Location, Grouping::Function, Grouping::Type];
+    pub const ALL: [Grouping; 4] = [Grouping::Type, Grouping::Location, Grouping::Function, Grouping::None];
 
+    /// The tip of its button.
     pub fn label(self) -> &'static str {
         match self {
-            Grouping::None => tr!("cables.editor.none"),
-            Grouping::Location => tr!("cables.editor.location"),
-            Grouping::Function => tr!("cables.editor.function"),
-            Grouping::Type => tr!("cables.editor.type"),
+            Grouping::Type => tr!("devices.panel.by_type"),
+            Grouping::Location => tr!("devices.panel.by_location"),
+            Grouping::Function => tr!("devices.panel.by_function"),
+            Grouping::None => tr!("devices.panel.not_grouped"),
         }
     }
 
-    pub fn index(self) -> usize {
-        Grouping::ALL.iter().position(|g| *g == self).unwrap_or(0)
+    fn icon(self) -> Icon {
+        match self {
+            Grouping::Type => Icon::DeviceGrid,
+            Grouping::Location => Icon::LocationBox,
+            Grouping::Function => Icon::Gear,
+            Grouping::None => Icon::WorkspaceLists,
+        }
     }
 }
 
@@ -121,6 +203,8 @@ enum Line {
     Group {
         key: String,
         name: String,
+        /// What it is in words: the entry's description, or the types of the devices under a letter.
+        words: String,
         /// How many groups it is in: a location is in those above it.
         depth: usize,
         /// Its devices, those of the groups in it with them.
@@ -142,6 +226,11 @@ enum Line {
     More {
         key: String,
         n: usize,
+        depth: usize,
+    },
+    /// Under a long group opened whole: fold it to its first rows again.
+    Fewer {
+        key: String,
         depth: usize,
     },
     Hint,
@@ -262,6 +351,10 @@ pub struct DevicesPanel {
     page_takes: bool,
     /// The fields the project shows by another name (Settings ▸ Checks): the editor's labels use them.
     names: std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String>,
+    /// The descriptions of the project's locations and functions, by key.
+    described: std::collections::HashMap<String, String>,
+    /// What each type letter stands for in the project's words, by its group (`-K`).
+    letters: std::collections::HashMap<String, String>,
 }
 
 /// The field a Properties row edits, for its display name.
@@ -283,6 +376,8 @@ impl Default for DevicesPanel {
         table.empty = tr!("devices.panel.no_devices_yet");
         Self {
             names: Default::default(),
+            described: Default::default(),
+            letters: Default::default(),
             filter: String::new(),
             list: Default::default(),
             source: Default::default(),
@@ -370,6 +465,11 @@ impl DevicesPanel {
         (!how.is_empty()).then_some((page, how))
     }
 
+    /// How many lines the Device browser has: heads, devices, and "n more" or "Show fewer".
+    pub fn lines_shown(&self) -> usize {
+        self.lines.len()
+    }
+
     /// The devices listed now (those the filter matches).
     pub fn entries(&self) -> Vec<DeviceEntry> {
         self.list.entries.iter().filter(|e| self.finds(e)).cloned().collect()
@@ -425,6 +525,10 @@ impl DevicesPanel {
         }
         self.drawn = drawn;
         self.names = ecad_electrical::required_fields::renamed(doc);
+        use ecad_electrical::locations::designations;
+        let entries = [designations::Aspect::Location, designations::Aspect::Function].into_iter().flat_map(|a| designations::entries(doc, a));
+        self.described = entries.filter_map(|e| Some((e.key, e.description?))).collect();
+        self.letters = doc.settings().letter_words.iter().map(|(l, w)| (format!("-{l}"), w.to_string())).collect();
         self.store.names.clone_from(&self.names);
         self.source.name_columns(&self.names);
         self.table.update(&self.source, changed);
@@ -501,33 +605,32 @@ impl DevicesPanel {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
         let r = ui.max_rect();
-        ecad_widgets::prim::Field::new(&mut self.filter, ecad_widgets::prim::FieldKind::Search, crate::text::label(FILTER))
-            .placeholder(crate::text::label(FIND))
-            .width(ui.available_width())
-            .show(ui);
-        ui.add_space(ecad_widgets::tokens::space::S);
-        let mut g = self.grouping.index();
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XXS);
-            for (i, grouping) in Grouping::ALL.iter().enumerate() {
-                let on = g == i;
-                let w = crate::shell::bar::text_width(ui, grouping.label(), ecad_widgets::tokens::ui_type::BODY) + 16.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::CONTROL_SMALL), egui::Sense::hover());
-                if crate::shell::bar::text_button(
-                    ui,
-                    rect,
-                    grouping.label(),
-                    &tr!("devices.panel.group_by_grouping", grouping = grouping.label().to_string()),
-                    on,
-                    false,
-                )
-                .clicked()
-                {
-                    g = i;
+        // The search and the four groupings on one line; the groupings go under it in a panel too narrow for both.
+        let gap = ecad_widgets::tokens::space::XS;
+        let icons = Grouping::ALL.len() as f32 * (ecad_widgets::tokens::size::ICON_BUTTON + gap);
+        let beside = ui.available_width() - icons >= SEARCH_MIN;
+        let find = |ui: &mut egui::Ui, filter: &mut String, width: f32| {
+            ecad_widgets::prim::Field::new(filter, ecad_widgets::prim::FieldKind::Search, crate::text::label(FILTER))
+                .placeholder(crate::text::label(FIND))
+                .width(width)
+                .show(ui);
+        };
+        if !beside {
+            find(ui, &mut self.filter, ui.available_width());
+            ui.add_space(gap);
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            if beside {
+                find(ui, &mut self.filter, ui.available_width() - icons);
+            }
+            for g in Grouping::ALL {
+                let on = self.grouping == g;
+                if ui.add(ecad_widgets::prim::IconButton::new(g.icon(), g.label()).framed().soft().selected(on)).clicked() {
+                    self.grouping = g;
                 }
             }
         });
-        self.grouping = Grouping::ALL.get(g).copied().unwrap_or_default();
         ui.add_space(ecad_widgets::tokens::space::S);
         // The clash box of a refused tag edit, above the list.
         self.clash_box(ui, &mut out);
@@ -542,6 +645,7 @@ impl DevicesPanel {
         let lines = std::mem::take(&mut self.lines);
         let mut toggle: Option<String> = None;
         let mut more: Option<String> = None;
+        let mut fewer: Option<String> = None;
         let mut goto: Option<DeviceId> = None;
         let mut place: Option<DeviceId> = None;
         let mut next: Option<(DeviceId, bool)> = None;
@@ -570,26 +674,32 @@ impl DevicesPanel {
                     let body = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
                     let bold = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
                     match line {
-                        Line::Group { key, name, depth, count, unplaced, access } => {
+                        Line::Group { key, name, words, depth, count, unplaced, access } => {
                             let left = rect.left() + *depth as f32 * STEP;
                             let folded = self.folded.contains(key);
                             let chev = Rect::from_center_size(pos2(left + ecad_widgets::tokens::space::M, y), egui::Vec2::splat(CHEVRON));
-                            let icon = if folded { ecad_widgets::tokens::Icon::ChevronRight } else { ecad_widgets::tokens::Icon::ChevronDown };
+                            let icon = if folded { Icon::ChevronRight } else { Icon::ChevronDown };
                             ecad_widgets::icons::paint(&p, chev, icon, c(s.text_3));
                             let ink = if *unplaced { c(s.accent_text) } else { c(s.text_2) };
                             let n = if *unplaced { c(s.accent_text) } else { c(s.text_3) };
-                            let nr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, count.to_string(), body, n);
+                            let nr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, count.to_string(), body.clone(), n);
                             // The groups it is in are above it, so it shows its own level; the hint and the label say it whole.
                             let whole = ecad_electrical::locations::designations::levels(name);
                             let above = whole.iter().rev().nth(1).filter(|_| *depth > 0).map_or(0, |up| up.len());
                             let room = (nr.left() - left - 26.0).max(0.0);
                             let own = crate::pages::project_panel::cut_text(ui, name.get(above..).unwrap_or(name), &bold, room);
-                            p.text(pos2(left + 20.0, y), egui::Align2::LEFT_CENTER, own, bold, ink);
-                            let resp = if *depth > 0 { resp.on_hover_text(name) } else { resp };
+                            let at = p.text(pos2(left + 20.0, y), egui::Align2::LEFT_CENTER, own, bold, ink);
+                            let room = nr.left() - at.right() - 2.0 * TAG_GAP;
+                            if !words.is_empty() && room > 0.0 {
+                                let cut = crate::pages::project_panel::cut_text(ui, words, &body, room);
+                                p.text(pos2(at.right() + TAG_GAP, y), egui::Align2::LEFT_CENTER, cut, body, c(s.text_3));
+                            }
+                            let whole = if words.is_empty() { name.clone() } else { format!("{name} {words}") };
+                            let resp = if *depth > 0 || !words.is_empty() { resp.on_hover_text(&whole) } else { resp };
                             if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(ecad_widgets::tokens::fade::HALF));
                             }
-                            let label = tr!("devices.panel.group_name_count", name = name.to_string(), count = count.to_string());
+                            let label = tr!("devices.panel.group_name_count", name = whole, count = count.to_string());
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                             if let Some(id) = access {
                                 ecad_widgets::prim::author_id(&resp, id);
@@ -626,28 +736,19 @@ impl DevicesPanel {
                             let at_right = Rect::from_center_size(pos2(rect.right() - 14.0, y), egui::Vec2::splat(PLACE_BUTTON));
                             let button = ui
                                 .scope_builder(egui::UiBuilder::new().max_rect(at_right), |ui| {
-                                    ui.add_enabled(ready.is_ok(), ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Pin, &name))
+                                    ui.add_enabled(ready.is_ok(), ecad_widgets::prim::IconButton::new(Icon::Place, &name))
                                 })
                                 .inner;
                             let button = match ready {
-                                Ok(()) => button.on_hover_text(&name),
+                                Ok(()) => button,
                                 Err(why) => button.on_disabled_hover_text(why),
                             };
                             let edge = at_right.left() - 4.0;
                             let place = e.symbols.first().map(|sym| sym.place.clone()).unwrap_or_default();
-                            let pr = p.text(pos2(edge, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.text_3));
+                            let pr = p.text(pos2(edge, y), egui::Align2::RIGHT_CENTER, &place, body.clone(), c(s.accent_text));
                             let dx = after_tag(x, tag_at);
-                            let mut room = (pr.left() - dx - 6.0).max(0.0);
-                            // What a device drawn in part draws next; its description takes the room left. One on no page
-                            // is known by its description: the symbol it places is in the tooltip.
+                            let room = (pr.left() - dx - 6.0).max(0.0);
                             let undrawn = e.is_unplaced();
-                            if let Some(w) = crate::devices::place::row_words(&e.next).filter(|_| !undrawn) {
-                                let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
-                                let w = crate::pages::project_panel::cut_text(ui, &format!("+ {w}"), &small, room);
-                                let ink = if ready.is_ok() { c(s.accent_text) } else { c(s.text_3) };
-                                let nr = p.text(pos2(dx + room, y), egui::Align2::RIGHT_CENTER, w, small, ink);
-                                room = (nr.left() - dx - 6.0).max(0.0);
-                            }
                             let label = device_label(e);
                             let resp = if room < DESCRIPTION_MIN {
                                 resp.on_hover_text(&label)
@@ -658,6 +759,8 @@ impl DevicesPanel {
                             };
                             let resp = if undrawn && ready.is_ok() { resp.on_hover_text(&name) } else { resp };
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
+                            let on_panel = self.source.row(e.id).is_some_and(|r| r.panel == dl::InPanel::Placed);
+                            device_menu(&resp, e, writable, on_panel, ready, &mut out);
                             // A drag of the row, or of its button, takes the symbol to the page.
                             if ready.is_ok() && (resp.drag_started() || button.drag_started()) {
                                 ui.ctx().stop_dragging();
@@ -702,6 +805,14 @@ impl DevicesPanel {
                                 more = Some(key.clone());
                             }
                         }
+                        Line::Fewer { key, depth } => {
+                            let label = tr!("devices.panel.show_fewer");
+                            p.text(pos2(rect.left() + 72.0 + *depth as f32 * STEP, y), egui::Align2::LEFT_CENTER, label, body, c(s.text_3));
+                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+                            if resp.clicked() {
+                                fewer = Some(key.clone());
+                            }
+                        }
                         Line::Hint => {
                             p.text(
                                 pos2(rect.left() + 20.0, y),
@@ -724,6 +835,9 @@ impl DevicesPanel {
         }
         if let Some(k) = more {
             self.unfolded.insert(k);
+        }
+        if let Some(k) = fewer {
+            self.unfolded.remove(&k);
         }
         if let Some(id) = place {
             self.selected = Some(id);
@@ -794,7 +908,15 @@ impl DevicesPanel {
                     continue;
                 }
                 let k = access.to_string();
-                lines.push(Line::Group { key: k.clone(), name: name.to_string(), depth: 0, count: rows.len(), unplaced: true, access: Some(access) });
+                lines.push(Line::Group {
+                    key: k.clone(),
+                    name: name.to_string(),
+                    words: String::new(),
+                    depth: 0,
+                    count: rows.len(),
+                    unplaced: true,
+                    access: Some(access),
+                });
                 if !self.folded.contains(&k) {
                     lines.extend(rows.into_iter().map(|(at, size)| Line::ToPlace { at, size }));
                 }
@@ -805,6 +927,7 @@ impl DevicesPanel {
             lines.push(Line::Group {
                 key: k.clone(),
                 name: crate::text::label(NOT_PLACED).to_string(),
+                words: String::new(),
                 depth: 0,
                 count: unplaced.len(),
                 unplaced: true,
@@ -829,7 +952,10 @@ impl DevicesPanel {
                 Grouping::None => (false, vec![Default::default()]),
                 Grouping::Location => entry(crate::text::label(NO_LOCATION), NO_LOCATION_GROUP, |r| &r.location_path),
                 Grouping::Function => entry(crate::text::label(NO_FUNCTION), NO_FUNCTION_GROUP, |r| &r.function_path),
-                Grouping::Type => (false, vec![(e.group.clone(), e.group.clone())]),
+                Grouping::Type => {
+                    let letter = e.group.strip_prefix('-').map_or_else(|| crate::text::label(&e.group).to_string(), str::to_string);
+                    (e.group == ecad_electrical::devices::device_list::NO_TAG, vec![(e.group.clone(), letter)])
+                }
             };
             let sort = (none, path.last().map(|(_, name)| place(name)).unwrap_or_default());
             groups.entry((sort, path)).or_default().push(at);
@@ -847,7 +973,11 @@ impl DevicesPanel {
             let shown = path.iter().position(|(k, _)| self.folded.contains(k)).map_or(path.len(), |at| at + 1);
             for (depth, (k, name)) in path.iter().enumerate().take(shown).skip(shared).filter(|_| !flat) {
                 let count = counts.get(k.as_str()).copied().unwrap_or_default();
-                lines.push(Line::Group { key: k.clone(), name: name.clone(), depth, count, unplaced: false, access: None });
+                let words = match self.grouping {
+                    Grouping::Type => self.letters.get(k).cloned().unwrap_or_else(|| self.type_words(ats)),
+                    _ => self.described.get(k).cloned().unwrap_or_default(),
+                };
+                lines.push(Line::Group { key: k.clone(), name: name.clone(), words, depth, count, unplaced: false, access: None });
             }
             if path.iter().any(|(k, _)| self.folded.contains(k)) {
                 continue;
@@ -858,10 +988,18 @@ impl DevicesPanel {
             lines.extend(ats.iter().take(cap).map(|at| Line::Device { at: *at, depth }));
             if ats.len() > cap {
                 lines.push(Line::More { key: k, n: ats.len() - cap, depth });
+            } else if !flat && ats.len() > GROUP_CAP {
+                lines.push(Line::Fewer { key: k, depth });
             }
         }
         self.lines = lines;
         self.laid_out = Some(key);
+    }
+
+    /// The types of the devices `ats`, in words, each once.
+    fn type_words(&self, ats: &[usize]) -> String {
+        let types = ats.iter().filter_map(|at| self.source.row(self.list.entries.get(*at)?.id)?.device_type);
+        types.collect::<BTreeSet<_>>().into_iter().map(crate::text::label).collect::<Vec<_>>().join(", ")
     }
 
     /// The refusal of a tag edit with its ways: Swap first, then the same

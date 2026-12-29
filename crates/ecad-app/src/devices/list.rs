@@ -181,6 +181,8 @@ pub const NOT_YET: &str = "not yet";
 pub struct DeviceRow {
     pub user: ecad_model::UserValues,
     pub entry: DeviceEntry,
+    /// What it is (`Switching`); `None` for a device of no type.
+    pub device_type: Option<&'static str>,
     /// `+CP1`, `+CP1 (from box on 105)`, `?`.
     pub location: String,
     /// The entries from the top of the project's locations, and of its functions, down to its own: each one's key and full
@@ -261,6 +263,12 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
     };
     DeviceRow {
         entry: e.clone(),
+        device_type: doc
+            .devices()
+            .get(&e.id)
+            .map(|d| d.device_type.group())
+            .filter(|g| *g != ecad_model::objects::devices::DeviceGroup::General)
+            .map(|g| g.label()),
         location: location(doc, e.id, cache),
         location_path: path_of(doc, Aspect::Location, ecad_electrical::locations::resolve(doc, e.id)),
         function_path: path_of(doc, Aspect::Function, ecad_electrical::locations::resolve_function(doc, e.id)),

@@ -51,7 +51,7 @@ fn k01(h: &mut H) -> (DeviceId, PageId, PageId) {
 }
 
 /// A box around a contact proposes; it never changes the device's stored location. The contact
-/// shows the device's location as a prefix.
+/// shows the device's location beside it.
 #[test]
 fn a_box_never_changes_a_stored_location() {
     let mut h = H::new(SEED);
@@ -62,7 +62,7 @@ fn a_box_never_changes_a_stored_location() {
     h.run("locationbox", json!({"location": "+FIELD", "page": p110.hex(), "corners": [[60, 110], [140, 190]]})).unwrap();
     let d = h.doc();
     assert_eq!(tag(&d, k).as_deref(), Some("+CP1"));
-    assert!(texts(&d, p110).contains(&"+CP1-K01".to_string()), "{:?}", texts(&d, p110));
+    assert!(texts(&d, p110).contains(&"+CP1".to_string()), "{:?}", texts(&d, p110));
     // The stored value is the entry's key, not its tag.
     let stored = d.devices()[&k].value("location").unwrap_or_default();
     assert_ne!(stored, "+CP1");
@@ -72,22 +72,22 @@ fn a_box_never_changes_a_stored_location() {
     assert!(rows.iter().any(|r| r.kind == Kind::LocationUnused && r.which().contains("-K01 is +CP1")), "{rows:?}");
 }
 
-/// Function stored like location; prefixes `=F1-K01` and `=F1+CP1-K01`.
+/// Function stored like location, and printed beside the symbol with it: `+CP1 =F1`, or `=F1` where the page says `+CP1`.
 #[test]
-fn function_is_stored_and_prefixed_like_location() {
+fn function_is_stored_and_printed_like_location() {
     let mut h = H::new(SEED);
     let (k, p105, p110) = k01(&mut h);
     h.run("setfunction", json!({"device": k.hex(), "value": "=F1"})).unwrap();
     h.run("pageprops", json!({"page": p105.hex(), "function": "=F1", "location": "+CP1"})).unwrap();
     set(&mut h, k, "location", json!("+CP1"));
     let d = h.doc();
-    assert!(texts(&d, p105).contains(&"-K01".to_string()), "same contexts: no prefix {:?}", texts(&d, p105));
+    assert!(!texts(&d, p105).iter().any(|t| t.contains("+CP1")), "same contexts: not said {:?}", texts(&d, p105));
     h.run("pageprops", json!({"page": p110.hex(), "function": "=F2"})).unwrap();
     let d = h.doc();
-    assert!(texts(&d, p110).contains(&"=F1+CP1-K01".to_string()), "{:?}", texts(&d, p110));
+    assert!(texts(&d, p110).contains(&"+CP1 =F1".to_string()), "{:?}", texts(&d, p110));
     h.run("pageprops", json!({"page": p110.hex(), "location": "+CP1"})).unwrap();
     let d = h.doc();
-    assert!(texts(&d, p110).contains(&"=F1-K01".to_string()), "{:?}", texts(&d, p110));
+    assert!(texts(&d, p110).contains(&"=F1".to_string()), "{:?}", texts(&d, p110));
     let v = h.run("designations", json!({"aspect": "function"})).unwrap();
     let rows = v["functions"]["entries"].as_array().unwrap();
     let f1 = rows.iter().find(|r| r["tag"] == "=F1").unwrap();
@@ -156,7 +156,7 @@ fn renaming_an_entry_renames_it_everywhere() {
     assert_eq!(h.head(), head + 1, "one transaction");
     let d = h.doc();
     assert_eq!(tag(&d, k).as_deref(), Some("+CP10"));
-    assert!(texts(&d, p110).contains(&"+CP10-K01".to_string()), "{:?}", texts(&d, p110));
+    assert!(texts(&d, p110).contains(&"+CP10".to_string()), "{:?}", texts(&d, p110));
     let labels: Vec<String> = ecad_electrical::locations::labels_on_page(&d, p110).into_iter().map(|l| l.text).collect();
     assert_eq!(labels, ["+CP10"]);
     h.cmdline("u");

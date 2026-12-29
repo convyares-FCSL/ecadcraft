@@ -590,7 +590,8 @@ breaks a rule here is a read error, naming the field.
   the entry's id as `of` (`{"location": <id>}`) and its `changes`. `ModifyProject` is refused when it changes one of the
   trees.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
-  built-in `WB`. The project's own description or rating of a symbol is the project property
+  built-in `WB`. `letter_words` is what a type letter stands for, by the letter (`{"K": "Contactors and relays"}`, 1 to 60
+  characters on one line each), left out while empty. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire and a route name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
@@ -805,7 +806,9 @@ Each field is left out while empty.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
 - A cable reference's representation has the `form` `{"cable_end": {"direction": "to"}}` (`to` or `from`), with `link`, the ID of the
-  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one.
+  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one,
+  and a `link`: the ID of the aid it is joined with. Two are joined while each names the other; one whose other end is gone waits. A linked aid is not joined by its `name`.
+- What a reference is for (`TO PSU`) is the `description` of its representation, of an arrow and of a cable's end alike.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
@@ -836,11 +839,15 @@ Each field is left out while empty.
 - A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
   that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is
-  `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
+  `{"anchor": "e", "outside": true, "rotation": 90}`: the side or corner of the box the label sits at, `outside` where it stands
+  outside the box there (left out: inside it), and its turn (left out: upright).
 - A location box's `shows` is what its label shows of its location and its function: `tag`, `description` or `both`. Left
   out, it is as the project's `tags.box_shows` says. A box with neither `location` nor `function` says neither yet.
 - A device's outline is the aid `{"outline": {"device": id}}`, with a `label` as a location box's. Its representation has the
   role `outline`, the aid as its subject, and one closed outline. The device may be gone.
+- A PLC node's overview on a drawn page is the aid `{"overview": {"node": id}}`. Its representation has the role `overview`,
+  the aid as its subject, and one point: the top left corner of its first slot. The slots shown are read from the node, and none is stored with
+  it. It has no connection points. The node may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
   common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
   is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`

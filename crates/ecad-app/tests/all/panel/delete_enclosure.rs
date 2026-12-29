@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Deltas, screen};
 use crate::common::ById;
-use crate::pages::project_panel::{click, doc, head, take};
+use crate::pages::project_panel::{doc, head, take};
 use crate::pages::project_workspace::{H, harness};
 
 pub(super) fn run(h: &mut H, cmd: &str, params: Value) -> Value {
@@ -231,7 +231,7 @@ fn an_enclosure_that_cannot_go_says_why() {
 fn a_layout_page_picked_with_another_page_cannot_be_deleted_with_it() {
     let (_dir, mut h, page) = panel(&Deltas::default());
     let other = *doc(&mut h).page_order().iter().find(|p| **p != page).unwrap();
-    click(&mut h, ecad_app::pages::project_panel::PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     use ecad_app::pages::project_panel::{DELETE_PAGES, row_label};
     let delete = |h: &mut H, pages: &[PageId]| {
         h.state_mut().panel.picked.set(pages.iter().copied());

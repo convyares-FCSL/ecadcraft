@@ -282,18 +282,18 @@ journal is `ecad-engine/src/project/journal.rs`, the autosave `project/autosave.
 
 ## Panels
 
-The user's guide is [`../user/panels.md`](../user/panels.md); the code is `ecad-app/src/inspector/` (the Page,
-Device, Symbol and Checks cards), `ecad-app/src/shell/cards.rs` (the cards, their docks, pins and Auto-collapse)
+The user's guide is [`../user/panels.md`](../user/panels.md); the code is `ecad-app/src/inspector/` (the page's, the
+device's and the symbol's properties, and Check), `ecad-app/src/shell/cards.rs` (the one table of the panels, their docks, pins and Auto-collapse)
 and Release ▸ Checks (`checks/`).
 
-- **Left finds, right describes, by default.** The panels are Book (the pages), Devices, History, and Page,
-  Device, Symbol and Checks (what is selected). Book, Devices and History find things and take you there; they
-  start in the left dock. Page, Device, Symbol and Checks describe what is selected and only that, never the
-  project; they start in the right dock, open, in that order. That is the default layout, not a rule: any panel
+- **Left finds, right describes, by default.** Page browser, Device browser, Symbol library and History find things and take you there; they
+  start in the left dock. Page properties, Device properties, Symbol properties and Check describe what is selected and only that,
+  never the project; they start in the right dock, in that order, with Agent under them. `PANELS` in `shell/cards.rs` has their
+  names, their order and where each starts. That is the default layout, not a rule: any panel
   drags to either dock or floats over the page, and the code never decides behaviour by which side a panel
   belongs to.
-- **Four cards, top to bottom.** The right side is **Page**, then **Device**, then **Symbol**, then **Checks**,
-  each a card of its own with its own header, pin and fold. Each describes one thing and holds only what belongs
+- **Four cards about the selection, top to bottom.** The right side is **Page properties**, then **Device properties**, then
+  **Symbol properties**, then **Check**, each a card of its own with its own header, pin and fold. Each describes one thing and holds only what belongs
   to that thing. Anything true of every symbol of a device is Device; anything true of this one drawing is
   Symbol; anything true of the sheet is Page; the checks about all three are Checks.
 - **Say it once, where it belongs.** A value, a control or a check appears in one card only. A card may link
@@ -302,7 +302,7 @@ and Release ▸ Checks (`checks/`).
   name turns it on again, never a selection. A card with nothing selected for it shows one line: `No device selected`,
   `No symbol selected`. The cards never move up or down when the selection changes, so the eye knows where
   to look.
-- **Checks in one place.** The Checks card shows the checks about what is selected, grouped Page, Device and
+- **Checks in one place.** The Check panel shows the checks about what is selected, grouped Page, Device and
   Symbol; Page, Device and Symbol show none of their own. The project's checks are a screen of their own
   (below).
 - **Open one, fold its neighbours.** With **Auto-collapse** on (the default, a setting), opening a panel folds
@@ -311,7 +311,7 @@ and Release ▸ Checks (`checks/`).
   folds the other unpinned sections of that panel. Every panel and section has a **pin**: a pinned one never
   folds by itself. With Auto-collapse off, everything stays as the person left it. The setting is in Settings ▸
   Appearance and `ui.autocollapse on|off`; a panel's pin is in its header and its "…" menu, and `ui.pin
-  <browser|devices|history|page|device|symbol|checks> on|off`. Which dock a panel is in, its pin and the setting are the
+  <page_browser|device_browser|…> on|off`. Which dock a panel is in, its pin and the setting are the
   person's (with the window's layout), never in the `.ecadproj` file; a section's pin lasts the session.
 - **The panel is never stale.** It rebuilds after any change that touches what it shows, and after a
   language change (below).
@@ -369,7 +369,7 @@ The selected symbol: this one drawing of the device.
   or page, filtered by severity (Errors, Warnings, Notes), by kind (Show) and by text, each row with its fix and
   a go-to that opens the page with the place ringed. The bottom bar's counter opens it from anywhere. The Release
   dialog keeps its own grouped view of the same checks.
-- **The Checks card shows only checks about the selection,** grouped: the page's (a duplicate page number, a
+- **The Check panel shows only checks about the selection,** grouped: the page's (a duplicate page number, a
   sheet that does not fit, a block left empty), the device's (it and its connection points not on the selected
   symbol) and the symbol's (its connection points: an open end, a point not wired). A finding appears once:
   never in Page, Device or Symbol as well, never as a pill and again as a card.
@@ -379,7 +379,7 @@ The selected symbol: this one drawing of the device.
 
 | Today | New home |
 | --- | --- |
-| Rail buttons Device, Layout, Checks | Removed: four cards, Page, Device, Symbol and Checks; the Agent panel opens in Device. |
+| Rail buttons Device, Layout, Checks | Removed: four cards, Page, Device and Symbol properties and Check; Agent is a panel of its own. |
 | The Page, Layout and Checks cards | Page, Device, Symbol and Checks cards; Layout's content goes to them, the project's checks to the Checks screen |
 | One card open at a time, left cards and right cards apart | Auto-collapse by the dock a card is in, with pins |
 | Header (tag, description, which symbol, Row) | Device (which symbol and where: Symbol) |
@@ -393,7 +393,7 @@ The selected symbol: this one drawing of the device.
 | Device ▸ Texts (a compass and a Show switch per text) | Symbol ▸ Texts: one position control and one Show per text |
 | Device ▸ Connections | Symbol ▸ Connections; Device keeps a count and a link |
 | Device ▸ Notes and attributes | Device ▸ Notes and attributes |
-| Device ▸ Checks on -K1 (cards) | The Checks card, its Device group |
+| Device ▸ Checks on -K1 (cards) | The Check panel, its Device group |
 | Device with nothing selected: the page's properties | Page |
 | Generic "Texts shown" section (wire, cable…) | The object's own level, once |
 | Layout ▸ How it is drawn (defaults, nothing selected) | Page |
@@ -407,8 +407,8 @@ The selected symbol: this one drawing of the device.
 | Checks tab ▸ Elsewhere in the project | Removed: repeat of the Checks screen |
 | Checks tab ▸ Show (kinds) | The Checks screen's kind filter |
 | Project ▸ Check list | The Checks screen |
-| A Project list's row detail and its own checks | Unchanged: the Device card beside the table, for the row's thing |
-| Place Symbol's preview | The Device card describes the device about to be placed |
+| A Project list's row detail and its own checks | Unchanged: Device properties beside the table, for the row's thing |
+| Place Symbol's preview | Device properties describes the device about to be placed |
 | Cable slash's picker | In the tool card |
 
 ### The refresh rule

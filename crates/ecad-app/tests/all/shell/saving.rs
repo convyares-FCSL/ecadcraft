@@ -178,7 +178,7 @@ fn history_takes_the_project_back_to_where_the_session_started() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
     let start = doc(&mut h);
-    crate::pages::project_panel::click(&mut h, ecad_app::history::panel::HISTORY_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::History);
     const BACK: &str = "Back to the start of this session";
     assert!(h.query_by_label(BACK).is_none(), "nothing has changed yet");
     wire(&mut h, 200.0);

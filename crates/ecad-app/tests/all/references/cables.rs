@@ -64,7 +64,7 @@ fn the_reference_tools_start_their_prompts() {
     let mut h = harness_for(new_app());
     let firsts = [
         // No reference waits for its other end: no default is offered.
-        ("Add Reference", "addreference", "Click a wire, a cable or a free place, or type a cable or a name or [List]:"),
+        ("Add Reference", "addreference", "Click a wire, a cable or a free place, or type a cable or a name or [OneEnd/List]:"),
         ("Go to Reference", "cablegoto", "Select a reference:"),
     ];
     for (label, id, first) in firsts {
@@ -129,12 +129,13 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     common::press(&mut h, "Add Reference");
     h.run_steps(3);
     let t = h.state_mut();
+    t.cad.session.cmdline("OneEnd").unwrap();
     app_click(t, 30.0, 7.5);
-    // To or From is asked for, and nothing is chosen for the person.
+    // To or From is asked for.
     h.run_steps(2);
     assert!(h.query_all_by_label("To").next().is_some() && h.query_all_by_label("From").next().is_some(), "both are buttons in the line");
     let t = h.state_mut();
-    assert_eq!(app_prompt(t), "Does it leave here (To) or arrive here (From)? [To/From/Undo]:");
+    assert_eq!(app_prompt(t), "Does it leave here (To) or arrive here (From)? [To/From/Undo] <To>:");
     t.cad.session.cmdline("To").unwrap();
     assert_eq!(app_prompt(t), "Specify reference point or [Undo]:");
     app_click(t, 65.0, 5.0);
@@ -147,10 +148,7 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     let t = h.state_mut();
     assert!(app_prompt(t).ends_with("<-C01>:"), "the cable that waits is offered: {}", app_prompt(t));
     t.cad.session.input(Input::Enter).unwrap();
-    let off = t.cad.session.current_prompt().unwrap().off;
-    assert!(matches!(off.as_slice(), [(word, _)] if word == "To"), "the cable is not on this page, so it can't leave here: {off:?}");
-    t.cad.session.cmdline("From").unwrap();
-    t.cad.session.input(Input::Enter).unwrap();
+    assert_eq!(app_prompt(t), "Specify reference point or [Undo]:", "its other end arrives, and is linked to the one that waits");
     app_click(t, 20.0, 5.0);
     app_click(t, 40.0, 5.0);
     assert!(t.cad.session.running.is_none());
@@ -556,11 +554,13 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     }
     tag_page(&mut h, supply, "K1");
     zoom_e(&mut h);
-    // Add Reference: click the slash, To, then just right of the wire ends.
+    // Add Reference, one end: click the slash, To, then just right of the wire ends.
     let before = head(&mut h);
     common::press(&mut h, "Add Reference");
     h.run_steps(3);
     assert!(prompt(&h).starts_with("Click a wire, a cable or a free place"), "{}", prompt(&h));
+    h.state_mut().cad.session.cmdline("OneEnd").unwrap();
+    h.run_steps(2);
     let slash = screen(&h, 30.0, 7.5);
     click(&mut h, slash);
     h.state_mut().cad.session.cmdline("To").unwrap();
@@ -572,7 +572,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(said(&h).contains("Reference of cable -C01 (To) placed on page 1."), "{}", said(&h));
     assert_eq!(shown_text(&mut h), "?", "an orphan until continued");
-    // Field: K2 with three terminals, then Add Reference: Enter for the cable, From, Enter for the end, two clicks.
+    // Field: K2 with three terminals, then Add Reference: Enter for the end that waits, two clicks.
     ok(&mut h, r#"newpage {"title":"Field"}"#);
     let field = current_page(&mut h);
     assert_ne!(field, supply);
@@ -584,10 +584,6 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     common::press(&mut h, "Add Reference");
     h.run_steps(3);
     assert!(prompt(&h).ends_with("<-C01>:"), "{}", prompt(&h));
-    h.key_press(Key::Enter);
-    h.run_steps(3);
-    h.state_mut().cad.session.cmdline("From").unwrap();
-    h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(3);
     assert_eq!(prompt(&h), "Specify reference point or [Undo]:", "{}", said(&h));

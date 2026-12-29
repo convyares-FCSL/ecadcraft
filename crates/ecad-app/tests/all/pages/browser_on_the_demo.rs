@@ -1,7 +1,7 @@
 //! The Browser on the demo: the pages picked as in any list, moved together in one step, and the menus of a page and of the
 //! empty space under the pages.
 
-use ecad_app::pages::project_panel::{self, PAGES_TAB};
+use ecad_app::pages::project_panel;
 use ecad_app::shell::state::LeftTab;
 use ecad_model::{FolderId, PageId};
 use ecad_widgets::tokens::Icon;
@@ -37,7 +37,7 @@ fn under_the_pages(h: &H) -> Pos2 {
 #[test]
 fn the_first_right_click_on_the_empty_space_opens_its_menu() {
     let (_tmp, mut h, _) = demo("browser-empty");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let at = under_the_pages(&h);
     let before = h.query_all_by_label(project_panel::NEW_FOLDER).count();
     press(&mut h, at, PointerButton::Secondary, Modifiers::NONE);
@@ -78,7 +78,7 @@ fn new_folder(h: &mut H, name: &str) -> FolderId {
 #[test]
 fn pages_are_picked_as_in_any_list_and_go_into_a_folder_together() {
     let (_tmp, mut h, _) = demo("browser-pick");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let folder = new_folder(&mut h, "Power");
     let order: Vec<PageId> = h.state().panel.rows().iter().map(|r| r.id).collect();
     pick(&mut h, order[1], Modifiers::NONE);
@@ -124,7 +124,7 @@ fn pages_are_picked_as_in_any_list_and_go_into_a_folder_together() {
 #[test]
 fn several_pages_land_together_between_two_others() {
     let (_tmp, mut h, _) = demo("browser-between");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let order: Vec<PageId> = h.state().panel.rows().iter().map(|r| r.id).collect();
     pick(&mut h, order[0], Modifiers::NONE);
     pick(&mut h, order[2], Modifiers::COMMAND);
@@ -140,7 +140,7 @@ fn several_pages_land_together_between_two_others() {
 #[test]
 fn a_pages_menu_has_new_folder_and_acts_on_the_pages_picked() {
     let (_tmp, mut h, _) = demo("browser-menu");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let order: Vec<PageId> = h.state().panel.rows().iter().map(|r| r.id).collect();
     pick(&mut h, order[1], Modifiers::NONE);
     pick(&mut h, order[2], Modifiers::COMMAND);
@@ -164,7 +164,7 @@ fn a_pages_menu_has_new_folder_and_acts_on_the_pages_picked() {
 #[test]
 fn the_search_and_the_view_switch_are_on_one_line() {
     let (_tmp, mut h, _) = demo("browser-head");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let find = h.get_by_label(project_panel::FIND).rect();
     for view in [project_panel::VIEW_LIST, project_panel::VIEW_THUMBS] {
         let button = h.get_by_label(view).rect();
@@ -211,7 +211,7 @@ fn a_page_has_the_icon_of_its_type() {
 #[test]
 fn a_dash_typed_as_the_start_number_takes_it_away() {
     let (_tmp, mut h, _) = demo("browser-dash");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let folder = new_folder(&mut h, "Lists");
     ok(&mut h, &format!(r#"folderprops {{"folder": "{}", "start": "200"}}"#, folder.hex()));
     let at = h.get_by_label_contains("Folder Lists").rect().center();
@@ -232,7 +232,7 @@ fn a_dash_typed_as_the_start_number_takes_it_away() {
 #[test]
 fn a_right_click_opens_the_menu_of_the_empty_space_each_time() {
     let (_tmp, mut h, _) = demo("browser-empty");
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let menu = |h: &H| h.query_all_by_label("New page…").map(|n| n.rect().top()).next();
     let at = under_the_pages(&h) + eframe::egui::vec2(0.0, 60.0);
     for up in [0.0, 24.0, 48.0] {

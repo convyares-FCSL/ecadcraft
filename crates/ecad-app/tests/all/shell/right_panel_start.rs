@@ -60,7 +60,7 @@ fn the_right_panel_starts_closed_and_a_click_on_a_header_opens_it() {
     crate::common::to_panels(&mut h);
     assert_eq!((h.state().shell_state().workspace, h.state().shell_state().tab()), (Workspace::Panels, Tab::Layout));
     assert_eq!(open(&h), [], "a panel layout page in Panels");
-    h.get_by_label("Symbol").click();
+    h.get_by_label("Symbol properties").click();
     h.run_steps(4);
     assert_eq!(open(&h), [Card::Symbol]);
 }

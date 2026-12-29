@@ -22,9 +22,9 @@ fn every_reference(doc: &Document, m: &dyn ecad_model::look::Look) -> std::colle
             out.insert(*p, format!("{parts:?}"));
         }
     }
-    let names: BTreeSet<String> = doc.aids().keys().filter_map(|a| continuations::name_of(doc, *a)).collect();
+    let joined: BTreeSet<_> = doc.aids().keys().filter_map(|a| continuations::joined(doc, *a)).collect();
     let mut places = devices::places::Places::new(doc);
-    for (p, parts) in continuations::shown_measured(doc, &mut places, &names, m) {
+    for (p, parts) in continuations::shown_measured(doc, &mut places, &joined, m) {
         if !parts.is_empty() {
             out.entry(p).or_default().push_str(&format!("{parts:?}"));
         }

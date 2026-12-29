@@ -59,7 +59,7 @@ or **Standard** level, and **Reset** a level. **Used by** names what uses the st
 project style into the standard.
 
 An object may choose its own style: a device a text style per kind, a location box its box style, a
-page its frame style. The Properties panel shows the choice (see
+page its frame style. Its properties show the choice (see
 [properties.md](properties.md)). A choice that names a style that no longer exists is drawn with
 the next level's style and listed in Checks.
 
@@ -77,11 +77,11 @@ style of its kind. Change a style and every text of that kind follows.
 
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
-| Tag | 2 mm | bold |
+| Tag | 2.5 mm | bold |
 | Connection point label | 1.8 mm | regular |
 | Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
-| Manufacturer Part No | 1.5 mm | regular |
+| Manufacturer and Manufacturer Part No, location and function | 1.5 mm | regular |
 | Reference name | 1.5 mm | regular |
 | Reference (cross-references, contact tables, reference arrows, cable reference ends) | 1.5 mm | regular |
 | Wire label | 1.5 mm | regular |
@@ -115,15 +115,41 @@ wire label), `textstyle {"kind":"wire_label","height":null}` (back to "not chose
 `projectprops`, `pageprops` and `setprop` refuse `text.` keys: text goes through `textstyle`,
 `showtext` and `setdefault`.
 
-Five more settings are kept but **do nothing yet**, so Settings does not list them and only `setdefault` sets them:
-`text.manufacturer.show` (`yes`, `no`), `text.device_location.show` and `text.function.show` (`differs`, `yes`, `no`), `text.place.side`
-(`under`, `across`) and `tags.form` (`tag`, `full`).
+## The texts beside a symbol
+
+Every symbol has its texts in the same places, on its left with their right edges in one line (above it where it lies
+level), from the top down:
+
+1. the tag, the largest;
+2. the description;
+3. for a contact, the place of its coil, in red;
+4. the manufacturer and the Manufacturer Part No, on one line;
+5. the location and the function, on one line, each only where it is not the page's or the box's
+   ([locations](locations.md#how-a-tag-shows-it)).
+
+- A **contact** of a device with a coil prints the tag, the description and the place of the coil. A contact with no coil to
+  point to, as a push button's, prints everything, and so does the coil.
+- A symbol joined to another of its device by the **dotted line** prints its terminal labels alone; the leading symbol has the
+  texts.
+- These are start values. What you turn on or off yourself, for a symbol, a page or the project, holds for these symbols too.
+- ECAD never moves a text to find room, never changes its side and never leaves a line out. Where one runs over
+  something, move the symbol or the text, or make the description shorter; Checks lists it. A text you moved stays where
+  you put it.
+- The places of coils and contacts are red on the screen and in a Colour print, and black in a Black print.
+
+| Typed with `setdefault` | Values | |
+| --- | --- | --- |
+| `text.manufacturer.show` | `yes`, `no` | the manufacturer |
+| `text.device_location.show`, `text.function.show` | `differs`, `yes`, `no` | the location, the function |
+| `text.place.side` | `under`, `across` | the place of the coil: under the description, or on the symbol's other side |
+| `tags.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
+| `text.line_pitch` | a number | from one line to the next, in heights of the text |
 
 ## Show and hide text
 
-Tags, connection point labels, reference arrows' names, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
-one device, one page or the whole project. Descriptions and manufacturer part numbers are
-hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
+Tags, connection point labels, the wire number behind a reference arrow, descriptions and manufacturer part numbers can be shown or
+hidden on one symbol, one device, one page or the whole project. All
+are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
 cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
 block to block, starts a new run);
@@ -136,8 +162,8 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
-- The Properties panel sets the same per kind: under **Symbol**, **Texts** for the one symbol (each text's **On**
-  box); under **Device**, **Texts shown** for every symbol of the device.
+- The properties set the same per kind: **Symbol properties ▸ Texts** for the one symbol (each text's **On**
+  box); **Device properties ▸ Texts shown** for every symbol of the device.
 
 Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"component"`,
 `"representation"` or `"conductor"` with an ID for narrower), `"show":"first"` (once per run, tags
@@ -163,7 +189,7 @@ Four ways move a tag or label, and each takes one step to undo:
 - **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
-- **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+- **Symbol properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
   **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
 
 The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.

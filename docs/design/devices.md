@@ -90,12 +90,11 @@ page's value, else the project's.
 The follow-up after a move is a separate transaction so the movement code stays free of location
 rules.
 
-Where a symbol's context differs from its device's value, its tag shows the device's value as a
-prefix (`=F1+CP1-K01`, function then location then product, as IEC 81346 orders them); where it is the
-same, never. The project says how much, for each aspect: the full designation, the last level alone or
-nothing (`tags.location`, `tags.function`). One function decides it (`locations::shown_tag`), and only a
-symbol's tag has such a prefix: contact tables, panel labels, cable tags, strip labels and references
-print the tag alone. It reads only the symbol's own page, so it never makes another page stale.
+Where a symbol's context differs from its device's value, the symbol prints the device's value on the last line beside
+it; where it is the same, never. A project that prints the full tag (`tags.form`) has it in front of the tag instead
+(`=F1+CP1-K01`, function then location then product, as IEC 81346 orders them). One function decides whether each is said
+(`locations::places_beside`). Contact tables, cable tags, strip labels and references print the tag alone. It reads only the
+symbol's own page, so it never makes another page stale.
 
 ### Part of a device somewhere else
 
@@ -153,3 +152,7 @@ A device's outline (`deviceoutline`) is an aid of its own kind, drawn as a box i
 Its subject is the aid and not the device, so nothing that reads a device's symbols (numbering, the head, contact tables,
 reports) meets it. Its label is derived from the device's tag. A merge gives it to the device that stays; a deleted
 device leaves it with a row in Checks.
+
+A PLC node's overview (`plcoverview`) is an aid too, stored as one point, the top left corner of its first slot. One function in the engine
+(`plc/draw/sheets.rs`) draws it and the PLC nodes page. It is worked out from its node alone when its page is drawn
+(`Plc::of_node`), so an edit elsewhere costs nothing, and it goes with its node.

@@ -174,13 +174,14 @@ fn cables_layer() -> CLayer {
 /// One computed part of a cable's drawing as an entity on the reserved layer:
 /// a line for two points, else a polyline; an arc; a text. Trunk and spine carry the cable
 /// lineweight, bends, tails and frames the wire lineweight, text the layer's. A text takes its
-/// height and style from `draw`: a reference end's text is a reference, every other
-/// one cable text.
+/// height and style from `draw`: a reference end's text is a reference and its description a
+/// reference caption, every other one cable text.
 pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_electrical::cables::layout::Part, handle: Handle) -> Entity {
     use ecad_electrical::cables::layout::{Role, Shape, Weight};
     use ecad_model::look::TextKind;
     let text_kind = match part.role {
         Role::ReferenceText => TextKind::Reference,
+        Role::ReferenceDescription => TextKind::ContinuationCaption,
         Role::LengthBeside => TextKind::CableLength,
         _ => TextKind::CableText,
     };
@@ -256,6 +257,9 @@ pub(crate) fn device_reference_entity(
     }
     if let Some(aci) = part.aci {
         e.common.color = ecad_canvas::doc::color::Color::Index(aci);
+    } else if part.place && !matches!(e.common.color, ecad_canvas::doc::color::Color::True(_)) {
+        // A colour of the text's own style, set above, comes first.
+        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(draw.sheet.color(ecad_model::palette::Meaning::Place)));
     }
     e
 }
@@ -312,6 +316,8 @@ pub(crate) fn base_drawing() -> Drawing {
 
 /// What the name of a contact table's group starts with, after [`ECAD_PREFIX`]; the head's representation follows.
 pub(crate) const TABLE_GROUP: &str = "table";
+/// The same of a PLC node's overview; its representation follows.
+pub(crate) const OVERVIEW_GROUP: &str = "overview";
 
 /// The most pages whose texts the Checks list looks at in one frame of the window.
 const TEXT_PAGES_AT_ONCE: usize = 4;
@@ -660,6 +666,18 @@ pub(crate) fn project_page_kept(
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);
+    }
+    // The overviews of PLC nodes: derived the same way, each one object with its point, so a click picks the whole of it
+    // and a drag moves it.
+    for o in ecad_electrical::plc::drawn_overview::on_page(doc, page) {
+        let mut members: Vec<Handle> = map.item(o.item).into_iter().collect();
+        for (i, part) in (0u32..).zip(crate::plc::draw::sheets::node_overview(doc, &draw, page, o.node, o.at)) {
+            let h = prev.reference(o.rep, i).unwrap_or_else(|| d.new_handle());
+            ents.push(crate::pages::frame::entity(&part, h));
+            map.insert_device_reference(o.rep, i, h);
+            members.push(h);
+        }
+        groups.push(Group { name: format!("{ECAD_PREFIX}{OVERVIEW_GROUP}{:032x}", o.rep.0), description: String::new(), selectable: true, members });
     }
     // Level ticks of terminal block levels whose label is hidden: derived the same way.
     for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {

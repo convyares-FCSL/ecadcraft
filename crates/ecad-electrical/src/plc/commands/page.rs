@@ -22,7 +22,7 @@ use super::Cells;
 use crate::defaults;
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
-use crate::plc::channels::{Join, channels_words, numbered_for, pins_for, plan_cell, points, roles_of};
+use crate::plc::channels::{Join, channels_words, first_number, numbered_for, pins_for, plan_cell, points, roles_of};
 use crate::plc::draw::Stand;
 use crate::plc::node::{self, NodeRef, SlotKind, has_channels};
 use crate::plc::points::{POINT_PITCH, wiring_of};
@@ -89,6 +89,11 @@ pub struct PageSlot {
     pub body: bool,
     /// Whether it has terminals of its own not drawn yet, a supply or a common.
     pub terminals: bool,
+}
+
+/// What of slot `c` is still to be drawn, if anything is.
+pub fn left_of(doc: &Document, c: DeviceId) -> Option<PageSlot> {
+    page_slot(doc, &c.hex()).ok()
 }
 
 /// The slot `slot` names and what its page will show.
@@ -174,6 +179,51 @@ pub struct SlotSheet<'a> {
     body: Option<&'static Starter>,
 }
 
+impl SlotSheet<'_> {
+    /// How many terminals stand side by side on it, its body's included.
+    pub fn places(&self) -> usize {
+        let row: usize = self.row.iter().map(|s| if let Stood::Channel(_, s) = s { roles_of(s).len() } else { 1 }).sum();
+        row + self.body.map_or(0, body_places)
+    }
+
+    /// What stands at each place, left to right: the channel, or none for a terminal of the slot's own.
+    pub fn stood(&self) -> Vec<Option<u32>> {
+        let row = self.row.iter().flat_map(|s| match s {
+            Stood::Channel(i, s) => vec![Some(*i); roles_of(s).len()],
+            Stood::Terminal(_) => vec![None],
+        });
+        row.chain(std::iter::repeat_n(None, self.body.map_or(0, body_places))).collect()
+    }
+}
+
+/// The part of a slot that goes down at once: the channels `from` to `to`, by index, that no page draws yet, with the
+/// terminals that go with them, in one row; and the channels then still to place.
+///
+/// # Errors
+/// None of those channels is left to draw, or a body no symbol draws.
+pub fn part<'a>(doc: &'a Document, pc: &PageSlot, (from, to): (u32, u32)) -> Result<(SlotSheet<'a>, Vec<u32>), CmdError> {
+    let (now, later): (Vec<u32>, Vec<u32>) = pc.missing.iter().partition(|i| (from..=to).contains(*i));
+    if now.is_empty() && !pc.missing.is_empty() {
+        let first = first_number(doc, pc.slot);
+        let left = channels_words(first, &pc.missing);
+        return Err(CmdError::refused(format!("None of those channels of {} is left to place. Still to place: {left}.", pc.tag)));
+    }
+    let pc = PageSlot { missing: now, ..pc.clone() };
+    let room = Room { places: usize::MAX, signals: usize::MAX };
+    let row = in_rows(doc, &pc, room, &later.iter().copied().collect())?.into_iter().next().unwrap_or_default();
+    Ok((row, later))
+}
+
+/// The channels of `pc`, by index, that go down at once unless a person says otherwise: those one sheet of `page` takes.
+///
+/// # Errors
+/// A body no symbol draws.
+pub fn first_part(doc: &Document, page: PageId, pc: &PageSlot) -> Result<Option<(u32, u32)>, CmdError> {
+    let sheets = sheets(doc, page, pc)?;
+    let channels = sheets.iter().map(|s| &s.channels).find(|c| !c.is_empty());
+    Ok(channels.and_then(|c| Some((*c.iter().min()?, *c.iter().max()?))))
+}
+
 /// One channel with the terminals that stay with it.
 struct Group<'a> {
     row: Vec<Stood<'a>>,
@@ -196,11 +246,26 @@ fn body_places(s: &Starter) -> usize {
     (s.size().0 / POINT_PITCH).round().max(1.0) as usize
 }
 
+/// How many terminals stand side by side, and how many of them may be channels'.
+#[derive(Debug, Clone, Copy)]
+struct Room {
+    places: usize,
+    signals: usize,
+}
+
 /// What each sheet of the slot's page shows, the first on `page`.
 ///
 /// # Errors
 /// A body no symbol draws.
 pub fn sheets<'a>(doc: &'a Document, page: PageId, pc: &PageSlot) -> Result<Vec<SlotSheet<'a>>, CmdError> {
+    in_rows(doc, pc, Room { places: places_on(doc, page), signals: MAX_SIGNALS }, &BTreeSet::new())
+}
+
+/// The slot in rows that each fit in `room`. A terminal that serves only channels of `later` is left for when those go down.
+///
+/// # Errors
+/// A body no symbol draws.
+fn in_rows<'a>(doc: &'a Document, pc: &PageSlot, room: Room, later: &BTreeSet<u32>) -> Result<Vec<SlotSheet<'a>>, CmdError> {
     let cells = Cells::of(doc, pc.slot, &pc.missing);
     let drawn_here: BTreeSet<u32> = cells.0.iter().map(|(i, _)| *i).collect();
     let mut groups: Vec<Group<'a>> = Vec::new();
@@ -210,7 +275,11 @@ pub fn sheets<'a>(doc: &'a Document, page: PageId, pc: &PageSlot) -> Result<Vec<
     }
     // Its supplies and what serves no channel here.
     let mut last: Vec<Stood<'a>> = Vec::new();
-    let left = if pc.terminals { edge::not_drawn(doc, pc.slot) } else { Vec::new() };
+    let mut left = if pc.terminals { edge::not_drawn(doc, pc.slot) } else { Vec::new() };
+    left.retain(|(_, served)| {
+        let mut serves = served.iter().map(|i| u32::from(*i));
+        !serves.clone().any(|i| later.contains(&i)) || serves.any(|i| drawn_here.contains(&i))
+    });
     // A channel's own before the ones it shares.
     for alone in [true, false] {
         for (x, served) in left.iter().filter(|(_, served)| (served.len() == 1) == alone) {
@@ -236,7 +305,7 @@ pub fn sheets<'a>(doc: &'a Document, page: PageId, pc: &PageSlot) -> Result<Vec<
         (true, None) => return Err(CmdError::refused("No body symbol for that type.")),
         (false, _) => None,
     };
-    let room = places_on(doc, page);
+    let Room { places: room, signals: most } = room;
     let ending = last.len() + body.map_or(0, body_places);
     // Beside the first channels while they leave half the sheet to those, else on a sheet of its own.
     let beside = ending <= room / 2;
@@ -248,7 +317,7 @@ pub fn sheets<'a>(doc: &'a Document, page: PageId, pc: &PageSlot) -> Result<Vec<
         let n = rest.iter().take_while(|g| g.goes_on).count().saturating_add(1).min(rest.len());
         let together = rest.get(..n).unwrap_or_default();
         let sum = |of: &[Group<'a>]| of.iter().fold((0, 0), |a, g| (a.0 + g.places, a.1 + g.signals));
-        let fits = |used: (usize, usize), of: (usize, usize)| used.0 + of.0 <= room && used.1 + of.1 <= MAX_SIGNALS;
+        let fits = |used: (usize, usize), of: (usize, usize)| used.0 + of.0 <= room && used.1 + of.1 <= most;
         let whole = sum(together);
         let empty = out.last().is_none_or(|s| s.channels.is_empty());
         let take = if fits((places, signals), whole) {
@@ -294,6 +363,15 @@ pub fn sheets<'a>(doc: &'a Document, page: PageId, pc: &PageSlot) -> Result<Vec<
     Ok(out)
 }
 
+/// How the rest of slot `pc` stands: as the channels drawn already, else as on a page of its own.
+pub fn stand_now(doc: &Document, pc: &PageSlot) -> Stand {
+    let drawn = doc.representations_of(Subject::Device(pc.slot)).find_map(|(_, r)| {
+        crate::devices::tags::rep_starter(doc, r).filter(|s| crate::plc::channels::cell_type(s).is_some())?;
+        crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| Stand::of(&pl))
+    });
+    drawn.filter(|s| [Stand::TOP, Stand::BOTTOM].contains(s)).unwrap_or_else(|| stand_of(doc, pc.slot, pc.n))
+}
+
 /// How slot `c` of `n` channels stands on a page of its own, as the project's settings say for what it carries.
 fn stand_of(doc: &Document, c: DeviceId, n: u32) -> Stand {
     let data = crate::plc::edit::slot_of(doc, c);
@@ -325,11 +403,39 @@ pub fn plan_sheet(
     let (low, high_edge) = (m.bottom + sheet::keep_out(doc, id), f64::from(spec.height) - m.top);
     let up = |share: f64| low + share * (high_edge - low);
     let y = if stand == Stand::TOP { up(HEIGHT_UP.0).min(high_edge - OVER_MM) } else { up(HEIGHT_UP.1).max(low + OVER_MM) };
-    let places: usize = shown.row.iter().map(|s| if let Stood::Channel(_, s) = s { roles_of(s).len() } else { 1 }).sum();
-    let width = (places + shown.body.map_or(0, body_places)) as f64 * POINT_PITCH;
-    let snapped = |v: f64| (v / SNAP).round() * SNAP;
-    let mut x = snapped(m.left + (sheet::frame_width(&spec, &m) - width) / 2.0);
-    let y = snapped(y);
+    let width = shown.places() as f64 * POINT_PITCH;
+    let left = snapped(m.left + (sheet::frame_width(&spec, &m) - width) / 2.0);
+    let at = Pt::new((left + POINT_PITCH / 2.0) * k, snapped(y) * k);
+    plan_row(ledger, ids, high, id, style, pc, shown, RowAt { at, stand }, used, ops)
+}
+
+/// `v` on the snap.
+fn snapped(v: f64) -> f64 {
+    (v / SNAP).round() * SNAP
+}
+
+/// Where a row of a slot stands: its first terminal, on the page, and how it is turned.
+#[derive(Debug, Clone, Copy)]
+pub struct RowAt {
+    pub at: Pt,
+    pub stand: Stand,
+}
+
+/// Draw `shown` on page `id` with its first terminal at `place`: its cells, terminals and body, appended to `ops`. `used` are
+/// the pins given so far.
+///
+/// # Errors
+/// A symbol that cannot be built, or the body's placement refused.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_row(
+    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, id: PageId, style: &Style, pc: &PageSlot, shown: &SlotSheet<'_>, place: RowAt,
+    used: &mut BTreeSet<String>, ops: &mut Vec<Op>,
+) -> Result<(), CmdError> {
+    let doc = ledger.document();
+    let slot = pc.slot;
+    let stand = place.stand;
+    let k = sheet::unit_scale(doc.settings().length_unit);
+    let (mut x, y) = (place.at.x / k - POINT_PITCH / 2.0, place.at.y / k);
     let cells = Cells(shown.row.iter().filter_map(|s| if let Stood::Channel(i, s) = s { Some((*i, *s)) } else { None }).collect());
     let defs = cells.definitions(doc, ids, ops)?;
     let numbered = numbered_for(doc, slot, None);

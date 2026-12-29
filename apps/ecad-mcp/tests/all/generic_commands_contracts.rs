@@ -197,6 +197,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"cable": f.cable, "direction": "from", "link": "auto", "at": [130, 150], "toward": [130, 130]})
     }),
     ("addreference", |_, _| json!({"name": "24V", "direction": "to", "at": [330, 65]})),
+    ("addreference", |_, _| json!({"direction": "to", "at": [330, 65], "description": "TO PSU", "other": {"at": [350, 65]}})),
     ("cableedit", |_, f| json!({"cable": f.cable, "set": {"length": "3.5", "description": "Pump feed"}})),
     ("cablemark", |_, f| json!({"cable": f.cable, "symbol": "twist", "at": [325, 95]})),
     ("cablenew", |_, _| json!({"tag": "-W09", "cores": "3G"})),
@@ -369,6 +370,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
     ("plcflip", |_, f| json!({"slot": f.slot})),
+    ("plcoverview", |_, f| json!({"node": f.node, "at": [30, 250]})),
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
@@ -429,7 +431,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("place", json!({"symbol": "coil", "at": [75, 95], "tag": "-K77"}));
         json!({"tag": "-K77", "corners": [[10, 10], [80, 60]]})
     }),
-    ("locationbox", |_, _| json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]})),
+    ("locationbox", |_, _| {
+        let label = json!({"anchor": "ne", "outside": true, "rotation": 90});
+        json!({"location": "+CP1", "description": "Control panel", "label": label, "corners": [[10, 10], [80, 60]]})
+    }),
     ("movefolder", |c, f| {
         let parent = s(&c.exec("newfolder", json!({"name": "Power"})), "folder");
         json!({"folder": f.folder, "parent": parent})

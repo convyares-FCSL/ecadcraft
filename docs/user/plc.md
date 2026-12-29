@@ -28,6 +28,45 @@ Words used here are in the [glossary](../reference/glossary.md).
    (`setdefault {"key": "plc.slot.first.show", "value": "no"}`). It changes the pages only: lists, files and commands always
    have the full tag.
 
+### Place a slot
+
+**PLC** in Draw ▸ Home (or Draw ▸ Place) puts a slot on the open page with its channels, each terminal one step of the grid from
+the next. Its card has:
+
+| Line | What it does |
+|---|---|
+| **Place** | **Slot**, or **Node** for the node's overview ([A node on a drawn page](#a-node-on-a-drawn-page)) |
+| **Node** | The node whose slots are listed. **No node** lists the slots in none |
+| **New node** | **CPU** or **Bus coupler**: makes the node with its first slot |
+| The slots | Each with what it is, and at the right the pages it is drawn on, `Not drawn`, or the channels still to place. Click the one to put down |
+| **New slot** | The list of types the PLC workspace has, and beside it the new slot's **Channels**: type how many (`32`), or how many of each kind (`4 DI, 2 DQ`), before you pick the type. Empty, it has the usual number for its type. The new slot is the one on the pointer |
+| **Points** | The first and the last channel that go down. At first, those one sheet takes. The line under it says which stay to be placed |
+| **Terminals** | **At the top** or **At the bottom**: turns the slot over before it is placed |
+
+The slot follows the pointer as it will stand; the click is where its first terminal goes. While channels are left, they are on the
+pointer next: click again, or press Esc and place them later, on this page or another. Each click is one step to undo, and a new
+node or slot is a step of its own.
+
+A terminal that comes down on the end of a wire takes it, and one that comes down on a wire cuts it, as a symbol does: draw the wires
+first, 20 mm apart, and put the slot on their ends. A wire that ends beside a terminal is not joined and stays an open end.
+
+At the prompt: `N` for the node, `S` for the slot by its tag, `P` for the points (`4-11`, or `All`), `F` to flip, `A` for a new slot,
+`NewNode` for a new node, and `Overview` for the node itself.
+
+**Channels** in Properties changes how many channels a slot has later. A type without channels, such as a power supply, is not made while
+a number is typed.
+
+### A node on a drawn page
+
+With **Node** chosen at **Place**, **PLC** puts a node down as its overview: its slots side by side, each with its number, its type,
+its tag and the page it is drawn on, as the **PLC nodes** page draws them. The card lists the nodes, each with the page its overview
+is on or `Overview not drawn`. Click one, and then the page, where the top left corner of the first slot goes; the node's heading stands above it. As many slots stand in a row
+as the page is wide.
+
+The overview follows its node: a slot added, moved, renamed, wired or drawn elsewhere shows at once. It is not a symbol of the node
+and joins no wire. A click takes the whole of it, to move or erase, and shows the node in Properties; its tiles are changed in the
+node, not one by one. Erasing it leaves the node as it is, and deleting the node takes it away. Copying a page leaves it out.
+
 The tag is the same everywhere: on the drawing, in every list and in what a command answers, and a command takes it too.
 It is the node's tag and then the **Slot name in its node** (`plc.slot.name`, `S{slot_number:02}`), so it follows when the
 slot moves or its node is retagged. A slot in no node has a tag of its own (`-A03`). To tag every slot by its own tag,
@@ -485,7 +524,7 @@ one row, at one distance from it: see [Wire labels at a PLC slot](wires.md#wire-
 ## Datasheet fields
 
 A CPU or a coupler takes **Supply**, **Backplane capacity** and **Power**; any slot takes **Backplane current drawn**.
-They show in the Device panel and a BOM rating column; there is no rating line.
+They show in Device properties and a BOM rating column; there is no rating line.
 
 A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
 past the **Slot limit** is `Slot number its node does not have`. What the slots draw is summed under
@@ -554,6 +593,9 @@ plcchannel {"slot": "-N01S01", "channels": [4, 5], "not_used": true}
 plcmakevariables {"slot": "<id>"}
 plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
+plcplace {"slot": "-N01S01", "at": [40, 200]}
+plcplace {"slot": "-N01S01", "at": [40, 200], "from": 0, "to": 15, "terminals": "bottom"}
+plcoverview {"node": "-N01", "at": [30, 260]}
 plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
 plcflip {"slot": "-N01S01"}

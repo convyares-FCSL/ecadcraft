@@ -283,20 +283,20 @@ Each line is a wire, so the point has 3 and takes 2: `-K03:A1 takes 2 conductors
 **To put it right.** Draw one of the lines from another point of the net, or let it end on another line (a T) instead of
 on the point. Where the point really takes more, select it and set how many it takes.
 
-**Settings.** **Takes**, for each point, in **Properties ▸ Symbol ▸ Connection points**.
+**Settings.** **Takes**, for each point, in **Symbol properties ▸ Connection points**.
 
 ## Reference without partner
 
-**What it means.** An arrow says that the wire goes on somewhere else, and nowhere else has its name.
+**What it means.** An arrow says that the wire goes on somewhere else, and its other end is not drawn.
 
-**The rule.** No other arrow in the project has the arrow's name, or it has none.
+**The rule.** The arrow is linked with none, and no other arrow in the project has its name.
 
 **What it leaves out.** Whether the partner is wired. Arrows whose names are alike but not the same, such as `24V` and
 `24V1`.
 
 **Fine.** `24V` on page 2 and `24V` on page 5. **Not fine.** `24V` on page 2 alone: `24V`.
 
-**To put it right.** Place the other arrow, or correct the name. An arrow to a drawing that is not in this project is
+**To put it right.** Start **Add reference**, click the arrow and then its other end; or correct the name. An arrow to a drawing that is not in this project is
 right as it is: ignore the row.
 
 **Settings.** None of its own.

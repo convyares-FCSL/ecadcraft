@@ -154,4 +154,16 @@ fn the_reference_commands_describe_and_answer_as_their_types() {
     assert!(one.arrow.is_some() && one.orphan, "{one:?}");
     let two: AddReferenceReply = read(c.exec("addreference", json!({"name": "24V", "direction": "from", "at": [140, 200]})));
     assert_eq!((two.partner, two.orphan), (Some(one.reference), false), "{two:?}");
+    // One end alone, described; then the other, linked with it.
+    let one: AddReferenceReply = read(c.exec("addreference", json!({"direction": "to", "at": [100, 220], "description": "TO PSU"})));
+    assert!(one.orphan, "{one:?}");
+    let two: AddReferenceReply = read(c.exec("addreference", json!({"direction": "from", "at": [140, 220], "link": one.reference})));
+    assert_eq!((two.partner, two.orphan), (Some(one.reference), false), "{two:?}");
+    // Both ends in one step.
+    let both: AddReferenceReply =
+        read(c.exec("addreference", json!({"direction": "to", "at": [100, 240], "other": {"at": [140, 240], "description": "FROM PLC"}})));
+    assert!(both.partner.is_some() && !both.orphan, "{both:?}");
+    // Parted, then linked again.
+    c.exec("setprop", json!({"aids": [both.arrow], "key": "link", "value": null}));
+    c.exec("setprop", json!({"aids": [both.arrow], "key": "link", "value": both.partner}));
 }

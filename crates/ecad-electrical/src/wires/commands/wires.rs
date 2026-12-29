@@ -66,7 +66,7 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetReply {
         .iter()
         .filter_map(|t| doc.connection_points().get(t))
         .filter_map(|x| x.owner.aid())
-        .filter_map(|a| crate::continuations::continuation(doc, a).map(|(n, _)| n.unwrap_or_default().to_string()))
+        .filter_map(|a| crate::continuations::continuation(doc, a).map(|_| crate::continuations::display_name(doc, a)))
         .collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     let found: BTreeSet<StyleRef> = net.wires.iter().filter_map(|c| draws.wire_type(doc, *c).0).collect();

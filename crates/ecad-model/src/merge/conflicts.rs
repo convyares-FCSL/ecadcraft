@@ -118,8 +118,8 @@ fn opt_text<T>(v: &Option<T>, words: impl Fn(&T) -> String) -> String {
     v.as_ref().map_or_else(|| "(none)".into(), words)
 }
 
-/// Merge the project settings: each diversity group and each potential's row on its own (a row in
-/// all three versions field by field), the rest as one value.
+/// Merge the project settings: each diversity group, each type letter's words and each potential's row on its own (a
+/// row in all three versions field by field), the rest as one value.
 fn merge_settings(
     ctx: &mut Ctx<'_, '_>, obj: Obj, a: &crate::ProjectSettings, t: &crate::ProjectSettings, s: &crate::ProjectSettings,
 ) -> crate::ProjectSettings {
@@ -129,6 +129,7 @@ fn merge_settings(
         x.wiring.potentials = Vec::new();
         x.fields = crate::objects::fields::FieldRules::new();
         x.checks = crate::objects::checks::CheckSwitches::new();
+        x.letter_words = crate::naming::prefix::LetterWords::new();
         x
     };
     let mut out = field(ctx, obj, "settings", "Project settings · changed on both".into(), &rest(a), &rest(t), &rest(s), &|_| "its settings".into());
@@ -168,6 +169,12 @@ fn merge_settings(
     }
     out.fields = merge_field_rules(ctx, obj, "Project settings", &a.fields, &t.fields, &s.fields);
     out.checks = merge_switches(ctx, obj, "Project settings", [&a.checks, &t.checks, &s.checks]);
+    for letter in sides.iter().flat_map(|x| x.letter_words.keys()).collect::<BTreeSet<_>>() {
+        let get = |x: &crate::ProjectSettings| x.letter_words.get(letter).cloned();
+        let what = format!("Project settings · type letter {letter}");
+        let v = field(ctx, obj, &format!("letter_words.{letter}"), what, &get(a), &get(t), &get(s), &|w| opt_text(w, ToString::to_string));
+        out.letter_words.extend(v.map(|w| (letter.clone(), w)));
+    }
     out
 }
 

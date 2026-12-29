@@ -74,7 +74,7 @@ impl App {
         self.library.listing = listing;
         // A symbol picked opens Properties on it.
         if self.library.browser.selected.is_some() && self.library.browser.selected != was && self.device_card_on() {
-            self.open_inspector(crate::shell::RightTab::Device);
+            self.open_inspector();
         }
         self.browser_acts(acts);
     }
@@ -254,7 +254,8 @@ impl App {
                 }
                 _ => tr!("library.view.project_new").to_string(),
             };
-            Info { missing, missing_after_offers, poles, overrides, versions, source, writable }
+            let letter_words = ecad_electrical::devices::type_letters::words(doc, &draft.prefix).map(str::to_string);
+            Info { missing, missing_after_offers, poles, overrides, letter_words, versions, source, writable }
         })
         .unwrap_or_default()
     }

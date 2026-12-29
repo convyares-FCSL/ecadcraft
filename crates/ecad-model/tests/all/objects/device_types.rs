@@ -787,6 +787,7 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
         (Role::Slash, "\"slash\""),
         (Role::Reference, "\"reference\""),
         (Role::LocationBox, "\"box\""),
+        (Role::NodeOverview, "\"overview\""),
         (Role::FanAnchor, "\"fan-anchor\""),
         (Role::TerminalBlockFuse, "\"terminal_block_fuse\""),
         (Role::Drawn, "\"drawn\""),

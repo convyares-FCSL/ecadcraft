@@ -6,7 +6,6 @@
 
 use crate::common::ById;
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::RightTab;
 use ecad_app::shell::{ListsView, Slots};
 use ecad_app::workspace::frame;
 use ecad_widgets::table::TableSource;
@@ -128,7 +127,6 @@ fn a_selected_row_opens_the_right_panel_on_it() {
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
-    assert_eq!(h.state().shell.state.right_tab, RightTab::Device);
     assert!(h.query_by_label_contains(&format!("Number: {number}")).is_some(), "the wire's number in the panel");
     let ferrules = format!("Ferrules: {}", ecad_app::reports::report::DASH);
     assert!(h.query_by_label(&ferrules).is_some(), "its type names none");

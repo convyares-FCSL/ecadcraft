@@ -139,8 +139,8 @@ impl Parts {
                 }
                 if let Some(key) = doc.connection_points().get(&t).and_then(|x| x.owner.aid()).and_then(|a| crate::continuations::name_of(doc, a)) {
                     named.extend(w.potential(&key).filter(|p| p.checked).map(|p| p.id));
-                    next.extend(doc.continuations_named(&key).into_iter().flat_map(|a| doc.connection_points_of(a).map(|(t, _)| t)));
                 }
+                next.extend(doc.named_points(t).into_iter().flatten());
                 next.extend(connectivity::bridged(doc, t).into_iter().filter(|x| !other_level(doc, t, *x)));
                 next.retain(|x| !parts.of.contains_key(x) && net.connection_points.contains(x));
             }

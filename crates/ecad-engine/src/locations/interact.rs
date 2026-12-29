@@ -1,6 +1,7 @@
 //! The Location Box tool: a rectangle (two corners, pressed and dragged or clicked), a closed polyline (points, then
-//! Close) or an existing closed polyline (Select). The box is left selected, and Properties says whether it is a
-//! location, a function or both; a designation typed before the first corner (`+CP1`, `=F1`, `=F1+CP1`) says it at once.
+//! Close) or an existing closed polyline (Select). Then it asks which location or function the box is for
+//! ([`super::next::Choice`]) and shows the name where it will stand; Enter makes the box with its name. A designation typed
+//! before the first corner (`+CP1`, `=F1`, `=F1+CP1`) says it at once, and nothing more is asked. The box is left selected.
 //! Live, the device symbols the outline would hold get a ring (`ecad.check-warning` for one with another value). Esc at
 //! any step writes nothing; the commit is the `locationbox` JSON form, one transaction.
 //!
@@ -13,14 +14,16 @@ use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::{DeviceId, Primitive, Pt, Subject};
 
 use crate::convert::kind_for_primitive;
+use crate::locations::next::Choice;
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pt, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
 use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, commit_of, other, safely};
+use crate::styles::draw::DrawStyles;
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point};
 use ecad_electrical::locations::commands::outlines::{Deviceoutline, DeviceoutlineParams};
 use ecad_electrical::locations::designations::{self, Aspect};
-use ecad_electrical::locations::outlines;
+use ecad_electrical::locations::{name_place, outlines};
 use ecad_electrical::reports::commands::boxes;
 
 /// `ecad.check-warning`.
@@ -31,7 +34,7 @@ pub(crate) fn locationbox(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // The project's default: the drawing mode last chosen.
     let polyline = read(s, |p, _| Ok(p.defaults.box_polyline)).unwrap_or(false);
-    let mut tool = Frame { of: Of::Place(Says::default()), mode: Mode::Start, polyline, points: Vec::new(), anchors: Vec::new() };
+    let mut tool = Frame { of: Of::Place(Says::default()), mode: Mode::Start, polyline, points: Vec::new(), drawn: None, anchors: Vec::new() };
     tool.load_anchors(s);
     Ok(Box::new(Safe(tool)))
 }
@@ -43,7 +46,7 @@ pub(crate) fn deviceoutline(s: &Session) -> R<Box<dyn Interactive>> {
     // The one device of what is selected is the one the person picked.
     let picked: std::collections::BTreeSet<DeviceId> = s.selection().iter().filter_map(|h| device_at(s, *h)).collect();
     let device = if picked.len() == 1 { picked.first().copied() } else { None };
-    Ok(Box::new(Safe(Frame { of: Of::Device(device), mode: Mode::Start, polyline, points: Vec::new(), anchors: Vec::new() })))
+    Ok(Box::new(Safe(Frame { of: Of::Device(device), mode: Mode::Start, polyline, points: Vec::new(), drawn: None, anchors: Vec::new() })))
 }
 
 /// The device whose symbol or tag is drawn as `h` on the active page.
@@ -64,7 +67,7 @@ fn device_at(s: &Session, h: Handle) -> Option<DeviceId> {
 /// What the frame is drawn for.
 #[derive(Debug, Clone, PartialEq)]
 enum Of {
-    /// A location box, and what was typed for it; nothing: Properties says it.
+    /// A location box, and what was typed for it; nothing: it is asked once the box is drawn.
     Place(Says),
     /// A device's outline, and the device once it is chosen.
     Device(Option<DeviceId>),
@@ -86,6 +89,14 @@ struct Says {
 }
 
 impl Says {
+    /// `designation` as the location or the function.
+    fn one(aspect: Aspect, designation: String) -> Says {
+        match aspect {
+            Aspect::Location => Says { location: Some(designation), function: None },
+            Aspect::Function => Says { location: None, function: Some(designation) },
+        }
+    }
+
     /// What a typed designation says: `+CP1`, `=F1`, or both one after the other. `None`: it starts with neither sign.
     fn typed(text: &str) -> Option<Says> {
         let text = text.trim();
@@ -106,6 +117,8 @@ struct Frame {
     /// The drawing mode a first point starts (the project's default, changed by a keyword).
     polyline: bool,
     points: Vec<Pt>,
+    /// The box as drawn and its corners, once it asks what the box is for.
+    drawn: Option<(boxes::Shape, Vec<Pt>)>,
     /// The device symbols on the page: anchor and what the device itself says.
     anchors: Vec<(Pt, Says)>,
 }
@@ -131,6 +144,9 @@ impl Frame {
     }
 
     fn outline(&self, cursor: Option<Pt>) -> Vec<Pt> {
+        if let Some((_, corners)) = &self.drawn {
+            return corners.clone();
+        }
         match (self.mode, self.points.as_slice(), cursor) {
             (Mode::Rectangle, [a], Some(c)) => ecad_electrical::reports::commands::boxes::rectangle(*a, c),
             (Mode::Polyline, pts, c) => {
@@ -142,8 +158,58 @@ impl Frame {
         }
     }
 
-    /// Draw the box of `shape` and leave it selected, for Properties.
+    /// The box is drawn as `shape`: ask what it is for, where nothing says it yet, else make it.
     fn finish(&mut self, s: &mut Session, shape: boxes::Shape) -> R<Step> {
+        if self.of != Of::Place(Says::default()) {
+            return Ok(self.make(s, shape, None));
+        }
+        match read(s, |p, _| Ok(boxes::corners_of(p.ledger.document(), &shape)?)) {
+            Ok(corners) => self.drawn = Some((shape, corners)),
+            Err(e) => self.refused(s, &e.to_string()),
+        }
+        Ok(Step::Continue)
+    }
+
+    /// The outline is refused and the step stays open: too small, not a closed polyline.
+    fn refused(&mut self, s: &mut Session, why: &str) {
+        s.echo(why);
+        if self.mode == Mode::Rectangle {
+            self.points.clear();
+        }
+    }
+
+    /// What the box drawn is for: Enter takes what is chosen, a text typed is the location or function itself.
+    fn answer(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        let mut choice = read(s, |p, _| Ok(p.defaults.location_box.clone())).map_err(other)?;
+        let says = match i {
+            Input::Cancel => return Ok(Step::Cancel),
+            Input::Enter => {
+                let chosen = choice.designation.clone().ok_or_else(|| match choice.aspect {
+                    Aspect::Location => other("Choose a location, or type a new one."),
+                    Aspect::Function => other("Choose a function, or type a new one."),
+                })?;
+                Says::one(choice.aspect, chosen)
+            }
+            Input::Text(t) | Input::Keyword(t) => {
+                // Without its sign it is of the kind that is asked for.
+                let says = Says::typed(&t).unwrap_or_else(|| Says::one(choice.aspect, format!("{}{}", choice.aspect.sign(), t.trim())));
+                choice.description.clear();
+                says
+            }
+            _ => return Ok(Step::Continue),
+        };
+        let Some((shape, corners)) = self.drawn.take() else { return Ok(Step::Continue) };
+        self.of = Of::Place(says);
+        let step = self.make(s, shape.clone(), Some(&choice));
+        if step == Step::Continue {
+            self.of = Of::Place(Says::default());
+            self.drawn = Some((shape, corners));
+        }
+        Ok(step)
+    }
+
+    /// Make the box of `shape`, with its name as `asked`, and leave it selected, for Properties.
+    fn make(&mut self, s: &mut Session, shape: boxes::Shape, asked: Option<&Choice>) -> Step {
         let (corners, points, item) = match shape {
             boxes::Shape::Corners(a, b) => (Some(Bounded(vec![Point(a), Point(b)])), None, None),
             boxes::Shape::Points(v) => (None, Some(Bounded(v.into_iter().map(Point).collect())), None),
@@ -152,8 +218,10 @@ impl Frame {
         let made = match &self.of {
             Of::Place(Says { location, function }) => {
                 let (location, function) = (location.clone(), function.clone());
-                commit_of::<boxes::Locationbox>(s, &boxes::LocationboxParams { location, function, corners, points, item, ..Default::default() })
-                    .map(|made| made.item)
+                let description = asked.map(|c| c.description.trim().to_string()).filter(|d| !d.is_empty());
+                let label = asked.map(|c| c.label);
+                let params = boxes::LocationboxParams { location, function, description, label, corners, points, item, ..Default::default() };
+                commit_of::<boxes::Locationbox>(s, &params).map(|made| made.item)
             }
             Of::Device(device) => {
                 commit_of::<Deviceoutline>(s, &DeviceoutlineParams { device: *device, corners, points, item, ..Default::default() })
@@ -163,15 +231,11 @@ impl Frame {
         match made {
             Ok(item) => {
                 select_item(s, item);
-                Ok(Step::Done)
+                Step::Done
             }
             Err(e) => {
-                // The step stays open: too small, not a closed polyline…
-                s.echo(e.to_string());
-                if self.mode == Mode::Rectangle {
-                    self.points.clear();
-                }
-                Ok(Step::Continue)
+                self.refused(s, &e.to_string());
+                Step::Continue
             }
         }
     }
@@ -209,6 +273,9 @@ impl Frame {
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
         if self.of == Of::Device(None) {
             return self.choose(s, i);
+        }
+        if self.drawn.is_some() {
+            return self.answer(s, i);
         }
         match i {
             Input::Cancel => Ok(Step::Cancel),
@@ -313,7 +380,16 @@ impl Interactive for Frame {
         }
     }
     /// The ask alone: the prompt adds the default (`<Rectangle>`) and the keywords (`or [Polyline/…]`).
-    fn prompt(&self, _s: &Session) -> Prompt {
+    fn prompt(&self, s: &Session) -> Prompt {
+        if self.drawn.is_some() {
+            let choice = read(s, |p, _| Ok(p.defaults.location_box.clone())).unwrap_or_default();
+            let ask = match choice.aspect {
+                Aspect::Location => "Choose the location of the box, or type a new one",
+                Aspect::Function => "Choose the function of the box, or type a new one",
+            };
+            let prompt = Prompt::new(ask, Accept::TEXT);
+            return Prompt { default: choice.designation, ..prompt };
+        }
         if self.of == Of::Device(None) {
             return Prompt::new("Select a symbol of the device, or type its tag", Accept { text: true, ..Accept::POINT });
         }
@@ -335,6 +411,21 @@ impl Interactive for Frame {
             (Mode::Select, _) => Prompt::new("Pick a closed polyline", Accept::POINT),
         }
     }
+    fn begin(&mut self, s: &mut Session) -> R<Step> {
+        // For a location with nothing chosen, whatever the last box was for.
+        let _ = crate::commands::on_any_page(s, |p, _| {
+            p.defaults.location_box.ask(Aspect::Location);
+            Ok(())
+        });
+        Ok(Step::Continue)
+    }
+    fn takes_back(&self, _s: &Session) -> bool {
+        self.drawn.is_some()
+    }
+    /// Back to the last corner, so that the box can be drawn otherwise.
+    fn back(&mut self, _s: &mut Session) {
+        self.drawn = None;
+    }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         let command = match self.of {
             Of::Place(_) => "locationbox",
@@ -355,6 +446,20 @@ impl Interactive for Frame {
             return Vec::new();
         }
         let Of::Place(says) = &self.of else { return Vec::new() };
+        let mut says = says.clone();
+        let mut name = None;
+        if self.drawn.is_some() {
+            let shown = read(s, |p, _| {
+                let (doc, choice) = (p.ledger.document(), &p.defaults.location_box);
+                let label = name_place::name_before(doc, choice.said(), &v, choice.label);
+                let draw = DrawStyles::new(doc, p.display.sheet);
+                Ok((choice.clone(), super::draw::label_entity(&draw, &label, Handle(0))))
+            });
+            if let Ok((choice, label)) = shown {
+                says = choice.designation.map(|d| Says::one(choice.aspect, d)).unwrap_or_default();
+                name = Some(label);
+            }
+        }
         let r = pick_radius(s).unwrap_or(1.0) * 1.5;
         let another = |ours: &Option<String>, own: &Option<String>| ours.is_some() && own.is_some() && ours != own;
         self.anchors
@@ -365,6 +470,7 @@ impl Interactive for Frame {
                 let aci = if other { WARNING_ACI } else { ATTACHED_ACI };
                 preview_entity(s, kind_for_primitive(&Primitive::Circle { center: *a, radius: r }), aci)
             })
+            .chain(name)
             .collect()
     }
 }

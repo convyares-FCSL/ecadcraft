@@ -11,13 +11,13 @@ hidden in a list. What is on two tabs is the same tool.
 
 | Tab | Its buttons |
 | --- | --- |
-| Home | Device, Terminal, PLC slot, Connector; Wire, Multi-wire, Add reference; Cable, Cable view; Number wires, Align; Move, Scoot, Rotate; Text, Location |
+| Home | Device, Terminal, PLC slot, Connector; Wire, Multi-wire, Add reference; Cable, Cable view; Number wires, Align; Move, Scoot, Rotate; Text, Location, Function |
 | Place | **Symbols:** Device, Connector, Link symbols. **Terminals:** Terminal, Across wires, Jumper bar, Accessory, Swap top and bottom, Reorder strip, Renumber, Terminal manager. **PLC:** PLC slot, Nodes and slots, Detail page, Slot…, Channel…, Outline |
 | Wire | **Draw:** Wire, Multi-wire, Bridge. **References:** Add reference, Go to reference. **Potential:** Potential line, Make busbar. **Join:** Join, Connect, Disconnect. **Order:** Wire order, Turn, Dot / Angle. **Tidy:** Tidy wires |
 | Cable | **Draw:** Cable, Join. **Look:** Cable view, As text, As a slash. **Cores:** Core labels, Add to cable, Take off cable, Twist or screen. **References:** Add reference, Go to reference |
 | Number | **Wires:** Number wires, This page only, Renumber all, Edit number, Copy number. **Keep:** Fix number, Free number, Take numbers off, Not used. **Position:** Align, Above / Inline. **Devices:** Renumber devices |
 | Modify | **Move:** Move, Grab, Scoot, Rotate. **Mirror:** Mirror X, Mirror Y, In a line. **Lines:** Trim, Extend. **Align:** In a row, In a column, Array. **Symbol:** Lock, Unlock, Match, Edit |
-| Annotate | **Text:** Text, Move text, Show or hide, Find and replace. **Boxes:** Location, Outline. **Draw:** Line, Polyline, Rectangle, Circle, Arc, Cloud. **Insert:** Image, Background |
+| Annotate | **Text:** Text, Move text, Show or hide, Find and replace. **Boxes:** Location, Function, Outline. **Draw:** Line, Polyline, Rectangle, Circle, Arc, Cloud. **Insert:** Image, Background |
 
 What Modify's tools do is under [Trim, line up, copy in rows](#trim-line-up-copy-in-rows).
 
@@ -27,7 +27,7 @@ that the title block prints. A report page, on which nothing is drawn, has one t
 On a window narrower than 1920 a group that does not fit shows a small arrow by its name, or becomes one button: click it for the
 rest of the group. On Home the buttons at the right go first, and **Wire** and **Move** always stay.
 
-**PLC slot** starts placing a symbol with the list of PLC symbols: pick one, then click on the page.
+**PLC** places a PLC slot with its channels: see [Place a slot](plc.md#place-a-slot).
 
 A button with a key shows it: **A** Device, **N** Terminal, **W** Wire, **B** Bridge, **H** Add reference, **C** Cable,
 **M** Move, **R** Rotate, **T** Text, **L** Location. These keys work on every one of these tabs. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;
@@ -51,7 +51,7 @@ names the toggle.
 
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
-A running tool prompts in the **intent line** at the top of the canvas: the prompt, what you are typing, and, for Wire and
+A running tool prompts in the **intent line** at the top of the canvas, or at its foot where the tool's card or the pointer is in the way: the prompt, what you are typing, and, for Wire and
 Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
@@ -93,7 +93,7 @@ project's **Free text** ([Settings ▸ Text styles](styles.md), 2 mm at first). 
 with **Rotate**. A double click on a text opens its
 words again the same way. A text left with no words is taken away.
 
-With one text selected, the Device card has its words, **Height**, **Width** and **Align**. With a width the lines wrap
+With one text selected, Device properties has its words, **Height**, **Width** and **Align**. With a width the lines wrap
 between words so that none is wider; without one they are as long as they were typed. Aligned left, centre or right, the
 text stays in the room it had. A print, a PDF and a DXF (one MTEXT for each text) break the lines where the page does.
 
@@ -255,7 +255,7 @@ card, under Placement. Move, Grab, Align and Array leave it there and say so. It
 
 ## Fills, and what lies on top
 
-Select a closed polyline, a rectangle or a circle, or several, and open the **Device** card. **Fill** gives them one colour
+Select a closed polyline, a rectangle or a circle, or several, and open **Device properties**. **Fill** gives them one colour
 (**Solid**), **Lines** at 45 degrees or **Dots**, with a colour and, for lines and dots, their spacing in mm on the page.
 
 A fill lies under the whole drawing, so it hides nothing: a grey area behind part of a circuit stays readable. **Bring to front**

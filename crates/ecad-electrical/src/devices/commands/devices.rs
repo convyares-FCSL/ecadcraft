@@ -153,6 +153,7 @@ pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSe
             let (r, n) = crate::plc::node::release_slots(doc, *c, &doomed);
             ops.extend(r);
             released += n;
+            ops.extend(crate::plc::drawn_overview::remove_ops(doc, *c, gone));
         }
         ops.extend(off_the_panel(doc, *c));
         ops.push(Op::DeleteDevice { id: *c, device: component.clone() });
@@ -671,6 +672,10 @@ pub struct TagsettingsParams {
     /// Per starter symbol, the project's prefix (null: the built-in one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefixes: Option<BTreeMap<String, Option<String>>>,
+    /// Per type letter, what it stands for in the project's words, 1 to 60 characters (`{"K": "Contactors and relays"}`;
+    /// null: nothing). The Device browser heads its groups by type with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_words: Option<BTreeMap<String, Option<String>>>,
 }
 
 /// `tagsettings`' answer: the settings as they are now.
@@ -682,10 +687,12 @@ pub struct TagsettingsReply {
     pub padding: u8,
     /// Every starter symbol's prefix (`-K`), by its key.
     pub prefixes: BTreeMap<String, String>,
+    /// Every type letter of the project's symbols and devices, and what it stands for (null: nothing typed).
+    pub letter_words: BTreeMap<String, Option<String>>,
 }
 impl Reply for TagsettingsReply {}
 
-/// `tagsettings`: tag padding and prefixes.
+/// `tagsettings`: tag padding, prefixes and what each type letter stands for.
 pub enum Tagsettings {}
 impl Request for Tagsettings {
     const ID: &'static str = "tagsettings";
@@ -701,8 +708,16 @@ impl Generic for Tagsettings {
         let before = cx.doc.settings().clone();
         let mut after = before.clone();
         apply_tag_settings(&mut after, settings);
+        for (letter, words) in p.letter_words.unwrap_or_default() {
+            devices::type_letters::set(&mut after, &letter, words.as_deref())?;
+        }
         let changed = after != before;
         let ops = if changed { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
-        Ok(Outcome::edit_then("Tag settings", ops, move |doc| TagsettingsReply { changed, padding: devices::padding(doc), prefixes: prefixes(doc) }))
+        Ok(Outcome::edit_then("Tag settings", ops, move |doc| TagsettingsReply {
+            changed,
+            padding: devices::padding(doc),
+            prefixes: prefixes(doc),
+            letter_words: devices::type_letters::in_use(doc),
+        }))
     }
 }

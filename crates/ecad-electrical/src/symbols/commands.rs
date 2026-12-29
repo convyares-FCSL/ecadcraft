@@ -1129,6 +1129,7 @@ pub fn not_plain(doc: &Document, i: ItemId) -> String {
             Some(ecad_model::AidKind::Box) => "A location box".to_string(),
             Some(ecad_model::AidKind::Outline) => "A device's outline".to_string(),
             Some(ecad_model::AidKind::Cloud) => "A revision cloud".to_string(),
+            Some(ecad_model::AidKind::Overview) => "A node's overview".to_string(),
             Some(ecad_model::AidKind::Continuation) | None => "A reference arrow".to_string(),
         },
         None => "Part of the selection".to_string(),

@@ -87,7 +87,7 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     save(&h, &deltas, "042-inspector.png");
     // A badge opens Standards at that key (the Tag style row's, in the Symbol level's Texts under the
     // sheet).
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(3);
     // The Device card closed: the Symbol card's texts in view.
     h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
@@ -113,10 +113,8 @@ fn standards_lists_every_default_says_the_consequence_first_and_resets() {
     let v = &h.state().settings.standards;
     assert_eq!(
         ecad_widgets::table::TableSource::keys(&v.defaults).len(),
-        ecad_drawing_style::REGISTRY.entries().count()
-            - ecad_electrical::defaults::print::IN_PUBLISH.len()
-            - ecad_drawing_style::defaults::text::NOT_DRAWN_YET.len(),
-        "one row per default, but for those set in Publish and those no drawing reads yet"
+        ecad_drawing_style::REGISTRY.entries().count() - ecad_electrical::defaults::print::IN_PUBLISH.len(),
+        "one row per default, but for those set in Publish"
     );
     assert!(h.query_by_id(standards::STANDARD_LINE).is_some());
     // The chain: built-in and the standard; the built-in in use.
@@ -195,7 +193,7 @@ fn the_inspector_sets_a_symbols_tag_shown_and_resets_it() {
     let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.show").cloned().unwrap();
     assert_eq!((row.from, row.value.as_str()), (Source::Symbol, "Hidden"));
     // The texts' rows are the Layout tab's.
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(3);
     h.get_by_id("ecad.inspector.reset.text.tag.show").scroll_to_me();
     h.run_steps(3);

@@ -1045,8 +1045,8 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                     add(Node::ConnectionPoint(t), &mut nets);
                 }
             }
-            // A continuation added, removed or renamed: its points and its name
-            // groups carry its potential.
+            // A continuation added, removed, renamed or linked: its points, its name
+            // groups and the end it is linked with carry its potential.
             Op::CreateAid { id, aid } | Op::DeleteAid { id, aid } => {
                 for (t, _) in doc.connection_points_of(*id) {
                     add(Node::ConnectionPoint(t), &mut nets);
@@ -1056,8 +1056,12 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                     add(Node::Name(k.clone()), &mut nets);
                     add(Node::Name(k), &mut potential);
                 }
+                for (t, _) in aid.continuation_link().into_iter().flat_map(|a| doc.connection_points_of(a)) {
+                    add(Node::ConnectionPoint(t), &mut nets);
+                    add(Node::ConnectionPoint(t), &mut potential);
+                }
             }
-            Op::ModifyAid { id, before, after } if connectivity::continuation_key(before) != connectivity::continuation_key(after) => {
+            Op::ModifyAid { id, before, after } if connectivity::joins_differ(before, after) => {
                 for (t, _) in doc.connection_points_of(*id) {
                     add(Node::ConnectionPoint(t), &mut nets);
                     add(Node::ConnectionPoint(t), &mut potential);
@@ -1065,6 +1069,10 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
                 for k in [before, after].into_iter().filter_map(connectivity::continuation_key) {
                     add(Node::Name(k.clone()), &mut nets);
                     add(Node::Name(k), &mut potential);
+                }
+                for (t, _) in [before, after].into_iter().filter_map(|a| a.continuation_link()).flat_map(|a| doc.connection_points_of(a)) {
+                    add(Node::ConnectionPoint(t), &mut nets);
+                    add(Node::ConnectionPoint(t), &mut potential);
                 }
             }
             // Switching what a number counts renumbers every net in the same edit.

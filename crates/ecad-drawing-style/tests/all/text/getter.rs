@@ -4,7 +4,7 @@ use ecad_model::{Document, ObjectRef, Op};
 use {ecad_model::look::TextKind, ecad_model::look::TextStyle, ecad_model::objects::styles::text::Weight};
 
 const KINDS: &[(TextKind, f64, Weight)] = &[
-    (TextKind::Tag, 2.0, Weight::Bold),
+    (TextKind::Tag, 2.5, Weight::Bold),
     (TextKind::PointLabel, 1.8, Weight::Regular),
     (TextKind::Description, 2.0, Weight::Regular),
     (TextKind::ManufacturerPartNo, 1.5, Weight::Regular),
@@ -75,13 +75,13 @@ fn getter_ignores_hostile_stored_values() {
     for bad in ["NaN", "abc", "0.1", "11", "1e308", "-1", "inf", "", " 3 x"] {
         let d = doc_with(&[("text.tag.height", bad), ("text.tag.weight", "heavy")]);
         let s = ecad_drawing_style::text::text_style(&d, TextKind::Tag);
-        assert_eq!(s.height, 2.0, "{bad:?}");
+        assert_eq!(s.height, 2.5, "{bad:?}");
         assert!(s.height.is_finite());
         assert_eq!((s.weight, s.style_name), (Weight::Bold, "ECAD-BOLD"), "{bad:?}");
     }
     let huge = "9".repeat(10_000);
     let d = doc_with(&[("text.tag.height", &huge)]);
-    assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Tag).height, 2.0);
+    assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Tag).height, 2.5);
     let d = doc_with(&[("text.tag.height", "0.5"), ("text.point_label.height", "10"), ("text.tag.weight", "regular")]);
     assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Tag).height, 0.5);
     assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::PointLabel).height, 10.0);

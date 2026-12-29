@@ -1,9 +1,11 @@
-//! Where the eight floating panel cards sit: Browser, Devices, Symbol library and History start in the left column; Page,
-//! Device, Symbol and Checks (what is selected) in the right one, in that order. Each card drags by the grip in its header and drops into the left
+//! Where the floating panel cards sit. [`PANELS`] is the one list of them, with their names, their order and the column
+//! each starts in: those that find things at the left; the page's, the device's and the symbol's properties, Check and Agent
+//! at the right. Each card drags by the grip in its header and drops into the left
 //! column, the right column or anywhere over the page (free). A column stacks its cards from the top in
-//! the order they were dropped; a free card keeps its spot. Double-clicking the grip sends a card home.
+//! the order they were dropped; one sent to a column (View ▸ Panels, its "…" menu) takes its place there by the order of
+//! [`PANELS`]; a free card keeps its spot. Double-clicking the grip sends a card home.
 //!
-//! Which cards are open, and which are pinned, is [`Cards`]. Page, Device, Symbol and Checks start closed unless
+//! Which cards are open, and which are pinned, is [`Cards`]. Those that start at the right start closed unless
 //! pinned. Opening a card with Auto-collapse on folds the other unpinned cards in the column it sits in now,
 //! whichever cards those are; a free card folds nothing.
 //! Nothing here decides by which side a card starts on: that is only its home.
@@ -14,50 +16,84 @@
 //! Places are per person (with the [`crate::shell::ShellState`], never in the `.ecadproj` file) and apply on
 //! a page; the table workspaces keep the Device card (the selected row) in their own right column.
 
-use ecad_text_macros::tr;
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use serde::{Deserialize, Serialize};
 
 use crate::shell::state::LeftTab;
 
-/// One of the eight floating panel cards.
+/// One of the floating panel cards, in the order of [`PANELS`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Card {
     Browser,
     Devices,
+    /// Every symbol by type; a tile starts placing it.
+    SymbolLibrary,
     History,
     /// The open page: its fields, defaults, blocks or enclosure.
     Page,
     /// The selected device: what is true of every symbol of it, or another selected object's fields (and the
-    /// Agent panel, the Text panel, a table's selected row and the device about to be placed).
+    /// Text panel, a table's selected row and the device about to be placed).
     Device,
     /// The selected symbol: this one drawing of the device.
     Symbol,
     /// The checks about what is selected, grouped Page, Device and Symbol.
     Checks,
-    /// The Symbol library card: every symbol by type; a tile starts placing it.
-    SymbolLibrary,
+    /// The agent's session and what an agent may do.
+    Agent,
 }
+
+/// What a panel is called and where it starts.
+#[derive(Debug, Clone, Copy)]
+pub struct Panel {
+    pub card: Card,
+    /// Its name, by message id.
+    pub name: &'static str,
+    /// Its name in the `ui.pin` command.
+    pub word: &'static str,
+    /// The column it starts in.
+    pub home: Column,
+}
+
+const fn panel(card: Card, name: &'static str, word: &'static str, home: Column) -> Panel {
+    Panel { card, name, word, home }
+}
+
+/// Every panel, in the order View ▸ Panels lists them and the columns stack them.
+pub const PANELS: [Panel; Card::N] = [
+    panel(Card::Browser, "shell.panels.page_browser", "page_browser", Column::Left),
+    panel(Card::Devices, "shell.panels.device_browser", "device_browser", Column::Left),
+    panel(Card::SymbolLibrary, "shell.symbol_library.name", "symbol_library", Column::Left),
+    panel(Card::History, "developer.debugger.history", "history", Column::Left),
+    panel(Card::Page, "commands.actions.page_properties", "page_properties", Column::Right),
+    panel(Card::Device, "commands.actions.device_properties_2", "device_properties", Column::Right),
+    panel(Card::Symbol, "shell.panels.symbol_properties", "symbol_properties", Column::Right),
+    panel(Card::Checks, "settings.checks.check", "check", Column::Right),
+    panel(Card::Agent, "widgets.tokens.icon.agent", "agent", Column::Right),
+];
 
 impl Card {
     /// How many cards there are.
-    pub const N: usize = 8;
-    pub const ALL: [Card; Card::N] =
-        [Card::Browser, Card::Devices, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks, Card::SymbolLibrary];
+    pub const N: usize = 9;
+    /// Every card, in the order of [`PANELS`].
+    pub const ALL: [Card; Card::N] = {
+        let mut all = [Card::Browser; Card::N];
+        let mut i = 0;
+        while i < Card::N {
+            all[i] = PANELS[i].card;
+            i += 1;
+        }
+        all
+    };
     /// The cards about what is selected, in their home order.
     pub const SELECTION: [Card; 4] = [Card::Page, Card::Device, Card::Symbol, Card::Checks];
 
+    /// Its place in [`PANELS`].
     pub fn index(self) -> usize {
-        match self {
-            Card::Browser => 0,
-            Card::Devices => 1,
-            Card::History => 2,
-            Card::Page => 3,
-            Card::Device => 4,
-            Card::Symbol => 5,
-            Card::Checks => 6,
-            Card::SymbolLibrary => 7,
-        }
+        self as usize
+    }
+
+    fn panel(self) -> &'static Panel {
+        &PANELS[self.index()]
     }
 
     /// The navigation card for `tab`.
@@ -70,39 +106,36 @@ impl Card {
         }
     }
 
-    /// The navigation tab a card shows (none for the selection cards).
+    /// The navigation tab a card shows (none for the others).
     pub fn left_tab(self) -> Option<LeftTab> {
         match self {
             Card::Browser => Some(LeftTab::Pages),
             Card::Devices => Some(LeftTab::Devices),
             Card::History => Some(LeftTab::History),
             Card::SymbolLibrary => Some(LeftTab::SymbolLibrary),
-            Card::Page | Card::Device | Card::Symbol | Card::Checks => None,
+            Card::Page | Card::Device | Card::Symbol | Card::Checks | Card::Agent => None,
         }
     }
 
-    /// Browser, Devices and History find things and take you there; Page, Device, Symbol and Checks describe what
-    /// is selected. Their content and width differ; where they sit does not depend on it.
+    /// The page browser, the device browser, the symbol library and History find things and take you there; the others
+    /// describe what is selected, or the agent. Their content and width differ; where they sit does not depend on it.
     pub fn is_navigation(self) -> bool {
         self.left_tab().is_some()
     }
 
     /// The card's name, in the language shown.
     pub fn name(self) -> &'static str {
-        match self.left_tab() {
-            Some(tab) => tab.label(),
-            None => match self {
-                Card::Page => tr!("cables.detail.page"),
-                Card::Symbol => tr!("inspector.levels.symbol"),
-                Card::Checks => tr!("cables.list.checks"),
-                _ => tr!("inspector.levels.device"),
-            },
-        }
+        crate::text::by_id(self.panel().name)
+    }
+
+    /// The card's name in the `ui.pin` command.
+    pub fn word(self) -> &'static str {
+        self.panel().word
     }
 
     /// The column the card starts in.
     pub fn home(self) -> Column {
-        if self.is_navigation() { Column::Left } else { Column::Right }
+        self.panel().home
     }
 }
 
@@ -131,9 +164,9 @@ impl Default for Cards {
 }
 
 impl Cards {
-    /// The app starts: of the cards about what is selected only the pinned ones are open, however they were left.
+    /// The app starts: of the cards about what is selected, and Agent, only the pinned ones are open, however they were left.
     pub fn start(&mut self) {
-        for c in Card::SELECTION {
+        for c in Card::SELECTION.into_iter().chain([Card::Agent]) {
             self.open[c.index()] = self.is_pinned(c);
         }
     }
@@ -310,7 +343,7 @@ pub struct CardPlaces {
 
 impl Default for CardPlaces {
     fn default() -> Self {
-        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History], right: Card::SELECTION.to_vec(), free: Vec::new() }
+        CardPlaces { left: Vec::new(), right: Vec::new(), free: Vec::new() }.normalized()
     }
 }
 
@@ -326,19 +359,10 @@ impl CardPlaces {
         };
         for c in Card::ALL {
             if !seen[c.index()] {
-                match c.home() {
-                    Column::Left => out.left.push(c),
-                    Column::Right => out.right.push(c),
-                }
+                out.put(c, c.home());
             }
         }
         out
-    }
-
-    /// Every card in the order it stands on the screen: the left column, the right one, then the free cards.
-    pub fn in_order(&self) -> Vec<Card> {
-        let p = self.normalized();
-        p.left.iter().chain(&p.right).copied().chain(p.free.iter().map(|f| f.card)).collect()
     }
 
     /// Take `card` out of its place.
@@ -360,10 +384,17 @@ impl CardPlaces {
         }
     }
 
-    /// Send `card` back to the foot of its home column.
-    pub fn send_home(&mut self, card: Card) {
+    /// Put `card` in column `col`, before the first card there that comes after it in [`PANELS`].
+    pub fn put(&mut self, card: Card, col: Column) {
         self.remove(card);
-        self.column_mut(card.home()).push(card);
+        let list = self.column_mut(col);
+        let at = list.iter().position(|c| c.index() > card.index()).unwrap_or(list.len());
+        list.insert(at, card);
+    }
+
+    /// Send `card` back to its home column.
+    pub fn send_home(&mut self, card: Card) {
+        self.put(card, card.home());
     }
 
     /// The column `card` is in (none: free).
@@ -418,22 +449,5 @@ pub fn drop_at(drag: &CardDrag, left: Option<Rect>, right: Option<Rect>, heads: 
     match col {
         Some(c) => Drop::Column(c, heads(c).iter().filter(|h| h.center().y < p.y).count()),
         None => Drop::Free(pos2(drag.top_left().x, drag.top_left().y)),
-    }
-}
-
-impl Card {
-    /// The card's name in the `ui.pin` command: `browser`, `devices`, `history`, `page`, `device`, `symbol`,
-    /// `checks`, `symbol_library`.
-    pub fn word(self) -> &'static str {
-        match self {
-            Card::Browser => "browser",
-            Card::Devices => "devices",
-            Card::History => "history",
-            Card::Page => "page",
-            Card::Device => "device",
-            Card::Symbol => "symbol",
-            Card::Checks => "checks",
-            Card::SymbolLibrary => "symbol_library",
-        }
     }
 }

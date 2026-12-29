@@ -435,6 +435,7 @@ impl App {
                     self.leave_list();
                 }
             }
+            A::DeviceMenu(device, what) => self.device_do(device, what),
             // A drag has nowhere to go with no page shown.
             A::PlaceDevice { dragged: true, .. } if self.shell.page_rect.is_none() => {}
             A::PlaceDevice { device, dragged } => self.place_device(device, dragged),
@@ -918,16 +919,18 @@ impl App {
     }
 
     /// Make `page` the active page: a command waiting at a prompt is cancelled first (nothing written), then the page is
-    /// shown in the one page window. A preview of that page closes. The workspace stays.
+    /// shown in the one page window. Add Reference goes on there with the first end it has. A preview of that page closes. The workspace stays.
     ///
     /// # Errors
     /// No project, or the page cannot be shown (echoed at the command line).
     pub(crate) fn open_page_here(&mut self, page: PageId) -> Result<(), AppError> {
         let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+        let kept = self.keep_reference();
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
         let r = p.open_page(&mut self.cad.session, page).map(|_| ());
+        self.resume_reference(kept);
         if let Err(e) = &r {
             self.cad.session.echo(e.clone().to_string());
         }
@@ -943,11 +946,13 @@ impl App {
     /// is cancelled first; the workspace stays): its rows as last worked out, followed from there ([`App::follow_lists`]). Returns whether it is
     /// shown; a refusal is echoed.
     pub fn show_sheet(&mut self, page: PageId, sheet: usize) -> bool {
+        let kept = self.keep_reference();
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
         let Some(p) = self.project.clone() else { return false };
         let r = p.open_sheet(&mut self.cad.session, page, sheet);
+        self.resume_reference(kept);
         if let Err(e) = &r {
             self.cad.session.echo(e.to_string());
         }

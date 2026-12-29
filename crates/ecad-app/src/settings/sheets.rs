@@ -14,6 +14,7 @@ use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use ecad_electrical::devices::commands::devices::{Tagsettings, TagsettingsParams};
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
 use ecad_electrical::pages::commands::sheets::{ProjectReply, ReferenceStyleWord};
 use ecad_electrical::properties::{PropsView, Target};
@@ -151,6 +152,9 @@ pub struct ProjectProps {
     prefixes_orig: Vec<(String, String)>,
     /// Starter symbol key → its prefix as the project uses it (`-K`).
     pub prefixes: Vec<(String, String)>,
+    letters_orig: BTreeMap<String, String>,
+    /// Type letter → what it stands for (`K`: Contactors and relays), filled from `tagsettings {}`; blank with nothing typed.
+    pub letters: BTreeMap<String, String>,
     colour_style_orig: ColourWords,
     /// How label colours are written.
     pub colour_style: ColourWords,
@@ -248,6 +252,8 @@ impl ProjectProps {
             padding,
             prefixes_orig: prefixes.clone(),
             prefixes,
+            letters_orig: BTreeMap::new(),
+            letters: BTreeMap::new(),
             colour_style_orig: colour_style,
             colour_style,
             label_height_orig: label_height.clone(),
@@ -289,6 +295,12 @@ impl ProjectProps {
         }
     }
 
+    /// Fill what each type letter stands for from `tagsettings {}`'s reply.
+    pub(crate) fn fill_letters(&mut self, words: BTreeMap<String, Option<String>>) {
+        self.letters = words.into_iter().map(|(l, w)| (l, w.unwrap_or_default())).collect();
+        self.letters_orig.clone_from(&self.letters);
+    }
+
     /// The sheet the fields describe, or why it cannot be.
     pub fn sheet(&self) -> Result<SheetSpec, AppError> {
         let words = |b: bool| if b { "letters" } else { "numbers" };
@@ -305,8 +317,8 @@ impl ProjectProps {
         })
     }
 
-    /// The command lines writing what changed in this popout, one per line (`projectprops`, then
-    /// `textstyle` for the Text section); `None` when nothing did.
+    /// The command lines writing what changed in this popout, one per line (`projectprops`, `tagsettings` for what the type
+    /// letters stand for, then `textstyle` for the Text section); `None` when nothing did.
     pub fn line(&self) -> Result<Option<String>, AppError> {
         // Both halves: a field unchanged since the copy was taken writes nothing, so a topic page writes only what
         // it shows (the revision scheme is on Revisions, with the Settings copy's rows).
@@ -316,6 +328,16 @@ impl ProjectProps {
         let mut lines: Vec<String> = Vec::new();
         if !p.is_empty() {
             lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(AppError::from)?);
+        }
+        let words: BTreeMap<String, Option<String>> = self
+            .letters
+            .iter()
+            .filter(|(l, w)| self.letters_orig.get(*l).map_or("", String::as_str) != w.trim())
+            .map(|(l, w)| (l.clone(), Some(w.trim().to_string())))
+            .collect();
+        if !words.is_empty() {
+            let p = TagsettingsParams { letter_words: Some(words), ..Default::default() };
+            lines.push(ecad_engine::commands::line::<Tagsettings>(&p).map_err(AppError::from)?);
         }
         if self.popout == Popout::Settings
             && let Some(t) = &self.text
@@ -656,6 +678,9 @@ impl ProjectProps {
                 });
             });
         });
+        ui.add_enabled_ui(!ro, |ui| {
+            prim::property_row(ui, tr!("settings.sheets.type_letters"), |ui| self.letter_rows(ui));
+        });
         // Numbering.
         ui.add_space(space::M);
         prim::caption(ui, tr!("settings.sheets.numbering_caption"));
@@ -664,6 +689,23 @@ impl ProjectProps {
                 .show(ui)
                 .on_hover_text(tr!("settings.sheets.new_devices_get_k_1_cables"));
             prim::author_id(&r, "ecad.settings.provisional");
+        });
+    }
+
+    /// What each type letter stands for: the letters of the project, and those typed as a prefix above.
+    fn letter_rows(&mut self, ui: &mut egui::Ui) {
+        let typed = self.prefixes.iter().filter_map(|(_, p)| ecad_model::naming::prefix::TagPrefix::typed(p)).map(|p| p.to_string());
+        let shown: std::collections::BTreeSet<String> = typed.chain(self.letters_orig.keys().cloned()).collect();
+        egui::Grid::new("ecad.projectsettings.letters").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
+            for (i, letter) in shown.into_iter().enumerate() {
+                let name = tr!("settings.sheets.letter_stands_for", letter = letter.clone());
+                ui.allocate_ui(egui::vec2(SHORT_W, size::CONTROL), |ui| prim::body(ui, &letter, true));
+                let id = format!("ecad.projectsettings.letter.{letter}");
+                TextEntry::new(self.letters.entry(letter).or_default(), &name).author_id(&id).width(LETTER_WORDS_W).show(ui);
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
+            }
         });
     }
 
@@ -759,6 +801,8 @@ const FIELD_W: f32 = size::LABEL_COLUMN * 2.5;
 const SHORT_W: f32 = size::LABEL_COLUMN / 2.0;
 /// A symbol's name beside its prefix box.
 const PREFIX_NAME_W: f32 = 200.0;
+/// What a type letter stands for.
+const LETTER_WORDS_W: f32 = PREFIX_NAME_W;
 
 /// One row of the Revisions dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]

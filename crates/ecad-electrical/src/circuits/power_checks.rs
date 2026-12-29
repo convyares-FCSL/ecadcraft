@@ -212,7 +212,7 @@ impl Rows<'_> {
         let mut out = Vec::new();
         let Some(d) = doc.devices().get(&c) else { return out };
         if load_tree::lacks_supply_side(doc, c) {
-            let said = Sentence::new("{tag} has no supply side: set the side of its points in Properties, Symbol, Connection points");
+            let said = Sentence::new("{tag} has no supply side: set the side of its points in Symbol properties, under Connection points");
             out.push(device_row(places, Kind::PowerNoSupplySide, c, said.with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)))));
         }
         let ignored = if d.datasheet.power.is_empty() { Vec::new() } else { d.datasheet.power.ignored() };

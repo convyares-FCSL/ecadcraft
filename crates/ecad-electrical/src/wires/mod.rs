@@ -130,7 +130,18 @@ pub fn continuation_aid(name: &str, caption: Option<&str>) -> Result<Aid, CmdErr
         Some(c) => Some(ecad_model::objects::aid::Caption::new(&c).map_err(|_| CmdError::refused(crate::continuations::CAPTION_RULE))?),
         None => None,
     };
-    Ok(Aid::Continuation { name: Some(name), caption, direction: None })
+    Ok(Aid::Continuation { name: Some(name), caption, direction: None, link: None })
+}
+
+/// A continuation with no name, joined by its link alone, with `caption`, checked.
+///
+/// # Errors
+/// The caption rule ([`crate::continuations::CAPTION_RULE`]).
+pub fn unnamed_continuation(caption: Option<&str>) -> Result<Aid, CmdError> {
+    let caption = crate::continuations::caption_text(caption)?
+        .map(|c| ecad_model::objects::aid::Caption::new(&c).map_err(|_| CmdError::refused(crate::continuations::CAPTION_RULE)))
+        .transpose()?;
+    Ok(Aid::Continuation { name: None, caption, direction: None, link: None })
 }
 
 /// A continuation name as typed, checked: trimmed, 1-16 letters, digits or `+ - / . _`.

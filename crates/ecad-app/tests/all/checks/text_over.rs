@@ -160,7 +160,7 @@ fn a_change_reads_the_pages_it_reaches_again_and_the_rows_stay_right() {
     let steps: [(&str, Value); 6] = [
         ("setprop", json!({"device": coil.hex(), "key": "tag", "value": "-K77777"})),
         ("setdefault", json!({"key": "wiring.label_form", "value": "inline"})),
-        ("setdefault", json!({"key": "tags.location", "value": "none"})),
+        ("setdefault", json!({"key": "tags.form", "value": "full"})),
         ("u", json!({})),
         ("u", json!({})),
         ("u", json!({})),

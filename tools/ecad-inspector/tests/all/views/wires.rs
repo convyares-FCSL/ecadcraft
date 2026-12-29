@@ -409,6 +409,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()),
         caption: None,
         direction: None,
+        link: None,
     };
     let slash = |id: ItemId, page: PageId| Op::AddItem {
         id,
