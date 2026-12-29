@@ -749,7 +749,7 @@ impl Checks {
         if !reached.is_empty() {
             let had = self.keys_in(Key::LoadDrop(DeviceId(0))..=Key::LoadDrop(DeviceId(u128::MAX)));
             let had = had.filter_map(|k| if let Key::LoadDrop(d) = k { Some(d) } else { None }).collect();
-            self.set_load_drops(crate::circuits::load_drop::reached(doc, power.tree(), kept, &reached, &had));
+            self.set_load_drops(crate::circuits::load_drop::reached(doc, power, kept, &reached, &had));
         }
         // A cable's style rows are at its first drawing too.
         let drawn = |c: &Check| matches!(c.object, Object::Cable(k) if scope.cables.contains(&k));

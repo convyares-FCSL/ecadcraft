@@ -15,6 +15,8 @@
 //! - **placed**, **changed**: `place` of a symbol on a free place of the first page, and `setprop heat loss` on the device it
 //!   makes, Checks kept, each with what follows it: a lamp, which draws current, and a push button, which feeds and draws nothing.
 //!
+//! The tiers' own projects have no source; [`crate::supplied`] makes one that has.
+//!
 //! Each full build is the evidence for whether a piece keeps an update map: one is kept only where it
 //! costs more than about 5 ms per edit on the large project.
 

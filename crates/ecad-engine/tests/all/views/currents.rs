@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::circuits::{load_tree, power_checks};
-use ecad_electrical::dev::worked_out;
+use ecad_electrical::dev::{Counted, counted, worked_out};
 use ecad_electrical::views::{EngineInputs, Pending, Views};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::default_potential_id;
@@ -37,8 +37,30 @@ struct P {
 type Points = Vec<ConnectionPointId>;
 
 impl P {
-    /// A supply of 24 V behind a breaker on L1, and `n` breakers of its own with a load on each: `2 n + 2` devices.
+    /// A supply of 24 V behind a breaker on L1, and `n` breakers of its own with a load on each: `2 n + 3` devices.
     fn new(n: usize) -> P {
+        let mut p = P::empty();
+        p.supply(n);
+        p.views.checks(p.ledger.document(), 1e-6);
+        p
+    }
+
+    /// `n` supplies, each as [`P::new`] draws one with four breakers and in an enclosure of its own. Their nets are apart, on
+    /// the same potentials.
+    fn areas(n: usize) -> P {
+        let mut p = P::empty();
+        for _ in 0..n {
+            let before: BTreeSet<DeviceId> = p.doc().devices().keys().copied().collect();
+            p.supply(4);
+            let new = p.doc().devices().keys().filter(|c| !before.contains(c)).copied().collect();
+            p.enclose(new);
+        }
+        p.views.checks(p.ledger.document(), 1e-6);
+        p
+    }
+
+    /// With the supplies of the potentials, and no device.
+    fn empty() -> P {
         // The checks of verify mode go through the whole project: not what is counted here.
         ecad_model::document::ledger::set_verify_every(1_000_000);
         let look = Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
@@ -54,6 +76,11 @@ impl P {
             }
         }
         p.edit(vec![Op::SetProjectSettings { before, after }]);
+        p
+    }
+
+    fn supply(&mut self, n: usize) {
+        let p = self;
         let (_, main) = p.breaker(10.0);
         let line = p.device(DeviceType::General, &[("1", None)]).1[0];
         let psu = Psu { output_current: Some(Amps(40.0)), input_current: Some(Amps(5.0)), ..Psu::default() };
@@ -68,8 +95,6 @@ impl P {
             p.wire(back, x[1], Some("0V"));
             (from, back) = (q[0], x[1]);
         }
-        p.views.checks(p.ledger.document(), 1e-6);
-        p
     }
 
     fn id(&mut self) -> u128 {
@@ -194,16 +219,16 @@ impl P {
         Op::ModifyConnectionPoint { id, after: ConnectionPoint { role, ..before.clone() }, before }
     }
 
-    /// An enclosure that loses 2 W for each kelvin, with every device made so far in it.
-    fn enclose(&mut self) {
+    /// An enclosure that loses 2 W for each kelvin, with `devices` in it.
+    fn enclose(&mut self, devices: Vec<DeviceId>) {
         let at = LocationId(self.id());
-        let location = Location::new(at, ListTag::new("+CAB1").unwrap());
+        let location = Location::new(at, ListTag::new(&format!("+CAB{}", self.doc().enclosures().len() + 1)).unwrap());
         let heat = EnclosureHeat { ambient: Some(Celsius(30.0)), transfer: Some(HeatTransfer::Typed(2.0)), ..EnclosureHeat::default() };
         let mut enclosure = Enclosure::new(at, Size3::new(800.0, 1200.0, 300.0), Size2::new(730.0, 1130.0));
         enclosure.heat = Some(heat);
         let id = EnclosureId(self.id());
         let mut ops = vec![Op::AddDesignation(DesignationEntry::Location(location)), Op::CreateEnclosure { id, enclosure }];
-        for c in self.doc().devices().keys().copied().collect::<Vec<_>>() {
+        for c in devices {
             ops.push(self.change(c, |d| {
                 d.location = Place::manual(Some(at));
                 d.datasheet.power.heat_loss = Some(Watts(3.0));
@@ -315,6 +340,104 @@ fn an_edit_of_a_device_or_a_wire_works_out_the_circuits_it_reaches_alone() {
         let none = ["a device that draws nothing placed", "the same undone", "a load described"].contains(&name);
         assert_eq!(n == 0, none, "{name}: {n}");
     }
+}
+
+/// What is read for the power and the currents, and by what name it is said.
+const READ: [(Counted, &str); 7] = [
+    (Counted::Source, "sources"),
+    (Counted::Net, "nets"),
+    (Counted::Device, "devices"),
+    (Counted::Wire, "wires"),
+    (Counted::Point, "points"),
+    (Counted::Return, "nets on the way back"),
+    (Counted::Enclosed, "devices of an enclosure"),
+];
+
+/// What each edit of a device or a wire reads, by name, in a project of `devices`.
+fn read_by_each(devices: usize) -> Vec<(&'static str, [u64; 7])> {
+    let mut p = P::areas(devices / 11);
+    for (what, name) in READ {
+        assert!(counted(what) > 0, "the whole project worked out reads {name}");
+    }
+    let of = |p: &P, is: fn(&DeviceType) -> bool| -> Vec<DeviceId> {
+        p.doc().devices().iter().filter(|(_, d)| is(&d.device_type)).map(|(c, _)| *c).collect()
+    };
+    let loads = of(&p, |t| matches!(t, DeviceType::Load(_)));
+    let breakers = of(&p, |t| matches!(t, DeviceType::Protection(_)));
+    let mut out = Vec::new();
+    let mut edit = |p: &mut P, name: &'static str, ops: Option<Vec<Op>>| {
+        let before = READ.map(|(what, _)| counted(what));
+        match ops {
+            Some(ops) => p.edit(ops),
+            None => p.undo(),
+        };
+        let after = READ.map(|(what, _)| counted(what));
+        out.push((name, std::array::from_fn(|i| after[i] - before[i])));
+        p.check(name);
+    };
+    let (_, _, ops) = p.made(DeviceType::General, &[("1", None), ("2", None)]);
+    edit(&mut p, "a device that draws nothing placed", Some(ops));
+    let (x, on_x, ops) = p.made(DeviceType::Load(drawing(0)), &[("X1", None), ("X2", None)]);
+    edit(&mut p, "a load placed", Some(ops));
+    let op = p.change(x, |d| d.device_type = DeviceType::Load(drawing(1)));
+    edit(&mut p, "its power typed", Some(vec![op]));
+    let op = p.change(loads[1], |d| d.device_type = DeviceType::Load(drawing(3)));
+    edit(&mut p, "the power of a wired load changed", Some(vec![op]));
+    let op = p.change(breakers[1], |d| {
+        d.device_type = DeviceType::Protection(Protection::Mcb(Breaker { rated_current: Some(Amps(6.0)), ..Breaker::default() }));
+    });
+    edit(&mut p, "a breaker rated", Some(vec![op]));
+    let place = p.doc().devices()[&loads[0]].location;
+    let op = p.change(x, |d| d.location = place);
+    edit(&mut p, "a load put in an enclosure", Some(vec![op]));
+    let mcb = Breaker { rated_current: Some(Amps(2.0)), ..Breaker::default() };
+    let (q, on_q, ops) = p.made(DeviceType::Protection(Protection::Mcb(mcb)), &[("1", IN), ("2", OUT)]);
+    edit(&mut p, "a breaker placed", Some(ops));
+    let (rail, back) = (p.point(breakers[1], "1"), p.point(loads[0], "X2"));
+    for (name, a, b, on) in [
+        ("the breaker wired to its load", on_q[1], on_x[0], None),
+        ("the load wired to 0V", back, on_x[1], Some("0V")),
+        ("the breaker wired to 24V", rail, on_q[0], Some("24V")),
+    ] {
+        let (_, op) = p.drawn(a, b, on);
+        edit(&mut p, name, Some(vec![op]));
+    }
+    let feed = p.wires_at(on_q[0])[0];
+    let op = p.deleted(feed);
+    edit(&mut p, "its feed deleted", Some(vec![op]));
+    edit(&mut p, "the same undone, the feed back", None);
+    let lead = p.wires_at(on_x[0])[0];
+    let moved = vec![p.deleted(lead), p.drawn(on_q[1], p.point(loads[2], "X1"), None).1];
+    edit(&mut p, "a wire moved to another load", Some(moved));
+    edit(&mut p, "the same undone, the wire back", None);
+    let ops = p.split(lead);
+    edit(&mut p, "a contact placed on a wire", Some(ops));
+    let op = p.with_role(on_q[1], None);
+    edit(&mut p, "a point's role taken away", Some(vec![op]));
+    edit(&mut p, "the same undone, the role back", None);
+    let ops = p.cut_out(q);
+    edit(&mut p, "a wired breaker deleted", Some(ops));
+    edit(&mut p, "the same undone, the breaker back", None);
+    let ops = p.cut_out(loads[1]);
+    edit(&mut p, "a load in the middle deleted, its 0V with it", Some(ops));
+    out
+}
+
+#[test]
+fn an_edit_of_a_device_or_a_wire_reads_the_circuits_it_reaches_alone() {
+    let (few, many) = (read_by_each(44), read_by_each(440));
+    let mut more = Vec::new();
+    for ((name, few), (_, many)) in few.iter().zip(&many) {
+        println!("{name}: {few:?} {many:?}");
+        for (i, (_, what)) in READ.iter().enumerate() {
+            if many[i] > few[i] + 3 {
+                more.push(format!("{name}: {} {what} read among 44 devices, {} among 440", few[i], many[i]));
+            }
+        }
+    }
+    assert!(more.is_empty(), "{more:#?}");
+    let all: Vec<u64> = (0..READ.len()).map(|i| few.iter().map(|(_, n)| n[i]).sum()).collect();
+    println!("in all: {all:?}");
 }
 
 /// Numbers that come the same every time.
@@ -454,7 +577,11 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
 
 fn many_edits(seed: u64, edits: usize) {
     let (mut p, mut rng) = (P::new(6), Rng(seed));
-    p.enclose();
+    if seed.is_multiple_of(2) {
+        p = P::areas(3);
+    } else {
+        p.enclose(p.doc().devices().keys().copied().collect());
+    }
     p.check("as built");
     let mut undone = 0;
     for i in 0..edits {
@@ -474,7 +601,7 @@ fn many_edits(seed: u64, edits: usize) {
 
 #[test]
 fn what_is_kept_is_what_the_whole_project_gives_after_any_edit_and_undo() {
-    for seed in [3, 5, 8] {
+    for seed in [3, 5, 8, 10] {
         many_edits(seed * 0x9e37_79b9, 30);
     }
 }

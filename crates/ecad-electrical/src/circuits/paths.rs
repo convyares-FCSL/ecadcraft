@@ -97,6 +97,30 @@ impl<'d> Paths<'d> {
         }
     }
 
+    /// Every net: for what goes by all of them.
+    pub(crate) fn every_net(&self) -> impl Iterator<Item = (NetKey, &ecad_model::NetData)> {
+        self.doc.connectivity().nets().inspect(|_| {
+            #[cfg(feature = "test-counts")]
+            crate::dev::count(crate::dev::Counted::Net);
+        })
+    }
+
+    /// Every device: for what goes by all of them.
+    pub(crate) fn every_device(&self) -> impl Iterator<Item = (DeviceId, &ecad_model::Device)> {
+        self.doc.devices().iter().map(|(c, d)| (*c, d)).inspect(|_| {
+            #[cfg(feature = "test-counts")]
+            crate::dev::count(crate::dev::Counted::Device);
+        })
+    }
+
+    /// Every wire: for what goes by all of them.
+    pub(crate) fn every_wire(&self) -> impl Iterator<Item = (ecad_model::WireId, &ecad_model::Wire)> {
+        self.doc.wires().iter().map(|(w, x)| (*w, x)).inspect(|_| {
+            #[cfg(feature = "test-counts")]
+            crate::dev::count(crate::dev::Counted::Wire);
+        })
+    }
+
     /// Strip `c`; none for any other device.
     pub(crate) fn strip(&self, c: DeviceId) -> Option<Arc<Strip>> {
         let d = self.doc.devices().get(&c).filter(|d| matches!(d.device_type, DeviceType::TerminalStrip(_)))?;
@@ -138,6 +162,8 @@ impl<'d> Paths<'d> {
     /// Count `points` looked at.
     pub(crate) fn look(&self, points: usize) {
         self.looked_at.set(self.looked_at.get() + points);
+        #[cfg(feature = "test-counts")]
+        (0..points).for_each(|_| crate::dev::count(crate::dev::Counted::Point));
     }
 
     /// How many times a point was looked at to follow the nets.

@@ -22,7 +22,8 @@ use ecad_model::connectivity::wiring;
 use ecad_model::{ConnectionPointId, DeviceType, NetKey, Node as On, PotentialId, WireId};
 
 use super::graph::Graph;
-use super::load_tree::{self, LoadTree, SourceKey, SourceType, To, Walk};
+use super::links::Links;
+use super::load_tree::{self, LoadTree, SourceKey, To, Walk};
 use super::trace::{self, Step};
 use super::wire_loads::{Directions, Node};
 
@@ -37,14 +38,17 @@ pub(super) struct Fed {
 /// The sources that feed each wire of a net that more than one of them comes to.
 pub(super) type AtOnce = BTreeMap<WireId, Arc<[Fed]>>;
 
-/// Of each wire where the ways of several sources of `tree` meet, those that feed it.
-pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, directions: &mut Directions<'_>) -> AtOnce {
-    let sources = || tree.sources.iter().filter(|(_, (ty, _))| *ty != SourceType::PlcBackplane);
-    let mut seen: BTreeSet<NetKey> = BTreeSet::new();
-    let shared: BTreeSet<NetKey> = sources().flat_map(|(_, (_, w))| w.nets.iter().copied()).filter(|n| !seen.insert(*n)).collect();
+/// Of each wire where the ways of several sources of `tree` meet, those that feed it: of every net, or of the nets `on` alone.
+pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, links: &Links, directions: &mut Directions<'_>, on: Option<&BTreeSet<NetKey>>) -> AtOnce {
+    let several = |n: &NetKey| links.count_on(*n) > 1;
+    let shared: BTreeSet<NetKey> = match on {
+        Some(on) => on.iter().copied().filter(several).collect(),
+        None => links.nets().filter(several).collect(),
+    };
+    let sources: BTreeSet<&SourceKey> = shared.iter().flat_map(|n| links.on(*n)).collect();
     let mut by: BTreeMap<WireId, Vec<&SourceKey>> = BTreeMap::new();
-    for (key, (_, walk)) in sources() {
-        if walk.nets.iter().any(|n| shared.contains(n)) {
+    for key in sources {
+        if let Some((_, walk)) = tree.sources.get(key) {
             for w in fed_through(doc, key, walk, &shared, directions) {
                 by.entry(w).or_default().push(key);
             }
