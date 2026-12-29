@@ -331,7 +331,7 @@ calculate is in [circuits.md](circuits.md).
 | [Cable core not assigned (slash or add a wire, or mark it spare)](checks/cables.md#cable-core-not-assigned-slash-or-add-a-wire-or-mark-it-spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | [Core landed at one end only](checks/cables.md#core-landed-at-one-end-only) | `core-one-end` | Warning |
 | [Core's stored place disagrees with the drawing](checks/cables.md#cores-stored-place-disagrees-with-the-drawing) | `core-place-stale` | Error |
-| [Cable slash does not meet a core it shows](checks/cables.md#cable-slash-does-not-meet-a-core-it-shows) | `slash-misses-core` | Warning |
+| [Cable line does not meet a core it shows](checks/cables.md#cable-line-does-not-meet-a-core-it-shows) | `slash-misses-core` | Warning |
 | [Cable not in the drawing yet](checks/cables.md#cable-not-in-the-drawing-yet) | `cable-not-drawn` | Note (a warning in the release check) |
 | [Cable with no length](checks/cables.md#cable-with-no-length) | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
 | [Cable end drawn away from its plan](checks/cables.md#cable-end-drawn-away-from-its-plan) | `cable-end-off-plan` | Warning |

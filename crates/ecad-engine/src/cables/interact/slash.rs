@@ -364,8 +364,8 @@ impl Interactive for CableSlash {
             return Prompt::new(CABLE_PROMPT, Accept::TEXT).kw(&["New"]).default("New");
         }
         match self.first {
-            None => Prompt::new("Specify first point of cable slash", Accept::POINT).kw(&[CABLE]),
-            Some(a) => Prompt::new("Specify second point of cable slash", Accept::POINT).kw(&["Undo", CABLE]).base(v2(a)),
+            None => Prompt::new("Specify first point of cable line", Accept::POINT).kw(&[CABLE]),
+            Some(a) => Prompt::new("Specify second point of cable line", Accept::POINT).kw(&["Undo", CABLE]).base(v2(a)),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

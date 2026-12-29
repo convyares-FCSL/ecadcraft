@@ -329,7 +329,7 @@ fn cable_view_by_label_with_screenshots() {
     let empty = screen(&h, 30.0, 22.0);
     click(&mut h, empty);
     assert!(
-        h.state().cad.session.log.last().is_some_and(|l| l.contains("Nothing there. Click a cable slash, a fan or a wire in a cable.")),
+        h.state().cad.session.log.last().is_some_and(|l| l.contains("Nothing there. Click a cable line, a fan or a wire in a cable.")),
         "{:?}",
         h.state().cad.session.log.last()
     );

@@ -2164,7 +2164,7 @@
     "status": "draft"
   },
   "commands.tools.delete_electrical_object_select_one": {
-    "en": "Delete Electrical Object: select one device, wire or cable slash to fill in its ID (use \"wire\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then press Enter.",
+    "en": "Delete Electrical Object: select one device, wire or cable to fill in its ID (use \"wire\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then press Enter.",
     "status": "draft"
   },
   "commands.tools.developer": {
@@ -5483,12 +5483,12 @@
     "en": "Specify where the cable joins",
     "status": "draft"
   },
-  "prompt.cables.interact.slash.specify_first_point_of_cable_slash": {
-    "en": "Specify first point of cable slash",
+  "prompt.cables.interact.slash.specify_first_point_of_cable_line": {
+    "en": "Specify first point of cable line",
     "status": "draft"
   },
-  "prompt.cables.interact.slash.specify_second_point_of_cable_slash": {
-    "en": "Specify second point of cable slash",
+  "prompt.cables.interact.slash.specify_second_point_of_cable_line": {
+    "en": "Specify second point of cable line",
     "status": "draft"
   },
   "prompt.cables.interact.view.select_a_cable_to_switch_its": {
