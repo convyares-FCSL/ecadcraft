@@ -126,6 +126,8 @@ pub enum Action {
     GotoSymbols(Vec<ecad_model::RepresentationId>),
     /// The same, and leave a list that has no page beside it for the workspace the page is shown in.
     OpenSymbols(Vec<ecad_model::RepresentationId>),
+    /// What a device's right-click menu does to it.
+    DeviceMenu(ecad_model::DeviceId, crate::devices::panel::DeviceDo),
     /// Devices tab: start placing what this device has still to draw; `dragged`, the pointer is down and lets go where
     /// it goes.
     PlaceDevice {
@@ -1577,7 +1579,7 @@ fn type_icon(p: &egui::Painter, at: Rect, page: &PageRow, ink: Color32) -> f32 {
 
 /// The right-click menu of `resp`. With the menu open already, a right-click elsewhere on it opens the menu again there: egui
 /// alone takes that click for one outside the menu, and only closes it.
-fn menu_of(resp: &egui::Response, content: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn menu_of(resp: &egui::Response, content: impl FnOnce(&mut egui::Ui)) {
     let popup = egui::Popup::context_menu(resp);
     let popup = if resp.secondary_clicked() { popup.close_behavior(egui::PopupCloseBehavior::IgnoreClicks) } else { popup };
     popup.show(content);

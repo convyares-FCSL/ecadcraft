@@ -40,14 +40,14 @@ A device made with **Add** or **Duplicate**, or by an import, waits under **Not 
 panel. Click its row, then the page, or drag the row onto the page: its own symbol goes there, with its tag, parts and
 location as they are. Rest the pointer on the row to read which symbol. It is one undo step, and Esc, or letting go off the page, leaves everything as it was.
 
-- A device drawn in part shows what comes next after a plus (`+ NO 13/14`, or a connector's other half). The button at
-  the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
+- The mark at the right of a row places the device's next symbol, by click, drag, or Tab and Enter, and its tip says which
+  (`Place -K01: NO contact 13/14`, or a connector's other half); a click on the row itself goes to the device.
 - The main symbol comes first (a contactor's coil), then the contacts its part offers. When more than one could be
-  next (`+ NO or NC`), the symbol search opens with those to choose from.
-- A terminal strip shows the next terminal it offers that no page draws (`+ Terminal 2`), a gap before the end, and a PLC
+  next, the symbol search opens with those to choose from.
+- A terminal strip places the next terminal it offers that no page draws, a gap before the end, and a PLC
   slot its next channel, as the symbol its signal is wired as. Typed: `place {"device":"-X01","at":[100,50]}`, or with
   `pin` the one you want (`"pin":"4"`).
-- A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
+- A device with nothing left to draw has its mark greyed, and its tip says why: it is fully drawn, its part
   lists no contacts, or every terminal its strip offers is drawn.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked.
 
@@ -358,8 +358,11 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
 
 ## Find and list devices
 
-- The **Device browser**, left of the page: search, grouping by **None**, **Location**, **Function** or
-  **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
+- The **Device browser**, left of the page: a search and, on the same line, four buttons that group the devices **By type**,
+  **By location** or **By function**, or list them **Not grouped**. **Not on a page yet** comes first. A type is the letter
+  of the tag with the types of the devices under it (`K Switching`); a location or function has its description beside it. A
+  row says the tag, the description and where the device is drawn. A right-click has **Go to**, **Properties**, **Rename…**,
+  **Place its next symbol**, **Go to in Devices**, **Go to on the panel**, **Duplicate** and **Delete**. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
   number, Parts, Rating, Current drawn, Heat loss (in W, at rated load), Panel (Placed, To place, or a dash

@@ -453,6 +453,7 @@ impl App {
                     self.leave_list();
                 }
             }
+            A::DeviceMenu(device, what) => self.device_do(device, what),
             // A drag has nowhere to go with no page shown.
             A::PlaceDevice { dragged: true, .. } if self.shell.page_rect.is_none() => {}
             A::PlaceDevice { device, dragged } => self.place_device(device, dragged),

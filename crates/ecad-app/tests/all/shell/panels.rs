@@ -156,14 +156,14 @@ fn devices_groups_by_location_with_not_on_a_page_yet_first() {
     h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(4);
     for g in ecad_app::devices::panel::Grouping::ALL {
-        assert!(h.query_by_label(&format!("Group by {}", g.label())).is_some(), "{g:?}");
+        assert!(h.query_by_label(g.label()).is_some(), "{g:?}");
     }
     assert_eq!(h.state().panel.devices.grouping, ecad_app::devices::panel::Grouping::Location);
     assert!(h.query_all_by_label_contains("Device -K").count() > 0, "the device is listed");
-    h.get_by_label("Group by Type").click();
+    h.get_by_label("By type").click();
     h.run_steps(3);
     assert_eq!(h.state().panel.devices.grouping, ecad_app::devices::panel::Grouping::Type);
-    assert!(h.query_by_label_contains("Group -K").is_some(), "grouped by its tag's letter");
+    assert!(h.query_by_label_contains("Group K").is_some(), "grouped by its tag's letter");
 }
 
 /// Location groups by the location stored on the device. A

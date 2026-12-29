@@ -3003,20 +3003,12 @@
     "en": "Filter Devices",
     "status": "draft"
   },
-  "devices.panel.find_a_device_or_tag": {
-    "en": "Find a device or tag",
-    "status": "draft"
-  },
   "devices.panel.from_box": {
     "en": "from box",
     "status": "draft"
   },
   "devices.panel.function_not_set_on_the_device": {
     "en": "Function not set on the device",
-    "status": "draft"
-  },
-  "devices.panel.group_by_grouping": {
-    "en": "Group by {grouping}",
     "status": "draft"
   },
   "devices.panel.group_name_count": {

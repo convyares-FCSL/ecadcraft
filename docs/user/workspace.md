@@ -67,9 +67,9 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
 
 - **Page browser** lists the pages in folders, as thumbnails or a list, with **Find a page**, several
   picked and moved at once, **New page** and **New folder** ([Pages](pages.md)).
-- **Device browser** lists the devices with a search and a grouping (**None**, **Location**,
-  **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
-  eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
+- **Device browser** lists the devices with a search and, on the same line, a button for each grouping (**By type**, **By
+  location**, **By function**, **Not grouped**; by location at first). **Not on a page yet** comes first. A group shows
+  eight devices, then **n more**, and **Show fewer** folds it again. A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new tag. A click goes to the device's first symbol and selects its symbols
   on that page; a device on no page, or drawn in part, is placed from here by click or drag
   ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens the list in Devices ▸ Devices ([Devices](devices.md)).

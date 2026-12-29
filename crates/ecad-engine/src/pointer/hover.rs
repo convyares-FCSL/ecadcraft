@@ -27,7 +27,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         Mapped::Fan(_) if view.map.reference_of(h).is_some() => ecad_electrical::references::cables::hover_lines(doc, view.map.reference_of(h)?)?,
         // The sheet frame and title block: where to change it.
         Mapped::Frame(_) => {
-            vec![format!("Page {}: change it in the Properties panel", ecad_electrical::references::cables::page_number(doc, page)).into()]
+            vec![format!("Page {}: change it in Page properties", ecad_electrical::references::cables::page_number(doc, page)).into()]
         }
         // A device's tag text or terminal label: the device's lens.
         Mapped::Tag(r) => match doc.representations().get(&r)?.subject {

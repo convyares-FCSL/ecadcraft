@@ -131,6 +131,8 @@ pub fn show(ui: &mut Ui, state: &mut Showcase) {
                 );
                 ui.add(IconButton::new(Icon::Search, crate::i18n::t(ui.ctx(), "Search focused")).look(Look::Focus));
                 ui.add(IconButton::new(Icon::Book, Icon::Book.name()).soft().selected(true));
+                ui.add(IconButton::new(Icon::DeviceGrid, Icon::DeviceGrid.name()).framed().soft().selected(true));
+                ui.add(IconButton::new(Icon::LocationBox, Icon::LocationBox.name()).framed());
                 caption(ui, crate::i18n::t(ui.ctx(), "tool 36 px: selected, hover, pressed, normal, disabled; 28 px focused"));
             });
             heading(ui, crate::i18n::t(ui.ctx(), "Pills and badges"));

@@ -23,7 +23,7 @@ type Place = Option<(PageId, Pt)>;
 
 /// The row picked in the list shown.
 #[derive(Debug, Clone)]
-enum Row {
+pub(crate) enum Row {
     Device(DeviceId),
     Strip(DeviceId),
     /// A terminal or an accessory of a strip, and where it is drawn.
@@ -454,7 +454,7 @@ impl App {
         }
     }
 
-    fn duplicate_rows(&mut self, rows: &[Row]) {
+    pub(crate) fn duplicate_rows(&mut self, rows: &[Row]) {
         // A spare of the same type after each: a terminal's wires are its own.
         if let Some(Row::Terminal(..)) = rows.first() {
             return self.edit_picked_positions(PositionEdit::Insert);
@@ -512,7 +512,7 @@ impl App {
         }
     }
 
-    fn delete_rows(&mut self, rows: &[Row]) {
+    pub(crate) fn delete_rows(&mut self, rows: &[Row]) {
         match rows {
             [Row::Terminal(..), ..] => return self.edit_picked_positions(PositionEdit::Delete),
             [Row::Cable(k, _)] => return self.delete_cable(*k),
