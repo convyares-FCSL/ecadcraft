@@ -186,7 +186,7 @@ impl App {
     pub(crate) fn by_hand_lines(&mut self, ui: &mut egui::Ui, table: &Table, wires: &[Wire], by_hand: &mut ByHand) -> bool {
         let was = by_hand.clone();
         let from = tr!("shell.wire_card.from_the_potential");
-        let hint = |own: bool| if own { tr!("shell.wire_card.by_hand") } else { "" };
+        let hint = |own: bool| if own { tr!("wires.taken.by_hand") } else { "" };
         // The one type they all take from their potentials, by its name.
         let first = wires.first().and_then(|w| w.wire_type.as_ref()).filter(|t| wires.iter().all(|w| w.wire_type.as_ref() == Some(*t)));
         let brought = first.and_then(|t| table.type_name(t)).map(|t| tr!("shell.wire_card.type_from_the_potential", name = t.to_string()));
@@ -233,7 +233,7 @@ impl App {
     /// A box for a value by hand; blank, it says where the value comes from. `own`: its text reads.
     fn typed_box(&mut self, ui: &mut egui::Ui, label: &str, id: &str, text: &mut String, own: bool, width: f32) {
         let blank = text.trim().is_empty();
-        let hint = if own && !blank { tr!("shell.wire_card.by_hand") } else { "" };
+        let hint = if own && !blank { tr!("wires.taken.by_hand") } else { "" };
         let entry = TextEntry::new(text, label).author_id(id).placeholder(tr!("shell.wire_card.potentials")).hint(hint);
         let entry = entry.invalid((!blank && !own).then_some("")).width(width);
         let r = in_width(ui, width, |ui| entry.show(ui));
