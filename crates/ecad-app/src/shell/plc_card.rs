@@ -8,10 +8,11 @@
 
 use ecad_canvas::Input;
 use ecad_electrical::commands::input::Words;
-use ecad_electrical::plc::node::SlotType;
+use ecad_electrical::plc::commands::page::left_of;
+use ecad_electrical::plc::node::{SlotType, slots_of};
 use ecad_electrical::plc::{node, overview};
 use ecad_engine::plc::commands::place::Edge;
-use ecad_engine::plc::next::{Choice, MAKE, Make, Next, left_of, slots_of};
+use ecad_engine::plc::next::{Choice, MAKE, Make, Next};
 use ecad_model::{DeviceId, PageId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, row};

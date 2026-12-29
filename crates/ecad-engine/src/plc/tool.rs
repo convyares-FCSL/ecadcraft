@@ -32,6 +32,8 @@ const POINTS: &str = "Points";
 const FLIP: &str = "Flip";
 const ADD: &str = "Add";
 const NEW_NODE: &str = "NewNode";
+/// What a person reads for the options that make one.
+const NAMES: [(&str, &str); 2] = [(ADD, "New slot"), (NEW_NODE, "New node")];
 
 /// A terminal under the pointer: its ring, and the height of the number and the tag beside it, mm.
 const RING: f64 = 2.0;
@@ -198,9 +200,9 @@ impl Plc {
             let (doc, c) = (p.ledger.document(), &p.defaults.plc);
             let (all, now) = match self.asks {
                 Asks::Node => (node::nodes(doc), c.node),
-                _ => (super::next::slots_of(doc, c.node), c.slot),
+                _ => (ecad_electrical::plc::node::slots_of(doc, c.node), c.slot),
             };
-            let left = |c: &ecad_model::DeviceId| self.asks == Asks::Node || super::next::left_of(doc, *c).is_some();
+            let left = |c: &ecad_model::DeviceId| self.asks == Asks::Node || ecad_electrical::plc::commands::page::left_of(doc, *c).is_some();
             Ok((all.into_iter().filter(left).map(|c| tag_words(doc, c)).collect(), now.map(|c| tag_words(doc, c))))
         })
         .unwrap_or_default()
@@ -230,9 +232,9 @@ impl Interactive for Plc {
         };
         match self.asks {
             Asks::Place if next(s).is_some() => {
-                Prompt::new("Specify the slot's first terminal", Accept::POINT).kw(&[NODE, SLOT, POINTS, FLIP, ADD, NEW_NODE]).on_grid()
+                Prompt::new("Specify the slot's first terminal", Accept::POINT).kw(&[NODE, SLOT, POINTS, FLIP, ADD, NEW_NODE]).named(&NAMES).on_grid()
             }
-            Asks::Place => Prompt::new("Choose a slot to place", Accept::POINT).kw(&[NODE, SLOT, ADD, NEW_NODE]),
+            Asks::Place => Prompt::new("Choose a slot to place", Accept::POINT).kw(&[NODE, SLOT, ADD, NEW_NODE]).named(&NAMES),
             Asks::Node => tags("PLC node"),
             Asks::Slot => tags("Slot to place"),
             Asks::Points => {

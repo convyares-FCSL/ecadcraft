@@ -256,10 +256,16 @@ fn child_pictures_of_the_plc_card() {
         point(&mut h, None);
         save(&h, "6-first-half-placed");
         h.state_mut().cad.session.cancel();
-        for (i, p) in drawn(&mut h, big, page) {
-            let wire = run(&mut h, "wire", json!({"points": [[p.x, p.y], [p.x, p.y + 60.0]], "join": false}))["wire"].clone();
-            run(&mut h, "setprop", json!({"wire": wire, "key": "wire.number", "value": (101 + i).to_string()}));
+        // A lamp over each, wired straight to it.
+        for (_, p) in drawn(&mut h, big, page) {
+            run(&mut h, "place", json!({"symbol": "lamp", "at": [p.x, p.y + 62.5]}));
+            let d = doc(&mut h);
+            let ends = ecad_model::connectivity::derive::connection_point_positions(&d, page).into_iter().map(|x| x.2);
+            let end = ends.filter(|q| (q.x - p.x).abs() < 0.01 && q.y > p.y + 1.0).map(|q| q.y).fold(f64::INFINITY, f64::min);
+            run(&mut h, "wire", json!({"points": [[p.x, p.y], [p.x, end]]}));
         }
+        run(&mut h, "renumberwires", json!({}));
+        point(&mut h, None);
         save(&h, "7-wired");
     }
 }

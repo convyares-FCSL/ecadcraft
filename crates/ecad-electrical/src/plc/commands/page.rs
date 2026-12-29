@@ -91,6 +91,11 @@ pub struct PageSlot {
     pub terminals: bool,
 }
 
+/// What of slot `c` is still to be drawn, if anything is.
+pub fn left_of(doc: &Document, c: DeviceId) -> Option<PageSlot> {
+    page_slot(doc, &c.hex()).ok()
+}
+
 /// The slot `slot` names and what its page will show.
 ///
 /// # Errors

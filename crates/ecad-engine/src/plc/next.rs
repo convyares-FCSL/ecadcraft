@@ -2,11 +2,9 @@
 //! project, so the tool card and what is typed at the prompt set the same thing, and the slot under the pointer follows it.
 
 use ecad_electrical::CmdError;
-use ecad_electrical::devices::tags::tag_words;
 use ecad_electrical::plc::channels::first_number;
-use ecad_electrical::plc::commands::page::{self as rules, PageSlot};
-use ecad_electrical::plc::node::{self, NodeRef, SlotType};
-use ecad_electrical::plc::slot_kind_of;
+use ecad_electrical::plc::commands::page::{self as rules, PageSlot, left_of};
+use ecad_electrical::plc::node::{self, NodeRef, SlotType, slots_of};
 use ecad_model::{DeviceId, Document, PageId};
 
 use crate::plc::commands::place::Edge;
@@ -52,25 +50,6 @@ impl Next {
     pub fn points_words(&self) -> Option<String> {
         self.points.map(|(a, b)| format!("{}-{}", a + self.first, b + self.first))
     }
-}
-
-/// What of slot `c` is still to be drawn, if anything is.
-pub fn left_of(doc: &Document, c: DeviceId) -> Option<PageSlot> {
-    rules::page_slot(doc, &c.hex()).ok()
-}
-
-/// The slots of `node` in their order; without one, those in no node, by tag.
-pub fn slots_of(doc: &Document, node: Option<DeviceId>) -> Vec<DeviceId> {
-    let Some(node) = node else {
-        let loose = doc.tagged().map(|(_, c)| c).filter(|c| slot_kind_of(doc, *c).is_some() && !matches!(node::node_ref(doc, *c), NodeRef::Node(_)));
-        let mut v: Vec<(String, DeviceId)> = loose.map(|c| (tag_words(doc, c), c)).collect();
-        v.sort();
-        return v.into_iter().map(|(_, c)| c).collect();
-    };
-    let mut v = node::slots_naming(doc, node);
-    // One without a number after the others.
-    v.sort_by_key(|(_, n)| (n.is_none(), *n));
-    v.into_iter().map(|(c, _)| c).collect()
 }
 
 impl Choice {
