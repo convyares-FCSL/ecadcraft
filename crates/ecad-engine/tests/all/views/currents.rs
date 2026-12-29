@@ -237,7 +237,7 @@ fn motor(i: usize) -> Motor {
 }
 
 fn coil(i: usize) -> Switching {
-    let power = (i % 3 > 0).then(|| Watts(1.0 + i as f64));
+    let power = (!i.is_multiple_of(3)).then_some(Watts(1.0 + i as f64));
     Switching { operator: Operator::Coil(Control { power, voltage: None }), ..OperatorKind::Coil.empty() }
 }
 
@@ -245,8 +245,8 @@ fn slot(node: Option<DeviceId>, i: usize) -> PlcSlot {
     PlcSlot {
         node,
         plc_type: if i.is_multiple_of(4) { PlcType::Cpu(Default::default()) } else { PlcSlot::default().plc_type },
-        power: (i % 3 > 0).then(|| Watts(1.0 + i as f64)),
-        backplane_current_drawn: (i % 2 > 0).then(|| MilliAmps(50.0 * i as f64)),
+        power: (!i.is_multiple_of(3)).then_some(Watts(1.0 + i as f64)),
+        backplane_current_drawn: (!i.is_multiple_of(2)).then_some(MilliAmps(50.0 * i as f64)),
         backplane_capacity: i.is_multiple_of(4).then_some(MilliAmps(1000.0)),
         ..PlcSlot::default()
     }
