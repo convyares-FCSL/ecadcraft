@@ -123,21 +123,29 @@ pub(crate) fn place(room: Rect, spot: Spot, at: Pos2, size: Vec2) -> Pos2 {
     pos2(x.min(most.x).max(room.left()).round(), y.min(most.y).max(room.top()).round())
 }
 
-/// Where the intent line, `size` large, stands at the top of `page` with the card at `card`: in the middle, or beside
-/// the card where that is taken, on the side with more room, or under it when neither side has enough.
+/// The room kept between the intent line and the pointer: what a tool holds there stays in sight.
+const POINTER_ROOM: f32 = 48.0;
+
+/// Where the intent line, `size` large, stands on `page` with the card at `card`, clear of the pointer at `pointer`: at the
+/// top in the middle, or beside the card where that is taken, on the side with more room, or at the foot of the page when
+/// neither side has enough. Where the pointer is, the next of these is taken: the foot, under the card, the top.
 /// A card as tall as the page leaves no place clear of it: the line stands on its foot.
-pub(crate) fn line_beside(page: Rect, card: Option<Rect>, size: Vec2) -> Pos2 {
-    let middle = pos2(page.center().x - size.x / 2.0, page.top() + space::L);
-    let Some(card) = card.filter(|c| c.expand(space::M).intersects(Rect::from_min_size(middle, size))) else { return middle };
-    let (left, right) = (card.left() - page.left(), page.right() - card.right());
-    let needs = size.x + space::XL;
-    if right >= needs && right >= left {
-        pos2(card.right() + space::XL, middle.y)
-    } else if left >= needs {
-        pos2(card.left() - needs, middle.y)
-    } else {
-        pos2(middle.x.max(page.left()), (card.bottom() + space::M).min(page.bottom() - size.y).max(page.top()))
-    }
+pub(crate) fn line_place(page: Rect, card: Option<Rect>, size: Vec2, pointer: Option<Pos2>) -> Pos2 {
+    let x = (page.center().x - size.x / 2.0).max(page.left());
+    let (top, foot) = (pos2(x, page.top() + space::L), pos2(x, (page.bottom() - size.y).max(page.top())));
+    let on_card = |at: Pos2| card.is_some_and(|c| c.expand(space::M).intersects(Rect::from_min_size(at, size)));
+    let beside = card.filter(|_| on_card(top)).and_then(|card| {
+        let (left, right) = (card.left() - page.left(), page.right() - card.right());
+        let needs = size.x + space::XL;
+        let x = if right >= needs && right >= left { Some(card.right() + space::XL) } else { (left >= needs).then(|| card.left() - needs) };
+        x.map(|x| pos2(x, top.y))
+    });
+    let under = card.map(|c| pos2(x, c.bottom() + space::M + 1.0)).filter(|at| at.y <= foot.y);
+    let places = [beside.or(Some(top)), Some(foot), under, Some(top)];
+    let clear = |at: &Pos2| pointer.is_none_or(|p| !Rect::from_min_size(*at, size).expand(POINTER_ROOM).contains(p));
+    let mut free = places.into_iter().flatten().filter(|at| !on_card(*at));
+    let first = free.clone().next();
+    free.find(clear).or(first).unwrap_or(foot)
 }
 
 /// A card for one tool: what its head says and how it starts.
@@ -551,8 +559,25 @@ mod tests {
         for size in [vec2(300.0, 40.0), vec2(700.0, 40.0), vec2(1000.0, 40.0)] {
             for (spot, width) in Spot::ALL.into_iter().flat_map(|s| [(s, 320.0), (s, 700.0)]) {
                 let card = Rect::from_min_size(place(ROOM, spot, pos2(700.0, 150.0), vec2(width, 300.0)), vec2(width, 300.0));
-                let line = Rect::from_min_size(line_beside(ROOM, Some(card), size), size);
+                let line = Rect::from_min_size(line_place(ROOM, Some(card), size, None), size);
                 assert!(!line.intersects(card), "{spot:?} {width} {size:?}: {line:?} on {card:?}");
+            }
+        }
+    }
+
+    /// On a small window the card takes most of the page's width: the line is where the pointer is not.
+    #[test]
+    fn the_line_never_stands_on_the_pointer() {
+        let page = Rect::from_min_max(pos2(290.0, 108.0), pos2(1020.0, 706.0));
+        let size = vec2(570.0, 38.0);
+        for card in [None, Some(Rect::from_min_max(pos2(290.0, 117.0), pos2(706.0, 434.0)))] {
+            for y in (110..706).step_by(4) {
+                for x in (300..1020).step_by(40) {
+                    let p = pos2(x as f32, y as f32);
+                    let line = Rect::from_min_size(line_place(page, card, size, Some(p)), size);
+                    assert!(!line.contains(p) && page.contains_rect(line), "{p:?}: {line:?}");
+                    assert!(card.is_none_or(|c| !c.intersects(line)), "{p:?}: {line:?} on {card:?}");
+                }
             }
         }
     }
