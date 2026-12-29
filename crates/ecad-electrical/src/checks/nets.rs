@@ -370,6 +370,7 @@ pub(crate) fn conductor_checks(
         });
     }
     out.extend(super::between_enclosures::wire_check(doc, enclosures, names, c));
+    out.extend(super::wire_fits::rows(doc, draws, names, c));
     out
 }
 

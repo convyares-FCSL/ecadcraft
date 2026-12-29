@@ -396,6 +396,8 @@ check_kinds! {
     WireTypeUnknown = "wire-type-unknown", Wires, Note, "Wire type not found; drawn without one";
     /// A size typed on a panel wire is below the smallest size of its potential, or of the one that feeds it: one row per wire.
     WireUnderMinimum = "wire-under-minimum", Wires, Warning, "Wire smaller than the minimum size of its potential";
+    /// A terminal a wire lands on, or the ferrule for it, does not take its size: one row for each.
+    WireSizeNotTaken = "wire-size-not-taken", Wires, Warning, "Wire of a size its terminal or ferrule does not take";
     /// A wire type with a part number has no allowance: its BOM row has no length.
     WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
     /// A page's `page.type` names no page type.

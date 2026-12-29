@@ -440,7 +440,7 @@ carries the current.
 **The rule.** The size typed on a panel wire is compared with the **Smallest size** of
 its potential. A wire with no potential of its own, such as the one between a contact and a coil, goes by the potential
 that feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than
-one, the largest minimum counts.
+one, it has no minimum.
 
 **What it leaves out.** Cable cores and busbar runs. Wires with no size, and sizes in AWG. A potential with no minimum.
 A wire with no size typed never has this row: it takes the potential's.
@@ -453,6 +453,28 @@ row.
 potential's. Ignore the row when the smaller wire is meant.
 
 **Settings.** **Smallest size** in **Wiring ▸ Potentials** ([Wires](../wires.md#the-wire-a-potential-takes)). Blank is no minimum.
+
+## Wire of a size its terminal or ferrule does not take
+
+**What it means.** A clamp holds wires of certain sizes. A wire that is too thick does not go in; one that is too thin comes
+loose. A ferrule that is too large does not hold, and one that is too small does not go on.
+
+**The rule.** The wire's size, its own or the one its potential gives it, is compared with **Wire sizes it takes** of the
+terminal at each end, and of the ferrule its wire type has for that size. A terminal's are its own part's, else those of its
+type on the strip, else the project's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
+terminal, and one for the ferrule.
+
+**What it leaves out.** Wires with no size. Parts that do not say which sizes they take, or say so only in the other unit.
+Cable cores and busbar runs. The terminals of devices that are not terminal strips. Several wires in one clamp.
+
+**Fine.** -X1:1 takes 0.14 to 4 mm² and the wire is 2.5 mm². **Not fine.** The wire is 6 mm²: `L1-01 is 6 mm²; terminal -X1:1
+takes 0.14-4`. The same with a ferrule for 0.5 to 1 mm² on a wire of 1.5 mm²: `24V-01 is 1.5 mm²; its ferrule takes 0.5-1`.
+
+**To put it right.** Choose a terminal, or a ferrule, for that size. Or change the wire's size, if the current allows it. If the
+part's sizes were typed wrong, correct them.
+
+**Settings.** **Wire sizes it takes** of a terminal's part, in the strip's Properties or in **Settings**; of a ferrule, `wiresize`
+([Styles](../styles.md)).
 
 ## Wire length not set (set an allowance in Standards)
 

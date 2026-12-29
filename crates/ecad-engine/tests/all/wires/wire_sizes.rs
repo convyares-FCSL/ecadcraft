@@ -126,3 +126,44 @@ fn a_part_says_the_wire_sizes_its_terminals_take() {
     h.run("partset", json!({"device": "-K01", "wire_sizes": null})).unwrap();
     assert_eq!(h.doc().devices()[&c].main.as_ref().unwrap().wire_sizes, None);
 }
+
+/// docs/user/checks/nets.md, "Wire of a size its terminal or ferrule does not take".
+#[test]
+fn a_terminal_or_a_ferrule_that_does_not_take_the_wire_is_a_row() {
+    let mut h = H::new(0x0106_1010);
+    let strip = h.run("place", json!({"symbol": "terminal_block", "at": [100, 50], "tag": "X1"})).unwrap()["device"].clone();
+    h.run("place", json!({"symbol": "terminal_block", "at": [100, 80], "tag": "X2"})).unwrap();
+    let v = h.run("wire", json!({"points": [[100, 50], [100, 80]], "potential": "L1"})).unwrap();
+    h.cfg(|p| p.checks().len());
+    let rows = |h: &mut H, what: &str| -> Vec<String> {
+        h.checks_as_built(what);
+        let all = h.run("checks", json!({"kinds": ["wire-size-not-taken"]})).unwrap();
+        all["checks"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(rows(&mut h, "no part says what it takes"), [""; 0], "{v}");
+
+    // The project's part, then the strip's own.
+    h.run("strippart", json!({"project": true, "item": "terminal_block", "wire_sizes": "0.14-1.5"})).unwrap();
+    let both = rows(&mut h, "the project's terminals");
+    assert!(both.len() == 2 && both.iter().all(|r| r.contains("is 2.5 mm²; terminal -X") && r.ends_with("takes 0.14-1.5")), "{both:?}");
+    h.run("strippart", json!({"strip": strip, "item": "terminal_block", "wire_sizes": "0.14-4"})).unwrap();
+    let one = rows(&mut h, "the strip's own");
+    assert!(matches!(one.as_slice(), [r] if r.contains("terminal -X02:1 takes")), "{one:?}");
+    // One terminal's own part, in AWG alone: nothing is said of mm².
+    h.run("strippart", json!({"strip": strip, "at": "1", "wire_sizes": "26-12 AWG"})).unwrap();
+    assert_eq!(rows(&mut h, "in the other unit"), one);
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(rows(&mut h, "undone"), one);
+
+    // The potential's size changed: its wires with it.
+    let table = rows_with(&mut h, "L1", &json!({"smallest_size": "1.5"}));
+    h.run("wiresettings", json!({"potentials": table})).unwrap();
+    assert_eq!(rows(&mut h, "a size it takes"), [""; 0]);
+
+    // The ferrule of that size, then one for it.
+    h.run("wiresize", json!({"wire_type": "Panel wire", "size": "1.5", "ferrule": {"wire_sizes": "0.5-1"}})).unwrap();
+    let ferrule = rows(&mut h, "the ferrule");
+    assert!(matches!(ferrule.as_slice(), [r] if r.ends_with("is 1.5 mm²; its ferrule takes 0.5-1")), "{ferrule:?}");
+    h.run("wiresize", json!({"wire_type": "Panel wire", "size": "1.5", "ferrule": {"wire_sizes": "1.5"}})).unwrap();
+    assert_eq!(rows(&mut h, "a ferrule for it"), [""; 0]);
+}

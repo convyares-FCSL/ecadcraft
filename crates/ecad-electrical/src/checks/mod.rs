@@ -39,6 +39,7 @@
 //! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
+//! | the parts of a strip's terminals, or the project's for every strip | the wires on that strip, or on every strip ([`wire_fits`]) |
 //! | the wire label settings, a text style, a wire type | every page's own rows |
 //! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
@@ -88,6 +89,7 @@ pub(crate) mod places;
 pub mod stored;
 mod text_over;
 pub(crate) mod view;
+mod wire_fits;
 pub mod words_check;
 
 /// The grid cell size of the geometric checks, in millimetres.
@@ -339,6 +341,7 @@ impl Check {
             | Kind::StyleUnknown
             | Kind::StyleLimits
             | Kind::WireUnderMinimum
+            | Kind::WireSizeNotTaken
             | Kind::WireAllowance
             | Kind::PageTypeUnknown
             | Kind::FolderStartUnknown
@@ -1064,6 +1067,9 @@ impl Scope {
                     let placed = std::iter::once(*id).chain(doc.all_sub_parts_of(*id));
                     self.wires.extend(placed.flat_map(|c| between_enclosures::wires_at(doc, c)));
                 }
+                if before.zip(*after).is_some_and(|(b, a)| wire_fits::terminals_differ(b, a)) {
+                    self.wires.extend(between_enclosures::wires_at(doc, *id));
+                }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
                     self.node(doc, Node::ConnectionPoint(t));
@@ -1196,6 +1202,9 @@ impl Scope {
                 // title block when the project's sheet changes.
                 if before.sheet != after.sheet {
                     self.devices.extend(crate::references::devices::read::placed_tables(doc));
+                }
+                if before.strips.terminal_parts != after.strips.terminal_parts {
+                    self.wires.extend(wire_fits::on_strips(doc));
                 }
                 let (b, a) = (&before.wiring, &after.wiring);
                 if b.neutral_earth_bond != a.neutral_earth_bond {
@@ -1358,14 +1367,11 @@ impl Scope {
                     }
                 }
             }
-            // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
-            | Effect::CheckChoice
-            | Effect::BomOrder
-            | Effect::OutputSet
-            | Effect::Report => {}
+            // What the ferrule of each size takes.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, id, .. } => self.wires.extend(wire_fits::of_type(doc, id)),
+            Effect::Standard { .. } => self.wires.extend(doc.wires().keys().copied()),
+            // Other style records reach only the style rows (above).
+            Effect::Style { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet | Effect::Report => {}
         }
     }
 

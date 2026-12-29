@@ -35,7 +35,10 @@
     "wires.rating.no_drop.temperature": "no highest conductor temperature in the wire type",
     "printed.panel_wire": "Panel wire",
     "registry.label.amps_a": "Amps (A)",
-    "registry.label.resistance_ohm_km": "Resistance (Ω/km)"
+    "registry.label.resistance_ohm_km": "Resistance (Ω/km)",
+    "checks.kind.wire_size_not_taken": "Wire of a size its terminal or ferrule does not take",
+    "checks.which.wire_is_size_terminal_takes": "{wire} is {size}; terminal {terminal} takes {range}",
+    "checks.which.wire_is_size_ferrule_takes": "{wire} is {size}; its ferrule takes {range}"
   },
   "de": {
     "settings.potentials.phase": "Phase",
@@ -73,7 +76,10 @@
     "wires.rating.no_drop.temperature": "keine höchste Leitertemperatur im Drahttyp",
     "printed.panel_wire": "Verdrahtungsleitung",
     "registry.label.amps_a": "Strom (A)",
-    "registry.label.resistance_ohm_km": "Widerstand (Ω/km)"
+    "registry.label.resistance_ohm_km": "Widerstand (Ω/km)",
+    "checks.kind.wire_size_not_taken": "Drahtquerschnitt, den Klemme oder Aderendhülse nicht aufnimmt",
+    "checks.which.wire_is_size_terminal_takes": "{wire} ist {size}; Klemme {terminal} nimmt {range} auf",
+    "checks.which.wire_is_size_ferrule_takes": "{wire} ist {size}; die Aderendhülse nimmt {range} auf"
   },
   "fr": {
     "settings.potentials.phase": "Phase",
@@ -111,6 +117,9 @@
     "wires.rating.no_drop.temperature": "pas de température maximale du conducteur dans le type de fil",
     "printed.panel_wire": "Fil de tableau",
     "registry.label.amps_a": "Courant (A)",
-    "registry.label.resistance_ohm_km": "Résistance (Ω/km)"
+    "registry.label.resistance_ohm_km": "Résistance (Ω/km)",
+    "checks.kind.wire_size_not_taken": "Fil d’une section que sa borne ou son embout n’accepte pas",
+    "checks.which.wire_is_size_terminal_takes": "{wire} est en {size} ; la borne {terminal} accepte {range}",
+    "checks.which.wire_is_size_ferrule_takes": "{wire} est en {size} ; son embout accepte {range}"
   }
 }
