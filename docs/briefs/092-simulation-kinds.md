@@ -69,7 +69,9 @@ letter or a point's number.
 
 ### The figures it starts with
 
-Agreed as a start. Each can be changed for the project in Manage. They are checked against the standards before they are built in.
+Agreed as a start. Each can be changed for the project in Manage. Held against makers' data sheets, not against the standards themselves: the pull-in
+at 85 %, letting go at 50 % (data sheets say 30 to 60 %), 1.13 times for a breaker (an overload relay trips somewhere between 1.05 and 1.2), and the 15 V
+and 5 V of an input (a type 3 input already reads 1 from 11 V). Not found in a source yet: the multiples of the curves, and that of a motor breaker.
 
 | What | Figure |
 | --- | --- |
