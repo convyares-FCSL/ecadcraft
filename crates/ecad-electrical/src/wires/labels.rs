@@ -284,7 +284,7 @@ pub const INLINE_LENGTH: f64 = 10.0;
 /// 1.5 mm number).
 pub const INLINE_PAD: f64 = 0.35;
 /// How far, in millimetres, a wire stops short of the number in its gap, at each end.
-pub const INLINE_GAP: f64 = 1.0;
+pub const INLINE_GAP: f64 = 0.75;
 /// Room between the size and the colour beside an inline number, as a share of their height.
 const INLINE_BESIDE_ROOM: f64 = 0.6;
 /// The size and colour's text height as a share of the number's: the pack prints them at 1.72 mm beside a 2.08 mm

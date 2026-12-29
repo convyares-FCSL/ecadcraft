@@ -1274,7 +1274,8 @@ pub enum ValueTextError {
 /// A conductor's label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
-    /// `<number> <cross-section> <colour>`, missing parts left out; `?` for no number yet: the parts below in one run.
+    /// The number, the cross-section and the colour, [`PART_GAP`] between them, missing parts left out; `?` for no number
+    /// yet: the parts below in one run.
     pub text: String,
     /// The number, with the potential when it shows (`11 24V`, `24V-01`); `?` for no number yet; empty when the wire
     /// shows no number (automatic numbering off and none given, or a core when cores are not numbered).
@@ -1290,6 +1291,10 @@ pub struct Label {
     /// `ecad.provisional`.
     pub provisional: bool,
 }
+
+/// What stands between a label's number, cross-section and colour, wherever it is drawn: twice the space between two words,
+/// so that `24V-01` and `0.5` are not read as one number, and three wires 5 mm apart still have room for their labels.
+pub const PART_GAP: &str = "  ";
 
 /// The label of conductor `c`, the same everywhere it is shown: its net's number (never dropped; `?` when it has
 /// none), its net's potential unless the number came from that potential's sequence ([`NumberKind::AutoFrom`]),
@@ -1354,8 +1359,6 @@ pub fn label_numbered(
     if !core {
         size = cross_section.filter(|v| !v.trim().is_empty());
         colour_part = colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c));
-        words.extend(size.clone());
-        words.extend(colour_part.clone());
     }
     let error = match (net, number.as_deref()) {
         (Some((id, n)), Some(num)) => match doc.settings.wiring.number_by {
@@ -1364,10 +1367,12 @@ pub fn label_numbered(
         },
         _ => false,
     };
-    if words.is_empty() {
+    let parts: Vec<&str> =
+        [Some(number_part.as_str()).filter(|n| !n.is_empty()), size.as_deref(), colour_part.as_deref()].into_iter().flatten().collect();
+    if parts.is_empty() {
         return None;
     }
-    Some(Label { text: words.join(" "), number: number_part, size, colour: colour_part, error, provisional })
+    Some(Label { text: parts.join(PART_GAP), number: number_part, size, colour: colour_part, error, provisional })
 }
 
 /// Whether net `id` (showing `number`) is in a number error: two different fixed numbers, or

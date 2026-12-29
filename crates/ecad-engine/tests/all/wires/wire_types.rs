@@ -130,7 +130,7 @@ fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
 
     let page = h.first_page();
     let w = wire_at(&mut h, 50.0, Some("24V"));
-    assert_eq!(label(&mut h, page, w).as_deref(), Some("24V-01 0.5 BU"));
+    assert_eq!(label(&mut h, page, w).as_deref(), Some("24V-01  0.5  BU"));
     assert_eq!(route_colour(&mut h, page, w), Some(code_colour("BU")), "drawn blue (line_colour wire)");
     assert_eq!(draw_wire_type(&mut h, w).as_deref(), Some("dc24"), "from potential 24V");
     let row = wire_row(&mut h, w);
@@ -159,7 +159,7 @@ fn power_is_ink_at_0_35_and_pe_is_green_yellow() {
     let pe = wire_at(&mut h, 40.0, Some("PE"));
     assert_eq!(route_colour(&mut h, page, l1), None, "power L1 in ink");
     assert_eq!(route_entity(&mut h, page, l1).common.lineweight, Lineweight::Mm100(35));
-    assert_eq!(label(&mut h, page, l1).map(|t| t.ends_with("2.5 BN")), Some(true), "the label keeps the insulation colour");
+    assert_eq!(label(&mut h, page, l1).map(|t| t.ends_with("2.5  BN")), Some(true), "the label keeps the insulation colour");
     assert_eq!(route_colour(&mut h, page, pe), Some(code_colour("GNYE")));
     assert!(thin(route_entity(&mut h, page, pe).common.lineweight), "PE at 0.25");
 }
