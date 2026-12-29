@@ -29,7 +29,7 @@ pub(super) fn parse(text: &str) -> Option<KeyboardShortcut> {
 /// Runs the commands whose keys were pressed.
 pub(super) fn take(app: &mut CadApp, ctx: &egui::Context) {
     let caught = std::mem::take(&mut app.fired_edits);
-    if app.closing.is_some() || framework::widget_has_keyboard(ctx) {
+    if app.hidden || app.closing.is_some() || framework::widget_has_keyboard(ctx) {
         return;
     }
     // Copy, cut and paste come as events, not keys.
@@ -82,6 +82,23 @@ mod tests {
         assert_eq!(shapes(&page), 0);
         press(&mut page, Modifiers::COMMAND | Modifiers::SHIFT);
         assert_eq!(shapes(&page), 1);
+    }
+
+    #[test]
+    fn a_page_that_is_not_shown_takes_no_keys() {
+        let mut page = Page::new();
+        page.app.cmdline("line 0,0 10,0 ");
+        page.app.hidden = true;
+        let undo = Event::Key { key: Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND };
+        page.events(vec![Event::Copy, undo]);
+        assert!(page.app.session.running.is_none());
+        assert_eq!(page.app.session.doc().unwrap().model.iter().count(), 1);
+        // A command that asks hears no typing, and Escape ends it.
+        page.app.cmdline("line 0,0");
+        page.events(vec![Event::Text("5,5".into())]);
+        assert!(page.app.cmd.buffer.is_empty() && page.app.session.prompting());
+        page.keys(&["Escape"]);
+        assert!(!page.app.session.prompting());
     }
 
     #[test]

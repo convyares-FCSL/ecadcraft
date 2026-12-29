@@ -283,6 +283,8 @@ pub struct Shell {
     /// page shown in Draw and in Panels.
     decided_for: Option<PageId>,
     last_page: [Option<PageId>; 2],
+    /// The workspace and tab shown in the last frame.
+    tab_seen: Option<(Workspace, Tab)>,
     /// The workspace and tab whose table [`Shell::lists`] was last set for.
     synced: Option<(Workspace, Tab)>,
     /// Draw or Panels shows its empty screen: no page of its own is open.
@@ -355,6 +357,7 @@ impl Shell {
             window_buttons: false,
             decided_for: None,
             last_page: [None; 2],
+            tab_seen: None,
             synced: None,
             no_page: false,
             opened_in: None,
@@ -493,20 +496,16 @@ impl App {
         }
         self.shell.state.set_workspace(w);
         self.shell.opened_in = None;
-        self.end_command_off_the_page();
+        // Beside a list the page is still shown.
+        if !(self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data) {
+            self.end_command();
+        }
         self.enter_workspace();
     }
 
-    /// A command runs on the page shown: in a workspace that shows no page (Library, a table without the page
-    /// beside it, Publish) it ends, as Esc ends it, so nothing waits unseen and refuses what is done there ("finish
-    /// or cancel the current command first"). A command with a prompt inside another takes more than one cancel;
-    /// at most a few are tried.
-    fn end_command_off_the_page(&mut self) {
-        let w = self.shell.state.workspace;
-        let beside = self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data;
-        if w.shows_page(self.shell.state.tab()) || beside {
-            return;
-        }
+    /// End the running command, as Esc ends it. It runs on the page the person has left: waiting there unseen it would refuse
+    /// what is done elsewhere. A command with a prompt inside another takes more than one cancel; at most a few are tried.
+    fn end_command(&mut self) {
         for _ in 0..4 {
             if self.cad.session.running.is_none() {
                 break;
@@ -645,7 +644,12 @@ impl App {
         let (w, tab) = (self.shell.state.workspace, self.shell.state.tab());
         if !self.main_is_page() {
             self.shell.opened_in = None;
+            // Gone to a tab without the page.
+            if self.shell.tab_seen != Some((w, tab)) && self.shell.page_rect.is_some() && self.shell.state.companion.is_none() {
+                self.end_command();
+            }
         }
+        self.shell.tab_seen = Some((w, tab));
         let own = own_kind(w).filter(|_| w.shows_page(tab));
         let before = own.and_then(|panel| self.last_page_of(panel));
         if let Some(slot) = self.shell.last_page.get_mut(usize::from(shown_is_panel)) {
@@ -806,6 +810,7 @@ impl App {
         self.shell.page_rect = None;
         in_rect(ui, slots.main, "ecad.shell.page", |ui| {
             ui.set_invisible();
+            self.cad.hidden = true;
             self.cad.ui_embedded(ui);
         });
         let under = Rect::from_min_max(egui::pos2(ui.max_rect().left(), slots.title_bar.bottom()), ui.max_rect().max);
@@ -847,6 +852,7 @@ impl App {
                 ui.set_invisible();
             }
             self.take_typed_offer(&ctx);
+            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open;
             self.cad.ui_embedded(ui);
         });
         if let Some(shows) = followed {

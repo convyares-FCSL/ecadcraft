@@ -152,11 +152,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if draw && keymap::take(ctx, "page_next") {
         t.step_page(true);
     }
-    // The empty screen takes the keys that open a page, and no tool's.
-    let draw = draw && !t.shell.no_page;
+    // The page's own keys, only while it is on the screen: the empty screen and Panels ▸ 3D take those that open a page.
+    let page = t.page_in_main() && !t.shell.settings_open;
     let over_main = over_page(ctx, slots);
     let prompting = t.cad.session.prompting();
-    if draw
+    if page
         && !prompting
         && let Some(c) = keymap::take_chord(ctx, "zoom_selection")
     {
@@ -164,19 +164,19 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         t.zoom_to_selection();
     }
     // F turns Multi-wire's corners the other way, at once; it fits the sheet again after.
-    if draw && t.wire_set_running() && !prompt_takes(t, 'F') && take_exact(ctx, Modifiers::NONE, Key::F) {
+    if page && t.wire_set_running() && !prompt_takes(t, 'F') && take_exact(ctx, Modifiers::NONE, Key::F) {
         drop_typed(ctx, 'F');
         t.wire_set_turns();
     }
     // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
-    if draw
+    if page
         && !(prompting && keymap::first("fit").and_then(|c| c.typed_letter()).is_some_and(|l| prompt_takes(t, l)))
         && let Some(c) = keymap::take_chord(ctx, "fit")
     {
         drop_chord(ctx, c);
         t.fit_sheet();
     }
-    if draw {
+    if page {
         action_keys(t, ctx, over_main, prompting);
         if !prompting && t.shell.tools.wheel.is_none() {
             crate::shell::ribbon::run_keyed(t, ctx, over_main);
@@ -186,7 +186,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         return;
     }
     let panel = t.on_panel_page();
-    if prompting {
+    if prompting && page {
         // Pressed again while its group's tool prompts: the next tool of the group, unless the
         // prompt takes that letter (typed text, or a keyword starting with it).
         for (gi, g) in crate::shell::tool_strip::GROUPS.iter().enumerate().filter(|(_, g)| g.group.on_strip(panel)) {
@@ -201,7 +201,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
             }
         }
     } else {
-        for g in crate::shell::tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(panel)) {
+        for g in crate::shell::tool_strip::GROUPS.iter().filter(|g| page && g.group.on_strip(panel)) {
             if let Some(bind) = g.bind
                 && let Some(c) = keymap::take_chord(ctx, bind)
             {
@@ -218,7 +218,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         }
         // Measuring works from every tab, on every page.
         for id in ["measure.distance", "measure.area"] {
-            if let Some(c) = keymap::take_chord(ctx, id) {
+            if page && let Some(c) = keymap::take_chord(ctx, id) {
                 drop_chord(ctx, c);
                 t.ribbon_run(crate::commands::ribbon::Run::Action(id));
             }

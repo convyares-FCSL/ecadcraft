@@ -242,7 +242,7 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
 }
 
 /// A command left running in Draw ends when the workspace shown has no page: after Assign starts the slash,
-/// Library ▸ Title blocks ▸ Duplicate works at once, with no "finish or cancel the current command first".
+/// Library ▸ Title blocks ▸ Duplicate works at once, with nothing to finish or cancel first.
 #[test]
 fn leaving_the_page_ends_the_running_command() {
     let tmp = tempfile::Builder::new().prefix("ecad-059t-leave-").tempdir().unwrap();

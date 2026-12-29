@@ -45,6 +45,10 @@ What names a workspace takes you there: the switcher and its keys, **Go to**, a 
 the last drawn page you had open, and Ctrl+6 the last panel layout page. With none, the workspace says so, and how to open or add one.
 PgUp, PgDn and the arrows in the bottom bar step through the drawn pages in Draw and the panel layout pages in Panels.
 
+A command that runs ends when you leave its page: for another workspace, back, or a tab without the page. While the page is hidden it takes
+no keys, so Ctrl+C and Ctrl+V in a list are the list's own. An edit refused because a command runs names it
+(`Wire is still running: finish or cancel it first`).
+
 Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
