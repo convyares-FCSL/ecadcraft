@@ -1,6 +1,8 @@
-//! Draw and Panels each keep a page of their own on the demo project: Ctrl+6 shows a panel layout page the open project has,
-//! after another project was open in the same window too, and a deleted page changes no workspace.
+//! A page opens where the person is, on the demo project: a panel layout page in Draw and a drawn page in Panels, with the
+//! tools that do not apply greyed. Ctrl+1 and Ctrl+6 show a page of the workspace's own, also after another project was open
+//! in the same window.
 
+use super::on_the_demo::button;
 use crate::canvas::mouse::Deltas;
 use crate::pages::project_panel::doc;
 use crate::pages::project_workspace::{H, harness};
@@ -8,6 +10,7 @@ use ecad_app::pages::project_panel::Action;
 use ecad_app::shell::{Tab, Workspace};
 use ecad_model::{PageId, PageKind};
 use eframe::egui::{Key, Modifiers};
+use egui_kittest::kittest::NodeT;
 use serde_json::json;
 
 fn layout_page(h: &mut H) -> PageId {
@@ -104,23 +107,80 @@ fn draw_shows_another_page_when_its_last_one_was_deleted_from_panels() {
     assert!(shown != gone && shown != panel, "a page of Draw's own");
 }
 
-/// A page of the other workspace picked in the Browser changes no workspace: it waits there for the person to go.
+fn at(h: &H) -> (Workspace, Tab, Option<PageId>, bool) {
+    let s = h.state().shell_state();
+    (s.workspace, s.tab(), h.state().panel.active, h.state().shell.no_page)
+}
+
+fn pick(h: &mut H, page: PageId) {
+    h.state_mut().panel_action(Action::Open(page));
+    h.run_steps(4);
+}
+
+/// A page picked in the Browser is opened in the workspace the person is in, whatever its kind; the workspace's own key
+/// shows a page of its own, the last one opened.
 #[test]
-fn a_page_picked_in_the_browser_changes_no_workspace() {
+fn a_page_picked_in_the_browser_opens_where_the_person_is() {
     let (_dir, mut h, panel) = on_the_panel();
-    h.state_mut().shell.state.set_tab(Tab::PanelsManager);
+    let drawn = *doc(&mut h).page_order().iter().rfind(|p| **p != panel).unwrap();
+    pick(&mut h, drawn);
+    assert_eq!(at(&h), (Workspace::Panels, Tab::Layout, Some(drawn), false), "a drawn page, in Panels");
+    h.state_mut().shell.state.set_tab(Tab::View);
     h.run_steps(3);
-    let other = *doc(&mut h).page_order().iter().rfind(|p| **p != panel).unwrap();
-    h.state_mut().panel_action(Action::Open(other));
-    h.run_steps(3);
-    assert_eq!((h.state().shell_state().workspace, h.state().panel.active), (Workspace::Panels, Some(panel)), "Panels stays as it was");
+    assert_eq!(at(&h), (Workspace::Panels, Tab::View, Some(drawn), false), "and on its other tab with the page");
     press(&mut h, Key::Num1);
-    assert_eq!((h.state().shell_state().workspace, h.state().panel.active), (Workspace::Draw, Some(other)), "Ctrl+1 shows the page picked");
-    h.state_mut().panel_action(Action::Open(panel));
-    h.run_steps(3);
-    assert_eq!((h.state().shell_state().workspace, h.state().panel.active), (Workspace::Draw, Some(other)), "nor from Draw");
+    assert_eq!(at(&h), (Workspace::Draw, Tab::Page, Some(drawn), false), "Ctrl+1 shows the page picked");
+    pick(&mut h, panel);
+    assert_eq!(at(&h), (Workspace::Draw, Tab::Page, Some(panel), false), "the panel's page, in Draw");
     shows(&mut h, panel, "Ctrl+6");
-    assert_eq!(h.state().shell_state().tab(), Tab::Layout, "on the page, whichever tab Panels had");
+    h.state_mut().go_back(false);
+    h.run_steps(4);
+    assert_eq!(at(&h), (Workspace::Draw, Tab::Page, Some(panel), false), "back to it in Draw");
+    press(&mut h, Key::Num1);
+    assert_eq!(at(&h), (Workspace::Draw, Tab::Page, Some(drawn), false), "Ctrl+1 names Draw: its own page");
+}
+
+/// Panels ▸ Panels and 3D show no page: one picked in the bottom bar or the Browser is shown in Layout.
+#[test]
+fn a_page_picked_on_a_tab_of_panels_that_shows_none_opens_in_layout() {
+    let (_dir, mut h, panel) = on_the_panel();
+    let drawn = *doc(&mut h).page_order().iter().rfind(|p| **p != panel).unwrap();
+    for tab in [Tab::PanelsManager, Tab::ThreeD] {
+        for page in [drawn, panel] {
+            h.state_mut().shell.state.set_tab(tab);
+            h.run_steps(3);
+            pick(&mut h, page);
+            assert_eq!(at(&h), (Workspace::Panels, Tab::Layout, Some(page), false), "from {tab:?}");
+        }
+    }
+}
+
+fn greyed(h: &H, label: &str) -> bool {
+    button(h, label).accesskit_node().is_disabled()
+}
+
+/// Draw's tools stay in the ribbon on a panel layout page: those about symbols, wires and cables are greyed, and the rest
+/// work. The same in Panels on a drawn page.
+#[test]
+fn the_tools_that_do_not_apply_are_greyed_on_a_page_of_the_other_kind() {
+    let (_dir, mut h, panel) = on_the_panel();
+    let mounted = ["Rail (I)", "Trunking (U)", "From list", "BOM ref"];
+    assert!(mounted.iter().all(|l| !greyed(&h, l)), "on the panel, in Panels");
+    let drawn = doc(&mut h).page_order()[0];
+    press(&mut h, Key::Num1);
+    pick(&mut h, drawn);
+    let wired = ["Wire (W)", "Cable (C)", "Device (A)", "Terminal (N)", "Location (L)"];
+    let device = wired.iter().filter(|l| greyed(&h, l)).collect::<Vec<_>>();
+    assert!(device.is_empty(), "on a drawn page, in Draw: {device:?}");
+    pick(&mut h, panel);
+    let still: Vec<_> = wired.iter().filter(|l| !greyed(&h, l)).collect();
+    assert!(still.is_empty(), "on the panel, in Draw: {still:?}");
+    assert!(!greyed(&h, "Text (T)") && !greyed(&h, "Move (M)"));
+    press(&mut h, Key::Num6);
+    pick(&mut h, drawn);
+    let still: Vec<_> = mounted.iter().filter(|l| !greyed(&h, l)).collect();
+    assert!(still.is_empty(), "on a drawn page, in Panels: {still:?}");
+    assert!(!greyed(&h, "Text (T)"));
 }
 
 /// PgDn, PgUp and the bottom bar's arrows step through Draw's pages in Draw.
@@ -149,18 +209,25 @@ fn stepping_the_pages_changes_no_workspace() {
         assert!(seen.len() <= drawn.len(), "{seen:?}");
     }
     assert_eq!(seen, drawn, "every page of Draw's in turn, past the panel's");
+    // From the panel's page opened here, the step goes on from its place in the book.
+    let order = doc(&mut h).page_order().to_vec();
+    let place = order.iter().position(|p| *p == panel).unwrap();
+    pick(&mut h, panel);
+    h.state_mut().step_page(false);
+    h.run_steps(3);
+    assert_eq!(at(&h), (Workspace::Draw, Tab::Page, place.checked_sub(1).map(|i| order[i]).or(Some(panel)), false));
 }
 
-/// A page added from the other workspace waits there; the one shown stays.
+/// A page added is opened where the person is, and taking it back shows the one before.
 #[test]
 fn a_page_added_changes_no_workspace() {
     let (_dir, mut h, panel) = on_the_panel();
     run(&mut h, "newpage", json!({"title": "Pumps"}));
-    assert_eq!((h.state().shell_state().workspace, h.state().panel.active), (Workspace::Panels, Some(panel)));
-    press(&mut h, Key::Num1);
-    let d = doc(&mut h);
     let shown = h.state().panel.active.unwrap();
-    assert_eq!((h.state().shell_state().workspace, d.pages()[&shown].title.as_str()), (Workspace::Draw, "Pumps"), "Ctrl+1 shows the page added");
+    assert_eq!(doc(&mut h).pages()[&shown].title.as_str(), "Pumps");
+    assert_eq!(at(&h), (Workspace::Panels, Tab::Layout, Some(shown), false));
+    run(&mut h, "undo", json!({}));
+    assert_eq!(at(&h), (Workspace::Panels, Tab::Layout, Some(panel), false), "undo");
 }
 
 /// Every drawn page deleted: Draw stays on its empty screen, and undo brings the page back.

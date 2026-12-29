@@ -192,7 +192,7 @@ as large ones. Each fault gets a failing test before it is mended.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| UI-50 | A page is opened where you are. A panel page picked in Draw's Browser opens in Draw, with the tools that do not apply greyed; the next and previous check do the same. Only what you press to go somewhere changes the workspace | With UI-41 the page waits in its own workspace and a line says so; next and previous check still change it | Owner |
+| UI-50 W | A page is opened where you are. A panel page picked in Draw's Browser opens in Draw, with the tools that do not apply greyed; the next and previous check do the same. Only what you press to go somewhere changes the workspace | Built ([how](user/workspace.md#the-workspaces)) | Owner |
 | UI-64 | A box that looks as if it can be typed in can be. What is only read is drawn as read, and a test keeps it so | In Terminals, Wires and Potentials the panel draws boxes for position, level, type, colour, size and more that nothing can be typed in; 0.3.3 makes them real | Owner |
 | DRW-54 | A command left running on a page never blocks another workspace: going to another tab or back ends it, the page takes no keys while it is hidden, and a refusal names the command that is running | "Finish or cancel the current command first" in Library, with nothing to finish there; Esc in Draw ends it | Owner |
 | UI-53 | **Split** is taken off until it is built properly (UI-4) | It fills half the window with nothing, and no button on it closes it | Owner |

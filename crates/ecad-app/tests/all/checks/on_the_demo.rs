@@ -214,10 +214,10 @@ fn this_page_lists_the_checks_of_the_page_shown() {
     assert_eq!(listed(&h), all);
 }
 
-/// F4 and F3 step through the checks from any workspace: one on a panel's page does not end the walk.
+/// F4 and F3 step through the checks from any workspace and stay in it, whatever kind of page each check is on.
 #[test]
-fn the_check_keys_walk_through_every_workspace() {
-    use ecad_app::shell::{ListsView, Workspace};
+fn the_check_keys_walk_through_every_page_and_change_no_workspace() {
+    use ecad_app::shell::{ListsView, Tab, Workspace};
     use eframe::egui::Key;
     let (_tmp, mut h) = demo("keys");
     let stops: Vec<_> = h.state().panel.checks.rows().iter().map(|r| r.check.clone()).filter(|c| c.page.is_some()).collect();
@@ -228,15 +228,31 @@ fn the_check_keys_walk_through_every_workspace() {
         h.run_steps(3);
         assert_eq!(went(&h).as_ref(), Some(want));
         assert_eq!(h.state().panel.active, want.page);
-        seen.insert(h.state().shell.state.workspace);
+        assert_eq!((h.state().shell.state.workspace, h.state().shell.no_page), (Workspace::Draw, false));
+        seen.insert(h.state_mut().on_panel_page());
     }
-    assert!(seen.contains(&Workspace::Panels), "the demo has a check on a panel's page: {seen:?}");
+    assert_eq!(seen.len(), 2, "the demo has checks on drawn pages and on a panel's");
+    // From Panels, a check on a drawn page is shown in Layout.
+    h.state_mut().choose_workspace(Workspace::Panels);
+    h.state_mut().shell.state.set_tab(Tab::Layout);
+    h.run_steps(4);
+    let mut n = 0;
+    while h.state_mut().on_panel_page() && n < stops.len() {
+        h.key_press(Key::F4);
+        h.run_steps(3);
+        n += 1;
+    }
+    assert!(!h.state_mut().on_panel_page() && n > 0);
+    let at = (h.state().shell.state.workspace, h.state().shell.state.tab(), h.state().shell.no_page);
+    assert_eq!(at, (Workspace::Panels, Tab::Layout, false));
     // From a list too, and back.
+    let here = stops.iter().position(|c| Some(c) == went(&h).as_ref()).unwrap();
     h.state_mut().show_list(ListsView::Wires);
     h.run_steps(4);
     h.key_press(Key::F3);
     h.run_steps(3);
-    assert_eq!(went(&h).as_ref(), stops.last());
+    assert_eq!(went(&h).as_ref(), stops.iter().cycle().nth(here + stops.len() - 1));
+    assert_eq!(h.state().shell.state.workspace, Workspace::Wiring);
 }
 
 /// A Checks list longer than its room has pages and a page bar, and shows the page of the check a step went to. With Long

@@ -204,14 +204,12 @@ impl App {
     /// Show `page` as a plain page switch (its stored view comes back).
     fn well_show(&mut self, page: PageId, sheet: usize) {
         let shown = if self.panel.sheets().page == Some(page) { self.panel.sheets().shown } else { 0 };
-        if (self.panel.active == Some(page) && shown == sheet && !self.shell.no_page) || self.waits_elsewhere(page) {
+        if self.panel.active == Some(page) && shown == sheet && !self.shell.no_page {
             return;
         }
-        // The page is open behind the empty screen.
-        self.shell.left_empty = None;
-        if self.panel.active != Some(page) {
+        if self.panel.active != Some(page) || self.shell.no_page {
             self.shell.restore_view = true;
-            let _ = self.show_page(page);
+            let _ = self.pick_page(page);
         }
         // A report's later sheet (or its first, from a later one): that sheet.
         if sheet > 0 || shown > 0 {
