@@ -162,30 +162,18 @@ impl Command for Newpage {
             })?),
         };
         let kind = rules::new_page_kind(params.generated, params.style, params.strip, report.as_ref().map(|(id, ..)| *id))?;
-        let default_title = match (kind.generated, kind.style) {
-            (Some(ecad_model::GenKind::TerminalBlocks), Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic)) => {
-                ecad_electrical::terminal_strips::pages::TITLE
-            }
-            (g, _) => g.map_or("new", |g| g.title()),
-        };
         let (page, number) = in_project(s, |p, pg, _| {
             let (page_type, type_title) = rules::new_page_type(p.ledger.document(), &kind, params.after, params.ty.as_deref())?;
-            // A plan of one strip is titled by it, so two read apart in the Book.
-            let style = match kind.style {
-                Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic) => ecad_electrical::terminal_strips::pages::Style::Graphic,
-                _ => ecad_electrical::terminal_strips::pages::Style::Table,
-            };
-            let of_strip = kind.strip.and_then(|c| ecad_electrical::terminal_strips::pages::title_of_strip(p.ledger.document(), c, style));
             let (report_name, made) = report.map(|(_, name, made)| (name, made)).unzip();
-            let title = params.title.or(type_title).or(of_strip).or(report_name.map(|name| {
+            let of_report = report_name.map(|name| {
                 let doc = p.ledger.document();
                 let name = ecad_electrical::language::Language::of(doc).say(&name).to_string();
                 // Pages of reports of their own are told apart by a number.
                 let taken = |t: &String| made.is_some() && doc.pages().values().any(|x| x.title.as_str() == t);
                 let numbered = (2u32..).map(|n| format!("{name} {n}"));
                 std::iter::once(name.clone()).chain(numbered).find(|t| !taken(t)).unwrap_or_default()
-            }));
-            let title = title.unwrap_or_else(|| ecad_electrical::language::Language::of(p.ledger.document()).say(default_title).to_string());
+            });
+            let title = params.title.unwrap_or_else(|| rules::new_page_title(p.ledger.document(), &kind, type_title, of_report));
             // A new folder for it: added first, in the same transaction.
             let (folder, mut before) = match &params.new_folder {
                 Some(_) if params.folder.is_some() || params.after.is_some() => {

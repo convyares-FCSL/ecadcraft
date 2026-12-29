@@ -131,7 +131,7 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
 }
 
 #[test]
-fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
+fn esc_takes_back_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
     let mut h = harness();
     component_and_coil(&mut h);
     let before = (head(&mut h), doc(&mut h));
@@ -140,9 +140,12 @@ fn esc_drops_a_wire_being_drawn_and_u_undoes_the_last_connection_point() {
         let p = screen(&h, x, y);
         click(&mut h, p);
     }
-    h.key_press(Key::Escape);
-    h.run_steps(2);
-    assert!(h.state().cad.session.running.is_none());
+    // The two clicks, then the tool.
+    for running in [true, true, false] {
+        h.key_press(Key::Escape);
+        h.run_steps(2);
+        assert_eq!(h.state().cad.session.running.is_some(), running);
+    }
     assert_eq!((head(&mut h), doc(&mut h)), before, "Esc wrote nothing");
     // One undo takes back the last object only: the coil.
     ok(&mut h, "u");

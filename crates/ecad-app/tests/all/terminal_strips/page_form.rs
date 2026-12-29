@@ -45,7 +45,7 @@ fn colours(h: &H) -> (Vec<u8>, Vec<String>) {
 /// The demo with a new graphic strip page: its folder (removed when it is dropped), the harness and the page.
 fn strip_page(tag: &str) -> (tempfile::TempDir, H, PageId) {
     let (tmp, mut h, _) = demo(tag);
-    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::NewStripPage);
+    crate::pages::new_page_on_the_demo::make(&mut h, "Report: Terminal strips");
     h.run_steps(6);
     let page = *crate::pages::project_panel::doc(&mut h).page_order().last().expect("the strip page");
     (tmp, h, page)

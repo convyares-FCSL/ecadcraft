@@ -187,11 +187,11 @@ struct After {
 
 impl After {
     /// `plc`: whether the PLC model is among what they reach in `doc` ([`crate::plc::kept::touched`]).
-    fn note(&mut self, doc: &Document, effects: &Effects<'_>, plc: bool) {
+    fn note(&mut self, doc: &Document, effects: &Effects<'_>, phase: Phase, plc: bool) {
         self.checks.note_plc(plc);
         for effect in effects {
             self.rating.note(doc, effect);
-            self.power.note(doc, effect);
+            self.power.note(doc, effect, phase == Phase::After);
             self.checks.note(doc, effect);
         }
     }
@@ -646,7 +646,7 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut pending.frame);
         pending.plc = crate::plc::kept::touched(before, &effects);
         if self.follows() {
-            pending.after.get_or_insert_default().note(before, &effects, pending.plc);
+            pending.after.get_or_insert_default().note(before, &effects, Phase::Before, pending.plc);
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut pending.tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut pending.devices);
@@ -678,7 +678,7 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut frame);
         let plc = plc || crate::plc::kept::touched(after, &effects);
         if let Some(mut noted) = noted {
-            noted.note(after, &effects, plc);
+            noted.note(after, &effects, Phase::After, plc);
             if let Some(building) = &mut self.building {
                 building.extend(noted.clone());
             }

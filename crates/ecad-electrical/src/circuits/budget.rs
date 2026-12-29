@@ -575,7 +575,8 @@ impl Budget {
 /// location, if known.
 pub fn budget(doc: &Document, tree: &LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>) -> Budget {
     let doc = &Paths::new(doc);
-    budget_with(doc, tree, opts, temperature, &mut Flows::new(doc, tree, opts))
+    let side_by_side = super::load::above_a_shared_load(tree);
+    budget_with(doc, tree, opts, temperature, &mut Flows::new(doc, tree, opts, &side_by_side))
 }
 
 /// [`budget`], with the currents of `flows`, of the same tree and options and not read before.
@@ -599,8 +600,14 @@ struct Again<'r> {
 
 impl SourceBudget {
     /// What load `c` draws of it.
-    fn load_of(&self, c: DeviceId) -> Option<&LoadCurrent> {
+    pub(super) fn load_of(&self, c: DeviceId) -> Option<&LoadCurrent> {
         self.loads.binary_search_by(|l| l.device.cmp(&c)).ok().and_then(|i| self.loads.get(i))
+    }
+
+    /// What each source of device `c` under it draws of it.
+    pub(super) fn branches_of(&self, c: DeviceId) -> impl Iterator<Item = &BranchDraw> {
+        let from = self.branches.partition_point(|d| d.key.device < c);
+        self.branches.get(from..).unwrap_or_default().iter().take_while(move |d| d.key.device == c)
     }
 
     /// What source `k` under it draws of it.
@@ -627,7 +634,11 @@ fn sum_up<'a>(
     let to_do = |k: &SourceKey| again.is_none_or(|a| a.sources.contains(k));
     // Each source after those it feeds. Those that wait are a list, each fed by the one before it, so any number can be in series.
     let mut begun: BTreeSet<&SourceKey> = BTreeSet::new();
-    for first in tree.sources.keys().filter(|k| to_do(k)) {
+    let firsts: Vec<&SourceKey> = match again {
+        None => tree.sources.keys().collect(),
+        Some(a) => a.sources.iter().filter_map(|k| Some(tree.sources.get_key_value(k)?.0)).collect(),
+    };
+    for first in firsts {
         let mut waiting: Vec<(&SourceKey, std::collections::btree_set::Iter<'_, SourceKey>)> = Vec::new();
         let mut next = Some(first);
         loop {

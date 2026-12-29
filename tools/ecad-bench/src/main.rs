@@ -34,7 +34,7 @@ fn main() -> ExitCode {
     }
     // Only the connector rows (connplace, connpins, connside, pinlabel) on one version 2
     // file.
-    // `--write <tier> <lean|churned> <file>`: write one generated project, to time a part on.
+    // `--write <tier> <lean|churned|rich|supplied> <file>`: write one generated project, to time a part on.
     if let [flag, name, variant, file] = args.as_slice()
         && flag == "--write"
     {
@@ -42,6 +42,7 @@ fn main() -> ExitCode {
             let v = match variant.as_str() {
                 "lean" => ecad_bench::Variant::Lean,
                 "churned" => ecad_bench::Variant::Churned,
+                "supplied" => ecad_bench::Variant::Supplied,
                 "rich" => return ecad_bench::rich::write_rich(t, std::path::Path::new(file)).map_err(|e| e.to_string()),
                 other => return Err(format!("unknown variant {other}")),
             };

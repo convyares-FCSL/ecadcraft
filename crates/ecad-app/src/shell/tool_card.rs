@@ -237,9 +237,9 @@ impl App {
         self.after_logic();
     }
 
-    /// The tool ends, as Escape ends it.
+    /// The tool ends, whatever it has taken so far.
     fn end_tool(&mut self) {
-        self.cad.escape();
+        self.cad.end_command();
         self.command.focus_drawing = true;
         self.after_logic();
     }

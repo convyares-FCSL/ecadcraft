@@ -1,4 +1,4 @@
-//! The Snap, Grid, Ortho and Points toggles (the tool strip's foot, View ▸ Display and the bottom bar) and the
+//! The Snap, Grid, Ortho, Points and Join in line toggles (the tool strip's foot, View ▸ Display and the bottom bar) and the
 //! popouts of the first three. Hovering a toggle opens its popout beside it; a click on the toggle still flips
 //! the mode. Snap and Ortho run the page view's own drafting commands (`snap`, `ortho`, `polar`, `dsettings`), as do
 //! the grid's spacing and major lines; the grid itself (shown, dots or lines) and the connection points' rings are
@@ -8,6 +8,7 @@
 //! - Grid: shown or hidden, spacing, dots or lines, major lines.
 //! - Ortho: 90° only (ortho), 45° steps (polar tracking at 45°), or free.
 //! - Points: the green rings on the connection points shown or hidden.
+//! - Join in line (the bottom bar only): whether a symbol placed is wired to the free points it faces.
 //! - Wire order (the ribbon only): each device's place in the order its net is wired in, shown or hidden.
 //! - Show hidden text (the ribbon only): the tags and labels hidden on the pages, drawn dimmed, or not at all.
 //! - Dot / Angle (the ribbon only): how the project draws its T's; on: as angles.
@@ -39,6 +40,8 @@ pub struct View {
     pub grid: bool,
     pub grid_lines: bool,
     pub points: bool,
+    /// A symbol placed is wired to the free points it faces.
+    pub join_in_line: bool,
     /// Wire order: the project's page view has it ([`ecad_engine::project::Extras`]).
     pub wire_order: bool,
     pub hidden_text: bool,
@@ -57,6 +60,8 @@ pub enum Change {
     GridLines(bool),
     /// The connection points' rings shown or hidden.
     Points(bool),
+    /// A symbol placed joined in line, or not.
+    JoinInLine(bool),
 }
 
 /// Ortho's three ways.
@@ -78,12 +83,13 @@ pub fn ortho(s: &Settings) -> Ortho {
     }
 }
 
-/// Whether toggle `command` (`snap`, `grid`, `ortho`, `points`, `wireorder`, `hiddentext`, `teeform`) is on.
+/// Whether toggle `command` (`snap`, `grid`, `ortho`, `points`, `joininline`, `wireorder`, `hiddentext`, `teeform`) is on.
 pub fn is_on(s: &Settings, v: View, command: &str) -> bool {
     match command {
         "snap" => s.snapmode,
         "grid" => v.grid,
         "points" => v.points,
+        "joininline" => v.join_in_line,
         "wireorder" => v.wire_order,
         "hiddentext" => v.hidden_text,
         "teeform" => v.tee_angle,
@@ -101,13 +107,14 @@ pub(crate) fn set_ortho(o: Ortho) -> Vec<Change> {
     cmds.into_iter().map(|(c, p)| Change::Cad(c, p)).collect()
 }
 
-/// What a click on toggle `command` changes: Snap, Grid, Points, Wire order and Dot / Angle flip; Ortho goes to 90° from
+/// What a click on toggle `command` changes: Snap, Grid, Points, Join in line, Wire order and Dot / Angle flip; Ortho goes to 90° from
 /// free, and back to free from either constrained way.
 pub fn click(s: &Settings, v: View, command: &str) -> Vec<Change> {
     match command {
         "snap" => vec![Change::Cad("snap", json!({}))],
         "grid" => vec![Change::Grid(!v.grid)],
         "points" => vec![Change::Points(!v.points)],
+        "joininline" => vec![Change::JoinInLine(!v.join_in_line)],
         "wireorder" => vec![Change::Cad("showwireorder", json!({"on": !v.wire_order}))],
         "hiddentext" => vec![Change::Cad("hiddentext", json!({"on": !v.hidden_text}))],
         "teeform" => vec![Change::Cad("setdefault", json!({"key": "wiring.tee_form", "value": if v.tee_angle { "dot" } else { "angle" }}))],
@@ -129,6 +136,7 @@ impl crate::shell::app::App {
             grid: st.grid,
             grid_lines: st.grid_lines,
             points: st.points,
+            join_in_line: st.join_in_line,
             wire_order: self.seen.wire_order,
             hidden_text: self.seen.hidden_text,
             tee_angle: self.seen.tee_angle,
@@ -145,6 +153,7 @@ impl crate::shell::app::App {
                 Change::Grid(on) => self.shell.state.grid = on,
                 Change::GridLines(on) => self.shell.state.grid_lines = on,
                 Change::Points(on) => self.shell.state.points = on,
+                Change::JoinInLine(on) => self.shell.state.join_in_line = on,
             }
         }
     }
@@ -314,7 +323,7 @@ mod tests {
         s.polarmode = true;
         s.polarang = 45f64.to_radians();
         assert_eq!(ortho(&s), Ortho::Steps45);
-        let v = View { grid: true, grid_lines: false, points: true, wire_order: false, hidden_text: false, tee_angle: false };
+        let v = View { grid: true, grid_lines: false, points: true, join_in_line: true, wire_order: false, hidden_text: false, tee_angle: false };
         assert!(is_on(&s, v, "ortho"));
         let cmds: Vec<&str> = click(&s, v, "ortho").iter().filter_map(|c| if let Change::Cad(c, _) = c { Some(*c) } else { None }).collect();
         assert_eq!(cmds, ["ortho", "polar"], "a click from 45° frees the angle");

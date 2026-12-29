@@ -9,7 +9,7 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 ## Contents
 - `generate`: builds a project of a given tier (`small`, `medium`, `large`; `PRINT_TIER` for print tests).
 - `pages`, `cables`, `strips`, `ratings`, `bom`, `reports`, `wires_nets`, `symbols`, `styles`, `text`, `title_blocks`, `plc`, `panel`, `power`, `underlay`, `connectors`, `history`, `release`, `views`, `container`: one module per area, each building or timing that area.
-- `rich`: a project of a tier with the domain's other objects too. `saves`, `save_as`: what writing changes to a file, and Save As, cost.
+- `rich`: a project of a tier with the domain's other objects too. `supplied`: one with supplies, breakers and loads. `saves`, `save_as`: what writing changes to a file, and Save As, cost.
 - `per_edit`: the per-edit cost of `setstyle`, `wire` and `wiretype` as landed wires accumulate, 40 to a page
   (`--per-edit <file|new> 100,200,400`), what every generic command copies to put back on a refusal
   (`--refusal <file>`), and `wire` on a page of free wires 0.01 mm apart against one 5 mm apart (`--stacked`), and one step of a drag
@@ -18,7 +18,9 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 - `calls`: a session's first command, a wire, its undo, a move and a refused command as an agent waits for them, through the
   real `ecad-mcp` program. Alone on a written project: `--part calls <file>`.
 - `power`: the load tree, its sums and heat, and a device placed and changed, one that draws current and one that does not.
-  Alone: `--power <file>`.
+  Alone: `--power <file>`. The projects of the tiers have no source, so write one with `supplied` for it, which has a supply,
+  its breakers and their loads for each page:
+  `cargo run --release -p ecad-bench -- --write medium supplied <file>`, then `-- --power <file>`.
 - What a file is made of, by the inspector's `sizes`, with each op and each kind of object: `--part sizes <file>`.
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.

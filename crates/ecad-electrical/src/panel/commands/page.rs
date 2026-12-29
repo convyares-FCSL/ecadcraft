@@ -94,7 +94,7 @@ pub fn plan_panel_page(
         ops,
         kind: PageKind::PanelLayout { enclosure, scale, view: Default::default() },
         page_type,
-        title: title_in(doc, &shown, None),
+        title: overview_title(doc, &shown),
         scale: ecad_model::Word::word(scale).to_string(),
     })
 }
@@ -245,6 +245,11 @@ fn rails_crop(doc: &Document, e: EnclosureId, rails: &[PanelItemId], code: &str)
     let (Some((_, first)), Some((_, last))) = (by_height.first(), by_height.last()) else { return Err(not_one()) };
     let shown: Vec<PanelItemId> = by_height.iter().map(|(_, r)| *r).collect();
     Ok((face, Crop::Rails { first: *first, last: *last }, crate::language::rails_shown(doc, e, &shown)))
+}
+
+/// The title a new overview of the location shown as `code` gets, in the drawing language.
+pub fn overview_title(doc: &Document, code: &str) -> String {
+    title_in(doc, code, None)
 }
 
 /// The title of a new page of the location shown as `code`, in the drawing language.

@@ -9,47 +9,64 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## Find and open pages
 
 - **The Browser** (the first panel at the left of the page) lists the pages, by thumbnail or as a list (the
-  header switches). **Find a page** filters by number or title. Folders show their name, page count and
-  a **+** for a new page in that folder; click a folder to fold it. The open page has a blue bar and a
-  blue number. The panel can be pinned beside the drawing or float over it.
+  two buttons beside the search). **Find a page** filters by number or title. A folder shows its name, its
+  **Start number** (`–` while it has none) and a **+** for a new page in it; click a folder to fold it. Each page has the icon of
+  its type, and the open page has a blue bar and a blue number. The panel can be pinned beside the drawing or float over it.
 - **The page well** in the bottom bar shows the open page between `« ‹` and `› »`, the pages before
   it on the left and the pages after it on the right (its own folder's pages, the other folders
   folded), and **+** (**Add a page after this one**). Hovering a page button shows a preview with
   its number, title and folder.
-- Keys in the Browser: Up and Down move, Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
+- **Pick pages** as in any list: a click opens a page and picks it, Ctrl+click adds or takes off one, Shift+click picks the range.
+  The pages picked are lit, and the Browser's foot says how many they are. A drag, and **Move to folder** and **Delete…** in the
+  right-click menu, take them all; **Duplicate** takes one page. A right-click on a page that is not picked picks it alone. Esc, or a click on the
+  empty space under the pages, picks none.
+- Keys in the Browser: Up and Down move (with Shift, pick the range), Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
   page; dragging a row moves it too.
-- A page row's wheel (right-click) has **Open**, **Rename**, **Preview**, **New page**,
-  **Duplicate** and **Page properties**. **Preview** shows another page read-only, without leaving the one you are on.
+- A page's menu (right-click) has **Open**, **Rename**, **Page properties**, **Preview**, **New page here**, **New folder…**,
+  **Move to folder**, **Duplicate** and **Delete…**. The wheel of a page's button in the bottom bar opens, renames and duplicates it too. **Preview** shows another page read-only, without leaving the one you are on.
 
 Undo and redo bring the page they change to the front.
 
 ## Add, rename, number and move pages
 
-**+** (in the page well, the Browser's header or a folder row) opens the list of page types, with the number
-the page will get. The page goes right after the open page (or last in the folder) and opens with its
-title ready to type. A page that belongs to the other workspace waits there, and the next one you add goes after it, so pages stand in the
-order you added them. The Browser footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
-the project's locations (`+CP1 · Control panel`, with its page number when it has one) and **New location…**,
-which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-the-page).
+**New page** is one small box, the same from every way in: **New page** in the Browser's footer, a folder's **+**, **New page here** in the
+menu of a page or a folder, **New page…** in the menu of the empty space, **Pages ▸ Page** in the ribbon (the key `S` while that tab shows) and the
+**+** of the page well. It is filled in when it opens, so Enter alone makes the page. Esc leaves without one.
+
+- **Number**: the next one of the folder chosen. It follows when you change the folder, until you type one. The first page of a folder
+  takes its **Start number**; in a folder with `–` it goes on from the page before. A number in use is said under the field, and
+  **Create** waits for another.
+- **Description**: the page's title. It has the keyboard, so type it straight away. Until you do, it is the type's name.
+- **Type**: the page types to draw on, **Panel layout**, then the pages ECAD draws, each after its type (`Cover sheet: Contents`,
+  `Report: Wire list`). A terminal plan or terminal strips also ask the **Strip**: all of them, or one. A panel layout asks the **Location**, with
+  **New location…** to add one; a location that has its page shows it, and **Open page** goes there
+  ([Panel layout](panel-layout.md#add-the-page)).
+- **Folder**: that of the page you are on, or the folder whose **+** or menu you used. The page goes last in it. From the page well's **+** it goes right after
+  the open page, unless you choose another folder.
+
+A page that belongs to the other workspace waits there, and the next one you add with the page well's **+** goes after it, so pages stand in
+the order you added them.
 
 - **Rename**: F2 or double-click. A title is 1 to 200 characters.
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
   12 letters, digits or `_` (`105`, `105a`). A number another page has is refused. A page keeps its
   number when it moves, so references do not change.
-- **Folders**: **New folder** in the Browser's footer or the menu of the empty space under the pages. Drag
-  pages onto a folder. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
+- **Folders**: **New folder** in the Browser's footer, a page's menu or the menu of the empty space under the pages. Drag
+  pages onto a folder, or between two others: all that are picked go together, in one step. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
   a level.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
-  and **Renumber pages**. The Browser header's number button renumbers every folder from its start number
-  and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it
+  and **Renumber pages**, for that folder. A folder shows `Start number: 200`, or `Start number: –` while it has none, as a new folder
+  does. **Pages ▸ Renumber** in the ribbon numbers the whole book in one step: from 1, each folder with a start number from it, and
+  the pages of a folder with `–` on from the page before them, by the page number step in **Settings ▸ Tags and numbering**. After
+  `200` and `201` in one folder, the next folder with `–` has `202` and `203`. Numbers are never rewritten until you press it
   and answer **Yes** to **Are you sure?**
-- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Browser's footer. The copy goes
+- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel or its menu in the Browser. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
   texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
   copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
-- **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete names the pages and
-  asks **Are you sure?**; **Yes** takes them with everything drawn on them. It is greyed while a panel layout page is ticked (that page goes with its enclosure).
+- **Delete** the pages picked with **Delete…** in the menu. It names the pages and
+  asks **Are you sure?**; **Yes** takes them with everything drawn on them. It is greyed while a panel layout page is picked with others (that page goes with its enclosure).
 
 **Are you sure?** says what will change: **Yes** or Enter does it, **No** or Esc changes nothing. Typed commands and an agent's do not ask.
 
@@ -150,9 +167,9 @@ sheet differs from its frame's; the frame wins** (with **Clear the page's sheet*
 ## Generated pages
 
 ECAD never adds a generated page by itself: placing a PLC node, a terminal strip or a device adds none.
-Add one from **+** (Cover sheet and Report list their kinds), from **New page ▾** in the Browser, or with **Add to
+Add one with **New page** ([above](#add-rename-number-and-move-pages)), or with **Add to
 project** on a list's ribbon, which adds that list ([From a list to its page](reports.md#from-a-list-to-its-page)). On **PLC ▸
-PLC** it opens the box New page ▾ opens, on PLC nodes, and asks:
+PLC** it opens a box on PLC nodes, and asks:
 
 - **Page**: the kind; any kind can be picked.
 - **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.
@@ -246,6 +263,7 @@ setdefault {"key": "front.cover.structure_tags", "level": "project", "value": "y
 newfolder {"name": "Schematic"}
 folderprops {"folder": "<folder id>", "start": "100"}
 renumberpages {}
+movepage {"pages": ["<page id>", ...], "folder": "<folder id>"}
 deletepage {"pages": ["<page id>", ...]}
 duplicatepage {"page": "<page id>"}
 titleblocks {}

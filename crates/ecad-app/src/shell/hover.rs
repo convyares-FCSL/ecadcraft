@@ -5,6 +5,7 @@ use crate::shell;
 use crate::shell::app::*;
 use ecad_engine::pointer::follow::{self, Shows};
 use ecad_engine::pointer::hover::HoverLine;
+use ecad_text_macros::tr;
 use eframe::egui::{self, RichText};
 
 /// The size of the other page's picture.
@@ -49,6 +50,25 @@ impl App {
     pub(crate) fn shown_now(&mut self) -> Option<ecad_engine::pointer::shown::Shown> {
         let p = self.project.clone()?;
         p.read(&mut self.cad.session, |p, _| p.display.shown.clone()).ok()?
+    }
+
+    /// Whether Show ▸ Potential can be pressed: a wire of a potential is picked, or one is lit and is turned off.
+    pub(crate) fn can_show_potential(&mut self) -> Result<(), crate::shell::ribbon::Greyed> {
+        use ecad_engine::pointer::shown::{NoPotential, What, potential_picked};
+        if self.shown_now().is_some_and(|x| x.what() == What::Potential) {
+            return Ok(());
+        }
+        let (uid, selection) = (self.cad.session.state().ok().map(|x| x.uid), self.cad.session.selection());
+        let picked = self.project.clone().and_then(|project| {
+            let of = |p: &ecad_engine::Project| potential_picked(p, uid.and_then(|u| p.page_of(u)), &selection).map(drop);
+            project.read(&mut self.cad.session, |p, _| of(p)).ok()
+        });
+        picked.unwrap_or(Err(NoPotential::NoWire)).map_err(|why| {
+            crate::shell::ribbon::Greyed::from(match why {
+                NoPotential::NoWire => tr!("shell.ribbon.pick_a_wire_first"),
+                NoPotential::NotSet => tr!("shell.ribbon.wire_has_no_potential"),
+            })
+        })
     }
 
     /// Show ▸ Potential, Open ends or Representations: pick it out over the pages and say which pages it is on; the lit

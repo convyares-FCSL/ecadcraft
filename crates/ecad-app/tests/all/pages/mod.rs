@@ -1,8 +1,10 @@
 pub(crate) mod add_page;
 pub(crate) mod are_you_sure;
+pub(crate) mod browser_on_the_demo;
 pub(crate) mod delete_drawn;
 pub(crate) mod duplicate;
 pub(crate) mod filter;
+pub(crate) mod new_page_on_the_demo;
 pub(crate) mod page_faults;
 pub(crate) mod panel_layout_menu;
 pub(crate) mod printed_signs;

@@ -56,7 +56,8 @@ they move to where there is room.
 
 - Answer by clicking, or type a point (`40,10`, `@40,0`) or an option's first letter and press
   Enter. Typing goes to the running prompt.
-- Enter, Space or a right-click finishes the step; Esc cancels what is not done yet. While a tool
+- Enter, Space or a right-click finishes the step; Esc cancels what is not done yet, and in Wire
+  and Multi-wire takes back one click at a time. While a tool
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
 
@@ -113,7 +114,7 @@ not fit its cell is refused, so the printed table never runs one cell into the n
 The result is plain lines and texts, **not an editable table**: nothing remembers they were a table. To change one,
 edit its lines and texts, or erase it and draw it again. A table pasted or imported from a drawing is refused
 (draw it with `drawtable`). Lists that follow the project (devices, cables, terminals) are generated pages
-(**New page ▸ Generated**), not drawn tables.
+(**New page**, a `Report:` type), not drawn tables.
 
 ## The wheel
 
@@ -158,8 +159,7 @@ table the list is in brackets.
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
-from the Properties of its device or wire. A page button in the bottom bar or
-a page row in the Browser opens the page's wheel. See the guide for each.
+from the Properties of its device or wire. A page button in the bottom bar opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
 
@@ -257,8 +257,10 @@ see [Fills on a panel layout](panel-layout.md#fills-of-trunking-and-cut-outs).
 click its corners, then press Enter; at the first corner, **Object** takes a circle or a closed line by a click, and **Add area** and
 **Subtract area** keep a total, such as a plate less its holes. Clicks snap as they do for a line.
 
-The value shows beside the pointer and in the bottom bar as you go: `Distance 45.28 mm, horizontal 40, vertical 21.21`. It stays there
-after the last click, until you begin the next measure or press Esc. On a panel layout it is the true size, whatever the
+A distance is drawn as you go: the line, its level part and its upright part, dotted in blue, each with its length on it, in the
+project's length unit. A line that is itself level or upright has the one length. The bottom bar says the same: `Distance 45.28 mm,
+horizontal 40, vertical 21.21`. **Multiple points** adds up a line through several, and that total and an area show beside the pointer.
+The value stays after the last click, until you begin the next measure or press Esc. On a panel layout it is the true size, whatever the
 page's scale. Nothing is drawn and nothing is recorded, so it works in a project open read-only too.
 
 A length you type is read the same way. On a panel layout, at any scale, `500` typed for a line, a move, a circle's radius or an

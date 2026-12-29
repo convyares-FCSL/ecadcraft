@@ -30,6 +30,7 @@ use ecad_model::objects::route::RouteEnd;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetData, NetKey, RouteId, WireId};
 
 use super::graph::Graph;
+use super::links::Links;
 use super::load_tree::{LoadTree, To, Walk};
 use super::ways::{Around, Exit, Place, Reached, Ways};
 
@@ -67,28 +68,27 @@ struct Part<'a> {
 /// The nets of the load tree whose wires have a direction, and the jumper bars that join their points.
 pub(super) struct Directions<'a> {
     doc: &'a Document,
-    /// The nets where the way from the source is not known.
-    unclear: BTreeSet<NetKey>,
+    tree: &'a LoadTree,
+    links: &'a Links,
     /// The jumper bars of the strips asked for so far: the joined groups of each, by point.
     bars: BTreeMap<DeviceId, BTreeMap<ConnectionPointId, Vec<usize>>>,
 }
 
 impl<'a> Directions<'a> {
-    pub(super) fn new(doc: &'a Document, tree: &LoadTree) -> Self {
-        let mut walked: BTreeSet<NetKey> = BTreeSet::new();
-        let mut unclear: BTreeSet<NetKey> = BTreeSet::new();
-        for walk in tree.sources.values().map(|(_, w)| w).chain(&tree.incoming) {
-            unclear.extend(walk.nets.iter().filter(|n| !walked.insert(**n)));
-            if walk.bounded {
-                unclear.extend(&walk.nets);
-            }
-        }
-        Directions { doc, unclear, bars: BTreeMap::new() }
+    pub(super) fn new(doc: &'a Document, tree: &'a LoadTree, links: &'a Links) -> Self {
+        Directions { doc, tree, links, bars: BTreeMap::new() }
+    }
+
+    /// Whether the way from the source to net `n` is not known: several walks come to it, or one that stopped at its bound.
+    fn is_unclear(&self, n: NetKey) -> bool {
+        let own = self.links.on(n).filter_map(|k| Some(&self.tree.sources.get(k)?.1));
+        let mut walks = own.chain(self.links.incoming_on(n).filter_map(|e| self.tree.incoming.get(&e)));
+        walks.next().is_some_and(|w| w.bounded || walks.next().is_some())
     }
 
     /// What each wire of net `n`, which `walk` came to by `ways`, carries; none when no wire of it has a direction.
     pub(super) fn carried(&mut self, ways: &Ways<'a>, walk: &'a Walk, n: NetKey) -> Option<Carried<'a>> {
-        if self.unclear.contains(&n) {
+        if self.is_unclear(n) {
             return None;
         }
         let at = walk.at.get(&n)?;
@@ -190,7 +190,7 @@ impl<'a> Directions<'a> {
     fn beside_in(
         &mut self, ways: &Ways<'a>, at: Option<&'a Vec<(ConnectionPointId, To)>>, n: NetKey, a: &Around, on: Option<&Reached<'a>>,
     ) -> Option<Vec<Part<'a>>> {
-        let at = at.filter(|_| !self.unclear.contains(&n) && a.ring.len() <= MOST_ROUND)?;
+        let at = at.filter(|_| !self.is_unclear(n) && a.ring.len() <= MOST_ROUND)?;
         let outputs: Vec<ConnectionPointId> = at.iter().filter(|(_, to)| matches!(to, To::Output)).map(|(t, _)| *t).collect();
         let (inside, wires) = self.inside(n, at, &outputs)?;
         let (mut graph, mut exits) = with_surroundings(inside, n, a, at);

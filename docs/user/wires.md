@@ -6,21 +6,21 @@ reference arrows and references across pages are in [References](references.md).
 
 ## Draw a wire
 
-Press **W** (or **Wire** on the ribbon). W always starts Wire. The tool stays on until Esc.
+Press **W** (or **Wire** on the ribbon). W always starts Wire. The tool stays on for the next wire until you leave it with Esc.
 
 1. Move onto a connection point: a ring and the point's name show before you click ("joins A1 of
    -K01" in the intent line). Click.
 2. Click where the wire bends. A wire is always drawn square: between two clicks it runs in a horizontal and a
    vertical leg, and the mouse picks the corner (further across than up: the horizontal leg first; further up:
    the vertical leg first) when the run is clear; otherwise it goes round what is in its way (see
-   [How a new wire runs](#how-a-new-wire-runs)). The preview shows the run before you click; Undo takes back a
-   click and its corners.
+   [How a new wire runs](#how-a-new-wire-runs)). The preview shows the run before you click. Esc takes back
+   the last click and its corners, one press at a time, and so do **Undo** at the prompt and Ctrl+Z.
 3. Click another connection point: the wire is finished, and the next wire starts there; carry on clicking, or
-   double-click that point (or press Enter or Esc) to stop. A double-click, Enter or a right-click
-   finishes it where you are: the line keeps an open end there. Esc drops a line not finished yet,
-   draws nothing and says so. Once a segment is drawn the prompt says so: `Specify next point
-   (double-click or Enter: end the line here; Esc: drop it)`. Enter with no line begun ends the tool, as
-   Esc does. The next wire never goes on across the symbol just reached: click its other point (A2 after A1, the far
+   double-click that point (or press Esc) to drop that start. Click another wire: the wire is finished there, joined to it, and the
+   tool waits for the next one. With **Join** off, a click on a wire is a corner like any other. A double-click, Enter or a right-click
+   finishes the wire where you are: the line keeps an open end there. Once a segment is drawn the prompt says so: `Specify next point
+   (double-click or Enter: end the line here; Esc: one corner back)`. With no point left, Esc ends the tool; Enter with no
+   line begun does too. The next wire never goes on across the symbol just reached: click its other point (A2 after A1, the far
    side of a contact) and a new wire starts there, so a rung is drawn device by device. To link two points of one
    symbol, start a wire on the first: double-click the point reached to drop its start, then click the two points.
 
@@ -49,6 +49,26 @@ type, size and potential, and it is one step to undo.
 
 An agent gets the same: the reply to `place` has the wires cut in `cut`, or the reason in `not_cut`; that of `wire` and `multiwire`
 has the symbols in `through` and `not_through`.
+
+**Join in line.** Place a symbol so that a free connection point of it is straight across from a free one of another symbol, level or
+upright, and the two are wired: a contactor placed under a three-pole breaker gets three wires. The wires are shown dashed before you
+click, and the line beside the pointer says how many; after the click the line at the top counts them. The symbol and its wires are one step to
+undo, and the wires get their number, type and potential as any you draw.
+
+- The two points have to be exactly in line, face each other and be no further apart than the distance in
+  **Settings ▸ Appearance ▸ Longest wire joined in line**: 80 mm to start with, typed in the project's length unit, from 5 to 500 mm.
+- Each pole joins by itself: one with something in its way stays open, and the others are wired.
+- A symbol, a wire or another connection point between the two is in the way. A text is not, and neither is the edge of a location box or
+  an outline.
+- Never joined: two terminals or two connectors; PE to anything but PE; two different potentials, or a plus to a minus; the outputs of two
+  supplies or protective devices; the far side of a load, such as a coil's A2, to a contact, a protective device or another load. A
+  terminal is wired at the two sides across its row only.
+- Moving, copying or pasting a symbol draws no new wire, and neither does a reference arrow.
+- **Join in line** in the bottom bar turns it on and off. It is on to start with, and both the switch and the distance are kept for you, not in
+  the project.
+
+An agent's `place` joins nothing unless it gives `join_in_line`, the distance in millimetres; `joined_in_line` in the reply has each
+wire, its two connection points and their names.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
@@ -126,8 +146,9 @@ comes back when the wire goes.
 - **Corners**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
   cross at the turn. **F** changes over while you draw, for the corners from there on.
 
-Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A
-double-click or Enter ends them where you are, level; Esc drops them. The choices are there again the next time.
+Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A click
+on a connection point or on another wire finishes them there, and a double-click or Enter where you are, level. Esc takes back the last
+click, and ends the tool once none is left. The choices are there again the next time.
 
 - **On a connection point**, the wires take that point and the next ones of the device in order, at their own spacing: the poles of a
   breaker, or the channels of a PLC slot. With more wires than points the rest are free beside them, and the line says so before you click.

@@ -189,9 +189,8 @@ fn esc_closes_the_name_box_and_renumber_with_nothing_focused_and_from_a_text_fie
         let row = h.get_by_label_contains("Page 1:").rect().center();
         click_at(h, row, PointerButton::Secondary);
         let at = {
-            let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("the page row's wheel");
-            let r = ecad_widgets::tokens::wheel::OUTER_RADIUS;
-            h.get_all_by_label("Rename").find(|n| (n.rect().center() - c).length() <= r).expect("Rename on the wheel").rect().center()
+            let menu = h.get_by_label("New page here").rect();
+            h.get_all_by_label("Rename").find(|n| n.rect().left() == menu.left()).expect("Rename in the menu").rect().center()
         };
         click_at(h, at, PointerButton::Primary);
     };

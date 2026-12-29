@@ -457,6 +457,10 @@ pub struct ShellState {
     pub grid_lines: bool,
     /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
     pub points: bool,
+    /// A symbol placed is wired to the free points it faces (the bottom bar's Join in line), per person.
+    pub join_in_line: bool,
+    /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
+    pub join_in_line_mm: f64,
     /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
     pub theme: crate::shell::theme::Choice,
     /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
@@ -536,6 +540,8 @@ impl Default for ShellState {
             grid: true,
             grid_lines: false,
             points: true,
+            join_in_line: true,
+            join_in_line_mm: ecad_electrical::wires::facing::WITHIN_MM,
             theme: crate::shell::theme::Choice::default(),
             light_theme: ecad_widgets::Theme::LIGHT,
             dark_theme: ecad_widgets::Theme::DARK,

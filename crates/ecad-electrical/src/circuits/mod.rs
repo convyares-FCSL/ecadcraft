@@ -48,6 +48,7 @@
 //! This module reads the document; it changes nothing.
 
 mod at_once;
+mod attached;
 pub mod budget;
 pub mod circuit;
 pub mod commands;
@@ -55,8 +56,9 @@ pub mod from_supply;
 mod gathered;
 mod graph;
 pub mod heat_command;
-mod incoming;
+pub mod incoming;
 pub mod kept;
+mod links;
 pub mod load;
 pub mod load_drop;
 pub mod load_tree;

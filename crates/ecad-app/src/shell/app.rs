@@ -64,8 +64,6 @@ newpage, openpage, ecadinspect. Drawing commands work as usual.",
 /// What the name box does on OK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameBoxKind {
-    /// `newpage` with the typed title; the new page is shown.
-    New,
     /// `renamepage` of this page with the typed title.
     Rename(PageId),
     /// `pinlabel` of this connector pin with the typed name.
@@ -86,8 +84,7 @@ pub enum NameBoxKind {
     ReferenceName(ecad_model::AidId),
 }
 
-/// The small name box opened by the New Page tool, Rename Page, the Project
-/// panel's **+** and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
+/// The small name box opened by Rename Page and the wheel's edits of one text: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {
@@ -442,10 +439,10 @@ pub struct Dialogs {
     pub report: Option<crate::shell::report_problem::ReportProblem>,
     /// The question before a command that changes a lot at once, while it is open.
     pub(crate) sure: Option<crate::shell::sure::Question>,
-    /// The page name box (New Page and Rename Page), when open.
+    /// The page name box (Rename Page), when open.
     pub name_box: Option<NameBox>,
-    /// The folder the page name box's new page goes in.
-    pub(crate) new_page_folder: Option<ecad_model::FolderId>,
+    /// The New page box, when open.
+    pub new_page: Option<crate::pages::new_page::NewPage>,
     /// The read-only preview of another page, when open.
     pub preview: Option<Preview>,
     /// The Reports window and the Print Book dialog, while open.
@@ -664,7 +661,7 @@ impl App {
                 to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
-                new_page_folder: None,
+                new_page: None,
             }),
         }
     }

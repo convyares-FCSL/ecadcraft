@@ -75,10 +75,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let name = t.header().name.unwrap_or_default();
     // The project's list, read again only after a commit that could change it.
     // A new location or function is typed in Devices \u{25b8} Structure, where the lists are.
-    if let Some(a) = t.settings.adding.take() {
-        t.open_structure(Some(a));
-        return;
-    }
     let mut to_structure = false;
     // The project's images by name, none first, and which is its logo.
     let (images, was) = t

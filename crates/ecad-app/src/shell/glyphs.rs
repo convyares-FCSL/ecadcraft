@@ -34,17 +34,6 @@ pub(crate) fn thumbs(p: &Painter, r: Rect, c: Color32) {
     }
 }
 
-/// A checkbox in `r`: ticked and filled in `accent` when `on`, else an outline with a faint tick.
-pub(crate) fn checkbox(p: &Painter, r: Rect, on: bool, accent: Color32, line: Color32, faint: Color32) {
-    if on {
-        p.rect_filled(r, 2.0, accent);
-        tick(p, r.shrink(2.5), ecad_widgets::color(ecad_widgets::SHELL.on_accent));
-    } else {
-        p.rect_stroke(r, 2.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, line), StrokeKind::Inside);
-        tick(p, r.shrink(3.0), faint);
-    }
-}
-
 /// A tick.
 pub(crate) fn tick(p: &Painter, r: Rect, c: Color32) {
     let a = pos2(r.left(), r.center().y);
