@@ -134,3 +134,24 @@ fn tags_and_tidying_cost_what_is_near_them() {
         assert!(one > 0 && two < one * 5 / 2, "{one} comparisons for 100 wires, {two} for 200");
     }
 }
+
+/// Notes over notes on a page: twice as many is about twice the boxes looked at to find them.
+#[test]
+fn finding_text_over_text_costs_what_is_near_each() {
+    let work = |rows: u32| {
+        let mut h = H::new(0x1F94);
+        h.run("text", json!({"at": [0, 0], "text": "NOTE", "height": 2.5})).unwrap();
+        h.run("text", json!({"at": [1, 1], "text": "OVER", "height": 2.5})).unwrap();
+        let page = h.first_page();
+        let items: Vec<_> = h.doc().items().iter().filter(|(_, i)| i.page == page).map(|(i, _)| *i).collect();
+        let handles: Vec<String> = items.into_iter().map(|i| h.handle_of(page, i).hex()).collect();
+        h.run("array", json!({"handles": handles, "type": "rectangular", "rows": rows, "cols": 10, "colSpacing": 40, "rowSpacing": 20})).unwrap();
+        let d = h.doc();
+        let before = ecad_electrical::dev::boxes_compared();
+        let found = ecad_engine::checks::all(&d, 1e-6).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::TextOver).count();
+        assert_eq!(found, rows as usize * 10, "each pair is one row");
+        ecad_electrical::dev::boxes_compared() - before
+    };
+    let (few, twice) = (work(5), work(10));
+    assert!(few > 0 && twice < few * 5 / 2, "{few} comparisons for 50 pairs, {twice} for 100");
+}

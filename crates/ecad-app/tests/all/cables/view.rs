@@ -569,7 +569,8 @@ fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
 }
 
 /// The demo's -W01 drawn as text: every core it draws reads all three parts, the cable's tag, the core's colour from
-/// its cable type, and the type's size (`-W01 / BN1 / 1.5`), not the tag alone.
+/// its cable type, and the type's size (`-W01 / BN1 / 1.5`), not the tag alone; the earth core, named by its colour, says it
+/// once.
 #[test]
 fn a_typed_cable_drawn_as_text_reads_tag_colour_and_size_on_each_core() {
     use crate::pages::project_panel::doc;
@@ -592,11 +593,12 @@ fn a_typed_cable_drawn_as_text_reads_tag_colour_and_size_on_each_core() {
         .map(|l| l.text)
         .collect();
     assert!(!lines.is_empty(), "the cores are drawn");
-    let colours = ["BN", "BK", "GY", "GNYE"];
+    let colours = ["BN1", "BK2", "GY3", "GN/YE"];
     for line in &lines {
         let parts: Vec<&str> = line.split(" / ").collect();
         assert_eq!(parts.len(), 3, "tag, colour, size: {line}");
         assert_eq!((parts[0], parts[2]), ("-W01", "1.5"), "{line}");
-        assert!(colours.iter().any(|c| parts[1].starts_with(c)), "a colour of its type: {line}");
+        assert!(colours.contains(&parts[1]), "a colour of its type: {line}");
     }
+    assert!(colours.iter().all(|c| lines.iter().any(|l| l.contains(c))), "all four cores: {lines:?}");
 }

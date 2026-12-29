@@ -695,6 +695,34 @@ fn slot_twice_row_and_fix() {
     assert!(checks_of(&mut h, "slot-twice").is_empty());
 }
 
+/// A second CPU put in a node by command is done and the reply says so, however it comes there. It is one row of the node
+/// until it is taken out. Placed with no node named, a CPU starts a node of its own.
+#[test]
+fn a_second_cpu_in_a_node_is_said_by_the_reply_and_is_a_row() {
+    let Node { mut h, cpu: r, .. } = node(0x7045_cb01);
+    let alone = h.run("place", json!({"symbol": "plccpu", "at": [200, 100]})).unwrap();
+    assert!(!alone["message"].as_str().unwrap_or_default().contains("CPUs"), "{alone}");
+    assert!(checks_of(&mut h, "second-cpu").is_empty());
+    let placed = h.run("place", json!({"symbol": "plccpu", "at": [100, 100], "node": r.hex()})).unwrap();
+    assert!(placed["message"].as_str().unwrap().contains("-N01 has 2 CPUs now: -N01S00, "), "{placed}");
+    let added = h.run("plcadd", json!({"plc_type": "CPU", "node": r.hex()})).unwrap();
+    assert!(added["message"].as_str().unwrap().contains("-N01 has 3 CPUs now: "), "{added}");
+    let rows = checks_of(&mut h, "second-cpu");
+    assert_eq!(rows.len(), 1, "one row a node: {rows:?}");
+    assert!(rows[0].to_string().contains("-N01 has 3 CPUs: -N01S00, "), "{rows:?}");
+    assert_eq!(rows[0]["severity"], "warning");
+    for v in [&placed, &added] {
+        h.run("plcslot", json!({"slot": v["device"], "node": null})).unwrap();
+    }
+    assert!(checks_of(&mut h, "second-cpu").is_empty());
+    let back = h.run("plcslot", json!({"slot": added["device"], "node": r.hex()})).unwrap();
+    assert!(back["message"].as_str().unwrap().contains("-N01 has 2 CPUs now: "), "{back}");
+    // Any other slot says nothing of it.
+    let di = h.run("plcadd", json!({"plc_type": "DI", "node": r.hex()})).unwrap();
+    assert!(!di["message"].as_str().unwrap().contains("CPUs"), "{di}");
+    h.check();
+}
+
 /// Slot bodies with no node keys open as slots in no node: one `no_node` Note count row;
 /// **Put in node…** (`plcslot`) works.
 #[test]

@@ -332,8 +332,8 @@ impl crate::shell::app::App {
                     Place::Folder(f) => Some(f),
                     _ => None,
                 };
-                ecad_electrical::pages::commands::sheets::new_page_at(doc, &book, folder, None)
-                    .map(|(f, _, at)| ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, at, p.derived().page_reports(doc)))
+                ecad_electrical::pages::commands::sheets::new_page_at(doc, book, folder, None)
+                    .map(|(f, _, at)| ecad_electrical::pages::commands::sheets::next_number(doc, book, f, at, p.derived().page_reports(doc)))
                     .unwrap_or_default()
             }),
         };

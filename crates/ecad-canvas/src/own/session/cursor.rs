@@ -4,7 +4,7 @@
 use super::Session;
 use crate::own::geom::Vec2;
 use crate::own::snap::tracking::{Aim, CursorSnap, Grid};
-use crate::own::snap::{Look, mode};
+use crate::own::snap::{Look, grid_snap, mode};
 
 /// How near the cursor comes to a path before it keeps to it, in pixels.
 const PATH_REACH: f64 = 6.0;
@@ -25,12 +25,16 @@ impl Session {
             let ortho = s.orthomode != shift;
             let origin = d.header.point("SNAPBASE").map(|p| p.xy()).filter(|p| p.is_finite()).unwrap_or(Vec2::ZERO);
             let grid = Grid { unit: s.snapunit, origin, angle: super::from_degrees(d.header.f64("SNAPANG", 0.0)) };
-            let osmode = self.typed_snap().unwrap_or(s.osmode);
+            let beside = if s.snapmode && !prompt.on_grid { self.beside_grid(raw, &grid) } else { None };
+            let grid = Grid { origin: beside.map_or(grid.origin, |by| grid.origin - by), ..grid };
+            // A snap typed for this one point is still taken.
+            let kept = s.snapmode && (prompt.on_grid || beside.is_some());
+            let osmode = self.typed_snap().unwrap_or(if kept { mode::OFF } else { s.osmode });
             let aim = Aim {
                 look: Look { cursor: raw, aperture: pixel * s.aperture, osmode, base: prompt.base, deferred: prompt.deferred },
                 reach: pixel * PATH_REACH,
-                tracking: s.otrack,
-                polar: (s.polarmode && !ortho).then_some(s.polarang),
+                tracking: s.otrack && !kept,
+                polar: (s.polarmode && !ortho && !kept).then_some(s.polarang),
                 ortho: ortho && !prompt.corner,
                 grid: s.snapmode.then_some(grid),
                 now,
@@ -41,6 +45,22 @@ impl Session {
         self.pointed = (to.snap.is_none() && to.track.is_none()).then_some((raw, to.point));
         self.cursor_deferred = to.snap.and_then(|h| h.deferred);
         to
+    }
+
+    /// How far from the cursor at `raw` a shape that belongs on the grid follows it, where the running command moves one and
+    /// does not turn or size it: one that stands on the grid now, else the first.
+    fn beside_grid(&self, raw: Vec2, grid: &Grid) -> Option<Vec2> {
+        let drag = self.running.as_ref()?.look(|m| m.drag(self, raw)).flatten()?;
+        let m = drag.matrix;
+        let origin = m.apply(Vec2::ZERO);
+        if !m.apply(Vec2::new(1.0, 0.0)).near(origin + Vec2::new(1.0, 0.0), 1e-9)
+            || !m.apply(Vec2::new(0.0, 1.0)).near(origin + Vec2::new(0.0, 1.0), 1e-9)
+        {
+            return None;
+        }
+        let stand = self.owner_drag_on_grid(&drag);
+        let on = stand.iter().find(|p| grid_snap(**p, grid.unit, grid.origin, grid.angle).near(**p, 1e-6));
+        Some(m.apply(*on.or_else(|| stand.first())?) - raw)
     }
 
     /// Where the pointer is, when the grid holds the cursor beside it: what a person points at is there, not on the grid.

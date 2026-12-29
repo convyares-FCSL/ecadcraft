@@ -289,6 +289,11 @@ pub(crate) fn plan_split_in(
     if rest.first().is_some_and(|p| p.near(on.at, 1e-9)) {
         rest.remove(0);
     }
+    // A corner under an end is that end.
+    keep.pop_if(|p| p.near(first.1, 1e-9));
+    if rest.first().is_some_and(|p| p.near(second.1, 1e-9)) {
+        rest.remove(0);
+    }
     keep.push(first.1);
     rest.insert(0, second.1);
     let style = route_item(doc, r).map(|(_, _, i)| i.style.clone()).ok_or(CmdError::refused("The wire has no drawing on this page."))?;

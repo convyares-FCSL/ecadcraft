@@ -1,4 +1,4 @@
-//! What feeds a device, whether a motor's rating agrees with it, and reading a typed supply.
+//! What feeds a device, whether its rating agrees with it, and reading a typed supply.
 //!
 //! # Semantics
 //! - A motor is fed by the supply typed on the potentials its connection points come from
@@ -18,6 +18,11 @@
 //! - A DC motor's rated voltage is compared with the size of the DC supply's voltage: a negative line feeds it as well.
 //! - A motor with no rated voltage is offered the voltage it sees (`suggested_voltage`); the offer
 //!   is taken only by the person, never written by itself.
+//! - The voltage of a coil, an SSR input, a load, an indicator, a power supply's or transformer's input and a sensor is
+//!   compared in the same way ([`mismatch`]): traced back from the points it is supplied at, within the same tolerance. It
+//!   sees the voltage of what those points come to: to the neutral, between two lines or over three, or the DC supply's.
+//!   Where that can't be told (one line of a three-phase supply and nothing known on the other side) or is not typed,
+//!   nothing is compared. A rating in AC on a DC supply, or the reverse, never agrees.
 //! - [`read`] reads the typed form: `400/230 V 3~ 50 Hz` fills both voltages of a three-phase
 //!   supply, `230 V 1~` a single-phase one, `120/240 V 1~` a split-phase one
 //!   (either voltage first: the lower is line-to-neutral), `24 V DC` a DC one, `-15 V DC` a negative one.
@@ -27,11 +32,12 @@
 use crate::circuits::paths::Paths;
 use std::collections::BTreeSet;
 
+use ecad_model::Word as _;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::PotentialKind;
-use ecad_model::geometry::units::{Hertz, Volts};
-use ecad_model::objects::devices::{Motor, MotorKind};
-use ecad_model::{DeviceId, DeviceType, Document};
+use ecad_model::geometry::units::{Current, Hertz, RatedVoltage, Volts};
+use ecad_model::objects::devices::{Motor, MotorKind, Operator, PowerSupply};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, PointRole};
 
 use crate::checks::{Fill, Sentence};
 use crate::circuits::supply;
@@ -63,7 +69,7 @@ impl Fed {
     }
 }
 
-/// What feeds a motor, by the way back from its connection points.
+/// What feeds a device, by the way back from its connection points.
 #[derive(Debug, Default)]
 pub(crate) struct Traced {
     /// The supply, when all that feeds it agrees on one and nothing on the way makes one of its own.
@@ -72,17 +78,28 @@ pub(crate) struct Traced {
     pub(crate) left_out: bool,
     /// Nothing drawn says what feeds it: no named potential on the way back, and nothing that makes a supply.
     pub(crate) nowhere: bool,
+    /// One way back comes to a return or a neutral.
+    returns: bool,
     /// The nets read to tell.
     pub(crate) nets: BTreeSet<ecad_model::NetKey>,
 }
 
 /// What feeds motor `c`: the supply typed on the potentials its points come from ([`supply::ways_back`]).
 pub(crate) fn traced(doc: &Paths<'_>, c: DeviceId) -> Traced {
-    let conn = doc.connectivity();
-    let wiring = &doc.settings().wiring;
     // The earth is the building's, whatever feeds the device.
     let points = doc.connection_points_of(c).filter(|(_, x)| !x.protective_earth);
-    let back = supply::ways_back(doc, points.filter_map(|(t, _)| conn.net_of_connection_point(t)));
+    let mut traced = traced_from(doc, points.map(|(t, _)| t));
+    if let Some(f) = &mut traced.fed {
+        f.between_lines = supply::between_lines(doc, c).is_some();
+    }
+    traced
+}
+
+/// What feeds the connection points `points`, one line to the neutral as far as it goes.
+fn traced_from(doc: &Paths<'_>, points: impl IntoIterator<Item = ConnectionPointId>) -> Traced {
+    let conn = doc.connectivity();
+    let wiring = &doc.settings().wiring;
+    let back = supply::ways_back(doc, points.into_iter().filter_map(|t| conn.net_of_connection_point(t)));
     let named = || back.named.iter().filter_map(|n| conn.net(*n));
     let left_out = named().any(|n| crate::checks::choice::carries_left_out(doc, n));
     let ids: BTreeSet<ecad_model::PotentialId> =
@@ -98,11 +115,8 @@ pub(crate) fn traced(doc: &Paths<'_>, c: DeviceId) -> Traced {
             Some(f) => one &= f.supply == supply,
         }
     }
-    let mut fed = fed.filter(|_| one);
-    if let Some(f) = &mut fed {
-        f.between_lines = supply::between_lines(doc, c).is_some();
-    }
-    Traced { fed, left_out, nowhere: back.named.is_empty() && !back.made, nets: back.passed }
+    let returns = back.named.iter().any(|n| supply::is_return(doc, *n));
+    Traced { fed: fed.filter(|_| one), left_out, nowhere: back.named.is_empty() && !back.made, returns, nets: back.passed }
 }
 
 /// Why a motor's voltage on a supply is not known or the motor cannot run there.
@@ -142,7 +156,7 @@ pub(crate) fn suggested_voltage(motor: &Motor, fed: &Fed) -> Option<Volts> {
     }
 }
 
-/// The project's tolerance on a motor's rated voltage, in percent.
+/// The project's tolerance on a rated voltage against its supply, in percent.
 pub(crate) fn tolerance(doc: &Document) -> f64 {
     ecad_model::registry::resolve(doc, &crate::defaults::rating::SUPPLY_TOLERANCE, ecad_model::registry::Scope::project()).number()
 }
@@ -185,6 +199,91 @@ pub(crate) fn motor_mismatch(tag: &str, motor: &Motor, fed: &Fed, tolerance: f64
         ),
         _ => None,
     }
+}
+
+/// The voltage device type `t` is supplied at, as rated, and the part of the device it is of, round its `{tag}` (none: the
+/// device's own); none when it is blank or is no such device. A motor's is its own ([`motor_mismatch`]).
+fn rated(t: &DeviceType) -> Option<(RatedVoltage, Option<Sentence>)> {
+    let input = || Some(Sentence::new("{tag}'s input"));
+    let (volts, of) = match t {
+        DeviceType::Switching(s) => match &s.operator {
+            Operator::Coil(c) => (c.voltage, Some(Sentence::new("{tag}'s coil"))),
+            Operator::SolidState(c) => (c.voltage, input()),
+            Operator::Manual => return None,
+        },
+        DeviceType::PowerSupply(PowerSupply::Psu(p)) => (p.input, input()),
+        DeviceType::PowerSupply(PowerSupply::Transformer(t)) => (t.input, input()),
+        DeviceType::Load(l) => (l.rated_voltage, None),
+        DeviceType::Indicator(i) => (i.rated_voltage, None),
+        DeviceType::Sensor(s) => (s.supply, None),
+        _ => return None,
+    };
+    Some((volts?, of))
+}
+
+/// Whether a device of type `t` is compared with its supply.
+pub(crate) fn is_compared(t: &DeviceType) -> bool {
+    matches!(t, DeviceType::Motor(_)) || rated(t).is_some()
+}
+
+/// The points device `c`, no motor, takes its supply at.
+fn supplied_at(doc: &Document, c: DeviceId) -> Vec<ConnectionPointId> {
+    let Some(d) = doc.devices().get(&c) else { return Vec::new() };
+    let supply = |x: &ecad_model::ConnectionPoint| match &d.device_type {
+        DeviceType::Sensor(_) => x.role == Some(PointRole::Supply) || crate::checks::miswired::supplied_at(x),
+        _ => x.role == Some(PointRole::Supply),
+    };
+    match &d.device_type {
+        DeviceType::Sensor(_) | DeviceType::PowerSupply(_) => {
+            doc.connection_points_of(c).filter(|(_, x)| !x.protective_earth && supply(x)).map(|(t, _)| t).collect()
+        }
+        _ => crate::checks::miswired::sides_of_load(doc, c),
+    }
+}
+
+/// How the rated voltage of device `c`, a coil, a load, an indicator, a power supply or a sensor, disagrees with the supply
+/// that feeds it, in words, and the nets read to tell; no words when it agrees within `tolerance` percent of the supply's
+/// or something is not known.
+pub(crate) fn mismatch(doc: &Paths<'_>, c: DeviceId, tolerance: f64) -> (Option<Sentence>, BTreeSet<ecad_model::NetKey>) {
+    let Some((rated, of)) = doc.devices().get(&c).and_then(|d| rated(&d.device_type)) else { return Default::default() };
+    let points = supplied_at(doc, c);
+    let Traced { fed, left_out, returns, nets, .. } = traced_from(doc, points.iter().copied());
+    let Some(fed) = fed.filter(|_| !left_out) else { return (None, nets) };
+    let tag = Fill::own(crate::devices::tags::tag_words(doc, c));
+    let who = match of {
+        Some(part) => Fill::own(part.with("tag", tag)),
+        None => tag,
+    };
+    let from = format!("{} ({})", fed.potential, fed.supply);
+    let said = |s: Sentence| s.with("tag", who).with("from", Fill::own(from)).with("rated", rated.to_string()).also(fed.supply.to_string());
+    let direct = matches!(fed.supply, Supply::Dc { .. });
+    if direct != (rated.current == Current::Dc) {
+        let sentence = match direct {
+            true => Sentence::new("{tag} is rated {rated} and is on a DC supply, {from}"),
+            false => Sentence::new("{tag} is rated {rated} and is on an AC supply, {from}"),
+        };
+        return (Some(said(sentence)), nets);
+    }
+    let conn = doc.connectivity();
+    let Some(given) = supply::of_load(doc, points.into_iter().filter_map(|t| conn.net_of_connection_point(t))) else { return (None, nets) };
+    // One line of a split-phase supply: to the neutral or to the other line, when the other side does not say.
+    let either = matches!(fed.supply, Supply::Ac1 { line_to_line: Some(_), .. }) && given.between.is_none() && !returns;
+    let Some(volts) = given.volts.ok().filter(|_| !either) else { return (None, nets) };
+    if (rated.volts.0 - volts).abs() <= volts * tolerance / 100.0 {
+        return (None, nets);
+    }
+    let sentence = match direct {
+        true => Sentence::new("{tag} is rated {rated}; its supply gives {volts}, {from}"),
+        false => Sentence::new("{tag} is rated {rated}; its supply gives {volts} {between}, {from}").with(
+            "between",
+            Fill::Word(if given.between.is_some() || given.system == ecad_model::objects::wire::SupplySystem::Ac3.word() {
+                "line-to-line"
+            } else {
+                "line-to-neutral"
+            }),
+        ),
+    };
+    (Some(said(sentence).with("volts", Volts(volts).to_string())), nets)
 }
 
 /// The motor of device `c`, if it is one.

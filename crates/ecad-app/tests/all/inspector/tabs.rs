@@ -205,7 +205,9 @@ fn the_selection_shows_its_own_checks_and_the_checks_screen_shows_every_one() {
     h.state_mut().show_checks();
     h.run_steps(6);
     assert!(h.state().checks_shown());
-    assert!(h.query_all_by_label(&ecad_app::checks::panel::row_label(other)).next().is_some(), "the screen lists it");
+    let other = other.clone();
+    crate::checks::notes::open_notes_of(&mut h, &other);
+    assert!(h.query_all_by_label(&ecad_app::checks::panel::row_label(&other)).next().is_some(), "the screen lists it");
 }
 
 /// Board 1.05 (now the Properties card) at 1920 × 1080 for the side-by-side; nothing is asserted about the

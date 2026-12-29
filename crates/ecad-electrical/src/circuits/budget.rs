@@ -210,7 +210,7 @@ fn output_potentials(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> Vec<St
         let Some(name) = supply_on(doc, Some(n)).0 else { continue };
         let row = table.iter().enumerate().find(|(_, p)| p.name.as_str().eq_ignore_ascii_case(name.trim()));
         match row {
-            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) => {}
+            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)) => {}
             Some((i, p)) => {
                 found.insert((i, p.name.to_string()));
             }
@@ -366,6 +366,8 @@ pub fn drawn_alone(doc: &Document, c: DeviceId) -> Drawn {
 
 /// A load's current drawn and where it came from (not a power supply's input: [`supply_input`]).
 pub(crate) fn current_on(doc: &Paths<'_>, c: DeviceId, net: Option<NetKey>) -> (f64, CurrentFrom) {
+    #[cfg(feature = "test-counts")]
+    crate::dev::count_worked_out();
     let Some(d) = doc.devices().get(&c) else { return (0.0, CurrentFrom::NoData) };
     let supply = if by_its_supply(d) { supply_on(doc, net).1 } else { None };
     let power = |w: f64, three: bool| -> Option<(f64, CurrentFrom)> {
@@ -502,18 +504,22 @@ pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel
 /// Every source's sums derated at its [`inside_temperatures`], and the enclosures' heat budgets worked
 /// out from the sums before derating (which Heat shows).
 pub fn derated(doc: &Document, tree: &LoadTree, opts: Options) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
-    let first = budget(doc, tree, opts, &|_| None);
-    let heat = crate::panel::heat::budgets_with(doc, &first);
+    derated_from(doc, tree, budget(doc, tree, opts, &|_| None))
+}
+
+/// [`derated`], from `sums`, those before derating.
+pub(crate) fn derated_from(doc: &Document, tree: &LoadTree, mut sums: Budget) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
+    let heat = crate::panel::heat::budgets_with(doc, &sums);
     let temps = inside_temperatures(doc, tree, &heat);
-    if temps.is_empty() {
-        return (first, heat);
-    }
-    let mut out = budget(doc, tree, opts, &|c| temps.get(&c).map(|t| t.celsius));
-    for (k, s) in &mut out.sources {
+    // What a source may deliver changes nothing of what its loads draw.
+    for (k, s) in &mut sums.sources {
+        let Some(t) = temps.get(&k.device) else { continue };
+        s.derate = derate_at(doc, k.device, t.celsius).map(|f| (f, t.celsius));
+        s.capacity = s.rated.map(|r| r * s.derate.map_or(1.0, |(f, _)| f));
         // Also below the start of its derating: it may be warmer than that.
-        s.at_most = s.capacity.is_some_and(|c| c > 0.0) && temps.get(&k.device).is_some_and(|t| t.at_least);
+        s.at_most = s.capacity.is_some_and(|c| c > 0.0) && t.at_least;
     }
-    (out, heat)
+    (sums, heat)
 }
 
 /// The budget of every source.
@@ -529,6 +535,11 @@ pub struct Budget {
 }
 
 impl Budget {
+    /// The sums of each source device `c` is.
+    pub(crate) fn of_device(&self, c: DeviceId) -> impl Iterator<Item = &SourceBudget> {
+        self.sources.range(SourceKey { device: c, output: None }..).take_while(move |(k, _)| k.device == c).map(|(_, s)| s)
+    }
+
     /// Whether source `key` feeds itself past others: what comes round to its loads is not all counted.
     pub(super) fn in_a_loop(&self, key: &SourceKey) -> bool {
         self.looped.contains(key)
@@ -564,7 +575,8 @@ impl Budget {
 /// location, if known.
 pub fn budget(doc: &Document, tree: &LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>) -> Budget {
     let doc = &Paths::new(doc);
-    budget_with(doc, tree, opts, temperature, &mut Flows::new(doc, tree, opts))
+    let side_by_side = super::load::above_a_shared_load(tree);
+    budget_with(doc, tree, opts, temperature, &mut Flows::new(doc, tree, opts, &side_by_side))
 }
 
 /// [`budget`], with the currents of `flows`, of the same tree and options and not read before.
@@ -572,13 +584,66 @@ pub(super) fn budget_with<'a>(
     doc: &'a Paths<'a>, tree: &'a LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>, flows: &mut Flows<'a>,
 ) -> Budget {
     let mut b = Budget::default();
+    sum_up(doc, tree, opts, temperature, &mut b, None, flows);
+    b.find_looped(tree);
+    b
+}
+
+/// What is worked out again of sums that are kept.
+struct Again<'r> {
+    sources: &'r BTreeSet<SourceKey>,
+    /// The devices that may draw another current: every other load, and every source not among those, draws what it did.
+    devices: &'r BTreeSet<DeviceId>,
+    /// The sums of those sources as they were.
+    was: BTreeMap<SourceKey, SourceBudget>,
+}
+
+impl SourceBudget {
+    /// What load `c` draws of it.
+    pub(super) fn load_of(&self, c: DeviceId) -> Option<&LoadCurrent> {
+        self.loads.binary_search_by(|l| l.device.cmp(&c)).ok().and_then(|i| self.loads.get(i))
+    }
+
+    /// What each source of device `c` under it draws of it.
+    pub(super) fn branches_of(&self, c: DeviceId) -> impl Iterator<Item = &BranchDraw> {
+        let from = self.branches.partition_point(|d| d.key.device < c);
+        self.branches.get(from..).unwrap_or_default().iter().take_while(move |d| d.key.device == c)
+    }
+
+    /// What source `k` under it draws of it.
+    fn branch_of(&self, k: &SourceKey) -> Option<&BranchDraw> {
+        self.branches.binary_search_by(|d| d.key.cmp(k)).ok().and_then(|i| self.branches.get(i))
+    }
+}
+
+/// Work out the sums of `sources` again in `b`, which holds those of `tree`: they, and all that feeds them, are the only ones
+/// that the change of `devices` reaches. No source of `tree` feeds itself past others.
+pub(super) fn sum_again<'a>(
+    doc: &'a Paths<'a>, tree: &'a LoadTree, opts: Options, b: &mut Budget, sources: &BTreeSet<SourceKey>, devices: &BTreeSet<DeviceId>,
+    flows: &mut Flows<'a>,
+) {
+    let was = sources.iter().filter_map(|k| b.sources.remove_entry(k)).collect();
+    sum_up(doc, tree, opts, &|_| None, b, Some(&Again { sources, devices, was }), flows);
+}
+
+/// Work out the sums of every source of `tree` in `b`, or of those of `again`.
+fn sum_up<'a>(
+    doc: &'a Paths<'a>, tree: &'a LoadTree, opts: Options, temperature: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget, again: Option<&Again<'_>>,
+    flows: &mut Flows<'a>,
+) {
+    let to_do = |k: &SourceKey| again.is_none_or(|a| a.sources.contains(k));
     // Each source after those it feeds. Those that wait are a list, each fed by the one before it, so any number can be in series.
     let mut begun: BTreeSet<&SourceKey> = BTreeSet::new();
-    for first in tree.sources.keys() {
+    let firsts: Vec<&SourceKey> = match again {
+        None => tree.sources.keys().collect(),
+        Some(a) => a.sources.iter().filter_map(|k| Some(tree.sources.get_key_value(k)?.0)).collect(),
+    };
+    for first in firsts {
         let mut waiting: Vec<(&SourceKey, std::collections::btree_set::Iter<'_, SourceKey>)> = Vec::new();
         let mut next = Some(first);
         loop {
             if let Some(k) = next.take()
+                && to_do(k)
                 && let Some((_, walk)) = tree.sources.get(k)
                 && begun.insert(k)
             {
@@ -587,18 +652,19 @@ pub(super) fn budget_with<'a>(
             let Some((key, left)) = waiting.last_mut() else { break };
             next = left.next();
             if next.is_none() {
-                sum(doc, tree, key, opts, temperature, &mut b, flows);
+                sum(doc, tree, key, opts, temperature, b, again, flows);
                 waiting.pop();
             }
         }
     }
-    b.find_looped(tree);
-    b
 }
 
-/// What each load of `walk` draws, in the order of the walk.
-pub(super) fn loads_on(doc: &Paths<'_>, walk: &super::load_tree::Walk) -> Vec<LoadCurrent> {
+/// What each load of `walk` draws, in the order of the walk; `known` gives what one is known to draw of it.
+pub(super) fn loads_on<'b>(doc: &Paths<'_>, walk: &super::load_tree::Walk, known: &dyn Fn(DeviceId) -> Option<&'b LoadCurrent>) -> Vec<LoadCurrent> {
     let load = |(c, nets): (&DeviceId, &BTreeSet<NetKey>)| {
+        if let Some(l) = known(*c) {
+            return l.clone();
+        }
         let (amps, from) = current_on(doc, *c, supplied_net(doc, nets));
         let usable = doc.devices().get(c).map(|d| d.datasheet.power.usable()).unwrap_or_default();
         let inrush = usable.inrush.map_or(amps, |a| a.0.max(amps));
@@ -620,17 +686,22 @@ pub(super) fn draw_of(doc: &Paths<'_>, walk: &super::load_tree::Walk, k: &Source
 }
 
 /// The sums of source `key`, from those of the sources it feeds. One of these that has none yet feeds `key` itself: a loop.
+#[allow(clippy::too_many_arguments)]
 fn sum<'a>(
     doc: &'a Paths<'a>, tree: &'a LoadTree, key: &'a SourceKey, opts: Options, temp: &dyn Fn(DeviceId) -> Option<f64>, b: &mut Budget,
-    flows: &mut Flows<'a>,
+    again: Option<&Again<'_>>, flows: &mut Flows<'a>,
 ) {
     let Some((ty, walk)) = tree.sources.get(key) else { return };
-    let loads = loads_on(doc, walk);
+    #[cfg(feature = "test-counts")]
+    crate::dev::count_worked_out();
+    let was = again.and_then(|a| Some((a, a.was.get(key)?)));
+    let loads = loads_on(doc, walk, &|c| was.filter(|(a, _)| !a.devices.contains(&c)).and_then(|(_, s)| s.load_of(c)));
     let mut branches = Vec::new();
     let mut left_out = false;
     for k in &walk.branches {
         if let Some(sb) = b.sources.get(k) {
-            branches.push(draw_of(doc, walk, k, sb));
+            let known = was.filter(|(a, _)| !a.sources.contains(k)).and_then(|(_, s)| s.branch_of(k));
+            branches.push(known.cloned().unwrap_or_else(|| draw_of(doc, walk, k, sb)));
         } else if tree.sources.contains_key(k) {
             b.loops.insert((key.clone(), k.clone()));
             left_out = true;

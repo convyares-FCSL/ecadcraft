@@ -378,7 +378,7 @@ fn each_revision_prints_who_drew_checked_and_approved_it() {
     f.h.run("setdefault", json!({"key": "print.date_format", "level": "project", "value": "dmy"})).unwrap();
     // The block's texts, from left to right (the zones' names are one character).
     let shown = |doc: &ecad_model::Document, page| {
-        let input = ecad_engine::pages::frame::FrameInput::of(doc, page, &ecad_model::document::book::Book::of(doc));
+        let input = ecad_engine::pages::frame::FrameInput::of(doc, page, ecad_model::document::book::Book::of(doc));
         let mut texts: Vec<(f64, String)> = ecad_engine::pages::frame::parts(&input)
             .into_iter()
             .filter_map(|p| match p.kind {
@@ -606,7 +606,7 @@ fn reopening_a_revision_shows_it_in_its_title_block() {
         let shown = ecad_electrical::releases::revisions::issued(&doc);
         assert_eq!(shown.iter().map(|r| r.rev().to_string()).collect::<Vec<_>>(), ["B", "A"], "{cmd}");
         assert_eq!(doc.wires().len() + 1, f.h.doc().wires().len(), "{cmd}: as it was");
-        let frame = ecad_engine::pages::frame::FrameInput::of(&doc, f.supply, &ecad_model::document::book::Book::of(&doc));
+        let frame = ecad_engine::pages::frame::FrameInput::of(&doc, f.supply, ecad_model::document::book::Book::of(&doc));
         assert_eq!(frame.rev, "B", "{cmd}");
         assert_eq!(frame.revisions.first().map(|r| r[0].as_str()), Some("B"), "{cmd}");
         f.h.run("closerevision", json!({})).unwrap();

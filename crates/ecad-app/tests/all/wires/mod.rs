@@ -34,6 +34,7 @@ pub(crate) mod same_build;
 mod scoot;
 mod series_poles;
 mod sized_upstream;
+mod symbol_on_a_wire;
 pub(crate) mod teed_leads_on_the_demo;
 mod traced_supply;
 pub(crate) mod volt_drop;

@@ -184,6 +184,29 @@ second main symbol makes one of those, so this comes from a merge only.
 
 **Settings.** None of its own.
 
+## A second coil under one tag
+
+**What it means.** The coil of one relay or contactor is drawn twice. Most often the second coil belongs to another device and was given
+a tag that was taken: the drawing then says that one contactor does the work of two, the BOM has one too few, and the contacts of both
+hang under one coil.
+
+**The rule.** A coil is drawn as an [additional main symbol](../devices.md#additional-main-symbols) of a relay or contactor and shows the
+same connection points as another of its coils (A1 and A2 again). One row for the device, at the second coil; it says where each is.
+
+**Exceptions.** No row for a coil with connection points of its own: the set and reset coils of a latching relay, or the two coils of a
+reversing contactor in one body, drawn as A1–A2 and B1–B2.
+
+**What it leaves out.** Other symbols drawn more than once, such as a CPU, an earth bar or a heater and its sensor. Two coils of which
+neither is the additional one: that is [A device with two heads](#a-device-with-two-heads).
+
+**Fine.** -K05 with its coil at 101/B3. **Not fine.** A coil at 107/C2 given the tag -K05 too: `-K05 has its coil drawn 2 times (101/B3,
+107/C2): one may be another device's`.
+
+**To put it right.** Give the second coil a tag of its own, or delete the one that is a repeat. When the device truly has two coils, or its
+coil is shown again on purpose, **Ignore** the row and say why: it stays ignored until another coil is drawn.
+
+**Settings.** None of its own.
+
 ## Additional main symbol without a main symbol
 
 **What it means.** The device's main symbol was deleted, and the ones drawn beside it are left. Its contacts and references have nothing
@@ -197,6 +220,31 @@ to lead to.
 stays: `-E01 has additional main symbols but no main symbol`.
 
 **To put it right.** Press **Make main symbol**: the first one left becomes the main symbol. Or draw the main symbol again.
+
+**Settings.** None of its own.
+
+## Contacts that nothing works
+
+**What it means.** The drawing has the contacts of a relay or contactor, but not its coil. The contacts will never change over, so
+whatever they switch stays on or stays off. Most often the coil has another tag by mistake, or was never drawn.
+
+**The rule.** The device is a relay, a contactor or a solid-state relay, at least one of its contacts is drawn, and no page has its
+coil (or the input of a solid-state relay). One row for the device, at its first contact.
+
+**Exceptions.** What works its contacts some other way has no row:
+
+- a device worked by hand: a push button, a selector, a switch-disconnector;
+- a breaker, a motor breaker or an overload, whose auxiliary contacts follow it;
+- a sensor, a limit switch or a door switch;
+- a [sub-part](../devices.md) of a device whose coil is drawn;
+- an auxiliary block with a link of the kind **auxiliary block** to a device whose coil is drawn (`linkdevices`).
+
+**What it leaves out.** A coil on another page counts, whatever kind of page that is. Whether the coil is wired is another check.
+
+**Fine.** -K05 has its coil on page 101 and three contacts on page 104. **Not fine.** Page 104 has the three contacts of -K05 and the coil
+on page 101 is tagged -K06: `-K05 has contacts but no coil: nothing drawn works them`.
+
+**To put it right.** Draw the coil with the device's tag, or give the contacts the tag of the coil that works them.
 
 **Settings.** None of its own.
 

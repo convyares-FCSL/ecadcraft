@@ -500,7 +500,7 @@ pub(crate) fn page_props(
         let n = n.as_ref().map(|t| t.trim()).filter(|t| !t.is_empty());
         now.number = match n {
             Some(t) => {
-                check_number(doc, &book, Some(page), t, reports)?;
+                check_number(doc, book, Some(page), t, reports)?;
                 Some(PageNo::parse(t).ok_or(CmdError::refused(NUMBER_WORDS))?)
             }
             None => None,

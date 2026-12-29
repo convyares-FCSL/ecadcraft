@@ -204,3 +204,47 @@ fn pictures_of_numbers_clear_of_symbols() {
         near(&mut h, supply, name);
     }
 }
+
+/// Where a location box crosses a wire, the wire's number, size and colour stand beside the dashed line, not on it.
+#[test]
+fn a_wire_label_keeps_off_a_location_boxs_outline() {
+    let (_tmp, mut h, _) = demo("label-outline");
+    let d = doc(&mut h);
+    let mut on = Vec::new();
+    let mut crossed = 0;
+    for (n, page) in d.page_order().iter().enumerate() {
+        let boxes = ecad_electrical::locations::boxes_on(&d, *page);
+        let edges: Vec<Box2> = boxes
+            .iter()
+            .flat_map(|b| b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)))
+            .map(|(p, q)| (Pt::new(p.x.min(q.x) - 0.1, p.y.min(q.y) - 0.1), Pt::new(p.x.max(q.x) + 0.1, p.y.max(q.y) + 0.1)))
+            .collect();
+        for l in ecad_engine::wires::draw::labels_on_page(&d, *page) {
+            let Subject::Route(r) = d.representations()[&l.rep].subject else { continue };
+            let legs = d.routes()[&r].legs();
+            let line = |(a, b, _): &(Pt, Pt, f64)| (Pt::new(a.x.min(b.x) - 0.1, a.y.min(b.y) - 0.1), Pt::new(a.x.max(b.x) + 0.1, a.y.max(b.y) + 0.1));
+            crossed += usize::from(legs.iter().any(|l| edges.iter().any(|e| meet(&line(l), e))));
+            if edges.iter().any(|e| meet(&label_box(&l), e)) {
+                on.push(format!("page {}: {} at {:?}", n + 1, l.text, l.at));
+            }
+        }
+    }
+    assert!(crossed > 0, "a box of the demo crosses a wire with a label");
+    assert!(on.is_empty(), "{on:#?}");
+}
+
+/// Page 4 of the demo, where a location box crosses a cable's wires (a picture when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn a_picture_of_labels_beside_a_location_boxs_outline() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: crate::canvas::mouse::Deltas = Default::default();
+    let (_t, mut h) = crate::plc::counts_on_the_demo::demo(deltas.clone());
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    h.run_steps(3);
+    let page = doc(&mut h).page_order()[3];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [0.0, 160.0], "p2": [140.0, 240.0]}));
+    h.run_steps(4);
+    drop(crate::canvas::mouse::shot(&h, &deltas, &out.join("page-4.png")));
+}

@@ -311,14 +311,13 @@ pub const BAD_DIGITS: &str = "Digits is a whole number from 1 to 6.";
 /// needed. Share one across a pass (a plan, a Checks build) so the book is built at most once.
 pub struct Places<'a> {
     doc: &'a Document,
-    book: Option<Book>,
     grids: HashMap<PageId, Grid>,
 }
 
 impl<'a> Places<'a> {
     /// The places of `doc`. Builds nothing yet.
     pub fn new(doc: &'a Document) -> Self {
-        Places { doc, book: None, grids: HashMap::new() }
+        Places { doc, grids: HashMap::new() }
     }
 
     /// The document read.
@@ -326,9 +325,8 @@ impl<'a> Places<'a> {
         self.doc
     }
 
-    fn book(&mut self) -> &Book {
-        let doc = self.doc;
-        self.book.get_or_insert_with(|| Book::of(doc))
+    fn book(&self) -> &'a Book {
+        Book::of(self.doc)
     }
 
     fn grid(&mut self, page: PageId) -> &Grid {

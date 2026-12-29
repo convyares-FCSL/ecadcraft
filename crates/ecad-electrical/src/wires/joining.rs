@@ -132,7 +132,7 @@ fn route_net_key(doc: &Document, r: RouteId) -> Option<ecad_model::NetKey> {
 }
 
 /// The net of the wires route `r` carries.
-fn route_net(doc: &Document, r: RouteId) -> Option<&ecad_model::NetData> {
+pub(super) fn route_net(doc: &Document, r: RouteId) -> Option<&ecad_model::NetData> {
     route_net_key(doc, r).and_then(|n| doc.connectivity().net(n))
 }
 

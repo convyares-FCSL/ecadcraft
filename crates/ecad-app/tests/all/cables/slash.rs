@@ -293,11 +293,15 @@ fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
     img.pixels.get(y * img.size[0] + x).copied().unwrap_or_default()
 }
 
+/// Whether `c` is `want`, or as good as.
+fn close(c: egui::Color32, want: egui::Color32) -> bool {
+    c.r().abs_diff(want.r()) < 60 && c.g().abs_diff(want.g()) < 60 && c.b().abs_diff(want.b()) < 60
+}
+
 /// Whether a colour near `want` is painted within `r` pixels of `at`.
 fn painted_near(img: &egui::ColorImage, at: Pos2, r: f32, want: egui::Color32) -> bool {
-    let close = |c: egui::Color32| c.r().abs_diff(want.r()) < 60 && c.g().abs_diff(want.g()) < 60 && c.b().abs_diff(want.b()) < 60;
     let ri = r.ceil() as i32;
-    (-ri..=ri).any(|dx| (-ri..=ri).any(|dy| close(pixel(img, at + egui::vec2(dx as f32, dy as f32)))))
+    (-ri..=ri).any(|dx| (-ri..=ri).any(|dy| close(pixel(img, at + egui::vec2(dx as f32, dy as f32)), want)))
 }
 
 // The colours of a preview that will be made, and of one that will be refused.
@@ -421,7 +425,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());
     assert_eq!(head(&mut h), head1);
-    // A slash across no wires previews `-> no wires` in red, rendered as the no-wires screenshot.
+    // A slash across no wires previews `-> no wires` in the error colour, rendered as the no-wires screenshot.
     common::press(&mut h, "Cable Slash");
     // On the sheet: what lies outside it is covered by the backdrop.
     let (p, q) = (screen(&h, 10.0, 1.0), screen(&h, 14.0, 4.0));
@@ -434,16 +438,16 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     h.run_steps(2);
     assert_eq!(head(&mut h), head1);
     if let Some(img) = &none_img {
-        // Red text beside the cursor, and no green there.
-        let count = |want: fn(egui::Color32) -> bool| {
+        // Words in the theme's error colour beside the cursor, and none in its good colour.
+        let count = |want: ecad_model::palette::Color| {
+            let want = ecad_widgets::color(want);
             (-160..160)
                 .flat_map(|dx| (-120..120).map(move |dy| (dx, dy)))
-                .filter(|(dx, dy)| want(pixel(img, none_cursor + egui::vec2(*dx as f32, *dy as f32))))
+                .filter(|(dx, dy)| close(pixel(img, none_cursor + egui::vec2(*dx as f32, *dy as f32)), want))
                 .count()
         };
-        let red = count(|c| c.r() > 180 && c.g() < 90 && c.b() < 90);
-        let green = count(|c| c.g() > 180 && c.r() < 90 && c.b() < 90);
-        assert!(red > 20 && green == 0, "`-> no wires` is red: {red} red, {green} green pixels");
+        let (red, green) = (count(ecad_widgets::SHELL.error), count(ecad_widgets::SHELL.ok));
+        assert!(red > 20 && green == 0, "`-> no wires` is in the error colour: {red} pixels of it, {green} of the good one");
     }
     // Pixel checks when frames were rendered.
     let Some(done) = done_img else {

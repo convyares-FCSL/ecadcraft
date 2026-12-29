@@ -1291,8 +1291,7 @@ pub(crate) fn pin_lines(doc: &Document, c: DeviceId, here: RepresentationId) -> 
 
 /// The connector index: which connectors have a symbol on each page, and which
 /// read each naming key (separator, side names) from the project or the built-in. Built on open,
-/// reload and branch switch, and again after every commit ([`Index::build`]; 0.4 ms on the large
-/// project, so no update map: the build stays under ~5 ms).
+/// reload and branch switch ([`Index::build`]), and followed after each commit ([`Index::set`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Index {
     /// Page → the connectors with a symbol there.
@@ -1320,7 +1319,7 @@ impl Index {
     }
 
     /// Put connector `c` in as `doc` has it.
-    fn set(&mut self, doc: &Document, c: DeviceId) {
+    pub(crate) fn set(&mut self, doc: &Document, c: DeviceId) {
         for p in self.pages_of.remove(&c).unwrap_or_default() {
             if let Some(set) = self.by_page.get_mut(&p) {
                 set.remove(&c);

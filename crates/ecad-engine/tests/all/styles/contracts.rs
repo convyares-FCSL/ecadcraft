@@ -245,7 +245,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
     assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, page).border, 100);
     assert!(!ecad_drawing_style::catalogues::frame::frame_draw(&doc, page).grid_labels);
     assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, p2).border, 35);
-    let parts = ecad_engine::pages::frame::parts(&ecad_engine::pages::frame::FrameInput::of(&doc, page, &ecad_model::document::book::Book::of(&doc)));
+    let parts = ecad_engine::pages::frame::parts(&ecad_engine::pages::frame::FrameInput::of(&doc, page, ecad_model::document::book::Book::of(&doc)));
     assert!(parts.iter().any(|p| p.weight == Some(100)));
 }
 
@@ -375,7 +375,7 @@ fn a_24v_wire_takes_the_24_v_dc_wire_type() {
     let w = wire(&mut h, 150.0, Some("24V"));
     h.run("renumberwires", json!({})).unwrap();
     let label = label_of(&mut h, page, w).unwrap();
-    assert!(label.ends_with(" 0.5 BU") && label.starts_with("24V-"), "{label}");
+    assert!(label.ends_with("  0.5  BU") && label.starts_with("24V-"), "{label}");
     let doc = h.doc();
     assert_eq!(
         ecad_electrical::cables::words::conductor_colour(&doc, w).map(|c| c.to_string()).as_deref(),

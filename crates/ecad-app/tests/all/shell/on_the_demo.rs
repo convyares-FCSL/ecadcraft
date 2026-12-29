@@ -43,6 +43,13 @@ pub(crate) fn demo(tag: &str) -> (tempfile::TempDir, H, String) {
     (tmp, h, path)
 }
 
+/// Give -W01, whose four cores are all in use, a type of five: its core 4 is on no wire.
+pub(crate) fn open_core(h: &mut H) {
+    let k = doc(h).cables_tagged("-W01")[0];
+    h.state_mut().cad.run("cableedit", serde_json::json!({"cable": k.hex(), "set": {"cable_type": "H07RN-F 5G1.5"}})).unwrap();
+    h.run_steps(3);
+}
+
 /// Wiring ▸ Cables with cable `tag` picked.
 fn cables_with(h: &mut H, tag: &str) -> CableId {
     h.state_mut().show_project_tab(ListsView::Cables);

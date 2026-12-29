@@ -97,8 +97,8 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     let supply = device(&r, "-G01");
     assert_eq!((supply.state.as_str(), supply.volts), ("on", Some(24.0)));
     assert_eq!((device(&r, "-H02").state.as_str(), device(&r, "-K01").state.as_str()), ("lit", "off"));
-    let coil = r.unknown.iter().find(|u| u.device == "-K01").unwrap();
-    assert!(coil.what.len() == 2 && coil.what[0].contains("rated voltage is not known"), "{coil:?}");
+    let sensor = r.unknown.iter().find(|u| u.device == "-B01").unwrap();
+    assert!(sensor.what.len() == 1 && sensor.what[0].contains("current it draws is not known"), "{sensor:?}");
     assert_eq!(simulate(&mut c, json!({"setup": {"supply": SUPPLY}, "run_ms": 100})), r, "the same each time");
     assert!(c.log() == before && c.doc() == doc, "nothing is stored");
 }

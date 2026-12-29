@@ -284,8 +284,8 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
 pub(super) use crate::objects::user::UserValues as UserFields;
 
 /// Merge a device's type: a PLC node's and slot's fields one by one, and a terminal strip's items and jumper bars
-/// (`strips`), when all three keep the same group (a node is shown by its tag); otherwise the type whole. A comparison
-/// lists each value of a type by itself (`device_types`).
+/// (`strips`), when all three keep the same group (a node is shown by its tag); otherwise the type whole, as one question that
+/// names the values that differ. A comparison lists each value of a type by itself (`device_types`).
 pub(super) fn merge_device_type(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, docs: &[&Document], a: &crate::DeviceType, t: &crate::DeviceType, s: &crate::DeviceType,
 ) -> crate::DeviceType {
@@ -400,7 +400,14 @@ pub(super) fn merge_device_type(
             super::device_types::compare(ctx, obj, what, t, s);
             t.clone()
         }
-        _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
+        _ => match ctx.pick(Some(a), Some(t), Some(s)) {
+            Some(Some(v)) => v,
+            _ => {
+                let asked = super::device_types::apart(t, s);
+                let shown = |v: &T| if v == t { asked.target.clone() } else { asked.source.clone() };
+                ask_value(ctx, obj, "device_type", format!("{what} · {}", asked.names), t, s, &shown)
+            }
+        },
     }
 }
 

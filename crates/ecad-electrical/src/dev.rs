@@ -11,6 +11,12 @@
 //! [`boxes_compared`] counts how often a box was looked at beside another box or a line while a panel layout page was drawn
 //! ([`crate::panel::labels::apart`]), or while the tags, references, wire labels and wires of any page were given their places, so
 //! a test can tell a page whose work grows with what is on it from one that compares each with every other.
+//!
+//! [`counted`] counts the readings of [`Counted`], so a test can tell an edit or a page that reads only what it reaches from one
+//! that goes through the project.
+//!
+//! [`worked_out`] counts how often what a device draws, or what a source gives, was worked out: an edit works out the
+//! circuits it reaches, whatever the size of the project.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -20,6 +26,40 @@ use ecad_model::PageId;
 thread_local! {
     static TEXT_PASSES: RefCell<BTreeMap<PageId, u64>> = const { RefCell::new(BTreeMap::new()) };
     static BOXES: Cell<u64> = const { Cell::new(0) };
+    static COUNTED: RefCell<BTreeMap<Counted, u64>> = const { RefCell::new(BTreeMap::new()) };
+    static WORKED_OUT: Cell<u64> = const { Cell::new(0) };
+}
+
+/// What is counted each time it is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Counted {
+    /// All that a page shows, for the frames of the PLC slots on it.
+    PageForSlots,
+    /// A device, for the index of the connectors.
+    DeviceForConnectors,
+    /// How a cable is drawn.
+    CableForm,
+    /// A source of the load tree, a net, a device and a wire, in a pass through all of them for the power and the currents.
+    Source,
+    Net,
+    Device,
+    Wire,
+    /// A point of a net, to follow what it leads to.
+    Point,
+    /// A net on the way back to a supply.
+    Return,
+    /// A device of an enclosure, for the temperature inside.
+    Enclosed,
+}
+
+/// One more reading of `what` on this thread.
+pub(crate) fn count(what: Counted) {
+    COUNTED.with(|c| *c.borrow_mut().entry(what).or_default() += 1);
+}
+
+/// How many times this thread has read `what`.
+pub fn counted(what: Counted) -> u64 {
+    COUNTED.with(|c| c.borrow().get(&what).copied().unwrap_or(0))
 }
 
 /// One more pass over `page`'s derived texts on this thread.
@@ -40,4 +80,14 @@ pub(crate) fn count_box() {
 /// How many times this thread has looked at a box beside another box or a line.
 pub fn boxes_compared() -> u64 {
     BOXES.with(Cell::get)
+}
+
+/// One more device whose current drawn, or source whose sums, are worked out on this thread.
+pub(crate) fn count_worked_out() {
+    WORKED_OUT.with(|c| c.set(c.get() + 1));
+}
+
+/// How many times this thread has worked out what a device draws or a source gives.
+pub fn worked_out() -> u64 {
+    WORKED_OUT.with(Cell::get)
 }

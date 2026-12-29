@@ -16,12 +16,12 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
   canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
 - **One workspace per job.** Ten workspaces under four headings (Design: Draw, Panels, Simulation; Data: Devices,
   Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
-  ending with View. Draw and Panels each show pages of their own: panel layout pages in Panels ▸ Layout, any other
-  page in Draw. Simulation shows Draw's pages with the circuit working on them: a click there works a device and changes nothing of the
-  project, and leaving it ends the trial.
+  ending with View. Panels ▸ Layout is for panel layout pages, Draw for any other: chosen, each shows
+  the last page of its kind. Simulation shows Draw's pages with the circuit working on them: a click there works a device and changes
+  nothing of the project, and leaving it ends the trial.
 - **Only the person changes workspace.** They choose one, or press what leads somewhere (**Go to**, a link, a pick in
-  Search commands). Picking a page in the Browser or the bottom bar, stepping the pages, adding or deleting one, undo and an agent
-  never do: a page of the other workspace waits there, and the app says where. A workspace with no page to show has
+  Search commands). A page picked in the Browser or the bottom bar, the next or previous check, a page added, undo and an agent
+  open the page where the person is, whatever its kind, with the tools that do not apply greyed. A workspace with no page to show has
   its empty screen.
 - **Every titled section in a side panel folds**, and a folded section shows a one-line summary of what is set.
 - **Grey text is read from the drawing; an input box is something you set here.** A read value never looks

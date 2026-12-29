@@ -8,7 +8,8 @@
 //! - The voltages of a three-phase supply are worked out from the one typed between its lines, so that they agree: 400 V
 //!   between two of them, and 231 V to the neutral.
 //! - **The return** of a line with its own supply is, the first that there is: one with the same supply typed, one typed as AC
-//!   or DC alike, one with no supply typed. The table does not say which belongs to which, so it can be several, all at 0 V.
+//!   or DC alike, one with no supply typed: a neutral for AC and a DC return for DC before any
+//!   other. The table does not say which belongs to which, so it can be several, all at 0 V.
 //! - **A potential drawn again** on a net of its own is fed from where it is made, as the load tree has it
 //!   ([`crate::circuits::load_tree`], "Through a potential"): from the mains; else from the device the potential is typed as fed
 //!   by; else from its one net that something feeds, a supply's before a breaker's. Of several it is not known which: it stays apart.
@@ -108,7 +109,7 @@ struct Potentials<'s, 'd> {
 /// Whether potential `p` brings the current back. A PEN is an earth and the neutral too, and follows the incoming supply.
 fn is_return(p: &PotentialDef) -> bool {
     match p.kind {
-        Some(PotentialKind::Return) => true,
+        Some(PotentialKind::Neutral | PotentialKind::Return) => true,
         Some(PotentialKind::Earth) => p.follows_incoming,
         Some(PotentialKind::Line) | None => false,
     }
@@ -125,7 +126,7 @@ pub(super) fn is_said_line(p: &PotentialDef) -> bool {
 
 /// Whether potential `p` is said to bring the current back, and is no earth.
 pub(super) fn is_said_return(p: &PotentialDef) -> bool {
-    p.kind == Some(PotentialKind::Return)
+    p.kind.is_some_and(PotentialKind::goes_back)
 }
 
 fn is_dc(s: Supply) -> bool {
@@ -488,10 +489,12 @@ impl<'s, 'd> Potentials<'s, 'd> {
     /// The returns of a line with the supply `s` of its own, of those that `may` be.
     fn returns_of(&self, s: Supply, may: impl Fn(&PotentialDef) -> bool) -> Vec<PotentialId> {
         let returns = || self.table().iter().filter(|p| is_return(p) && !self.nets_of(p).is_empty() && may(p));
-        let first_of = |tiers: [Vec<PotentialId>; 3]| tiers.into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+        let own = if is_dc(s) { PotentialKind::Return } else { PotentialKind::Neutral };
+        let first_of = |tiers: [Vec<PotentialId>; 4]| tiers.into_iter().find(|t| !t.is_empty()).unwrap_or_default();
         first_of([
             returns().filter(|p| p.supply == Some(s)).map(|p| p.id).collect(),
             returns().filter(|p| p.supply.is_some_and(|x| is_dc(x) == is_dc(s))).map(|p| p.id).collect(),
+            returns().filter(|p| p.supply.is_none() && p.kind == Some(own)).map(|p| p.id).collect(),
             returns().filter(|p| p.supply.is_none()).map(|p| p.id).collect(),
         ])
     }

@@ -27,7 +27,7 @@ use super::wire_run::Run;
 use super::wire_walk::Walk;
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
-use crate::naming::id::{CableId, ConductorId, ConnectionPointId, DeviceId, IdAllocator, NetId, RouteId, WireId};
+use crate::naming::id::{CableId, ConductorId, ConnectionPointId, CoreId, DeviceId, IdAllocator, NetId, RouteId, WireId};
 use crate::objects::route::RouteEnd;
 use crate::objects::wire::End;
 use crate::{Cable, Core, CorePosition, Document, Wire};
@@ -186,7 +186,7 @@ pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
 /// The device points reached from end `end` (0 or 1) of route `r`, walking away from the route:
 /// along the routes met there, across continuations with the same name and cable references, and
 /// through T-joins (also the T-joins on `r` itself). A device point ends the walk.
-fn reached_through(doc: &Document, r: RouteId, end: usize) -> BTreeSet<ConnectionPointId> {
+pub(super) fn reached_through(doc: &Document, r: RouteId, end: usize) -> BTreeSet<ConnectionPointId> {
     let mut found = BTreeSet::new();
     let mut seen: BTreeSet<RouteId> = BTreeSet::from([r]);
     let mut todo: Vec<RouteId> = doc.tees_of(r).collect();
@@ -435,11 +435,11 @@ pub(crate) fn screens(doc: &Document, ops: &[Op]) -> Vec<Op> {
 
 /// The pairs of a net's points joined so far: a pair that closes a loop is not taken.
 #[derive(Default)]
-struct Tree(BTreeMap<ConnectionPointId, ConnectionPointId>);
+pub(super) struct Tree(BTreeMap<ConnectionPointId, ConnectionPointId>);
 
 impl Tree {
     /// The point that stands for all those joined to `t`.
-    fn top(&mut self, t: ConnectionPointId) -> ConnectionPointId {
+    pub(super) fn top(&mut self, t: ConnectionPointId) -> ConnectionPointId {
         let mut top = t;
         while let Some(up) = self.0.get(&top) {
             top = *up;
@@ -452,7 +452,7 @@ impl Tree {
     }
 
     /// Joins the two points of `ends`; false when they are joined already.
-    fn join(&mut self, ends: [ConnectionPointId; 2]) -> bool {
+    pub(super) fn join(&mut self, ends: [ConnectionPointId; 2]) -> bool {
         let [a, b] = ends.map(|t| self.top(t));
         if a != b {
             self.0.insert(a, b);
@@ -497,7 +497,9 @@ impl FarDevices {
         let Some(wire) = doc.wires.get(&w) else { return false };
         let [a, b] = wire.ends.map(RouteEnd::Point);
         let straight = |r: RouteId| doc.routes.get(&r).is_some_and(|x| x.ends == [a, b] || x.ends == [b, a]);
-        doc.wires_of_net(wire.net).nth(1).is_none() || doc.routes_at(wire.ends[0]).any(straight)
+        doc.wires_of_net(wire.net).nth(1).is_none()
+            // A straight line is at both ends: read them together, as one may be a bar with many lines on it.
+            || doc.routes_at(wire.ends[0]).zip(doc.routes_at(wire.ends[1])).any(|(a, b)| straight(a) || straight(b))
     }
 
     /// Whether a core of the cable that `core` goes by, other than itself, goes from `own` to `to`.
@@ -515,6 +517,40 @@ impl FarDevices {
         let [a, b] = ends.map(|t| doc.connection_points.get(&t).and_then(|x| x.device()));
         a.zip(b).is_some_and(|(a, b)| self.goes(doc, core, a, b))
     }
+}
+
+/// The cores of `cable` on one of `wires` that are not between its own two ends, each with those ends ([`screens`] could not give
+/// them).
+pub(super) fn away_from_own_ends(doc: &Document, cable: CableId, wires: &BTreeSet<WireId>) -> Vec<(CoreId, WireId, [ConnectionPointId; 2])> {
+    let Some(c) = doc.cables.get(&cable) else { return Vec::new() };
+    // A core that is no drain and whose lines leave no choice stays: the way the others go is read only for the rest.
+    let free = |m: &Core, w: &WireId| m.is_drain() || !FarDevices::fixed(doc, *w);
+    let on: Vec<(&Core, WireId)> = c.cores.iter().filter_map(|m| Some((m, m.wire()?))).filter(|(m, w)| wires.contains(w) && free(m, w)).collect();
+    if on.is_empty() {
+        return Vec::new();
+    }
+    let far = FarDevices::of(doc, c);
+    let mut pass: Option<Rewrite<'_>> = None;
+    let mut out = Vec::new();
+    for (m, w) in on {
+        let Some(wire) = doc.wires.get(&w).filter(|x| x.order_from.is_none() && !far.on_its_way(doc, m, x.ends)) else { continue };
+        let pass = pass.get_or_insert_with(|| Rewrite::new(doc, &[]));
+        out.extend(pass.own_ends(&far, m, wire).map(|ends| (m.id, w, ends)));
+    }
+    out
+}
+
+/// The wires of the cores of `cable` that go by its other cores' straight lines: such a line changed, which two points one of them
+/// should join may be others.
+pub fn led_by_others(doc: &Document, cable: CableId) -> impl Iterator<Item = WireId> + '_ {
+    let cores = doc.cables.get(&cable).into_iter().flat_map(|c| &c.cores);
+    cores.filter(|m| !m.is_drain()).filter_map(Core::wire).filter(|w| !FarDevices::fixed(doc, *w))
+}
+
+/// The two of `points` on devices the other cores of `cable` go between, for its core `core`.
+pub(super) fn own_two(doc: &Document, cable: CableId, core: &Core, points: &BTreeSet<ConnectionPointId>) -> Option<[ConnectionPointId; 2]> {
+    let far = FarDevices::of(doc, doc.cables.get(&cable)?);
+    Rewrite::new(doc, &[]).two_of(&far, core, points)
 }
 
 /// The slashes pass, run in the same transaction after [`screens`]: a core that went, came off its line or is on no line
@@ -1719,11 +1755,15 @@ impl<'a> Rewrite<'a> {
         one.or_else(|| {
             let [a, b] = wire.ends;
             let line = doc.routes_at(a).chain(doc.routes_at(b)).find(|r| wire_of_route(doc, *r) == core.wire())?;
-            let points = points_of_line(doc, line);
-            let nearest = |d: DeviceId| points.iter().copied().filter(|t| self.device(*t) == Some(d)).min_by_key(|t| self.point_order(*t));
-            let ways = if core.is_drain() { &far.all } else { &far.fixed };
-            ways.keys().filter(|[a, b]| a < b).filter_map(|w| Some([nearest(w[0])?, nearest(w[1])?])).min_by_key(|w| w.map(|t| self.point_order(t)))
+            self.two_of(far, core, &points_of_line(doc, line))
         })
+    }
+
+    /// The two of `points` on devices the cable's other cores go between.
+    fn two_of(&self, far: &FarDevices, core: &Core, points: &BTreeSet<ConnectionPointId>) -> Option<[ConnectionPointId; 2]> {
+        let nearest = |d: DeviceId| points.iter().copied().filter(|t| self.device(*t) == Some(d)).min_by_key(|t| self.point_order(*t));
+        let ways = if core.is_drain() { &far.all } else { &far.fixed };
+        ways.keys().filter(|[a, b]| a < b).filter_map(|w| Some([nearest(w[0])?, nearest(w[1])?])).min_by_key(|w| w.map(|t| self.point_order(t)))
     }
 }
 

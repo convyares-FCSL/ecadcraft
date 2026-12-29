@@ -230,7 +230,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // Beside a table the Device card is always open (it says to select a row when none is).
     // Turned off, it leaves its column to the table.
     let beside = table && state.card_open.is_on(Card::Device);
-    // The window is too narrow for the cards about what is selected: they fold to their headers.
+    // The window is too narrow for the cards about what is selected: on a page they fold to their headers. Beside a table
+    // the Device card keeps its column, so it stays open there.
     let mut narrow = false;
     let strip_w = if builder { bar_w } else { 0.0 };
     // On a page the selection cards float over the canvas; a table keeps the inspector's column clear.
@@ -240,7 +241,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // Collapse order: the inspector to its tabs, then the left card closes. The Text panel keeps
     // the inspector open (it is drawn over it).
     if main_w < MAIN_MIN_W {
-        narrow = !own_right && !state.text_panel;
+        narrow = draw && !state.text_panel;
         panel_open = false;
     }
     let title_bar = Rect::from_min_size(window.min, vec2(window.width(), size::TITLE_BAR));

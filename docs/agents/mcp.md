@@ -28,7 +28,7 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | Option | Does |
 | --- | --- |
 | `--automation-read-root <dir>` | required: the folder the agent's files may be read from. Headless, the drawings of panels from 3D are looked for there, laid out as in the folder for the 3D link |
-| `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. The server refuses to start without both roots, or with a project outside them |
+| `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. With `--write`, [the PDF of `printbook`](#the-gate) goes there too. The server refuses to start without both roots, or with a project outside them |
 | `<project.ecadproj>` | the project to open headless; without one, a new project in memory, with no file |
 | `--write` | let the agent change the project through ECAD commands; without it the server is read-only |
 | `--create` | create `<project.ecadproj>` (it must not exist yet, and its folder must) before serving |
@@ -170,7 +170,7 @@ serves headless and live, so the same project state gives the same reply text in
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.
 - **Files:** behind the allowlist, a parameter that names a file (`path`, `file`, `patternFile`, `template`,
   `folder`, `output`, or a file key a command declares) is refused in every mode, except where
-  the name is not a file (a page folder). `printbook` returns its PDF, and `exportdxf` each page's DXF, as base64
+  the name is not a file (a page folder), and for the PDF of `printbook` (below). `exportdxf` returns each page's DXF as base64
   data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` takes a
   background drawing as data, the DXF's text (`dxf`), and keeps no file's name for it.
   `panelfrom3d` and `panelfrom3dinfo` take no file and no data: they find the drawing 3D last sent of the enclosure by its fixed name, in the
@@ -178,6 +178,11 @@ serves headless and live, so the same project state gives the same reply text in
   `questions` with the `drawing` they are of; the person decides, and the second call gives that `drawing` and an answer to each.
   `addimage` and `replaceimage` take a picture as base64 `data` (PNG or JPEG) in place of `path`; a request line's cap
   holds for it.
+- **The PDF in a file:** `printbook {"path": "<file>.pdf"}` writes the PDF under the write root and answers its path and size.
+  It takes `--write` (live, the window's Read and change too); the project may be read-only. A relative name starts at the folder the
+  server was started in; missing folders are made. A file that is there is refused with the kind `in_use`, unless the command says
+  `"replace": true`. A PDF split over several files is `book.pdf`, `book-2.pdf` and so on, all checked before the first is
+  written. Without `path` the PDF comes back as base64 data, with writes off too.
 - **One step per call:** one `execute` runs one command, which records at most one transaction. A request line
   (a JSON-RPC batch counts as one line) may record at most one; a call that records more is taken back and
   refused. `undo`, `redo` and `mredo` go one step per call (no count above 1, no `undo` back mode, no `mredo`
@@ -223,6 +228,7 @@ Every refusal says what happened and that nothing changed, in words an agent can
 | A command not offered to agents | `Refused: <COMMAND> is not available to agents. Agents run ECAD's commands and a short list of drawing commands; list_commands shows them, each marked read or write. Nothing was changed.` |
 | `agentaccess` | `Refused: Agent access is set by the person in the ECAD window. Nothing was changed.` |
 | `agentsession` | `Refused: the agent session's controls (take back control, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.` |
+| A PDF that is there already | ``<file> is there already. Nothing was written. Give another `path`, or `replace: true` to write over it.`` |
 | A file parameter | ``Refused: `<key>` names a file; agents cannot read or write files through <COMMAND> …`` |
 | Several undo steps | `Refused: UNDO takes one step per call here …` |
 | The project is busy | `Refused: the project could not be checked just now (it is busy). Nothing was changed; try again.` |

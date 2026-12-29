@@ -169,8 +169,6 @@ impl Part {
         let rows = &doc.settings().wiring.potentials;
         let kind = |p: &PotentialDef| p.kind.or_else(|| said_by(p.name.as_str()).kind);
         let dc = |p: &PotentialDef| matches!(p.supply.or_else(|| said_by(p.name.as_str()).supply), Some(Supply::Dc { .. }));
-        // A return is a neutral or the negative side of a DC supply; its name says which (N, 1N; 0V, M).
-        let neutral = |p: &PotentialDef| p.name.as_str().to_uppercase().ends_with('N');
         if self == Part::Phases {
             let row = |name: String| doc.settings().wiring.potential(&name).map(|p| p.name.to_string());
             return rows
@@ -184,10 +182,10 @@ impl Part {
         let is = |p: &&PotentialDef| match self {
             Part::Phases => false,
             Part::Phase => kind(p) == Some(PotentialKind::Line) && !dc(p),
-            Part::Neutral => kind(p) == Some(PotentialKind::Return) && neutral(p),
+            Part::Neutral => kind(p) == Some(PotentialKind::Neutral),
             Part::Earth => kind(p) == Some(PotentialKind::Earth),
             Part::Plus => kind(p) == Some(PotentialKind::Line) && dc(p),
-            Part::Minus => kind(p) == Some(PotentialKind::Return) && !neutral(p),
+            Part::Minus => kind(p) == Some(PotentialKind::Return),
         };
         rows.iter().filter(is).map(|p| vec![p.name.to_string()]).collect()
     }

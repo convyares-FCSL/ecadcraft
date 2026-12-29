@@ -47,10 +47,20 @@ devices. Text that does not read as a rating is a note, not a rating: the row qu
 
 ## Rating differs from its supply
 
-**What it means.** The motor's plate does not fit what feeds it. At the wrong voltage or frequency it runs hot, slow or not at all.
+**What it means.** The device is not made for what feeds it. At the wrong voltage or frequency a motor runs hot, slow or not at all; a coil
+on too little does not pull in, and a coil, a lamp or a sensor on too much burns out.
 
-**The rule.** The motor is compared with the supply typed for the potentials that feed it: those at its own terminals, else the
-nearest ones back through terminals, plugs, cables, contactors and other contacts, overload relays, breakers and fuses. A row comes when:
+**The rule.** The device is compared with the supply typed for the potentials that feed it: those at its own terminals, else the
+nearest ones back through terminals, plugs, cables, contactors and other contacts, overload relays, breakers and fuses.
+
+A coil, the input of a solid-state relay, a lamp, a heater, valve or other load, the input of a power supply or a transformer, and a sensor's supply have a
+row when:
+
+- the rated voltage is further from the supply's than the tolerance, in percent of the supply's voltage. Which voltage it sees goes by what its points
+  come to: a line and the neutral, two lines, three lines, or the DC supply, `-24 V DC` counting as 24 V;
+- it is rated in AC and is on a DC supply, or the reverse, whatever the voltage.
+
+A motor has a row when:
 
 - its rated voltage is further from the supply's than the tolerance, in percent of the supply's voltage. A three-phase motor goes by
   the voltage between lines; a single-phase one by the voltage to the neutral, or between lines when it is connected to two; a DC
@@ -61,23 +71,30 @@ nearest ones back through terminals, plugs, cables, contactors and other contact
 
 **What it leaves out.**
 
-- *A motor on a drive, a soft starter or an inverter.* What comes out of it is not the supply before it, so the way back ends there
+- *A blank rating, or a potential with no supply typed.* Nothing is compared, and there is no row to say so.
+- *A device on one line of an AC supply with nothing known on its other side.* It could be on either voltage.
+- *A coil or lamp worked by a PLC output,* unless its wire names a potential: what the output gives is not read.
+- *The frequency of anything but a motor.*
+- *A device on a drive, a soft starter or an inverter.* What comes out of it is not the supply before it, so the way back ends there
   and nothing is compared, also when a bypass contactor leads round it to the lines. Any device that ECAD does not know the
   inside of counts as one when it is on the way, on a net that has no potential. Where such a device only takes its
   supply, set the point's **Side** to the supply side in **Properties ▸ Symbol ▸ Connection points**, and it no longer does.
 - *The star of a star-delta starter.* The motor is compared with the lines before the contactors, at the voltage between them,
   never with what a winding sees while it starts in star.
 - *What a transformer or a power supply gives,* unless the wires after it name a potential with a supply of its own.
-- A motor that nothing named feeds, or that two different supplies can feed, such as the mains and a generator of another voltage. A
-  potential left out of the checks. A blank voltage or frequency. Devices other than motors.
+- A device that nothing named feeds, or that two different supplies can feed, such as the mains and a generator of another voltage. A
+  potential left out of the checks.
 
 **Fine.** 415 V on a 400 V supply: 15 V off, and 5 % of 400 V is 20 V. **Not fine.** 230 V on it: `-M1 is rated 230 V; its supply
 gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)`. It says the same with a breaker, a contactor, an overload relay and a cable between
 the lines and the motor. A **Motor, DC** rated 24 V on `24V` is fine; a single-phase motor there is not: `-M2 is on a DC supply, 24V (24 V DC)`.
 
-**To put it right.** Correct the motor's rating or its connection (star or delta), draw a DC motor with **Motor, DC**, or the supply in **Wiring ▸ Potentials**.
+A lamp rated 240 V AC between L1 and N is fine: 10 V off 230 V, and 5 % is 11.5 V. A coil is not, on the wrong voltage or the wrong kind: `-K1's coil is rated 110 V DC;
+its supply gives 24 V, 24V (24 V DC)`, `-K1's coil is rated 24 V AC and is on a DC supply, 24V (24 V DC)`.
 
-**Settings.** **Motor voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Rating**.
+**To put it right.** Correct the device's rating or the wire's potential. For a motor, look at its connection too (star or delta), draw a DC motor with **Motor, DC**, or the supply in **Wiring ▸ Potentials**.
+
+**Settings.** **Supply voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Rating**. A coil made for both AC and DC is typed as the one it is on.
 
 ## Wire or cable rated below its protective device
 

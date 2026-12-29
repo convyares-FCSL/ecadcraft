@@ -81,6 +81,30 @@ fn a_node_is_added_by_its_cpu_or_coupler_and_a_slot_by_its_plc_type_on_screen() 
     take(&h, &deltas, "added-slot.png");
 }
 
+/// A CPU picked for a slot of a node that has one is asked about once more, and Cancel adds nothing.
+#[test]
+fn a_second_cpu_is_asked_about_before_it_is_added_on_screen() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let n = node(&mut h, "plccpu", 8);
+    pick(&mut h, n);
+    let before = plc_devices(&mut h);
+    let ask = |h: &mut H| {
+        ribbon(h, ListAction::AddSlot);
+        click(h, "ecad.plc.add.CPU");
+        assert!(h.query_by_id("ecad.plc.add.second_cpu").is_some());
+        assert_eq!(plc_devices(h), before, "asked first");
+    };
+    ask(&mut h);
+    take(&h, &deltas, "second-cpu.png");
+    h.get_by_label("Cancel").click();
+    h.run_steps(4);
+    assert_eq!(plc_devices(&mut h), before);
+    ask(&mut h);
+    click(&mut h, "ecad.plc.add.second_cpu");
+    assert_eq!(added(&mut h, &before).1, SlotKind::Cpu);
+}
+
 #[test]
 fn a_node_and_a_slot_are_added_by_type_by_command() {
     let (_tmp, mut h) = demo(std::sync::Arc::default());

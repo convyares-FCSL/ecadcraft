@@ -623,14 +623,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
     }
 
-    /// The rows shown, as CSV (the toolbar's Copy as CSV).
+    /// The rows listed, as CSV (the toolbar's Copy as CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
-        export::csv(src, &self.exported(src), &self.view.visible_keys(), self.view.words())
+        export::csv(src, &self.exported(src), &self.view.listed_keys(), self.view.words())
     }
 
-    /// The rows shown, for a workbook (the toolbar's Save as Excel).
+    /// The rows listed, for a workbook (the toolbar's Save as Excel).
     pub fn grid<S: TableSource<Key = K>>(&self, src: &S) -> export::Grid {
-        export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
+        export::grid(self.name, src, &self.exported(src), &self.view.listed_keys(), self.view.words())
     }
 
     /// Copy the rows picked at the next frame, as Ctrl+C does while the table has the keys.
@@ -905,7 +905,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let paging = crate::paging::LongLists::shown(ui.ctx()) == crate::paging::LongLists::Pages;
         let all_rows = self.view.rows().len();
         // A page is the rows that fit whichever they are: a group's line is the taller.
-        let row_h = if self.view.group_by().is_some() { size::ROW_GROUP.max(size::ROW_TABLE) } else { size::ROW_TABLE };
+        let row_h = if self.view.has_headings() { size::ROW_GROUP.max(size::ROW_TABLE) } else { size::ROW_TABLE };
         let head_guess = if self.bands.is_empty() { size::ROW_TABLE } else { 2.0 * size::ROW_TABLE - space::M };
         let jump = self.scroll_to.take().and_then(|k| self.view.row_of(k));
         let mut pager = crate::paging::Pager::new(
@@ -1051,7 +1051,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         self.chooser_button = button_at;
         let shown = if paging { pager.rows(all_rows) } else { 0..all_rows };
         let rows = &self.view.rows()[shown];
-        let grouped = self.view.group_by().is_some();
+        let grouped = self.view.has_headings();
         let mut drawn = 0usize;
         let mut clicked: Option<(K, Option<ColumnId>, bool, Modifiers)> = None;
         let mut menu: Option<(K, usize)> = None;
@@ -1059,6 +1059,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let mut goto: Option<(K, ColumnId)> = None;
         let mut button: Option<(K, ColumnId, usize)> = None;
         let mut edit_end: Option<(bool, bool, bool)> = None; // (commit, tab, keep focus)
+        let mut group_lines: Vec<GroupLine> = Vec::new();
         table.body(|mut body| {
             let widths = body.widths().to_vec();
             // Row hit areas span every column: registered under the body's clip, not the cell's.
@@ -1071,7 +1072,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                     Row::Group { label, count, open, depth } => {
                         let name = if label.is_empty() { "(none)" } else { label.as_str() };
                         // A source that says more about its group gives a title, words and a summary.
-                        let head = src.group_head(label);
+                        let head = src.group_head(label, *count);
                         let text = match &head {
                             Some(h) => [h.title.as_str(), h.words.as_str(), h.right.as_str()]
                                 .iter()
@@ -1081,60 +1082,24 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 .join(" \u{b7} "),
                             None => format!("{name} \u{b7} {count}"),
                         };
-                        // Each column paints its own slice of the one header line (a column cannot paint
-                        // past its own clip), so a long header runs across the row.
-                        let mut start: Option<f32> = None;
-                        for (i, _) in cols.iter().enumerate() {
+                        // The first cell takes the clicks for the whole width. The line itself is painted once the table has drawn
+                        // its column lines, so that none runs through it.
+                        for i in 0..cols.len() {
                             row.col(|ui| {
+                                if i > 0 {
+                                    return;
+                                }
                                 let rect = ui.max_rect();
-                                ui.painter().rect_filled(rect, 0.0, color(s.raised));
-                                let x0 = *start.get_or_insert(rect.left());
                                 // The line ends where the table does, though its columns may run past it.
-                                let total = total.min((body_clip.right() - x0).max(0.0));
-                                let full = Rect::from_min_size(pos2(x0, rect.top()), vec2(total, rect.height()));
-                                let icon = Rect::from_center_size(
-                                    pos2(full.left() + space::M + size::ICON / 2.0 + *depth as f32 * space::L, rect.center().y),
-                                    vec2(size::ICON, size::ICON),
-                                );
-                                if i == 0 {
-                                    let resp = interact_unclipped(ui, full, body_clip, self.id.with(("group", label.as_str())));
-                                    let o = *open;
-                                    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, o, &text));
-                                    icons::paint(ui.painter(), icon, if *open { Icon::ChevronDown } else { Icon::ChevronRight }, color(s.text_2));
-                                    if resp.clicked() {
-                                        toggle = Some(label.clone());
-                                    }
+                                let across = total.min((body_clip.right() - rect.left()).max(0.0));
+                                let full = Rect::from_min_size(rect.min, vec2(across, rect.height()));
+                                let resp = interact_unclipped(ui, full, body_clip, self.id.with(("group", label.as_str())));
+                                resp.widget_info(|| WidgetInfo::selected(Role::Button, true, *open, &text));
+                                if resp.clicked() {
+                                    toggle = Some(label.clone());
                                 }
-                                let painter = ui.painter();
-                                match &head {
-                                    Some(h) => {
-                                        // The title in bold, its words after it, the summary at the right.
-                                        let mut x = icon.right() + space::S;
-                                        for (t, style, ink) in [(&h.title, ui_type::BODY_EMPHASIS, s.text), (&h.words, ui_type::BODY, s.text_2)] {
-                                            if t.is_empty() {
-                                                continue;
-                                            }
-                                            let g = cells::fitted(ui, t, style, color(ink), (full.right() - x - space::M).max(0.0));
-                                            let w = g.size().x;
-                                            painter.galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color(ink));
-                                            x += w + space::L;
-                                        }
-                                        if !h.right.is_empty() {
-                                            let g =
-                                                cells::fitted(ui, &h.right, ui_type::SMALL, color(s.text_3), (full.right() - x - space::L).max(0.0));
-                                            painter.galley(
-                                                pos2(full.right() - space::L - g.size().x, rect.center().y - g.size().y / 2.0),
-                                                g,
-                                                color(s.text_3),
-                                            );
-                                        }
-                                    }
-                                    None => {
-                                        let g = cells::fitted(ui, &text, ui_type::CAPTION, color(s.text_2), total - size::ICON - 3.0 * space::M);
-                                        let gy = g.size().y;
-                                        painter.galley(pos2(icon.right() + space::S, rect.center().y - gy / 2.0), g, color(s.text_2));
-                                    }
-                                }
+                                let clip = body_clip;
+                                group_lines.push(GroupLine { full, clip, open: *open, depth: *depth, head: head.clone(), text: text.clone() });
                             });
                         }
                     }
@@ -1286,6 +1251,9 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 body.rows(size::ROW_TABLE, rows.len(), draw_row);
             }
         });
+        for line in &group_lines {
+            line.paint(ui);
+        }
         self.rows_drawn = drawn;
         if let Some(r) = room {
             ui.advance_cursor_after_rect(r);
@@ -1368,6 +1336,52 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                 self.cursor_col = col.or(self.cursor_col);
                 out.push(TableEvent::Selected(self.selection.in_order(&shown)));
             }
+        }
+    }
+}
+
+/// A group's heading in view: one line across the whole table.
+struct GroupLine {
+    full: Rect,
+    /// The rows in view: a heading scrolled half out is cut off there.
+    clip: Rect,
+    open: bool,
+    depth: usize,
+    head: Option<GroupHead>,
+    text: String,
+}
+
+impl GroupLine {
+    fn paint(&self, ui: &Ui) {
+        let s = &crate::SHELL;
+        let full = self.full;
+        let painter = ui.painter().with_clip_rect(self.clip.intersect(ui.clip_rect()));
+        painter.rect_filled(full, 0.0, color(s.raised));
+        let icon = Rect::from_center_size(
+            pos2(full.left() + space::M + size::ICON / 2.0 + self.depth as f32 * space::L, full.center().y),
+            vec2(size::ICON, size::ICON),
+        );
+        icons::paint(&painter, icon, if self.open { Icon::ChevronDown } else { Icon::ChevronRight }, color(s.text_2));
+        let mut x = icon.right() + space::S;
+        let put = |x: f32, g: std::sync::Arc<egui::Galley>, ink| painter.galley(pos2(x, full.center().y - g.size().y / 2.0), g, color(ink));
+        let Some(h) = &self.head else {
+            let g = cells::fitted(ui, &self.text, ui_type::CAPTION, color(s.text_2), (full.right() - x - space::M).max(0.0));
+            put(x, g, s.text_2);
+            return;
+        };
+        // The title in bold, its words after it, the summary at the right.
+        for (t, style, ink) in [(&h.title, ui_type::BODY_EMPHASIS, s.text), (&h.words, ui_type::BODY, s.text_2)] {
+            if t.is_empty() {
+                continue;
+            }
+            let g = cells::fitted(ui, t, style, color(ink), (full.right() - x - space::M).max(0.0));
+            let w = g.size().x;
+            put(x, g, ink);
+            x += w + space::L;
+        }
+        if !h.right.is_empty() {
+            let g = cells::fitted(ui, &h.right, ui_type::SMALL, color(s.text_3), (full.right() - x - space::L).max(0.0));
+            put(full.right() - space::L - g.size().x, g, s.text_3);
         }
     }
 }

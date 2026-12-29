@@ -444,8 +444,15 @@ pub trait TableSource {
         vec![group.to_string()]
     }
 
-    /// What group `group`'s row says (its title, words and summary); `None`: its value and count.
-    fn group_head(&self, _group: &str) -> Option<GroupHead> {
+    /// What the row of group `group` says (its title, words and summary), with `count` rows in it; `None`: its value and
+    /// count.
+    fn group_head(&self, _group: &str, _count: usize) -> Option<GroupHead> {
+        None
+    }
+
+    /// The group the source itself puts row `key` in, while the table is neither grouped nor sorted by a column. Two or more
+    /// rows of one such group are one row, closed until it is opened. They follow each other in [`TableSource::keys`].
+    fn own_group(&self, _key: Self::Key) -> Option<&'static str> {
         None
     }
 

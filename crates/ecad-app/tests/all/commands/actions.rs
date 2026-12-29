@@ -354,11 +354,23 @@ fn slots_mean_the_same_on_every_wheel() {
                 Slot::BottomLeft => {
                     assert!(a.icon == Icon::Delete || ["text.hide", "device.unlinksymbols"].contains(&a.id), "{k:?} bottom left is {}", a.id)
                 }
+                // An empty place has nothing to move: Print… is there.
+                Slot::Left if k == ObjectKind::EmptyPage => assert_eq!(a.id, "page.print"),
                 Slot::Left => assert!(a.icon == Icon::Move || ["Scoot", "Inline"].contains(&a.label), "{k:?} left is {}", a.id),
                 Slot::Right => assert!(a.icon == Icon::GoTo && !a.writes(), "{k:?} right is {}, not a go-to", a.id),
                 Slot::BottomRight => assert!(a.icon == Icon::ShowRow && a.label.starts_with("Show"), "{k:?} bottom right is {}", a.id),
                 _ => assert_ne!(a.icon, Icon::Delete, "{k:?}: a delete off the bottom left slot ({})", a.id),
             }
+        }
+    }
+}
+
+#[test]
+fn no_two_actions_of_a_wheel_share_a_place() {
+    for k in ObjectKind::ALL {
+        for s in Slot::ALL {
+            let here: Vec<&str> = ACTIONS.iter().filter(|a| a.wheel.contains(&(k, s))).map(|a| a.id).collect();
+            assert!(here.len() < 2, "{k:?} {s:?}: only the first of {here:?} is shown");
         }
     }
 }

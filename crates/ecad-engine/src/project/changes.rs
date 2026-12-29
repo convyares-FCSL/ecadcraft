@@ -434,8 +434,8 @@ impl Project {
     /// draw on a generated page. No page is ever added here: a generated page is added only when
     /// the person (or an agent) adds it.
     fn prepared(&mut self, pg: &Pages<'_>, ops: Vec<Op>) -> Result<Vec<Op>, ProjectError> {
-        if pg.command_running() {
-            return Err(ProjectError::refused("finish or cancel the current command first"));
+        if let Some(m) = pg.running_refusal() {
+            return Err(ProjectError::refused(m));
         }
         // A past state or a sample shown read-only, or a circuit being tried, takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
@@ -473,8 +473,8 @@ impl Project {
     fn apply_tx(
         &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, kind: ecad_model::TxKind,
     ) -> Result<ecad_model::TxId, ProjectError> {
-        if pg.command_running() {
-            return Err(ProjectError::refused("finish or cancel the current command first"));
+        if let Some(m) = pg.running_refusal() {
+            return Err(ProjectError::refused(m));
         }
         if let Some(m) = self.person_refusal() {
             return Err(ProjectError::of(ErrorKind::Busy, m));

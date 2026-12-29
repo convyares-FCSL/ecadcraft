@@ -36,7 +36,7 @@ pub(crate) static VD_LIMIT: Entry = entry("rating.vd_limit", "Volt-drop limit (%
 pub(crate) static LOAD_VD_LIMIT: Entry =
     entry("rating.load_vd_limit", "Volt-drop limit from supply to load (%)", Kind::Number { min: 0.5, max: 20.0 });
 /// How far a motor's rated voltage may be from its supply's before Checks flags it.
-pub(crate) static SUPPLY_TOLERANCE: Entry = entry("rating.supply_tolerance", "Motor voltage tolerance (%)", Kind::Number { min: 0.0, max: 50.0 });
+pub(crate) static SUPPLY_TOLERANCE: Entry = entry("rating.supply_tolerance", "Supply voltage tolerance (%)", Kind::Number { min: 0.0, max: 50.0 });
 
 /// The field words of a rating-line template for `group`: words of its fields, separated by
 /// commas, each once, in the order shown; `None` when one is not a field of the group.

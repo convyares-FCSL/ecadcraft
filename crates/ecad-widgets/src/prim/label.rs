@@ -183,6 +183,17 @@ impl<'a> Chip<'a> {
         self
     }
 
+    /// The width it takes in a row.
+    pub fn width(&self, ui: &Ui) -> f32 {
+        self.around(galley(ui, self.text, ui_type::SMALL).size().x)
+    }
+
+    /// Its width around text `text` wide.
+    fn around(&self, text: f32) -> f32 {
+        // The close button: an icon-sized square after the text.
+        text + 2.0 * space::M + if self.closable { size::ICON } else { 0.0 }
+    }
+
     pub fn show(self, ui: &mut Ui) -> ChipResponse {
         let s = crate::SHELL;
         let on = self.off.is_none();
@@ -193,10 +204,7 @@ impl<'a> Chip<'a> {
         };
         let g = galley(ui, self.text, ui_type::SMALL);
         let h = size::CONTROL_SMALL;
-        // The close button: an icon-sized square after the text.
-        let close_w = if self.closable { size::ICON } else { 0.0 };
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(g.size().x + 2.0 * space::M + close_w, h), if on { Sense::click() } else { Sense::hover() });
+        let (rect, response) = ui.allocate_exact_size(vec2(self.around(g.size().x), h), if on { Sense::click() } else { Sense::hover() });
         let (text, selected) = (self.text, self.selected);
         accessible(&response, || WidgetInfo::selected(Role::Button, on, selected, text), self.off);
         if ui.is_rect_visible(rect) {

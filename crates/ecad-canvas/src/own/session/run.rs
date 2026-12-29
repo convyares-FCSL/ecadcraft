@@ -30,7 +30,7 @@ pub struct Running {
 
 impl Running {
     /// Looks something up in the command.
-    fn look<T>(&self, f: impl FnOnce(&dyn Interactive) -> T) -> Option<T> {
+    pub(super) fn look<T>(&self, f: impl FnOnce(&dyn Interactive) -> T) -> Option<T> {
         if self.broken.get() {
             return None;
         }
@@ -381,13 +381,15 @@ impl Session {
         out.extend(self.unnamed(band));
         if let Some(drag) = run.look(|m| m.drag(self, cursor)).flatten() {
             out.extend(self.unnamed(self.owner_drag(&drag)));
+            out.extend(self.owner_drag_shown(&drag));
         }
         out
     }
 
-    /// What the running command says of a click at the cursor.
+    /// What the running command, or the drawing's owner of the shapes that follow the cursor, says of a click at the cursor.
     pub fn says(&self, cursor: Vec2) -> Option<Says> {
-        self.running.as_ref()?.look(|m| m.says(self, cursor))?
+        let run = self.running.as_ref()?;
+        run.look(|m| m.says(self, cursor))?.or_else(|| self.owner_drag_says(&run.look(|m| m.drag(self, cursor))??))
     }
 
     /// What the running command calls itself now, when it is not by its own name.
@@ -418,7 +420,8 @@ impl Session {
         let drag = self.running.as_ref()?.look(|m| m.drag(self, cursor))??;
         let mut with = drag.extra.clone();
         with.extend(self.owner_drag(&drag));
-        let with = self.unnamed(with).collect();
+        let mut with: Vec<Entity> = self.unnamed(with).collect();
+        with.extend(self.owner_drag_shown(&drag));
         Some((drag, with))
     }
 

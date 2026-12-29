@@ -777,3 +777,48 @@ fn the_builder_asks_for_the_poles_of_a_breaker_and_every_copy_has_them() {
         assert_eq!((side("A"), side("B")), (Some(Supply), Some(Output)));
     }
 }
+
+/// Where the middle of the text `value` is on the builder's sheet.
+fn text_at(h: &H, value: &str) -> Pos2 {
+    let main = h.state().shell.slots.unwrap().main;
+    let shapes = &h.output().shapes;
+    let found = shapes.iter().find_map(|s| match &s.shape {
+        egui::Shape::Text(t) if t.galley.text() == value => Some(s.shape.visual_bounding_rect().center()).filter(|c| main.contains(*c)),
+        _ => None,
+    });
+    found.unwrap_or_else(|| panic!("{value} is not drawn"))
+}
+
+/// docs/user/library.md, "Draw a new symbol": a point's label stands in the builder where a page writes it, inside the box
+/// for a point on a lead and outside it for a point on the box's own edge.
+#[test]
+fn a_points_label_stands_in_the_builder_where_the_page_writes_it() {
+    let points = [("1", "BN", [0, 15]), ("2", "BU", [0, -15]), ("3", "BK", [5, 0]), ("4", "WH", [-5, 5])];
+    let lines = json!([
+        {"kind": "polyline", "vertices": [[-5, -10], [5, -10], [5, 10], [-5, 10]], "closed": true},
+        {"kind": "line", "a": [0, 10], "b": [0, 15]},
+        {"kind": "line", "a": [0, -10], "b": [0, -15]},
+    ]);
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let mut h = shell(Some(deltas.clone()));
+    let made: Vec<Value> = points.iter().map(|(k, l, at)| json!({"key": k, "label": l, "at": at})).collect();
+    let defaults = json!({"prefix": "B", "description": "Float switch", "join": "device"});
+    let slots = json!([{"text": "tag", "at": [10, 0]}]);
+    run(&mut h, "symbolnew", json!({"name": "Float", "key": "float1", "graphics": lines, "points": made, "slots": slots, "defaults": defaults}));
+    let placed = run(&mut h, "place", json!({"symbol": "float1", "at": [100, 100]}));
+    let d = doc(&mut h);
+    let c = DeviceId::from(u128::from_str_radix(placed["device"].as_str().unwrap(), 16).unwrap());
+    let (rep, r) = d.representations_of(Subject::Device(c)).next().unwrap();
+    let page = ecad_engine::devices::draw::all_texts_on_page(&d, r.page);
+    let boxes = ecad_electrical::pages::printed_texts::on_page(&d, r.page, &ecad_engine::styles::draw::LOOK);
+    h.state_mut().edit_placed(rep).unwrap();
+    h.run_steps(4);
+    let _ = crate::pages::project_panel::take(&h, &deltas, "point-labels-builder.png");
+    for (_, label, _) in points {
+        assert!(page.iter().any(|t| t.shown && t.text.value == label), "{label} is on the page");
+        let (lo, hi) = boxes.iter().find(|t| t.text == *label).unwrap().bx;
+        let on_page = mm(&h, (lo.x + hi.x) / 2.0 - 100.0, (lo.y + hi.y) / 2.0 - 100.0);
+        let (got, mm) = (text_at(&h, label), h.state().library.builder.as_ref().unwrap().scale);
+        assert!((got - on_page).length() < 0.6 * mm, "{label}: at {got:?} in the builder, {on_page:?} as on the page, {mm} px a millimetre");
+    }
+}

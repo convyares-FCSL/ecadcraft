@@ -11,7 +11,7 @@ use crate::own::doc::{
 };
 use crate::own::doc::{HAlign, Picture, Text, VAlign};
 use crate::own::geom::{Bounds2, Mat3, Polyline, Vec2, Vec3};
-use crate::own::text::{Fonts, PlacedGlyph, drawn, place};
+use crate::own::text::{Detail, Fonts, PlacedGlyph, drawn, place};
 
 /// How much shapes on a locked layer are faded on the screen, in percent.
 const LOCKED_FADE: u8 = 50;
@@ -387,7 +387,8 @@ impl<'a> Builder<'a> {
         if !self.options.view.as_ref().is_none_or(seen) {
             return;
         }
-        let detail = glyphs::detail(&g, if self.options.printing { 0.0 } else { self.options.min_dash / 2.0 });
+        // A printed character goes with the picture as itself: its mark is only the box it takes.
+        let detail = if self.options.printing { Detail::Box } else { glyphs::detail(&g, self.options.min_dash / 2.0) };
         let area: Vec<Vec2> = glyphs::triangles(&g, detail).iter().map(|p| g.at(*p)).collect();
         let at = self.list.marks.len();
         self.mark(&Look { to_page: Mat3::IDENTITY, ..*look }, Kind::Tris, 0.0, &area);

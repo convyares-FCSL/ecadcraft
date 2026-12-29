@@ -54,6 +54,8 @@ pub const MAGIC: &str = "ecad-journal/3";
 pub const SUFFIX: &str = ".journal";
 /// Appended to a journal's name when it cannot be read; the open says why.
 pub const REFUSED: &str = ".refused";
+/// Appended to a journal's name when the person wants its work offered no more.
+pub const LET_GO: &str = ".let-go";
 /// Most bytes of the header line, its line feed included.
 pub const MAX_HEADER: usize = 4096;
 /// Most bytes of one transaction record.
@@ -379,6 +381,15 @@ pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, Journal
     whole(path)?.map(|bytes| check(&bytes, file)).transpose()
 }
 
+/// [`read`] the journal at `path` of `project`, which has no file: from its first step.
+///
+/// # Errors
+/// As [`read`].
+pub fn read_untitled(path: &Path, project: ProjectId) -> Result<Option<Recoverable>, JournalError> {
+    let start = Header::untitled(project);
+    read(path, &FileHead { project, branch: start.branch, seq: 0, chain: start.base_chain, names: Names::default() })
+}
+
 /// The bytes of the journal at `path`; `None` when there is none, or an empty one.
 fn whole(path: &Path) -> Result<Option<Vec<u8>>, JournalError> {
     let len = match disk::len(path) {
@@ -623,7 +634,7 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64, names: &mut Names) -> Frame {
     }
 }
 
-/// Set the journal at `path` aside by appending `suffix` ([`REFUSED`]) to its
+/// Set the journal at `path` aside by appending `suffix` ([`REFUSED`] or [`LET_GO`]) to its
 /// name, replacing an earlier one. Returns the new path.
 ///
 /// # Errors

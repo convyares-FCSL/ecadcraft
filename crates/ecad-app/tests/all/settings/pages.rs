@@ -308,7 +308,8 @@ fn the_page_picker_esc_writes_nothing() {
 }
 
 /// The page picker's Panel layout lists the locations; `+CP1` (no enclosure) adds its enclosure and page in one
-/// transaction, and a second time it is the same page with nothing recorded. It waits in Panels.
+/// transaction, and a second time it is the same page with nothing recorded. It opens in Draw,
+/// where it was added.
 #[test]
 fn panel_layout_in_the_page_picker_adds_a_locations_page_once() {
     let (mut h, _) = on_page_101();
@@ -329,9 +330,8 @@ fn panel_layout_in_the_page_picker_adds_a_locations_page_once() {
     click(&mut h, "ecad.newpage.type.panel");
     click(&mut h, "ecad.newpage.location.+CP1");
     assert_eq!(head(&mut h), head0 + 1, "the second time records nothing");
-    assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Draw, "neither changes the workspace");
-    crate::common::to_panels(&mut h);
-    assert_eq!(h.state().panel.active, Some(page), "Panels shows the page");
+    let shown = (h.state().shell.state.workspace, h.state().shell.no_page, h.state().panel.active);
+    assert_eq!(shown, (ecad_app::shell::Workspace::Draw, false, Some(page)), "opened in Draw");
 }
 
 /// Each control of Settings ▸ Pages and sheets writes one `setstyle`: the Zones toggle

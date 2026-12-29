@@ -186,13 +186,15 @@ check_kinds! {
     JoinsPotentials = "joins-potentials", Wires, Error, "Net joins two potentials";
     /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
     PotentialsToCheck = "potentials-to-check", Wires, Warning, "Potentials joined that may be one supply";
+    /// Neutral and earth on one conductor, but at the project's one neutral and earth bond.
+    NeutralEarth = "neutral-earth", Wires, Warning, "Neutral joined to earth";
     SharedNumber = "shared-number", Wires, Error, "Two nets share a number";
     TwoFixed = "two-fixed", Wires, Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Wires, Warning, "Open end";
     LooseWire = "loose-wire", Wires, Warning, "Loose wire";
-    /// A drawn line with a free end carries no wire until both ends land.
-    NoWireYet = "no-wire-yet", Wires, Note, "Line not connected at both ends: no wire yet";
     LooksConnected = "looks-connected", Wires, Warning, "Looks connected";
+    /// A wire over a connection point of a symbol that it is not joined to.
+    PassesPoint = "passes-point", Wires, Warning, "Wire runs through a symbol without connecting to it";
     DrawnAway = "drawn-away", Wires, Warning, "End drawn away from its connection point";
     SinglePoint = "single-point", Wires, Warning, "Net with a single connection point";
     Unconnected = "unconnected", Wires, Note, "Connection point not connected";
@@ -204,6 +206,10 @@ check_kinds! {
     ContactBypassed = "contact-bypassed", Faults, Warning, "Contact with both sides on one net";
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
+    /// A coil, or a solid-state relay's input, with a wire on one side only.
+    CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
+    /// PLC signals between two supplies whose 0 V are joined nowhere.
+    SignalNoReturn = "signal-no-return", Faults, Warning, "Signal between supplies with no common 0 V";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
@@ -236,8 +242,12 @@ check_kinds! {
     DesignationMissing = "designation-missing", Devices, Warning, "Function or location no longer in the list";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Devices, Warning, "A device with two heads";
+    /// A coil drawn again under a tag that has one.
+    SecondCoil = "second-coil", Devices, Warning, "A second coil under one tag";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
     AdditionalAlone = "additional-alone", Devices, Warning, "Additional main symbol without a main symbol";
+    /// A relay, contactor or solid-state relay with contacts drawn and no coil or input.
+    NothingWorksIt = "nothing-works-it", Devices, Warning, "Contacts that nothing works";
     /// A busbar none of whose runs is drawn.
     BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.
@@ -257,7 +267,7 @@ check_kinds! {
     /// A protective device with no point on its load side.
     NoPoles = "no-poles", Ratings, Error, "Protective device with no poles marked";
     NoRating = "no-rating", Ratings, Warning, "Device with no rating";
-    /// A motor whose rated voltage or frequency differs from the supply typed on its potentials.
+    /// A device whose rated voltage, or a motor's frequency, differs from the supply typed on the potentials that feed it.
     SupplyMismatch = "supply-mismatch", Ratings, Warning, "Rating differs from its supply";
     /// A device whose stored data differs from what its symbol draws (a fuse bank's ways, a
     /// protective earth point).
@@ -311,6 +321,8 @@ check_kinds! {
     DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
     /// Two slots with one number in a node.
     SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
+    /// A node with more than one CPU.
+    SecondCpu = "second-cpu", Plc, Warning, "Two CPUs in one PLC node";
     /// A slot naming a node that is not in the project.
     NodeMissing = "node-missing", Plc, Warning, "Slot names a node that is not in the project";
     /// A slot with a number its node does not have (or in a node but with no number).
@@ -436,6 +448,8 @@ check_kinds! {
     CoreOpen = "core-open", Cables, Warning, "Cable core not assigned (slash or add a wire, or mark it spare)";
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Pages, Note, "A value is cut in the title block";
+    /// A text over another text, a wire or an arrow of its page.
+    TextOver = "text-over", Pages, Warning, "Text prints over other text, a wire or an arrow";
     /// A frame has fields this build cannot fill, or items past the bounds.
     TitleBindingUnknown = "title-binding-unknown", Pages, Note, "Title block fields this build cannot fill";
     /// A page's own sheet differs from its frame's; the frame wins.
@@ -460,6 +474,8 @@ check_kinds! {
     /// A drawn cable whose cores land in more than one place at one end, or one core that runs apart from the others: a
     /// cable has two ends.
     CableEndPlaces = "cable-end-places", Cables, Warning, "Cable cores do not run between the same two places";
+    /// A cable's core, or a line beside one, that the wire list has no line for: a net has one wire fewer than its points.
+    WireListShort = "wire-list-short", Cables, Warning, "Line missing from the wire list";
     /// A wire between two enclosures that is in no cable.
     WireBetweenEnclosures = "wire-between-enclosures", Cables, Warning, "Wire between two enclosures in no cable";
     /// A drawn cable end no gland type suits, by the cable's outer diameter, shield and armour.
@@ -511,6 +527,8 @@ check_kinds! {
     DimensionOrphan = "dimension-orphan", Panel, Note, "A dimension lost its end";
     /// A laid busbar with nothing to lie across on its rail: an end device that left it, or with Auto ends no device its runs join.
     BusbarOffRail = "busbar-off-rail", Panel, Warning, "Comb busbar not drawn: a device left its rail";
+    /// A laid busbar whose runs also join devices on another rail: the BOM counts the piece on its own rail only (one row per other rail).
+    BusbarTwoRails = "busbar-two-rails", Panel, Warning, "Comb busbar on two rails, counted on one";
     /// A panel item's note that a page showing the item has no room for (one row per page).
     PanelNoteNotShown = "panel-note-not-shown", Panel, Warning, "Panel note does not fit its page";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on

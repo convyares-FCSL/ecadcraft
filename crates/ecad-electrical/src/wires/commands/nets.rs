@@ -415,6 +415,10 @@ pub struct WiresettingsParams {
     /// conductor (every wire its own). Switching renumbers every net in the same edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number_by: Option<wiring::NumberBy>,
+    /// The one connection point where the project joins neutral to earth on purpose: its ID or its name (`-X1:4`). Empty:
+    /// none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neutral_earth_bond: Option<String>,
 }
 
 ecad_model::word_enum! {
@@ -507,6 +511,9 @@ pub struct WiresettingsReply {
     pub digits: usize,
     /// What one wire number counts.
     pub number_by: wiring::NumberBy,
+    /// The connection point marked as the neutral and earth bond (`-X1:4`); left out when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neutral_earth_bond: Option<String>,
     /// The prefix of wires of no potential (none: no prefix).
     #[serde(default)]
     pub unclassified_prefix: Option<wiring::NumberPrefix>,
@@ -873,7 +880,13 @@ impl Generic for Wiresettings {
                     .collect::<Result<Vec<_>, CmdError>>()
             })
             .transpose()?;
+        let neutral_earth_bond = match p.neutral_earth_bond.as_deref().map(str::trim) {
+            None => None,
+            Some("") => Some(None),
+            Some(t) => Some(Some(crate::devices::tags::point_named(cx.doc, t)?)),
+        };
         let change = WireSettingsChange {
+            neutral_earth_bond,
             scheme: p.scheme.map(wiring::Scheme::from),
             digits: p.digits,
             colour_style: p.colour_style,

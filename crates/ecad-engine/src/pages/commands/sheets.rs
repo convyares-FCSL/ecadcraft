@@ -105,13 +105,13 @@ pub(crate) fn new_page_ops_at(
     let reports = p.derived().page_reports(p.ledger.document());
     rules::check_folder(doc, folder)?;
     let book = Book::of(doc);
-    let (folder, index, place) = rules::new_page_at(doc, &book, folder, after)?;
+    let (folder, index, place) = rules::new_page_at(doc, book, folder, after)?;
     let number = match number.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
         Some(n) => {
-            rules::check_number(doc, &book, None, &n, reports)?;
+            rules::check_number(doc, book, None, &n, reports)?;
             n
         }
-        None => rules::next_number(doc, &book, folder, place, reports),
+        None => rules::next_number(doc, book, folder, place, reports),
     };
     let mut page = Page::new(rules::page_title(&title)?);
     page.number = Some(ecad_model::PageNo::parse(&number).ok_or(CmdError::refused(rules::NUMBER_WORDS))?);

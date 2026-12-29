@@ -342,7 +342,7 @@ pub(crate) struct NewProject {
 }
 
 /// What follows the close that New or Open started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AfterClose {
     /// Create a new project.
     New,
@@ -350,8 +350,8 @@ pub enum AfterClose {
     Open,
     /// Open the sample asked for, to look at only.
     Sample,
-    /// Open the kept work of a project that never had a file.
-    Unfiled,
+    /// Open the kept work of a project that never had a file: its journal in the settings folder.
+    Unfiled(PathBuf),
 }
 
 /// The ECAD command field.
@@ -442,6 +442,8 @@ pub struct Dialogs {
     /// The last error shown, for a report of a problem, and the window that makes one, when open.
     pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
     pub report: Option<crate::shell::report_problem::ReportProblem>,
+    /// The question before a command that changes a lot at once, while it is open.
+    pub(crate) sure: Option<crate::shell::sure::Question>,
     /// The page name box (New Page and Rename Page), when open.
     pub name_box: Option<NameBox>,
     /// The folder the page name box's new page goes in.
@@ -544,7 +546,7 @@ impl App {
                 }
             }
             None => {
-                t.open_untitled();
+                t.open_untitled(None);
             }
         }
         if let Some(timing) = timing {
@@ -642,6 +644,7 @@ impl App {
             },
             simulation: Default::default(),
             dialogs: Box::new(Dialogs {
+                sure: None,
                 notice: None,
                 last_error: None,
                 report: None,
@@ -887,6 +890,7 @@ impl App {
         self.find_text_window(ui.ctx());
         self.window_from_3d(ui.ctx());
         self.delete_enclosure_window(ui.ctx());
+        self.sure_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.print_to_paper_window(ui.ctx());
@@ -931,6 +935,8 @@ impl App {
             ctx.request_repaint();
         } else if std::mem::take(&mut self.seen.ecad_style_again) {
             ecad_widgets::style::apply(ctx);
+            // The first frame is shown: reading every font file of the computer no longer keeps it waiting.
+            ecad_canvas::fonts::ttf::list_installed_ahead();
         }
     }
 
@@ -1030,14 +1036,14 @@ impl App {
                     .page_order()
                     .iter()
                     .filter(|pg| ecad_electrical::pages::generated::kind_of(doc, **pg).is_some())
-                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, &book, *pg, p.last_reports())))
+                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, book, *pg, p.last_reports())))
                     .filter(|(_, n)| n.len() > 1)
                     .collect();
                 panel.set_reports(reports);
                 let sheets = match p.active_page() {
                     Some(pg) if ecad_electrical::pages::generated::kind_of(doc, pg).is_some() => {
                         let book = ecad_model::document::book::Book::of(doc);
-                        let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, &book, pg, p.last_reports());
+                        let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, book, pg, p.last_reports());
                         crate::pages::project_panel::Sheets { page: Some(pg), shown: p.shown_sheet(pg).0, numbers }
                     }
                     _ => crate::pages::project_panel::Sheets::default(),
@@ -1082,6 +1088,9 @@ impl App {
         if p.read(&mut self.cad.session, |p, _| p.warm.running()).is_ok_and(|n| n > 0) {
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
+        if p.read(&mut self.cad.session, |p, _| p.texts_are_behind()).unwrap_or(false) {
+            ctx.request_repaint();
+        }
     }
 
     /// Bring what is shown up to date with the project: the Checks list and its count take in the rows that changed (its
@@ -1093,6 +1102,7 @@ impl App {
         let previewed = self.dialogs.preview.as_ref().map(|v| v.page);
         let number = std::mem::take(&mut self.seen.bom_number_shown);
         let checks = &mut self.panel.checks;
+        let wires = self.dialogs.reports.as_mut().filter(|r| r.wires_shown).map(|r| &mut r.wires);
         let _ = p.configure(&mut self.cad.session, |p| {
             p.warm.inline = inline;
             checks.building = !p.pump_checks();
@@ -1102,8 +1112,14 @@ impl App {
                 p.pump_reports();
             }
             p.catch_up();
+            while inline && p.texts_are_behind() {
+                p.catch_up();
+            }
             if !checks.building {
                 checks.sync(serial, p);
+                if let Some(wires) = wires {
+                    wires.sync_checks(serial, checks.changed(), p);
+                }
             }
         });
         p.follow_reports(&mut self.cad.session, false);

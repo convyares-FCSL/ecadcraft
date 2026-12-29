@@ -304,13 +304,13 @@ fn the_label_rule_combines_number_potential_size_and_colour_the_same_way() {
     assert_eq!(now.kind, NumberKind::AutoFrom(ecad_model::naming::text::Text::new("24V").unwrap()), "the kind is stored with the number");
     assert!(now.text.as_str().starts_with("24V-"), "{}", now.text);
     assert_eq!(r["message"].as_str(), Some(format!("Wire {number} is now {}: 24V wires are numbered in 24V's own sequence.", now.text).as_str()));
-    assert_eq!(label(&mut h, a), format!("{} 0.5 BU", now.text));
+    assert_eq!(label(&mut h, a), format!("{}  0.5  BU", now.text));
     // A fixed 11 on 24V: the number kept, the potential said.
     let b = wire(&mut h, (150.0, 145.0), (180.0, 145.0));
     ok(&mut h, &format!(r#"wirenumber {{"wire":"{}","value":"11"}}"#, b.hex()));
     ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"24V"}}"#, b.hex()));
     assert_eq!(doc(&mut h).wires()[&b].number.as_ref().map(|n| n.kind.clone()), Some(NumberKind::Fixed));
-    assert_eq!(label(&mut h, b), "11 24V 0.5 BU");
+    assert_eq!(label(&mut h, b), "11 24V  0.5  BU");
 }
 
 /// Wire tool on the demo's page 1: a free point below and left of the power supply -G01, then its L point on top of its

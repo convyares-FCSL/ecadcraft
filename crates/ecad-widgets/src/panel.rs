@@ -38,8 +38,11 @@ pub fn section_header_with(ui: &mut Ui, open: bool, title: &str, summary: &str, 
     let chevron = Rect::from_min_size(pos2(rect.left(), rect.center().y - size::ICON / 2.0), vec2(size::ICON, size::ICON));
     let icon = if open { Icon::ChevronDown } else { Icon::ChevronRight };
     crate::icons::paint(p, chevron, icon, color(if resp.hovered() { s.text } else { s.text_3 }));
-    let title_g = p.layout_no_wrap(title.to_string(), fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS), color(s.text));
     let title_x = chevron.right() + space::XS;
+    // A title too long for the row beside its summary is cut with an ellipsis.
+    let summary_w = p.layout_no_wrap(summary.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3)).size().x;
+    let title_room = (rect.right() - trailing - title_x - if summary.is_empty() { 0.0 } else { space::L + summary_w }).max(0.0);
+    let title_g = crate::table::cells::fitted(ui, title, ui_type::BODY_EMPHASIS, color(s.text), title_room);
     let title_w = title_g.size().x;
     p.galley(pos2(title_x, rect.center().y - title_g.size().y / 2.0), title_g, color(s.text));
     if !summary.is_empty() {
@@ -94,26 +97,11 @@ pub fn field_box(ui: &Ui, rect: Rect, hint: &str) -> (Rect, Rect) {
     (r, Rect::from_min_max(pos2(r.left() + space::M, r.top()), pos2(right.max(r.left() + space::M), r.bottom())))
 }
 
-/// How a value row's value is shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ValueKind {
-    /// Set here: in an input box, primary text.
-    Set,
-    /// Read from the drawing: grey, no box (change it on its page).
-    #[default]
-    Read,
-}
-
-/// One label-and-value row, as wide as the panel ([`crate::control`]): a [`ValueKind::Set`] value
-/// is a [`crate::control::ValueBox`] (with a chevron when `chevron`), a [`ValueKind::Read`] one
-/// [`crate::control::read_text`]. Its accessible name
-/// is `"<label>: <value>"`.
-pub fn value_row(ui: &mut Ui, label_text: &str, value: &str, decor: crate::control::Decor<'_>, kind: ValueKind, chevron: bool) -> Response {
+/// One label and a value that is only read here, as wide as the panel: [`crate::control::read_text`], never a box, so
+/// nothing looks as if it could be typed in that cannot. Its accessible name is `"<label>: <value>"`.
+pub fn value_row(ui: &mut Ui, label_text: &str, value: &str, decor: crate::control::Decor<'_>) -> Response {
     let name = format!("{label_text}: {value}");
-    crate::control::row(ui, label_text, |ui| match kind {
-        ValueKind::Set => crate::control::ValueBox::new(value, &name).decor(decor).chevron(chevron).show(ui),
-        ValueKind::Read => crate::control::read_text(ui, value, decor, &name),
-    })
+    crate::control::row(ui, label_text, |ui| crate::control::read_text(ui, value, decor, &name))
 }
 
 /// A one-line status pill: a tick in `ok` for [`Tone::Ok`], else a dot in the tone, then the

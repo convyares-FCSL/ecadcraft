@@ -12,7 +12,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{BomRow, Group};
 use ecad_engine::panel::draw::{PanelObject, PanelPart, parts_on_page};
 use ecad_engine::styles::draw::DrawStyles;
-use ecad_model::{DeviceId, PageId, PanelItemId};
+use ecad_model::{DeviceId, PageId, PanelItemId, WireId};
 use serde_json::json;
 
 fn device(h: &mut H, at: (f64, f64)) -> DeviceId {
@@ -46,11 +46,13 @@ fn bom(h: &mut H) -> Vec<BomRow> {
 fn run_over(h: &mut H, over: &[DeviceId]) -> DeviceId {
     let doc = h.doc();
     let first = |d: DeviceId| doc.connection_points_of(d).map(|(t, _)| t).next().unwrap().hex();
-    let wires: Vec<String> = over
-        .windows(2)
-        .map(|w| h.run("connectpoints", json!({"from": first(w[0]), "to": first(w[1])})).unwrap()["wire"].as_str().unwrap().to_string())
-        .collect();
-    id(&h.run("busbar", json!({"wires": wires})).unwrap(), "device")
+    let mut bar = None;
+    for w in over.windows(2) {
+        let wire = h.run("connectpoints", json!({"from": first(w[0]), "to": first(w[1])})).unwrap()["wire"].clone();
+        let runs = bar.map_or_else(|| json!({"wires": [wire]}), |b: DeviceId| json!({"wires": [wire], "device": b.hex()}));
+        bar = Some(id(&h.run("busbar", runs).unwrap(), "device"));
+    }
+    bar.expect("two devices")
 }
 
 /// The Qty of busbar `d`'s rows on the BOM.
@@ -110,6 +112,117 @@ fn checks_of(h: &mut H, kind: &str) -> usize {
     let v = h.run("checks", json!({})).unwrap();
     let rows = v["rows"].as_array().or_else(|| v["checks"].as_array()).cloned().unwrap_or_default();
     rows.iter().filter(|r| r["kind"] == kind).count()
+}
+
+/// One length of comb busbar cut for two rails is a tag in each place. In pieces each tag is one bought; in metres with the length it is
+/// sold in, both cuts come from the one piece bought, and from two when one is too short for both.
+#[test]
+fn one_length_cut_for_two_rails_is_bought_once() {
+    let (mut h, page, _, k) = panel(0x73_08);
+    let low: PanelItemId = id(&h.run("rail", json!({"location": "+CP1", "from": [20, 400], "length": 400})).unwrap(), "item");
+    let first = h.first_page();
+    h.activate(first);
+    let more: Vec<DeviceId> = (0..2).map(|i| device(&mut h, (100.0 + 50.0 * i as f64, 150.0))).collect();
+    for (i, d) in more.iter().enumerate() {
+        h.run("placefootprint", json!({"device": d.hex(), "page": page, "at": [100.0 + 45.0 * i as f64, 400], "rail": low})).unwrap();
+    }
+    let lay = |h: &mut H, a: DeviceId, b: DeviceId| -> DeviceId {
+        let item: PanelItemId = id(&h.run("panelbusbar", json!({"from": a.hex(), "to": b.hex()})).unwrap(), "item");
+        h.doc().panel_items()[&item].busbar().unwrap()
+    };
+    let bars = [lay(&mut h, k[0], k[2]), lay(&mut h, more[0], more[1])];
+    let part = |h: &mut H, more: serde_json::Value| {
+        for d in bars {
+            let mut p = json!({"device": d.hex(), "manufacturer": "Generic", "manufacturer_part_no": "COMB-1"});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            h.run("partset", p).unwrap();
+        }
+    };
+    let bought = |h: &mut H| -> Vec<String> {
+        let rows = bom(h);
+        rows.iter().filter(|r| r.manufacturer_part_no.as_deref() == Some("COMB-1")).map(BomRow::qty_text).collect()
+    };
+    part(&mut h, json!({}));
+    assert_eq!(bought(&mut h), ["2"], "each tag is a piece until its part says it is cut");
+    part(&mut h, json!({"unit": "m", "stock_length": 1}));
+    assert_eq!(bought(&mut h), ["1 \u{d7} 1 m"], "0.135 and 0.09 m from one piece");
+    part(&mut h, json!({"stock_length": "0.2"}));
+    assert_eq!(bought(&mut h), ["2 \u{d7} 0.2 m"]);
+    same_as_built(&mut h);
+}
+
+/// What Checks says of busbars on two rails.
+fn on_two_rails(h: &mut H, what: &str) -> Vec<String> {
+    h.checks_as_built(what);
+    let v = h.run("checks", json!({})).unwrap();
+    let rows = v["rows"].as_array().or_else(|| v["checks"].as_array()).cloned().unwrap_or_default();
+    rows.iter().filter(|r| r["kind"] == "busbar-two-rails").map(|r| r["text"].as_str().unwrap().to_string()).collect()
+}
+
+/// One busbar over breakers on two rails is counted for the rail it lies on, and Checks names both until each piece has a tag of its own. The
+/// rows follow what is moved, renumbered and taken away, on this enclosure and on another.
+#[test]
+fn a_busbar_joining_devices_on_another_rail_is_a_row_until_that_piece_has_its_own_tag() {
+    let (mut h, page, rail, k) = panel(0x73_09);
+    let add_rail = |h: &mut H, code: &str, y: i32| -> PanelItemId {
+        id(&h.run("rail", json!({"location": code, "from": [20, y], "length": 400})).unwrap(), "item")
+    };
+    let low = add_rail(&mut h, "+CP1", 200);
+    let first = h.first_page();
+    h.activate(first);
+    let more: Vec<DeviceId> = (0..2).map(|i| device(&mut h, (100.0 + 50.0 * i as f64, 150.0))).collect();
+    let put = |h: &mut H, d: DeviceId, page: PageId, x: f64, y: i32, rail: PanelItemId| {
+        if footprint_of(&h.doc(), d).is_some() {
+            h.run("removefootprint", json!({"device": d.hex()})).unwrap();
+        }
+        h.run("placefootprint", json!({"device": d.hex(), "page": page, "at": [x, y], "rail": rail})).unwrap();
+    };
+    let bar = run_over(&mut h, &[k[0], k[1], more[0], more[1]]);
+    h.run("panelbusbar", json!({"device": bar.hex(), "rail": rail})).unwrap();
+    assert!(on_two_rails(&mut h, "laid").is_empty(), "a device with no place says nothing");
+
+    put(&mut h, more[0], page, 100.0, 200, low);
+    put(&mut h, more[1], page, 145.0, 200, low);
+    let said = |n: usize, code: &str| {
+        format!("-WB01 is counted for rail 1 on +CP1 only, but also joins devices on rail {n} on {code}: give the piece there its own tag")
+    };
+    assert_eq!(on_two_rails(&mut h, "two rails"), [said(2, "+CP1")], "one row a rail, however many devices");
+    let middle = add_rail(&mut h, "+CP1", 400);
+    assert_eq!(on_two_rails(&mut h, "a rail between"), [said(3, "+CP1")]);
+    h.run("deletepanelitem", json!({"item": middle})).unwrap();
+
+    // The other piece in another enclosure.
+    for d in &more {
+        h.run("setprop", json!({"device": d.hex(), "key": "location", "value": "+CP2"})).unwrap();
+    }
+    let there: PageId = id(&h.run("newpage", json!({"location": "+CP2"})).unwrap(), "page");
+    let far = add_rail(&mut h, "+CP2", 300);
+    put(&mut h, more[0], there, 100.0, 300, far);
+    put(&mut h, more[1], there, 145.0, 300, far);
+    assert_eq!(on_two_rails(&mut h, "another enclosure"), [said(1, "+CP2")]);
+    add_rail(&mut h, "+CP2", 500);
+    assert_eq!(on_two_rails(&mut h, "a rail above it there"), [said(2, "+CP2")]);
+    h.run("removefootprint", json!({"device": more[1].hex()})).unwrap();
+    assert_eq!(on_two_rails(&mut h, "one device left there").len(), 1);
+    h.run("removefootprint", json!({"device": more[0].hex()})).unwrap();
+    assert!(on_two_rails(&mut h, "none left there").is_empty());
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(on_two_rails(&mut h, "undone").len(), 1);
+
+    put(&mut h, more[1], there, 145.0, 300, far);
+
+    // A tag of its own for the piece there. The run from one rail to the other is still a run of the first.
+    let doc = h.doc();
+    let there_ends = |w: &WireId| {
+        let on = |p| doc.connection_points()[&p].device().is_some_and(|d| more.contains(&d));
+        doc.wires()[w].ends.into_iter().filter(|p| on(*p)).count()
+    };
+    let runs = |n: usize| doc.runs_of(bar).filter(|w| there_ends(w) == n).map(|w| w.hex()).collect::<Vec<_>>();
+    assert_eq!((runs(2).len(), runs(1).len()), (1, 1));
+    h.run("busbar", json!({"wires": runs(2)})).unwrap();
+    assert_eq!(on_two_rails(&mut h, "two tags, and a run between the rails").len(), 1);
+    h.run("busbar", json!({"wires": runs(1), "device": null})).unwrap();
+    assert!(on_two_rails(&mut h, "a wire between the rails").is_empty());
 }
 
 /// Laid with Auto ends it lies from the first to the last device its runs join, on their tops, and follows them: the drawing, the Checks

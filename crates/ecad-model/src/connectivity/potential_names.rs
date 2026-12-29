@@ -3,7 +3,7 @@
 //! # Semantics
 //! - It fills in a potential when it is made ([`said_by`]) and is never asked again: what is stored is what counts, and a
 //!   person changes it freely.
-//! - `L`, `L1`, `L2` and `L3` are lines, `N` a return, `PE`, `FE` and `PEN` earths (IEC 60445).
+//! - `L`, `L1`, `L2` and `L3` are lines, `N` a neutral, `PE`, `FE` and `PEN` earths (IEC 60445).
 //! - A voltage (`24V`, `+24`, `-10V`, `24V DC`, `24V1`) is a DC line of that voltage, with its sign, and 0 V a return. One
 //!   with no sign and no `DC` above 60 V (`230V`) is a line of a voltage not known, as it is AC more often than not, and so
 //!   is one that says `AC`.
@@ -41,7 +41,7 @@ pub fn said_by(name: &str) -> Said {
     let kind = |k| Said { kind: Some(k), supply: None };
     match name.as_str() {
         "L" | "L1" | "L2" | "L3" => return kind(PotentialKind::Line),
-        "N" => return kind(PotentialKind::Return),
+        "N" => return kind(PotentialKind::Neutral),
         "PE" | "FE" | "PEN" => return kind(PotentialKind::Earth),
         _ => {}
     }
@@ -102,7 +102,7 @@ mod tests {
             ("0V-2", (Some(PotentialKind::Return), None)),
             ("0", (Some(PotentialKind::Return), None)),
             ("l2", (Some(PotentialKind::Line), None)),
-            ("N", (Some(PotentialKind::Return), None)),
+            ("N", (Some(PotentialKind::Neutral), None)),
             ("PE", (Some(PotentialKind::Earth), None)),
             ("PEN", (Some(PotentialKind::Earth), None)),
         ] {

@@ -30,8 +30,8 @@ use std::time::Duration;
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::read::Assumed;
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_electrical::circuits::simulation::run::{Act, State};
+use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::Project;
 use ecad_engine::simulation::{NotDone, Shows, Trial};
 use ecad_model::connectivity::supply::Supply;

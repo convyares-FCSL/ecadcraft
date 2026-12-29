@@ -3,6 +3,7 @@ pub(crate) mod add_to_cable;
 pub(crate) mod core_rule;
 pub(crate) mod custom;
 pub(crate) mod draw;
+pub(crate) mod first_drawing;
 pub(crate) mod gland;
 pub(crate) mod length_text;
 pub(crate) mod list_order;

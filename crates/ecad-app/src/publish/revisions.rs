@@ -326,7 +326,7 @@ impl App {
 
     /// The picked revision, as Properties shows it.
     pub(crate) fn revision_detail(&self) -> Option<crate::workspace::detail::Detail> {
-        use crate::workspace::detail::{Detail, Section, kind_line, read, set};
+        use crate::workspace::detail::{Detail, Section, kind_line, read};
         let v = &self.shell.revisions;
         let k = v.picked_key()?;
         let (fields, issued): (&[String; 6], Option<&RevRow>) = match k.checked_sub(1) {
@@ -338,7 +338,7 @@ impl App {
         };
         let dash = |t: &str| if t.trim().is_empty() { DASH.to_string() } else { t.to_string() };
         let typed = issued.is_none() && v.rows.writable;
-        let prop = |name: &'static str, i: usize| if typed { set(name, dash(&fields[i]), "") } else { read(name, dash(&fields[i])) };
+        let prop = |name: &'static str, i: usize| read(name, dash(&fields[i]));
         // A name with its date, as the revision has them.
         let person = |name: &'static str, i: usize| match issued.and_then(|r| r.signed.get(i - 3)).filter(|d| !d.is_empty()) {
             Some(date) => read(name, format!("{} \u{b7} {date}", dash(&fields[i]))),

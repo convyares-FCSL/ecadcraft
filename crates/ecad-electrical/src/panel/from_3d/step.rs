@@ -148,8 +148,8 @@ fn page(doc: &Document, ids: &mut IdAllocator, e: EnclosureId, reports: Option<&
         PanelPage::Open(page) => Ok((page, Vec::new())),
         PanelPage::New { mut ops, kind, page_type, title, .. } => {
             let book = Book::of(doc);
-            let (folder, index, place) = sheets::new_page_at(doc, &book, None, None)?;
-            let number = sheets::next_number(doc, &book, folder, place, reports);
+            let (folder, index, place) = sheets::new_page_at(doc, book, None, None)?;
+            let number = sheets::next_number(doc, book, folder, place, reports);
             let mut page = ecad_model::Page::new(sheets::page_title(&title)?);
             page.number = Some(ecad_model::PageNo::parse(&number).ok_or(CmdError::refused(sheets::NUMBER_WORDS))?);
             page.folder = folder;

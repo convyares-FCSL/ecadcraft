@@ -128,7 +128,7 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
     for l in &labels {
         let deg = l.rotation.to_degrees();
         assert!(deg > -90.0 - 1e-9 && deg <= 90.0 + 1e-9, "{deg}");
-        assert!(l.text.ends_with(" 0.5 BU") && l.text.starts_with("24V-0"), "{}", l.text);
+        assert!(l.text.ends_with("  0.5  BU") && l.text.starts_with("24V-0"), "{}", l.text);
     }
     // Vertical text reads bottom to top, to the left of the line.
     let up = labels.iter().find(|l| l.conductor == ws[1]).unwrap();
@@ -138,7 +138,7 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
     h.run("setprop", json!({"wire": ws[0].hex(), "key": "size", "value": "18 AWG"})).unwrap();
     let doc = h.doc();
     let l = ecad_engine::wires::draw::labels_on_page(&doc, page).into_iter().find(|l| l.conductor == ws[0]).unwrap();
-    assert!(l.text.ends_with(" 18 AWG RD"), "{}", l.text);
+    assert!(l.text.ends_with("  18 AWG  RD"), "{}", l.text);
     // The labels are drawn on their reserved layer and mapped to their wire.
     let n = h.pv(|p, pg| pg.entities_of(p, page)).iter().filter(|e| e.common.layer == LABEL_LAYER).count();
     assert_eq!(n, ws.len());
@@ -292,11 +292,11 @@ fn each_seeded_fault_appears_once_where_it_is() {
     assert_eq!(count(Kind::LooksConnected), 1, "{listing:#?}");
     assert!(has(Kind::LooksConnected, Object::Route(tee)));
     // A line with a free end carries no wire, so X1 and X4 are in no net (no single-point rows);
-    // each such line is a no-wire-yet row instead.
+    // each such line has the one row above instead.
     assert_eq!(count(Kind::SinglePoint), 0, "{listing:#?}");
     let _ = x;
-    assert_eq!(count(Kind::NoWireYet), 3, "{listing:#?}");
-    assert!([open, loose, tee].into_iter().all(|r| has(Kind::NoWireYet, Object::Route(r))), "{listing:#?}");
+    let ends = |r| all.iter().filter(|c| matches!(c.kind, Kind::OpenEnd | Kind::LooseWire) && c.object == Object::Route(r)).count();
+    assert_eq!([open, loose, tee].map(ends), [1, 1, 1], "{listing:#?}");
     assert_eq!(count(Kind::LonelyContinuation), 1, "{listing:#?}");
     assert_eq!(count(Kind::MixedPotentials), 0, "{listing:#?}");
     assert_eq!(count(Kind::PotentialsToCheck), 1, "L1 and 24V: {listing:#?}");
@@ -532,10 +532,10 @@ fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
         let all = ecad_engine::wires::draw::labels_on_page(&doc, page);
         [a, b, c].map(|w| all.iter().find(|l| l.conductor == w).unwrap().text.clone())
     };
-    assert_eq!(texts(&mut h), ["24V-01 0.5 BU", "PE 2.5 GN/YE", "L-01 2.5 BN"]);
+    assert_eq!(texts(&mut h), ["24V-01  0.5  BU", "PE  2.5  GN/YE", "L-01  2.5  BN"]);
     let r = h.run("wiresettings", json!({"colour_style": "code3"})).unwrap();
     assert_eq!(r["colour_style"], json!("code3"));
-    assert_eq!(texts(&mut h), ["24V-01 0.5 BLU", "PE 2.5 GRN/YEL", "L-01 2.5 BRN"]);
+    assert_eq!(texts(&mut h), ["24V-01  0.5  BLU", "PE  2.5  GRN/YEL", "L-01  2.5  BRN"]);
     // A wire's own colours are IEC 60757 colours; free text is refused.
     let e = h.run("setprop", json!({"wire": a.hex(), "key": "colours", "value": "Violet stripe"})).unwrap_err();
     assert!(e.contains("not a colour list"), "{e}");
