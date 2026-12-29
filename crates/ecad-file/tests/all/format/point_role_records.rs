@@ -21,6 +21,7 @@ fn a_points_role_and_its_modify_op_come_back_from_the_snapshot_and_the_log() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: Some(PointRole::Supply),
     };
     f.ledger
@@ -62,6 +63,7 @@ fn a_hostile_modify_connection_point_record_is_a_read_error() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     let op = Op::ModifyConnectionPoint {
@@ -114,6 +116,7 @@ fn a_modify_connection_point_that_changes_more_than_its_role_and_polarity_is_ref
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     f.ledger

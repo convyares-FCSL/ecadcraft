@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use super::paths::Paths;
-use ecad_model::connectivity::wiring::{self, PotentialKind};
+use ecad_model::connectivity::wiring::{self, PotentialDef};
 use ecad_model::objects::devices::PowerSupply;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole, Polarity, WireId};
 
@@ -271,18 +271,17 @@ pub(super) fn under<'a>(tree: &'a LoadTree, from: impl IntoIterator<Item = &'a S
     out
 }
 
-/// The kind and name of the potential of net `n`.
-fn potential(doc: &Document, n: NetKey) -> (Option<PotentialKind>, Option<String>) {
+/// Whether the potential of net `n` carries current back, and its name.
+fn potential(doc: &Document, n: NetKey) -> (bool, Option<String>) {
     let name = doc.connectivity().net(n).and_then(|net| wiring::net_potential(doc, net).name);
-    let kind = name.as_deref().and_then(|name| doc.settings().wiring.potential(name)).and_then(|p| p.kind);
-    (kind, name)
+    let back = name.as_deref().and_then(|name| doc.settings().wiring.potential(name)).is_some_and(PotentialDef::goes_back);
+    (back, name)
 }
 
 /// Whether a region starts at net `n`: it is on a return potential and has a wire.
 pub(super) fn starts(doc: &Document, n: NetKey) -> bool {
     let net = doc.connectivity().net(n);
-    net.is_some_and(|net| !(net.potentials.is_empty() && net.names.is_empty()) && !net.wires.is_empty())
-        && potential(doc, n).0.is_some_and(PotentialKind::goes_back)
+    net.is_some_and(|net| !(net.potentials.is_empty() && net.names.is_empty()) && !net.wires.is_empty()) && potential(doc, n).0
 }
 
 /// The regions of the nets `starts`, each by the first of those in it: the nets of a project come in no order of their own.
@@ -327,7 +326,7 @@ fn region(fed: Fed<'_>, n: NetKey, seen: &mut BTreeSet<NetKey>) -> Region {
             for x in &cross {
                 let Some(m) = conn.net_of(&Node::ConnectionPoint(*x)) else { continue };
                 r.seen.insert(m);
-                if seen.contains(&m) || matches!(potential(doc, m), (kind, Some(_)) if !kind.is_some_and(PotentialKind::goes_back)) {
+                if seen.contains(&m) || matches!(potential(doc, m), (false, Some(_))) {
                     continue;
                 }
                 seen.insert(m);

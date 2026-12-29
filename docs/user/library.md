@@ -199,9 +199,9 @@ Each of `points` is `{key, label?, at, wires?, polarity?, role?}`; `wires` is ho
 `polarity` is `plus` or `minus` on a DC device's point, and `role` is `supply` or `output`, the side of its device it is on.
 
 A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: its type,
-one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
+one of `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`; another word is
 refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
-given one. A symbol with no type, or with `basic`, is listed with the built-in it was copied from, else under Other.
+given one. A symbol is listed under its own type. One with no type is listed with the built-in it was copied from, else under Other.
 
 ## Limits
 

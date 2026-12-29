@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::paths::Paths;
-use ecad_model::connectivity::wiring::{self, PotentialKind};
+use ecad_model::connectivity::wiring;
 use ecad_model::objects::devices::{Operator, Protection, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
@@ -641,8 +641,7 @@ pub(super) fn not_walked(doc: &Document, n: NetKey) -> bool {
     if name.is_none() {
         return super::supply::is_return(doc, n);
     }
-    let kind = name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).and_then(|p| p.kind);
-    matches!(kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth))
+    name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).is_some_and(|p| !p.may_feed())
 }
 
 /// The poles of source `key` whose outputs are `outs`: the supply point and the output of each.

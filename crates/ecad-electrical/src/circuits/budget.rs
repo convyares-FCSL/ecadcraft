@@ -202,7 +202,6 @@ impl SourceBudget {
 
 /// The line potentials on the output nets of source `key`, in the potentials table's order, then by name.
 fn output_potentials(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> Vec<String> {
-    use ecad_model::connectivity::wiring::PotentialKind;
     let conn = doc.connectivity();
     let table = &doc.settings().wiring.potentials;
     let mut found: BTreeSet<(usize, String)> = BTreeSet::new();
@@ -210,7 +209,7 @@ fn output_potentials(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> Vec<St
         let Some(name) = supply_on(doc, Some(n)).0 else { continue };
         let row = table.iter().enumerate().find(|(_, p)| p.name.as_str().eq_ignore_ascii_case(name.trim()));
         match row {
-            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)) => {}
+            Some((_, p)) if !p.may_feed() => {}
             Some((i, p)) => {
                 found.insert((i, p.name.to_string()));
             }

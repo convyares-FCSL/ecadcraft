@@ -435,7 +435,7 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
     }
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes the type of its starter's group when it is made.
-        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).and_then(|s| s.group.family());
+        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);
     }
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
@@ -728,6 +728,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
                         new,
@@ -1393,6 +1394,7 @@ pub fn plan_place(
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: crate::symbols::starts_on(device_type, def, td, &label),
                     },
                 });
@@ -1466,6 +1468,7 @@ pub fn plan_place(
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: crate::symbols::starts_on(
                             Some(&device_type),
                             def,

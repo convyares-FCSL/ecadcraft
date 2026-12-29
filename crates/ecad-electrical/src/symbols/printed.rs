@@ -37,7 +37,7 @@ pub(crate) const TERMINAL_RADIUS: f64 = 1.0;
 
 /// The fit of a kind not drawn anew.
 fn fit(s: &Starter) -> Fit {
-    if matches!(s.group, SymbolGroup::Connectors | SymbolGroup::Plc) {
+    if matches!(s.group, SymbolFamily::Connectors | SymbolFamily::Plc) {
         return AS_DRAWN;
     }
     let k = s.key;

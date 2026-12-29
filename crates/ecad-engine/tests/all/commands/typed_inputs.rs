@@ -214,7 +214,7 @@ fn the_wire_commands_keep_their_rule_words() {
         ("potential", json!({"wire": "00000000000000000000000000000001", "value": "24V"}), "No such wire."),
         ("wiretype", json!({"value": null}), "Give one of `wire`, `net` or `wires`."),
         ("wiresettings", json!({"digits": 9}), "`digits` must be 1 to 6"),
-        ("wiresettings", json!({"potentials": [{"name": "24V", "colour": "RD"}]}), ecad_electrical::msg::WIRE_TYPE_COLOURS),
+        ("wiresettings", json!({"potentials": [{"name": "24V", "colour": "RX"}]}), "24V: \"RX\" is no wire colour, such as BU or GN/YE."),
         ("joinwires", json!({"at": [500, 500]}), ecad_electrical::msg::NO_ENDS_TO_JOIN),
         ("checks", json!({"kinds": ["nope"]}), "unknown check kind \"nope\""),
     ];

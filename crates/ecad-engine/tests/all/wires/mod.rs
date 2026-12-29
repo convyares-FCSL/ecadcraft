@@ -18,5 +18,6 @@ pub(crate) mod potential_line;
 pub(crate) mod routes;
 pub(crate) mod shown;
 pub(crate) mod typed_calls;
+mod wire_sizes;
 pub(crate) mod wire_types;
 pub(crate) mod wiring;

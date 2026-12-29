@@ -380,6 +380,9 @@ pub struct ConnectionPoint {
     /// Where it is printed on its device's front; left out when nobody said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seat: Option<m::Seat>,
+    /// The test pulse it gives or expects; left out when nobody said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<m::objects::test_pulse::PointPulse>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -832,9 +835,21 @@ pub struct PotentialDef {
     /// In amperes; left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_at: Option<m::geometry::units::Amps>,
-    /// In mm²; left out when not typed.
+    /// The wire type its wires take; left out when none is chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minimum_size: Option<m::geometry::units::Mm2>,
+    pub wire_type: Option<m::StyleRef>,
+    /// The colour its wires take; left out when none is chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colours: Option<m::objects::wire::Colours>,
+    /// The size its wires take, `0.75` or `18 AWG`; left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smallest_size: Option<m::objects::wire::WireSize>,
+    /// What it says of its lines over its wire type; left out when nothing.
+    #[serde(default, skip_serializing_if = "m::objects::styles::wire::LineLook::is_empty")]
+    pub look: m::objects::styles::wire::LineLook,
+    /// The test pulse a safety potential carries; left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<m::objects::test_pulse::TestPulse>,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<m::connectivity::wiring::PotentialText>,
@@ -904,7 +919,11 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
-                    minimum_size: p.minimum_size,
+                    wire_type: p.wire_type.clone(),
+                    colours: p.colours.clone(),
+                    smallest_size: p.smallest_size,
+                    look: p.look.clone(),
+                    test_pulse: p.test_pulse.clone(),
                     description: p.description.clone(),
                 })
                 .collect(),
@@ -970,7 +989,11 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
-                    minimum_size: p.minimum_size,
+                    wire_type: p.wire_type,
+                    colours: p.colours,
+                    smallest_size: p.smallest_size,
+                    look: p.look,
+                    test_pulse: p.test_pulse,
                     description: p.description,
                 })
                 .collect(),
@@ -1580,6 +1603,7 @@ impl From<&m::ConnectionPoint> for ConnectionPoint {
             not_used: t.not_used,
             heading: t.heading.clone(),
             seat: t.seat,
+            test_pulse: t.test_pulse.clone(),
             role: t.role,
         }
     }
@@ -2063,6 +2087,7 @@ impl From<ConnectionPoint> for m::ConnectionPoint {
             not_used: t.not_used,
             heading: t.heading,
             seat: t.seat,
+            test_pulse: t.test_pulse.clone(),
             role: t.role,
         }
     }

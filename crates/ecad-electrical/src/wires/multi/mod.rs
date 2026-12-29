@@ -168,6 +168,7 @@ impl Part {
     pub fn offers(self, doc: &Document) -> Vec<Vec<String>> {
         let rows = &doc.settings().wiring.potentials;
         let kind = |p: &PotentialDef| p.kind.or_else(|| said_by(p.name.as_str()).kind);
+        let feeds = |p: &PotentialDef| kind(p).is_some_and(PotentialKind::feeds);
         let dc = |p: &PotentialDef| matches!(p.supply.or_else(|| said_by(p.name.as_str()).supply), Some(Supply::Dc { .. }));
         if self == Part::Phases {
             let row = |name: String| doc.settings().wiring.potential(&name).map(|p| p.name.to_string());
@@ -181,11 +182,11 @@ impl Part {
         }
         let is = |p: &&PotentialDef| match self {
             Part::Phases => false,
-            Part::Phase => kind(p) == Some(PotentialKind::Line) && !dc(p),
+            Part::Phase => feeds(p) && !dc(p),
             Part::Neutral => kind(p) == Some(PotentialKind::Neutral),
             Part::Earth => kind(p) == Some(PotentialKind::Earth),
-            Part::Plus => kind(p) == Some(PotentialKind::Line) && dc(p),
-            Part::Minus => kind(p) == Some(PotentialKind::Return),
+            Part::Plus => feeds(p) && dc(p) && kind(p) != Some(PotentialKind::DcMinus),
+            Part::Minus => kind(p) == Some(PotentialKind::Dc0V),
         };
         rows.iter().filter(is).map(|p| vec![p.name.to_string()]).collect()
     }

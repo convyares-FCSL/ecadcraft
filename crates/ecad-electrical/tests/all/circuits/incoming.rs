@@ -31,6 +31,7 @@ impl Board {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role,
             };
             self.doc.edit_parts(|p| {

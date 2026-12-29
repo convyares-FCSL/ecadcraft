@@ -178,6 +178,30 @@ pub static SUB_SEPARATOR: Entry = Entry {
 };
 
 ecad_model::word_enum! {
+    /// What a symbol prints of its device's designation.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum TagForm {
+        /// The tag alone, with the function and the location as texts of their own.
+        #[default]
+        Tag,
+        /// The function, the location and the tag in one (`=TRF+CP1-K11`).
+        Full,
+    }
+}
+
+/// What a symbol prints of its device's designation ([`TagForm`]).
+pub static TAG_FORM: Entry = Entry {
+    key: "tags.form",
+    label: "Tag at a symbol",
+    group: "Tags",
+
+    kind: Kind::Choice(<TagForm as ecad_model::Word>::WORDS),
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+ecad_model::word_enum! {
     /// How a symbol's tag shows its location or its function where the symbol's box or page says otherwise: the whole
     /// designation (`+SITE+ROOM+CP1-K01`), the last level alone (`+CP1-K01`), or not at all (`-K01`).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -445,6 +469,7 @@ pub static ENTRIES: &[&Entry] = &[
     &TAG_LOCATION,
     &TAG_FUNCTION,
     &BOX_SHOWS,
+    &TAG_FORM,
     &REVISION_COLUMNS,
     &REVISION_PAGE_COLUMNS,
     &REVISION_CUSTOM_WIDTH,

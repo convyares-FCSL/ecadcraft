@@ -157,6 +157,7 @@ fn field_name(names: &Names, f: PartField) -> String {
         PartField::Link => return crate::text::label(ecad_model::objects::parts::LINK).to_string(),
         PartField::OnBom => return tr!("workspace.detail.include_in_bom").to_string(),
         PartField::StockLength => return tr!("workspace.detail.stock_length").to_string(),
+        PartField::WireSizes => return crate::text::label(ecad_model::objects::parts::WIRE_SIZES).to_string(),
     };
     crate::reports::report::field_name(names, field)
 }
@@ -171,6 +172,7 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::Link => line.link(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
         PartField::PackSize => return line.pack_size.to_string(),
+        PartField::WireSizes => return line.wire_sizes.map(|r| r.to_string()).unwrap_or_default(),
         PartField::Qty => return line.qty.map(|q| q.to_string()).unwrap_or_default(),
         PartField::Unit | PartField::OnBom | PartField::StockLength => None,
     };
@@ -201,6 +203,7 @@ fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams 
         "link" => p.link = value,
         "qty" => p.qty = Some(value.flatten().map(TextOrNumber::Text)),
         "pack_size" => p.pack_size = value,
+        "wire_sizes" => p.wire_sizes = value,
         "on_bom" => p.on_bom = Some(Word::parse(v)),
         _ => p.description = value,
     }

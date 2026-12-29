@@ -169,6 +169,7 @@ fn page_with_points(l: &mut Ledger, ids: &mut IdAllocator) -> (ecad_model::PageI
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     l.commit(
@@ -605,6 +606,7 @@ fn accepts_is_one_to_sixty_four_and_anything_else_is_a_read_error() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     assert!(!serde_json::to_string(&t).unwrap().contains("accepts"), "two is left out");
@@ -624,6 +626,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64, earth: bool) -> 
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     l.commit(

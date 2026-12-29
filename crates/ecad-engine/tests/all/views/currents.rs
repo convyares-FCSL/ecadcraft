@@ -145,6 +145,7 @@ impl P {
                 role: *role,
                 heading: None,
                 seat: None,
+                test_pulse: None,
             };
             ops.push(Op::AddConnectionPoint { id: *on.last().unwrap(), connection_point: point });
         }

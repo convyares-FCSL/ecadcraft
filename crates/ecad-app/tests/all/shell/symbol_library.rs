@@ -11,7 +11,8 @@ use ecad_app::shell::state::LeftTab;
 use ecad_app::shell::symbol_library::{Ask, FAVOURITE, GROUP, Heading, MENU, SOURCE, TILE, TILE_SIZE};
 use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::symbols::catalogue::STARTERS;
-use ecad_electrical::symbols::groups::SymbolGroup;
+use ecad_electrical::symbols::groups::family_of;
+use ecad_model::SymbolFamily;
 use ecad_model::Word as _;
 use eframe::egui::{self, Key, vec2};
 use egui_kittest::Harness;
@@ -79,7 +80,7 @@ fn right_click(h: &mut H, id: &str, item: &str) {
     click(h, &format!("{MENU}.{item}"));
 }
 
-fn heading(g: SymbolGroup) -> String {
+fn heading(g: SymbolFamily) -> String {
     format!("{GROUP}.{}", g.word())
 }
 
@@ -125,7 +126,7 @@ fn a_tile_starts_placing_its_symbol_by_click_or_by_keyboard() {
     let (_tmp, mut h) = demo();
     // Folded: no tiles until a group is opened.
     assert!(h.query_by_id(&tile(StarterKey::Fuse)).is_none(), "folded at first");
-    click(&mut h, &heading(SymbolGroup::Contacts));
+    click(&mut h, &heading(SymbolFamily::Contacts));
     // A click on a tile starts placing that symbol.
     click(&mut h, &tile(StarterKey::No));
     assert_eq!(h.state().shell.tools.placing.symbol, Some(StarterKey::No));
@@ -155,7 +156,7 @@ fn a_tile_starts_placing_its_symbol_by_click_or_by_keyboard() {
 fn a_source_icon_hides_its_symbols() {
     let (_tmp, mut h) = demo();
     let icon = format!("{SOURCE}.built_in");
-    let contacts = heading(SymbolGroup::Contacts);
+    let contacts = heading(SymbolFamily::Contacts);
     assert!(h.query_by_id(&contacts).is_some());
     click(&mut h, &icon);
     assert!(h.query_by_id(&contacts).is_none(), "Built-in off: no built-in group");
@@ -170,17 +171,17 @@ fn the_projects_symbols_show_under_their_type_and_place() {
     make(&mut h, "Float switch", "float1", Some("sensors"));
     make(&mut h, "Odd thing", "odd1", None);
     // A symbol given a type is under it; one given none is under Other.
-    click(&mut h, &heading(SymbolGroup::Sensors));
+    click(&mut h, &heading(SymbolFamily::Sensors));
     assert!(h.query_by_id(&format!("{TILE}.float1")).is_some(), "under Sensors");
-    click(&mut h, &heading(SymbolGroup::Sensors));
-    click(&mut h, &heading(SymbolGroup::Other));
+    click(&mut h, &heading(SymbolFamily::Sensors));
+    click(&mut h, &heading(SymbolFamily::Other));
     let odd = format!("{TILE}.odd1");
     assert!(h.query_by_id(&odd).is_some(), "under Other");
     // The project's icon hides them, and the built-ins stay.
     let icon = format!("{SOURCE}.project");
     click(&mut h, &icon);
-    assert!(h.query_by_id(&heading(SymbolGroup::Other)).is_none(), "Project off: no project symbol");
-    assert!(h.query_by_id(&heading(SymbolGroup::Contacts)).is_some(), "the built-ins stay");
+    assert!(h.query_by_id(&heading(SymbolFamily::Other)).is_none(), "Project off: no project symbol");
+    assert!(h.query_by_id(&heading(SymbolFamily::Contacts)).is_some(), "the built-ins stay");
     click(&mut h, &icon);
     // Other is still open; a click on a project symbol's tile starts placing it, and the tool names it.
     click(&mut h, &odd);
@@ -199,7 +200,7 @@ fn every_built_in_symbol_is_in_one_group_and_none_is_lost() {
     let mut all: Vec<String> = STARTERS.iter().map(|s| s.key.to_string()).collect();
     all.sort();
     assert_eq!(shown, all);
-    assert!(h.query_by_id(&heading(SymbolGroup::Other)).is_none(), "no built-in is of no kind");
+    assert!(h.query_by_id(&heading(SymbolFamily::Other)).is_none(), "no built-in is of no kind");
 }
 
 #[test]
@@ -216,12 +217,12 @@ fn a_group_has_the_same_count_here_and_in_library() {
     let all: usize = GROUPS.iter().map(|(g, _)| listing.group_count(*g)).sum();
     assert_eq!(ecad_app::shell::left::summary(h.state(), LeftTab::SymbolLibrary), all.to_string(), "the panel's title counts them all");
     let built_in = |g| STARTERS.iter().filter(|s| s.group == g).count();
-    assert_eq!(listing.group_count(SymbolGroup::Sensors), built_in(SymbolGroup::Sensors) + 1, "the project's own is counted");
-    assert_eq!(listing.group_count(SymbolGroup::Signals), built_in(SymbolGroup::Signals) + 1, "a copy is with what it was copied from");
+    assert_eq!(listing.group_count(SymbolFamily::Sensors), built_in(SymbolFamily::Sensors) + 1, "the project's own is counted");
+    assert_eq!(listing.group_count(SymbolFamily::Signals), built_in(SymbolFamily::Signals) + 1, "a copy is with what it was copied from");
 }
 
 fn right_click_copy_of_lamp(h: &mut H) {
-    click(h, &heading(SymbolGroup::Signals));
+    click(h, &heading(SymbolFamily::Signals));
     right_click(h, &tile(StarterKey::Lamp), "copy");
 }
 
@@ -254,10 +255,10 @@ fn favourites_are_the_persons_in_every_project() {
     let favourites = format!("{GROUP}.favourites");
     assert_eq!(says(&h, &favourites), "Favourites, 0 symbols");
     make(&mut h, "Float switch", "float1", Some("sensors"));
-    click(&mut h, &heading(SymbolGroup::Sensors));
+    click(&mut h, &heading(SymbolFamily::Sensors));
     right_click(&mut h, &format!("{TILE}.float1"), "favourite");
-    click(&mut h, &heading(SymbolGroup::Sensors));
-    click(&mut h, &heading(SymbolGroup::Signals));
+    click(&mut h, &heading(SymbolFamily::Sensors));
+    click(&mut h, &heading(SymbolFamily::Signals));
     right_click(&mut h, &tile(StarterKey::Lamp), "favourite");
     assert_eq!(says(&h, &favourites), "Favourites, 2 symbols");
     let lamp = format!("{FAVOURITE}.{}", StarterKey::Lamp);
@@ -285,7 +286,7 @@ fn favourites_are_the_persons_in_every_project() {
 fn a_built_in_symbol_is_copied_and_the_copy_edited() {
     use egui_kittest::kittest::NodeT;
     let (_tmp, mut h) = demo();
-    click(&mut h, &heading(SymbolGroup::Contacts));
+    click(&mut h, &heading(SymbolFamily::Contacts));
     h.get_by_id(&tile(StarterKey::No)).click_secondary();
     h.run_steps(4);
     let edit = h.get_by_id(&format!("{MENU}.edit"));
@@ -310,7 +311,7 @@ fn a_built_in_symbol_is_copied_and_the_copy_edited() {
     let d = doc(&mut h);
     let mine = ecad_electrical::symbols::project::project_by_key(&d, "mine").expect("the new symbol");
     assert_eq!(ecad_electrical::symbols::catalogue::kind_of_definition(mine.def), kind);
-    assert_eq!(SymbolGroup::of(mine.def), SymbolGroup::Contacts);
+    assert_eq!(family_of(mine.def), SymbolFamily::Contacts);
     // The copy opens in the symbol builder.
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().set_left_tab(LeftTab::SymbolLibrary);
@@ -322,18 +323,18 @@ fn a_built_in_symbol_is_copied_and_the_copy_edited() {
 #[test]
 fn show_in_library_opens_its_group_on_the_symbol() {
     let (_tmp, mut h) = demo();
-    click(&mut h, &heading(SymbolGroup::Signals));
+    click(&mut h, &heading(SymbolFamily::Signals));
     right_click(&mut h, &tile(StarterKey::Lamp), "show");
     let b = &h.state().library.browser;
     assert_eq!(b.selected, Some(ecad_app::library::browser::Tile::Builtin(StarterKey::Lamp)));
-    assert_eq!(b.category, ecad_app::library::browser::Category::Group(SymbolGroup::Signals));
+    assert_eq!(b.category, ecad_app::library::browser::Category::Group(SymbolFamily::Signals));
     assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Library);
 }
 
 #[test]
 fn tiles_are_of_one_size_and_a_wider_card_has_more_in_a_row() {
     let (_tmp, mut h) = demo();
-    click(&mut h, &heading(SymbolGroup::Contacts));
+    click(&mut h, &heading(SymbolFamily::Contacts));
     let rects = |h: &H| tiles(h).iter().map(|k| h.get_by_id(&format!("{TILE}.{k}")).rect()).collect::<Vec<_>>();
     let in_a_row = |r: &[egui::Rect]| r.iter().filter(|x| x.top() == r[0].top()).count();
     let narrow = rects(&h);
@@ -383,7 +384,7 @@ fn child_pictures_of_the_list() {
     make(&mut h, "Fuse with lamp", "fuselamp", Some("protection"));
     away(&mut h);
     take(&mut h, "1-groups-shut");
-    h.state_mut().shell.tools.symbol_library.open = [Heading::Group(SymbolGroup::Contacts), Heading::Group(SymbolGroup::Protection)].into();
+    h.state_mut().shell.tools.symbol_library.open = [Heading::Group(SymbolFamily::Contacts), Heading::Group(SymbolFamily::Protection)].into();
     take(&mut h, "2-groups-open");
     for k in [StarterKey::Coil, StarterKey::No, StarterKey::Fuse] {
         h.state_mut().symbol_menu_act(Ask::Favourite(true), Tile::Builtin(k));
@@ -393,7 +394,7 @@ fn child_pictures_of_the_list() {
     h.state_mut().shell.tools.symbol_library.query = "fuse".into();
     take(&mut h, "4-search-project-first");
     h.state_mut().shell.tools.symbol_library.query.clear();
-    h.state_mut().shell.tools.symbol_library.open = [Heading::Favourites, Heading::Group(SymbolGroup::Contacts)].into();
+    h.state_mut().shell.tools.symbol_library.open = [Heading::Favourites, Heading::Group(SymbolFamily::Contacts)].into();
     h.state_mut().shell.state.side_width[0] = Some(520.0);
     take(&mut h, "5-wider");
     h.state_mut().shell.state.side_width[0] = None;

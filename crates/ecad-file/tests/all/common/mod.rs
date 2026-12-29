@@ -96,6 +96,7 @@ impl Fixture {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             },
@@ -111,6 +112,7 @@ impl Fixture {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             },
@@ -369,6 +371,7 @@ pub(crate) fn fixture() -> Fixture {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         }],
@@ -471,13 +474,21 @@ pub(crate) fn fixture() -> Fixture {
     let inline = ecad_model::objects::styles::StyleRecord::new(
         "Inline labels",
         ecad_model::objects::styles::StyleBody::Wire(ecad_model::objects::styles::wire::WireType {
-            label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
+            look: ecad_model::objects::styles::wire::LineLook {
+                label_form: Some(ecad_model::objects::styles::wire::RouteLabelForm::Inline),
+                ..Default::default()
+            },
+            // Two sizes, one of them AWG: every figure of a size, and its ferrule.
+            rated_voltage: ecad_model::objects::styles::cable::CableVoltage::parse("300/500 V"),
+            amps_are: Some(ecad_model::objects::styles::wire::AmpsAre::Continuous),
+            sizes: wire_sizes(),
             // On the BOM, and sold in reels.
             pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
             ferrule: Some(ecad_model::objects::parts::PartLine {
                 manufacturer: Some("Crimp Works".parse().unwrap()),
                 manufacturer_part_no: Some("FE-05".parse().unwrap()),
+                wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.5-1, 20-18 AWG"),
                 pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
                 ..Default::default()
             }),
@@ -692,6 +703,7 @@ pub(crate) fn fixture() -> Fixture {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });
@@ -949,6 +961,7 @@ pub(crate) fn fixture() -> Fixture {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -1167,6 +1180,11 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK));
                 c.range = SignalRange::parse("-50..1200 °C").ok();
                 c.safety = Some(ChannelSafety::Standard);
+                c.test_pulse = Some(ecad_model::objects::test_pulse::PointPulse {
+                    pulse_use: ecad_model::objects::test_pulse::PulseUse::Gives,
+                    name: "T1".parse().unwrap(),
+                    from: None,
+                });
             });
             m.edit_channel(2, |c| c.not_used = true);
             DeviceType::PlcSlot(m)
@@ -1602,6 +1620,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         polarity: Some(Polarity::Plus),
         not_used: true,
         seat: Seat::new(DeviceEdge::Bottom, 2, 3),
+        test_pulse: Some(ecad_model::objects::test_pulse::PointPulse {
+            pulse_use: ecad_model::objects::test_pulse::PulseUse::Expects,
+            name: "T1".parse().unwrap(),
+            from: Some(placed),
+        }),
         ..point_before.clone()
     };
     let settings_before = doc.settings().clone();
@@ -1613,6 +1636,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
         p.fed_by = Some(placed);
         p.description = ecad_model::connectivity::wiring::PotentialText::new("Valves, after the relay").ok();
+        p.wire_type = Some(ecad_model::StyleRef::Own(0x1abe1));
+        p.colours = ecad_model::objects::wire::Colours::parse("BU");
+        p.smallest_size = ecad_model::objects::wire::WireSize::parse("0.5");
+        p.look.line_type = Some(ecad_model::objects::styles::wire::LineType::Dashed);
+        p.test_pulse = Some(ecad_model::objects::test_pulse::TestPulse { name: "T2".parse().unwrap(), from: Some(placed) });
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
     let sized = Device {
@@ -2064,4 +2092,30 @@ pub(crate) fn chunk_json(body: &[u8]) -> String {
 pub(crate) fn chunk_of_json(text: &str) -> Vec<u8> {
     let value: serde_json::Value = serde_json::from_str(text).unwrap();
     ecad_file::compact::write(&value, &mut ecad_file::compact::Names::default(), 0).unwrap()
+}
+
+/// Two sizes of a wire type, with every figure a size can have.
+fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
+    use ecad_model::geometry::units::{Amps, KgPerKm, Mm, OhmsPerKm};
+    use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
+    use ecad_model::objects::wire::{Colours, WireSize};
+    let colour = |c: &str, no: &str| SizeColour { colours: Colours::parse(c).unwrap(), manufacturer_part_no: Some(no.parse().unwrap()) };
+    let mut all = WireSizes::default();
+    all.put(SizeLine {
+        colours: vec![colour("BU", "W-05-BU"), colour("BK", "W-05-BK")],
+        amps: Some(Amps(5.0)),
+        resistance: Some(OhmsPerKm(39.0)),
+        outside_diameter: Some(Mm(2.1)),
+        weight: Some(KgPerKm(9.0)),
+        copper: Some(KgPerKm(4.8)),
+        ferrule: Some(ecad_model::objects::parts::PartLine {
+            manufacturer: Some("Crimp Works".parse().unwrap()),
+            manufacturer_part_no: Some("FE-05".parse().unwrap()),
+            ..Default::default()
+        }),
+        ..SizeLine::new(WireSize::parse("0.5").unwrap())
+    })
+    .unwrap();
+    all.put(SizeLine::new(WireSize::parse("14 AWG").unwrap())).unwrap();
+    all
 }

@@ -113,8 +113,10 @@ fn standards_lists_every_default_says_the_consequence_first_and_resets() {
     let v = &h.state().settings.standards;
     assert_eq!(
         ecad_widgets::table::TableSource::keys(&v.defaults).len(),
-        ecad_drawing_style::REGISTRY.entries().count() - ecad_electrical::defaults::print::IN_PUBLISH.len(),
-        "one row per default, but for those set in Publish"
+        ecad_drawing_style::REGISTRY.entries().count()
+            - ecad_electrical::defaults::print::IN_PUBLISH.len()
+            - ecad_drawing_style::defaults::text::NOT_DRAWN_YET.len(),
+        "one row per default, but for those set in Publish and those no drawing reads yet"
     );
     assert!(h.query_by_id(standards::STANDARD_LINE).is_some());
     // The chain: built-in and the standard; the built-in in use.

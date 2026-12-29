@@ -26,6 +26,7 @@
 "tags.location" = "full"
 "tags.function" = "full"
 "tags.box_shows" = "both"
+"tags.form" = "tag"
 "revisions.page.order" = "newest"
 "print.date_format" = "iso"
 "print.language" = "english"

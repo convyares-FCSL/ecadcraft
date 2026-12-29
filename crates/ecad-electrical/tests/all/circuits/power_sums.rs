@@ -197,7 +197,11 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
             kind: None,
             fed_by: Some(DeviceId(10)),
             protected_at: None,
-            minimum_size: None,
+            wire_type: None,
+            colours: None,
+            smallest_size: None,
+            look: Default::default(),
+            test_pulse: None,
             description: None,
         });
     });

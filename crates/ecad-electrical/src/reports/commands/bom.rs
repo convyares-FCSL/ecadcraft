@@ -708,6 +708,9 @@ pub struct LineParams {
     /// on the device itself. Qty counts them; a spare adds none.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub contacts: FieldValue,
+    /// The sizes of wire its own terminals take, `0.14-4`, `26-12 AWG` or both with a comma between.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub wire_sizes: FieldValue,
     /// On a connector: the half the line belongs to (s or p).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub half: FieldValue,
@@ -918,6 +921,7 @@ impl LineParams {
             (Field::For, self.r#for),
             (Field::Half, self.half),
             (Field::Contacts, self.contacts),
+            (Field::WireSizes, self.wire_sizes),
         ])
     }
 }

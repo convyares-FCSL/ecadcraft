@@ -449,6 +449,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: None,
                     },
                 });
