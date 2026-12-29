@@ -48,8 +48,7 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   `pin` the one you want (`"pin":"4"`).
 - A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
   lists no contacts, or every terminal its strip offers is drawn.
-- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
-  page open beside the table (**View ▸ Split**), drag the row onto it.
+- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked.
 
 ### Place a contact from the device's own list
 

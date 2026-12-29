@@ -3,7 +3,7 @@
 - The ribbon has one order on every list: **Rows**, **Go to**, the list's own groups, **Show**, **Data**, **Report**. The same button has the same place in each, and every tab shows its whole row on a full screen in English, French and German.
 - Buttons that are used now and then moved into the panel under their group's name: in Terminals ▸ Strips **Paste**, **Swap top and bottom**, **Promote**, **Demote**, **Make strip position**, **Remove jumper bar** and **Place by rule**; in Panels ▸ Layout **Line**, **Image**, **Mirror X**, **Mirror Y**, **Edit**, **In Panels** and **Delete enclosure**; in Wiring ▸ Cables **Duplicate**, **Mark spare** and **Swap ends**; in PLC **Duplicate**, **Delete** and **On panel** of a slot; in Panels ▸ Panels **Delete enclosure** and **Drawing from 3D**.
 - A list has only the buttons that can do something on it: a wire has no **Add**, **Duplicate** or **On panel**, a check only **Previous**, **Next** and **Its page**.
-- The Jumper bars tab is gone: Terminals ▸ Strips does all of it. **Split** is on the View tab alone.
+- The Jumper bars tab is gone: Terminals ▸ Strips does all of it. **Split** on the View tab is off until a list can stand in a window of its own.
 - **Group** groups the checks and the terminal strips too, by the next column in turn.
 - Calculations ▸ Power: **Inrush** is the new name of Peak. The Parts list's Item is **Add item**.
 - PLC ▸ I/O list has **Import I/O list**, and the Parts list has **Update page** once a page shows it.
