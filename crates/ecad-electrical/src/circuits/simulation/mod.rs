@@ -14,6 +14,8 @@
 
 pub(crate) mod kinds;
 pub mod model;
+pub mod names;
 pub mod read;
 pub mod run;
+pub mod script;
 pub mod solve;

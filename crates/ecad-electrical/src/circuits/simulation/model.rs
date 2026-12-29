@@ -19,6 +19,27 @@ pub type Point = usize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Part(pub usize);
 
+/// Something of a circuit a person can name: what a test turns on, cuts or looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Thing {
+    Part(Part),
+    /// A channel of a PLC card, by the number it has there.
+    Output(Part, u32),
+    Input(Part, u32),
+    Wire(WireId),
+    /// By its place in [`Circuit::mains`].
+    Mains(usize),
+}
+
+/// The names of a circuit's things, as a person reads them on the drawing.
+pub trait Names {
+    /// What `name` stands for. `None`: nothing, or more than one thing.
+    fn find(&self, name: &str) -> Option<Thing>;
+
+    /// The name of `thing`: [`Names::find`] leads back to it.
+    fn name(&self, thing: Thing) -> String;
+}
+
 /// A circuit read from a drawing.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Circuit {

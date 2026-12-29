@@ -784,10 +784,17 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
             Some(Kind::Breaker(_)) => "breaker",
             Some(Kind::Hand(Hand::SpringsBack)) => "springs back",
             Some(Kind::Hand(Hand::Stays)) => "stays",
+            Some(Kind::Hand(Hand::Turns { .. })) => "turns",
             Some(Kind::Sensor) => "sensor",
             Some(Kind::Coil(_)) => "coil",
             Some(Kind::Supply(_)) => "supply",
             Some(Kind::Load(_)) => "load",
+            Some(Kind::FedSensor(_)) => "fed sensor",
+            Some(Kind::Impulse(_)) => "pulse relay",
+            Some(Kind::Latching(_)) => "latching relay",
+            Some(Kind::Timer(_)) => "timer",
+            Some(Kind::SafetyRelay(_)) => "safety relay",
+            Some(Kind::Card(_)) => "PLC card",
         })
         .collect();
     // A disconnect or fuse terminal is on a strip, which joins what its other terminals do.

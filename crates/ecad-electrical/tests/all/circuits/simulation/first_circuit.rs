@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::circuits::load_tree;
-use ecad_electrical::circuits::simulation::model::Figures;
-use ecad_electrical::circuits::simulation::read::read;
+use ecad_electrical::circuits::simulation::model::{Figures, Part};
+use ecad_electrical::circuits::simulation::read::{Read, read};
 use ecad_electrical::circuits::simulation::run::{About, Act, Fault, Run, Source, State, Trip, What};
 use ecad_electrical::symbols::StarterKey as K;
 use ecad_model::geometry::units::{Amps, Current, Volts, Watts};
@@ -17,20 +17,35 @@ use super::reader::{Board, MotorCircuit, motor, volts};
 /// A drawing being tried.
 struct Tried {
     doc: Document,
+    read: Read,
     run: Run,
 }
 
 impl Tried {
     fn of(doc: &Document) -> Tried {
-        Tried { doc: doc.clone(), run: Run::new(read(doc).circuit, Figures::default()) }
+        let read = read(doc);
+        let run = Run::new(read.circuit.clone(), Figures::default());
+        Tried { doc: doc.clone(), read, run }
+    }
+
+    /// The one part device `c` is.
+    fn part(&self, c: DeviceId) -> Part {
+        let [one] = self.read.devices_of(c) else { panic!("{:?}", self.read.devices_of(c)) };
+        Part(*one)
     }
 
     fn act(&mut self, act: Act) {
         self.run.act(act).unwrap();
     }
 
+    fn press(&mut self, switch: DeviceId) {
+        let switch = self.part(switch);
+        self.act(Act::Press(switch));
+    }
+
     /// Presses a button for a fifth of a second, and waits until a motor has run up or down.
     fn push(&mut self, button: DeviceId) {
+        let button = self.part(button);
         self.act(Act::Press(button));
         self.run.advance(200);
         self.act(Act::LetGo(button));
@@ -38,11 +53,11 @@ impl Tried {
     }
 
     fn turns(&self, motor: DeviceId) -> bool {
-        matches!(self.run.state(motor), Some(State::Turning { speed, .. }) if speed > 0.0)
+        matches!(self.run.state(self.part(motor)), Some(State::Turning { speed, .. }) if speed > 0.0)
     }
 
     fn state(&self, c: DeviceId) -> State {
-        self.run.state(c).unwrap()
+        self.run.state(self.part(c)).unwrap()
     }
 
     /// The wire between point `a` of one device and point `b` of another.
@@ -56,7 +71,7 @@ impl Tried {
     }
 
     fn what(&self, c: DeviceId) -> Vec<What> {
-        self.run.notices().iter().filter(|n| n.about == About::Device(c)).map(|n| n.what).collect()
+        self.run.notices().iter().filter(|n| n.about == About::Device(self.part(c))).map(|n| n.what).collect()
     }
 }
 
@@ -83,14 +98,16 @@ fn it_starts_holds_itself_and_turns() {
 #[test]
 fn each_thing_that_stops_it_stops_it_and_none_starts_it_again() {
     let m = motor();
+    let read = read(&m.doc);
+    let p = |c: DeviceId| Part(read.devices_of(c)[0]);
     let stops: [(&str, [Act; 2]); 7] = [
-        ("stop", [Act::Press(m.stop), Act::LetGo(m.stop)]),
-        ("emergency stop", [Act::Press(m.emergency_stop), Act::LetGo(m.emergency_stop)]),
-        ("overload relay", [Act::Trip(m.overload), Act::Reset(m.overload)]),
-        ("control breaker", [Act::Switch { device: m.control, on: false }, Act::Switch { device: m.control, on: true }]),
-        ("control breaker tripped", [Act::Trip(m.control), Act::Switch { device: m.control, on: true }]),
+        ("stop", [Act::Press(p(m.stop)), Act::LetGo(p(m.stop))]),
+        ("emergency stop", [Act::Press(p(m.emergency_stop)), Act::LetGo(p(m.emergency_stop))]),
+        ("overload relay", [Act::Trip(p(m.overload)), Act::Reset(p(m.overload))]),
+        ("control breaker", [Act::Switch { device: p(m.control), on: false }, Act::Switch { device: p(m.control), on: true }]),
+        ("control breaker tripped", [Act::Trip(p(m.control)), Act::Switch { device: p(m.control), on: true }]),
         ("mains", [Act::Lose(Source::Mains(0)), Act::GiveBack(Source::Mains(0))]),
-        ("coil", [Act::Fail { device: m.contactor, fault: Fault::CoilStuck }, Act::Mend(m.contactor)]),
+        ("coil", [Act::Fail { device: p(m.contactor), fault: Fault::CoilStuck }, Act::Mend(p(m.contactor))]),
     ];
     for (name, [off, back]) in stops {
         let mut t = running(&m);
@@ -166,10 +183,12 @@ fn its_amps_are_those_of_calculations() {
 fn a_welded_contactor_keeps_it_running() {
     let m = motor();
     let mut t = running(&m);
-    t.act(Act::Fail { device: m.contactor, fault: Fault::Welded });
+    let part = t.part(m.contactor);
+    t.act(Act::Fail { device: part, fault: Fault::Welded });
     t.push(m.stop);
     assert!(t.turns(m.motor));
-    t.act(Act::Switch { device: m.breaker, on: false });
+    let part = t.part(m.breaker);
+    t.act(Act::Switch { device: part, on: false });
     t.run.advance(1_500);
     assert!(!t.turns(m.motor), "the breaker still stops it");
 }
@@ -178,7 +197,8 @@ fn a_welded_contactor_keeps_it_running() {
 fn a_jammed_motor_trips_the_overload_relay_and_the_wrong_motor_breaks() {
     let mut m = motor();
     let mut t = running(&m);
-    t.act(Act::Fail { device: m.motor, fault: Fault::Jammed });
+    let part = t.part(m.motor);
+    t.act(Act::Fail { device: part, fault: Fault::Jammed });
     t.run.advance(6_000);
     assert_eq!((t.state(m.overload), t.state(m.contactor)), (State::Tripped, State::Off));
     assert!(matches!(t.what(m.overload)[..], [What::Tripped(Trip::AfterItsTime { .. })]), "{:?}", t.run.notices());
@@ -236,16 +256,16 @@ fn it_turns_both_ways_and_both_contactors_at_once_are_a_short() {
         switches.push(switch);
     }
     let mut t = Tried::of(&b.finish());
-    t.act(Act::Press(switches[0]));
+    t.press(switches[0]);
     t.run.advance(1_500);
     assert_eq!(t.state(motor), State::Turning { forward: true, speed: 1.0 });
-    t.act(Act::Press(switches[0]));
+    t.press(switches[0]);
     t.run.advance(1_500);
     assert!(!t.turns(motor));
-    t.act(Act::Press(switches[1]));
+    t.press(switches[1]);
     t.run.advance(1_500);
     assert_eq!(t.state(motor), State::Turning { forward: false, speed: 1.0 });
-    t.act(Act::Press(switches[0]));
+    t.press(switches[0]);
     t.run.advance(100);
     assert_eq!(t.state(breaker), State::Tripped);
     assert!(matches!(t.what(breaker)[..], [What::Tripped(Trip::Short { rated: 6.0, .. })]), "{:?}", t.run.notices());

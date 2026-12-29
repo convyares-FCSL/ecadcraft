@@ -1,6 +1,6 @@
 //! The demo project tried whole.
 
-use ecad_electrical::circuits::simulation::model::{Figures, Kind};
+use ecad_electrical::circuits::simulation::model::{Figures, Kind, Part};
 use ecad_electrical::circuits::simulation::read::read;
 use ecad_electrical::circuits::simulation::run::{Act, Run};
 use ecad_mcp::{EcadMcp, Options, demo};
@@ -53,17 +53,20 @@ fn explore() {
                 if matches!(d.kind, Some(Kind::Hand(_) | Kind::Sensor)) {
                     let mut run = Run::new(r.circuit.clone(), Figures::default());
                     run.advance(1_000);
-                    let before: Vec<_> = r.circuit.devices.iter().map(|d| run.state(d.id)).collect();
-                    let _ =
-                        if matches!(d.kind, Some(Kind::Sensor)) { run.act(Act::Sense { device: d.id, on: true }) } else { run.act(Act::Press(d.id)) };
+                    let before: Vec<_> = r.circuit.devices.iter().enumerate().map(|(j, _)| run.state(Part(j))).collect();
+                    let _ = if matches!(d.kind, Some(Kind::Sensor)) {
+                        run.act(Act::Sense { device: Part(i), on: true })
+                    } else {
+                        run.act(Act::Press(Part(i)))
+                    };
                     run.advance(6_000);
                     let changed: Vec<_> = r
                         .circuit
                         .devices
                         .iter()
                         .enumerate()
-                        .filter(|(j, d)| *j != i && run.state(d.id) != before[*j])
-                        .map(|(j, d)| format!("{}→{:?}", name(j), run.state(d.id)))
+                        .filter(|(j, _)| *j != i && run.state(Part(*j)) != before[*j])
+                        .map(|(j, _)| format!("{}→{:?}", name(j), run.state(Part(j))))
                         .collect();
                     eprintln!("PRESS {}: {:?} {:?}", name(i), changed, run.notices().iter().map(|n| n.what.to_string()).collect::<Vec<_>>());
                 }

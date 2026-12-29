@@ -24,7 +24,7 @@ use ecad_model::objects::devices::{
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointRole, Polarity, Subject};
 
 use super::super::kinds::{self, Worked};
-use super::super::model::{Breaker, Coil, Device, Hand, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way};
+use super::super::model::{Breaker, Coil, Device, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way};
 use super::{Joins, Source};
 use crate::circuits::{budget, trace};
 use crate::symbols::Starter;
@@ -381,7 +381,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let lead = lead.and_then(|r| kinds::worked(crate::devices::tags::rep_starter(doc, r)?.key));
         let worked = lead.or_else(|| self.symbols.iter().find_map(|s| kinds::worked(s.starter?.key)));
         let kind = worked.map(|w| match w {
-            Worked::Hand(h @ (Hand::SpringsBack | Hand::Stays)) => Kind::Hand(h),
+            Worked::Hand(h) => Kind::Hand(h),
             Worked::Disconnect => Kind::Disconnect,
         });
         let mut unknown = Vec::new();

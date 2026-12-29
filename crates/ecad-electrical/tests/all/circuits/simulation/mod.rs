@@ -2,4 +2,6 @@
 
 mod engine;
 mod first_circuit;
+mod names;
 mod reader;
+mod script;
