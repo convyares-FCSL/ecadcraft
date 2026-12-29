@@ -104,7 +104,7 @@ fn a_slash_makes_one_cable_of_the_wires_it_crosses_in_one_transaction() {
     let r = slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
     assert_eq!(f.h.head(), head + 1, "one transaction");
     let tx = f.h.p(|p| p.ledger.log().last().cloned().unwrap());
-    assert_eq!(tx.label, "Cable slash");
+    assert_eq!(tx.label, "Cable: -W01");
     let names: Vec<&str> = tx.ops.iter().map(Op::name).collect();
     assert_eq!(names, ["CreateCable", "AddItem", "LinkRepresentation"]);
     assert!(matches!(&tx.ops[0], Op::CreateCable { cable, .. } if cable.cores.len() == 3), "the new cable carries its three cores");
@@ -703,7 +703,7 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
         assert_eq!(conductors_snapshot(&d), conductors_snapshot(&before), "conductors unchanged");
         // The op list, in order.
         let tx = last_tx(&mut f.h);
-        assert_eq!(tx.label, "Cable slash");
+        assert_eq!(tx.label, "Cable: -W01");
         assert_eq!(tx.ops.len(), 3, "{:?}", tx.ops);
         // The new cable carries its cores, in crossing order.
         let Op::CreateCable { id: created, cable } = &tx.ops[0] else { panic!("op 0 is CreateCable: {:?}", tx.ops[0]) };

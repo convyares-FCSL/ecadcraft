@@ -29,19 +29,19 @@ fn location_and_list_commands_through_execute() {
     let v = c.exec("setlocation", json!({"device": k, "value": "+CP1"}));
     assert_eq!(v["location"], "+CP1");
     let (label, ops) = last_by_agent(&mut c);
-    assert_eq!(label, "Set location +CP1");
+    assert_eq!(label, "Set location +CP1: -K01");
     assert!(ops.iter().any(|o| matches!(o, Op::AddDesignation(e) if e.tag().as_str() == "+CP1")), "entry added");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Manual(_))))
     );
     c.exec("setfunction", json!({"device": k, "value": "=F1"}));
-    assert_eq!(last_by_agent(&mut c).0, "Set function =F1");
+    assert_eq!(last_by_agent(&mut c).0, "Set function =F1: -K01");
     c.exec("designationadd", json!({"aspect": "location", "tag": "+CP2", "description": "Field"}));
     assert_eq!(last_by_agent(&mut c).0, "Add location +CP2");
     c.exec("designationedit", json!({"aspect": "location", "tag": "+CP1", "to": "+CP10"}));
     assert_eq!(last_by_agent(&mut c).0, "Rename location +CP1 → +CP10");
     c.exec("designationmerge", json!({"aspect": "location", "from": "+CP10", "into": "+CP2"}));
-    assert_eq!(last_by_agent(&mut c).0, "Merge location +CP10 into +CP2 (1 device)");
+    assert_eq!(last_by_agent(&mut c).0, "Merge location +CP10 into +CP2 (1 device): -K01");
     c.exec("designationadd", json!({"aspect": "function", "tag": "=SPARE"}));
     c.exec("designationremove", json!({"aspect": "function", "tag": "=SPARE"}));
     assert_eq!(last_by_agent(&mut c).0, "Remove function =SPARE");
@@ -63,7 +63,7 @@ fn proposals_through_execute() {
     // A new device inside: set in the place's own transaction.
     let n = hex(&c.exec("place", json!({"symbol": "coil", "at": [75, 180]})), "device");
     let (label, ops) = last_by_agent(&mut c);
-    assert_eq!(label, "Place symbol");
+    assert_eq!(label, "Place symbol: -K02");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Proposed(_)))),
         "{ops:?}"
@@ -85,7 +85,7 @@ fn proposals_through_execute() {
     let v = c.exec("locationbox", json!({"function": "=F3", "corners": [[60, 170], [90, 190]]}));
     assert_eq!(v["conflicts"][0]["aspect"], "function", "{v}");
     c.exec("conflicts", json!({"answer": "move"}));
-    assert_eq!(last_by_agent(&mut c).0, "Set function =F3");
+    assert_eq!(last_by_agent(&mut c).0, "Set function =F3: -K02");
 }
 
 #[test]

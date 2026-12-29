@@ -29,7 +29,7 @@ pub(crate) fn run_slash_continue(
     let style = crate::commands::plain_style(p);
     let (item, rep, drawn) = ecad_electrical::cables::commands::draw::draw_slash(&mut p.ids, page, style, cable, from, to, shows);
     ops.extend(drawn);
-    p.apply_edit(pg, "cableslash", "Cable slash", ops)?;
+    p.apply_edit(pg, "cableslash", "Cable", ops)?;
     Ok(crate::cables::commands::CableslashReply::Continued {
         cable,
         item,

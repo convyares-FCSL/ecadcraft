@@ -47,7 +47,7 @@ fn cross_reference_commands_through_execute() {
     let m = c.exec("mirrormove", json!({"device": k1, "at": [90, 150]}));
     assert_eq!(m["mirror"], json!("at 15,-30"), "{m}");
     let last = c.log().last().cloned().unwrap();
-    assert_eq!(last.label, "Move contact table");
+    assert_eq!(last.label, "Move contact table: -K01");
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     // Which contacts the table lists: set, and refused with the choices named.
     c.exec("setprop", json!({"device": k1, "key": "contact_rows", "value": "used"}));

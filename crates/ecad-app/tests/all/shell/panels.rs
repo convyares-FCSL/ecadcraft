@@ -208,10 +208,13 @@ fn a_renamed_location_keeps_its_group_and_fold() {
     assert_eq!(h.query_all_by_label_contains("Device -K01").count(), 0, "and stays folded");
 }
 
-/// Changes shows the first few, then "Show n earlier changes", so Versions stays
-/// in view.
+/// Changes shows a page of the newest, so the checkpoints stay in view, and the older ones on the next page.
 #[test]
-fn history_shows_a_few_changes_then_the_rest_on_request() {
+fn history_shows_a_page_of_changes_then_the_rest_on_the_next() {
+    use egui_kittest::kittest::NodeT;
+    let steps = |h: &Harness<'static, ecad_app::shell::app::App>| -> Vec<String> {
+        h.query_all_by_label_contains("Step ").filter_map(|n| n.accesskit_node().label()).collect()
+    };
     let mut h = harness();
     for i in 0..12 {
         let y = 150 + 10 * i;
@@ -220,9 +223,13 @@ fn history_shows_a_few_changes_then_the_rest_on_request() {
     h.state_mut().toggle_panel(LeftTab::History);
     h.run_steps(4);
     assert_eq!(h.query_all_by_label_contains("Step ").count(), ecad_app::history::panel::FIRST_CHANGES);
-    h.get_by_label(ecad_app::history::panel::EARLIER).click();
+    let first: Vec<String> = steps(&h);
+    // The page window has a Next page too: the panel's is the leftmost.
+    let next = h.query_all_by_label("Next page").min_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+    next.expect("the list has pages").click();
     h.run_steps(3);
-    assert!(h.query_all_by_label_contains("Step ").count() > ecad_app::history::panel::FIRST_CHANGES);
+    let next = steps(&h);
+    assert!(!next.is_empty() && next.iter().all(|s| !first.contains(s)), "{first:?} then {next:?}");
 }
 
 #[test]
