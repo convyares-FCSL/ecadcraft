@@ -1,0 +1,14 @@
+//! The commands of power, heat and ratings.
+
+/// Its commands that no action shows, each with the reason.
+pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    // Project ▸ Power shows the same rows; the Settings potentials table renames.
+    ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
+    ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
+    ("powergroup", "Settings \u{25b8} Panel, power and ratings: Diversity groups; a load's Properties, Diversity group"),
+    // The Rating section of Project ▸ Wires and Cables, and
+    // Settings ▸ Standards ▸ Rating tables; no wheel slot.
+    ("rating", "the Rating section of Project ▸ Wires and Cables"),
+    ("ratingtable", "Settings ▸ Standards ▸ Rating tables"),
+    ("ratings", "a read; the Rating sections show the same results"),
+];

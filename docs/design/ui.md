@@ -91,7 +91,7 @@ it. It has no menus of its own, and letters typed while no command runs start no
 
 ## Tools start new things; the wheel acts on existing things
 
-The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon.rs`). In Draw the first tab
+The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon/`, a file for each workspace). In Draw the first tab
 is named after the open page's type (Schematic, Single-line, Report) and holds its tools; Pages, Check and View
 follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
 last-used tool, and the group's caption opens the rest of it. On every list the groups stand in one order: Rows, Go to, the list's own, Show,
@@ -113,7 +113,7 @@ Fixed positions let the hand learn the wheel.
 
 A command (in the engine's registry) says **what** happens; an **action** says where a person finds it: in a
 tool group's flyout, in a wheel slot, on a key, and under which words Ctrl+Space finds it. The action table is data
-(`ecad-app` `commands/actions.rs`). A test checks that every action names a registered command, and that every
+(`ecad-app` `commands/actions/`, a file for each subject). A test checks that every action names a registered command, and that every
 command a person can reach appears in an action or in an explicit list of commands that are for programs only.
 
 The ribbon, the wheel, keys, Ctrl+Space, the command line, MCP and the control channel all run the same

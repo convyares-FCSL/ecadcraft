@@ -43,8 +43,10 @@ Rules that keep the folders right:
 Every user-visible behaviour is a command. A new command is generic unless it needs the session: its params
 struct lives in the electrical feature folder and it is one `Entry` line in the engine's `GENERIC` list. A
 session command lives in the engine feature's `commands` module. How to add each, and its agent access, is in
-[`commands.md`](commands.md). Every command is either in an action of `ecad-app/src/commands/actions.rs` (a tool
-group, a wheel slot, a key, Ctrl+Space words) or in `PROGRAMMATIC_ONLY` with a reason.
+[`commands.md`](commands.md). Every command is either in an action (a tool group, a wheel slot, a key, Ctrl+Space
+words) or in `PROGRAMMATIC_ONLY` with a reason: both are in the subject's file, `ecad-app/src/commands/actions/<subject>.rs`.
+A workspace's ribbon is `ecad-app/src/commands/ribbon/<workspace>.rs`. A new workspace adds its file there, its arm in
+`groups` and its line in `all` (`ribbon/mod.rs`).
 
 ## Agent access
 
