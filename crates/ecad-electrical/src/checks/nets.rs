@@ -63,6 +63,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         out.push(Check { kind, page, at, object, said, fix: None });
     }
     out.extend(strips.rows);
+    out.extend(super::cable_lines::rows(doc, net));
     if net.fixed.len() > 1 {
         out.push(Check {
             kind: Kind::TwoFixed,

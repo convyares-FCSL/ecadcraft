@@ -107,7 +107,7 @@ moves along its own part. The short piece from the joint down to the pin belongs
 a longer line; drawn as a line by itself, it names one of the two. A slash takes the core that runs where it crosses the line.
 
 **What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
-points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there.
+points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there. Checks says which: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
 
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
 it.
@@ -275,7 +275,7 @@ are on the ribbon.
    cable is (`YSLY-JZ 7G1.5`) is its cable type: type the name as the **Cable type** and ECAD makes one, with the
    cores the name says.
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
-   cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
+   From end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
 5. **Remove** takes what you clicked last. A core picked in **Cores** of a cable with no cable type leaves
    the cable's cores, the cable stays: the core goes from the list (`BN, BK, GY` → `BN, GY`; a count becomes
@@ -379,8 +379,9 @@ Typed: `importlist {"path": "C:/lists/cables.xlsx", "kind": "cables", "dry_run":
 
 A cable has two ends, From and To, each the devices its cores land on at that end; the cable lists show each end
 as its location and those devices. A core can be drawn either way round, so its wire's direction does not decide:
-the cable remembers the device at its From end (**Swap ends** writes it; with none stored, the device whose tag sorts
-first is at From), and every other core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores do not run
+the cable remembers the device at its From end (**Swap ends** writes it), and every other core is placed by the devices it lands on. Until somebody swaps the
+ends, From is the end planned as From, else the end the first core's wire is drawn from: the end nearer what feeds it, or with nothing
+feeding it the one higher on the page, then the one further left. A tag never decides it. If one end reaches more than one place, **Cable cores do not run
 between the same two places** is raised: a cable has two ends.
 
 ## A core moved away from its cable

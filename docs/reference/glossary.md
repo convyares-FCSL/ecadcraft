@@ -64,7 +64,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **core** | One conductor of a cable, with its core number or colour (`1`, `BK`). |
 | **not drawn** | A cable built in Project ▸ Cables that has no wires and no slash yet. It is shown as `not drawn`, never as an error. |
 | **assign** | Make wires the cores of an existing cable, by slashing them or with **Add to cable**. |
-| **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the cabinet end), set before it is drawn. |
+| **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the From end), set before it is drawn. |
 | **gland** | The cable gland at an end of a cable. A **gland type** (`GlandType`) is a library entry: its gland size (`M20`), the cable diameters it takes, whether it is for shielded or armoured cable, and its part. An end's gland is **picked** by hand, **chosen by rule**, or there is none (`EndGland`). |
 | **custom type** | The values typed for one cable, one wire or the gland at one cable end, instead of a type from the list: a style record of the kind `custom` (`RecordKind`), on no list. **Save as type** names it and puts it there. |
 | **shield connected inside** | A cable end whose shield is joined to earth inside the enclosure, not in the gland. |

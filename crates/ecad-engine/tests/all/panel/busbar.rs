@@ -112,6 +112,43 @@ fn checks_of(h: &mut H, kind: &str) -> usize {
     rows.iter().filter(|r| r["kind"] == kind).count()
 }
 
+/// One length of comb busbar cut for two rails is a tag in each place. In pieces each tag is one bought; in metres with the length it is
+/// sold in, both cuts come from the one piece bought, and from two when one is too short for both.
+#[test]
+fn one_length_cut_for_two_rails_is_bought_once() {
+    let (mut h, page, _, k) = panel(0x73_08);
+    let low: PanelItemId = id(&h.run("rail", json!({"location": "+CP1", "from": [20, 400], "length": 400})).unwrap(), "item");
+    let first = h.first_page();
+    h.activate(first);
+    let more: Vec<DeviceId> = (0..2).map(|i| device(&mut h, (100.0 + 50.0 * i as f64, 150.0))).collect();
+    for (i, d) in more.iter().enumerate() {
+        h.run("placefootprint", json!({"device": d.hex(), "page": page, "at": [100.0 + 45.0 * i as f64, 400], "rail": low})).unwrap();
+    }
+    let lay = |h: &mut H, a: DeviceId, b: DeviceId| -> DeviceId {
+        let item: PanelItemId = id(&h.run("panelbusbar", json!({"from": a.hex(), "to": b.hex()})).unwrap(), "item");
+        h.doc().panel_items()[&item].busbar().unwrap()
+    };
+    let bars = [lay(&mut h, k[0], k[2]), lay(&mut h, more[0], more[1])];
+    let part = |h: &mut H, more: serde_json::Value| {
+        for d in bars {
+            let mut p = json!({"device": d.hex(), "manufacturer": "Generic", "manufacturer_part_no": "COMB-1"});
+            p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            h.run("partset", p).unwrap();
+        }
+    };
+    let bought = |h: &mut H| -> Vec<String> {
+        let rows = bom(h);
+        rows.iter().filter(|r| r.manufacturer_part_no.as_deref() == Some("COMB-1")).map(BomRow::qty_text).collect()
+    };
+    part(&mut h, json!({}));
+    assert_eq!(bought(&mut h), ["2"], "each tag is a piece until its part says it is cut");
+    part(&mut h, json!({"unit": "m", "stock_length": 1}));
+    assert_eq!(bought(&mut h), ["1 \u{d7} 1 m"], "0.135 and 0.09 m from one piece");
+    part(&mut h, json!({"stock_length": "0.2"}));
+    assert_eq!(bought(&mut h), ["2 \u{d7} 0.2 m"]);
+    same_as_built(&mut h);
+}
+
 /// Laid with Auto ends it lies from the first to the last device its runs join, on their tops, and follows them: the drawing, the Checks
 /// and its row in metres.
 #[test]

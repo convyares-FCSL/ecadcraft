@@ -430,6 +430,8 @@ reaches it. The prompt and Properties say which two devices it finds. Two device
 - It is drawn on the tops of its devices, or on their bottoms (**Edge** in Properties), with its tag, and moves and stretches with them.
   How far it stands out from the devices is the **H** of its size and how deep it is the **D**; its width is worked out. With no size it is drawn 16 mm high and dashed, and says `size?`.
 - On the BOM it is one piece. Counted in metres (**Unit** `m`), it is as long as the devices it lies across, and has no quantity while it is on no panel.
+- **One length cut for several places** is a comb busbar, with a tag of its own, in each place. Give each the same part, **Unit** `m` and the **Stock length** it is
+  sold in: the BOM then buys as many lengths as the cuts need ([Parts cut from stock](reports.md#parts-cut-from-stock)). In pieces, each tag is one bought.
 - One comb busbar lies in one place. Lay it again to move it (**Tag** in the prompt offers those laid already); a second bar is a second tag.
 - **Delete** on the panel takes it off the panel, and the device is still to place. Deleting the device takes both.
 - When a picked end is not on the rail any more, or Auto finds none of its devices there, it is not drawn, and

@@ -25,6 +25,7 @@
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
+//! | a cable's cores or tag | the nets of its cores, whose rows name each core with no line in the wire list ([`cable_lines`]) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
@@ -62,6 +63,7 @@ use ecad_model::look::Look;
 
 mod between_enclosures;
 pub(crate) mod bought;
+mod cable_lines;
 pub mod cables;
 pub mod choice;
 pub mod coils;
@@ -346,6 +348,7 @@ impl Check {
             | Kind::FrameSheetDiffers
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
+            | Kind::WireListShort
             | Kind::WireBetweenEnclosures
             | Kind::PassesPoint
             | Kind::NoGland
@@ -993,6 +996,7 @@ impl Scope {
             Effect::Cable { id: k, before, after } => {
                 // A new or deleted cable, or its tag (the orphan row's words).
                 self.cable_references.insert(*k);
+                cable_lines::touched(*before, *after).for_each(|n| self.node(doc, n));
                 // The cable's own rows, and every holder of the tags it had or has.
                 self.cables.insert(*k);
                 // The devices at whose network ports it is or was.
@@ -1029,6 +1033,7 @@ impl Scope {
                     self.routes.insert(on);
                     self.node(doc, Node::Route(on));
                 }
+                cable_lines::led_by(doc, *id).for_each(|n| self.node(doc, n));
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
                 // A slash on its page may meet it, or miss it, now.

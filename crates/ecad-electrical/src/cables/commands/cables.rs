@@ -665,9 +665,8 @@ pub(crate) fn edit_ops(
     let mut cable = take_fields(ecad_model::Cable { properties: after, ..cab.clone() }, state);
     take_part(&mut cable, cab)?;
     if swap_ends {
-        // The end now at To becomes the From end: the device there that sorts first.
-        let ends = crate::cables::ends(doc, k);
-        let to = ends.devices(crate::cables::Side::To).min_by_key(|d| (crate::devices::tags::tag_shown_of(doc, *d).unwrap_or_default(), *d));
+        // The end now at To becomes the From end: any device there says so.
+        let to = crate::cables::ends(doc, k).devices(crate::cables::Side::To).next();
         cable.from_end = to.or(cab.from_end);
         std::mem::swap(&mut cable.ends.from.port, &mut cable.ends.to.port);
     }
@@ -1058,7 +1057,7 @@ impl Request for Cablenew {
 }
 
 /// Changes a cable's fields in one transaction; null clears a field. Reducing the cores below those in use is
-/// refused. `swap_ends` swaps its ends in the same transaction: the cabinet end becomes the field end, with
+/// refused. `swap_ends` swaps its ends in the same transaction: From becomes To and To becomes From, with
 /// each end's plan and gland; `set` then names the ends as they are after the swap. `set` may be left out with
 /// `swap_ends`; without either the edit is refused.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1070,7 +1069,7 @@ pub struct CableeditParams {
     /// `swap_ends`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<CablenewParams>,
-    /// Swap the cable's cabinet end and field end.
+    /// Swap the cable's From and To ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swap_ends: bool,
 }
