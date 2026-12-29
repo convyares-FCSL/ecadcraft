@@ -10,8 +10,8 @@
 //! - [`Select`]: one of a list, a box with a chevron that opens the list.
 //! - [`crate::prim::Segmented`]: one of two to six short choices, all visible.
 //! - [`Toggle`]: on or off.
-//! - [`ValueBox`]: a value set on this object but edited elsewhere (in the table, on the page):
-//!   the box with its value, unit, colour swatch and the hint that says where it comes from.
+//! - [`ValueBox`]: a value whose box opens its editor when it is clicked: the box with its value, unit,
+//!   colour swatch and the hint that says where it comes from. Never for a value a click does nothing to.
 //! - [`read_text`]: a value read from the drawing, plain. [`crate::prim::read_value`] is the same
 //!   with a go-to.
 //! - [`link`]: a go-to that names its target (`→ 2/C1`).
@@ -202,9 +202,9 @@ fn with_author(r: &Response, author: Option<&str>) {
     }
 }
 
-/// A value set on this object but edited elsewhere (the table, the page, a dialog): the box with
-/// its value, unit, swatch and hint, and a chevron when it is one of a list. It answers the pointer
-/// (hover hairline, pointing hand) and reports `clicked`, so it can open where it is edited.
+/// A value whose box opens its editor (an entry, a list, a dialog) when it is clicked: the box with its value, unit,
+/// swatch and hint, and a chevron when it is one of a list. It answers the pointer (hover hairline, pointing hand) and
+/// reports `clicked`.
 #[derive(Debug, Clone, Copy)]
 pub struct ValueBox<'a> {
     text: &'a str,

@@ -89,7 +89,8 @@ at (`v0.3.0 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
 
-Four panels show what is selected, top to bottom ([The panels](panels.md)):
+Four panels show what is selected, top to bottom ([The panels](panels.md)). A value in a box can be typed or picked there; a value
+with no box is only read there, and what stands at its right says where it comes from, such as `from the drawing`:
 
 - **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
@@ -134,7 +135,7 @@ Release ▸ **Checks** is one too.
 
 - A list's head has its filter and chips, and its counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
-- **View ▸ Split** opens the page beside the list; press it again to close it. View is the last tab of every workspace.
+- View is the last tab of every workspace.
 - The panel at the right is headed by what it shows: **Potential**, **Enclosure**, **Revision**, **Symbol**. In a list with several
   kinds of row it is headed by the kind picked, and by nothing until you pick one.
 - Click a row: Properties shows that item only, with where it is drawn (a go-to), its own

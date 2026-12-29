@@ -112,7 +112,7 @@ A slot means the same on every wheel:
 | Bottom right | Shows its row in the list it is in |
 | Bottom | **Properties**: opens the right panel if it is shut, folded or behind another tab, on what you clicked |
 | Bottom left | Deletes it. A tag or a wire's number is hidden there instead, as the project makes it |
-| Left | **Scoot** along its wires; **Move** on a panel layout |
+| Left | **Scoot** along its wires; **Move** on a panel layout; **Print…** on an empty place |
 | Top left, top right | What is the object's own |
 
 An empty slot stays empty. A slot with a small mark has a list of more: rest on it and the list opens beside it. In the
@@ -135,7 +135,7 @@ table the list is in brackets.
 | Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | Add reference |
 | Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
 | Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
-| Empty page | Rename | New page | Row of this line, on a line of a report page | Show page in Pages | Page properties | – | – | Paste |
+| Empty page | Rename | New page | Row of this line, on a line of a report page | Show page in Pages | Page properties | – | Print… | Paste |
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and

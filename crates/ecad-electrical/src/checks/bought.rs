@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::Effect;
+use ecad_model::naming::numbering::Places;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, NetKey, ObjectRef, PageId, Pt, Subject, WireId};
 
@@ -248,10 +249,11 @@ pub(super) fn project_row(kind: Kind, said: Sentence, fix: Fix) -> Check {
 
 /// Cable `k`'s rows: a length the project requires (`length`), cores its type does not have, a core given to two wires,
 /// a gland with no part.
-pub(super) fn cable_rows(doc: &Document, k: CableId, length: bool, cx: &PageCx) -> Vec<Check> {
+pub(super) fn cable_rows(places: &mut Places<'_>, k: CableId, length: bool, cx: &PageCx) -> Vec<Check> {
+    let doc = places.doc();
     let Some(cab) = doc.cables().get(&k) else { return Vec::new() };
     let mut out = Vec::new();
-    let go = read::cable_go(doc, k);
+    let go = read::cable_go(places, k);
     let tag = cab.get("tag").map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| "?".into());
     let at_cable = |kind, said, fix| Check { kind, page: go.map(|(p, _)| p), at: go.map(|(_, a)| a), object: Object::Cable(k), said, fix };
     if length && cab.length.is_none() {
@@ -838,6 +840,7 @@ impl super::kept::Checks {
             let cx = PageCx::of(doc);
             let wants = state.blanks.wants(&[O::Cable]);
             let length = state.blanks.requires(FieldId::CableLength);
+            let mut places = Places::new(doc);
             for k in &s.cables {
                 let tag = doc.cables().get(k).and_then(|c| c.get("tag"));
                 for g in read::glands(doc, *k) {
@@ -849,7 +852,7 @@ impl super::kept::Checks {
                 if wants {
                     state.blanks.set(Key::Cores(*k), blanks::of_cable(doc, *k));
                 }
-                self.set(Key::Cores(*k), cable_rows(doc, *k, length, &cx));
+                self.set(Key::Cores(*k), cable_rows(&mut places, *k, length, &cx));
             }
             let wants = state.blanks.wants(&[O::Strip]);
             let none = crate::reports::kept::ReportModels::default();

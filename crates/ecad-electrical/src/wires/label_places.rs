@@ -643,7 +643,13 @@ impl Placed {
         let straight = label.spot.straight;
         let sides: &[Side] = if label.spot.is_on_wire() { &[Side::On] } else { &[Side::Above, Side::Below] };
         let now = middle(label.spot.bx);
-        let places = sides.iter().flat_map(|side| shifts(label.size.slide(straight, *side)).into_iter().map(|s| label.size.spot(straight, s, *side)));
+        // At the steps along the wire, and as near its ends as the symbols there leave room for.
+        let tried = |side: Side| {
+            let most = label.size.slide(straight, side);
+            let end = (most - SYMBOL_ROOM - PAST_EDGE).max(0.0);
+            shifts(most).into_iter().chain([end, -end])
+        };
+        let places = sides.iter().flat_map(|side| tried(*side).map(|s| label.size.spot(straight, s, *side)));
         let mut places: Vec<(f64, Spot)> = places.map(|s| (middle(s.bx).dist(now), s)).collect();
         places.sort_by(|x, y| x.0.total_cmp(&y.0));
         places.into_iter().find(|(_, s)| {

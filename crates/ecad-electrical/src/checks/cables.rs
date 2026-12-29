@@ -45,13 +45,13 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, of: &wires::routes::LineW
         });
     }
     crate::devices::network::cable_checks(places, k, &mut out);
-    out.extend(crate::cables::value_checks(doc, k, drawn));
+    out.extend(crate::cables::value_checks(places, k, drawn));
     core_place_checks(doc, of, k, &mut out);
     slash_checks(doc, k, &mut out);
     // Every core is connected at both ends or marked spare.
     let open = if drawn { crate::styles::cable::open_cores(doc, k) } else { Vec::new() };
     if !open.is_empty() {
-        let (page, at) = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
+        let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Cable(k)).unzip();
         let name = crate::cables::cable_title(doc, k);
         for (i, o) in open.into_iter().enumerate() {
             // An unwired core is "not assigned": the row names the cable and the core.

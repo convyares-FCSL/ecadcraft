@@ -3,10 +3,10 @@
 
 use crate::AppError;
 use crate::shell::app::*;
+use crate::shell::sure::Act;
 use crate::{developer, settings, shell};
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::duplicate::{Duplicatepage, DuplicatepageParams};
-use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
@@ -515,6 +515,7 @@ impl App {
                 });
                 if let Some(rep) = rep {
                     let _ = self.goto_symbol(rep);
+                    self.leave_list();
                 }
             }
             A::ChoosePart(c) => {
@@ -717,11 +718,7 @@ impl App {
                     }
                 }
             }
-            A::RenumberPages(folder) => {
-                if let Some(e) = self.run_typed::<page_types::Renumberpages>(&page_types::RenumberpagesParams { folder }) {
-                    self.panel.note = Some(e);
-                }
-            }
+            A::RenumberPages(folder) => self.ask_sure(Act::RenumberPages(folder)),
             A::RunLine(line) => {
                 if let Some(e) = self.run_line(&line) {
                     self.panel.note = Some(e);
@@ -738,13 +735,7 @@ impl App {
                 }
             }
             A::AskDeleteEnclosure(e) => self.ask_delete_enclosure(e),
-            A::DeletePages(pages) => {
-                if let Some(e) =
-                    self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
-                {
-                    self.panel.note = Some(e);
-                }
-            }
+            A::DeletePages(pages) => self.ask_sure(Act::DeletePages(pages)),
             A::SetNumber(page, number) => {
                 match self.run_typed::<props::Pageprops>(&props::PagepropsParams {
                     page: Some(page),
@@ -1187,14 +1178,14 @@ impl App {
         r.map_err(AppError::refused)
     }
 
-    /// Checks' **Set cores…**: the cable's slash is shown and selected, so Properties
+    /// Checks' **Set cores…**: the cable's first slash in the book is shown and selected, so Properties
     /// shows its Cores field.
     pub fn focus_cable_cores(&mut self, cable: ecad_model::CableId) {
         let Some(p) = self.project.clone() else { return };
         let found = p
             .read(&mut self.cad.session, |p, _| {
                 let doc = p.ledger.document();
-                let (_, r) = doc.representations_of(ecad_model::Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Slash)?;
+                let r = doc.representations().get(&ecad_electrical::cables::slash::slashes(doc, cable).first()?.representation)?;
                 let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
                     ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b }) => {
                         Some(ecad_model::Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0))

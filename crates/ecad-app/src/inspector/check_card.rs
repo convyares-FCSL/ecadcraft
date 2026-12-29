@@ -1,12 +1,12 @@
 //! A check as a card, as the Checks card lists the checks about what is selected: its mark, what was found
-//! and where (a click goes to it), its fix buttons (the first primary) and a go-to arrow. The project's checks are
-//! the Checks screen (Release ▸ Checks).
+//! and where (a click goes to it), its fix buttons (the first primary) and the way to its
+//! page. The project's checks are the Checks screen (Release ▸ Checks).
 
 use ecad_electrical::checks::{About, Object, Severity};
 use ecad_electrical::properties::Target;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Sense, pos2, vec2};
+use eframe::egui::{self, Sense, pos2};
 
 use crate::checks::panel::{ChecksPanel, Row};
 use crate::inspector::widgets as w;
@@ -15,9 +15,6 @@ use crate::shell::app::App;
 
 /// The column with a check's mark, left of its text.
 const MARK_COLUMN: f32 = 26.0;
-
-/// The go-to button's words (its accessible name).
-pub(crate) const GO_TO: &str = "Go to the check";
 
 /// The card's sentence: what, which and where.
 pub(crate) fn sentence(r: &Row) -> String {
@@ -39,7 +36,7 @@ pub(crate) fn sentence(r: &Row) -> String {
 }
 
 /// One check as a card: its mark, its sentence (a click goes to it), its fix buttons (the first
-/// primary) and a go-to arrow. It is spoken as `label`.
+/// primary) and, where it is on a page, Go to its page. It is spoken as `label`.
 pub(crate) fn card(ui: &mut egui::Ui, r: &Row, label: &str, writable: bool, out: &mut Vec<Action>) {
     let width = ui.available_width();
     ui.add_space(space::M);
@@ -74,19 +71,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, label: &str, writable: bool, out:
                 }
             }
         }
-        // The go-to arrow.
-        let (rect, go) =
-            ui.allocate_exact_size(vec2(ecad_widgets::tokens::size::ICON_BUTTON, ecad_widgets::tokens::size::CONTROL_SMALL), Sense::click());
-        go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(GO_TO)));
-        if go.hovered() {
-            ui.painter().rect_filled(
-                rect,
-                ecad_widgets::style::corner(ecad_widgets::tokens::radius::ROW),
-                ecad_widgets::color(ecad_widgets::SHELL.hover),
-            );
-        }
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "\u{2192}", w::font(ui, ui_type::TITLE), w::text_2());
-        if go.on_hover_text(tr!("inspector.checks_tab.go_to_it")).clicked() {
+        if r.check.page.is_some() && w::button(ui, tr!("cables.list.go_to_its_page"), false, None).clicked() {
             out.push(Action::OpenCheck(Box::new(r.check.clone())));
         }
     });

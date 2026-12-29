@@ -68,6 +68,58 @@ fn a_check_picked_in_the_list_is_shown_beside_it() {
     assert!(shown, "{picked} in the panel");
 }
 
+/// A check picked in its list is not shown under the heading of what a tab that is no list shows.
+#[test]
+fn a_check_picked_before_is_not_shown_beside_the_panels() {
+    let (_tmp, mut h, _) = demo("check-then-panels");
+    go(&mut h, Workspace::Release, Tab::Checks);
+    let row = h.state().panel.checks.table.view.visible_keys()[0];
+    h.state_mut().panel.checks.table.selection.click(row);
+    h.run_steps(4);
+    go(&mut h, Workspace::Panels, Tab::PanelsManager);
+    let panel = body(&h).expect("the panel is open");
+    assert!(!h.query_all_by_label("Go to its page").any(|n| panel.contains_rect(n.rect())), "the check");
+    assert!(h.query_all_by_label_contains("+CP1").any(|n| panel.contains_rect(n.rect())), "the enclosure picked");
+}
+
+/// The check picked in the list offers its page in words, and the press goes there.
+#[test]
+fn the_check_beside_the_list_goes_to_its_page_by_a_button_that_says_so() {
+    let (_tmp, mut h, _) = demo("check-to-page");
+    go(&mut h, Workspace::Release, Tab::Checks);
+    let (key, page) = {
+        let source = &h.state().panel.checks.source;
+        let keys = h.state().panel.checks.table.view.visible_keys();
+        keys.iter().find_map(|k| source.row(*k).and_then(|r| r.check.page).map(|p| (*k, p))).expect("a check on a page")
+    };
+    h.state_mut().panel.checks.table.selection.click(key);
+    h.run_steps(4);
+    let panel = body(&h).expect("the panel is open");
+    let to_page = h.query_all_by_label("Go to its page").find(|n| panel.contains_rect(n.rect())).expect("the way to the page");
+    assert!(to_page.rect().width() > to_page.rect().height() * 2.0, "words, not a mark: {:?}", to_page.rect());
+    to_page.click();
+    h.run_steps(6);
+    assert_eq!((h.state().panel.active, h.state().shell.page_rect.is_some()), (Some(page), true));
+}
+
+/// The button of a device with no part says it is typed, and leads to the field for it.
+#[test]
+fn a_device_with_no_part_offers_the_field_to_type_it_in() {
+    use ecad_electrical::checks::{Kind, Object};
+    let (_tmp, mut h, _) = demo("type-its-part");
+    go(&mut h, Workspace::Release, Tab::Checks);
+    let (keys, source) = (h.state().panel.checks.table.view.visible_keys().to_vec(), &h.state().panel.checks.source);
+    let no_part = |k: &&_| source.row(**k).is_some_and(|r| r.check.kind == Kind::NoPart && matches!(r.check.object, Object::Device(_)));
+    let key = *keys.iter().find(no_part).expect("a device with no part");
+    h.state_mut().panel.checks.table.selection.click(key);
+    h.run_steps(4);
+    let panel = body(&h).expect("the panel is open");
+    h.query_all_by_label("Type its part\u{2026}").find(|n| panel.contains_rect(n.rect())).expect("the button").click();
+    h.run_steps(8);
+    let field = crate::common::get_by_key(&h, "ecad.props.device.manufacturer_part_no");
+    assert!(field.accesskit_node().value().is_some_and(|v| v.is_empty()), "an empty field to type in");
+}
+
 /// In a window too narrow for a list and the panel side by side the panel still stands beside it, open: its head never
 /// stands there alone, dead to a click.
 #[test]

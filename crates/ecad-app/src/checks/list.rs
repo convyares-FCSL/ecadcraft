@@ -114,7 +114,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             // Named above.
             Fix::PartTwice(..) => crate::text::label(cp::REMOVE_REPEAT),
             Fix::DropMissingFor(..) => crate::text::label(cp::REMOVE),
-            Fix::ChoosePart(_) => tr!("checks.panel.choose_part"),
+            Fix::ChoosePart(_) => tr!("checks.panel.type_part"),
             Fix::ShowRating(_) => tr!("checks.list.show_rating"),
             Fix::UseSize(..) => tr!("checks.list.use_the_larger_size"),
             Fix::PickCableType(..) => tr!("cables.editor.change_cable_type"),

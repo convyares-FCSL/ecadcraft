@@ -47,15 +47,25 @@ pub mod ttf {
 
     static FACES: OnceLock<&'static [EmbeddedFace]> = OnceLock::new();
 
-    /// Gives the program's own faces, before any text is drawn, and starts listing the installed ones.
+    /// Gives the program's own faces, before any text is drawn. No installed font is read for it.
     ///
     /// # Errors
     /// They were given before; the first ones stay.
     pub fn register_faces(faces: &'static [EmbeddedFace]) -> Result<(), FacesAlreadyRegistered> {
         FACES.set(faces).map_err(|_| FacesAlreadyRegistered)?;
         Fonts::shared().carry(faces);
-        Fonts::shared().list_ahead();
         Ok(())
+    }
+
+    /// Starts listing the installed fonts on a thread of its own, so that who first asks for one does not wait for all of it.
+    /// It opens every font file of the computer: a window calls it once its first page is shown.
+    pub fn list_installed_ahead() {
+        Fonts::shared().list_ahead();
+    }
+
+    /// Whether the installed fonts have been listed.
+    pub fn installed_listed() -> bool {
+        Fonts::shared().listed()
     }
 
     /// The faces given with [`register_faces`].

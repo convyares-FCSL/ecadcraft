@@ -47,8 +47,9 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
             Section {
                 title: tr!("cables.editor.identity"),
                 props: vec![
-                    set(tr!("wires.detail.number"), nonempty(&number), number_hint).bold(),
-                    set(tr!("wires.detail.potential"), nonempty(&rows.text(k, WireColumn::Potential.header())), tr!("wires.detail.from_the_drawing")),
+                    read(tr!("wires.detail.number"), nonempty(&number)).hint_text(number_hint).bold(),
+                    read(tr!("wires.detail.potential"), nonempty(&rows.text(k, WireColumn::Potential.header())))
+                        .hint_text(tr!("wires.detail.from_the_drawing")),
                     read(tr!("cables.list.from"), nonempty(&from)),
                     read(tr!("cables.list.to"), nonempty(&to)),
                 ],
@@ -58,19 +59,13 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                 title: tr!("wires.detail.made_as"),
                 hint: tr!("wires.detail.from_the_wire_type").into(),
                 props: vec![
-                    set(tr!("settings.potentials.wire_type"), nonempty(&rows.text(k, WireColumn::WireType.header())), "").choice(),
-                    set(
-                        tr!("cables.list.colour"),
-                        nonempty(&rows.text(k, WireColumn::Colour.header())),
-                        source(colour_own, &rows.text(k, WireColumn::Colour.header())),
-                    )
-                    .swatch(&rows.text(k, WireColumn::Colour.header())),
-                    set(
-                        tr!("checks.which.field_size"),
-                        nonempty(&rows.text(k, WireColumn::CrossSection.header())),
-                        source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
-                    )
-                    .unit(MM2),
+                    read(tr!("settings.potentials.wire_type"), nonempty(&rows.text(k, WireColumn::WireType.header()))),
+                    read(tr!("cables.list.colour"), nonempty(&rows.text(k, WireColumn::Colour.header())))
+                        .hint_text(source(colour_own, &rows.text(k, WireColumn::Colour.header())))
+                        .swatch(&rows.text(k, WireColumn::Colour.header())),
+                    read(tr!("checks.which.field_size"), nonempty(&rows.text(k, WireColumn::CrossSection.header())))
+                        .hint_text(source(size_own, &rows.text(k, WireColumn::CrossSection.header())))
+                        .unit(MM2),
                     read(tr!("cables.list.cable"), nonempty(&cable)),
                 ],
                 ..Section::default()

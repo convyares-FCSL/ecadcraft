@@ -229,7 +229,10 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
                 Some(p),
                 Fill::from(Sentence::new("Page {page}").with("page", Fill::own(ecad_model::document::book::page_number(doc, p)))),
             ),
-            ObjectRef::Cable(k) => (Object::Cable(k), None, Fill::own(crate::cables::cable_title(doc, k))),
+            ObjectRef::Cable(k) => {
+                let page = ecad_model::naming::numbering::rep_anchor_in(&mut places, ecad_model::Subject::Cable(k)).map(|(p, _)| p);
+                (Object::Cable(k), page, Fill::own(crate::cables::cable_title(doc, k)))
+            }
             _ => continue,
         };
         out.push(Check { kind: Kind::StyleUnknown, page, at: None, object, said: words(doc, registry, cat, key, value, whose), fix: None });

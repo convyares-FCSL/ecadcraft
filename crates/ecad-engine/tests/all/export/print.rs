@@ -277,3 +277,44 @@ printf '%s\n' "$ECAD_PRINT_FILE" >> "$STANDIN/windows"
         assert!(matches!(run(&Way::PdfProgram, &Progress::default()).unwrap(), Sent::File(p) if p.is_file()));
     }
 }
+
+/// A text is written in one go, not letter by letter, and still says what it says.
+#[test]
+fn a_text_is_one_piece_in_the_pdf() {
+    let (mut h, _, page) = two_papers();
+    h.run("text", json!({"at": [100, 150], "text": "Pump station east"})).unwrap();
+    let tol = h.p(|p| p.tolerance);
+    let (d, sheets) = printbook::build(&h.doc(), &[page], &BTreeSet::new(), tol, None).unwrap();
+    let texts: Vec<String> = d
+        .model
+        .iter()
+        .filter_map(|e| match &e.kind {
+            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            _ => None,
+        })
+        .collect();
+    let letters: usize = texts.iter().map(|t| t.chars().filter(|c| !c.is_whitespace()).count()).sum();
+    let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));
+    let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false };
+    let bytes = pdf::write(&sheets, look, &mut |_, _| Ok(Rc::clone(&drawn))).unwrap();
+    let pieces = String::from_utf8_lossy(&bytes).split_ascii_whitespace().filter(|w| *w == "BT").count();
+    assert!(texts.iter().any(|t| t == "Pump station east"), "{texts:?}");
+    assert!(letters > 2 * texts.len() && pieces <= texts.len(), "{pieces} pieces for {} texts of {letters} letters", texts.len());
+}
+
+/// A character no font has is the box that stands for it on paper too, drawn and not written.
+#[test]
+fn a_character_no_font_has_prints_as_its_box() {
+    let (mut h, _, page) = two_papers();
+    let filled = |h: &mut H| {
+        let tol = h.p(|p| p.tolerance);
+        let (d, sheets) = printbook::build(&h.doc(), &[page], &BTreeSet::new(), tol, None).unwrap();
+        let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));
+        let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false };
+        let bytes = pdf::write(&sheets, look, &mut |_, _| Ok(Rc::clone(&drawn))).unwrap();
+        String::from_utf8_lossy(&bytes).split_ascii_whitespace().filter(|w| matches!(*w, "f" | "f*")).count()
+    };
+    let before = filled(&mut h);
+    h.run("text", json!({"at": [100, 150], "text": "\u{10FFFD}"})).unwrap();
+    assert_eq!(filled(&mut h), before + 1);
+}

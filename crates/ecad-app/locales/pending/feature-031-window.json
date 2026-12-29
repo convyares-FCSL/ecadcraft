@@ -3,6 +3,63 @@
     "inspector.properties_of": "Properties: {what}",
     "shell.ribbon.on_a_panel_page": "This is a panel layout page. Its tools are in {workspace}.",
     "shell.ribbon.not_a_panel_page": "This is not a panel layout page. Its tools are in {workspace}.",
-    "shell.ribbon.on_a_report_page": "This page is made from a list. Nothing is drawn on it."
+    "shell.ribbon.on_a_report_page": "This page is made from a list. Nothing is drawn on it.",
+    "checks.panel.type_part": "Type its part…",
+    "sure.title": "Are you sure?",
+    "sure.yes": "Yes",
+    "sure.no": "No",
+    "sure.renumber_all": "Every page is numbered again in the order it stands: each folder from its start number, the rest from 1.",
+    "sure.renumber_folder": "The pages of {name} are numbered again in the order they stand.",
+    "sure.and_more": "{names} and {n} more",
+    "sure.delete_pages": {
+      "one": "Page {pages} goes, with everything on it.",
+      "other": "Pages {pages} go, with everything on them."
+    },
+    "shell.home.let_go_of": "Let go of {name}",
+    "shell.home.close_notice": "Close this notice",
+    "sure.let_go": "ECAD no longer offers the work on {name}, and it gets no file.",
+    "sure.work_stays": "What was drawn stays in the recovery folder of ECAD's settings, with .let-go after its name."
+  },
+  "fr": {
+    "inspector.properties_of": "Propriétés : {what}",
+    "shell.ribbon.on_a_panel_page": "C'est une page d'implantation. Ses outils sont dans {workspace}.",
+    "shell.ribbon.not_a_panel_page": "Ce n'est pas une page d'implantation. Ses outils sont dans {workspace}.",
+    "shell.ribbon.on_a_report_page": "Cette page est faite à partir d'une liste. On n'y dessine rien.",
+    "checks.panel.type_part": "Saisir sa référence…",
+    "sure.title": "Êtes-vous sûr ?",
+    "sure.yes": "Oui",
+    "sure.no": "Non",
+    "sure.renumber_all": "Toutes les pages sont renumérotées dans leur ordre : chaque dossier à partir de son numéro de départ, les autres à partir de 1.",
+    "sure.renumber_folder": "Les pages de {name} sont renumérotées dans leur ordre.",
+    "sure.and_more": "{names} et {n} de plus",
+    "sure.delete_pages": {
+      "one": "La page {pages} est supprimée, avec tout son contenu.",
+      "other": "Les pages {pages} sont supprimées, avec tout leur contenu."
+    },
+    "shell.home.let_go_of": "Abandonner {name}",
+    "shell.home.close_notice": "Fermer cet avis",
+    "sure.let_go": "ECAD ne propose plus le travail sur {name}, et il n'a pas de fichier.",
+    "sure.work_stays": "Ce qui a été dessiné reste dans le dossier recovery des réglages d'ECAD, avec .let-go après son nom."
+  },
+  "de": {
+    "inspector.properties_of": "Eigenschaften: {what}",
+    "shell.ribbon.on_a_panel_page": "Das ist eine Aufbauseite. Ihre Werkzeuge stehen unter {workspace}.",
+    "shell.ribbon.not_a_panel_page": "Das ist keine Aufbauseite. Ihre Werkzeuge stehen unter {workspace}.",
+    "shell.ribbon.on_a_report_page": "Diese Seite wird aus einer Liste erzeugt. Darauf wird nichts gezeichnet.",
+    "checks.panel.type_part": "Artikel eingeben…",
+    "sure.title": "Sind Sie sicher?",
+    "sure.yes": "Ja",
+    "sure.no": "Nein",
+    "sure.renumber_all": "Alle Seiten werden in ihrer Reihenfolge neu nummeriert: jeder Ordner ab seiner Startnummer, die übrigen ab 1.",
+    "sure.renumber_folder": "Die Seiten von {name} werden in ihrer Reihenfolge neu nummeriert.",
+    "sure.and_more": "{names} und {n} weitere",
+    "sure.delete_pages": {
+      "one": "Seite {pages} wird mit allem Inhalt gelöscht.",
+      "other": "Seiten {pages} werden mit allem Inhalt gelöscht."
+    },
+    "shell.home.let_go_of": "{name} verwerfen",
+    "shell.home.close_notice": "Diesen Hinweis schließen",
+    "sure.let_go": "ECAD bietet die Arbeit an {name} nicht mehr an, und sie bekommt keine Datei.",
+    "sure.work_stays": "Das Gezeichnete bleibt im Ordner recovery der ECAD-Einstellungen, mit .let-go nach seinem Namen."
   }
 }

@@ -198,15 +198,14 @@ fn the_fixed_row_of_a_panel_layout() {
     assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "In Panels, Delete enclosure"));
 }
 
-/// Split stands on View and nowhere else, and View is one and the same in every workspace.
+/// No tab offers Split: nothing in the half it opened could close it.
 #[test]
-fn split_stands_on_view_alone() {
-    use ecad_app::shell::Tab;
+fn no_tab_offers_split() {
     for w in Workspace::ALL {
         for tab in w.tabs() {
             for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
                 let split = ribbon::groups(w, *tab, page).iter().flat_map(|g| g.buttons).filter(|b| b.label == "Split").count();
-                assert_eq!(split, usize::from(*tab == Tab::View), "{w:?} {tab:?}");
+                assert_eq!(split, 0, "{w:?} {tab:?}");
             }
         }
     }

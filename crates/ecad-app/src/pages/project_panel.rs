@@ -147,11 +147,11 @@ pub enum Action {
     RenameInBox(PageId),
     /// `folderprops {folder, start}` (`None` clears).
     SetFolderStart(FolderId, Option<String>),
-    /// `renumberpages {folder?}`.
+    /// `renumberpages {folder?}`, asked about first.
     RenumberPages(Option<FolderId>),
     /// `duplicatepage {page}`.
     DuplicatePage(PageId),
-    /// `deletepage {pages}` (the pages Delete takes); pages of one enclosure's layout ask about the enclosure instead.
+    /// `deletepage {pages}` (the pages Delete takes), asked about first; pages of one enclosure's layout ask about the enclosure instead.
     DeletePages(Vec<PageId>),
     /// Ask whether to delete this enclosure with its layout.
     AskDeleteEnclosure(ecad_model::EnclosureId),
@@ -211,7 +211,7 @@ pub enum Action {
     /// Checks' **Set location** / **Set function**: select the device's symbol, so the
     /// inspector shows its row.
     GoToDevice(ecad_model::DeviceId),
-    /// Checks' **Choose part…**: select the device's symbol with its Parts (BOM) section open.
+    /// Checks' **Type its part…**: select the device's symbol with its Parts (BOM) section open.
     ChoosePart(ecad_model::DeviceId),
     /// Checks' **Show in Settings**: Settings ▸ Project info.
     ShowDesignations,
@@ -1451,8 +1451,8 @@ impl ProjectPanel {
                     del.disabled(tr!("panels.delete.tick_one_enclosure"))
                 };
                 if ui.add(del).clicked() && writable && deletable {
+                    // The ticks stay until the answer is Yes.
                     out.push(Action::DeletePages(picked.clone()));
-                    self.picked.clear();
                 }
             });
         });

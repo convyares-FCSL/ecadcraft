@@ -1,5 +1,6 @@
 pub(crate) mod app;
 pub(crate) mod bar_keys;
+pub(crate) mod boxes_take_typing;
 pub(crate) mod daily_copies;
 pub(crate) mod dismiss_on_the_demo;
 pub(crate) mod fit_key;
@@ -11,6 +12,7 @@ pub(crate) mod home;
 mod home_list;
 pub(crate) mod host;
 pub(crate) mod hover_tooltip;
+mod installed_fonts;
 pub(crate) mod keymap;
 pub(crate) mod look;
 pub(crate) mod messages;

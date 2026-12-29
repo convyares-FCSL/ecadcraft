@@ -536,7 +536,7 @@ const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("point_label", 1.8, "regular", "yes"),
     ("description", 2.0, "regular", "no"),
     ("manufacturer_part_no", 1.5, "regular", "no"),
-    ("continuation_name", 1.5, "regular", "no"),
+    ("continuation_name", 1.5, "regular", "yes"),
     ("reference", 1.5, "regular", "yes"),
     ("wire_label", 1.5, "regular", "yes"),
     ("cable_text", 1.5, "regular", "yes"),

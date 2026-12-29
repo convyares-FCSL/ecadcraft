@@ -532,3 +532,63 @@ fn a_sample(dir: &tempfile::TempDir) {
     h.run_steps(6);
     take(&mut h, &deltas, "sample-open");
 }
+
+#[test]
+fn projects_with_no_file_are_named_on_home_and_each_is_opened_or_let_go_of() {
+    in_child("child_projects_with_no_file");
+}
+
+#[test]
+#[ignore = "run by projects_with_no_file_are_named_on_home_and_each_is_opened_or_let_go_of in a child process"]
+fn child_projects_with_no_file() {
+    use ecad_app::shell::sure;
+    let Some((_dir, h)) = start("ecad-home-unfiled") else { return };
+    drop(h);
+    // Four windows each begin a project with no file, and end without closing it.
+    let mut windows: Vec<H> = (0..4).map(|_| app()).collect();
+    for (h, title) in windows.iter_mut().zip(["", "Pump panel", "Trial", "Last"]) {
+        h.state_mut().new_project().unwrap();
+        h.run_steps(3);
+        if !title.is_empty() {
+            h.state_mut().cad.run("projectprops", json!({"title": title})).unwrap();
+        }
+        wire(h, 40.0).unwrap();
+    }
+    windows.into_iter().for_each(drop);
+    // The next start opens the newest by itself; Home names the three others.
+    let mut h = app();
+    let named = |h: &H| -> Vec<String> {
+        let link = |i: usize| h.query_by_id(&format!("{}{i}", home::UNFILED_OPEN)).and_then(|n| n.accesskit_node().label());
+        (0..9).map_while(link).collect()
+    };
+    settled(&mut h);
+    // What it opened by itself is said in a message.
+    press(&mut h, "OK");
+    let all = named(&h);
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(all.iter().any(|n| n.starts_with("Untitled")), "{all:?}");
+    // Let go of the first: asked first, and No keeps it.
+    for (answer, left) in [(sure::NO, &all[..]), (sure::YES, &all[1..])] {
+        press(&mut h, &format!("{}0", home::UNFILED_LET_GO));
+        press(&mut h, answer);
+        settled(&mut h);
+        assert_eq!(named(&h), left);
+    }
+    // The one picked opens, not the newest, and gets a file.
+    let title = |name: &str| ["Pump panel", "Trial", "Last"].into_iter().find(|t| name.starts_with(t));
+    press(&mut h, &format!("{}1", home::UNFILED_OPEN));
+    h.run_steps(4);
+    assert_eq!(doc(&mut h).project().info.get(ecad_model::InfoField::Title), title(&all[2]));
+    assert!(h.state_mut().status().unwrap().file.path.is_some(), "it has a file");
+    press(&mut h, "OK");
+    close(&mut h);
+    settled(&mut h);
+    assert_eq!(named(&h), &all[1..2]);
+    // Closed, the notice does not come back while ECAD runs.
+    press(&mut h, home::UNFILED_CLOSE);
+    let path = PathBuf::from(&h.state().shell.views.recent[0].path);
+    open(&mut h, &path);
+    close(&mut h);
+    settled(&mut h);
+    assert!(h.query_by_id(home::UNFILED).is_none());
+}

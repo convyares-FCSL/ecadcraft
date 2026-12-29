@@ -33,6 +33,8 @@ const PANEL_DETAIL: usize = 1;
 const PANEL_CONTENTS: usize = 2;
 /// The Detail picture's height.
 const PICTURE_H: f32 = 250.0;
+/// This many panels are listed on one page, however low the window.
+const ALWAYS_LISTED: usize = 8;
 
 const LOCATION: ColumnId = ColumnId(0);
 const NAME: ColumnId = ColumnId(1);
@@ -503,21 +505,20 @@ impl PanelsView {
         let k = ((rect.height() - title_h) / tall as f32).min(room_w / wide.max(1.0) as f32);
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
         let mut x = rect.left();
+        let small = ecad_widgets::tokens::ui_type::SMALL;
+        let grey = ecad_widgets::color(s.text_2);
+        // A title wider than its face pushes the next one along, up to its share of the width.
+        let most_title = (rect.width() * 0.75 / faces.len().max(1) as f32 - space::XL).max(1.0);
         for (face, (w, h)) in faces.iter().copied() {
             if w <= 0.0 || h <= 0.0 {
                 continue;
             }
-            let cell = Rect::from_min_size(pos2(x, rect.top()), vec2(w as f32 * k, rect.height()));
+            let words = format!("{} \u{b7} {} \u{d7} {} mm", face_word(face), num(w), num(h));
+            let title = ecad_widgets::table::cells::fitted(ui, &words, small, grey, most_title.max(w as f32 * k));
             let drawn = Rect::from_min_size(pos2(x, rect.top() + title_h), vec2(w as f32 * k, h as f32 * k));
-            x += w as f32 * k + space::XL;
+            x += drawn.width().max(title.size().x) + space::XL;
             let p = ui.painter();
-            p.text(
-                pos2(drawn.left(), cell.top()),
-                egui::Align2::LEFT_TOP,
-                format!("{} \u{b7} {} \u{d7} {} mm", face_word(face), num(w), num(h)),
-                font.clone(),
-                ecad_widgets::color(s.text_2),
-            );
+            p.galley(pos2(drawn.left(), rect.top()), title, grey);
             p.rect(drawn, 0.0, ecad_widgets::color(s.bg), line, egui::StrokeKind::Inside);
             // Face millimetres grow upwards from the bottom-left corner.
             let at = |x: f64, y: f64| pos2(drawn.left() + x as f32 * k, drawn.bottom() - y as f32 * k);
@@ -579,7 +580,12 @@ impl PanelsView {
         } else {
             format!("{} \u{b7} {}", ecad_text_macros::tr!("devices.list.to_place"), waiting.len())
         };
-        p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, head, font.clone(), ecad_widgets::color(s.text_2));
+        let beside = x + space::XL;
+        let line = |y: f32, words: &str, ink| {
+            let ink = ecad_widgets::color(ink);
+            p.galley(pos2(beside, y), ecad_widgets::table::cells::fitted(ui, words, small, ink, rect.right() - beside), ink);
+        };
+        line(y, &head, s.text_2);
         y += title_h;
         let fits = (((rect.bottom() - y) / line_h).floor() as usize).max(1);
         for (n, i) in waiting.iter().enumerate().take(fits) {
@@ -588,7 +594,7 @@ impl PanelsView {
             } else {
                 format!("{}   {}", i.name, i.what)
             };
-            p.text(pos2(x + space::XL, y), egui::Align2::LEFT_TOP, words, font.clone(), ecad_widgets::color(s.text));
+            line(y, &words, s.text);
             y += line_h;
         }
         let words = format!(
@@ -679,8 +685,9 @@ impl App {
                             if !v.stack.head(ui, PANEL_ENCLOSURES, ecad_text_macros::tr!("panels.enclosures"), "", &summary) {
                                 return;
                             }
-                            let rows = v.enclosures.rows.len().clamp(1, 8);
-                            let h = (rows + 1) as f32 * size::ROW_TABLE + space::XS;
+                            // Every row while they take at most half of the view, else pages of those.
+                            let most = ((ui.available_height() / 2.0 / size::ROW_TABLE) as usize).max(ALWAYS_LISTED);
+                            let h = ecad_widgets::paging::table_height(v.enclosures.rows.len().clamp(1, most));
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
                                 for e in v.table.show(ui, &v.enclosures) {

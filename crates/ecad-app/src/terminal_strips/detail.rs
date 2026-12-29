@@ -39,13 +39,9 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
                 title: tr!("cables.editor.identity"),
                 hint: tr!("plc.detail.set_in_the_table").into(),
                 props: vec![
-                    set(tr!("inspector.layout_tab.position"), row.label.clone(), "").bold(),
-                    set(
-                        tr!("terminal_strips.detail.level"),
-                        if row.level_name.is_empty() { row.level.to_string() } else { row.level_name.clone() },
-                        "",
-                    ),
-                    set(tr!("terminal_strips.detail.terminal_type"), row.ty.name, "").choice(),
+                    read(tr!("inspector.layout_tab.position"), row.label.clone()).bold(),
+                    read(tr!("terminal_strips.detail.level"), if row.level_name.is_empty() { row.level.to_string() } else { row.level_name.clone() }),
+                    read(tr!("terminal_strips.detail.terminal_type"), row.ty.name),
                 ],
                 note: Some(tr!("terminal_strips.detail.what_they_are")),
                 ..Section::default()
