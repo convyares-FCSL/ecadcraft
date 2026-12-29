@@ -619,3 +619,30 @@ fn frame_of(r: &mut ecad_model::StyleRecord) -> &mut ecad_model::objects::styles
         other => panic!("not a frame: {other:?}"),
     }
 }
+
+/// Deleting a title block that page types and pages name says which, and takes the one they get instead: they move in the
+/// same step, and one Undo brings all of it back.
+#[test]
+fn deleting_a_title_block_moves_the_page_types_and_pages_that_name_it() {
+    let mut h = H::new(71);
+    let page = h.first_page();
+    let mine = h.run("titleblock", json!({"new": {"from": "sheet", "sheet": "A3", "name": "Mine"}})).unwrap()["id"].as_str().unwrap().to_string();
+    h.run("setstyle", json!({"catalogue": "page", "new": true, "name": "Power", "copy_of": "schematic", "fields": {"title_block": mine}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"frame": mine}})).unwrap();
+    let id = ecad_model::StyleRef::parse(&mine).unwrap();
+    let named = |h: &mut H| ecad_electrical::styles::page::types_with_frame(&h.doc(), &id).len();
+    assert_eq!(named(&mut h), 2);
+    assert_eq!(sheet::frame_style(&h.doc(), page), id);
+
+    let delete = |with: Value| json!({"catalogue": "frame", "id": mine, "replace_with": with});
+    let e = h.run("deletestyle", delete(Value::Null)).unwrap_err();
+    assert!(e.contains("Mine is used by") && e.contains("Power") && e.contains("give replace_with"), "{e}");
+    let before = h.head();
+    h.run("deletestyle", delete(json!("sheet"))).unwrap();
+    assert_eq!(h.head(), before + 1, "one step");
+    assert_eq!(named(&mut h), 0);
+    assert_eq!(sheet::frame_style(&h.doc(), page).text(), "sheet");
+    h.cmdline("u");
+    assert_eq!(named(&mut h), 2);
+    assert_eq!(sheet::frame_style(&h.doc(), page), id);
+}

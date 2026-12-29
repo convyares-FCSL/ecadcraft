@@ -86,15 +86,15 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
     let ys = Card::SELECTION.map(|c| band(&h, c));
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "Page, Device, Symbol, Checks: {ys:?}");
     assert!(h.query_by_id("ecad.props.page.number").is_none(), "the Page card is folded while a device is selected");
-    // Device: what is true of every symbol of it, in order, then its Row button; no symbol's own controls.
+    // Device: what is true of every symbol of it; no symbol's own controls.
     only(&mut h, Card::Device);
-    let ys: Vec<f32> = ["identity", "parts", "notes", "drawn"].iter().map(|id| h.get_by_id(&inspector::section_name(id)).rect().top()).collect();
-    assert!(ys.windows(2).all(|w| w[0] < w[1]), "in order: {ys:?}");
-    assert!(h.query_by_label(inspector::ROW).is_some(), "the Row button");
+    for id in ["parts", "rating", "panel", "drawn"] {
+        assert!(h.query_by_id(&inspector::section_name(id)).is_some(), "{id}");
+    }
     assert!(h.query_by_id(&inspector::section_name("placement")).is_none(), "no symbol's own controls");
     // Symbol: its placement, texts and connections, in its card (the others closed to make the room).
     only(&mut h, Card::Symbol);
-    assert!(h.query_by_id(&inspector::section_name("identity")).is_none(), "the Device card closed");
+    assert!(h.query_by_id(&inspector::section_name("parts")).is_none(), "the Device card closed");
     for id in ["placement", "texts", "connections", "contacts", "line"] {
         let top = h.query_by_id(&inspector::section_name(id)).map(|n| n.rect().top());
         assert!(top.is_some_and(|y| y > band(&h, Card::Symbol)), "{id} is the symbol's: {top:?}");
@@ -103,30 +103,28 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
     // Connections: A1 and A2, on this symbol.
     assert!(d.connections.iter().filter(|c| c.on_symbol).any(|c| c.pin == "A1"), "{:?}", d.connections);
     assert!(d.connections.iter().any(|c| !c.on_symbol), "the contacts' points are on other symbols: {:?}", d.connections);
-    // A folded section shows only its summary: Identity folded hides its fields.
-    assert!(h.query_by_id("ecad.props.device.description").is_some());
-    h.get_by_id(&inspector::section_name("identity")).click();
+    // A folded section shows only its summary: Parts folded hides its fields.
+    let number = "ecad.props.device.manufacturer_part_no";
+    assert!(h.query_by_id(number).is_some());
+    h.get_by_id(&inspector::section_name("parts")).click();
     h.run_steps(3);
-    assert!(h.query_by_id("ecad.props.device.description").is_none(), "folded");
-    h.get_by_id(&inspector::section_name("identity")).click();
+    assert!(h.query_by_id(number).is_none(), "folded");
+    h.get_by_id(&inspector::section_name("parts")).click();
     h.run_steps(3);
-    assert!(h.query_by_id("ecad.props.device.description").is_some(), "open again");
-    // Reopening Identity folded the others (Auto-collapse); opening Symbols folds Identity again.
-    assert!(h.query_by_id(&format!("{}.0", inspector::DRAWN_ROW)).is_none(), "Symbols folded when Identity opened");
+    assert!(h.query_by_id(number).is_some(), "open again");
+    // Reopening Parts folded the others (Auto-collapse); opening Symbols folds Parts again. The tag and the
+    // description are in view whichever is open.
+    assert!(h.query_by_id(&format!("{}.0", inspector::DRAWN_ROW)).is_none(), "Symbols folded when Parts opened");
     h.get_by_id(&inspector::section_name("drawn")).click();
     h.run_steps(3);
-    assert!(h.query_by_id("ecad.props.device.description").is_none(), "Identity folded when Symbols opened");
+    assert!(h.query_by_id(number).is_none(), "Parts folded when Symbols opened");
+    assert!(h.query_by_id("ecad.props.device.description").is_some(), "always in view");
     // A row of Symbols goes to that symbol (a contact on another page: the page turns first).
     let contact = d.drawn.iter().position(|r| !r.this && r.rep.is_some() && !r.pins.is_empty()).expect("a drawn contact");
     h.get_by_id(&format!("{}.{contact}", inspector::DRAWN_ROW)).click();
     h.run_steps(8);
     let now = h.state().settings.inspector.device.clone().expect("still a device");
     assert_eq!(now.rep, d.drawn[contact].rep, "the contact is selected");
-    // Row opens the device's row in Project ▸ Devices.
-    h.get_by_label(inspector::ROW).click();
-    h.run_steps(3);
-    assert_eq!(h.state().shell_state().workspace, ecad_app::shell::Workspace::Devices);
-    assert_eq!(h.state().panel.devices.selected, d.component);
 }
 
 /// Nothing selected: the Page card opens, and the Device and Symbol cards each say so in one line.
@@ -263,7 +261,6 @@ fn placing_a_coil_shows_the_device_about_to_be_placed() {
     assert!(sub, "the symbol and 'not placed yet'");
     assert!(h.query_by_id(inspector::CHANGES).is_some(), "what this click changes");
     assert!(h.query_by_id("ecad.inspector.placing.tag").is_some());
-    assert!(h.query_by_label(inspector::ROW).is_none(), "nothing to open a row of yet");
     // Esc ends the tool: the inspector goes back to the selection.
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
@@ -354,22 +351,22 @@ fn opening_a_section_folds_the_others_unless_pinned() {
     h.run_steps(2);
     select_coil(&mut h);
     only(&mut h, Card::Device);
-    let open = |h: &H, field: &str| h.query_by_id(field).is_some();
-    assert!(open(&h, "ecad.props.device.description"), "Identity is open");
-    // Notes starts folded: opening it folds Identity.
-    h.get_by_id(&inspector::section_name("notes")).click();
+    let open = |h: &H| h.query_by_id("ecad.props.device.manufacturer_part_no").is_some();
+    assert!(open(&h), "Parts is open");
+    // On the panel starts folded: opening it folds Parts.
+    h.get_by_id(&inspector::section_name("panel")).click();
     h.run_steps(3);
-    assert!(!open(&h, "ecad.props.device.description"), "Identity folded");
-    // Identity opened again and pinned: opening Notes leaves it open.
-    h.get_by_id(&inspector::section_name("identity")).click();
+    assert!(!open(&h), "Parts folded");
+    // Parts opened again and pinned: opening On the panel leaves it open.
+    h.get_by_id(&inspector::section_name("parts")).click();
     h.run_steps(3);
-    h.get_by_id(&format!("{}.pin", inspector::section_name("identity"))).click();
+    h.get_by_id(&format!("{}.pin", inspector::section_name("parts"))).click();
     h.run_steps(2);
-    h.get_by_id(&inspector::section_name("notes")).click();
+    h.get_by_id(&inspector::section_name("panel")).click();
     h.run_steps(3);
-    h.get_by_id(&inspector::section_name("notes")).click();
+    h.get_by_id(&inspector::section_name("panel")).click();
     h.run_steps(3);
-    assert!(open(&h, "ecad.props.device.description"), "pinned: stays open");
+    assert!(open(&h), "pinned: stays open");
 }
 
 /// The handles of `rep`'s contact table on its page.

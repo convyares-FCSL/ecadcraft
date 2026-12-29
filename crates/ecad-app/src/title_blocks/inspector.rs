@@ -1,15 +1,17 @@
 //! The editor's right panel: per selection, Value (fields), Style (fields and
-//! texts) and Box (every item), folding; with nothing selected, the block itself with Save,
-//! Discard, Duplicate for… and Delete….
+//! texts) and Box (every item), folding; with nothing selected, the block itself with Save and Discard.
 
 use ecad_electrical::title_blocks::bind;
+use ecad_model::LengthUnit;
+use ecad_model::document::sheet::unit_scale;
 use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, SIZES, TextDraw};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, RichText};
 
+use crate::settings::standards_list::{millimetres_text, typed_millimetres};
 use crate::title_blocks::draft::{Draft, snap};
-use crate::title_blocks::list::{Drops, PALETTE};
+use crate::title_blocks::fields::{Drops, PALETTE};
 use crate::title_blocks::{Act, Editor, TbWrite};
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
@@ -35,8 +37,6 @@ pub(crate) const BLOCK_SIZE: &str = "library.tb.block.size";
 pub const LAYER: &str = "library.tb.block.layer";
 pub const SAVE: &str = "library.tb.block.save";
 pub const DISCARD: &str = "library.tb.block.discard";
-pub const DUPLICATE: &str = "library.tb.block.duplicate";
-pub(crate) const DELETE: &str = "library.tb.block.delete";
 pub const CONSEQUENCE: &str = "library.tb.block.consequence";
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
@@ -104,6 +104,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
     let mut acts = Vec::new();
     let pages = ed.open_row().map_or(0, |r| r.pages);
     let layer = ed.open_row().map(|r| r.layer);
+    let unit = ed.unit;
     let sample = ed.sample_data.clone();
     let sample_on = ed.sample;
     let edit_text = ed.canvas.edit_text.take();
@@ -114,7 +115,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
     };
     let read_only = d.builtin;
     if d.selected.is_empty() {
-        block_panel(ui, d, &mut acts, writable, pages, layer, &ed.notice, &mut ed.ask_discard);
+        block_panel(ui, d, &mut acts, writable, pages, layer, &ed.notice, &mut ed.ask_discard, unit);
         return acts;
     }
     let sel: Vec<usize> = d.selected.iter().copied().collect();
@@ -307,7 +308,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-                        let labels: Vec<String> = SIZES.iter().map(|v| format!("{v}")).collect();
+                        let labels: Vec<String> = SIZES.iter().map(|v| crate::shell::spacing::words(v * unit_scale(unit), unit)).collect();
                         let references: Vec<&str> = labels.iter().map(String::as_str).collect();
                         let mut i = SIZES.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
                         let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
@@ -359,18 +360,18 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
             );
         }
         // Box (every item).
-        section(ui, tr!("inspector.box"), "mm", |ui| match &item {
+        section(ui, tr!("inspector.box"), unit.sign(), |ui| match &item {
             BlockItem::Line { a, b, weight } => {
                 let mut v = [a.0, a.1, b.0, b.1];
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.from")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[0], tr!("title_blocks.inspector.from_x"), BOX[0]);
-                    num(ui, &mut v[1], tr!("title_blocks.inspector.from_y"), BOX[1]);
+                    num(ui, unit, &mut v[0], tr!("title_blocks.inspector.from_x"), BOX[0]);
+                    num(ui, unit, &mut v[1], tr!("title_blocks.inspector.from_y"), BOX[1]);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("cables.list.to")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[2], tr!("title_blocks.inspector.to_x"), BOX[2]);
-                    num(ui, &mut v[3], tr!("title_blocks.inspector.to_y"), BOX[3]);
+                    num(ui, unit, &mut v[2], tr!("title_blocks.inspector.to_x"), BOX[2]);
+                    num(ui, unit, &mut v[3], tr!("title_blocks.inspector.to_y"), BOX[3]);
                 });
                 let nw = weight_row(ui, *weight);
                 let now = BlockItem::Line { a: (v[0], v[1]), b: (v[2], v[3]), weight: nw };
@@ -386,8 +387,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 let mut v = [r.x, r.y, r.w, r.h];
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("inspector.layout_tab.position")).small().color(c32(s.text_2)));
-                    num(ui, &mut v[0], tr!("title_blocks.inspector.x"), BOX[0]);
-                    num(ui, &mut v[1], tr!("title_blocks.inspector.y"), BOX[1]);
+                    num(ui, unit, &mut v[0], tr!("title_blocks.inspector.x"), BOX[0]);
+                    num(ui, unit, &mut v[1], tr!("title_blocks.inspector.y"), BOX[1]);
                 });
                 if let BlockItem::Shape { shape, weight } = other {
                     // Its size is what is drawn: the grips change it.
@@ -401,8 +402,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 } else {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-                        num(ui, &mut v[2], tr!("settings.sheets.width"), BOX[2]);
-                        num(ui, &mut v[3], tr!("settings.text_styles.height"), BOX[3]);
+                        num(ui, unit, &mut v[2], tr!("settings.sheets.width"), BOX[2]);
+                        num(ui, unit, &mut v[3], tr!("settings.text_styles.height"), BOX[3]);
                     });
                 }
                 let (bw, bh) = d.now.layout.size;
@@ -416,9 +417,9 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     if nr.x < 0.0 || nr.y < 0.0 || nr.right() > bw + 1e-9 || nr.top() > bh + 1e-9 {
                         ui.label(
                             RichText::new(tr!(
-                                "title_blocks.inspector.keep_it_inside_the_block_bw",
-                                bw = fmt(bw).to_string(),
-                                bh = fmt(bh).to_string()
+                                "title_blocks.inspector.keep_inside",
+                                width = millimetres_text(bw, unit),
+                                height = millimetres_text(bh, unit)
                             ))
                             .small()
                             .color(c32(s.warning)),
@@ -500,16 +501,24 @@ fn capital(w: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-fn fmt(v: f64) -> String {
-    if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.1}") }
-}
-
-/// A millimetre box named `name` (words) with the stable id `id`: typed values snap to 0.1 mm.
-fn num(ui: &mut egui::Ui, v: &mut f64, name: &str, id: &str) {
-    let r = ecad_widgets::control::number_drag(ui, egui::DragValue::new(v).speed(0.5).range(0.0..=2400.0).suffix(" mm"));
+/// A length box named `name` (words) with the stable id `id`, in the project's `unit`; what it changes is millimetres. Typed
+/// millimetres go to tenths, so a value read off a drawing stands on the block's grid.
+fn num(ui: &mut egui::Ui, unit: LengthUnit, v: &mut f64, name: &str, id: &str) {
+    let r = ecad_widgets::control::number_drag(ui, length(v, unit, 0.0..=2400.0));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
     ecad_widgets::prim::author_id(&r, id);
-    *v = snap(*v, false);
+    if r.changed() && unit == LengthUnit::Millimetre {
+        *v = snap(*v, false);
+    }
+}
+
+/// A drag value over `mm`, shown and typed in `unit` (another unit may be typed after the number).
+pub(crate) fn length<N: egui::emath::Numeric>(mm: &mut N, unit: LengthUnit, range: std::ops::RangeInclusive<N>) -> egui::DragValue<'_> {
+    egui::DragValue::new(mm)
+        .speed(0.5)
+        .range(range)
+        .custom_formatter(move |v, _| millimetres_text(v, unit))
+        .custom_parser(move |typed| typed_millimetres(typed, unit).0)
 }
 
 fn set_rect(item: &mut BlockItem, r: ecad_model::objects::title_block::Rect) {
@@ -564,11 +573,11 @@ pub(crate) fn make_field(d: &mut Draft, i: usize) {
 #[allow(clippy::too_many_arguments)]
 fn block_panel(
     ui: &mut egui::Ui, d: &mut Draft, acts: &mut Vec<Act>, writable: bool, pages: usize, layer: Option<ecad_model::registry::styles::Layer>,
-    notice: &Option<String>, ask_discard: &mut bool,
+    notice: &Option<String>, ask_discard: &mut bool, unit: LengthUnit,
 ) {
     let s = ecad_widgets::SHELL;
     ui.label(RichText::new(&d.now.name).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT)).color(c32(s.text)));
-    let outside = d.outside().len();
+    let outside = crate::title_blocks::draft::outside(&d.now.layout).len();
     let line = if outside > 0 {
         tr!("title_blocks.inspector.n_item_is_outside_the_block", n = outside as u64)
     } else {
@@ -579,10 +588,6 @@ fn block_panel(
         egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
             ui.label(RichText::new(crate::text::label(crate::title_blocks::BUILTIN_NOTE)).small());
         });
-        ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
-        if let Some(size) = crate::settings::sheets::size_buttons(ui, writable, DUPLICATE, None) {
-            acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
-        }
         return;
     }
     // Save first: the consequence line, then the buttons.
@@ -647,14 +652,14 @@ fn block_panel(
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
         let (mut w, mut h) = d.now.layout.size;
-        let a = ecad_widgets::control::number_drag(ui, egui::DragValue::new(&mut w).range(1.0..=2400.0).suffix(" mm"));
+        let a = ecad_widgets::control::number_drag(ui, length(&mut w, unit, 1.0..=2400.0));
         ui.label("×");
-        let b = ecad_widgets::control::number_drag(ui, egui::DragValue::new(&mut h).range(1.0..=400.0).suffix(" mm"));
+        let b = ecad_widgets::control::number_drag(ui, length(&mut h, unit, 1.0..=400.0));
         a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("cables.list.size")));
         ecad_widgets::prim::author_id(&a, BLOCK_SIZE);
         if (a.changed() || b.changed()) && (w, h) != d.now.layout.size {
             d.step();
-            d.now.layout.size = (snap(w, false), snap(h, false));
+            d.now.layout.size = if unit == LengthUnit::Millimetre { (snap(w, false), snap(h, false)) } else { (w, h) };
         }
     });
     let in_project = !matches!(layer, Some(ecad_model::registry::styles::Layer::Standard));
@@ -671,16 +676,6 @@ fn block_panel(
         }
     });
     grey(ui, &tr!("title_blocks.inspector.used_by_pages", pages = tr!("library.review.n_page", n = pages as u64)));
-    ui.add_space(space::M);
-    ui.label(RichText::new(tr!("title_blocks.inspector.duplicate_for")).small());
-    if let Some(size) = crate::settings::sheets::size_buttons(ui, writable, DUPLICATE, None) {
-        acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
-    }
-    let del = ui.add_enabled(writable, egui::Button::new(tr!("title_blocks.inspector.delete_its_pages_go_back_to")).small());
-    ecad_widgets::prim::author_id(&del, DELETE);
-    if del.clicked() {
-        acts.push(Act::Run(TbWrite::Delete(d.id.clone())));
-    }
 }
 
 /// The row that sets a line thin or thick; what it is after.

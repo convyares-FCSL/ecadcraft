@@ -1,12 +1,13 @@
-//! The Device level of Properties: what is true of every symbol of the selected device. Identity, Parts,
-//! Rating and datasheet, Notes and attributes, Connections (how many are wired, with a link to the Symbol level's
-//! list), Symbols (every symbol of the device, a click goes there, and which texts every symbol shows), then the
-//! checks about the device. A wire, a cable or another object selected fills this level with its own fields; with
+//! The Device level of Properties: what is true of every symbol of a device, the same for one selected on a page and one
+//! picked in a list ([`App::listed_device`](crate::shell::app::App)). Its tag, description, location and function, then
+//! Parts, Rating, On the panel, Symbols (every symbol of the device, a click goes there), the texts they show, the user
+//! fields, and Notes and attributes; then what only some devices have: its network connections, its pictures, the device
+//! it is part of and those it is linked with. A wire, a cable or another object selected fills this level with its own fields; with
 //! nothing selected it says so in one line. The Page level's own fields are drawn here too ([`page_fields`]).
 
 use ecad_electrical::devices::commands::device_links::{KindParam, Link, LinkParams, Unlink, UnlinkParams};
 use ecad_electrical::properties::Row;
-use ecad_electrical::properties::{Button, DevicePlace, Section, SectionKind};
+use ecad_electrical::properties::{Button, DevicePlace, Section, SectionKind, Target};
 use ecad_electrical::reports::bom::PartOf;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{radius, space, ui_type};
@@ -15,15 +16,19 @@ use eframe::egui::{self, Rect, Sense, pos2, vec2};
 use crate::inspector::widgets as w;
 use crate::inspector::{Cx, InspectorAction, fields, page_fields};
 
-/// A part's card, and the box with its quantity.
+/// A part's card.
 const PART_CARD_H: f32 = 46.0;
-const QUANTITY_BOX: egui::Vec2 = egui::vec2(24.0, 22.0);
 /// A row in the drawn-at and connection lists.
 const ROW_H: f32 = 26.0;
 
-/// Stable ids (author ids): the link from Device's Connections to the Symbol level's, and the rows of Symbols and
-/// Connections (`<id>.<n>`).
-pub const CONNECTIONS_LINK: &str = "ecad.inspector.connections.link";
+/// The sections only some devices have, by their id: under **Add** while a device has nothing in them.
+pub(crate) const NETWORK: &str = "network";
+pub(crate) const LINKS: &str = "links";
+
+/// Stable ids (author ids): the **Fixed** tick of the tag, the **Add** button, and the rows of Symbols and Connections
+/// (`<id>.<n>`).
+pub const TAG_FIXED: &str = "ecad.props.tagfixed";
+pub const ADD: &str = "ecad.inspector.add";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub const LINK_ROW: &str = "ecad.inspector.link.row";
 pub const LINK_TO: &str = "ecad.inspector.link.to";
@@ -100,7 +105,7 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
 fn origin(row: &Row) -> &'static str {
     match row.place {
         _ if !row.inherited => "",
-        DevicePlace::Datasheet => crate::text::label("auto"),
+        DevicePlace::Panel => crate::text::label("auto"),
         _ => tr!("inspector.device.from_project"),
     }
 }
@@ -197,13 +202,17 @@ fn user_fields(ui: &mut egui::Ui, folded: &mut w::Folds, full: egui::Rangef, sh:
     });
 }
 
-/// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `inherited` for a
+/// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, `provisional`, else `auto`), `inherited` for a
 /// sub-part's Location showing its device's, `device` for an override
 /// showing the device's own location, `?` for an unset function or location (stored on the
 /// device or nothing).
 fn identity_hint(row: &Row) -> &'static str {
     if row.key == ecad_model::naming::tag::TAG_KEY {
-        let word = if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
+        let word = match row.tag_state {
+            Some(ecad_model::naming::tag::TagState::Fixed) => "fixed",
+            Some(t) if t.is_provisional() => "provisional",
+            _ => "auto",
+        };
         return crate::text::label(word);
     }
     // A sub-part's own Location row shows its device's: inherited. An override row shows the device's own.
@@ -223,28 +232,51 @@ fn find<'s>(s: &'s Section, key: &str) -> Option<&'s Row> {
     s.rows.iter().find(|r| r.key == key)
 }
 
+/// The tick that keeps a tag through a renumbering; greyed for a provisional tag, which has no number to keep.
+fn tag_fixed(ui: &mut egui::Ui, sh: &mut crate::settings::sheets::PropsShared, target: &Option<Target>, row: &Row) {
+    use ecad_model::naming::tag::{TagSlot, TagState};
+    let Some(state) = row.tag_state.filter(|_| row.editable) else { return };
+    let provisional = state.is_provisional();
+    let mut fixed = state == TagState::Fixed;
+    let can = sh.writable && !provisional;
+    let r = w::row(ui, "", |ui| ui.add_enabled_ui(can, |ui| ecad_widgets::prim::Checkbox::new(&mut fixed, tr!("devices.list.fixed")).show(ui)).inner);
+    ecad_widgets::prim::author_id(&r, TAG_FIXED);
+    let r = if provisional { r.on_disabled_hover_text(tr!("devices.panel.a_provisional_tag_can_t_be")) } else { r };
+    if let (true, Some(t)) = (r.changed(), target) {
+        let slot = TagSlot::of_text(Some(&row.value), if fixed { TagState::Fixed } else { TagState::Automatic });
+        sh.edits.push((t.clone(), row.key.clone(), serde_json::to_string(&slot).ok()));
+    }
+}
+
+/// The values of `rows` that are set, the first two, for a folded section's title.
+fn first_values(rows: &[&Row]) -> String {
+    let set = rows.iter().filter(|r| !r.value.trim().is_empty() && !r.varies).take(2);
+    set.map(|r| fields::shown_value(&r.value)).collect::<Vec<_>>().join(" \u{b7} ")
+}
+
 fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<InspectorAction>) {
     let Some(d) = cx.insp.device.clone() else { return };
     let full = cx.full;
     let target = &s.target;
     let sh = &mut *cx.sh;
     let insp = &mut *cx.insp;
-    // Identity.
-    let summary = if d.description.is_empty() { d.tag.clone() } else { format!("{} \u{b7} {}", d.tag, d.description) };
     let mut folded = std::mem::take(&mut insp.folded);
-    w::section(ui, &mut folded, full, "identity", tr!("cables.editor.identity"), &summary, false, |ui| {
-        // The rows in electrical's order: tag, function, location with its overrides (a
-        // connector's halves, a field device's terminals), description, the symbol's type.
-        for row in s.rows.iter().filter(|r| r.place == DevicePlace::Identity) {
-            if row.key == ecad_electrical::properties::REP_TYPE_KEY {
-                w::read(ui, &row.label, crate::text::label(&row.value), "ecad.inspector.rep_type");
-            } else {
-                fields::prop(ui, sh, target, "device", row, &row.label, identity_hint(row));
-            }
+    // A field the project shows by another name has that name here too.
+    let names = insp.part_store.names.clone();
+    let name = |row: &Row| {
+        let own = crate::text::item_label(&row.label).to_string();
+        crate::devices::panel::field_of(&row.key).map_or(own.clone(), |f| crate::reports::report::field_label(&names, f, &own).to_string())
+    };
+    let at = |place: DevicePlace| s.rows.iter().filter(move |r| r.place == place).collect::<Vec<&Row>>();
+    // Always in view, in electrical's order: tag, description, location with its overrides (a connector's halves, a field
+    // device's terminals), function.
+    ui.add_space(space::S);
+    for row in at(DevicePlace::Identity) {
+        fields::prop(ui, sh, target, "device", row, &name(row), identity_hint(row));
+        if row.key == ecad_model::naming::tag::TAG_KEY {
+            tag_fixed(ui, sh, target, row);
         }
-        // The symbol's tag prefix and other defaults about what it is (read, with their badge).
-        insp.show_rows(ui, cx.writable, out, |r| r.key.ends_with(".prefix"));
-    });
+    }
     // Parts.
     let parts = insp.parts.clone();
     let summary =
@@ -273,85 +305,45 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             group.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tr!("devices.detail.parts_bom")));
             ecad_widgets::prim::author_id(&group, crate::inspector::PARTS);
         }
-        // The picked line's fields. The main part's manufacturer, part number and quantity are the card's own rows.
+        // The picked line's fields. The main part's manufacturer and part number are the device's own rows.
         if picked == 0 {
-            for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
-                fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
-            }
-            if let Some(c) = d.component {
-                insp.show_main_qty(ui, c, cx.writable, out);
+            for row in at(DevicePlace::Parts) {
+                fields::prop(ui, sh, target, "device", row, &name(row), if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
             }
         }
         if let Some(c) = d.component {
-            let skip: &[&str] = if picked == 0 { &["manufacturer", "manufacturer_part_no", "qty"] } else { &[] };
             let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);
-            let asked = crate::workspace::detail::device_part(ui, c, lines, skip, &mut insp.part_store, cx.writable);
+            let asked = crate::workspace::detail::device_part(ui, c, lines, picked == 0, &mut insp.part_store, cx.writable);
             out.extend(asked.into_iter().map(|line| InspectorAction::Part(line.map_err(crate::AppError::from))));
         }
     });
-    // Rating and datasheet: size, mounting, door cut-out (and a strip's pitch), then the power values that
-    // apply to its group, folded.
-    let sheet: Vec<_> = s.rows.iter().filter(|r| r.place == DevicePlace::Datasheet).collect();
-    if !sheet.is_empty() {
-        let size = sheet.iter().find(|r| r.key == "size").map(|r| r.value.replace('x', " \u{d7} ")).filter(|v| !v.is_empty());
-        let heat = sheet.iter().find(|r| r.key == "heat_loss").filter(|r| !r.value.is_empty()).map(|r| format!("{} W", r.value));
+    // Rating: what it is rated for and what it takes.
+    let rating = at(DevicePlace::Rating);
+    if !rating.is_empty() {
+        w::section(ui, &mut folded, full, "rating", tr!("devices.rating"), &first_values(&rating), false, |ui| {
+            for row in &rating {
+                fields::prop(ui, sh, target, "device", row, &row.label, "");
+            }
+        });
+    }
+    // On the panel: size, mounting, door cut-out (and a strip's pitch), then its heat.
+    let panel = at(DevicePlace::Panel);
+    if !panel.is_empty() {
+        let size = panel.iter().find(|r| r.key == "size").map(|r| r.value.replace('x', " \u{d7} ")).filter(|v| !v.is_empty());
+        let heat = panel.iter().find(|r| r.key == "heat_loss").filter(|r| !r.value.is_empty()).map(|r| format!("{} W", r.value));
         let summary = size.into_iter().chain(heat).collect::<Vec<_>>().join(" \u{b7} ");
-        w::section(ui, &mut folded, full, "datasheet", tr!("inspector.levels.rating_and_datasheet"), &summary, true, |ui| {
-            for row in &sheet {
+        w::section(ui, &mut folded, full, "panel", tr!("inspector.device.on_the_panel"), &summary, true, |ui| {
+            for row in &panel {
                 fields::prop(ui, sh, target, "device", row, &row.label, origin(row));
             }
         });
     }
-    user_fields(ui, &mut folded, full, sh, s, "device");
-    // Notes and attributes: everything else about the device.
-    let rest: Vec<&Row> = s
-        .rows
-        .iter()
-        .filter(|r| r.place == DevicePlace::Notes && !on_layout_tab(r) && !ecad_electrical::terminal_strips::parts::is_part_row(&r.key))
-        .collect();
-    let buttons: Vec<Button> = s.buttons.iter().filter(|b| !matches!(b, Button::RefGoto { .. })).cloned().collect();
-    let n = rest.len() + insp.connector.len();
-    let summary = if n == 0 { "none".to_string() } else { n.to_string() };
-    w::section(ui, &mut folded, full, "notes", tr!("inspector.device.notes_and_attributes"), &summary, true, |ui| {
-        for row in rest {
-            let channel = ecad_electrical::plc::channels::parse_ch_key(&row.key);
-            let hint = match channel {
-                _ if !row.inherited || row.key.starts_with(ecad_model::objects::devices::RATING_OF_PREFIX) => "",
-                Some((_, ecad_electrical::plc::signals::SAFETY)) => tr!("inspector.device.from_its_slot"),
-                Some(_) | None => tr!("inspector.device.from_project"),
-            };
-            fields::prop(ui, sh, target, "device", row, &row.label, hint);
-        }
-        if let Some(n) = &s.note {
-            ui.label(w::rich(ui, n, ui_type::SMALL, w::text_3()));
-        }
-        fields::buttons(ui, sh, &buttons);
-        insp.show_connector(ui, cx.writable, out);
-    });
-    // Connections: how many of the device's connection points are wired; the list is the symbol's.
-    let wired = d.connections.iter().filter(|c| !c.open).count();
-    ui.add_space(space::S);
-    ui.horizontal(|ui| {
-        ui.label(w::rich(ui, tr!("inspector.device.connections"), ui_type::BODY_EMPHASIS, w::text()));
-        ui.label(w::rich(
-            ui,
-            tr!("inspector.levels.wired_of", wired = wired.to_string(), all = d.connections.len().to_string()),
-            ui_type::SMALL,
-            w::text_3(),
-        ));
-        let link =
-            ui.add(egui::Label::new(w::rich(ui, tr!("inspector.levels.on_the_symbol"), ui_type::SMALL, w::accent_text())).sense(Sense::click()));
-        link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, tr!("inspector.levels.on_the_symbol")));
-        ecad_widgets::prim::author_id(&link, CONNECTIONS_LINK);
-        if link.clicked() {
-            insp.scroll_to_connections = true;
-        }
-    });
-    ui.add_space(space::XS);
-    w::rule(ui, full);
-    // Symbols: every symbol of the device, and which texts every one shows.
+    // Symbols: every symbol of the device, each once.
     let summary = tr!("inspector.device.drawn_count_of_count", drawn_count = d.drawn_count.to_string(), count = d.drawn.len().to_string());
     w::section(ui, &mut folded, full, "drawn", tr!("inspector.levels.symbols"), &summary, false, |ui| {
+        if d.drawn_count == 0 {
+            ui.label(w::rich(ui, tr!("devices.detail.not_on_a_page_yet"), ui_type::SMALL, w::text_3()));
+        }
         for (i, r) in d.drawn.iter().enumerate() {
             out.extend(drawn_row(ui, r, i, cx.writable));
         }
@@ -360,27 +352,12 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             let whose = if row.inherited { tr!("inspector.device.the_parts") } else { "" };
             fields::prop(ui, sh, target, "device", row, tr!("inspector.device.contacts_offered"), whose);
         }
+        if let Some(row) = find(s, ecad_electrical::properties::REP_TYPE_KEY) {
+            w::read(ui, &row.label, crate::text::label(&row.value), "ecad.inspector.rep_type");
+        }
+        // The tag prefix its symbol gives (read, with its badge).
+        insp.show_rows(ui, cx.writable, out, |r| r.key.ends_with(".prefix"));
         insp.show_placements(ui, out);
-    });
-    // The devices it belongs together with: a breaker and its motor, a drive and its brake resistor.
-    let summary = if d.links.is_empty() { "none".to_string() } else { d.links.iter().map(|l| l.tag.as_str()).collect::<Vec<_>>().join(", ") };
-    w::section(ui, &mut folded, full, "links", tr!("inspector.device.linked_devices"), &summary, true, |ui| {
-        for (i, l) in d.links.iter().enumerate() {
-            out.extend(link_row(ui, l, i, cx.writable));
-        }
-        if let Some(c) = d.component.filter(|_| cx.writable) {
-            let label = tr!("inspector.device.link_to");
-            let refused = insp.errors.get(LINK_TO);
-            let empty = Row::rw("link", label, String::new());
-            let asked = fields::typed(ui, &empty, label, "", LINK_TO, &c.hex(), refused.is_some());
-            if let Some(e) = refused {
-                fields::refusal(ui, e);
-            }
-            if let Some(tag) = asked.commit.filter(|t| !t.trim().is_empty()) {
-                let params = LinkParams { kind: KindParam::default(), devices: [c.hex(), tag] };
-                out.push(InspectorAction::Run(LINK_TO, ecad_engine::commands::line::<Link>(&params).map_err(crate::AppError::from)));
-            }
-        }
     });
     // Which texts every symbol shows (folded until opened).
     let every: Vec<&Row> = s
@@ -391,29 +368,113 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     if !every.is_empty() {
         let set = every.iter().filter(|r| !r.inherited).count();
         let summary = if set == 0 { tr!("power.detail.default").to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
-        let title = tr!("inspector.layout_tab.every_symbol_of_tag", tag = d.tag.to_string());
-        w::section(ui, &mut folded, full, "texts-all", &title, &summary, true, |ui| {
+        w::section(ui, &mut folded, full, "texts-all", tr!("inspector.device.texts_shown"), &summary, true, |ui| {
             for row in every {
                 fields::prop(ui, sh, target, "device", row, &text_label(row), "");
             }
         });
     }
+    user_fields(ui, &mut folded, full, sh, s, "device");
+    // Notes and attributes: everything else about the device; none, no section.
+    let rest: Vec<&Row> =
+        at(DevicePlace::Notes).into_iter().filter(|r| !on_layout_tab(r) && !ecad_electrical::terminal_strips::parts::is_part_row(&r.key)).collect();
+    let buttons: Vec<Button> = s.buttons.iter().filter(|b| !matches!(b, Button::RefGoto { .. })).cloned().collect();
+    let n = rest.len() + insp.connector.len();
+    if n > 0 || !buttons.is_empty() || s.note.is_some() {
+        w::section(ui, &mut folded, full, "notes", tr!("inspector.device.notes_and_attributes"), &n.to_string(), true, |ui| {
+            for row in rest {
+                let hint = match ecad_electrical::plc::channels::parse_ch_key(&row.key) {
+                    _ if !row.inherited => "",
+                    Some((_, ecad_electrical::plc::signals::SAFETY)) => tr!("inspector.device.from_its_slot"),
+                    Some(_) | None => tr!("inspector.device.from_project"),
+                };
+                fields::prop(ui, sh, target, "device", row, &row.label, hint);
+            }
+            if let Some(n) = &s.note {
+                ui.label(w::rich(ui, n, ui_type::SMALL, w::text_3()));
+            }
+            fields::buttons(ui, sh, &buttons);
+            insp.show_connector(ui, cx.writable, out);
+        });
+    }
     insp.folded = folded;
+}
+
+/// The device it is a part of, and the devices it belongs together with: a breaker and its motor, a drive and its brake
+/// resistor. Nothing for a device with neither, until it is asked for under **Add**. Returns whether it is there.
+pub(crate) fn linked(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) -> bool {
+    let Some(d) = cx.insp.device.clone() else { return false };
+    let view = std::mem::take(&mut cx.sh.view);
+    let section = view.sections.first().filter(|s| s.kind == SectionKind::Device);
+    let part_of: Vec<&Row> = section.iter().flat_map(|s| &s.rows).filter(|r| r.place == DevicePlace::PartOf).collect();
+    let belongs = part_of.first().map(|r| r.value.clone()).filter(|v| !v.is_empty());
+    let there = belongs.is_some() || !d.links.is_empty() || cx.insp.added.contains(LINKS);
+    if let Some(s) = section.filter(|_| there) {
+        let (full, writable) = (cx.full, cx.writable);
+        let sh = &mut *cx.sh;
+        let insp = &mut *cx.insp;
+        let mut folded = std::mem::take(&mut insp.folded);
+        let summary = belongs.into_iter().chain(d.links.iter().map(|l| l.tag.clone())).collect::<Vec<_>>().join(", ");
+        w::section(ui, &mut folded, full, LINKS, tr!("inspector.device.linked_devices"), &summary, false, |ui| {
+            for row in part_of {
+                fields::prop(ui, sh, &s.target, "device", row, &row.label, "");
+            }
+            for (i, l) in d.links.iter().enumerate() {
+                out.extend(link_row(ui, l, i, writable));
+            }
+            if let Some(c) = d.component.filter(|_| writable) {
+                let label = tr!("inspector.device.link_to");
+                let refused = insp.errors.get(LINK_TO);
+                let empty = Row::rw("link", label, String::new());
+                let asked = fields::typed(ui, &empty, label, "", LINK_TO, &c.hex(), refused.is_some());
+                if let Some(e) = refused {
+                    fields::refusal(ui, e);
+                }
+                if let Some(tag) = asked.commit.filter(|t| !t.trim().is_empty()) {
+                    let params = LinkParams { kind: KindParam::default(), devices: [c.hex(), tag] };
+                    out.push(InspectorAction::Run(LINK_TO, ecad_engine::commands::line::<Link>(&params).map_err(crate::AppError::from)));
+                }
+            }
+        });
+        insp.folded = folded;
+    }
+    cx.sh.view = view;
+    there
+}
+
+/// **Add**: the sections the device has nothing in (`without`: their id and title), each shown once it is picked.
+pub(crate) fn add(ui: &mut egui::Ui, insp: &mut crate::inspector::Inspector, without: &[(&'static str, &'static str)]) {
+    if without.is_empty() {
+        return;
+    }
+    ui.add_space(space::M);
+    let r = w::button(ui, tr!("plc.slot_editor.add"), false, None);
+    ecad_widgets::prim::author_id(&r, ADD);
+    egui::Popup::menu(&r).show(|ui| {
+        for (id, title) in without {
+            let item = ui.button(*title);
+            ecad_widgets::prim::author_id(&item, &format!("{ADD}.{id}"));
+            if item.clicked() {
+                insp.added.insert(id);
+                insp.folded.set_folded(id, false, false);
+                ui.close();
+            }
+        }
+    });
 }
 
 /// The folded Parts section's summary: its part lines, else the main part's manufacturer and number
 /// (a device with only a main part has a part), else `none yet`.
 pub(crate) fn parts_summary(lines: usize, manufacturer: Option<&str>, manufacturer_part_no: Option<&str>) -> String {
     if lines > 0 {
-        return tr!("inspector.device.lines_qty", lines = tr!("devices.detail.n_line", n = lines as u64));
+        return tr!("devices.detail.n_line", n = lines as u64);
     }
     let main: Vec<&str> =
         [manufacturer, manufacturer_part_no].into_iter().flatten().map(str::trim).filter(|v| !v.is_empty() && *v != "*varies*").collect();
     if main.is_empty() { tr!("inspector.device.none_yet").to_string() } else { main.join(" \u{b7} ") }
 }
 
-/// A part line as a card: a dot (blue for the main part), its words, its manufacturer and number, and
-/// the quantity in a box. The `picked` one is outlined: its fields are below. Returns whether it was clicked.
+/// A part line as a card: a dot (blue for the main part), its words, its manufacturer and number. The `picked` one is outlined: its fields are below. Returns whether it was clicked.
 pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::PartSetRow, picked: bool) -> bool {
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
@@ -460,14 +521,6 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
         w::font(ui, ui_type::SMALL),
         colour,
     );
-    let q = Rect::from_center_size(pos2(rect.right() - 20.0, rect.top() + 15.0), QUANTITY_BOX);
-    painter.rect_stroke(
-        q,
-        ecad_widgets::style::corner(radius::BADGE),
-        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
-        egui::StrokeKind::Inside,
-    );
-    painter.text(q.center(), egui::Align2::CENTER_CENTER, &p.qty, w::font(ui, ui_type::BODY), w::text());
     ui.add_space(space::XS);
     resp.clicked()
 }
@@ -632,6 +685,6 @@ mod tests {
         assert_eq!(parts_summary(0, Some("Generic"), Some("CT-9A-24VDC")), "Generic \u{b7} CT-9A-24VDC");
         assert_eq!(parts_summary(0, Some(""), Some("PSU-24V")), "PSU-24V");
         assert_eq!(parts_summary(0, None, Some(" ")), "none yet");
-        assert_eq!(parts_summary(3, None, None), "3 lines \u{b7} qty");
+        assert_eq!(parts_summary(3, None, None), "3 lines");
     }
 }

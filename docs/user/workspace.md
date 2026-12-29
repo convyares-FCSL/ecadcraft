@@ -88,9 +88,9 @@ Four panels show what is selected, top to bottom ([The panels](panels.md)). A va
 with no box is only read there, and what stands at its right says where it comes from, such as `from the drawing`:
 
 - **Page properties**: the open page, its fields and defaults. Open, it folds itself while something is selected.
-- **Device properties**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
-  many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
-  that opens its row in Devices ▸ Devices. Wires and cables show their own fields here
+- **Device properties**: the device's tag, description, location and function, its **Parts**, **Rating**, **On the
+  panel**, **Symbols** (a click goes to that symbol) and **Notes and attributes**, the same beside the Devices list
+  ([A device](properties.md#a-device)). Wires and cables show their own fields here
   ([Wires](wires.md), [Cables](cables.md)).
 - **Symbol properties**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
   style), **Connections**, the **Contact table** and **Line and colour**.

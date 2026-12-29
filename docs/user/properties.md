@@ -17,23 +17,28 @@ open.
 
 ## A device
 
-Select a symbol of a device. **Page** folds to one line, and **Device** shows what is true of every symbol of
-the device:
+Select a symbol of a device, or pick the device in **Devices ▸ Devices**: **Device** shows what is true of every symbol of
+it, with the same sections in both places.
 
-- **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
-- **Parts**: Manufacturer, Manufacturer Part No, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
-  length), Supplier, Supplier Part No, Pack size, Stock length (for a length), [Datasheet and Link](devices.md#datasheet-and-link) and the ticks **Include in BOM** and **Consumable** (see
-  [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
-  line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
-- **Rating and datasheet** (folded): size, [shape](panel-layout.md#shape), the [terminals along each edge](panel-layout.md#terminals-as-printed), mounting, cut-out, a strip's pitch and the power values;
-- **User fields**: the [fields of your own](#user-fields) that have a name (none has one: no section);
-- **Notes and attributes** (folded): the device's other values;
-- **Connections**: how many of its connection points are wired, and **On the symbol**, which goes to the
-  Symbol level's list;
-- **Symbols**: every symbol of the device and its place (`2-A-5`); click a row to go there. Under it, the
-  contacts it offers and, folded, which texts every symbol shows;
-- the checks about the device, each once, under **Checks on -K01** (or `No checks on -K01`),
-- and a **Row** button that opens the device's row in **Devices ▸ Devices**.
+- At the top, always in view: Tag, with a **Fixed** tick that keeps it through a renumbering, Description, Location and
+  Function.
+- **Parts**: Manufacturer, Manufacturer Part No, the part's own Description and Supplier. **More** has the rest: Supplier Part
+  No, [Datasheet and Link](devices.md#datasheet-and-link), Stock length (for a length) and the ticks **Include in BOM** and
+  **Consumable** (see [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
+  line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines)). How many are
+  bought is not here: it is typed beside the [Parts list](reports.md#how-many-a-device-takes).
+- **Rating**: what the device is rated for and what it takes: voltage, current, power and the rest
+  ([power.md](power.md)).
+- **On the panel** (folded): size, [shape](panel-layout.md#shape), the [terminals along each edge](panel-layout.md#terminals-as-printed),
+  mounting, cut-out, a strip's pitch, and its heat.
+- **Symbols**: every symbol of the device, each once, and its place (`2-A-5`); click a row to go there. Under them, the contacts
+  it offers and the symbol type.
+- **Texts shown** (folded): which texts every symbol of it shows.
+- **User fields**: the [fields of your own](#user-fields) that have a name (none has one: no section).
+- **Notes and attributes** (folded): the device's other values, where it has any.
+- **Network connections**, **Images** and **Linked devices**: only for a device that has them. **Add**, under the sections, opens one
+  to give the device its first. What it is a part of is under **Linked devices**.
+- The checks about the device, each once: in the Check panel in Draw, at the foot of the panel in Devices.
 
 **Symbol** shows this one drawing of it. Its header names the symbol and its points: `coil A1–A2`, `contact 13–14`,
 or for anything else the symbol's name (`Power supply L, N, PE, +, -`):

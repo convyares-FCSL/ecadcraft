@@ -95,6 +95,8 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
     assert!(says.is_some_and(|w| w.text.starts_with("-> 3 wires") && !w.refused), "the count shows before the second click");
     assert_eq!(head(&mut h), before, "the preview writes nothing");
     type_enter(&mut h, "32,18");
+    assert_eq!(head(&mut h), before, "the card asks about it first");
+    type_enter(&mut h, "");
     assert!(h.state().cad.session.running.is_none(), "an accepted slash ends the command");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
@@ -360,8 +362,9 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
         std::fs::create_dir_all(dir).unwrap();
         shot(&h, &deltas, &dir.join("004-slash-preview.png"))
     });
-    // Commit.
+    // Commit, with the answers the card has.
     click(&mut h, b);
+    type_enter(&mut h, "");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(h.state().cad.session.running.is_none(), "the command ends");
     let d = doc(&mut h);

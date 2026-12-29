@@ -173,9 +173,10 @@ fn cables_layer() -> CLayer {
 
 /// One computed part of a cable's drawing as an entity on the reserved layer:
 /// a line for two points, else a polyline; an arc; a text. Trunk and spine carry the cable
-/// lineweight, bends, tails and frames the wire lineweight, text the layer's. A text takes its
-/// height and style from `draw`: a reference end's text is a reference and its description a
-/// reference caption, every other one cable text.
+/// lineweight, the trunk and what a slash is drawn on by the cable's line type; bends, tails and
+/// frames the wire lineweight, text the layer's. A text takes its height and style from `draw`: a
+/// reference end's text is a reference and its description a reference caption, every other one
+/// cable text.
 pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_electrical::cables::layout::Part, handle: Handle) -> Entity {
     use ecad_electrical::cables::layout::{Role, Shape, Weight};
     use ecad_model::look::TextKind;
@@ -214,6 +215,9 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
     };
     let color = part.color.map_or(ecad_canvas::doc::color::Color::ByLayer, ecad_canvas::doc::color::Color::Index);
     let mut e = Entity { handle, common: Common { layer: crate::cables::views::LAYER.into(), lineweight, color, ..Common::default() }, kind };
+    if matches!(part.role, Role::Trunk | Role::SlashReach) {
+        e.common.linetype = draw.cable_linetype.into();
+    }
     if matches!(part.shape, Shape::Text { .. }) {
         draw.apply(&mut e, text_kind);
     }
@@ -557,6 +561,8 @@ pub(crate) fn project_page_kept(
     crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
     // Wire routes in their wire type's line type and weight.
     crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
+    // Cable slashes in the project's line for a cable.
+    crate::cables::draw::style_slashes(doc, page, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
     crate::locations::draw::style_boxes(doc, page, &mut ents, |i| map.item(i), colours);
     // A core line under a twist mark is drawn broken across the mark, which draws the crossing: the line keeps its

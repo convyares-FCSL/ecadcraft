@@ -403,6 +403,8 @@ pub struct Seen {
     pub(crate) interface_scale: Option<f32>,
     /// What the section's copy was built for: project serial, change count, page, selection.
     pub(crate) props_seen: Option<(u64, u64, Option<PageId>, Vec<Handle>)>,
+    /// The device picked in a list that copy was built for, instead of the selection.
+    pub(crate) props_device: Option<ecad_model::DeviceId>,
     /// How many times the section's copy was built (tests: only when it can differ).
     pub props_rebuilds: u64,
     /// The selection last checked for frame objects.
@@ -634,6 +636,7 @@ impl App {
                 tee_angle: false,
                 bom_number_shown: false,
                 props_seen: None,
+                props_device: None,
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
             },

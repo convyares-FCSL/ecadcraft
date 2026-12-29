@@ -350,7 +350,7 @@ fn a_device_gets_a_picture_in_its_panel_and_loses_it_again() {
         h.get_by_id(id).click();
         h.run_steps(4);
     };
-    press(&mut h, &ecad_app::inspector::section_name(images::SECTION));
+    crate::inspector::device_sections_on_the_demo::add(&mut h, images::SECTION);
     press(&mut h, images::ADD);
     crate::common::get_by_key(&h, "Nameplate").click();
     h.run_steps(4);
@@ -448,7 +448,7 @@ fn a_picture_becomes_the_projects_logo_and_a_title_blocks_own() {
     write(&customer, Format::Png, 200, 200, |x, _| if x < 100 { [180, 40, 40, 255] } else { [40, 40, 40, 255] });
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, title_blocks::head::COPY);
     let is_logo = |i: &BlockItem| matches!(i, BlockItem::Logo { .. });
     let draft = |h: &H| h.state().library.tb.draft.as_ref().unwrap().now.layout.items.clone();
     let at = draft(&h).iter().position(is_logo).unwrap();

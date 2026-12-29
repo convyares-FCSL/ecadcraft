@@ -529,10 +529,10 @@ fn demo_data() -> Vec<String> {
     let wire_types: Vec<String> =
         ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect();
     // The title block editor's field texts are the block's own words: what a dropped row writes on the block.
-    let fields: Vec<String> = ecad_app::title_blocks::list::PALETTE
+    let fields: Vec<String> = ecad_app::title_blocks::fields::PALETTE
         .iter()
         .filter_map(|r| match r.drops {
-            ecad_app::title_blocks::list::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
+            ecad_app::title_blocks::fields::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
             _ => None,
         })
         .flatten()
@@ -893,8 +893,9 @@ fn a_parts_field_names_read_at_one_size_in_every_language() {
         for c in [Card::Page, Card::Symbol, Card::Checks] {
             h.state_mut().shell.state.card_open.close(c);
         }
-        h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+        h.state_mut().settings.inspector.folded.set_folded("rating", false, true);
         h.run_steps(6);
+        crate::reports::part_lines::more(&mut h, 0);
         let size = |id: &str| {
             let name = ecad_app::text::scope(language, || ecad_app::text::by_id(id));
             let mut out = Vec::new();

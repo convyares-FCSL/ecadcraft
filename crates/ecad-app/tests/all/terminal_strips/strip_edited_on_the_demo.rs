@@ -2,6 +2,7 @@
 
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
+use crate::common::ById as _;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::demo;
 
@@ -16,8 +17,9 @@ fn the_strip_named_is_the_one_edited() {
     h.state_mut().show_device_row(k01);
     h.run_steps(6);
     let field = "Description field";
+    let own = "ecad.props.device.description";
     let before = doc(&mut h).devices()[&k01].description.as_ref().map(ToString::to_string);
-    assert_eq!(h.get_by_label(field).accesskit_node().value(), before, "Devices edits the device picked there");
+    assert_eq!(h.get_by_id(own).accesskit_node().value(), before, "Devices edits the device picked there");
 
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::TerminalBlocks);
     h.run_steps(8);

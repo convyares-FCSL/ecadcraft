@@ -21,7 +21,7 @@ use ecad_model::registry::styles::{Builtin, Catalogue, Field};
 use ecad_model::registry::{Kind, Value};
 
 /// The `sheet` field's word for "the page's own sheet".
-pub(crate) const PAGE_SHEET: &str = "page";
+pub const PAGE_SHEET: &str = "page";
 
 fn sheet_ok(s: &str) -> bool {
     s == PAGE_SHEET || parse_frame_sheet(s).is_some()

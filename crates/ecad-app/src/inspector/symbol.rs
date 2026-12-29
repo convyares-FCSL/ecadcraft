@@ -220,10 +220,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         // Connections: each connection point drawn on this symbol.
         let here: Vec<&crate::inspector::ConnRow> = d.connections.iter().filter(|c| c.on_symbol).collect();
         let connected = here.iter().filter(|c| !c.open).count();
-        if std::mem::take(&mut cx.insp.scroll_to_connections) {
-            folded.set_folded("connections", false, false);
-            ui.scroll_to_cursor(Some(egui::Align::TOP));
-        }
         w::section(ui, &mut folded, full, "connections", tr!("inspector.device.connections"), &connected.to_string(), false, |ui| {
             if here.is_empty() {
                 ui.label(w::rich(ui, tr!("inspector.device.no_connection_points"), ui_type::SMALL, w::text_3()));

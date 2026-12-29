@@ -258,7 +258,7 @@ pub const TABLE: &[Entry] = &[
     fixed("titleblock.select", Group::TitleBlocks, &["V"]),
     fixed("titleblock.line", Group::TitleBlocks, &["L"]),
     fixed("titleblock.text", Group::TitleBlocks, &["T"]),
-    fixed("titleblock.field", Group::TitleBlocks, &["F"]),
+    fixed("titleblock.field", Group::TitleBlocks, &["D"]),
     fixed("titleblock.logo", Group::TitleBlocks, &["G"]),
     fixed("structure.add_under", Group::Structure, &["Insert"]),
     fixed("structure.add_beside", Group::Structure, &["Alt+Insert"]),

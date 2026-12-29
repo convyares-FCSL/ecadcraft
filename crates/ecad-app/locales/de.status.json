@@ -2947,10 +2947,6 @@
     "en": "Save as a kit",
     "status": "draft"
   },
-  "devices.detail.the_tag_is_provisional": {
-    "en": "The tag is provisional.",
-    "status": "draft"
-  },
   "devices.list.fixed": {
     "en": "Fixed",
     "status": "draft"
@@ -3791,10 +3787,6 @@
     "en": "Jumper bar",
     "status": "draft"
   },
-  "inspector.device.lines_qty": {
-    "en": "{lines} · qty",
-    "status": "draft"
-  },
   "inspector.device.no_checks_on_tag": {
     "en": "No checks on {tag}",
     "status": "draft"
@@ -3897,10 +3889,6 @@
   },
   "inspector.layout_tab.drawn_in_the_symbol_s_own": {
     "en": "Drawn in the symbol's own line and colour. Nothing is set here.",
-    "status": "draft"
-  },
-  "inspector.layout_tab.every_symbol_of_tag": {
-    "en": "Every symbol of {tag}",
     "status": "draft"
   },
   "inspector.layout_tab.every_text_already_follows_the_standard": {
@@ -4073,10 +4061,6 @@
   },
   "inspector.objects": {
     "en": "Objects",
-    "status": "draft"
-  },
-  "inspector.open_its_row_in_project_devices": {
-    "en": "Open its row in Project ▸ Devices",
     "status": "draft"
   },
   "inspector.page.edit": {
@@ -8035,10 +8019,6 @@
     "en": "Any sheet",
     "status": "draft"
   },
-  "title_blocks.built_in_duplicate_it_to_make": {
-    "en": "Built-in. Duplicate it to make your own.",
-    "status": "draft"
-  },
   "title_blocks.canvas.insert": {
     "en": "Insert",
     "status": "draft"
@@ -8085,10 +8065,6 @@
   },
   "title_blocks.changes_reach_every_page_that_uses": {
     "en": "Changes reach every page that uses this block. Fields fill themselves; nothing is typed on a page.",
-    "status": "draft"
-  },
-  "title_blocks.drag_fields_from_the_left_or": {
-    "en": "Drag fields from the left, or draw lines",
     "status": "draft"
   },
   "title_blocks.drop_it_on_the_block": {
@@ -8155,16 +8131,8 @@
     "en": "Dash",
     "status": "draft"
   },
-  "title_blocks.inspector.delete_its_pages_go_back_to": {
-    "en": "Delete… (its pages go back to the built-in)",
-    "status": "draft"
-  },
   "title_blocks.inspector.discard_the_changes_to_name": {
     "en": "Discard the changes to {name}?",
-    "status": "draft"
-  },
-  "title_blocks.inspector.duplicate_for": {
-    "en": "Duplicate for",
     "status": "draft"
   },
   "title_blocks.inspector.field": {
@@ -8181,10 +8149,6 @@
   },
   "title_blocks.inspector.ink": {
     "en": "Ink",
-    "status": "draft"
-  },
-  "title_blocks.inspector.keep_it_inside_the_block_bw": {
-    "en": "Keep it inside the block ({bw} × {bh} mm).",
     "status": "draft"
   },
   "title_blocks.inspector.left": {
@@ -8295,14 +8259,6 @@
     "en": "a-z, 0-9 and _, 1 to 32 characters",
     "status": "draft"
   },
-  "title_blocks.list.blank_for": {
-    "en": "Blank, for",
-    "status": "draft"
-  },
-  "title_blocks.list.delete_pages_go_back_to_the": {
-    "en": "Delete… (pages go back to the built-in)",
-    "status": "draft"
-  },
   "title_blocks.list.drawing_number": {
     "en": "Drawing number",
     "status": "draft"
@@ -8311,20 +8267,12 @@
     "en": "Drawn, checked, approved",
     "status": "draft"
   },
-  "title_blocks.list.duplicate_for": {
-    "en": "Duplicate for…",
-    "status": "draft"
-  },
   "title_blocks.list.fields_drag_onto_the_block": {
     "en": "Fields · drag onto the block",
     "status": "draft"
   },
   "title_blocks.list.frame": {
     "en": "Frame…",
-    "status": "draft"
-  },
-  "title_blocks.list.from_the_built_in_for": {
-    "en": "From the built-in, for",
     "status": "draft"
   },
   "title_blocks.list.function_location": {
@@ -8361,10 +8309,6 @@
   },
   "title_blocks.list.sample": {
     "en": "Sample",
-    "status": "draft"
-  },
-  "title_blocks.list.this_project_s_sheet": {
-    "en": "this project's sheet",
     "status": "draft"
   },
   "title_blocks.list.title_block": {

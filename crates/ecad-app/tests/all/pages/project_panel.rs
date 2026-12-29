@@ -868,7 +868,7 @@ fn devices_tab_edits_a_property_in_one_transaction() {
     let (coil, ..) = devices_fixture(&mut h);
     click(&mut h, "Device -K01: Contactor / relay coil");
     let before = head(&mut h);
-    h.get_by_label("Description field").click();
+    crate::common::get_by_key(&h, "ecad.props.device.description").click();
     h.run_steps(2);
     h.event(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
     h.event(Event::Text("Main contactor".into()));

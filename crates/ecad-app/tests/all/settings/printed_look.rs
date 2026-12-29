@@ -42,6 +42,7 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("strippage.cable_box_width", Section::Terminals, "8", "10"),
     ("strippage.cable_box_height", Section::Terminals, "24", "30"),
     ("wiring.cable_weight", Section::Wires, "0.7", "0.5"),
+    ("wiring.cable_line", Section::Wires, "dashed", "continuous"),
     ("wiring.busbar_weight", Section::Wires, "0.7", "1"),
     ("wiring.junction_dot", Section::Wires, "1", "1.5"),
 ];

@@ -69,8 +69,8 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   "CT-9A", "supplier": "…", "supplier_part_no": "…"}` (only the fields given change; `"remove": true`
   clears the part), or one field at a time: `setprop {"device": "-K01", "key": "manufacturer", "value": "Generic"}` (also
   `manufacturer_part_no`, `supplier`, `supplier_part_no`). `"qty": "2"` and `"unit": "m"` say how many of it
-  the device takes, as on a part line; with none given, one. The quantity is also the **Qty** field under Parts in the
-  device's panel, in Draw and in Devices ▸ Devices (`2`, or `2.5 m` for a length). A device has one main part, so a second `partset` edits the same
+  the device takes, as on a part line; with none given, one. The quantity is typed beside the Parts list
+  ([How many a device takes](#how-many-a-device-takes)). A device has one main part, so a second `partset` edits the same
   line; its answer counts the device's accessories and names `partline`, which adds another line
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
@@ -153,15 +153,20 @@ standard's, and the parts list's report its level. A row's Order qty keeps the p
 A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. How many
 packs that makes is never stored.
 
+### How many a device takes
+
+Click a row of the Parts list. Properties shows, for each device that uses the part, **Qty** (`2`, or `2.5 m` for a length),
+**Unit** and **Pack size**; with more than one device, choose which at the top. What is typed is the device's own, one undo step
+each, and the list counts it at once. A device's own properties do not have them.
+
 ### Part lines
 
 A device or terminal strip can carry more parts than its own: an auxiliary contact block, a
 memory card, fuse inserts. Each is an **accessory** (a part line) with a manufacturer part number, manufacturer, description, supplier,
 supplier part number, pack sizes, quantity, unit, stock length, the ticks **Include in BOM** and **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
-part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
-Device properties (**+ Accessory** under Parts; a click on a line's card shows its fields) and Devices ▸ Devices' right panel
-(**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
+part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in the device's
+properties, in Draw and in Devices alike: **+ Accessory** under Parts, and a click on a line's card shows its fields. **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
 bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
 device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
 line; `2.5 m` counts metres, and a bare number keeps the unit), **Unit** makes a length pieces again (`each`) or pieces a length (`m`), and the total the BOM buys is shown under it when the

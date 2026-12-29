@@ -9,12 +9,12 @@ use crate::common::ById;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ecad_app::title_blocks::{self, inspector, list};
+use ecad_app::title_blocks::{self, fields, head, inspector};
 use ecad_model::objects::title_block::BlockItem;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse::{Deltas, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, harness_with, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -60,19 +60,19 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     assert_eq!(first.as_deref(), Some("sheet"));
     assert!(h.state().library.tb.draft.as_ref().is_some_and(|d| d.builtin));
     assert!(h.query_by_id(inspector::SAVE).is_none(), "a built-in offers no Save");
-    assert!(h.query_by_id(&format!("{}.a3", inspector::DUPLICATE)).is_some(), "but Duplicate for…");
-    // Duplicate for A3: a new own frame opens.
-    let n = head(&mut h);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    assert!(h.query_by_id(head::DELETE).is_none() && h.query_by_id(head::RENAME).is_none(), "nor Delete, nor Rename");
+    // Copy: a new own frame opens.
+    let n = crate::canvas::mouse::head(&mut h);
+    click(&mut h, head::COPY);
     h.run_steps(3);
-    assert_eq!(head(&mut h), n + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), n + 1, "one transaction");
     let d = h.state().library.tb.draft.clone().expect("the copy is open");
     assert!(!d.builtin);
     let items = d.now.layout.items.len();
     // Discard is disabled while nothing changed; no consequence line.
     assert!(h.query_by_id(inspector::CONSEQUENCE).is_none());
     // Drop "Drawing number" at the next free place (double-click), on whole millimetres.
-    h.state_mut().library.tb.canvas.drop_free = list::PALETTE.iter().position(|r| r.label == "Drawing number");
+    h.state_mut().library.tb.canvas.drop_free = fields::PALETTE.iter().position(|r| r.label == "Drawing number");
     h.run_steps(4);
     let d = h.state().library.tb.draft.clone().unwrap();
     assert_eq!(d.now.layout.items.len(), items + 1);
@@ -105,10 +105,10 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     h.state_mut().library.tb.draft.as_mut().unwrap().selected.clear();
     h.run_steps(3);
     assert!(h.query_by_id(inspector::CONSEQUENCE).is_some(), "the consequence line before Save");
-    let n = head(&mut h);
+    let n = crate::canvas::mouse::head(&mut h);
     click(&mut h, inspector::SAVE);
     h.run_steps(3);
-    assert_eq!(head(&mut h), n + 1, "Save is one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), n + 1, "Save is one transaction");
     assert!(!h.state().library.tb.draft.as_ref().unwrap().changed());
     // Discard asks only when the draft changed.
     h.state_mut().library.tb.draft.as_mut().unwrap().now.name = "A3 Northfield".into();
@@ -123,7 +123,7 @@ fn a_click_with_the_logo_tool_says_to_drag_a_box() {
     let mut h = fixture(None);
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, head::COPY);
     h.run_steps(3);
     h.state_mut().library.tb.tool = title_blocks::Tool::Logo;
     h.run_steps(2);
@@ -143,7 +143,7 @@ fn the_logo_prompt_closes_on_cancel() {
     let mut h = fixture(None);
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, head::COPY);
     h.run_steps(3);
     let items = h.state().library.tb.draft.as_ref().unwrap().now.layout.items.len();
     h.state_mut().library.tb.dxf = Some(title_blocks::DxfAsk {
@@ -167,7 +167,7 @@ fn the_line_tool_takes_two_clicks() {
     let mut h = fixture(None);
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, head::COPY);
     h.run_steps(3);
     h.state_mut().library.tb.tool = title_blocks::Tool::Line;
     h.run_steps(2);
@@ -197,7 +197,7 @@ fn the_pages_tools_draw_and_change_a_title_block() {
     let mut h = fixture(crate::pages::project_panel::shots().map(|_| deltas.clone()));
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, head::COPY);
     h.run_steps(3);
     h.state_mut().library.tb.draft.as_mut().unwrap().now.layout = TitleBlockLayout::blank(180.0, 40.0);
     h.run_steps(3);
@@ -279,9 +279,9 @@ fn a_notice_is_placed_from_the_list() {
     let mut h = fixture(None);
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, head::COPY);
     h.run_steps(3);
-    let (i, row) = list::PALETTE.iter().enumerate().find(|(_, r)| r.drops == list::Drops::Notice).unwrap();
+    let (i, row) = fields::PALETTE.iter().enumerate().find(|(_, r)| r.drops == fields::Drops::Notice).unwrap();
     h.state_mut().library.tb.canvas.drop_free = Some(i);
     h.run_steps(4);
     let d = h.state().library.tb.draft.as_ref().unwrap();
@@ -301,7 +301,7 @@ fn a_drag_moves_stretches_and_selects_in_a_title_block() {
     let mut h = fixture(None);
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    click(&mut h, &format!("{}.a3", inspector::DUPLICATE));
+    click(&mut h, head::COPY);
     h.run_steps(3);
     let line = BlockItem::Line { a: (60.0, 10.0), b: (90.0, 10.0), weight: Default::default() };
     let text = |x, y, w, h| BlockItem::Text { at: Rect::new(x, y, w, h), text: "Aa".into(), draw: Default::default() };

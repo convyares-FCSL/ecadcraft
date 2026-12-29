@@ -144,6 +144,32 @@ pub fn selected_wires(p: &Project, page: PageId, selection: &[Handle]) -> std::c
     pick(p, page, selection).wires.into_iter().collect()
 }
 
+/// The section of device `c` as picked in a list, with no symbol of it selected; empty when there is no such device.
+pub fn device_view(p: &Project, c: DeviceId) -> PropsView {
+    if !p.ledger.document().devices().contains_key(&c) {
+        return PropsView::default();
+    }
+    devices_view(p, &BTreeSet::from([c]), None)
+}
+
+/// The section of `devices`, with `symbol` of one of them selected.
+fn devices_view(p: &Project, devices: &BTreeSet<DeviceId>, symbol: Option<ecad_model::RepresentationId>) -> PropsView {
+    let doc = p.ledger.document();
+    let mut v = PropsView::default();
+    v.deps.extend(devices.iter().map(|c| ObjectRef::Device(*c)));
+    // The Coil and Contacts rows name places on the device's pages, and an unset value's proposal comes from the page
+    // of its symbol (its boxes and values).
+    for c in devices {
+        v.deps.extend(doc.representations_of(Subject::Device(*c)).map(|(_, r)| ObjectRef::Page(r.page)));
+    }
+    // Tags come from the project's list.
+    v.deps.insert(ObjectRef::Project);
+    // A slot's Node row shows its node's tag.
+    v.deps.extend(devices.iter().filter_map(|c| ecad_electrical::plc::props_deps(doc, *c)));
+    v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, Some(p.derived().plc(doc)), devices, symbol));
+    v
+}
+
 /// The ECAD section for `selection` on the active page `page` of `p`.
 pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsView {
     let doc = p.ledger.document();
@@ -216,21 +242,8 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         return v;
     }
     if !k.devices.is_empty() {
-        v.deps.extend(k.devices.iter().map(|c| ObjectRef::Device(*c)));
+        v = devices_view(p, &k.devices, k.symbol);
         v.deps.insert(ObjectRef::Page(page));
-        // The Coil and Contacts rows name places on the device's pages.
-        for c in &k.devices {
-            v.deps.extend(doc.representations_of(Subject::Device(*c)).map(|(_, r)| ObjectRef::Page(r.page)));
-        }
-        // Tags come from the project's list, and an unset value's proposal from the
-        // selected symbol's page (its boxes and values) and the project's.
-        v.deps.insert(ObjectRef::Project);
-        // A slot's Node row shows its node's tag.
-        v.deps.extend(k.devices.iter().filter_map(|c| ecad_electrical::plc::props_deps(doc, *c)));
-        if let Some(r) = k.symbol.and_then(|s| doc.representations().get(&s)) {
-            v.deps.insert(ObjectRef::Page(r.page));
-        }
-        v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, Some(p.derived().plc(doc)), &k.devices, k.symbol));
     } else if !k.boxes.is_empty() {
         // An aid has no `ObjectRef`, so an aid op rebuilds the view
         // (`ecad_electrical::properties::view`). Devices inside and tags: its page and the list.

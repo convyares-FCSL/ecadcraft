@@ -237,6 +237,8 @@ pub struct Defaults {
     pub reference: crate::references::next::Choice,
     /// What the Location Box tool asks of the box drawn.
     pub location_box: crate::locations::next::Choice,
+    /// What Cable Slash asks of the cable drawn.
+    pub cable: crate::cables::next::Choice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
