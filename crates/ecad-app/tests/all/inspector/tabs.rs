@@ -92,17 +92,17 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
         assert!(h.query_by_id(&inspector::section_name(id)).is_some(), "{id}");
     }
     assert!(h.query_by_id(&inspector::section_name("placement")).is_none(), "no symbol's own controls");
-    // Symbol: its placement, texts and connections, in its card (the others closed to make the room).
+    // Symbol: its placement, texts, contact table and connection points, in its card (the others closed to make the room).
     only(&mut h, Card::Symbol);
     assert!(h.query_by_id(&inspector::section_name("parts")).is_none(), "the Device card closed");
-    for id in ["placement", "texts", "connections", "contacts"] {
+    for id in ["placement", "texts", "contacts", "points"] {
         let top = h.query_by_id(&inspector::section_name(id)).map(|n| n.rect().top());
         assert!(top.is_some_and(|y| y > band(&h, Card::Symbol)), "{id} is the symbol's: {top:?}");
     }
     only(&mut h, Card::Device);
-    // Connections: A1 and A2, on this symbol.
-    assert!(d.connections.iter().filter(|c| c.on_symbol).any(|c| c.pin == "A1"), "{:?}", d.connections);
-    assert!(d.connections.iter().any(|c| !c.on_symbol), "the contacts' points are on other symbols: {:?}", d.connections);
+    // Connection points: A1 and A2, on this symbol. The contacts' points are on other symbols.
+    assert_eq!(d.points.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["A1", "A2"]);
+    assert!(d.connection_points.len() > d.on_symbol.len(), "{:?}", d.connection_points);
     // A folded section shows only its summary: Parts folded hides its fields.
     let number = "ecad.props.device.manufacturer_part_no";
     assert!(h.query_by_id(number).is_some());
@@ -420,6 +420,20 @@ fn child_pictures_of_the_ticks() {
         select_coil(&mut h);
         only(&mut h, Card::Symbol);
         take(&mut h, "symbol");
+        // A contact with its coil elsewhere, and the symbol with the most connection points, its table open and folded.
+        let d = doc(&mut h);
+        let k1 = d.components_tagged("-K01")[0];
+        let contact = d.representations_of(Subject::Device(k1)).map(|(id, _)| id).find(|id| *id != coil(&mut h)).expect("a contact");
+        let many = d.representations().iter().filter(|(_, r)| d.pages().contains_key(&r.page) && r.form != ecad_model::Form::Drawn);
+        let many = many.max_by_key(|(_, r)| r.connection_points.len()).map(|(id, _)| *id).expect("a symbol");
+        for (rep, name, folded) in [(contact, "contact", false), (many, "many", false), (many, "many-folded", true)] {
+            h.state_mut().goto_symbols(&[rep]).unwrap();
+            h.run_steps(4);
+            only(&mut h, Card::Symbol);
+            h.state_mut().settings.inspector.folded.set_folded("texts", false, name != "contact");
+            h.state_mut().settings.inspector.folded.set_folded("points", false, folded);
+            take(&mut h, name);
+        }
         h.state_mut().cad.session.set_selection(Vec::new());
         h.state_mut().settings.inspector.folded = Default::default();
         h.run_steps(4);

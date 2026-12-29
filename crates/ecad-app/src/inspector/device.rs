@@ -33,7 +33,6 @@ pub const ADD: &str = "ecad.inspector.add";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub const LINK_ROW: &str = "ecad.inspector.link.row";
 pub const LINK_TO: &str = "ecad.inspector.link.to";
-pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
 
 /// A row a section other than Notes draws: the contact table's place and the texts' shown settings.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {
@@ -658,37 +657,6 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
             None
         }
     }
-}
-
-pub(crate) fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: usize) {
-    let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-    let words = [c.pin.as_str(), c.wire.as_str(), c.others.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
-    ecad_widgets::prim::author_id(&resp, &format!("{CONNECTION_ROW}.{i}"));
-    let p = ui.painter();
-    let open = c.open;
-    p.text(
-        pos2(rect.left() + space::M, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        w::ellipsis(&c.pin, 8),
-        w::font(ui, ui_type::BODY_EMPHASIS),
-        w::text(),
-    );
-    p.text(
-        pos2(rect.left() + 56.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        w::ellipsis(&c.wire, 16),
-        w::font(ui, ui_type::BODY),
-        if open { w::text_3() } else { w::text() },
-    );
-    p.text(
-        pos2(rect.right() - space::M, rect.center().y),
-        egui::Align2::RIGHT_CENTER,
-        w::ellipsis(&c.others, 22),
-        w::font(ui, ui_type::BODY),
-        w::text_2(),
-    );
 }
 
 #[cfg(test)]

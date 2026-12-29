@@ -45,22 +45,23 @@ or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
-- **Tag and labels**: a tick for each text beside the symbol: the tag, the description, the place of its coil (at a contact), the manufacturer, the
-  Manufacturer Part No, the location, the function and the pin labels. The tick says whether it is drawn here; beside it stands where that
-  comes from, and **Reset** when it is set here ([show and hide text](styles.md#show-and-hide-text)). Under the tag are **Tag** or **Full
-  tag**, its **Position** and its size as a text style ([styles.md](styles.md)). The position is one box that names
-  where the text is now: `Auto` (the symbol's place), one of the eight places around it (`Above right`), or
-  `Moved by hand` after you drag it away from them. Click it to pick another place. Under the pin labels,
-  each labelled point has its own tick and Position. **Reset to standard** clears what is set here;
-- **Connections**: each connection point of this symbol, its wire and what else is on that wire;
-- **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
-  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md)).
-  Its **Headings** put words over a group of points, such as **Encoder** over 1 to 5: type the words, choose the first and
-  the last point, then **Add**. They are drawn inside the box beside those points, with a line across the group, and
-  move with it. Change the words in the heading's row; empty them to take it off;
+- **Texts**: a tick for each text beside the symbol: the tag, the description, the place of its coil (at a contact), the
+  manufacturer, the Manufacturer Part No, the location, the function, the pin labels, and each [user field](#user-fields) your
+  project has named. The tick says whether it is drawn here; beside it stands where that comes from, and **Reset** when it is set
+  here ([show and hide text](styles.md#show-and-hide-text)). Under the tag are **Tag** or **Full tag**, its **Position** and its
+  size as a text style ([styles.md](styles.md)). The position is one box that names where the text is now: `Auto` (the symbol's
+  place), one of the eight places around it (`Above right`), or `Moved by hand` after you drag it away from them. Click it to pick
+  another place. **Offset from the symbol** is how far the whole block stands off
+  ([the texts beside a symbol](styles.md#the-texts-beside-a-symbol)). **Reset to standard** clears what is set here;
 - the **Contact table** of a coil, or of another device with contacts drawn or offered (Below, Right, Hidden;
   [references.md](references.md));
-- **Line and colour** (folded), from the symbol;
+- **Connection points**: one row for each point of this symbol, with its label's tick and position, its wire, and what the point
+  goes to. A point with several devices on it names them all; click one to go to it. The arrow at the start of a row opens what is
+  set on the point: how many wires it **Takes** and whether it is **Not used** ([wires.md](wires.md)) and, on a power supply or a
+  transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md)).
+  The **Headings** under the rows put words over a group of points, such as **Encoder** over 1 to 5: type the words, choose the
+  first and the last point, then **Add**. They are drawn inside the box beside those points, with a line across the group, and
+  move with it. Change the words in the heading's row; empty them to take it off;
 - the checks about this symbol's connection points.
 
 A tag that another device already has is not simply refused: the field offers **Swap**, **Make it
@@ -180,5 +181,4 @@ at most 255.
 
 ## Limits
 
-- **Variant** under Placement is read only.
 - A contact not drawn yet shows as "not used yet", with no button to place it.

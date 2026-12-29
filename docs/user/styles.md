@@ -209,7 +209,7 @@ Four ways move a tag or label, and each takes one step to undo:
 - **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
-- **Symbol properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+- **Symbol properties** of a selected symbol: for its tag under **Texts**, and for each label under **Connection points**, a compass of the eight anchors around
   **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
 
 The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.

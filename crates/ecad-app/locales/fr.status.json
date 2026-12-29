@@ -3763,14 +3763,6 @@
     "en": "not connected",
     "status": "draft"
   },
-  "inspector.details.wire_n": {
-    "en": "wire {n}",
-    "status": "draft"
-  },
-  "inspector.device.connections": {
-    "en": "Connections",
-    "status": "draft"
-  },
   "inspector.device.contacts_offered": {
     "en": "Contacts offered",
     "status": "draft"
@@ -3789,10 +3781,6 @@
   },
   "inspector.device.no_checks_on_tag": {
     "en": "No checks on {tag}",
-    "status": "draft"
-  },
-  "inspector.device.no_connection_points": {
-    "en": "No connection points.",
     "status": "draft"
   },
   "inspector.device.none_yet": {
@@ -4001,10 +3989,6 @@
   },
   "inspector.layout_tab.used_only": {
     "en": "Used only",
-    "status": "draft"
-  },
-  "inspector.layout_tab.variant": {
-    "en": "Variant",
     "status": "draft"
   },
   "inspector.layout_tab.where": {

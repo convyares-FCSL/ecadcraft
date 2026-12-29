@@ -47,7 +47,7 @@ pub(crate) mod ticks;
 pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
-pub use details::{ConnRow, DeviceDetails, PointRow};
+pub use details::{DeviceDetails, Neighbour, PointRow};
 pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED};
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
@@ -1031,7 +1031,7 @@ fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repres
         if !seen.insert(label.clone()) {
             continue;
         }
-        rows.push(row(tr!("inspector.texts.label", label = label), Some(t), r.texts.label(&d.key)));
+        rows.push(row(label, Some(t), r.texts.label(&d.key)));
     }
     Some(SymbolTexts { rep, rows })
 }

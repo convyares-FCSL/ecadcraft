@@ -130,13 +130,13 @@ the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and
 partner carries no wire. See [References](references.md).
 
 **How many wires a point takes.** A connection point takes two wires unless it is set otherwise. Set one device's point
-in **Symbol properties ▸ Connection points**, under **Takes** (1 to 64); set every new copy of a symbol of your own in the
+in **Symbol properties ▸ Connection points**: open the point's row and type it at **Takes** (1 to 64); set every new copy of a symbol of your own in the
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
 **A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Not
-used** (Draw ▸ Number), then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
-**Symbol properties ▸ Connection points**, and untick it to take the mark off. The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
+used** (Draw ▸ Number), then click each point (click a marked one to take the mark off; Enter ends), or open the point's row in
+**Symbol properties ▸ Connection points** and switch **Not used** on, and off again to take the mark off. The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
 lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
 comes back when the wire goes.
 
