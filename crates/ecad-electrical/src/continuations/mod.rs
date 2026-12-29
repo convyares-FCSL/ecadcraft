@@ -24,7 +24,7 @@
 //! length unit and this area's keys ([`is_wide_key`]) redraw every page with an arrow. Every other
 //! op names nothing.
 //!
-//! Excludes: commands (`ecad_engine::commands::continuation`), the arrow's name text (`crate::wires`), checks.
+//! Excludes: commands (`ecad_engine::commands::continuation`), the arrow's name text (`crate::devices::texts`), checks.
 
 pub mod commands;
 use crate::wires::label_grid::Grid;

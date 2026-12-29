@@ -195,3 +195,37 @@ device with its + on 24V and its - on 48V is reversed too, and so is one with it
 
 **Settings.** **Has polarity** for a device, in **Properties ▸ Symbol ▸ Connection points**; the signs are the symbol's.
 **Kind** and **Supply** are in **Wiring ▸ Potentials**.
+
+## Signal between supplies with no common 0 V
+
+**What it means.** A signal runs between two devices on two supplies, and the 0 V of the two are joined nowhere. The
+current of the signal has no way back to the supply it came from, so a PLC input reads nothing from a sensor that works.
+
+**The rule.** Each signal of a PLC slot is followed through terminals, plugs, contacts, fuses and breakers to what it
+ends at: a sensor, an output of another slot, a general device with a point marked -, and for an output a coil, a lamp or
+another load. The 0 V of each end is the potential of **Kind** return its - comes to; of a channel it is the channel's own
+return point where one is wired, else the common that serves it, else the slot's -. A row comes when the two are different
+potentials and nothing in the project joins them: no wire, terminal, jumper bar, plug, fuse or breaker, no power supply
+with a - on both, and no earth that both are bonded to.
+
+All the signals between the same two supplies are one row, which names up to six of them and how many more there are.
+
+**Exceptions.** The names of the potentials play no part: 0V and M are one where they are joined, and two where they are not.
+
+**What it leaves out.**
+
+- A device whose - has no wire, or comes to no named potential: its supply is not known. Name the 0 V of each supply to
+  have its signals checked.
+- A channel whose common is not drawn, and a slot fed only through its node's supply.
+- A volt-free contact, such as a push button, fed from the + of another supply.
+- A relay output, a thermocouple and a resistance thermometer, which have no supply of their own.
+- Signals on a neutral, and a potential left out of the checks.
+
+**Fine.** -B01 is on 24V2 and 0V2, the input slot -A1 on 24V and 0V, and a wire joins 0V2 to 0V at the terminals. **Not
+fine.** The same without that wire: `0V and 0V2 are not joined, so this signal between the two supplies has no way back:
+-B01:4 to -A1:1`.
+
+**To put it right.** Join the two 0 V at one place, feed both devices from one supply, or put a relay or an isolator between
+them where the supplies are kept apart on purpose.
+
+**Settings.** None of its own. **Kind** is in **Wiring ▸ Potentials**.

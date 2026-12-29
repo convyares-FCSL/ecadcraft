@@ -256,11 +256,15 @@ impl ReportModels {
     pub(super) fn add_cables(&mut self, doc: &Document) {
         let cables: Vec<CableId> = doc.cables().keys().copied().collect();
         let made: Vec<_> = cables.par_iter().filter_map(|k| Some((*k, self.read_cable(doc, *k)?, read::glands(doc, *k).collect()))).collect();
+        // One drawing order for them all: the book is built at most once.
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
         for (k, row, glands) in made {
+            let row = CableRow { go: read::cable_go(&mut places, k), ..row };
             self.add_cable(doc, k, row, glands);
         }
     }
 
+    /// Cable `k`'s row, but for where it is gone to.
     fn read_cable(&self, doc: &Document, k: CableId) -> Option<CableRow> {
         let cab = doc.cables().get(&k)?;
         let p = |key: &str| clean(cab.get(key));
@@ -310,7 +314,7 @@ impl ReportModels {
             type_description: part(crate::cables::CableField::Description),
             buys: crate::reports::supply::CableBuys::of(doc, k),
             length: cab.length.map(|l| l.to_string()),
-            go: read::cable_go(doc, k),
+            go: None,
             count,
             members: heads.iter().filter_map(|m| m.wire()).collect(),
             member_cores: heads.iter().map(|m| m.label_str().map(str::to_string)).collect(),

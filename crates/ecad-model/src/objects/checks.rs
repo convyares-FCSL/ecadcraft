@@ -208,6 +208,8 @@ check_kinds! {
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
     /// A coil, or a solid-state relay's input, with a wire on one side only.
     CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
+    /// PLC signals between two supplies whose 0 V are joined nowhere.
+    SignalNoReturn = "signal-no-return", Faults, Warning, "Signal between supplies with no common 0 V";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
@@ -265,7 +267,7 @@ check_kinds! {
     /// A protective device with no point on its load side.
     NoPoles = "no-poles", Ratings, Error, "Protective device with no poles marked";
     NoRating = "no-rating", Ratings, Warning, "Device with no rating";
-    /// A motor whose rated voltage or frequency differs from the supply typed on its potentials.
+    /// A device whose rated voltage, or a motor's frequency, differs from the supply typed on the potentials that feed it.
     SupplyMismatch = "supply-mismatch", Ratings, Warning, "Rating differs from its supply";
     /// A device whose stored data differs from what its symbol draws (a fuse bank's ways, a
     /// protective earth point).
@@ -319,6 +321,8 @@ check_kinds! {
     DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
     /// Two slots with one number in a node.
     SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
+    /// A node with more than one CPU.
+    SecondCpu = "second-cpu", Plc, Warning, "Two CPUs in one PLC node";
     /// A slot naming a node that is not in the project.
     NodeMissing = "node-missing", Plc, Warning, "Slot names a node that is not in the project";
     /// A slot with a number its node does not have (or in a node but with no number).

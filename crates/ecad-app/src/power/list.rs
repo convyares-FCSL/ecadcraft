@@ -474,10 +474,10 @@ impl PowerView {
         self.copies += 1;
         let (inrush, diversity) = (self.inrush, self.diversity);
         let (lines, budget, heat, warn, cards, (tags, unreached)) = p.power(|doc, view| {
-            use ecad_electrical::circuits::{budget, heat_command, power_command};
+            use ecad_electrical::circuits::{heat_command, power_command};
             let opts = Options { diversity, all_start: ecad_electrical::defaults::power::all_start(doc) };
             let warn = ecad_electrical::defaults::power::warn_level(doc);
-            let (b, heat) = budget::derated(doc, view.tree(), opts);
+            let (b, heat) = view.derated(doc, opts);
             let rows = power_command::source_rows(doc, view.tree(), &b, warn, inrush);
             let depths: Vec<usize> = rows.iter().map(|(_, r)| r.depth).collect();
             let lines: Vec<SourceLine> = rows

@@ -140,7 +140,7 @@ fn devices_table_shows_a_refusal_under_the_cell() {
     take(&h, &deltas, "039-devices-refusal.png");
 }
 
-/// The Checks table shows the Checks tab's rows, in its order.
+/// The Checks table lists the Checks tab's rows, in its order, those in a closed row of notes too.
 #[test]
 fn checks_table_shows_the_checks_rows() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -151,7 +151,7 @@ fn checks_table_shows_the_checks_rows() {
     h.run_steps(2);
     let c = &h.state().panel.checks;
     assert!(!c.rows().is_empty());
-    let shown: Vec<String> = c.table.view.visible_keys().iter().map(|k| c.source.row_label(*k, &ecad_widgets::table::Words::default())).collect();
+    let shown: Vec<String> = c.table.view.listed_keys().iter().map(|k| c.source.row_label(*k, &ecad_widgets::table::Words::default())).collect();
     let rows: Vec<String> = c.rows().iter().map(ecad_app::checks::panel::row_label).collect();
     assert_eq!(shown, rows);
     // A commit that adds a check patches it in: no rebuild.
@@ -161,7 +161,7 @@ fn checks_table_shows_the_checks_rows() {
     let c = &h.state().panel.checks;
     assert_eq!(c.table.view.builds, builds, "patched, not rebuilt");
     assert!(matches!(c.last_change, Some(Changed::Keys(_))), "{:?}", c.last_change);
-    assert_eq!(c.table.view.visible_keys().len(), c.rows().len());
+    assert_eq!(c.table.view.listed_keys().len(), c.rows().len());
     // The rows the edit left alone are known again by comparing them, not by writing each one out.
     assert!(c.source.identified > 0 && c.source.identified < c.rows().len(), "{} of {}", c.source.identified, c.rows().len());
     take(&h, &deltas, "039-checks.png");

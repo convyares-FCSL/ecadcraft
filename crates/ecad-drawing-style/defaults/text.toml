@@ -13,7 +13,7 @@
 "text.point_label.show" = "yes"
 "text.description.show" = "no"
 "text.manufacturer_part_no.show" = "no"
-"text.continuation_name.show" = "no"
+"text.continuation_name.show" = "yes"
 "text.reference.show" = "yes"
 "text.continuation_caption.show" = "yes"
 "text.location.show" = "yes"

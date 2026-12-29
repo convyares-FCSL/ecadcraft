@@ -14,6 +14,9 @@
 //!
 //! [`counted`] counts the readings of [`Counted`], so a test can tell an edit or a page that reads only what it reaches from one
 //! that goes through the project.
+//!
+//! [`worked_out`] counts how often what a device draws, or what a source gives, was worked out: an edit works out the
+//! circuits it reaches, whatever the size of the project.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -24,6 +27,7 @@ thread_local! {
     static TEXT_PASSES: RefCell<BTreeMap<PageId, u64>> = const { RefCell::new(BTreeMap::new()) };
     static BOXES: Cell<u64> = const { Cell::new(0) };
     static COUNTED: RefCell<BTreeMap<Counted, u64>> = const { RefCell::new(BTreeMap::new()) };
+    static WORKED_OUT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// What is counted each time it is read.
@@ -65,4 +69,14 @@ pub(crate) fn count_box() {
 /// How many times this thread has looked at a box beside another box or a line.
 pub fn boxes_compared() -> u64 {
     BOXES.with(Cell::get)
+}
+
+/// One more device whose current drawn, or source whose sums, are worked out on this thread.
+pub(crate) fn count_worked_out() {
+    WORKED_OUT.with(|c| c.set(c.get() + 1));
+}
+
+/// How many times this thread has worked out what a device draws or a source gives.
+pub fn worked_out() -> u64 {
+    WORKED_OUT.with(Cell::get)
 }

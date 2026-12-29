@@ -188,7 +188,8 @@ pub(super) fn rows(places: &mut Places<'_>, holder: Holder, registry: &Registry)
         }
         Holder::Cable(k) => {
             let Some(x) = doc.cables().get(&k) else { return out };
-            let row = Row { whose: Fill::own(crate::cables::cable_title(doc, k)), page: None, at: None, object: Object::Cable(k) };
+            let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Cable(k)).unzip();
+            let row = Row { whose: Fill::own(crate::cables::cable_title(doc, k)), page, at, object: Object::Cable(k) };
             row.unread(doc, registry, &x.properties, Level::Object, At { cable: Some(k), ..At::project() }, &mut out);
             for end in [&x.ends.from, &x.ends.to] {
                 row.missing(doc, [(Aspect::Location, end.location.map(|x| x.0)), (Aspect::Function, end.function.map(|x| x.0))], &mut out);

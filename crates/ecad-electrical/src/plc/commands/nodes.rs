@@ -86,7 +86,7 @@ impl Generic for Plcslot {
             let now = place_words(doc, slot);
             let moved = crate::plc::moved_slots(doc, slot, &before);
             let tail = if moved > 0 { format!(" (addresses of {moved} slot{} change)", if moved == 1 { "" } else { "s" }) } else { String::new() };
-            let message = format!("{who}: {was} → {now}{tail}.");
+            let message = format!("{who}: {was} → {now}{tail}.{}", second_cpu_words(doc, slot));
             let (node, slot_number) = place(doc);
             PlcslotReply { slot, node, slot_number, changed: true, moved, message }
         })
@@ -198,6 +198,7 @@ impl Generic for Plcadd {
                 Some((r, s)) => format!("Added {tag} ({noun}) in {} slot {s}. It is not on a page yet.", crate::devices::tags::tag_words(doc, r)),
                 None => format!("Added {tag} ({noun}). It is not on a page yet."),
             };
+            let message = message + &second_cpu_words(doc, device);
             PlcaddReply { device, tag, node: at.map(|x| x.0), slot_number: at.map(|x| x.1), message }
         })
         .echo_message())

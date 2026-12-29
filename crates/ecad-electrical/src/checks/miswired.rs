@@ -305,7 +305,7 @@ struct Reach {
 }
 
 /// Whether point `x` of a sensor or a PLC slot is its + or -, and no channel's.
-fn supplied_at(x: &ecad_model::ConnectionPoint) -> bool {
+pub(crate) fn supplied_at(x: &ecad_model::ConnectionPoint) -> bool {
     x.polarity.is_some() && x.key.as_ref().is_none_or(|k| k.role().is_none())
 }
 
