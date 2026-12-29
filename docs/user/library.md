@@ -21,8 +21,8 @@ placed, so a project never depends on a library file.
   tile for its connection points and text slots.
 - **Properties** on the right opens on the picked symbol and shows it: its picture, its name, what it is and where it comes
   from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
-  project**. A draft shows **Resume** and **Discard** there. The Place panel's **Browse the library** opens
-  the Library on its symbols.
+  project**. A draft shows **Resume** and **Discard** there. **Show in Library**, on a right-click in the Symbol library
+  panel, opens Library on that symbol.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
 number, description, how many use it, its size and which tags use it. It is not a
@@ -31,7 +31,7 @@ A device with no manufacturer part number is not listed; the panel's head counts
 
 ## The Symbol library panel
 
-The **Symbol library** panel, on the left of a page, is the quick way to a symbol. The picker of **Device** shows the same list.
+The **Symbol library** panel, on the left of a page, is the quick way to a symbol. **Device** opens it to choose from ([Devices](devices.md#place-a-device)); the symbol being placed is outlined in it.
 
 - **Groups:** Contacts, Coils and actuators, Protection, Power supplies, Sensors, Signals and lamps, Terminals, Connectors,
   References, PLC and Other. A click on a heading unfolds or folds it, and any number can be open. The number at the right is how
@@ -40,7 +40,9 @@ The **Symbol library** panel, on the left of a page, is the quick way to a symbo
 - **Find a symbol** searches by name, key, search word, group or tag letter. What it finds stands under **This project** first,
   then **Built-in**. Enter starts placing the first symbol shown.
 - **The two icons** beside the search show or hide the built-in symbols (the book) and this project's (the folder).
-- **A tile** shows the symbol and its name; rest the pointer on it for the whole name and where it comes from. A click, or Enter on
+- **Connector**, first among the connectors, starts the [connector builder](connectors.md): a connector of any type, with its halves and
+  pins. It is no symbol, so it is not counted.
+- **A tile** shows the symbol and its name on up to two lines; rest the pointer on it for the whole name and where it comes from. A click, or Enter on
   the tile with the keyboard, starts placing it. The tiles keep their size: make the panel wider for more in a row.
 - **Tab** reaches the search, the icons, the headings and the tiles; the arrows move between them.
 
@@ -89,7 +91,7 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 ## Place a symbol
 
-- From the page: **Device ▸ Symbol** and its picker ([Devices](devices.md#place-a-device)).
+- From the page: **Device** and the Symbol library panel ([Devices](devices.md#place-a-device)).
 - From the Library: select a tile and click **Place** in the ribbon; then click on the page.
 - From search: Ctrl+Space and a symbol's name.
 - Typed: `place {"symbol":"<key>","at":[x,y]}`. A project symbol's key places its newest version.

@@ -34,6 +34,8 @@ pub const NO_SYMBOL: &str = "No symbol";
 /// Said first, before the device's ID and the symbol's key: the tool places that one symbol and ends, as a row of the
 /// Devices list does. Without it Place Symbol goes on with the same symbol.
 pub const ONE_SYMBOL: &str = "One symbol";
+/// The keyword that asks for a new device's tag.
+pub const GIVE_TAG: &str = "Tag";
 /// The keyword that asks for a new device's contacts.
 pub const CONTACTS: &str = "Contacts";
 /// What the prompt says before the contacts a new device is given (`new device -K02 with contacts 1NO+1NC`).
@@ -669,7 +671,7 @@ impl Place {
                     self.stage = Stage::Node;
                     Ok(Step::Continue)
                 }
-                Input::Keyword(k) if k == "Tag" => {
+                Input::Keyword(k) if k == GIVE_TAG => {
                     self.stage = Stage::Tag;
                     Ok(Step::Continue)
                 }
@@ -727,6 +729,12 @@ impl Place {
             },
             Stage::Tag => match i {
                 Input::Enter => {
+                    self.go_to_point(s);
+                    Ok(Step::Continue)
+                }
+                // Emptied: the next free one.
+                Input::Text(t) if t.trim().is_empty() => {
+                    self.tag = None;
                     self.go_to_point(s);
                     Ok(Step::Continue)
                 }
@@ -848,7 +856,7 @@ impl Interactive for Place {
                     Some((w, _, _)) => format!("{w}{}, {rot}", self.slot.slot_number_words(s, self.is_slot())),
                     None => rot,
                 };
-                let mut keywords = vec!["Rotate", "Mirror", "Device", "Tag"];
+                let mut keywords = vec!["Rotate", "Mirror", "Device", GIVE_TAG];
                 if self.is_slot() {
                     keywords.push("Node");
                 }

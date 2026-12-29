@@ -300,15 +300,11 @@ pub(crate) fn base_drawing() -> Drawing {
         l.color = ecad_canvas::doc::color::Color::Index(8);
         d.layers.push(l);
     }
-    // The starter symbols' terminals lie on a 5 mm grid (`ecad.symbol-grid`): snap
-    // and grid spacing of an ECAD page follow it.
-    let grid = ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::new(
-        ecad_electrical::symbols::SYMBOL_GRID_MM,
-        ecad_electrical::symbols::SYMBOL_GRID_MM,
-        0.0,
-    ));
-    d.header.set("SNAPUNIT", grid.clone());
-    d.header.set("GRIDUNIT", grid);
+    // The starter symbols' terminals lie on a 5 mm grid (`ecad.symbol-grid`): snap follows it, and the page's grid, with no
+    // spacing of its own, follows the snap.
+    let step = ecad_electrical::symbols::SYMBOL_GRID_MM;
+    d.header.set("SNAPUNIT", ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::new(step, step, 0.0)));
+    d.header.set("GRIDUNIT", ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::ZERO));
     // An ECAD page has no user coordinate system to show: no UCS icon (UCSICON off).
     d.header.set("UCSICON", ecad_canvas::doc::HVal::Int(0));
     d
@@ -1396,10 +1392,10 @@ impl Project {
         f(doc, self.derived.power(doc))
     }
 
-    /// The current each net carries and each device draws as last caught up with ([`Project::catch_up`]), if the load tree
-    /// is kept (it is built with the Checks list).
-    pub fn kept_loads(&self) -> Option<&std::sync::Arc<ecad_electrical::circuits::load::NetLoads>> {
-        self.derived.last_loads()
+    /// The load tree, with the current each net carries and each device draws, as last caught up with
+    /// ([`Project::catch_up`]), if kept (it is built with the Checks list).
+    pub fn kept_power(&self) -> Option<&ecad_electrical::circuits::power_view::PowerView> {
+        self.derived.last_power()
     }
 
     /// The Checks list as last caught up with ([`Project::catch_up`]), if built.

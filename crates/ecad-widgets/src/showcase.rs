@@ -432,6 +432,11 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             }
         }
     });
+    line(ui, crate::i18n::t(ui.ctx(), "Slider"), &mut |ui, i| {
+        let name = crate::i18n::t(ui.ctx(), "Slider");
+        let mut at = [5.0, 2.5, 25.0, 12.0].get(i).copied().unwrap_or(10.0);
+        ui.add_enabled_ui(i != 4, |ui| crate::control::slider(ui, &mut at, (2.5, 25.0), name, crate::tokens::size::LABEL_COLUMN));
+    });
     line(ui, crate::i18n::t(ui.ctx(), "Segmented"), &mut |ui, i| {
         let items = [crate::i18n::t(ui.ctx(), "Datasheet"), crate::i18n::t(ui.ctx(), "Table"), crate::i18n::t(ui.ctx(), "Manual")];
         let mut k = if i == 5 { usize::MAX } else { state.basis };

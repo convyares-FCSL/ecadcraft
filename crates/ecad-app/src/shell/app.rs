@@ -101,7 +101,7 @@ pub(crate) const GOTO_MIN_HEIGHT: f64 = 60.0;
 pub(crate) const GOTO_MAX_HEIGHT: f64 = 600.0;
 
 /// Accessible label of the name box's field.
-pub(crate) const NAME_BOX_FIELD: &str = "Page title";
+pub(crate) const NAME_BOX_FIELD: &str = "Page description";
 
 /// The user's answer to the dialog of a close that would lose work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

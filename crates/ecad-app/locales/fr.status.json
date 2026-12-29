@@ -4095,10 +4095,6 @@
     "en": "Edit in Revisions…",
     "status": "draft"
   },
-  "inspector.page.from_page_type": {
-    "en": "from page type",
-    "status": "draft"
-  },
   "inspector.page.generated_pages": {
     "en": "Generated pages",
     "status": "draft"
@@ -5212,7 +5208,7 @@
     "status": "draft"
   },
   "pages.project_panel.page_title": {
-    "en": "Page title",
+    "en": "Page description",
     "status": "draft"
   },
   "pages.project_panel.renumber_in_this_folder": {
@@ -7619,40 +7615,16 @@
     "en": "Added page {number} ({name}) after {n}.",
     "status": "draft"
   },
-  "shell.placing.browse_the_library": {
-    "en": "Browse the library",
-    "status": "draft"
-  },
   "shell.placing.change": {
     "en": "Change",
-    "status": "draft"
-  },
-  "shell.placing.change_symbol": {
-    "en": "Change symbol",
     "status": "draft"
   },
   "shell.placing.find_a_symbol": {
     "en": "Find a symbol",
     "status": "draft"
   },
-  "shell.placing.new_device": {
-    "en": "new device ",
-    "status": "draft"
-  },
-  "shell.placing.placing": {
-    "en": "Placing",
-    "status": "draft"
-  },
   "shell.placing.search_symbols": {
     "en": "Search symbols",
-    "status": "draft"
-  },
-  "shell.placing.symbol_picker": {
-    "en": "Symbol picker",
-    "status": "draft"
-  },
-  "shell.placing.tag_letter_sym_sym2": {
-    "en": "tag letter {sym} · {sym2}",
     "status": "draft"
   },
   "shell.reports": {
@@ -7807,10 +7779,6 @@
     "en": "The devices are shown in Project ▸ Devices.",
     "status": "draft"
   },
-  "shell.toggles.always_on_ecad_s_tools_snap": {
-    "en": "Always on: ECAD's tools snap to connection points.",
-    "status": "draft"
-  },
   "shell.toggles.angles": {
     "en": "Angles",
     "status": "draft"
@@ -7855,24 +7823,12 @@
     "en": "Points",
     "status": "draft"
   },
-  "shell.toggles.shown_apart_from_snap": {
-    "en": "shown, apart from snap",
-    "status": "draft"
-  },
   "shell.toggles.snap_settings": {
     "en": "Snap settings",
     "status": "draft"
   },
   "shell.toggles.spacing": {
     "en": "Spacing",
-    "status": "draft"
-  },
-  "shell.toggles.t_mm": {
-    "en": "{t} mm",
-    "status": "draft"
-  },
-  "shell.toggles.to_the_spacing_below": {
-    "en": "to the spacing below",
     "status": "draft"
   },
   "shell.tool_strip.cable_c": {

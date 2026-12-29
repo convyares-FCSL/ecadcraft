@@ -141,7 +141,7 @@ impl ToolGroup {
 
     /// Its key, if it keeps one. Only some groups keep a key
     /// (Select V, Draw D, Text T, Wire W, Cable C); Device, Terminal, PLC and Location have none
-    /// (P now reopens the symbol picker while placing).
+    /// (P goes back to the Symbol library while placing).
     pub const fn letter(self) -> Option<char> {
         match self {
             ToolGroup::Select => Some('V'),

@@ -300,7 +300,7 @@ impl App {
     pub fn drawer_review_tab(&self) -> Option<&'static str> {
         let in_builder = self.shell.state.workspace == Workspace::Library;
         if in_builder && self.library.builder.as_ref().is_some_and(|b| b.review.is_some()) {
-            Some(review::TAB)
+            Some(crate::text::label(review::TAB))
         } else if self.library.compare.is_some() {
             Some(crate::text::label(review::COMPARE_TAB))
         } else {

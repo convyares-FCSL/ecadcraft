@@ -7,12 +7,13 @@
 //! - While a tool runs: its prompt, what is being typed, and the electrical intent at the cursor where it is known
 //!   (`interact::intent`: "joins A1 of -K01"). What the tool asks besides a click is in its card
 //!   ([`crate::shell::tool_card`]); where the card says the question, the line does not. The options of a grip in hand,
-//!   which is no tool and has no card, are chips here. The line keeps its place while the pointer is on it, so nothing on
+//!   which is no tool and has no card, are chips here; those of Place Symbol are in the Device card. The line keeps its place while the pointer is on it, so nothing on
 //!   it moves away under the mouse.
+//!   It ends with what the next Esc does: takes back a step, leaves out the words being typed, or finishes.
 //! - A refusal: what was refused, why, and **Show it** where there is a place to show; a line a running tool echoed
 //!   (its refusal of a click, or what it made: "Placed -K01") shows the same way, and so does a core an edit moved
 //!   away from its cable.
-//! - How long a line stays: a refusal until **Dismiss** (which also ends the running tool, as Esc does), the next
+//! - How long a line stays: a refusal until **Dismiss** (which also ends the running tool), the next
 //!   line or another tool; a result
 //!   (a line a tool echoed, or a note) for [`RESULT_SECONDS`], or less when the next line
 //!   replaces it or it is dismissed.
@@ -136,7 +137,8 @@ impl App {
         let (parts, sentence) = self.intent_parts(ui.ctx());
         let prompt = self.cad.session.current_prompt();
         let card = self.shell.tools.card.rect;
-        let own_options = prompt.as_ref().filter(|_| card.is_none());
+        // What is given while placing is in the Device card.
+        let own_options = prompt.as_ref().filter(|_| card.is_none() && self.placing_step() == crate::shell::placing::Step::Idle);
         if parts.is_empty() && self.shell.tools.intent.refusal.is_none() && self.shell.tools.intent.note.is_none() {
             self.shell.tools.intent_text.clear();
             return;
@@ -149,6 +151,13 @@ impl App {
         }
         let note = self.shell.tools.intent.note.clone();
         let (icon, title) = self.intent_title();
+        let esc = if self.cad.canvas.words.is_some() {
+            tr!("shell.intent.leave_the_words_out")
+        } else if self.cad.session.escape_takes_back() {
+            tr!("shell.intent.one_step_back")
+        } else {
+            tr!("shell.intent.finish")
+        };
         let mut option = None;
         let (mut show_it, mut dismiss) = (false, false);
         let mut text = String::new();
@@ -218,8 +227,9 @@ impl App {
                         );
                     }
                     prim::keycap(ui, tr!("commands.actions.esc"));
-                    prim::read_value(ui, tr!("shell.intent.finish"));
+                    prim::read_value(ui, esc);
                     text = [parts.join(" "), shown.join(" "), sentence.clone().unwrap_or_default()].join(" ");
+                    text = format!("{text} {} {esc}", tr!("commands.actions.esc"));
                 });
             });
         });
@@ -230,7 +240,7 @@ impl App {
         if dismiss {
             self.shell.tools.intent.refusal = None;
             self.shell.tools.intent.note = None;
-            // Dismiss ends the running tool too, as Esc does: nothing stays armed to place on the next click.
+            // Dismiss ends the running tool too: nothing stays armed to place on the next click.
             if self.cad.session.running.is_some() {
                 self.cad.session.cancel();
                 self.after_logic();
@@ -294,7 +304,7 @@ impl App {
             Some(_) => tr!("shell.intent.type_the_words"),
             None => crate::text::label(message),
         };
-        let mut parts = vec![format!("{}:", tool.to_uppercase()), asked.to_string()];
+        let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::shell::tool_card::question(asked)];
         let typed = self.cad.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));

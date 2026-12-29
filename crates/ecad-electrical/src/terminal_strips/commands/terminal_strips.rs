@@ -95,7 +95,7 @@ pub fn plan_fence(
 ) -> Result<Fence, CmdError> {
     let ty =
         if pe { tt::by_key(crate::symbols::StarterKey::TerminalBlockPe) } else { Some(tt::feedthrough()) }.ok_or(CmdError::refused("no PE type"))?;
-    plan_fence_typed(ledger, ids, high, page, style, strip, FenceKind { ty, level: Some(1), position: None }, from, to, tol)
+    plan_fence_typed(ledger, ids, high, page, style, strip, FenceKind { ty, level: Some(1), position: None, tag: None }, from, to, tol)
 }
 
 /// What a Place Terminals line places.
@@ -106,6 +106,8 @@ pub(crate) struct FenceKind {
     pub level: Option<u32>,
     /// The position typed at the prompt, for the first crossing.
     pub position: Option<String>,
+    /// The tag of a new strip (`None`: the next one).
+    pub tag: Option<ecad_model::naming::tag::Entry>,
 }
 
 /// [`plan_fence`] for any terminal type and level.
@@ -154,7 +156,11 @@ pub(crate) fn plan_fence_typed(
         None => {
             let c: DeviceId = ids.fresh();
             // A provisional `-X?n` when provisional tags are on, as Place gives.
-            let given = high.next_auto(ledger, &crate::devices::prefix_for(doc, starter))?;
+            let prefix = crate::devices::prefix_for(doc, starter);
+            let given = match kind.tag.clone() {
+                Some(tag) => high.given(ledger, Some(tag), &prefix)?,
+                None => high.next_auto(ledger, &prefix)?,
+            };
             ops.push(Op::CreateDevice {
                 id: c,
                 device: crate::devices::with_given(crate::terminal_strips::terminal_blocks::new_block_device(starter, def), &given)?,
@@ -341,6 +347,8 @@ pub struct TerminalBlocksInput {
     pub position: Option<String>,
     pub from: Pt,
     pub to: Pt,
+    /// The tag of a new strip (`None`: the next one).
+    pub tag: Option<ecad_model::naming::tag::Entry>,
 }
 
 /// What `connection_points` records: the fence and the level it placed.
@@ -367,7 +375,7 @@ pub fn plan_terminal_blocks(
         Some(w) => level_word(ledger.document(), input.strip, input.ty, w)?,
         None => Some(1),
     };
-    let kind = FenceKind { ty: input.ty, level, position: input.position };
+    let kind = FenceKind { ty: input.ty, level, position: input.position, tag: input.tag };
     let fence = plan_fence_typed(ledger, ids, high, page, style, input.strip, kind, input.from, input.to, tol)?;
     let label = if input.ty.multi() { "Place terminal level" } else { "Place terminals" };
     Ok(TerminalBlocks { fence, level, label })

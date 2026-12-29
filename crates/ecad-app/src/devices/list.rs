@@ -9,9 +9,9 @@
 //! (`device_changes_since`) names the touched devices; only their rows are re-read and patched.
 //! A touched location box (its outline or value) or changed project settings re-read every row's
 //! location (rebuild); pages added, removed or renumbered change every place (rebuild). Every
-//! other commit: nothing. What a device draws follows Power's kept currents ([`ecad_engine::Project::kept_loads`]): when
-//! they change, the devices whose current differs are read again, that column only. Full rebuild only on first show, a new project, or a feed that rolled
-//! over.
+//! other commit: nothing. What a device draws follows Power's kept currents ([`ecad_engine::Project::kept_power`]): when
+//! they change, the devices it says draw another current are read again, that column only. Full rebuild only on first show,
+//! a new project, or a feed that rolled over.
 
 use crate::reports::report::user_field;
 use ecad_model::objects::fields::FieldId;

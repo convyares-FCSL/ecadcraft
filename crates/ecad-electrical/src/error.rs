@@ -284,6 +284,6 @@ pub mod msg {
     pub const NUMBERED_AT_ONCE: &str = "This project numbers wires as they are drawn, so they would be numbered again at once. Turn off Number wires as they are drawn first: Settings \u{25b8} Wires and cables.";
     /// A folder name that does not read.
     pub const FOLDER_NAME: &str = "A folder name is 1 to 100 characters, with no control characters.";
-    /// A page title that does not read.
-    pub const PAGE_TITLE: &str = "`title` must be a non-empty string of at most 200 characters";
+    /// A page description that does not read.
+    pub const PAGE_TITLE: &str = "A page's description (`title`) is 1 to 200 characters on one line";
 }

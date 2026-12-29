@@ -37,9 +37,14 @@ impl RatingView {
         self.reached
     }
 
-    /// Evaluate what `touch` reaches again on `doc`, with the currents of `power`.
+    /// Let go of the currents of the load tree, before it is updated ([`Kept::let_go_of_currents`]).
+    pub(crate) fn let_go_of_currents(&mut self) {
+        self.kept.let_go_of_currents();
+    }
+
+    /// Evaluate what `touch` reaches again on `doc`, with the currents of `power` and what its last update changed of them.
     pub(crate) fn update(&mut self, doc: &Document, touch: &Touch, power: &PowerView) {
-        let changed = self.kept.update(doc, touch, Some(power.loads().clone()));
+        let changed = self.kept.update(doc, touch, Some(power));
         self.reached = touch.any() || !changed.is_empty();
     }
 }

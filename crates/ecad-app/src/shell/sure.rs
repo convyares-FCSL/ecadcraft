@@ -7,7 +7,7 @@
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::pages::commands::page_types::{Renumberpages, RenumberpagesParams};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
-use ecad_model::{FolderId, PageId};
+use ecad_model::{FolderId, PageId, StyleRef};
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind};
@@ -30,6 +30,8 @@ pub(crate) enum Act {
     /// Number the pages again: those of one folder, or all.
     RenumberPages(Option<FolderId>),
     DeletePages(Vec<PageId>),
+    /// Change a page to a type that leaves what is drawn on it out of the checks and the numbering.
+    PageType(PageId, StyleRef),
     /// Offer the kept work of a project that never had a file no more.
     LetGo {
         journal: PathBuf,
@@ -62,6 +64,10 @@ impl App {
                 });
                 names.filter(|n| !n.is_empty()).map(|names| delete_words(pages.len(), &names))
             }
+            Act::PageType(page, to) => self.read_doc(|doc| {
+                let to = ecad_model::registry::styles::name(doc, &ecad_electrical::styles::page::CATALOGUE, to);
+                tr!("sure.page_type", page = crate::checks::panel::page_name(doc, *page), page_type = crate::text::label(&to).to_string())
+            }),
             Act::LetGo { name, .. } => Some(tr!("sure.let_go", name = name.clone())),
         };
         let after = if matches!(act, Act::LetGo { .. }) { tr!("sure.work_stays") } else { tr!("panels.delete.undo") };
@@ -103,6 +109,7 @@ impl App {
     fn do_sure(&mut self, act: Act) {
         let refused = match act {
             Act::RenumberPages(folder) => self.run_typed::<Renumberpages>(&RenumberpagesParams { folder }),
+            Act::PageType(page, to) => return self.set_page_type(page, &to),
             Act::LetGo { journal, .. } => return self.let_go_unfiled(&journal),
             Act::DeletePages(pages) => {
                 self.panel.picked.clear();

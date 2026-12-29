@@ -94,7 +94,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **pre-release check** | The Checks of the state about to be issued, grouped for a release and shown before anything is written. |
 | **release gap** | A warning a release lists but does not stop for: open ends, orphan reference ends, provisional tags and wire numbers, `?` parts. |
 | **preview** | A read-only view of another page, for checking a reference's other end. |
-| **generated page** | A page whose content ECAD draws from the project (cover, contents, revision list, parts list). It has a number, title and folder like any page; nothing on it is stored. |
+| **generated page** | A page whose content ECAD draws from the project (cover, contents, revision list, parts list). It has a number, description and folder like any page; nothing on it is stored. |
 | **sheet** (of a page) | One printed A3 (or other) sheet. A generated page whose table does not fit continues on more sheets of the same page; Total counts sheets. |
 
 ## Locations, functions and reports

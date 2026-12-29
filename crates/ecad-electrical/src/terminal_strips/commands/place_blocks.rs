@@ -4,6 +4,7 @@
 //! definition ([`TerminalBlocks`]), and keeps the last placement for the click tool's defaults. A strip with no
 //! function or location takes the page's (or a location box's there), as a placed device does.
 
+use ecad_model::naming::tag;
 use ecad_model::objects::wire::WireNumber;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Pt, RouteId, WireId};
 use schemars::JsonSchema;
@@ -113,68 +114,76 @@ impl Generic for TerminalBlocks {
     const STATE: State = State::LastPlaced;
 
     fn run(p: TerminalBlocksParams, cx: &mut Cx<'_>) -> Result<Outcome<TerminalBlocksReply>, CmdError> {
-        let ty = block_type(p.ty.map(|t| t.0), p.pe.unwrap_or(false))?;
-        let (from, to) = (p.from.0, p.to.0);
-        let bad = |q: Pt| !(q.x.abs() <= MAX_COORD && q.y.abs() <= MAX_COORD);
-        if bad(from) || bad(to) {
-            return Err(CmdError::refused(OUT_OF_RANGE));
-        }
-        let page = cx.page.ok_or(CmdError::refused("page view not found"))?;
-        let input = TerminalBlocksInput { strip: p.strip, ty, level: p.level, position: p.position, from, to };
-        let done = plan_terminal_blocks(cx.ledger, cx.ids, cx.tag_high, page, cx.plain.clone(), input, cx.tolerance)?;
-        let f = done.fence;
-        // The wire numbers on the crossed lines before: a half that ends up in another net (a fuse
-        // position) does not keep its number, which is said.
-        let before: Vec<Option<WireNumber>> = f
-            .placed
-            .iter()
-            .map(|(_, _, r, _)| crate::wires::routes::wire_of_route(cx.doc, *r).and_then(|w| cx.doc.wires().get(&w)).and_then(|w| w.number.clone()))
-            .collect();
-        if let Slot::LastPlaced(last) = &mut cx.state {
-            **last = Some(LastPlaced { starter: Some(ty.starter_key(done.level)), device: f.strip });
-        }
-        // The strip takes the function and location where the line is drawn, as Place proposes them.
-        let mid = Pt::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
-        let spot = crate::symbols::proposals::Spot { device: f.strip, page, at: Some(mid) };
-        let propose = [crate::symbols::proposals::Mode::Propose, crate::symbols::proposals::Mode::Propose];
-        let mut pending = crate::locations::designations::Pending::default();
-        let proposed = crate::symbols::proposals::plan(cx.doc, &f.ops, cx.ids, &[spot], &propose, &[], &mut pending)?;
-        let mut ops = f.ops.clone();
-        ops.extend(proposed.ops);
-        let (label, level) = (done.label, done.level);
-        Ok(Outcome::edit_then(label, ops, move |doc| {
-            let dropped = dropped_numbers(doc, &f.placed, &before);
-            let (shown, message) = connection_points_message(doc, ty, level, &f);
-            let message = if dropped.is_empty() {
-                message
-            } else {
-                let list: Vec<&str> = dropped.iter().map(|(_, n)| n.text.as_str()).collect();
-                format!(
-                    "{message} Out halves no longer carry wire number{} {}; they get their own.",
-                    if list.len() == 1 { "" } else { "s" },
-                    list.join(", ")
-                )
-            };
-            TerminalBlocksReply {
-                strip: f.strip,
-                tag: f.tag.clone(),
-                kind: ty.type_word(),
-                connection_points: f
-                    .placed
-                    .iter()
-                    .zip(&shown)
-                    .map(|((t, l, r, n), sl)| PlacedBlock { connection_point: *t, position: l.clone(), label: sl.clone(), route: *r, new: *n })
-                    .collect(),
-                skipped: f.skipped,
-                dropped_wire_numbers: dropped
-                    .iter()
-                    .map(|(w, n)| DroppedNumber { wire: *w, number: n.text.as_str().to_string(), fixed: n.fixed() })
-                    .collect(),
-                message,
-            }
-        })
-        .echo_message())
+        place(p, None, cx)
     }
+}
+
+/// What [`TerminalBlocks`] does; a new strip takes `tag`, or the next one.
+///
+/// # Errors
+/// The command's refusals.
+pub fn place(p: TerminalBlocksParams, tag: Option<tag::Entry>, cx: &mut Cx<'_>) -> Result<Outcome<TerminalBlocksReply>, CmdError> {
+    let ty = block_type(p.ty.map(|t| t.0), p.pe.unwrap_or(false))?;
+    let (from, to) = (p.from.0, p.to.0);
+    let bad = |q: Pt| !(q.x.abs() <= MAX_COORD && q.y.abs() <= MAX_COORD);
+    if bad(from) || bad(to) {
+        return Err(CmdError::refused(OUT_OF_RANGE));
+    }
+    let page = cx.page.ok_or(CmdError::refused("page view not found"))?;
+    let input = TerminalBlocksInput { strip: p.strip, ty, level: p.level, position: p.position, tag, from, to };
+    let done = plan_terminal_blocks(cx.ledger, cx.ids, cx.tag_high, page, cx.plain.clone(), input, cx.tolerance)?;
+    let f = done.fence;
+    // The wire numbers on the crossed lines before: a half that ends up in another net (a fuse
+    // position) does not keep its number, which is said.
+    let before: Vec<Option<WireNumber>> = f
+        .placed
+        .iter()
+        .map(|(_, _, r, _)| crate::wires::routes::wire_of_route(cx.doc, *r).and_then(|w| cx.doc.wires().get(&w)).and_then(|w| w.number.clone()))
+        .collect();
+    if let Slot::LastPlaced(last) = &mut cx.state {
+        **last = Some(LastPlaced { starter: Some(ty.starter_key(done.level)), device: f.strip });
+    }
+    // The strip takes the function and location where the line is drawn, as Place proposes them.
+    let mid = Pt::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
+    let spot = crate::symbols::proposals::Spot { device: f.strip, page, at: Some(mid) };
+    let propose = [crate::symbols::proposals::Mode::Propose, crate::symbols::proposals::Mode::Propose];
+    let mut pending = crate::locations::designations::Pending::default();
+    let proposed = crate::symbols::proposals::plan(cx.doc, &f.ops, cx.ids, &[spot], &propose, &[], &mut pending)?;
+    let mut ops = f.ops.clone();
+    ops.extend(proposed.ops);
+    let (label, level) = (done.label, done.level);
+    Ok(Outcome::edit_then(label, ops, move |doc| {
+        let dropped = dropped_numbers(doc, &f.placed, &before);
+        let (shown, message) = connection_points_message(doc, ty, level, &f);
+        let message = if dropped.is_empty() {
+            message
+        } else {
+            let list: Vec<&str> = dropped.iter().map(|(_, n)| n.text.as_str()).collect();
+            format!(
+                "{message} Out halves no longer carry wire number{} {}; they get their own.",
+                if list.len() == 1 { "" } else { "s" },
+                list.join(", ")
+            )
+        };
+        TerminalBlocksReply {
+            strip: f.strip,
+            tag: f.tag.clone(),
+            kind: ty.type_word(),
+            connection_points: f
+                .placed
+                .iter()
+                .zip(&shown)
+                .map(|((t, l, r, n), sl)| PlacedBlock { connection_point: *t, position: l.clone(), label: sl.clone(), route: *r, new: *n })
+                .collect(),
+            skipped: f.skipped,
+            dropped_wire_numbers: dropped
+                .iter()
+                .map(|(w, n)| DroppedNumber { wire: *w, number: n.text.as_str().to_string(), fixed: n.fixed() })
+                .collect(),
+            message,
+        }
+    })
+    .echo_message())
 }
 
 /// The halves of crossed lines that no longer carry the number their line's wire carried before

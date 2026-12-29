@@ -10,6 +10,7 @@
 //! - [`Select`]: one of a list, a box with a chevron that opens the list.
 //! - [`crate::prim::Segmented`]: one of two to six short choices, all visible.
 //! - [`Toggle`]: on or off.
+//! - [`slider`]: a number slid from step to step, beside the box it is typed in.
 //! - [`ValueBox`]: a value whose box opens its editor when it is clicked: the box with its value, unit,
 //!   colour swatch and the hint that says where it comes from. Never for a value a click does nothing to.
 //! - [`read_text`]: a value read from the drawing, plain. [`crate::prim::read_value`] is the same
@@ -653,6 +654,7 @@ pub struct Select<'a> {
     author: Option<&'a str>,
     decor: Decor<'a>,
     placeholder: &'a str,
+    off: &'a [Option<&'a str>],
     read_only: bool,
     width: Option<f32>,
     look: Look,
@@ -666,7 +668,18 @@ const LONG_LIST_HEIGHT: f32 = 360.0;
 impl<'a> Select<'a> {
     /// A selector over `options`; a `selected` out of range shows the placeholder.
     pub fn new(selected: &'a mut usize, options: &'a [&'a str], name: &'a str) -> Self {
-        Self { selected, options, name, author: None, decor: Decor::default(), placeholder: "", read_only: false, width: None, look: Look::Auto }
+        Self {
+            selected,
+            options,
+            name,
+            author: None,
+            decor: Decor::default(),
+            placeholder: "",
+            off: &[],
+            read_only: false,
+            width: None,
+            look: Look::Auto,
+        }
     }
     /// Its stable id for tests and the control channel ([`author_id`]); `name` stays its words.
     pub fn author_id(mut self, id: &'a str) -> Self {
@@ -683,6 +696,11 @@ impl<'a> Select<'a> {
     }
     pub fn placeholder(mut self, placeholder: &'a str) -> Self {
         self.placeholder = placeholder;
+        self
+    }
+    /// Why each option can't be taken now (`None`: it can): such a one is greyed and says it under the pointer.
+    pub fn off(mut self, off: &'a [Option<&'a str>]) -> Self {
+        self.off = off;
         self
     }
     pub fn read_only(mut self, read_only: bool) -> Self {
@@ -711,13 +729,17 @@ impl<'a> Select<'a> {
         }
         let mut response = r.show(ui);
         let before = *self.selected;
-        let options = self.options;
+        let (options, off) = (self.options, self.off);
         let selected = &mut *self.selected;
         egui::Popup::menu(&response).show(|ui| {
             ui.set_min_width(size::LABEL_COLUMN * 1.5);
             let mut list = |ui: &mut Ui, opened: bool| {
                 for (i, o) in options.iter().enumerate() {
-                    let r = ui.selectable_label(i == *selected, RichText::new(*o).font(fonts::font(ui.ctx(), ui_type::BODY)));
+                    let words = RichText::new(*o).font(fonts::font(ui.ctx(), ui_type::BODY));
+                    let r = match off.get(i).copied().flatten() {
+                        Some(why) => ui.add_enabled(false, egui::Button::selectable(false, words)).on_disabled_hover_text(why),
+                        None => ui.selectable_label(i == *selected, words),
+                    };
                     if opened && i == *selected {
                         r.scroll_to_me(Some(egui::Align::Center));
                     }
@@ -750,6 +772,27 @@ pub fn number_drag(ui: &mut Ui, field: egui::DragValue<'_>) -> Response {
     ui.scope(|ui| {
         ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(line::HAIRLINE_PX, color(crate::SHELL.line_strong));
         ui.add(field)
+    })
+    .inner
+}
+
+/// A number slid from the first of `ends` to the last, in steps as large as the first; the arrow keys go one step. A number
+/// between two steps or past the ends stays as it is until it is moved. `name` is its accessible name, the words a screen
+/// reader says.
+pub fn slider(ui: &mut Ui, value: &mut f64, ends: (f64, f64), name: &str, width: f32) -> Response {
+    let s = crate::SHELL;
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = width;
+        ui.spacing_mut().interact_size.y = size::CONTROL_SMALL;
+        let v = ui.visuals_mut();
+        v.selection.bg_fill = color(s.accent);
+        v.widgets.inactive.bg_fill = color(s.line_strong);
+        v.widgets.inactive.fg_stroke = Stroke::new(line::HAIRLINE_PX, color(s.text_3));
+        let rail = egui::Slider::new(value, ends.0..=ends.1).step_by(ends.0).show_value(false).trailing_fill(true);
+        let r = ui.add(rail.clamping(egui::SliderClamping::Never));
+        let (enabled, now) = (ui.is_enabled(), *value);
+        accessible(&r, || WidgetInfo::slider(enabled, now, name), None);
+        r
     })
     .inner
 }

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use ecad_electrical::circuits::kept::Kept;
 use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::circuits::{load_tree, power_checks};
 use ecad_electrical::dev::{Counted, counted, worked_out};
@@ -13,12 +14,14 @@ use ecad_model::connectivity::wiring::default_potential_id;
 use ecad_model::document::book::Place;
 use ecad_model::document::project::DesignationEntry;
 use ecad_model::geometry::units::{Amps, Celsius, MilliAmps, Percent, Volts, Watts};
+use ecad_model::naming::tag::TagState;
 use ecad_model::objects::devices::{
     Breaker, Control, Load, Motor, MotorKind, Operator, OperatorKind, Output, PowerSupply, Protection, Psu, Sensing, Sensor, Switching,
 };
+use ecad_model::objects::loose_part::Qty;
 use ecad_model::objects::panel::{Size2, Size3};
 use ecad_model::objects::plc::{PlcNode, PlcSlot, PlcType};
-use ecad_model::objects::power::{EnclosureHeat, HeatTransfer};
+use ecad_model::objects::power::{Derating, EnclosureHeat, HeatTransfer};
 use ecad_model::*;
 use serde_json::json;
 
@@ -32,6 +35,8 @@ struct P {
     ledger: Ledger,
     views: Views,
     last: u128,
+    /// The length each wire is drawn with: one that has it is rated, with its volt drop.
+    length: Option<Qty>,
 }
 
 type Points = Vec<ConnectionPointId>;
@@ -65,7 +70,7 @@ impl P {
         ecad_model::document::ledger::set_verify_every(1_000_000);
         let look = Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
         let views = Views::new(EngineInputs { lost_images: Arc::default(), look, registry: &ecad_drawing_style::REGISTRY });
-        let mut p = P { ledger: Ledger::new(7), views, last: 0 };
+        let mut p = P { ledger: Ledger::new(7), views, last: 0, length: None };
         let before = p.doc().settings().clone();
         let mut after = before.clone();
         for row in &mut after.wiring.potentials {
@@ -176,7 +181,13 @@ impl P {
 
     fn drawn(&mut self, a: ConnectionPointId, b: ConnectionPointId, on: Option<&str>) -> (WireId, Op) {
         let (id, conductor) = (WireId(self.id()), ConductorId(self.id()));
-        (id, Op::CreateWire { id, wire: Wire { potential: on.map(default_potential_id), ..Wire::new(NetId(1), conductor, a, b) } })
+        (
+            id,
+            Op::CreateWire {
+                id,
+                wire: Wire { potential: on.map(default_potential_id), length: self.length, ..Wire::new(NetId(1), conductor, a, b) },
+            },
+        )
     }
 
     fn deleted(&self, id: WireId) -> Op {
@@ -260,6 +271,17 @@ impl P {
         let kinds: Vec<_> = rows.iter().map(|c| c.kind).collect();
         let kept = self.views.kept_checks().unwrap().rows().filter(|c| kinds.contains(&c.kind)).cloned().collect();
         assert_eq!(said(kept), said(rows), "{what}: the rows of Power and Heat");
+        let fresh = Kept::build(self.ledger.document()).results;
+        let kept = &self.views.rating(self.ledger.document()).results;
+        assert_eq!(kept.len(), fresh.len(), "{what}: the wires rated");
+        for (s, r) in &fresh {
+            let mut now = kept.get(s).cloned();
+            // Why a wire has no volt drop is not compared: a kept rating may still give the reason of before an edit further on.
+            if let Some(now) = now.as_mut().filter(|now| now.voltdrop.is_err() && r.voltdrop.is_err()) {
+                now.voltdrop = r.voltdrop.clone();
+            }
+            assert_eq!(now.as_ref(), Some(r), "{what}: the rating of {s:?}");
+        }
     }
 }
 
@@ -344,7 +366,7 @@ fn an_edit_of_a_device_or_a_wire_works_out_the_circuits_it_reaches_alone() {
 }
 
 /// What is read for the power and the currents, and by what name it is said.
-const READ: [(Counted, &str); 7] = [
+const READ: [(Counted, &str); 8] = [
     (Counted::Source, "sources"),
     (Counted::Net, "nets"),
     (Counted::Device, "devices"),
@@ -352,10 +374,11 @@ const READ: [(Counted, &str); 7] = [
     (Counted::Point, "points"),
     (Counted::Return, "nets on the way back"),
     (Counted::Enclosed, "devices of an enclosure"),
+    (Counted::PowerRows, "devices and enclosures for their rows"),
 ];
 
 /// What each edit of a device or a wire reads, by name, in a project of `devices`.
-fn read_by_each(devices: usize) -> Vec<(&'static str, [u64; 7])> {
+fn read_by_each(devices: usize) -> Vec<(&'static str, [u64; READ.len()])> {
     let mut p = P::areas(devices / 11);
     for (what, name) in READ {
         assert!(counted(what) > 0, "the whole project worked out reads {name}");
@@ -537,9 +560,8 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
         }
         4 | 5 => {
             let (a, b) = (points[rng.below(points.len())], points[rng.below(points.len())]);
-            let on = [None, None, Some("24V"), Some("0V"), Some("L1")][rng.below(5)].map(default_potential_id);
-            let (id, conductor) = (WireId(p.id()), ConductorId(p.id()));
-            (a != b).then(|| vec![Op::CreateWire { id, wire: Wire { potential: on, ..Wire::new(NetId(1), conductor, a, b) } }])
+            let on = [None, None, Some("24V"), Some("0V"), Some("L1")][rng.below(5)];
+            (a != b).then(|| vec![p.drawn(a, b, on).1])
         }
         6 => {
             let id = wires[rng.below(wires.len())];
@@ -557,11 +579,15 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
         }
         _ => {
             let id = devices[rng.below(devices.len())];
-            let (what, a, b, i) = (rng.below(5), amps(rng), amps(rng), rng.below(9));
+            let (what, a, b, i) = (rng.below(8), amps(rng), amps(rng), rng.below(9));
+            let places: Vec<LocationId> = doc.enclosures().values().map(|e| e.location).collect();
             Some(vec![p.change(id, |d| match (what, &mut d.device_type) {
                 (0, _) => d.description = Some(format!("Text {i}").parse().unwrap()),
                 (1, _) => d.datasheet.power.current_drawn = a,
                 (2, _) => (d.datasheet.power.inrush, d.datasheet.power.boost) = (a, b),
+                (5, _) => d.datasheet.power.derating = a.map(|_| Derating { from: Celsius(20.0 + i as f64), slope: Percent(2.5) }),
+                (6, _) => d.location = Place::manual(places.get(i).copied()),
+                (7, _) => *d = d.with_tag(Some(&format!("-T{i}")), TagState::Fixed),
                 (_, DeviceType::Load(l)) => *l = drawing(i),
                 (_, DeviceType::Protection(Protection::Mcb(m))) => m.rated_current = a,
                 (_, DeviceType::PowerSupply(PowerSupply::Psu(s))) => (s.output_current, s.input_current) = (a, b),
@@ -583,6 +609,14 @@ fn many_edits(seed: u64, edits: usize) {
     } else {
         p.enclose(p.doc().devices().keys().copied().collect());
     }
+    if seed.is_multiple_of(3) {
+        let (object, key) = (ObjectRef::Project, "power.starts".to_string());
+        p.edit(vec![Op::SetProperty { object, key, before: None, after: Some("all".to_string()) }]);
+    }
+    p.length = Some(Qty(3_000));
+    let long = p.doc().wires().iter().map(|(id, w)| Op::ModifyWire { id: *id, before: w.clone(), after: Wire { length: p.length, ..w.clone() } });
+    let long = long.collect();
+    p.edit(long);
     p.check("as built");
     let mut undone = 0;
     for i in 0..edits {
@@ -613,6 +647,85 @@ fn what_is_kept_is_what_the_whole_project_gives_over_many_seeds() {
     for seed in 1..=60 {
         many_edits(seed * 0x9e37_79b9, 120);
     }
+}
+
+/// The Power rows, as they read.
+fn power_rows(p: &P, kind: ecad_electrical::checks::Kind) -> Vec<String> {
+    p.views.kept_checks().unwrap().rows().filter(|c| c.kind == kind).map(|c| c.what()).collect()
+}
+
+#[test]
+fn a_source_follows_what_warms_the_place_it_is_in() {
+    use ecad_electrical::checks::Kind::PowerOver;
+    let mut p = P::areas(2);
+    let is_supply = |d: &Device| matches!(d.device_type, DeviceType::PowerSupply(_));
+    let supply = p.doc().devices().iter().find(|(_, d)| is_supply(d)).map(|(c, _)| *c).unwrap();
+    let derating = Some(Derating { from: Celsius(40.0), slope: Percent(5.0) });
+    let op = p.change(supply, |d| d.datasheet.power.derating = derating);
+    p.edit(vec![op]);
+    p.check("a supply that is derated above 40 °C");
+    assert_eq!(power_rows(&p, PowerOver), Vec::<String>::new());
+    let at = p.doc().devices()[&supply].location;
+    let (heater, _, mut ops) = p.made(DeviceType::General, &[]);
+    if let Some(Op::CreateDevice { device, .. }) = ops.first_mut() {
+        device.location = at;
+        device.datasheet.power.heat_loss = Some(Watts(100.0));
+    }
+    p.edit(ops);
+    p.check("a device of 100 W put in with it");
+    assert_eq!(power_rows(&p, PowerOver).len(), 1, "it gives nothing in {:?}", at);
+    let op = p.change(heater, |d| d.location = Place::manual(None));
+    p.edit(vec![op]);
+    p.check("the device taken out of the enclosure");
+    assert_eq!(power_rows(&p, PowerOver), Vec::<String>::new());
+    let aid = Aid::Box(LocationBox { location: at.id(), panel_temperature: Some(Celsius(70.0)), ..LocationBox::default() });
+    let id = AidId(p.id());
+    p.edit(vec![Op::CreateAid { id, aid }]);
+    p.check("a location box of 70 °C");
+    assert_eq!(power_rows(&p, PowerOver).len(), 1);
+    p.undo();
+    p.check("the box undone");
+    assert_eq!(power_rows(&p, PowerOver), Vec::<String>::new());
+}
+
+#[test]
+fn a_load_names_the_sources_that_feed_it_as_they_are_called_now() {
+    use ecad_electrical::checks::Kind::PowerTwoSources;
+    let mut p = P::new(2);
+    let of = |p: &P, is: fn(&DeviceType) -> bool| -> Vec<DeviceId> {
+        p.doc().devices().iter().filter(|(_, d)| is(&d.device_type)).map(|(c, _)| *c).collect()
+    };
+    let breakers = of(&p, |t| matches!(t, DeviceType::Protection(_)));
+    let load = of(&p, |t| matches!(t, DeviceType::Load(_)))[0];
+    let (from, to) = (p.point(breakers[2], "2"), p.point(load, "X1"));
+    p.wire(from, to, None);
+    for name in ["-Q7", "-Q8"] {
+        let op = p.change(breakers[2], |d| *d = d.with_tag(Some(name), TagState::Fixed));
+        p.edit(vec![op]);
+        p.check(name);
+        let rows = power_rows(&p, PowerTwoSources);
+        assert!(!rows.is_empty() && rows.iter().all(|r| r.contains(name)), "{name}: {rows:?}");
+    }
+}
+
+#[test]
+fn a_list_is_told_the_devices_that_draw_another_current_since_it_was_read() {
+    let mut p = P::new(4);
+    let load = p.doc().devices().iter().find(|(_, d)| matches!(d.device_type, DeviceType::Load(_))).map(|(c, _)| *c).unwrap();
+    let first = p.views.kept_power().unwrap().drawn_now();
+    assert_eq!(p.views.kept_power().unwrap().redrawn_since(first), Some(BTreeSet::new()));
+    let op = p.change(load, |d| d.description = Some("Pump".parse().unwrap()));
+    p.edit(vec![op]);
+    assert_eq!(p.views.kept_power().unwrap().drawn_now(), first, "a text draws nothing");
+    for i in 0..40 {
+        let op = p.change(load, |d| d.device_type = DeviceType::Load(Load { rated_current: Some(Amps(1.0 + i as f64)), ..Load::default() }));
+        p.edit(vec![op]);
+        if i == 1 {
+            let told = p.views.kept_power().unwrap().redrawn_since(first).expect("two edits ago");
+            assert!(told.contains(&load) && told.len() < p.doc().devices().len(), "{told:?}");
+        }
+    }
+    assert_eq!(p.views.kept_power().unwrap().redrawn_since(first), None, "too many edits ago: the list is read whole");
 }
 
 #[test]

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use ecad_canvas::{Input, Prompt};
 use ecad_text_macros::tr;
-use ecad_widgets::control::TextEntry;
+use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{Icon, line, size, space, ui_type};
 use eframe::egui::{self, Pos2, Rect, Vec2, pos2, vec2};
@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use crate::shell::app::App;
 use crate::shell::bar;
 use crate::shell::layout::{HEAD_H, Slots};
-use crate::shell::placing::Shown;
+use crate::shell::placing::Step;
 
 /// The area the card is drawn in.
 pub const AREA: &str = "ecad.shell.tool_card";
@@ -36,9 +36,11 @@ pub const LARGER: &str = "Make the card larger";
 pub const ANSWER: &str = "Answer";
 pub const ENTER: &str = "Enter";
 pub const CANCEL: &str = "Cancel";
-/// The card's width as a tool starts with it: one with settings or tiles, and one with a question.
+/// The card's width as a tool starts with it: one with settings, and one with a question.
 pub(crate) const WIDE: f32 = 416.0;
 const NARROW: f32 = 320.0;
+/// The widest a list of options is.
+const LIST_W: f32 = 288.0;
 /// The least body of a card made larger, and the corner that is dragged.
 const LEAST_BODY: f32 = 48.0;
 const CORNER: f32 = 14.0;
@@ -162,9 +164,10 @@ impl App {
     /// The card of the running tool, when it asks something.
     pub(crate) fn tool_card_frame(&mut self, ui: &mut egui::Ui) {
         self.shell.tools.card.says_question = false;
-        let picker = self.placing_state();
+        let placing = self.placing_state(ui.ctx()) != Step::Idle;
         self.builder_state();
         self.follow_wire_set();
+        self.follow_terminal();
         let prompt = self.cad.session.current_prompt();
         let on_page = self.shell.state.workspace.shows_page(self.shell.state.tab()) && self.shell.page_rect.is_some();
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase());
@@ -172,46 +175,36 @@ impl App {
             self.shell.tools.card = Now::default();
             return;
         };
-        let (connector, wires, cable) = (self.builder_shown(), self.wire_set_running(), self.slash_running());
-        let own = picker != Shown::Nothing || connector || wires || cable;
-        if !own && !self.asks(&prompt) {
+        let (connector, wires, cable, terminal) = (self.builder_shown(), self.wire_set_running(), self.slash_running(), self.terminal_running());
+        let own = connector || wires || cable || terminal;
+        // The symbol, and what is given with it, are chosen in the panels beside the page.
+        let in_panels = placing && prompt.accept.point;
+        if in_panels || (!own && !self.asks(&prompt)) {
             self.shell.tools.card = Now::default();
             return;
         }
         let (icon, title) = self.tool_name(&tool);
-        let name = match picker {
-            Shown::Open => crate::text::label(crate::shell::placing::PICKER),
-            _ if connector => crate::text::label(crate::shell::connector::BUILDER),
-            _ => title.as_str(),
-        };
+        let name = if connector { crate::text::label(crate::shell::connector::BUILDER) } else { title.as_str() };
         let confirm = !prompt.accept.point && !connector;
         let width = if own { WIDE } else { NARROW };
         let card = ToolCard { tool: &tool, icon, title: &title, name, width, confirm };
-        let pressed = self.tool_card(ui, &card, |t, ui, height| match picker {
-            Shown::Open => {
-                // The search is the question.
-                t.shell.tools.card.says_question = true;
-                t.picker(ui, height);
-                t.asked(ui, &prompt, &[], false);
-            }
-            Shown::Chip => {
-                t.chip(ui);
-                t.asked(ui, &prompt, &[], true);
-            }
-            Shown::Nothing if connector => {
+        let pressed = self.tool_card(ui, &card, |t, ui| {
+            if connector {
                 if !t.builder(ui) {
                     t.asked(ui, &prompt, &[], false);
                 }
-            }
-            Shown::Nothing if wires => {
+            } else if wires {
                 t.wire_set_lines(ui);
                 t.asked(ui, &prompt, &[ecad_engine::wires::multi::TURN], true);
-            }
-            Shown::Nothing if cable => {
+            } else if terminal {
+                // Its lines answer everything the prompt asks.
+                t.terminal_lines(ui);
+            } else if cable {
                 t.cable_line(ui);
                 t.asked(ui, &prompt, &[ecad_engine::cables::CABLE], true);
+            } else {
+                t.asked(ui, &prompt, &[], true);
             }
-            Shown::Nothing => t.asked(ui, &prompt, &[], true),
         });
         match pressed {
             Some(Pressed::Enter) => self.enter_answer(),
@@ -238,7 +231,7 @@ impl App {
     }
 
     /// The tool ends, whatever it has taken so far.
-    fn end_tool(&mut self) {
+    pub(crate) fn end_tool(&mut self) {
         self.cad.end_command();
         self.command.focus_drawing = true;
         self.after_logic();
@@ -249,7 +242,7 @@ impl App {
     pub(crate) fn asked(&mut self, ui: &mut egui::Ui, prompt: &Prompt, own: &[&str], typed: bool) {
         if typed && !prompt.accept.point {
             self.shell.tools.card.says_question = true;
-            prim::body(ui, crate::text::label(prompt.message.trim().trim_end_matches(':')), false);
+            prim::body(ui, &question(crate::text::label(prompt.message.trim().trim_end_matches(':'))), false);
         }
         if let Some(answer) = options(ui, prompt, own) {
             self.take_option(answer);
@@ -285,9 +278,8 @@ impl App {
         self.intent_title()
     }
 
-    /// Draw `card` with its `lines` where the person has it; they are given the height the person made them, if any.
-    /// What was pressed on it: Enter, or what ends the tool.
-    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui, Option<f32>)) -> Option<Pressed> {
+    /// Draw `card` with its `lines` where the person has it. What was pressed on it: Enter, or what ends the tool.
+    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui)) -> Option<Pressed> {
         let (page, slots) = (self.shell.page_rect?, self.shell.slots?);
         let ctx = ui.ctx().clone();
         let kept = self.shell.state.tool_card.clone();
@@ -323,7 +315,7 @@ impl App {
                         if let Some(h) = height {
                             ui.set_min_height(h);
                         }
-                        lines(self, ui, height);
+                        lines(self, ui);
                     });
                 });
                 if card.confirm
@@ -445,25 +437,69 @@ impl App {
     }
 }
 
-/// The options of `prompt` as chips, but those of `own` lines: what Enter takes is marked, one that can't be taken is
-/// greyed and says why. The one pressed.
+/// The question of a prompt without the options written into it (`Cut-out: centre or [Rectangle/Round]`): they stand
+/// beside it as buttons or as a list.
+pub(crate) fn question(message: &str) -> String {
+    let written = message.split_once('[').and_then(|(ask, rest)| Some((ask, rest.split_once(']')?)));
+    match written {
+        Some((ask, (options, rest))) if options.contains('/') => {
+            let ask = ask.trim_end();
+            format!("{}{rest}", ask.strip_suffix(" or").unwrap_or(ask).trim_end_matches(','))
+        }
+        _ => message.to_string(),
+    }
+}
+
+/// The most choices shown as buttons side by side; more are a list.
+pub(crate) const BUTTONS: usize = 4;
+
+/// One answer to pick: its words, why it can't be taken now, and whether Enter takes it.
+pub(crate) struct Answer<'a> {
+    pub words: &'a str,
+    pub off: Option<&'a str>,
+    pub default: bool,
+}
+
+/// The options of `prompt` but those of `own` lines, and the answers it offers to pick from, each by its full name: what
+/// Enter takes is marked, one that can't be taken is greyed and says why. The one pressed.
 pub(crate) fn options(ui: &mut egui::Ui, prompt: &Prompt, own: &[&str]) -> Option<Input> {
+    let default = |w: &str| prompt.default.as_deref() == Some(w);
+    let choices: Vec<_> = prompt.choices.iter().map(|c| Answer { words: crate::text::label(c), off: None, default: default(c) }).collect();
     let keywords: Vec<&String> = prompt.keywords.iter().filter(|k| !own.contains(&k.as_str())).collect();
-    if keywords.is_empty() && prompt.choices.is_empty() {
+    let options: Vec<_> = keywords
+        .iter()
+        .map(|k| Answer {
+            words: crate::text::label(prompt.name_of(k)),
+            off: prompt.off.iter().find(|(o, _)| o == *k).map(|(_, why)| why.as_str()),
+            default: default(k),
+        })
+        .collect();
+    let choice = pick(ui, "ecad.tool_card.choices", &choices).and_then(|i| prompt.choices.get(i)).map(|c| Input::Text(c.clone()));
+    let option = pick(ui, "ecad.tool_card.options", &options).and_then(|i| keywords.get(i)).map(|k| Input::Keyword((*k).clone()));
+    choice.or(option)
+}
+
+/// `answers` as buttons side by side, or as a list where there are more than [`BUTTONS`]. The place of the one pressed.
+pub(crate) fn pick(ui: &mut egui::Ui, id: &str, answers: &[Answer<'_>]) -> Option<usize> {
+    if answers.is_empty() {
         return None;
+    }
+    if answers.len() > BUTTONS {
+        let words: Vec<&str> = answers.iter().map(|a| a.words).collect();
+        let off: Vec<Option<&str>> = answers.iter().map(|a| a.off).collect();
+        // Nothing is chosen yet, so that the one Enter takes can be picked as well.
+        let mut at = usize::MAX;
+        let start = answers.iter().find(|a| a.default).map_or(tr!("inspector.fields.choose"), |a| a.words);
+        let list = Select::new(&mut at, &words, tr!("shell.tool_card.options")).author_id(id).off(&off).placeholder(start);
+        list.width(ui.available_width().min(LIST_W)).show(ui);
+        return (at < answers.len()).then_some(at);
     }
     let mut taken = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(space::S, space::S);
-        for c in &prompt.choices {
-            if prim::Chip::new(crate::text::label(c)).selected(prompt.default.as_ref() == Some(c)).show(ui).response.clicked() {
-                taken = Some(Input::Text(c.clone()));
-            }
-        }
-        for k in keywords {
-            let why = prompt.off.iter().find(|(o, _)| o == k).map(|(_, why)| why.as_str());
-            if prim::Chip::new(crate::text::label(k)).off(why).show(ui).response.clicked() {
-                taken = Some(Input::Keyword(k.clone()));
+        for (i, a) in answers.iter().enumerate() {
+            if prim::Chip::new(a.words).selected(a.default).off(a.off).show(ui).response.clicked() {
+                taken = Some(i);
             }
         }
     });

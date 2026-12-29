@@ -33,18 +33,26 @@ A button with a key shows it: **A** Device, **N** Terminal, **W** Wire, **B** Br
 **M** Move, **R** Rotate, **T** Text, **L** Location. These keys work on every one of these tabs. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;
 pressed again while it runs, they step to the next one.
 
-**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle in **View ▸ Display**
-for its popout: Snap spacing (0.5, 1, 2.5 or 5 mm), Grid shown or hidden with its spacing, **Dots** or **Lines**
-and major lines, Ortho 90° only, 45° steps or free. ECAD's own tools always snap to connection points. The
-bottom bar has the same toggles with **Points**, which shows or hides the green rings on the connection points
-(they never print); there a click only switches, and hovering names the toggle. **View ▸ Points** does the same.
+**Snap, Grid and Ortho.** A click flips the mode. Hover a toggle in **View ▸ Display** for its popout:
+
+- **Snap** is **Off**, **Snap to grid** or **Own spacing**. A page starts on **Snap to grid**: there is one spacing, 5 mm at first, and changing
+  it for Snap or for Grid changes it for both. With **Own spacing** Snap has a spacing apart from the grid's.
+- **Grid** is shown or hidden, with its spacing, **Dots** or **Lines** and major lines.
+- **Ortho** is 90° only, 45° steps or free.
+
+A **spacing** is typed, slid or picked, in the project's length unit. The popout stays open while you type in it.
+
+ECAD's own tools always snap to connection points. The green rings on the points, with a dot where a wire ends, are hidden to start with. One shows under
+the pointer, and all of them while a tool that uses them runs, such as Wire or Device. **View ▸ Points**, or **Points** in the
+bottom bar, shows them all the time. They never print. The bottom bar has the other toggles too: there a click only switches, and hovering
+names the toggle.
 
 ## Tools and prompts
 
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
 A running tool prompts in the **intent line** at the top of the canvas: the prompt, what you are typing, and, for Wire and
-Connect, what the click will join ("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
+Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
@@ -64,20 +72,25 @@ they move to where there is room.
 ### The tool card
 
 What a tool asks besides a click is in its **card**: its options as buttons, its settings, and a field for an answer you type.
+**Device** has a card only for what the panels beside the page do not have ([Devices](devices.md#place-a-device)).
 There is one card for every tool, always in the same place.
 
 - **Where it stands**: top left beside the left panels at first. Its **…** menu has **Top left**, **Top middle**, **Top right** and **Floating**, and
   dragging it by its head makes it float. It stays as you chose, for every tool and in the next session, and moves along when
   the panels beside it open, close or change width. **View ▸ Panels ▸ Reset layout** puts it back.
-- **Larger**: drag the corner at its foot. The symbol picker then shows more symbols. A double-click on the corner fits the card to what
+- **Larger**: drag the corner at its foot. A double-click on the corner fits the card to what
   it asks again. Each tool keeps its own size.
-- **Enter** and **Cancel** are there when there is an answer to confirm; they do the same as the keys Enter and Esc. The **×** ends the tool too.
+- **Enter** and **Cancel** are there when there is an answer to confirm; **Enter** does the same as the key. **Cancel** and the **×** end the tool.
+- **Options**: two to four are buttons side by side; more are a list. Each has its full name, and the letters typed for it at the prompt stay as
+  they are.
 - **Typing** goes to the tool without a click into the card: the field shows what you type. Click into a field to change its text.
 
 ## Notes and texts
 
-**Text** (T) asks for a place, a height and a rotation, then for the words, typed where the text stands: Enter starts a
-new line, Ctrl+Enter or a click beside the words finishes, and Esc leaves them out. A double click on a text opens its
+**Text** (T): click, and type the words where they stand. Enter starts a
+new line, Ctrl+Enter or a click beside the words finishes, and Esc leaves them out. The text is level and as high as the
+project's **Free text** ([Settings ▸ Text styles](styles.md), 2 mm at first). Change its height afterwards in the Device card, and turn it
+with **Rotate**. A double click on a text opens its
 words again the same way. A text left with no words is taken away.
 
 With one text selected, the Device card has its words, **Height**, **Width** and **Align**. With a width the lines wrap

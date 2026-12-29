@@ -638,7 +638,7 @@ Stored as `Page`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Number | `number` | typed (identity in the book) | identity |
-| Title | `title` | typed | yes |
+| Description: what the page is called, in the Browser, lists and Contents (a title block prints it under its own words) | `title` | typed | yes |
 | Page kind: where its content comes from (Drawn, Panel layout, or what is generated) | `kind` | set when the page is made | identity |
 | Page type: its sheet, frame, title block, zones and rules (Schematic, Single-line, Plain…) | `page_type` | typed | no |
 | Folder, sheet, title block | `folder`, `sheet`, `title_block` | typed | no |
@@ -967,7 +967,7 @@ object's and its number, `device.user_1`, and it is never required.
 | `plc.channel_address` | Channel address | no |
 | `plc.plc_variable` | PLC variable | no |
 | `plc.channel_safe_state` | Safe state | no |
-| `page.title` | Title | yes |
+| `page.title` | Description | yes |
 | `page.folder` | Folder | no |
 | `page.page_type` | Page type | no |
 | `page.location` | Location | no |
