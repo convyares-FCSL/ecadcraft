@@ -39,7 +39,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- content
 
-use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, Slots};
+use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, Slots, with_letter_words};
 
 // ---------------------------------------------------------------- make symbol
 
@@ -76,6 +76,10 @@ pub struct MakeParams {
     /// Groups of point keys bridged inside the device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
+    /// blank: nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_words: Option<String>,
     /// Replace the drawing with the new symbol (default true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace: Option<bool>,
@@ -141,11 +145,14 @@ impl Command for Makesymbol {
         let replace = p.replace.unwrap_or(true);
         let at = p.at.map(|a| a.0);
         let component = p.device;
+        let words = p.letter_words;
+        let lettered = content.clone();
         in_project(s, |p, pg, page| {
             if let Some(c) = component {
                 let style = plain_style(p);
                 let made = rules::plan_promote(p.ledger.document(), &mut p.ids, c, content, style)?;
-                p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
+                let ops = with_letter_words(p.ledger.document(), made.plan.ops, &lettered, words.as_deref())?;
+                p.apply_edit(pg, Makesymbol::ID, &made.plan.label, ops)?;
                 let version = rules::result(p.ledger.document(), made.plan.id);
                 return Ok(MakesymbolReply { version, device: Some(MadeDevice { device: c, representation: made.representation, tag: None }) });
             }
@@ -162,7 +169,8 @@ impl Command for Makesymbol {
             }
             let style = plain_style(p);
             let made = rules::plan_make(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, &items, content, MakeAt { page, style, at, replace })?;
-            p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
+            let ops = with_letter_words(p.ledger.document(), made.plan.ops, &lettered, words.as_deref())?;
+            p.apply_edit(pg, Makesymbol::ID, &made.plan.label, ops)?;
             let version = rules::result(p.ledger.document(), made.plan.id);
             let device = made.placed.map(|(component, representation, tag)| MadeDevice { device: component, representation, tag: Some(tag) });
             Ok(MakesymbolReply { version, device })

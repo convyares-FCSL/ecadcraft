@@ -116,7 +116,8 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
    manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
 5. **Origin** (O): the point the cursor holds when placing.
-6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). When every row is done,
+6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). Under the prefix, say what its letter
+   stands for (`Power supplies`): the words are the project's, for every device with that letter, and are saved with the symbol. When every row is done,
    **Save to project** writes it. The tile shows under **This project**, and **Place** places it.
 
 The builder's strip has **Select** (V) and the tools above, with Snap, Grid and Ortho at its foot;

@@ -734,6 +734,9 @@ pub struct ProjectSettings {
     /// The busbar tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busbar_prefix: Option<m::naming::prefix::TagPrefix>,
+    /// What each type letter stands for, by the letter; left out while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub letter_words: m::naming::prefix::LetterWords,
     /// Wire numbering and potential defaults: left out at its default.
     #[serde(default, skip_serializing_if = "is_default_wiring")]
     pub wiring: WiringSettings,
@@ -1828,6 +1831,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             tag_prefixes: s.tag_prefixes.clone(),
             cable_prefix: s.cable_prefix.clone(),
             busbar_prefix: s.busbar_prefix.clone(),
+            letter_words: s.letter_words.clone(),
             wiring: WiringSettings::from(&s.wiring),
             sheet: s.sheet.as_ref().map(SheetSpec::from),
             page_number_step: s.page_number_step,
@@ -2215,6 +2219,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             tag_prefixes: s.tag_prefixes,
             cable_prefix: s.cable_prefix,
             busbar_prefix: s.busbar_prefix,
+            letter_words: s.letter_words,
             wiring: s.wiring.into(),
             sheet: s.sheet.map(Into::into),
             page_number_step: s.page_number_step,

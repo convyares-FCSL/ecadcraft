@@ -590,7 +590,8 @@ breaks a rule here is a read error, naming the field.
   the entry's id as `of` (`{"location": <id>}`) and its `changes`. `ModifyProject` is refused when it changes one of the
   trees.
 - `tag_prefixes`: a list of `{library, definition, prefix}`, each symbol once. `busbar_prefix` is left out for the
-  built-in `WB`. The project's own description or rating of a symbol is the project property
+  built-in `WB`. `letter_words` is what a type letter stands for, by the letter (`{"K": "Contactors and relays"}`, 1 to 60
+  characters on one line each), left out while empty. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out

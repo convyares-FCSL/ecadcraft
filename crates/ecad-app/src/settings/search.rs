@@ -50,6 +50,7 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("settings.sheets.case"), Section::Tags),
         (tr!("settings.sheets.leading_on_tags"), Section::Tags),
         (tr!("settings.sheets.prefixes"), Section::Tags),
+        (tr!("settings.sheets.type_letters"), Section::Tags),
         (tr!("settings.sheets.provisional_tags_until_finalise"), Section::Tags),
         (tr!("settings.sheets.references_caption"), Section::References),
         (tr!("settings.sheets.contact_tables"), Section::References),

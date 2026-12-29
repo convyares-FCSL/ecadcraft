@@ -35,6 +35,7 @@ pub mod tags;
 pub mod text_place;
 pub mod texts;
 pub mod traits;
+pub mod type_letters;
 pub(crate) mod view;
 use self::{merge::*, placing::*, tags::*, texts::*};
 use ecad_model::objects::fields::FieldId;

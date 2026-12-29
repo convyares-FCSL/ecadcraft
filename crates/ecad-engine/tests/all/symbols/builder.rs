@@ -74,6 +74,22 @@ fn symbolnew_embeds_version_1_in_one_transaction() {
     assert!(symbols::project::project_by_key(&h.doc(), "float1").is_none(), "u removes it");
 }
 
+/// What a symbol's type letter stands for is saved with the symbol, as one step, and is the project's.
+#[test]
+fn a_symbol_is_saved_with_what_its_letter_stands_for() {
+    let mut h = H::new(4803);
+    let before = h.head();
+    let mut p = float(json!({}));
+    p["letter_words"] = json!("Sensors");
+    h.run("symbolnew", p.clone()).unwrap();
+    assert_eq!(h.head(), before + 1, "one step");
+    assert_eq!(ecad_electrical::devices::type_letters::words(&h.doc(), "B"), Some("Sensors"));
+    h.cmdline("u");
+    assert_eq!(ecad_electrical::devices::type_letters::words(&h.doc(), "B"), None, "undone with it");
+    p["defaults"].as_object_mut().unwrap().remove("prefix");
+    assert!(h.run("symbolnew", p).is_err(), "no letter to say it of");
+}
+
 #[test]
 fn place_makes_a_device_with_its_prefix_description_and_points() {
     let mut h = H::new(4802);
