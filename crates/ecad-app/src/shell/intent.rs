@@ -303,7 +303,7 @@ impl App {
             Some(_) => tr!("shell.intent.type_the_words"),
             None => crate::text::label(message),
         };
-        let mut parts = vec![format!("{}:", tool.to_uppercase()), asked.to_string()];
+        let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::shell::tool_card::question(asked)];
         let typed = self.cad.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));

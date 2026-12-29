@@ -424,15 +424,14 @@ impl Interactive for Wire {
             let names = read(s, |p, _| {
                 let doc = p.ledger.document();
                 Ok(ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect::<Vec<_>>())
-            })
-            .unwrap_or_default();
-            let mut p = Prompt::new(format!("Wire type for new wires [auto/{}]", names.join("/")), Accept::TEXT);
-            p.default = Some("auto".into());
-            return p;
+            });
+            // Whole names to pick from: `auto` is no option with a short form, which a type could be called.
+            let offered = std::iter::once("auto".to_string()).chain(names.unwrap_or_default()).collect();
+            return Prompt::new("Wire type for new wires", Accept::TEXT).offer(offered).default("auto");
         }
         if self.asking_potential {
             let names = read(s, |p, _| Ok(crate::wires::commands::potential_choices(p))).unwrap_or_default();
-            // The potentials are the prompt's keywords: chips to click in the intent line.
+            // The potentials are the prompt's keywords, to pick in the tool card.
             let keys: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut p = Prompt::new("Potential for new wires", Accept::TEXT).kw(&keys);
             p.default = Some(wire_potential(s).unwrap_or_else(|| "auto".into()));

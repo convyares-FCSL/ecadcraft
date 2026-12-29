@@ -25,6 +25,7 @@ use ecad_model::objects::devices::ConnectorFamily;
 use ecad_model::objects::parts::Half;
 
 use crate::shell::app::App;
+use crate::shell::tool_card::{Answer, pick};
 
 /// A family's label in the variants list, and a read-only row's label.
 const FAMILY_LABEL: egui::Vec2 = egui::vec2(72.0, 20.0);
@@ -213,18 +214,13 @@ impl App {
                 TYPE => types(ui, &own, default.as_deref(), &mut send),
                 PINS if set => describe(ui, &pins, &mut choice),
                 PINS => {
-                    ui.horizontal_wrapped(|ui| {
-                        for k in &keywords {
-                            let usual = (k == "Usual").then(|| {
-                                let n = answers.get("Pins").and_then(|n| n.parse().ok()).unwrap_or(0);
-                                family.usual_names(n).unwrap_or_default().join(", ")
-                            });
-                            let words = usual.unwrap_or_else(|| crate::text::label(k).to_string());
-                            if prim::Chip::new(&words).selected(default.as_deref() == Some(k.as_str())).show(ui).response.clicked() {
-                                send = Some(k.clone());
-                            }
-                        }
-                    });
+                    let usual = || {
+                        let n = answers.get("Pins").and_then(|n| n.parse().ok()).unwrap_or(0);
+                        family.usual_names(n).unwrap_or_default().join(", ")
+                    };
+                    let words = keywords.iter().map(|k| if k == "Usual" { usual() } else { crate::text::label(k).to_string() });
+                    let rows: Vec<(String, &str)> = words.zip(keywords.iter().map(String::as_str)).collect();
+                    pick_word(ui, "ecad.connector.pins.pick", &rows, default.as_deref(), &mut send);
                     if label == "Pins" {
                         type_answer(ui, tr!("connectors.builder.another_count"), &mut entry, &mut send);
                     } else if label == NAME_LIST {
@@ -325,35 +321,31 @@ fn type_answer(ui: &mut egui::Ui, name: &str, text: &mut String, send: &mut Opti
     });
 }
 
-/// The types saved in the project, then every listed type, a row for each group, and one of one's own.
+/// One of `rows`, each its words and the answer it gives the form: buttons, or a list where there are many.
+fn pick_word(ui: &mut egui::Ui, id: &str, rows: &[(String, &str)], default: Option<&str>, send: &mut Option<String>) {
+    let answers: Vec<_> = rows.iter().map(|(words, k)| Answer { words, off: None, default: default == Some(*k) }).collect();
+    if let Some((_, k)) = pick(ui, id, &answers).and_then(|i| rows.get(i)) {
+        *send = Some((*k).to_string());
+    }
+}
+
+/// The types saved in the project, then every listed type by its full name, a row for each group, and one of one's own.
 fn types(ui: &mut egui::Ui, own: &[String], default: Option<&str>, send: &mut Option<String>) {
     egui::ScrollArea::vertical().id_salt("ecad.connector.types").max_height(TYPES_HEIGHT).show(ui, |ui| {
         if !own.is_empty() {
             ui.horizontal_top(|ui| {
                 row_label(ui, tr!("connectors.builder.this_project"));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-                    for name in own {
-                        if prim::Chip::new(name).selected(default == Some(name.as_str())).show(ui).response.clicked() {
-                            *send = Some(name.clone());
-                        }
-                    }
-                });
+                let rows: Vec<(String, &str)> = own.iter().map(|n| (n.clone(), n.as_str())).collect();
+                pick_word(ui, "ecad.connector.types.own", &rows, default, send);
             });
         }
         for group in families::families().chunk_by(|a, b| a.group == b.group) {
             let Some(first) = group.first() else { continue };
             ui.horizontal_top(|ui| {
                 row_label(ui, crate::text::label(&first.group));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-                    for f in group {
-                        let chip = prim::Chip::new(crate::text::label(f.button())).selected(default == Some(f.name.as_str()));
-                        if chip.show(ui).response.on_hover_text(crate::text::label(&f.name)).clicked() {
-                            *send = Some(f.word.clone());
-                        }
-                    }
-                });
+                let rows: Vec<(String, &str)> = group.iter().map(|f| (crate::text::label(&f.name).to_string(), f.word.as_str())).collect();
+                let on = group.iter().find(|f| default == Some(f.name.as_str())).map(|f| f.word.as_str());
+                pick_word(ui, &format!("ecad.connector.types.{}", first.word), &rows, on, send);
             });
         }
     });

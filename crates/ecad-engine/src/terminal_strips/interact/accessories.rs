@@ -51,6 +51,15 @@ struct StripAccessory {
     naming: bool,
 }
 
+/// What the items that are short forms are called.
+const NAMES: [(&str, &str); 6] = [
+    ("Endplate", "End plate"),
+    ("endStop", "End stop"),
+    ("Label", "Strip label"),
+    ("Testplug", "Test plug"),
+    ("shieldClamp", "Shield clamp"),
+    ("cUstom", "Custom"),
+];
 const ITEMS: [&str; 9] = ["Partition", "Endplate", "endStop", "Marker", "Label", "Testplug", "shieldClamp", "cUstom", "Remove"];
 
 impl StripAccessory {
@@ -158,7 +167,7 @@ impl Interactive for StripAccessory {
             Some((_, _, w, _)) if self.naming => Prompt::new(format!("Name of the accessory at {w}"), Accept::TEXT),
             None => Prompt::new("Select terminal", Accept::POINT).kw(&["Start", "End"]),
             Some((_, _, w, base)) => {
-                let p = Prompt::new(format!("Accessory at {w} <Partition>"), Accept::TEXT).kw(&ITEMS);
+                let p = Prompt::new(format!("Accessory at {w} <Partition>"), Accept::TEXT).kw(&ITEMS).named(&NAMES);
                 match base {
                     Some(b) => p.base(v2(*b)),
                     None => p,

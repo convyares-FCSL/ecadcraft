@@ -13,21 +13,32 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 | Tool | Does |
 | --- | --- |
-| **Terminal** / **Across wires** | Place Terminals: a line across one or more wires, drawn with two clicks, puts one terminal block on each wire it crosses |
+| **Terminal** | One terminal block at each click, or a line across wires that puts one on each wire it crosses |
+| **Across wires** | The same tool, started with the line |
 | **Jumper bar** | Click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
 | **Renumber** | Renumber the positions in drawing order |
 | **Terminal manager** | Opens Terminals ▸ Strips |
 
-Place Terminals asks, in order: the strip (Enter for the last strip, or a new one; `PE` there is a PE block, with no question
-of its type), the **Type**, the **Level** of a multi-level type, and the **Position** (Enter for the next free one; not asked for
-a feed-through or PE block, which takes the next free one, nor with level **All**). Then click on one side of the wires and again on the other side: the
-line between the two clicks says how many wires it crosses, with a ring and the position it gives on each. For one wire, click on
-each side of it; one click alone places nothing. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
-number.
+Its [card](drawing.md#the-tool-card) has everything it needs, and the page is ready for a click at once:
+
+- **Strip**: the strip last used. Pick another from the list at its right, or type a tag. A tag that no strip has makes a new
+  strip, and the card says so: **New strip -X3: made with its first terminal**. One undo takes both back.
+- **The type**: feed-through, disconnect, fuse and PE are pictures; **All types** lists every type by its full name. A type of several
+  levels has a **Level** line, with **Whole terminal** as its last choice.
+- **Place**: **One** puts a terminal block at each click, on a wire or beside it, until Esc. **A line across wires** takes a click on one
+  side of the wires and another on the other side: the line between them says how many wires it crosses, with a ring and the
+  number it gives on each, and the tool ends when it is drawn. **Space** changes between the two.
+- **Next number**: the number the next terminal block gets. Type another and the ones after it count on from there. A number the
+  strip already has is refused.
+
+The strip and the type are remembered for the next time, in the next session too. The keyboard stays with the page: a strip's tag, a
+type, a level or a number can be typed there, in that order, with Enter after each; Enter alone takes what the card shows.
+
+A terminal block placed on a wire splits it; both halves land on the block and keep one wire number.
 
 On a wire that runs across the page the block lies along the wire, clamp 1 on the left and clamp 2 on the right, and its
 number is below the wire. This holds for every type, for one block or many, and with **Place Symbol** too, unless you
-turn the symbol yourself first. A whole multi-level block (level **All**) has its clamps left and right, so it is turned on
+turn the symbol yourself first. A **whole terminal** of several levels has its clamps left and right, so it is turned on
 a wire that runs down the page instead: clamp 1 at the top, its levels side by side from left to right. Blocks
 already placed stay as they are; to turn one, select it and use **Rotate** by 90° about its middle: its wires follow.
 

@@ -151,24 +151,30 @@ fn the_page_keeps_the_keyboard_until_a_field_is_clicked() {
 fn enter_and_cancel_do_what_the_keys_do() {
     let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
     let asked = |h: &H| h.state().cad.session.current_prompt().map(|p| p.message.clone());
+    // A question that no click answers, with what Enter takes.
+    let ask = |h: &mut H| {
+        start(h, "wire.tool");
+        h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Wire type".into())).unwrap();
+        h.run_steps(3);
+    };
     let press = |h: &mut H, label: &str| {
         let button = h.get_all_by_role(egui::accesskit::Role::Button).find(|n| n.accesskit_node().label().as_deref() == Some(label));
         button.unwrap_or_else(|| panic!("{label}")).click();
         h.run_steps(4);
     };
     // With the keys, then with the buttons.
-    start(&mut h, "place.terminal_blocks");
+    ask(&mut h);
     let first = asked(&h);
     h.key_press(Key::Enter);
     h.run_steps(4);
     let by_key = asked(&h);
     assert_ne!(first, by_key);
     stop(&mut h);
-    start(&mut h, "place.terminal_blocks");
+    ask(&mut h);
     press(&mut h, tool_card::ENTER);
     assert_eq!(asked(&h), by_key);
     stop(&mut h);
-    start(&mut h, "place.terminal_blocks");
+    ask(&mut h);
     press(&mut h, tool_card::CANCEL);
     assert_eq!(running(&h), None);
     // What is typed over the page shows in the card's field, and Enter there gives it.
@@ -266,7 +272,7 @@ fn child_pictures_of_the_card() {
             stop(&mut h);
         }
         for (tool, name) in [
-            ("place.terminal_blocks", "terminal-enter-cancel"),
+            ("place.terminal_blocks", "terminal"),
             ("wire.multi", "multi-wire"),
             ("cable.slash", "cable"),
             ("wire.tool", "wire"),
@@ -295,4 +301,40 @@ fn child_pictures_of_the_card() {
         take(&mut h, "multi-wire-german");
         stop(&mut h);
     }
+}
+
+/// Nobody reads a code: every option a tool starts with has a name of whole words, and more than four are a list.
+#[test]
+fn options_have_full_names_and_many_are_a_list() {
+    let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
+    let code = |w: &str| {
+        let small = w.chars().any(char::is_lowercase);
+        let big_inside = w.split([' ', '-', '/']).any(|w| w.chars().skip(1).any(char::is_uppercase));
+        (small && big_inside) || (!small && w != "PE")
+    };
+    let (mut seen, mut coded) = (0, Vec::new());
+    for a in ecad_app::commands::actions::ACTIONS.iter().filter(|a| matches!(a.params, ecad_app::commands::actions::Params::Start)) {
+        start(&mut h, a.id);
+        let Some(p) = h.state().cad.session.current_prompt() else { continue };
+        // A potential's options are the potentials themselves (L1, 0V): their names, as the project gives them.
+        if !p.message.to_lowercase().contains("potential") {
+            coded.extend(p.keywords.iter().filter(|k| code(p.name_of(k))).map(|k| format!("{}: {k} is shown as {}", a.id, p.name_of(k))));
+            seen += p.keywords.len();
+        }
+        stop(&mut h);
+    }
+    assert_eq!(coded, Vec::<String>::new());
+    assert!(seen > 20, "{seen}");
+    // The ways to justify a text: thirteen, in a list; one picked is taken.
+    start(&mut h, "wire.tool");
+    stop(&mut h);
+    h.state_mut().cad.session.start("text").unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Justify".into())).unwrap();
+    h.run_steps(4);
+    assert!(h.query_by_label("Top left").is_none(), "no row of buttons");
+    h.get_by_id("ecad.tool_card.options").click();
+    h.run_steps(4);
+    h.get_by_label("Top left").click();
+    h.run_steps(4);
+    assert_ne!(h.state().cad.session.current_prompt().map(|p| p.message), Some("Enter an option".into()));
 }

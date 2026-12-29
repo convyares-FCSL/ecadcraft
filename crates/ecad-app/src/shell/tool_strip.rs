@@ -190,6 +190,8 @@ pub struct ToolStrip {
     pub intent: crate::shell::intent::Intent,
     /// Multi-wire's boxes in the tool card.
     pub(crate) wire_set: crate::shell::wire_set::Boxes,
+    /// Terminal's boxes in the tool card.
+    pub(crate) terminal: crate::shell::terminal_card::Boxes,
     pub intent_text: String,
     /// The symbol picker while placing, and the folded chip's text last frame (tests).
     pub placing: crate::shell::placing::State,

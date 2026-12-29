@@ -166,6 +166,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         drop_chord(ctx, c);
         t.zoom_to_selection();
     }
+    // Space changes Terminal between one and a line, unless it ends an answer being typed.
+    if page && t.terminal_running() && t.cad.cmd.at_rest() && take_exact(ctx, Modifiers::NONE, Key::Space) {
+        drop_typed(ctx, ' ');
+        t.terminal_turns();
+    }
     // F turns Multi-wire's corners the other way, at once; it fits the sheet again after.
     if page && t.wire_set_running() && !prompt_takes(t, 'F') && take_exact(ctx, Modifiers::NONE, Key::F) {
         drop_typed(ctx, 'F');
