@@ -35,7 +35,8 @@ fn part(trial: &Trial, tag: &str) -> Part {
 pub(super) struct Stage {
     pub(super) h: Harness<'static, App>,
     pub(super) deltas: Deltas,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
+    demo: String,
 }
 
 impl Stage {
@@ -64,7 +65,38 @@ impl Stage {
         h.run_steps(2);
         h.state_mut().open_project(&demo).unwrap();
         h.run_steps(4);
-        Stage { h, deltas, _folder: folder }
+        Stage { h, deltas, folder, demo }
+    }
+
+    /// Where a file can be written.
+    pub(super) fn file(&self, name: &str) -> String {
+        self.folder.path().join(name).to_str().unwrap().to_string()
+    }
+
+    /// The window closed and opened again, with what it kept of its own.
+    pub(super) fn restart(&mut self) {
+        self.h.run_steps(2);
+        let (shell, views) = (self.h.state().shell.state.to_stored(), self.h.state().shell.views.to_stored());
+        self.h.state_mut().close_project();
+        self.h.run_steps(2);
+        self.h.state_mut().simulation = Default::default();
+        self.h.state_mut().shell.views = Default::default();
+        self.h.state_mut().shell.load(Some(&shell), Some(&views));
+        let demo = self.demo.clone();
+        self.h.state_mut().open_project(&demo).unwrap();
+        self.h.run_steps(4);
+    }
+
+    /// What is kept for the trials of the project.
+    pub(super) fn keep(&mut self, change: impl FnOnce(&mut ecad_app::simulation::lists::View)) {
+        // The project opened last is the one shown.
+        let one = self.h.state_mut().shell.views.projects.values_mut().max_by_key(|p| p.opened).expect("a project was opened");
+        change(&mut one.simulation);
+    }
+
+    pub(super) fn tab(&mut self, tab: ecad_app::shell::Tab) {
+        self.h.state_mut().shell.state.set_tab(tab);
+        self.h.run_steps(3);
     }
 
     pub(super) fn run(&mut self, command: &str, params: Value) -> Value {

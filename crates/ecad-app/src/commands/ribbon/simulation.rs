@@ -1,4 +1,4 @@
-//! Simulation's tab, Live: running the circuit, trying a fault, and what is shown on the page.
+//! Simulation's tabs: Live, running the circuit, trying a fault and what is shown on the page; Manage, its tests.
 
 use super::*;
 use crate::commands::reach::Reach;
@@ -29,6 +29,21 @@ pub enum SimulationRun {
     Potentials,
     /// Volts and amps on the lines.
     Figures,
+    /// What things did over time, at the foot of the page.
+    Graph,
+    /// A test with nothing in it.
+    NewTest,
+    CopyTest,
+    DeleteTest,
+    /// Run the test that is open, without the page.
+    RunTest,
+    /// Run every test, without the page; or stop them.
+    RunAll,
+    /// A file with one test or several.
+    LoadTests,
+    SaveTest,
+    /// Every test in one file.
+    SaveAll,
 }
 
 impl SimulationRun {
@@ -47,20 +62,28 @@ impl SimulationRun {
             | SimulationRun::MendAll => {
                 Window("the person's own trial on the page; an agent tries the circuit with simulate, which has a test to run")
             }
-            SimulationRun::Flow | SimulationRun::Potentials | SimulationRun::Figures => {
+            SimulationRun::Flow | SimulationRun::Potentials | SimulationRun::Figures | SimulationRun::Graph => {
                 Window("what the page shows of the person's own trial; simulate answers states, volts and amps")
             }
+            SimulationRun::NewTest
+            | SimulationRun::CopyTest
+            | SimulationRun::DeleteTest
+            | SimulationRun::RunTest
+            | SimulationRun::RunAll
+            | SimulationRun::LoadTests
+            | SimulationRun::SaveTest
+            | SimulationRun::SaveAll => Window("the person's own tests, kept by the window; an agent gives its tests to simulate"),
         }
     }
 }
 
-/// The groups of Live.
-pub(super) fn groups() -> &'static [Group] {
-    LIVE
+/// The groups of `tab`.
+pub(super) fn groups(tab: Tab) -> &'static [Group] {
+    if tab == Tab::Manage { MANAGE } else { LIVE }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[LIVE];
+pub(crate) const TABS: &[&[Group]] = &[LIVE, MANAGE];
 
 const fn run(name: &'static str, icon: Icon, run: SimulationRun) -> Button {
     b(name, icon, None, Run::Shell(ShellRun::Simulation(run)))
@@ -101,6 +124,37 @@ const LIVE: &[Group] = &[
             run(FLOW, Icon::Flow, SimulationRun::Flow),
             run("Potentials", Icon::Line, SimulationRun::Potentials),
             run("Volts and amps", Icon::Number, SimulationRun::Figures),
+            run("simulation.graph.title", Icon::Polyline, SimulationRun::Graph),
+        ],
+        &[],
+    ),
+];
+
+/// Simulation ▸ Manage.
+const MANAGE: &[Group] = &[
+    g(
+        "simulation.ribbon.test",
+        3,
+        &[
+            run("devices.renumber_dialog.new", Icon::Plus, SimulationRun::NewTest),
+            run("commands.actions.copy", Icon::Duplicate, SimulationRun::CopyTest),
+            run("commands.actions.delete", Icon::Delete, SimulationRun::DeleteTest),
+        ],
+        &[],
+    ),
+    g(
+        "simulation.ribbon.try",
+        2,
+        &[run("simulation.script.run", Icon::Play, SimulationRun::RunTest), run("simulation.ribbon.run_all", Icon::Checks, SimulationRun::RunAll)],
+        &[],
+    ),
+    g(
+        "developer.debugger.file",
+        1,
+        &[
+            run("simulation.script.load", Icon::Folder, SimulationRun::LoadTests),
+            run("simulation.script.save", Icon::Save, SimulationRun::SaveTest),
+            run("simulation.ribbon.save_all", Icon::Share, SimulationRun::SaveAll),
         ],
         &[],
     ),

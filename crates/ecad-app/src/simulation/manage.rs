@@ -1,0 +1,361 @@
+//! **Manage**: how the circuit is set up ([`settings`]), its tests ([`tests_part`]) and what came of them ([`results`]), where the page
+//! stands on Live.
+//!
+//! # Semantics
+//! - The trial on Live goes on, or stands as it was.
+//! - What is typed here is held against the drawing as it is now ([`Reading`]), whether a trial runs or not.
+//! - Tests are run here without the page ([`Batch`]), some milliseconds in each frame, so that the window never stands still. Leaving
+//!   Simulation ends them.
+//! - Nothing of it is in the project: it is the window's own state on this computer.
+
+mod form;
+pub(crate) mod results;
+mod settings;
+mod step_table;
+mod tests_part;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ecad_electrical::circuits::simulation::script::TestSet;
+use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_engine::simulation::batch::Batch;
+use ecad_engine::simulation::drawn::{Drawn, Grey, Listed};
+use ecad_model::connectivity::supply::Supply;
+use ecad_model::{DeviceId, PageId, Pt};
+use ecad_text_macros::tr;
+use ecad_widgets::pick::{PickItem, PickList};
+use ecad_widgets::prim::{self, Button, Segmented, Tone};
+use ecad_widgets::table::{Changed, Table, TableEvent, TableSource};
+use ecad_widgets::tokens::{size, space};
+use eframe::egui::{self, Rect, vec2};
+
+use super::script::{Kept, Tab as ScriptTab, twice};
+use crate::commands::ribbon::SimulationRun;
+use crate::shell::Tab;
+use crate::shell::app::App;
+use crate::shell::pick::PickFor;
+use crate::shell::ribbon::Greyed;
+
+/// The time tests get in a frame.
+const SLICE: Duration = Duration::from_millis(10);
+/// The most rows of a table among others that are seen at once.
+const SEEN: usize = 12;
+
+/// What Manage shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Part {
+    #[default]
+    Settings,
+    Tests,
+    Results,
+}
+
+const PARTS: [Part; 3] = [Part::Settings, Part::Tests, Part::Results];
+
+/// The drawing as it is now, as a circuit with the names of its things.
+pub(crate) struct Reading {
+    pub(crate) drawn: Drawn,
+    /// All its things, the sensors, and what a sensor can follow, to pick from.
+    pub(super) all: PickList,
+    pub(super) sensors: PickList,
+    pub(super) followed: PickList,
+    pub(super) grey: Vec<Grey>,
+}
+
+/// What a [`Reading`] is of: the project, how many changes it had, and the supply that comes in.
+type Of = (String, u64, Option<Supply>);
+
+/// Manage between frames.
+#[derive(Default)]
+pub(crate) struct Manage {
+    part: Part,
+    reading: Option<(Of, Arc<Reading>)>,
+    pub(super) settings: settings::Settings,
+    pub(super) tests: tests_part::Tests,
+    pub(crate) results: results::Results,
+    /// The tests that run now.
+    pub(super) batch: Option<Batch>,
+    /// Why tests did not begin.
+    pub(super) refused: Option<String>,
+    /// The device to go to once the page is there.
+    go: Option<DeviceId>,
+}
+
+impl Manage {
+    /// Another project is shown.
+    pub(super) fn forget(&mut self) {
+        *self = Manage { part: self.part, results: std::mem::take(&mut self.results), ..Manage::default() };
+    }
+}
+
+impl Reading {
+    fn new(drawn: Drawn) -> Reading {
+        use ecad_electrical::circuits::simulation::model::Thing;
+        // A name that stands for its thing alone.
+        let things: Vec<Listed> = drawn.things().into_iter().filter(|l| drawn.names().find(&l.name) == Some(l.thing)).collect();
+        let item = |l: &Listed| {
+            let group = match l.thing {
+                Thing::Part(_) => tr!("devices.panel.devices"),
+                Thing::Output(..) | Thing::Input(..) => tr!("simulation.names.channels"),
+                Thing::Mains(_) => tr!("simulation.names.mains"),
+                Thing::Wire(_) => tr!("devices.renumber_dialog.wires"),
+            };
+            let text = if l.words.is_empty() { l.name.clone() } else { format!("{}  {}", l.name, l.words) };
+            (group.to_string(), PickItem { group: group.to_string(), text, value: l.name.clone(), swatch: None })
+        };
+        let list = |of: &dyn Fn(&Listed) -> bool| {
+            let mut items: Vec<PickItem> = Vec::new();
+            // Those of a group follow one another.
+            for group in
+                [tr!("devices.panel.devices"), tr!("simulation.names.channels"), tr!("simulation.names.mains"), tr!("devices.renumber_dialog.wires")]
+            {
+                items.extend(things.iter().filter(|l| of(l)).map(item).filter(|(of, _)| of == group).map(|(_, item)| item));
+            }
+            PickList { items, find: tr!("simulation.names.find").to_string(), ..PickList::default() }
+        };
+        Reading {
+            all: list(&|_| true),
+            sensors: list(&|l| drawn.is_sensor(l.thing)),
+            followed: list(&|l| drawn.can_be_followed(l.thing)),
+            grey: drawn.grey(),
+            drawn,
+        }
+    }
+}
+
+/// Shows `table` among other things: as high as its rows, and in pages where they are many.
+pub(super) fn low_table<S: TableSource>(ui: &mut egui::Ui, table: &mut Table<S::Key>, source: &S) -> Vec<TableEvent<S::Key>> {
+    let rows = source.keys().len();
+    if rows == 0 {
+        // What it says then.
+        return ui.allocate_ui(vec2(ui.available_width(), size::ROW_TABLE), |ui| table.show(ui, source)).inner;
+    }
+    let page_bar = if rows > SEEN { size::ROW_TABLE } else { 0.0 };
+    // A page keeps room for its bar, also where there is none.
+    let high = size::ROW_TABLE * (rows.min(SEEN) + 2) as f32 + page_bar;
+    let size = vec2(ui.available_width(), high);
+    let (rect, _) = ui.allocate_exact_size(vec2(size.x, high - size::ROW_TABLE + page_bar), egui::Sense::hover());
+    let mut child =
+        ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(rect.min, size)).layout(egui::Layout::top_down(egui::Align::Min)));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    table.show(&mut child, source)
+}
+
+/// A table of Manage: no search, no export, in the order of what it shows.
+pub(super) fn plain_table<K: Copy + Ord + std::hash::Hash + std::fmt::Debug>(
+    salt: &'static str, name: &'static str, empty: &'static str,
+) -> Table<K> {
+    let mut table = Table::new(salt, name);
+    (table.toolbar, table.empty) = (false, empty);
+    table
+}
+
+/// Has `table` show what `source` has now.
+pub(super) fn renew<S: TableSource>(table: &mut Table<S::Key>, source: &S) {
+    table.update(source, Changed::All);
+}
+
+impl App {
+    /// The drawing as it is now, read again where it changed. `None`: no project is open, or it is busy.
+    pub(super) fn drawn(&mut self) -> Option<Arc<Reading>> {
+        let key = self.project_key()?;
+        let supply = self.simulation_view().setup.supply;
+        let project = self.project.clone()?;
+        let head = project.read(&mut self.cad.session, |p, _| p.ledger.head()).ok()?;
+        let of = (key, head, supply);
+        if let Some((was, reading)) = &self.simulation.manage.reading
+            && *was == of
+        {
+            return Some(reading.clone());
+        }
+        let doc = project.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()?;
+        let reading = Arc::new(Reading::new(Drawn::new(doc, supply)));
+        self.simulation.manage.reading = Some((of, reading.clone()));
+        Some(reading)
+    }
+
+    /// What Manage does in a frame, shown or not: tests go on, and results that were read are taken.
+    pub(super) fn manage_goes_on(&mut self, ctx: &egui::Context) {
+        self.take_results(ctx);
+        let Some(batch) = &mut self.simulation.manage.batch else { return };
+        ctx.request_repaint();
+        match batch.go_on(SLICE) {
+            Ok(None) => {}
+            Ok(Some(came)) => {
+                self.simulation.manage.batch = None;
+                self.note_result(came);
+            }
+            Err(why) => (self.simulation.manage.batch, self.simulation.manage.refused) = (None, Some(why.to_string())),
+        }
+    }
+
+    /// Goes to the device Manage led to, now that its page can be shown.
+    pub(super) fn go_where_manage_leads(&mut self) {
+        let Some(device) = self.simulation.manage.go.take() else { return };
+        let near = self.panel.active;
+        let place: Option<(PageId, Pt)> =
+            self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.symbol_place(device, near)).ok()).flatten();
+        self.go_to_simulated(place);
+    }
+
+    /// Shows `device` on its page, in Live.
+    fn go_to_drawn(&mut self, device: DeviceId) {
+        self.simulation.manage.go = Some(device);
+        self.shell.state.set_tab(Tab::Live);
+    }
+
+    /// Whether a button for the tests can run now, and why not.
+    pub(super) fn test_run_enabled(&self, run: SimulationRun) -> Result<(), Greyed> {
+        let editor = &self.simulation.script;
+        let testing = editor.at.is_some().then(|| tr!("simulation.script.is_running"));
+        let no_dialog = self.typed_paths().then(|| tr!("simulation.script.no_dialog"));
+        let none = editor.tests.iter().all(|t| t.script.steps.is_empty()).then(|| tr!("simulation.tests.none_to_run"));
+        let no_steps = editor.script().steps.is_empty().then(|| tr!("simulation.script.no_steps_to_run"));
+        let is_none = (editor.tests.len() == 1 && editor.script() == &super::script::empty()).then(|| tr!("simulation.tests.none_open"));
+        let running = self.simulation.manage.batch.is_some().then(|| tr!("simulation.tests.running_now"));
+        let why = match run {
+            SimulationRun::NewTest => testing,
+            SimulationRun::CopyTest | SimulationRun::DeleteTest => testing.or(is_none),
+            SimulationRun::RunTest => running.or(self.test_cannot_run()),
+            SimulationRun::RunAll if running.is_some() => None,
+            SimulationRun::RunAll => none,
+            SimulationRun::LoadTests => testing.or(no_dialog),
+            SimulationRun::SaveTest => no_steps.or(no_dialog),
+            SimulationRun::SaveAll => none.or(no_dialog),
+            SimulationRun::Run
+            | SimulationRun::Pause
+            | SimulationRun::Step
+            | SimulationRun::Reset
+            | SimulationRun::Stop
+            | SimulationRun::Speed
+            | SimulationRun::Cut
+            | SimulationRun::SupplyLost
+            | SimulationRun::MendAll
+            | SimulationRun::Flow
+            | SimulationRun::Potentials
+            | SimulationRun::Figures
+            | SimulationRun::Graph => None,
+        };
+        why.map_or(Ok(()), |why| Err(Greyed::from(why)))
+    }
+
+    /// Runs a button for the tests.
+    pub(super) fn run_of_tests(&mut self, run: SimulationRun) {
+        match run {
+            SimulationRun::NewTest => {
+                let name = self.simulation.script.free_name(tr!("simulation.tests.new_name"));
+                let script = ecad_electrical::circuits::simulation::script::Script { test: name, ..super::script::empty() };
+                self.add_test(script, false);
+            }
+            SimulationRun::CopyTest => {
+                let mut script = self.simulation.script.script().clone();
+                script.test = self.simulation.script.free_name(&script.test);
+                self.add_test(script, false);
+            }
+            SimulationRun::DeleteTest => self.delete_test(),
+            SimulationRun::RunTest => self.run_apart(false),
+            SimulationRun::RunAll if self.simulation.manage.batch.is_some() => self.simulation.manage.batch = None,
+            SimulationRun::RunAll => self.run_apart(true),
+            SimulationRun::LoadTests => self.choose_file(PickFor::Test),
+            SimulationRun::SaveTest => self.choose_file(PickFor::SaveTest(Kept::Test)),
+            SimulationRun::SaveAll => self.choose_file(PickFor::SaveTest(Kept::All)),
+            SimulationRun::Run
+            | SimulationRun::Pause
+            | SimulationRun::Step
+            | SimulationRun::Reset
+            | SimulationRun::Stop
+            | SimulationRun::Speed
+            | SimulationRun::Cut
+            | SimulationRun::SupplyLost
+            | SimulationRun::MendAll
+            | SimulationRun::Flow
+            | SimulationRun::Potentials
+            | SimulationRun::Figures
+            | SimulationRun::Graph => {}
+        }
+        self.simulation.manage.part =
+            if run == SimulationRun::RunAll && self.simulation.manage.part == Part::Results { Part::Results } else { Part::Tests };
+    }
+
+    /// Begins the test that is open, or `all` of them, without the page.
+    fn run_apart(&mut self, all: bool) {
+        self.simulation.manage.refused = None;
+        let settings = self.simulation_view().setup;
+        let Some(key_head) = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()) else { return };
+        let drawn = Drawn::new(key_head, settings.supply);
+        let editor = &self.simulation.script;
+        let begun = if all {
+            // One with no steps has nothing to run.
+            let tests: Vec<_> = editor.tests.iter().map(|t| t.script.clone()).filter(|t| !t.steps.is_empty()).collect();
+            let twice = twice(&tests);
+            if twice.is_empty() {
+                Batch::all(drawn, &TestSet { setup: settings, tests })
+            } else {
+                Err(ecad_electrical::circuits::simulation::script::Refusal::Twice(twice))
+            }
+        } else {
+            Batch::one(drawn, editor.script(), &settings)
+        };
+        match begun {
+            Ok(batch) => self.simulation.manage.batch = Some(batch),
+            Err(why) => self.simulation.manage.refused = Some(why.to_string()),
+        }
+    }
+
+    /// Simulation ▸ Manage.
+    pub(crate) fn simulation_manage(&mut self, ui: &mut egui::Ui, main: Rect) {
+        crate::shell::fill(ui, main, ecad_widgets::SHELL.backdrop);
+        crate::shell::in_rect(ui, main.shrink2(vec2(space::L, 0.0)), "ecad.simulation.manage", |ui| {
+            ui.spacing_mut().item_spacing = vec2(space::M, space::S);
+            ui.add_space(space::M);
+            ui.horizontal(|ui| {
+                ui.set_min_height(size::CONTROL);
+                let words = [tr!("publish.settings"), tr!("simulation.manage.tests"), tr!("simulation.manage.results")];
+                let mut at = PARTS.iter().position(|p| *p == self.simulation.manage.part).unwrap_or(0);
+                Segmented::new(&mut at, &words).name("ecad.simulation.manage.part").show(ui);
+                self.simulation.manage.part = PARTS.get(at).copied().unwrap_or_default();
+                prim::note(ui, tr!("simulation.manage.where"), Tone::Neutral);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.batch_line(ui));
+            });
+            ui.add_space(space::XS);
+            let Some(reading) = self.drawn() else {
+                prim::body(ui, tr!("simulation.manage.busy"), true);
+                return;
+            };
+            match self.simulation.manage.part {
+                Part::Settings => self.settings_part(ui, &reading),
+                Part::Tests => self.tests_part(ui, &reading),
+                Part::Results => self.results_part(ui),
+            }
+        });
+    }
+
+    /// The tests that run now, and what stops them.
+    fn batch_line(&mut self, ui: &mut egui::Ui) {
+        if let Some(batch) = &self.simulation.manage.batch {
+            let [done, of] = batch.count();
+            let words = tr!("simulation.tests.running", n = (done + 1).min(of), of = of, name = batch.name().to_string());
+            if ui.add(Button::new(tr!("simulation.script.stop")).kind(prim::Kind::Danger).small()).clicked() {
+                self.simulation.manage.batch = None;
+            }
+            prim::body(ui, &words, false);
+        } else if let Some(why) = self.simulation.manage.refused.as_ref().or(self.simulation.script.failed.as_ref()) {
+            let shown = prim::note(ui, why, Tone::Error);
+            ecad_widgets::live::announce_new(&shown.ctx, "ecad.simulation.manage.refused", why);
+        }
+    }
+
+    /// Changes the setup of the project. A test shown is held against it again.
+    pub(super) fn set_settings(&mut self, setup: Setup) {
+        self.keep_simulation_view(|v| v.setup = setup);
+        self.simulation.bar.supply = None;
+        self.check_script();
+    }
+
+    /// Opens the test at `place` in Tests.
+    fn show_test(&mut self, place: usize) {
+        self.open_test(place);
+        self.simulation.script.tab = ScriptTab::Steps;
+    }
+}

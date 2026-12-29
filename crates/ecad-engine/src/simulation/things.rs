@@ -435,7 +435,8 @@ impl Project {
         pages.into_iter().find_map(|page| points.iter().find_map(|t| Some((page, connection_point_position(doc, page, *t)?))))
     }
 
-    fn symbol_place(&self, device: DeviceId, near: Option<PageId>) -> Option<(PageId, Pt)> {
+    /// Where `device` is drawn: its main symbol, else one on `near`, else any.
+    pub fn symbol_place(&self, device: DeviceId, near: Option<PageId>) -> Option<(PageId, Pt)> {
         let doc = self.ledger.document();
         let head = reps::head(doc, device);
         let of = doc.representations_of(Subject::Device(device)).filter(|(_, r)| !matches!(r.form, Form::Footprint(_)));

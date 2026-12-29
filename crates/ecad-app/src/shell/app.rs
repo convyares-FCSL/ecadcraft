@@ -944,6 +944,7 @@ impl App {
         // Lets go of the file as closing the project does. The window has asked already when that would lose work.
         self.close_project();
         self.settle_pictures();
+        self.settle_results();
         self.agent.shut_down();
     }
 

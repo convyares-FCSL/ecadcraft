@@ -1,0 +1,166 @@
+//! The drawing as the circuit that is tried, read apart from any trial: what a test and a setup name in it, and what nothing is known of.
+//!
+//! # Semantics
+//! - It is of the project as it was when it was read, whatever is changed after. Whoever keeps it reads it again then.
+//! - It is a [`Ground`] for tests: with another supply coming in the drawing is read again.
+
+use std::sync::Arc;
+
+use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Kind, Names, Part, Thing, Unknown};
+use ecad_electrical::circuits::simulation::names::Named;
+use ecad_electrical::circuits::simulation::read::{Assumed, read_with};
+use ecad_electrical::circuits::simulation::record::{Shown, shown_of};
+use ecad_electrical::circuits::simulation::run::Run;
+use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, steps_for};
+use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_electrical::devices::tags;
+use ecad_model::connectivity::supply::Supply;
+use ecad_model::{DeviceId, Document};
+
+/// A drawing read as a circuit.
+pub struct Drawn {
+    doc: Arc<Document>,
+    supply: Option<Supply>,
+    named: Named,
+    /// The circuit at rest.
+    run: Run,
+}
+
+/// A thing of a circuit by its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub thing: Thing,
+    pub name: String,
+    /// What it does in the plant, as the drawing says it.
+    pub words: String,
+}
+
+/// A device nothing is known of: nothing flows through it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grey {
+    pub device: DeviceId,
+    pub name: String,
+    pub words: String,
+    /// The symbol it is drawn with.
+    pub symbol: String,
+    /// What the drawing does not say, and where to say it.
+    pub missing: Vec<Unknown>,
+}
+
+impl std::fmt::Debug for Drawn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Drawn").field("supply", &self.supply).finish_non_exhaustive()
+    }
+}
+
+impl Drawn {
+    /// `doc` with this supply coming in where it does not say one.
+    pub fn new(doc: Arc<Document>, supply: Option<Supply>) -> Drawn {
+        let read = read_with(&doc, &Assumed { incoming: supply });
+        Drawn { named: Named::of(&doc, &read), run: Run::new(read.circuit, Figures::default()), doc, supply }
+    }
+
+    pub fn names(&self) -> &dyn Names {
+        &self.named
+    }
+
+    /// The circuit at rest.
+    pub fn run(&self) -> &Run {
+        &self.run
+    }
+
+    /// Every device, channel, wire and mains that a name stands for, in the order of the circuit.
+    pub fn things(&self) -> Vec<Listed> {
+        let circuit = self.run.circuit();
+        let parts = circuit.devices.iter().enumerate().flat_map(|(i, d)| {
+            let channels = if let Some(Kind::Card(_)) = d.kind { self.channels(Part(i)) } else { Vec::new() };
+            std::iter::once(Thing::Part(Part(i))).chain(channels)
+        });
+        let wires = circuit.wires.iter().map(|w| Thing::Wire(w.id));
+        let mains = (0..circuit.mains.len()).map(Thing::Mains);
+        parts.chain(mains).chain(wires).map(|thing| Listed { thing, name: self.named.name(thing), words: self.words(thing) }).collect()
+    }
+
+    fn channels(&self, part: Part) -> Vec<Thing> {
+        use ecad_electrical::circuits::simulation::model::Moves;
+        let Some(d) = self.run.circuit().devices.get(part.0) else { return Vec::new() };
+        let Some(Kind::Card(card)) = &d.kind else { return Vec::new() };
+        let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(Thing::Output(part, n)) } else { None });
+        let values = card.value_outputs.iter().map(|x| Thing::Output(part, x.channel));
+        let inputs = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel)).map(|n| Thing::Input(part, n));
+        let mut all: Vec<Thing> = outputs.chain(values).chain(inputs).collect();
+        all.dedup();
+        all
+    }
+
+    fn words(&self, thing: Thing) -> String {
+        let device = match thing {
+            Thing::Part(part) => self.run.circuit().devices.get(part.0),
+            Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => None,
+        };
+        device.map(|d| tags::description(&self.doc, d.id)).unwrap_or_default()
+    }
+
+    /// The steps that can be added to a test for `thing`, the best first.
+    pub fn steps_for(&self, thing: Thing) -> Vec<Step> {
+        steps_for(&self.run, &self.named, thing)
+    }
+
+    /// Whether `thing` is a sensor, that can follow a device.
+    pub fn is_sensor(&self, thing: Thing) -> bool {
+        let Thing::Part(part) = thing else { return false };
+        let kind = self.run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref());
+        matches!(kind, Some(Kind::Sensor | Kind::FedSensor(_) | Kind::Transmitter(_)))
+    }
+
+    /// Whether `thing` is a device that is on and off by itself, so that a sensor can follow it.
+    pub fn can_be_followed(&self, thing: Thing) -> bool {
+        matches!(thing, Thing::Part(_)) && !self.is_sensor(thing) && shown_of(&self.run, thing).contains(&Shown::OnOff)
+    }
+
+    /// Each device nothing is known of, once.
+    pub fn grey(&self) -> Vec<Grey> {
+        let mut out: Vec<Grey> = Vec::new();
+        for (i, d) in self.run.circuit().devices.iter().enumerate().filter(|(_, d)| d.kind.is_none()) {
+            if let Some(known) = out.iter_mut().find(|g| g.device == d.id) {
+                known.missing.extend(d.unknown.iter().filter(|u| !known.missing.contains(u)).copied().collect::<Vec<_>>());
+                continue;
+            }
+            let name = tags::tag_shown_of(&self.doc, d.id).unwrap_or_else(|| self.named.name(Thing::Part(Part(i))));
+            let symbol = tags::symbol_name(&self.doc, d.id).unwrap_or_default();
+            let missing = d.unknown.clone();
+            out.push(Grey { device: d.id, name, words: tags::description(&self.doc, d.id), symbol, missing });
+        }
+        out
+    }
+
+    /// Whether the circuit takes this setup.
+    ///
+    /// # Errors
+    /// [`Refusal::Setup`] with all that is wrong with it.
+    pub fn check_setup(&self, setup: &Setup) -> Result<(), Refusal> {
+        setup.begins(self.run.circuit(), &self.named).map(|_| ())
+    }
+
+    /// Whether the circuit takes `script` with `settings` under its own setup.
+    ///
+    /// # Errors
+    /// [`Refusal`] with every step, and every part of the setup, that it does not.
+    pub fn check_test(&self, script: &Script, settings: &Setup) -> Result<(), Refusal> {
+        Runner::new(self.run.circuit(), &Setup::default(), self.over(script, settings), &self.named).map(|_| ())
+    }
+
+    /// `script` with `settings` under its own setup.
+    pub fn over(&self, script: &Script, settings: &Setup) -> Script {
+        Script { setup: script.setup.over(settings, &self.named), ..script.clone() }
+    }
+}
+
+impl Ground for Drawn {
+    fn with(&mut self, supply: Option<Supply>) -> (&Circuit, &dyn Names) {
+        if supply != self.supply {
+            *self = Drawn::new(self.doc.clone(), supply);
+        }
+        (self.run.circuit(), &self.named)
+    }
+}

@@ -154,7 +154,7 @@ fn a_persons_own_list_and_supply_are_there_after_a_restart() {
     s.h.run_steps(3);
     let kept: Vec<View> = s.h.state().shell.views.projects.values().map(|p| p.simulation.clone()).filter(|v| !v.is_empty()).collect();
     assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0].supply.as_deref(), Some("400/230 V 3~ 50 Hz"));
+    assert_eq!(kept[0].setup.supply.map(|s| s.to_string()).as_deref(), Some("400/230 V 3~ 50 Hz"));
     s.enter();
     s.press_ribbon(SimulationRun::Run);
     s.wait(1);

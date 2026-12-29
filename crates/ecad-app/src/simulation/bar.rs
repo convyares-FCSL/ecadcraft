@@ -129,7 +129,12 @@ impl App {
         let is_on = self.simulation.is_on;
         let view = self.simulation_view();
         let assumed = self.simulation.supply.filter(|_| is_on).map(|s| s.to_string());
-        let mut typed = self.simulation.bar.supply.take().unwrap_or_else(|| view.supply.unwrap_or_else(|| self.shell.state.simulated_supply.clone()));
+        let mut typed = self
+            .simulation
+            .bar
+            .supply
+            .take()
+            .unwrap_or_else(|| view.setup.supply.map_or_else(|| self.shell.state.simulated_supply.clone(), |s| s.to_string()));
         let s = ecad_widgets::SHELL;
         let c32 = ecad_widgets::color;
         let wrong = self.simulation.bar.said.troubles.first().cloned().filter(|_| is_on);
@@ -197,7 +202,7 @@ impl App {
         }
         ui.separator();
         if let Some(test) = bar.said.test {
-            let steps = self.simulation.script.script.steps.len();
+            let steps = self.simulation.script.script().steps.len();
             let (says, ink) = match test {
                 TestSaid::Running(at) => (tr!("simulation.line.test_at", step = at + 1, of = steps), s.text),
                 TestSaid::Passed => (tr!("simulation.line.test_passed").to_string(), s.ok),
@@ -279,10 +284,9 @@ impl App {
         match ecad_electrical::devices::supply::read(&typed) {
             Ok(supply) => {
                 // As every supply is written.
-                let supply = supply.to_string();
-                self.shell.state.simulated_supply = supply.clone();
+                self.shell.state.simulated_supply = supply.to_string();
                 self.simulation.bar.supply = None;
-                self.keep_simulation_view(|v| v.supply = Some(supply));
+                self.keep_simulation_view(|v| v.setup.supply = Some(supply));
                 let is_running = self.simulation.now.is_running;
                 self.start_simulation(is_running);
             }

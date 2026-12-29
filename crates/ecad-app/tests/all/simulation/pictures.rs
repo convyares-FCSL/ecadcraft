@@ -262,3 +262,135 @@ fn child_takes_the_pictures_of_a_test() {
         s.take(&to, &format!("50-speed-{name}"));
     }
 }
+
+/// The graph: a start and a stop of the pump with both cursors, low and high, the list that puts a row on it, and its own picture.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_the_graph() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::new(theme);
+        s.page("Control");
+        s.enter();
+        s.press_ribbon(SimulationRun::Graph);
+        s.aside();
+        s.take(&to, &format!("60-graph-empty-{name}"));
+        s.run_fed();
+        s.add_to_graph(START, "Add to graph: on or off");
+        s.click_with(super::graph::COIL, PointerButton::Secondary);
+        s.wait(2);
+        s.take(&to, &format!("61-add-to-graph-{name}"));
+        s.h.get_by_label("Add to graph: on or off").click();
+        s.wait(1);
+        let lamp = s.pin_of("Control", "H01");
+        s.add_to_graph(lamp, "Add to graph: on or off");
+        s.page("Field");
+        let [x, y] = s.pin_of("Field", "M01");
+        let motor = [x, y - 10.0];
+        s.add_to_graph(motor, "Add to graph: speed");
+        s.page("Control");
+        s.wait(10);
+        s.click(START);
+        s.wait(35);
+        let stop = s.pin_of("Control", "S01");
+        s.click(stop);
+        s.wait(25);
+        s.press_ribbon(SimulationRun::Pause);
+        s.aside();
+        s.take(&to, &format!("62-graph-low-{name}"));
+        let first = s.on_graph("-S02", 1_500.0, 0.0);
+        s.click_graph(first);
+        let second = s.on_graph("-K01", 5_000.0, 1.0);
+        s.click_graph(second);
+        let grip = s.h.get_by_label("Drag to make the graph higher or lower").rect().center();
+        s.hover(grip);
+        s.button(grip, PointerButton::Primary, true);
+        s.hover(grip - eframe::egui::vec2(0.0, 60.0));
+        s.hover(grip - eframe::egui::vec2(0.0, 160.0));
+        s.button(grip - eframe::egui::vec2(0.0, 160.0), PointerButton::Primary, false);
+        s.aside();
+        s.wait(1);
+        s.take(&to, &format!("63-graph-high-with-cursors-{name}"));
+        s.h.state_mut().save_graph(ecad_app::simulation::graph::GraphFile::Picture, to.join("64-graph-saved.png").to_str().unwrap());
+    }
+}
+
+/// The three parts of Manage, a set with one test that fails, and two results compared.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_manage() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::new(theme);
+        s.analogue_page();
+        s.page("Control");
+        s.enter();
+        s.run_fed();
+        s.tab(ecad_app::shell::Tab::Manage);
+        s.aside();
+        s.take(&to, &format!("70-settings-{name}"));
+        s.setup(
+            r#"{ "supply": "400/230 V 3~ 50 Hz", "start": [{ "do": "off", "what": "-Q11" }, { "do": "set", "what": "-A93:AO0", "to": 12 },
+                { "do": "off", "what": "-Q77" }], "figures": { "coil_pulls_in_ms": 40, "motor_runs_up_ms": 3000 },
+                "sensors": [{ "sensor": "-B91", "follows": "-M01", "after_ms": 2000, "to": 8 }] }"#,
+        );
+        s.wait(2);
+        s.take(&to, &format!("71-settings-filled-{name}"));
+        s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz" }"#);
+        s.h.get_by_label("Tests").click();
+        s.wait(2);
+        s.take(&to, &format!("72-tests-none-{name}"));
+        s.h.state_mut().load_test(super::manage::SET);
+        s.run_all();
+        s.aside();
+        s.take(&to, &format!("73-tests-ran-{name}"));
+        s.h.get_by_label("Change\u{2026}").click();
+        s.wait(2);
+        s.aside();
+        s.take(&to, &format!("74-setup-of-a-test-{name}"));
+        s.h.get_by_label("Back to the steps").click();
+        s.wait(1);
+        let text = std::fs::read_to_string(super::manage::SET).unwrap();
+        let path = s.file("fails.json");
+        std::fs::write(&path, text.replace(r#""-M01", "is": "off", "for_ms": 1000 }"#, r#""-M01", "is": "on", "for_ms": 1000 }"#)).unwrap();
+        s.h.state_mut().load_test(&path);
+        s.wait(2);
+        s.take(&to, &format!("75-names-that-are-there-{name}"));
+        for i in 0..s.h.query_all_by_label("Replace").count() {
+            s.h.query_all_by_label("Replace").nth(i).unwrap().click();
+            s.wait(1);
+        }
+        s.h.get_by_label("Load").click();
+        s.wait(1);
+        s.run_all();
+        s.h.get_all_by_label_contains("The motor breaker is off").next().unwrap().click();
+        s.wait(1);
+        s.aside();
+        s.take(&to, &format!("76-one-fails-{name}"));
+        s.h.get_by_label("Results").click();
+        s.wait(2);
+        s.aside();
+        s.take(&to, &format!("77-results-{name}"));
+        s.h.get_all_by_label("Compare with").next().unwrap().click();
+        s.wait(1);
+        s.h.get_all_by_label_contains("  3 tests").last().unwrap().click();
+        s.wait(2);
+        s.aside();
+        s.take(&to, &format!("78-compared-{name}"));
+    }
+}
+
+impl Stage {
+    /// The middle between the points of `tag` on the page called `page`.
+    fn pin_of(&mut self, page: &str, tag: &str) -> [f64; 2] {
+        let page = self.page(page);
+        let d = crate::pages::project_panel::doc(&mut self.h);
+        let device = *d.devices().keys().find(|c| ecad_electrical::devices::tags::tag_shown_of(&d, **c).is_some_and(|t| t.ends_with(tag))).unwrap();
+        let points = d.connection_points_of(device);
+        let at: Vec<_> = points.filter_map(|(t, _)| ecad_model::connectivity::derive::connection_point_position(&d, page, t)).collect();
+        let n = at.len() as f64;
+        [at.iter().map(|p| p.x).sum::<f64>() / n, at.iter().map(|p| p.y).sum::<f64>() / n]
+    }
+}

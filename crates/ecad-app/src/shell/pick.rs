@@ -49,6 +49,8 @@ pub enum PickFor {
     Test,
     /// Where the test shown is written, or what came of it.
     SaveTest(crate::simulation::script::Kept),
+    /// Where the graph of the circuit tried is written.
+    SaveGraph(crate::simulation::graph::GraphFile),
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -298,6 +300,11 @@ impl App {
                 let r = PickRequest::save(TESTS).title(tr!("simulation.script.save_title")).filter("JSON", &["json"]).suggested_extension("json");
                 start(None, r).file_name(self.simulation.script.file_name(*kept))
             }
+            PickFor::SaveGraph(file) => {
+                let (kind, ending) = file.kind();
+                let r = PickRequest::save(OUTPUTS).title(tr!("simulation.graph.save_title")).filter(kind, &[ending]).suggested_extension(ending);
+                start(None, r).file_name(format!("{}.{ending}", tr!("simulation.graph.file")))
+            }
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -367,6 +374,7 @@ impl App {
             PickFor::Background => self.background_file(&text),
             PickFor::Test => self.load_test(&text),
             PickFor::SaveTest(kept) => self.save_test(kept, &text),
+            PickFor::SaveGraph(file) => self.save_graph(file, &text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

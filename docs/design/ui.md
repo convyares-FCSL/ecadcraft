@@ -18,7 +18,7 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
   Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
   ending with View. Draw and Panels each show pages of their own: panel layout pages in Panels ▸ Layout, any other
   page in Draw. Simulation shows Draw's pages with the circuit working on them: a click there works a device and changes nothing of the
-  project, and leaving it ends the trial.
+  project, and leaving it ends the trial. What is set up, tested and found stands in its tab Manage, with all the width.
 - **Only the person changes workspace.** They choose one, or press what leads somewhere (**Go to**, a link, a pick in
   Search commands). Picking a page in the Browser or the bottom bar, stepping the pages, adding or deleting one, undo and an agent
   never do: a page of the other workspace waits there, and the app says where. A workspace with no page to show has
@@ -62,7 +62,8 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9 for the first nine), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
-| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection, or in Simulation **Operate**, **Watch** and **Script**; the Agent panel while agent access is on |
+| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection, or in Simulation ▸ Live **Operate**, **Watch** and **Script** (Manage has none); the Agent panel while agent access is on |
+| Graph | 290 px at first, in Simulation ▸ Live and hidden until it is asked for | What things did over time, over the foot of the page |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
 - **Cards float and stay open.** The left cards float over the drawing with a shadow; the drawing never moves for

@@ -1,7 +1,9 @@
 //! What a trial says in words, in the language shown.
 
 use ecad_electrical::circuits::simulation::page::Offer;
+use ecad_electrical::circuits::simulation::record::{Change, Row, Shown};
 use ecad_electrical::circuits::simulation::run::{Act, State};
+use ecad_electrical::circuits::simulation::script::Measure;
 use ecad_electrical::circuits::simulation::signals::{Span, Value};
 use ecad_engine::simulation::things::{Happened, Reading};
 use ecad_text_macros::tr;
@@ -146,4 +148,32 @@ pub(crate) fn happened(what: &Happened) -> String {
         Happened::Tripped => tr!("simulation.trouble.by_hand").into(),
         Happened::BurntOut => tr!("simulation.trouble.burnt_out").into(),
     }
+}
+
+/// What a row of the graph shows of its thing.
+pub(crate) fn shown(shown: Shown) -> &'static str {
+    match shown {
+        Shown::OnOff => tr!("simulation.graph.on_off"),
+        Shown::Figure(Measure::Amps) => tr!("simulation.graph.amps"),
+        Shown::Figure(Measure::Volts) => tr!("simulation.graph.volts"),
+        Shown::Figure(Measure::Speed) => tr!("simulation.graph.speed"),
+        Shown::Figure(Measure::Value) => tr!("simulation.graph.value"),
+    }
+}
+
+/// What a row of the graph was at some time. Blank where it had not begun.
+pub(crate) fn change(of: Option<Change>, row: &Row) -> String {
+    let Some(change) = of else { return String::new() };
+    let Some(is) = change.is else { return tr!("wires.rating.not_known").into() };
+    match row.shown {
+        Shown::OnOff => state(if is > 0.0 { State::On } else { State::Off }),
+        Shown::Figure(Measure::Amps) => amps(is, !change.at_least),
+        Shown::Figure(Measure::Volts) => volts(is),
+        Shown::Figure(Measure::Speed | Measure::Value) => format!("{} {}", number(is), row.unit).trim_end().to_string(),
+    }
+}
+
+/// `20 ms`, `1.25 s`.
+pub(crate) fn time(ms: u64) -> String {
+    if ms < 1000 { format!("{ms} ms") } else { format!("{:.3} s", ms as f64 / 1000.0) }
 }

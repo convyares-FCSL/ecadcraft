@@ -4,6 +4,7 @@
 //! - A test ([`Script`]) begins with the circuit as drawn, at time 0. While it runs its circuit is the one the trial shows, so the pages,
 //!   the lists and why something is off are read as ever, and its time is the trial's: it goes slower, faster, step by step or stands still.
 //! - When it is over, or is stopped, the circuit stands as it left it and goes on from there.
+//! - The setup of the project goes under that of a test ([`Trial::over`]): where both say the same thing the test is heard.
 //! - What came of its steps is followed while it runs, but for one with more than [`FOLLOWED`] steps in all: of that it is told at its end.
 //! - Nothing of a test is kept in the project. Its file, and that of its [`Outcome`], are text that whoever shows it hands over.
 
@@ -49,6 +50,11 @@ impl Trial {
     /// [`Refusal`] with every step that does not.
     pub fn check_test(&self, script: &Script) -> Result<(), Refusal> {
         self.runner(script).map(|_| ())
+    }
+
+    /// `script` with `settings` under its own setup.
+    pub fn over(&self, script: &Script, settings: &Setup) -> Script {
+        Script { setup: script.setup.over(settings, &self.named), ..script.clone() }
     }
 
     fn runner(&self, script: &Script) -> Result<Runner, Refusal> {
@@ -98,7 +104,12 @@ impl Trial {
 
     pub(super) fn advance_test(&mut self, ms: u32) {
         let Some(mut test) = self.test.take() else { return };
-        test.runner.advance(ms);
+        if self.record.rows().is_empty() {
+            test.runner.advance(ms);
+        } else {
+            let record = &mut self.record;
+            test.runner.advance_with(ms, |now| record.take(now));
+        }
         let at = test.runner.at_step();
         if at.is_none() {
             self.test = Some(test);
@@ -184,5 +195,13 @@ pub fn read_file(path: &str) -> Result<String, ProjectError> {
 /// # Errors
 /// The file system's error, naming the file.
 pub fn write_file(path: &str, text: &str) -> Result<(), ProjectError> {
-    disk::write_replacing(Path::new(path), text.as_bytes()).map_err(|e| ProjectError::refused(format!("{path}: {e}")))
+    write_bytes(path, text.as_bytes())
+}
+
+/// Writes `bytes` as the file at `path`, in place of one there is.
+///
+/// # Errors
+/// The file system's error, naming the file.
+pub fn write_bytes(path: &str, bytes: &[u8]) -> Result<(), ProjectError> {
+    disk::write_replacing(Path::new(path), bytes).map_err(|e| ProjectError::refused(format!("{path}: {e}")))
 }

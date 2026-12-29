@@ -1,6 +1,6 @@
-//! What the buttons of Simulation ▸ Live do, when they can, and the lists under **Speed** and **Supply lost**.
+//! What the buttons of Simulation do, when they can, and the lists under **Speed** and **Supply lost**.
 
-use ecad_engine::simulation::{Shows, Trial};
+use ecad_engine::simulation::{STEP_MS, Shows, Trial};
 use ecad_text_macros::tr;
 use eframe::egui::{self, Rect};
 
@@ -12,7 +12,7 @@ use crate::shell::ribbon::Greyed;
 const SUPPLY_LOST: Run = Run::Shell(ShellRun::Simulation(SimulationRun::SupplyLost));
 const SPEED: Run = Run::Shell(ShellRun::Simulation(SimulationRun::Speed));
 /// How many times as fast as real time the circuit can go.
-const SPEEDS: [f64; 4] = [0.1, 0.5, 1.0, 10.0];
+pub(super) const SPEEDS: [f64; 4] = [0.1, 0.5, 1.0, 10.0];
 
 impl App {
     /// Whether a button of the ribbon can run now, and why not.
@@ -27,7 +27,16 @@ impl App {
             | SimulationRun::Speed
             | SimulationRun::Flow
             | SimulationRun::Potentials
-            | SimulationRun::Figures => Ok(()),
+            | SimulationRun::Figures
+            | SimulationRun::Graph => Ok(()),
+            SimulationRun::NewTest
+            | SimulationRun::CopyTest
+            | SimulationRun::DeleteTest
+            | SimulationRun::RunTest
+            | SimulationRun::RunAll
+            | SimulationRun::LoadTests
+            | SimulationRun::SaveTest
+            | SimulationRun::SaveAll => self.test_run_enabled(run),
             SimulationRun::Pause | SimulationRun::Reset | SimulationRun::Stop => on(),
             SimulationRun::Cut | SimulationRun::SupplyLost => by_hand(),
             SimulationRun::MendAll => {
@@ -48,7 +57,19 @@ impl App {
             SimulationRun::Flow => s.shows.flow,
             SimulationRun::Potentials => s.shows.potentials,
             SimulationRun::Figures => s.shows.figures,
-            SimulationRun::Step | SimulationRun::Reset | SimulationRun::Stop | SimulationRun::MendAll => false,
+            SimulationRun::Graph => s.graph.is_on,
+            SimulationRun::RunAll => s.manage.batch.is_some(),
+            SimulationRun::Step
+            | SimulationRun::Reset
+            | SimulationRun::Stop
+            | SimulationRun::MendAll
+            | SimulationRun::NewTest
+            | SimulationRun::CopyTest
+            | SimulationRun::DeleteTest
+            | SimulationRun::RunTest
+            | SimulationRun::LoadTests
+            | SimulationRun::SaveTest
+            | SimulationRun::SaveAll => false,
         }
     }
 
@@ -80,15 +101,25 @@ impl App {
             SimulationRun::Flow => self.show_simulated(|s| s.flow = !s.flow),
             SimulationRun::Potentials => self.show_simulated(|s| s.potentials = !s.potentials),
             SimulationRun::Figures => self.show_simulated(|s| s.figures = !s.figures),
+            SimulationRun::Graph => self.simulation.graph.is_on = !self.simulation.graph.is_on,
+            SimulationRun::NewTest
+            | SimulationRun::CopyTest
+            | SimulationRun::DeleteTest
+            | SimulationRun::RunTest
+            | SimulationRun::RunAll
+            | SimulationRun::LoadTests
+            | SimulationRun::SaveTest
+            | SimulationRun::SaveAll => self.run_of_tests(run),
         }
         self.read_simulation();
     }
 
-    /// Changes what is shown on the page.
-    fn show_simulated(&mut self, change: impl FnOnce(&mut Shows)) {
+    /// Changes what is shown on the page, for this project from now on.
+    pub(super) fn show_simulated(&mut self, change: impl FnOnce(&mut Shows)) {
         change(&mut self.simulation.shows);
         let shows = self.simulation.shows;
         self.trial_mut(|p| p.trial_mut().map(|t| t.shows = shows));
+        self.keep_simulation_view(|v| v.shows = Some(shows).filter(|s| *s != Shows::default()));
     }
 
     /// Whether the list under the button that does `run` is open.
@@ -138,6 +169,14 @@ impl App {
     pub fn set_simulation_speed(&mut self, speed: f64) {
         self.simulation.speed = speed;
         self.trial_mut(|p| p.trial_mut().map(|t| t.set_speed(speed)));
+        self.keep_simulation_view(|v| v.speed = Some(speed).filter(|s| *s != 1.0));
+    }
+
+    /// Has a single step of the circuit take `ms`.
+    pub(super) fn set_simulation_step(&mut self, ms: u32) {
+        self.simulation.step_ms = ms;
+        self.trial_mut(|p| p.trial_mut().map(|t| t.step_ms = ms));
+        self.keep_simulation_view(|v| v.step_ms = Some(ms).filter(|ms| *ms != STEP_MS));
     }
 
     /// Each supply with a tick while it is there, under the button at `under` while the list is open.

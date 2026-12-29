@@ -3,9 +3,11 @@
 
 use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::page::{Box2, Offer};
+use ecad_electrical::circuits::simulation::record::Shown;
 use ecad_electrical::circuits::simulation::run::{Act, Open, Why};
 use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_engine::simulation::Picture;
+use ecad_engine::simulation::graph::GraphRow;
 use ecad_model::{PageId, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
@@ -64,6 +66,8 @@ struct Menu {
     offers: Vec<Offer>,
     can_operate: bool,
     can_watch: bool,
+    /// What of it can be put on the graph and is not there.
+    graph: Vec<Shown>,
     is_off: bool,
     why: Option<Reason>,
     /// The values it takes, the one being typed, and why it was refused.
@@ -115,6 +119,7 @@ enum Chosen {
     /// The value typed.
     Value(f64),
     Add(List),
+    Graph(Shown),
     Why,
     GoTo(Option<(PageId, Pt)>),
 }
@@ -235,7 +240,21 @@ impl App {
     }
 
     fn open_offers(&mut self, at: Pos2) {
-        let Some(under) = self.simulation.mouse.under.clone() else { return };
+        if let Some(under) = self.simulation.mouse.under.clone() {
+            self.open_list(under, at);
+        }
+    }
+
+    /// The list of `thing`, for a right-click on its row in the panel.
+    pub(crate) fn open_offers_of(&mut self, thing: Thing, at: Pos2) {
+        let near = self.panel.active;
+        let place = self.trial(|p, _| p.trial_place(thing, near)).flatten().map_or(Pt::new(0.0, 0.0), |(_, at)| at);
+        if let Some(under) = self.under(thing, place) {
+            self.open_list(under, at);
+        }
+    }
+
+    fn open_list(&mut self, under: Under, at: Pos2) {
         let thing = under.thing;
         let view = self.simulation_view();
         let read = self.trial(|_, t| {
@@ -249,13 +268,16 @@ impl App {
             let run = t.run();
             let now = if let Thing::Input(part, channel) = thing { run.forced_to(part, channel) } else { run.set_to(thing) };
             let typed = now.or_else(|| run.value(thing)?.is).map(words::number).unwrap_or_default();
-            (t.offers(thing), t.control(thing).is_some() && is_free(List::Operate), is_free(List::Watch), is_off, t.takes(thing), typed)
+            let is_new = |shown: &Shown| kept.as_ref().is_some_and(|kept| !view.graph.contains(&GraphRow::new(kept.clone(), *shown)));
+            let graph: Vec<Shown> = t.can_show(thing).into_iter().filter(is_new).collect();
+            let lists = [t.control(thing).is_some() && is_free(List::Operate), is_free(List::Watch)];
+            (t.offers(thing), lists, graph, is_off, t.takes(thing), typed)
         });
-        let Some((offers, can_operate, can_watch, is_off, takes, typed)) = read else { return };
+        let Some((offers, [can_operate, can_watch], graph, is_off, takes, typed)) = read else { return };
         self.simulation.last = Some(thing);
         let on_list = |list: List| view.own(list).is_none() && self.simulation.lists.of(list).iter().any(|r| r.thing == thing);
         let (can_operate, can_watch) = (can_operate && !on_list(List::Operate), can_watch && !on_list(List::Watch));
-        self.simulation.mouse.menu = Some(Menu { at, under, offers, can_operate, can_watch, is_off, why: None, takes, typed, refused: None });
+        self.simulation.mouse.menu = Some(Menu { at, under, offers, can_operate, can_watch, graph, is_off, why: None, takes, typed, refused: None });
     }
 
     /// Puts `thing` on a list, which is a person's own from then on.
@@ -407,6 +429,10 @@ impl App {
                 self.simulation.mouse.menu = None;
                 self.add_to_list(thing, list);
             }
+            Some(Chosen::Graph(shown)) => {
+                self.simulation.mouse.menu = None;
+                self.add_to_graph(thing, shown);
+            }
             Some(Chosen::Why) => {
                 let why = self.why_off(thing);
                 if let Some(menu) = &mut self.simulation.mouse.menu {
@@ -469,10 +495,21 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
             chosen = value_field(ui, menu, takes).map(Chosen::Value).or(chosen);
         }
     }
-    rule(ui, lists.iter().any(|(can, ..)| *can));
+    rule(ui, lists.iter().any(|(can, ..)| *can) || !menu.graph.is_empty());
     for (_, list, words) in lists.into_iter().filter(|(can, ..)| *can) {
         if row(ui, words) {
             chosen = Some(Chosen::Add(list));
+        }
+    }
+    for shown in &menu.graph {
+        // A thing with one measure needs no word for it.
+        let words = if menu.graph.len() == 1 {
+            tr!("simulation.graph.add").to_string()
+        } else {
+            tr!("simulation.graph.add_what", what = words::shown(*shown))
+        };
+        if row(ui, &words) {
+            chosen = Some(Chosen::Graph(*shown));
         }
     }
     chosen

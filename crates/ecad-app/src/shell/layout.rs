@@ -195,6 +195,9 @@ pub(crate) fn right_width(workspace: Workspace, builder: bool) -> f32 {
 /// The width of the cards at `side` in a window `window` wide: the one its edge was dragged to, never less than
 /// [`SIDE_LEAST`] or what the view's content needs, nor more than a third of the window, or the view's own until then.
 pub(crate) fn side_width(state: &ShellState, side: Column, window: f32) -> f32 {
+    if side == Column::Right && state.no_right() {
+        return 0.0;
+    }
     // The symbol builder and Publish have content of a fixed width.
     let (own, content) = match side {
         Column::Left => (LEFT_FLOAT_W, 0.0),
@@ -293,7 +296,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     };
     // Simulation's panel stands over the page as the cards do.
     let floats = own_right && draw;
-    let over_page = if state.workspace == Workspace::Simulation { crate::simulation::bar::HEIGHT } else { 0.0 };
+    let over_page = if state.workspace == Workspace::Simulation && draw { crate::simulation::bar::HEIGHT } else { 0.0 };
     // Library and Publish draw their own right column.
     let own_column = if floats {
         let left = (window.right() - inset - right_w).max(window.left());
@@ -411,7 +414,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     if floats {
         right_cover = Some(own_column.left());
     }
-    if own_right {
+    if own_right && !state.no_right() {
         edges[Column::Right as usize] = Some(Edge::of(own_column, own_column.right()));
     }
     // A free card keeps its spot, kept inside the window; the dragged one follows the pointer.

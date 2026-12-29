@@ -12,11 +12,17 @@
 //! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
 //!
-//! - A trial can assume what the drawing does not say, the supply that comes in ([`Assumed`]). That is never stored in the project.
+//! - A trial can be set up with what the drawing does not say ([`Setup`]): the supply that comes in, how devices stand at the start, other
+//!   figures, sensors that follow a device. That is never stored in the project.
+//! - What the things of a [`graph`] do is recorded at every step.
 //!
 //! What a line, a symbol or a click means is `ecad-electrical`'s
 //! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
 
+pub mod batch;
+pub mod drawn;
+pub mod graph;
+pub mod results;
 pub mod tests;
 pub mod things;
 
@@ -24,14 +30,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
-use ecad_electrical::circuits::simulation::model::{Figures, Part, Thing};
+use ecad_electrical::circuits::simulation::model::{Part, Thing};
 use ecad_electrical::circuits::simulation::names::Named;
 use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
 use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_with};
-use ecad_electrical::circuits::simulation::run::{Act, Refused, Run, Source};
-use ecad_electrical::circuits::simulation::script::Outcome;
+use ecad_electrical::circuits::simulation::record::Record;
+use ecad_electrical::circuits::simulation::run::{Act, Begins, Refused, Run, Source};
+use ecad_electrical::circuits::simulation::script::{Outcome, Refusal};
+use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_model::{PageId, Pt, WireId};
+use serde::{Deserialize, Serialize};
 
 use crate::ProjectError;
 use crate::pointer::kind::classify;
@@ -54,13 +63,16 @@ pub enum NotDone {
 /// The most milliseconds of the circuit that pass in one call, so that a slow frame never holds the window up. A frame at the highest
 /// speed is within it.
 pub const MOST_MS: u32 = 500;
-/// The milliseconds of a single step: what a contactor takes to pull in.
+/// The milliseconds of a single step when nothing else is said: what a contactor takes to pull in.
 pub const STEP_MS: u32 = 20;
+/// The shortest and the longest step.
+pub const STEPS_MS: std::ops::RangeInclusive<u32> = 1..=MOST_MS;
 /// How slow and how fast it can go, as times real time.
 pub const SPEEDS: std::ops::RangeInclusive<f64> = 0.01..=10.0;
 
 /// What is shown of a trial over the page. The [`Picture`] has all of it whatever is chosen here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Shows {
     /// The way the current goes, moving along the lines.
     pub flow: bool,
@@ -101,12 +113,17 @@ pub struct Trial {
     named: Named,
     /// The circuit as it stands while no test drives it: [`Trial::run`] is the one that is shown.
     run: Run,
+    /// How it begins, also after a reset.
+    begins: Begins,
+    record: Record,
     test: Option<Box<tests::Test>>,
     /// What came of the test that runs, or that was the last thing done.
     outcome: Option<Arc<Outcome>>,
     /// Time passes. A paused one still takes what a person does.
     pub is_running: bool,
     speed: f64,
+    /// The milliseconds of a single step, within [`STEPS_MS`].
+    pub step_ms: u32,
     /// Time that went by and was too short for a millisecond of the circuit.
     left_ms: f64,
     pub shows: Shows,
@@ -122,17 +139,22 @@ pub struct Trial {
 }
 
 impl Trial {
-    fn of(doc: &ecad_model::Document, assumed: &Assumed) -> Trial {
-        let read = read_with(doc, assumed);
-        Trial {
+    fn of(doc: &ecad_model::Document, setup: &Setup) -> Result<Trial, Refusal> {
+        let read = read_with(doc, &Assumed { incoming: setup.supply });
+        let named = Named::of(doc, &read);
+        let begins = setup.begins(&read.circuit, &named)?;
+        Ok(Trial {
             index: Index::of(doc, &read),
-            named: Named::of(doc, &read),
-            run: Run::new(read.circuit.clone(), Figures::default()),
+            named,
+            run: Run::new(read.circuit.clone(), begins.clone()),
+            begins,
+            record: Record::new(),
             test: None,
             outcome: None,
             read,
             is_running: true,
             speed: 1.0,
+            step_ms: STEP_MS,
             left_ms: 0.0,
             shows: Shows::default(),
             failed: BTreeSet::new(),
@@ -140,7 +162,7 @@ impl Trial {
             cut_on: BTreeMap::new(),
             moved: 0,
             pages: BTreeMap::new(),
-        }
+        })
     }
 
     /// The drawing as a circuit.
@@ -153,11 +175,12 @@ impl Trial {
         self.test.as_ref().map_or(&self.run, |t| t.run())
     }
 
-    /// Everything as drawn, at time 0. It goes on running or stays paused, at the same speed. A test ends.
+    /// Everything as it began, at time 0. It goes on running or stays paused, at the same speed. A test ends.
     pub fn reset(&mut self) {
         self.test = None;
         self.outcome = None;
-        self.run.reset();
+        // A test that ran may have begun otherwise.
+        self.run = Run::new(self.read.circuit.clone(), self.begins.clone());
         self.begin_anew();
     }
 
@@ -169,6 +192,7 @@ impl Trial {
         self.failed.clear();
         self.lost.clear();
         self.cut_on.clear();
+        self.record_anew();
         self.moved += 1;
     }
 
@@ -201,10 +225,10 @@ impl Trial {
         self.pass(due as u32)
     }
 
-    /// Pauses it, and lets [`STEP_MS`] pass.
+    /// Pauses it, and lets a single step pass.
     pub fn step(&mut self) {
         self.is_running = false;
-        self.pass(STEP_MS);
+        self.pass(self.step_ms.clamp(*STEPS_MS.start(), *STEPS_MS.end()));
     }
 
     fn pass(&mut self, ms: u32) -> bool {
@@ -213,8 +237,11 @@ impl Trial {
         }
         if self.test.is_some() {
             self.advance_test(ms);
-        } else {
+        } else if self.record.rows().is_empty() {
             self.run.advance(ms);
+        } else {
+            let Trial { run, record, .. } = self;
+            run.advance_with(ms, |now| record.take(now));
         }
         self.moved += 1;
         true
@@ -269,6 +296,7 @@ impl Trial {
             }
             Act::GiveBack(source) => self.lost.retain(|s| *s != source),
         }
+        self.note();
         self.moved += 1;
         Ok(())
     }
@@ -290,18 +318,19 @@ impl Project {
     /// # Errors
     /// An earlier state of the project is shown.
     pub fn start_trial(&mut self) -> Result<&mut Trial, ProjectError> {
-        self.start_trial_with(&Assumed::default())
+        self.start_trial_with(&Setup::default())
     }
 
-    /// [`Project::start_trial`] with what is `assumed` where the drawing does not say it.
+    /// [`Project::start_trial`] set up as `setup` says.
     ///
     /// # Errors
-    /// As [`Project::start_trial`].
-    pub fn start_trial_with(&mut self, assumed: &Assumed) -> Result<&mut Trial, ProjectError> {
+    /// As [`Project::start_trial`]; the setup names or does something that the circuit does not have or take.
+    pub fn start_trial_with(&mut self, setup: &Setup) -> Result<&mut Trial, ProjectError> {
         if self.display.revision_view.is_some() {
             return Err(ProjectError::refused(PAST));
         }
-        Ok(self.display.trial.insert(Box::new(Trial::of(self.ledger.document(), assumed))))
+        let trial = Trial::of(self.ledger.document(), setup).map_err(|why| ProjectError::refused(why.to_string()))?;
+        Ok(self.display.trial.insert(Box::new(trial)))
     }
 
     /// Ends the trial. Nothing of it stays.

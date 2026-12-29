@@ -164,7 +164,7 @@ impl Workspace {
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Checks, Tab::View],
             Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
-            Workspace::Simulation => &[Tab::Live, Tab::View],
+            Workspace::Simulation => &[Tab::Live, Tab::Manage, Tab::View],
         }
     }
 
@@ -177,7 +177,8 @@ impl Workspace {
     /// there is shown in Draw.
     pub fn shows_page(self, tab: Tab) -> bool {
         match self {
-            Workspace::Draw | Workspace::Simulation => true,
+            Workspace::Draw => true,
+            Workspace::Simulation => tab != Tab::Manage,
             Workspace::Panels => matches!(tab, Tab::Layout | Tab::ThreeD | Tab::View),
             _ => false,
         }
@@ -226,6 +227,8 @@ pub enum Tab {
     Images,
     /// Simulation ▸ Live: the page with the circuit working on it.
     Live,
+    /// Simulation ▸ Manage: how it is set up, its tests and what came of them.
+    Manage,
 }
 
 impl Tab {
@@ -261,6 +264,7 @@ impl Tab {
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
             Tab::Images => tr!("library.images.tab"),
             Tab::Live => tr!("simulation.live"),
+            Tab::Manage => tr!("simulation.manage"),
         }
     }
 }
@@ -591,6 +595,11 @@ impl ShellState {
         }
     }
 
+    /// Whether the view shown has all the width: Simulation ▸ Manage has no column at the right.
+    pub(crate) fn no_right(&self) -> bool {
+        self.workspace == Workspace::Simulation && self.tab() == Tab::Manage && !self.text_panel && !self.agent_over
+    }
+
     /// The tab the workspace shown shows.
     pub fn tab(&self) -> Tab {
         self.tab_of(self.workspace)
@@ -649,12 +658,12 @@ pub struct ProjectViews {
     pub last_page: Option<String>,
     /// The output set Publish showed last, by its ID; none: Full booklet.
     pub output_set: Option<String>,
-    /// What the person keeps for trying its circuit: their lists and the supply they gave.
+    /// What the person keeps for trying its circuit: how it is set up, their lists and the rows of the graph.
     #[serde(skip_serializing_if = "crate::simulation::lists::View::is_empty")]
     pub simulation: crate::simulation::lists::View,
-    /// The test last open for its circuit, as the text of its file.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub simulated_test: Option<String>,
+    /// The tests of its circuit.
+    #[serde(skip_serializing_if = "crate::simulation::script::KeptTests::is_empty")]
+    pub simulated_tests: crate::simulation::script::KeptTests,
     /// When it was last opened, as a counter (larger is more recent).
     pub opened: u64,
 }

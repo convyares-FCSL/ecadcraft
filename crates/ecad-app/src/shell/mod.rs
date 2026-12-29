@@ -776,6 +776,7 @@ impl App {
             }
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
+            Workspace::Simulation if self.shell.state.no_right() => {}
             Workspace::Simulation if !self.shell.state.text_panel => self.simulation_panel(ui, slots.right),
             _ => crate::inspector::show(self, ui, &slots),
         }
@@ -879,6 +880,7 @@ impl App {
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
             Workspace::Panels if tab == Tab::ThreeD && self.project_open() => self.three_d_card(ui, slots.main),
+            Workspace::Simulation if tab == Tab::Manage && self.project_open() => self.simulation_manage(ui, slots.main),
             Workspace::Draw | Workspace::Panels | Workspace::Simulation if self.shell.no_page => self.empty_screen(ui, slots.main),
             _ => {}
         }
@@ -921,7 +923,7 @@ impl App {
     /// Fit the page shown with its frame and title block visible and a 24 px margin;
     /// a page without a frame fits its drawing.
     pub fn fit_sheet(&mut self) -> bool {
-        let Some(rect) = self.shell.slots.map(|s| s.clear()) else { return false };
+        let Some(rect) = self.shell.slots.map(|s| self.clear_of_graph(s.clear())) else { return false };
         self.fit_sheet_in(rect)
     }
 

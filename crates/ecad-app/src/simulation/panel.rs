@@ -57,6 +57,8 @@ enum Did {
     /// The list is to follow the page again.
     Follow(List),
     GoTo(Thing),
+    /// The list a right-click on it on the page opens.
+    Menu(Thing, egui::Pos2),
 }
 
 impl App {
@@ -126,6 +128,7 @@ impl App {
                 self.read_simulation();
             }
             Some(Did::GoTo(thing)) => self.go_to_thing(thing),
+            Some(Did::Menu(thing, at)) => self.open_offers_of(thing, at),
             None => {}
         }
     }
@@ -313,6 +316,11 @@ fn line_of(ui: &mut egui::Ui, salt: &str, row: &Row, below: f32, add: impl FnOnc
     let name = name.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{label}\n{}", tr!("simulation.row_goes")));
     if name.clicked() {
         out = Some(One::Did(Did::GoTo(row.thing)));
+    }
+    if name.secondary_clicked()
+        && let Some(at) = name.interact_pointer_pos()
+    {
+        out = Some(One::Did(Did::Menu(row.thing, at)));
     }
     out
 }

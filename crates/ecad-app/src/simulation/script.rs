@@ -1,21 +1,24 @@
-//! The test a person builds for the circuit, step by step, and what came of it when it ran.
+//! The tests a person has for the circuit, the one that is open step by step, and what came of it when it ran.
 //!
 //! # Semantics
-//! - The test last open is kept for the project as the window's own state, as the text of its file, and is there again next time. The
-//!   project knows nothing of it: a file is how it is given to someone else.
-//! - It is read and written by [`Script::from_json`] and [`Script::to_json`] alone. Text that is no test is refused with each thing that
-//!   is wrong at its step, and the test there was stays.
+//! - **There is one place for them** ([`Editor`]): the section **Script** of Live and **Tests** of Manage show the same test.
+//! - They are kept for the project as the window's own state, each as the text of its file, and are there again next time. The project
+//!   knows nothing of them: a file is how they are given to someone else. A test says whether it is as its file has it.
+//! - A test is read and written by [`Script::from_json`] and [`Script::to_json`] alone, several by [`TestSet`]. Text that is no test is
+//!   refused with each thing that is wrong at its step, and the test there was stays.
 //! - A step whose thing the circuit does not have, or does not fit, is said at that step as soon as a circuit is tried. The test does not
 //!   run then.
-//! - While it runs it is not changed, and the page is the test's ([`ecad_engine::simulation::tests`]).
+//! - The settings of the project hold for a test where it does not say otherwise itself.
+//! - While it runs on the page it is not changed, and the page is the test's ([`ecad_engine::simulation::tests`]).
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{Outcome, Refusal, Script, Step};
+use ecad_electrical::circuits::simulation::script::{MOST_TESTS, Outcome, Refusal, Script, Step, TestSet};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::export::dxf;
-use ecad_engine::simulation::{Trial, tests};
+use ecad_engine::simulation::{STEP_MS, Trial, tests};
 use ecad_text_macros::tr;
+use serde::{Deserialize, Serialize};
 
 use crate::shell::app::App;
 
@@ -28,6 +31,40 @@ pub enum Kept {
     Test,
     /// What came of it.
     Outcome,
+    /// Every test there is, with the settings.
+    All,
+    /// What came of the run picked in Results.
+    Ran,
+}
+
+/// The tests of a project between two sessions.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeptTests {
+    pub tests: Vec<KeptTest>,
+    /// The one that is open, by its place.
+    pub open: usize,
+}
+
+impl KeptTests {
+    /// Whether there is none.
+    pub fn is_empty(&self) -> bool {
+        self.tests.is_empty()
+    }
+}
+
+/// A test as it is kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeptTest {
+    /// The text of its file.
+    pub text: String,
+    /// A file has it like this.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub saved: bool,
+    /// How it went last, unless it was changed since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passed: Option<bool>,
 }
 
 /// What the section shows.
@@ -57,12 +94,35 @@ pub(super) struct Wrong {
     pub(super) why: String,
 }
 
-/// The test and how it is shown.
+/// One of the tests.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Entry {
+    pub(super) script: Script,
+    pub(super) kept: KeptTest,
+    /// What came of it last, until it is changed or the program ends.
+    pub(super) outcome: Option<Arc<Outcome>>,
+}
+
+impl Entry {
+    pub(super) fn new(script: Script, saved: bool) -> Entry {
+        let text = script.to_json().unwrap_or_default();
+        Entry { script, kept: KeptTest { text, saved, passed: None }, outcome: None }
+    }
+}
+
+/// The tests, and how the open one is shown.
 #[derive(Debug)]
 pub(crate) struct Editor {
-    /// The project it is for.
+    /// The project they are for.
     pub(super) of: Option<String>,
-    pub(super) script: Script,
+    /// At least one.
+    pub(super) tests: Vec<Entry>,
+    /// The one that is open, by its place.
+    pub(super) open: usize,
+    /// One with nothing in it.
+    pub(super) none: Script,
+    /// What a person is asked before a test is lost.
+    pub(super) asking: Option<super::load::Asking>,
     /// The test as text, as a person may be changing it.
     pub(super) text: String,
     /// The text is not that of the test.
@@ -91,7 +151,10 @@ impl Default for Editor {
     fn default() -> Editor {
         Editor {
             of: None,
-            script: empty(),
+            tests: vec![Entry::new(empty(), false)],
+            open: 0,
+            none: empty(),
+            asking: None,
             text: String::new(),
             is_changed: false,
             wrong: Vec::new(),
@@ -109,12 +172,12 @@ impl Default for Editor {
     }
 }
 
-fn empty() -> Script {
+pub(super) fn empty() -> Script {
     Script { test: String::new(), notes: None, repeat: 1, setup: Setup::default(), steps: Vec::new() }
 }
 
 /// What is wrong, step by step.
-fn wrongs(refusal: &Refusal) -> Vec<Wrong> {
+pub(super) fn wrongs(refusal: &Refusal) -> Vec<Wrong> {
     match refusal {
         Refusal::Several(all) => all.iter().flat_map(wrongs).collect(),
         Refusal::Steps(steps) => steps.iter().map(|w| Wrong { step: w.step.checked_sub(1), why: w.why.to_string() }).collect(),
@@ -126,18 +189,35 @@ fn wrongs(refusal: &Refusal) -> Vec<Wrong> {
 }
 
 impl Editor {
-    fn show(&mut self, script: Script) {
-        self.text = script.to_json().unwrap_or_default();
-        self.script = script;
+    /// The test that is open.
+    pub(super) fn script(&self) -> &Script {
+        self.tests.get(self.open).map_or(&self.none, |t| &t.script)
+    }
+
+    /// Shows the test that is open as it is.
+    fn show(&mut self) {
+        self.text = self.tests.get(self.open).map(|t| t.kept.text.clone()).unwrap_or_default();
         (self.is_changed, self.typing, self.failed) = (false, None, None);
         self.refused.clear();
     }
 
+    /// A name that no test has: `name`, or that with a number.
+    pub(super) fn free_name(&self, name: &str) -> String {
+        let is_free = |name: &str| self.tests.iter().all(|t| t.script.test != name);
+        if is_free(name) {
+            return name.to_string();
+        }
+        // One of so many is free.
+        (2..=self.tests.len() + 2).map(|n| format!("{name} ({n})")).find(|n| is_free(n)).unwrap_or_default()
+    }
+
     /// The name offered for a file of it.
     pub(crate) fn file_name(&self, kept: Kept) -> String {
-        let name = Some(self.script.test.trim()).filter(|n| !n.is_empty()).unwrap_or(tr!("simulation.script.file"));
+        let name = Some(self.script().test.trim()).filter(|n| !n.is_empty()).unwrap_or(tr!("simulation.script.file"));
         let name = match kept {
             Kept::Test => name.to_string(),
+            Kept::All => tr!("simulation.tests.all_file").to_string(),
+            Kept::Ran => tr!("simulation.results.file").to_string(),
             Kept::Outcome => tr!("simulation.script.result_file", name = name),
         };
         format!("{}.json", dxf::file_name("", "", &name).trim_end_matches(".dxf"))
@@ -145,41 +225,118 @@ impl Editor {
 }
 
 impl App {
-    /// Has the test of the project shown, where another project was before.
-    pub(super) fn read_script(&mut self) {
+    /// Reads what is kept for the project, where another project was before.
+    pub(super) fn read_kept(&mut self) {
         let key = self.project_key();
         if self.simulation.script.of == key {
             return;
         }
-        let kept = key.as_ref().and_then(|k| self.shell.views.projects.get(k)?.simulated_test.clone());
-        let mut editor = Editor { of: key, ..Editor::default() };
-        editor.show(kept.and_then(|text| Script::from_json(&text).ok()).unwrap_or_else(empty));
+        let views = key.as_ref().and_then(|k| self.shell.views.projects.get(k));
+        let kept = views.map(|v| v.simulated_tests.clone()).unwrap_or_default();
+        let read = |t: KeptTest| Some(Entry { script: Script::from_json(&t.text).ok()?, kept: t, outcome: None });
+        let mut editor = Editor { of: key, open: kept.open, ..Editor::default() };
+        let tests: Vec<Entry> = kept.tests.into_iter().filter_map(read).collect();
+        if !tests.is_empty() {
+            editor.open = editor.open.min(tests.len() - 1);
+            editor.tests = tests;
+        } else {
+            editor.open = 0;
+        }
+        editor.show();
         self.simulation.script = editor;
+        let view = self.simulation_view();
+        let s = &mut self.simulation;
+        s.speed = view.speed.unwrap_or(1.0);
+        s.step_ms = view.step_ms.unwrap_or(STEP_MS);
+        s.shows = view.shows.unwrap_or_default();
+        s.manage.forget();
+        self.read_results();
     }
 
-    /// Shows `script` and keeps it for the project. What came of another one is gone.
+    /// Keeps the tests for the project as they are now.
+    pub(super) fn keep_tests(&mut self) {
+        let editor = &self.simulation.script;
+        let is_none = editor.tests.iter().all(|t| t.script == editor.none);
+        let kept = KeptTests { tests: editor.tests.iter().map(|t| t.kept.clone()).collect(), open: editor.open };
+        if let Some(key) = self.project_key() {
+            self.shell.views.projects.entry(key).or_default().simulated_tests = if is_none { KeptTests::default() } else { kept };
+        }
+    }
+
+    /// Shows `script` in place of the test that is open, and keeps it. What came of another one is gone.
     pub(super) fn set_script(&mut self, script: Script) {
         let editor = &mut self.simulation.script;
-        if editor.script.steps != script.steps || editor.script.repeat != script.repeat {
-            editor.outcome = None;
+        let Some(entry) = editor.tests.get_mut(editor.open) else { return };
+        if entry.script != script {
+            let was = &entry.script;
+            let is_same = was.steps.iter().map(|s| &s.step).eq(script.steps.iter().map(|s| &s.step))
+                && was.repeat == script.repeat
+                && was.setup == script.setup;
+            let (passed, outcome) = (entry.kept.passed.filter(|_| is_same), entry.outcome.take().filter(|_| is_same));
+            *entry = Entry::new(script, false);
+            (entry.kept.passed, entry.outcome) = (passed, outcome);
+            if !is_same {
+                editor.outcome = None;
+            }
         }
-        editor.show(script);
-        let text = (editor.script != empty()).then(|| editor.text.clone());
-        if let Some(key) = self.project_key() {
-            self.shell.views.projects.entry(key).or_default().simulated_test = text;
-        }
+        editor.show();
+        self.keep_tests();
         self.check_script();
+    }
+
+    /// Opens the test at `place`.
+    pub(super) fn open_test(&mut self, place: usize) {
+        let editor = &mut self.simulation.script;
+        if place >= editor.tests.len() || editor.at.is_some() {
+            return;
+        }
+        let outcome = editor.tests.get(place).and_then(|t| t.outcome.clone());
+        (editor.open, editor.outcome, editor.seen, editor.tab) = (place, outcome, None, Tab::Steps);
+        editor.show();
+        self.keep_tests();
+        self.check_script();
+    }
+
+    /// Adds `script` after the others and opens it. Whether there was room for it.
+    pub(super) fn add_test(&mut self, script: Script, saved: bool) -> bool {
+        let editor = &mut self.simulation.script;
+        // One with nothing in it makes room.
+        editor.tests.retain(|t| t.script != editor.none);
+        if editor.tests.len() >= MOST_TESTS {
+            editor.failed = Some(Refusal::TooManyTests(editor.tests.len() + 1).to_string());
+            return false;
+        }
+        editor.tests.push(Entry::new(script, saved));
+        self.open_test(self.simulation.script.tests.len() - 1);
+        true
+    }
+
+    /// Drops the test at `place`.
+    pub(super) fn drop_test(&mut self, place: usize) {
+        let editor = &mut self.simulation.script;
+        if place < editor.tests.len() {
+            editor.tests.remove(place);
+        }
+        if editor.tests.is_empty() {
+            editor.tests.push(Entry::new(empty(), false));
+        }
+        let open = editor.open.saturating_sub(usize::from(place < editor.open)).min(editor.tests.len() - 1);
+        self.open_test(open);
     }
 
     /// Says at each step what the circuit tried does not have or take.
     pub(super) fn check_script(&mut self) {
-        let script = self.simulation.script.script.clone();
-        let checked = self.trial(|_, t| t.check_test(&script));
+        let (script, settings) = (self.simulation.script.script().clone(), self.simulation_view().setup);
+        let checked = match self.trial(|_, t| t.check_test(&t.over(&script, &settings))) {
+            Some(checked) => Some(checked),
+            None if self.manage_shown() => self.drawn().map(|d| d.drawn.check_test(&script, &settings)),
+            None => None,
+        };
         self.simulation.script.wrong = checked.and_then(Result::err).map(|e| wrongs(&e)).unwrap_or_default();
     }
 
     pub(super) fn add_step(&mut self, step: Step) {
-        let mut script = self.simulation.script.script.clone();
+        let mut script = self.simulation.script.script().clone();
         script.steps.push(step.into());
         self.set_script(script);
     }
@@ -188,7 +345,7 @@ impl App {
         self.add_step(Step::Wait { ms: WAIT_MS });
     }
 
-    /// Takes `text` as the test. Whether it is one: else what is wrong is said and the test there was stays.
+    /// Takes `text` as the test that is open. Whether it is one: else what is wrong is said and the test there was stays.
     pub fn take_test(&mut self, text: &str) -> bool {
         match Script::from_json(text) {
             Ok(script) => {
@@ -206,42 +363,59 @@ impl App {
         }
     }
 
-    /// Reads the test in the file at `path`.
-    pub fn load_test(&mut self, path: &str) {
-        self.simulation.script.failed = None;
-        match tests::read_file(path) {
-            Ok(text) => _ = self.take_test(&text),
-            Err(why) => self.simulation.script.failed = Some(why.to_string()),
-        }
-    }
-
-    /// Writes the test, or what came of it, as the file at `path`.
+    /// Writes the test, what came of it, or all of them, as the file at `path`.
     pub fn save_test(&mut self, kept: Kept, path: &str) {
+        let settings = self.simulation_view().setup;
         let editor = &self.simulation.script;
-        let text = match (kept, &editor.outcome) {
-            (Kept::Test, _) => editor.script.to_json(),
-            (Kept::Outcome, Some(outcome)) => serde_json::to_string_pretty(outcome.as_ref()),
-            (Kept::Outcome, None) => return,
+        let text = match kept {
+            Kept::Test => editor.script().to_json(),
+            Kept::All => {
+                let tests: Vec<Script> = editor.tests.iter().map(|t| t.script.clone()).collect();
+                let twice = twice(&tests);
+                if !twice.is_empty() {
+                    self.simulation.script.failed = Some(Refusal::Twice(twice).to_string());
+                    return;
+                }
+                TestSet { setup: settings, tests }.to_json()
+            }
+            Kept::Outcome => match &editor.outcome {
+                Some(outcome) => serde_json::to_string_pretty(outcome.as_ref()),
+                None => return,
+            },
+            Kept::Ran => match self.simulation.manage.results.picked() {
+                Some(ran) => ran.came.to_json(),
+                None => return,
+            },
         };
         let done = text.map_err(|e| e.to_string()).and_then(|text| tests::write_file(path, &text).map_err(|e| e.to_string()));
-        self.simulation.script.failed = done.err();
+        let editor = &mut self.simulation.script;
+        if done.is_ok() {
+            let open = editor.open;
+            let is_in = |i: usize| kept == Kept::All || (kept == Kept::Test && i == open);
+            editor.tests.iter_mut().enumerate().filter(|(i, _)| is_in(*i)).for_each(|(_, t)| t.kept.saved = true);
+        }
+        editor.failed = done.err();
+        self.keep_tests();
     }
 
     /// Runs the test on the pages, with the circuit as drawn. Begins a trial where there is none, or with another supply than the test's.
     pub fn run_test(&mut self) {
+        let settings = self.simulation_view().setup;
+        let script = self.simulation.script.script().clone();
         // A test that says what comes in is tried with that.
-        match self.simulation.script.script.setup.supply {
-            Some(supply) if self.simulation.supply != Some(supply) => self.start_simulation_with(true, Some(supply)),
+        match script.setup.supply.or(settings.supply) {
+            Some(supply) if self.simulation.supply != Some(supply) => {
+                self.start_simulation_with(true, &Setup { supply: Some(supply), ..settings.clone() });
+            }
             _ if !self.simulation.is_on => self.start_simulation(true),
             Some(_) | None => {}
         }
         self.simulation.held = None;
         self.simulation.mouse.close();
         (self.simulation.is_cutting, self.simulation.sources) = (false, false);
-        let script = self.simulation.script.script.clone();
         let begun = self.trial_mut(|p| {
             p.trial_mut().map(|t| {
-                t.begin_test(&script)?;
+                t.begin_test(&t.over(&script, &settings))?;
                 t.is_running = true;
                 Ok::<(), Refusal>(())
             })
@@ -266,7 +440,7 @@ impl App {
     /// Why the test cannot run now.
     pub(super) fn test_cannot_run(&self) -> Option<&'static str> {
         let editor = &self.simulation.script;
-        if editor.script.steps.is_empty() {
+        if editor.script().steps.is_empty() {
             Some(tr!("simulation.script.no_steps_to_run"))
         } else if editor.is_changed {
             Some(tr!("simulation.script.text_first"))
@@ -274,4 +448,15 @@ impl App {
             None
         }
     }
+}
+
+/// The names that several of `tests` have.
+pub(super) fn twice(tests: &[Script]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (i, test) in tests.iter().enumerate() {
+        if tests.iter().take(i).any(|t| t.test == test.test) && !out.contains(&test.test) {
+            out.push(test.test.clone());
+        }
+    }
+    out
 }

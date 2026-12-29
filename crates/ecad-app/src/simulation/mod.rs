@@ -1,5 +1,6 @@
-//! The **Simulation** workspace, **Live**: the project's pages with the circuit working on them. The trial itself is the engine's
-//! ([`ecad_engine::simulation`]); here is what a person sees of it and does to it.
+//! The **Simulation** workspace: **Live**, the project's pages with the circuit working on them, and **Manage** ([`manage`]), how it is set
+//! up, the tests and what came of them. The trial itself is the engine's ([`ecad_engine::simulation`]); here is what a person sees of it and
+//! does to it.
 //!
 //! # Semantics
 //! - Entering the workspace starts nothing: **Run** does. Leaving it, closing the project or **Stop** ends the trial, and nothing of it
@@ -7,14 +8,17 @@
 //! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
 //!   selected and nothing is drawn.
 //! - The line over the page ([`bar`]) says what goes on; the right panel ([`panel`]) has **Operate** and **Watch** ([`lists`])
-//!   and a test built step by step ([`script`]).
+//!   and a test built step by step ([`script`]); the [`graph`] at the foot of the page has what things did over time.
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
 //!   its clock.
 //! - What it shows, its lists and the supply a person gave are the window's own, never the project's.
 
 pub(crate) mod bar;
+pub mod graph;
 pub mod lists;
+mod load;
 pub(crate) mod looks;
+pub(crate) mod manage;
 pub(crate) mod mouse;
 pub(crate) mod paint;
 pub(crate) mod panel;
@@ -29,17 +33,17 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ecad_electrical::circuits::simulation::model::Thing;
-use ecad_electrical::circuits::simulation::read::Assumed;
 use ecad_electrical::circuits::simulation::run::{Act, State};
+use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::Project;
-use ecad_engine::simulation::{NotDone, Shows, Trial};
+use ecad_engine::simulation::{NotDone, STEP_MS, Shows, Trial};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::palette::Color;
 use ecad_model::{PageId, PotentialId};
 use eframe::egui::{self, Rect};
 
-use crate::shell::Workspace;
 use crate::shell::app::App;
+use crate::shell::{Tab, Workspace};
 
 /// The supply offered before a person has given one.
 pub(crate) const FIRST_SUPPLY: &str = "400/230 V 3~ 50 Hz";
@@ -68,6 +72,8 @@ pub struct Simulation {
     is_on: bool,
     /// The supply the trial was given.
     supply: Option<Supply>,
+    /// The setup of the project when the trial began.
+    began: Setup,
     /// Counts the trials.
     serial: u64,
     /// What is shown on the page, also for the next trial.
@@ -83,10 +89,15 @@ pub struct Simulation {
     speeds: bool,
     /// How many times as fast as real time it goes, also the next trial.
     speed: f64,
+    /// The milliseconds of a single step.
+    step_ms: u32,
     pub(crate) mouse: mouse::Mouse,
     pub(crate) bar: bar::Bar,
     pub(crate) panel: panel::Panel,
     pub(crate) script: script::Editor,
+    pub(crate) graph: graph::Graph,
+    /// Large, and moved with the rest: on the heap.
+    pub(crate) manage: Box<manage::Manage>,
     /// What was clicked on the page last.
     last: Option<Thing>,
     lists: lists::Lists,
@@ -105,6 +116,7 @@ impl Default for Simulation {
         Simulation {
             is_on: false,
             supply: None,
+            began: Setup::default(),
             serial: 0,
             shows: Shows::default(),
             at: None,
@@ -113,10 +125,13 @@ impl Default for Simulation {
             sources: false,
             speeds: false,
             speed: 1.0,
+            step_ms: STEP_MS,
             mouse: Default::default(),
             bar: Default::default(),
             panel: Default::default(),
             script: Default::default(),
+            graph: Default::default(),
+            manage: Default::default(),
             last: None,
             lists: Default::default(),
             scene: None,
@@ -149,6 +164,11 @@ impl App {
     /// Whether Simulation shows a page, so that the page's own picking and tools rest.
     pub(crate) fn simulation_shown(&self) -> bool {
         self.shell.state.workspace == Workspace::Simulation
+    }
+
+    /// Whether Simulation ▸ Manage is shown.
+    pub(crate) fn manage_shown(&self) -> bool {
+        self.simulation_shown() && self.shell.state.tab() == Tab::Manage
     }
 
     /// Whether a circuit is being tried.
@@ -211,10 +231,17 @@ impl App {
             if self.simulation.is_on {
                 self.stop_simulation();
             }
+            // Tests that run stop there too.
+            self.simulation.manage.batch = None;
+            if !self.project_open() {
+                self.simulation.script.of = None;
+            }
             return;
         }
         let there = self.trial(|_, _| ()).is_some();
-        self.read_script();
+        self.read_kept();
+        self.manage_goes_on(ctx);
+        self.ask_about_tests(ctx);
         if self.simulation.is_on && !there {
             // The project ended it: another state of it is shown, or another project.
             self.forget_simulation();
@@ -238,7 +265,8 @@ impl App {
             (moved, t.is_running, t.run().now_ms(), t.is_testing(), news)
         });
         let Some((moved, is_running, ms, is_testing, news)) = read else { return };
-        if self.simulation.now.is_testing && !is_testing {
+        let is_over = self.simulation.now.is_testing && !is_testing;
+        if is_over {
             // What was refused for the test's sake is possible again.
             let refusal = &mut self.shell.tools.intent.refusal;
             refusal.take_if(|r| r.why == NotDone::TestRuns.to_string());
@@ -257,6 +285,10 @@ impl App {
         let mut lists = std::mem::take(&mut self.simulation.lists);
         self.trial_mut(|p| lists.refresh(p, serial, page, &view));
         self.simulation.lists = lists;
+        self.follow_graph(serial, &view.graph);
+        if is_over {
+            self.note_page_test();
+        }
     }
 
     /// While Simulation is shown a click on the page works the circuit: every object is left out of what the page view picks.
@@ -290,27 +322,29 @@ impl App {
         }
     }
 
-    /// Begins to try the circuit as it is drawn, with the supply a person gave for it.
+    /// Begins to try the circuit as it is drawn, set up as the project's settings have it.
     fn start_simulation(&mut self, is_running: bool) {
-        let typed = self.simulation_view().supply;
-        self.start_simulation_with(is_running, typed.and_then(|s| ecad_electrical::devices::supply::read(&s).ok()));
+        let setup = self.simulation_view().setup;
+        self.start_simulation_with(is_running, &setup);
     }
 
-    /// Begins to try the circuit with `incoming` where nothing feeds it. It is not kept for the next time.
-    fn start_simulation_with(&mut self, is_running: bool, incoming: Option<Supply>) {
-        let (shows, speed) = (self.simulation.shows, self.simulation.speed);
+    /// Begins to try the circuit with `setup`. It is not kept for the next time.
+    fn start_simulation_with(&mut self, is_running: bool, setup: &Setup) {
+        let (shows, speed, step_ms) = (self.simulation.shows, self.simulation.speed, self.simulation.step_ms);
         let begun = self.trial_mut(|p| {
-            p.start_trial_with(&Assumed { incoming }).map(|t| {
+            p.start_trial_with(setup).map(|t| {
                 t.is_running = is_running;
                 t.shows = shows;
                 t.set_speed(speed);
+                t.step_ms = step_ms;
             })
         });
         match begun {
             Some(Ok(())) => {
                 self.forget_simulation();
                 self.simulation.is_on = true;
-                self.simulation.supply = incoming;
+                self.simulation.supply = setup.supply;
+                self.simulation.began = self.simulation_view().setup;
                 self.simulation.serial += 1;
                 self.read_simulation();
                 self.check_script();
@@ -333,9 +367,12 @@ impl App {
             serial: was.serial,
             shows: was.shows,
             speed: was.speed,
+            step_ms: was.step_ms,
             left_out: was.left_out,
             panel: was.panel,
             script: script::Editor { at: None, ..was.script },
+            graph: was.graph,
+            manage: was.manage,
             ..Default::default()
         };
         self.simulation.bar.supply = was.bar.supply;
@@ -343,7 +380,7 @@ impl App {
 
     /// Escape in Simulation: closes what is open over the page, then ends cutting. Whether it did something.
     pub(crate) fn simulation_escape(&mut self) -> bool {
-        self.simulation.mouse.close() || std::mem::take(&mut self.simulation.is_cutting)
+        !self.manage_shown() && (self.simulation.mouse.close() || std::mem::take(&mut self.simulation.is_cutting))
     }
 
     /// The page of the trial, over the page drawn: what it shows, the mouse, and the line above it.
@@ -353,19 +390,29 @@ impl App {
         }
         // The page view took the press for a selection of its own.
         self.cad.session.pending_window = None;
+        if self.manage_shown() {
+            // The trial goes on, or stands as it was.
+            self.release_held(ui.ctx());
+            if self.simulation.is_on && self.simulation.now.is_running {
+                ui.ctx().request_repaint_after(TICKING);
+            }
+            return;
+        }
+        self.go_where_manage_leads();
         if self.simulation.is_on {
             self.simulation_mouse(ui, page_rect);
             self.release_held(ui.ctx());
         }
         let moves = self.paint_simulation(ui, page_rect);
         self.simulation_line(ui);
+        self.simulation_graph(ui);
         if !self.simulation.is_on {
             return;
         }
         let is_wrong = !self.simulation.bar.said.troubles.is_empty();
         if self.simulation.now.is_running {
             // A fast one, and a test, have something new in every picture.
-            let is_quick = moves || self.simulation.now.is_testing || self.simulation.speed > 1.0;
+            let is_quick = moves || self.simulation.graph.is_on || self.simulation.now.is_testing || self.simulation.speed > 1.0;
             ui.ctx().request_repaint_after(if is_quick { MOVING } else { TICKING });
         } else if is_wrong {
             ui.ctx().request_repaint_after(FLASHING);

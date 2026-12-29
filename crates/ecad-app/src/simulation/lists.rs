@@ -4,29 +4,50 @@
 //! - Until a person changes a list it follows the page shown: **Operate** has what is worked there, **Watch** what answers.
 //! - A list a person changed is theirs: it stays as it is on every page, and is kept for the project as the window's own state, by the
 //!   ids of the project, so that it finds its things again after a rename. A thing the drawing has no more is left out, and kept.
-//! - The supply a person gave for a trial is kept the same way. Nothing of this is ever in the project's file.
+//! - How a trial is set up, the rows of the graph, the speed, the step and what the page shows are kept the same way. Nothing of this is ever
+//!   in the project's file.
 
 use std::collections::BTreeSet;
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::page::Symbol;
+use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::Project;
+use ecad_engine::simulation::Shows;
+use ecad_engine::simulation::graph::GraphRow;
 use ecad_engine::simulation::things::Kept;
 use ecad_model::{PageId, Pt};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// What a person keeps for the trials of one project.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct View {
-    /// The supply assumed where nothing feeds the drawing's lines, as typed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub supply: Option<String>,
+    /// What a person gives beside the drawing, for every trial and test: the supply among it.
+    #[serde(skip_serializing_if = "Setup::is_usual", deserialize_with = "setup_or_usual")]
+    pub setup: Setup,
     /// Their own lists; `None` while a list follows the page shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub operate: Option<Vec<Kept>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub watch: Option<Vec<Kept>>,
+    /// The rows of the graph, from the top down.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub graph: Vec<GraphRow>,
+    /// Times as fast as real time, where it is not that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+    /// The milliseconds of a single step, where they are not the usual ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_ms: Option<u32>,
+    /// What the page shows, where that is not all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shows: Option<Shows>,
+}
+
+/// A setup that is not understood any more is as if none was given: the rest of what is kept stays.
+fn setup_or_usual<'de, D: Deserializer<'de>>(from: D) -> Result<Setup, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(from)?).unwrap_or_default())
 }
 
 /// The two lists.

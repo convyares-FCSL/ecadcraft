@@ -16,7 +16,7 @@ pub(super) const PUMP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../exampl
 
 impl Stage {
     /// Lets the test that runs go on to its end.
-    fn run_out(&mut self) {
+    pub(super) fn run_out(&mut self) {
         self.h.state_mut().set_simulation_speed(10.0);
         for _ in 0..100 {
             if self.h.query_by_label("Stop test").is_none() {
@@ -29,11 +29,11 @@ impl Stage {
 
     /// The test as it is kept for the project.
     fn kept(&self) -> String {
-        let mut of = self.h.state().shell.views.projects.values().filter_map(|v| v.simulated_test.clone());
-        of.next().unwrap_or_default()
+        let mut of = self.h.state().shell.views.projects.values().filter_map(|v| v.simulated_tests.tests.get(v.simulated_tests.open));
+        of.next().map(|t| t.text.clone()).unwrap_or_default()
     }
 
-    fn outcome(&mut self) -> Outcome {
+    pub(super) fn outcome(&mut self) -> Outcome {
         let to = tempfile::tempdir().unwrap();
         let path = to.path().join("result.json");
         self.h.state_mut().save_test(Kept::Outcome, path.to_str().unwrap());

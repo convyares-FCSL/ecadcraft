@@ -339,7 +339,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         Workspace::Calculations => calculations::groups(tab),
         Workspace::Release => release::groups(tab),
         Workspace::Library => library::groups(tab),
-        Workspace::Simulation => simulation::groups(),
+        Workspace::Simulation => simulation::groups(tab),
     }
 }
 

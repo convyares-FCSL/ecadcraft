@@ -35,7 +35,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Panels** | Panel layout pages and the enclosure in 3D ([Panel layout](panel-layout.md)) |
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
-| **Simulation** | The pages of Draw with the circuit working on them, and what to operate and watch ([Simulation](simulation.md)) |
+| **Simulation** | The pages of Draw with the circuit working on them, what to operate and watch, a graph, and tests ([Simulation](simulation.md)) |
 
 Draw and Panels each show their own pages, and each keeps the one you had open there. ECAD never changes workspace by itself: pick a
 page of the other one in the Browser or the bottom bar and it waits there, with a line that says so (`Page 3 is open in Panels

@@ -89,7 +89,7 @@ fn result(outcome: &Outcome, steps: usize, at: Option<usize>, i: usize) -> Optio
 impl Editor {
     /// The step to have in sight: the one at work, else the one that failed, else the first with something wrong.
     fn looked_at(&self) -> Option<usize> {
-        let failed = || went(self.outcome.as_ref()?).1?.checked_rem(self.script.steps.len());
+        let failed = || went(self.outcome.as_ref()?).1?.checked_rem(self.script().steps.len());
         self.at.or_else(failed).or_else(|| self.wrong.iter().find_map(|w| w.step))
     }
 }
@@ -97,7 +97,7 @@ impl Editor {
 impl App {
     fn test_stands(&self) -> Stands {
         let editor = &self.simulation.script;
-        let steps = editor.script.steps.len().max(1);
+        let steps = editor.script().steps.len().max(1);
         if let Some(at) = editor.at {
             return Stands::Running { at };
         }
@@ -112,7 +112,7 @@ impl App {
     /// Draws the section, in a panel `tall` high.
     pub(super) fn script_section(&mut self, ui: &mut egui::Ui, folded: &mut bool, tall: f32) {
         let mut is_open = !*folded;
-        let name = self.simulation.script.script.test.clone();
+        let name = self.simulation.script.script().test.clone();
         // Open, the name stands in its field.
         let summary = if is_open { "" } else { name.as_str() };
         SectionHeader::new(&mut is_open, tr!("simulation.script.title")).summary(summary).show(ui);
@@ -170,7 +170,7 @@ impl App {
                 self.take_test(&text);
             }
             Some(Did::KeepOld) => {
-                let script = self.simulation.script.script.clone();
+                let script = self.simulation.script.script().clone();
                 self.set_script(script);
             }
             Some(Did::Load) => self.choose_file(PickFor::Test),
@@ -182,7 +182,7 @@ impl App {
     /// How the test stands, in one line.
     fn verdict(&self, ui: &mut egui::Ui) {
         let editor = &self.simulation.script;
-        let of = editor.script.steps.len();
+        let of = editor.script().steps.len();
         let s = ecad_widgets::SHELL;
         let took = editor.outcome.as_ref().map(|o| seconds(o.took_ms)).unwrap_or_default();
         let (icon, ink, words) = match self.test_stands() {
@@ -205,7 +205,7 @@ impl App {
     /// The name, the note and the steps, with what adds one.
     fn steps(&mut self, ui: &mut egui::Ui, can_change: bool, tall: f32) -> Option<Did> {
         let mut did = None;
-        let script = &self.simulation.script.script;
+        let script = self.simulation.script.script();
         let mut name = script.test.clone();
         if can_change || !name.is_empty() {
             let field = TextEntry::new(&mut name, tr!("simulation.script.name")).placeholder(tr!("simulation.script.name"));
@@ -218,11 +218,11 @@ impl App {
             ui.add_space(space::XXS);
             if let Some(note) = self.note(ui, note) {
                 let notes = Some(note).filter(|n| !n.trim().is_empty());
-                did = Some(Did::Set(Script { notes, ..self.simulation.script.script.clone() }));
+                did = Some(Did::Set(Script { notes, ..self.simulation.script.script().clone() }));
             }
         }
         ui.add_space(space::S);
-        let count = self.simulation.script.script.steps.len();
+        let count = self.simulation.script.script().steps.len();
         let height = room(ui, tall, self.simulation.script.foot);
         let list = egui::ScrollArea::vertical().id_salt("ecad.simulation.script.steps").max_height(height).auto_shrink([false, true]);
         list.show(ui, |ui| {
@@ -239,8 +239,8 @@ impl App {
             prim::body(ui, tr!("simulation.script.no_steps"), true);
         }
         let editor = &self.simulation.script;
-        if editor.script.repeat > 1 {
-            prim::body(ui, &tr!("simulation.script.repeated", n = editor.script.repeat), true);
+        if editor.script().repeat > 1 {
+            prim::body(ui, &tr!("simulation.script.repeated", n = editor.script().repeat), true);
         }
         for w in editor.wrong.iter().filter(|w| w.step.is_none_or(|i| i >= DRAWN)) {
             prim::note(ui, &said(w), Tone::Error);
@@ -300,8 +300,8 @@ impl App {
     /// One step: its number, how it went, its sentence, and what moves it and takes it off.
     fn step(&mut self, ui: &mut egui::Ui, i: usize, can_change: bool) -> Option<Did> {
         let editor = &mut self.simulation.script;
-        let step = editor.script.steps.get(i)?.step.clone();
-        let count = editor.script.steps.len();
+        let step = editor.script().steps.get(i)?.step.clone();
+        let count = editor.script().steps.len();
         let at_work = editor.at == Some(i);
         let is_looked_at = editor.looked_at() == Some(i);
         let result = editor.outcome.as_ref().and_then(|o| result(o, count, editor.at, i)).cloned();
@@ -378,7 +378,7 @@ impl App {
         if changed.is_none() && steps.is_none() {
             return None;
         }
-        let mut script = editor.script.clone();
+        let mut script = editor.script().clone();
         if let (Some(to), Some(at)) = (changed, script.steps.get_mut(i)) {
             at.step = to;
         }
@@ -475,7 +475,7 @@ impl App {
                 }
             } else {
                 let unread = editor.is_changed.then(|| tr!("simulation.script.text_first"));
-                let nothing = editor.script.steps.is_empty().then(|| tr!("simulation.script.no_steps_to_run"));
+                let nothing = editor.script().steps.is_empty().then(|| tr!("simulation.script.no_steps_to_run"));
                 if button(ui, tr!("simulation.script.save"), unread.or(nothing).or(no_dialog)) {
                     did = Some(Did::Save(Kept::Test));
                 }
