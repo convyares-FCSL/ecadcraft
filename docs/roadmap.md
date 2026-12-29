@@ -173,7 +173,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | CHK-48 | The voltage of a coil, a lamp, a power supply and a sensor is held against the supply that feeds it, as a motor's is | Motors only (CHK-31) | Audit |
 | CHK-20 | A signal between two devices whose supplies do not share a 0 V is reported: a PLC input on one supply and its sensor on another reads nothing until the two are joined | Not built | Owner |
 | CHK-44 | Two CPUs in one PLC node are a row in Checks, and the second is asked about when it is added | Nothing is said | Owner |
-| CHK-60 | Going to a cable from a check or a list shows its first drawing in the book | A cable drawn on two pages is gone to on either one, by chance | Building TOOL-34 |
+| CHK-60 W | Going to a cable from a check or a list shows its first drawing in the book | Built: every row about the cable, its row in a list and **Set cores…** go to its first drawing, also after a page is moved. A row about one core or one slash goes to that one | Building TOOL-34 |
 | CHK-50 | Notes of one kind, such as **No part chosen** and **Required fields**, are one row that opens | A small job had 56 rows, of which 4 were warnings | Audit |
 
 **On the page and on paper**

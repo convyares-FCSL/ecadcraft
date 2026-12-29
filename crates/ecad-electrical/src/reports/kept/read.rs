@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::reports::repeats::Repeat;
+use ecad_model::naming::numbering::Places;
 
 /// What device `c` is on the BOM.
 pub(crate) struct DeviceRead {
@@ -340,16 +341,9 @@ pub(crate) fn wire_go(doc: &Document, w: WireId, cx: &PageCx) -> Option<(PageId,
     Some((r.page, Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)))
 }
 
-/// Where cable `k` is gone to: the first of its drawings.
-pub(crate) fn cable_go(doc: &Document, k: CableId) -> Option<(PageId, Pt)> {
-    doc.representations_of(Subject::Cable(k)).find_map(|(_, r)| {
-        let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
-            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, .. }) => Some(*a),
-            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, .. }) => vertices.first().copied(),
-            _ => None,
-        })?;
-        Some((r.page, at))
-    })
+/// Where cable `k` is gone to: the first of its drawings in book order, as every row of Checks about it is.
+pub(crate) fn cable_go(places: &mut Places<'_>, k: CableId) -> Option<(PageId, Pt)> {
+    ecad_model::naming::numbering::rep_anchor_in(places, Subject::Cable(k))
 }
 
 /// The type of cable `k` as the reports name it: its cable type's name, else its own cores when they say the size too

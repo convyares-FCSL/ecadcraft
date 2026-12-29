@@ -19,6 +19,7 @@ use ecad_model::{Document, LocationId, NetKey, PageId};
 
 use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
+use crate::circuits::RatedSubject;
 use crate::circuits::kept::Kept;
 use crate::circuits::load_tree::LoadTree;
 use crate::circuits::power_view::PowerView;
@@ -653,8 +654,11 @@ impl Checks {
             self.set(Key::Stored(h), stored::rows(&mut places, h, registry));
         }
         // The rated subjects the ops reached, and the count rows.
-        let rated = naming.iter().filter_map(|k| if let Key::Rating(s) = k { Some(s) } else { None });
-        for s in kept.last.iter().chain(rated) {
+        let rated = naming.iter().filter_map(|k| if let Key::Rating(s) = k { Some(*s) } else { None });
+        // A cable's rows are at its first drawing, which another page's place in the book may change.
+        let cables = scope.cables.iter().map(|k| RatedSubject::Cable(*k)).filter(|s| self.by_key.contains_key(&Key::Rating(*s)));
+        let rated: BTreeSet<RatedSubject> = kept.last.iter().copied().chain(rated).chain(cables).collect();
+        for s in &rated {
             let rows = kept.results.get(s).map(|r| crate::circuits::rows::rows(doc, r)).unwrap_or_default();
             self.set(Key::Rating(*s), rows);
         }
@@ -671,6 +675,9 @@ impl Checks {
             let had = had.filter_map(|k| if let Key::LoadDrop(d) = k { Some(d) } else { None }).collect();
             self.set_load_drops(crate::circuits::load_drop::reached(doc, power.tree(), kept, &reached, &had));
         }
+        // A cable's style rows are at its first drawing too.
+        let drawn = |c: &Check| matches!(c.object, Object::Cable(k) if scope.cables.contains(&k));
+        scope.styles |= self.by_key.get(&Key::Styles).is_some_and(|rows| rows.iter().any(drawn));
         for s in PROJECT_SOURCES {
             if s.touched(&scope) {
                 self.set(s.key(), s.checks(doc, registry, m));

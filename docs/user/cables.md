@@ -434,7 +434,8 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
   **Settings ▸ Standards ▸ Cable types**. A click on a column's
-  heading sorts every cable by it, whatever page is shown. The table shows a page at a time,
+  heading sorts every cable by it, whatever page is shown. **Its page** shows a cable's first drawing in the book, as a click on a
+  row of Checks about the cable does. The table shows a page at a time,
   ten cables at first, with the page numbers under it; **…** ▸ **5**, **10**, **15**
   or **20 a page** sets how many, and fewer leaves more room for the cores.
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
