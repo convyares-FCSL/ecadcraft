@@ -65,14 +65,27 @@ the click will change.
 
 ## A page
 
-Click empty paper (nothing selected). **Page** opens with the page's properties: **Number**, **Title**,
-**Folder** (read only), **Function**, **Location** and **Sheet**. A page with no function, location or sheet of
-its own shows the project's value, marked `(project)`. A page number that another page already has is refused
-under the field. **Defaults on this page** (folded) lists the defaults that apply to it, then come the checks
-about the page.
+Click empty paper (nothing selected). **Page** opens with **This page**, the same on every page, all of it changed there:
 
-On a generated page the Page level shows the page's blocks with **Edit…** (on a cover), the generated pages with
-their toggles, and the **Sheet** read from the page's type. See [pages.md](pages.md).
+- **Number** and **Description**. A number that another page already has is refused under the field.
+- **Location**, **Function** and **Sheet**. A page with none of its own shows the project's value, marked `(project)`.
+- **Type**: the [page types](pages.md#page-types) this page can be. A page you draw can be any type to draw on; a generated page any type
+  for what it shows; a panel layout page **Panel layout** or a type the project added. With only one to choose it is read, not a
+  list. A type with **Checks and references** off, such as **Plain**, leaves the devices and wires on the page out of the checks,
+  the cross-references and the numbering, so ECAD says so and asks **Are you sure?** first.
+- **Folder**: the page goes last in the folder you pick and keeps its number, as when you drag it there in the Browser.
+
+Each change is one step of undo. Then come groups that start folded, on the pages they apply to:
+
+- **Texts shown**: which texts of the symbols this page shows, on a page you draw.
+- **Wires and references** and **Contact tables and PLC**: which of their texts it shows, on a page you draw.
+- **Terminal plan**: how a terminal plan is drawn and what it shows, on a terminal plan.
+- **Frame**: the frame style, on every page; on a generated page also its title block, with **Edit…** to its page type.
+
+Each default says where its value comes from; **Reset** takes the page's own off again.
+
+A generated page has its own part between these: a cover's blocks with **Edit…** and the generated pages with their switches, or what a
+report shows. A panel layout page has its enclosure under them. See [pages.md](pages.md).
 
 ## Wires, cables and other objects
 

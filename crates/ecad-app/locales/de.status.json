@@ -4095,10 +4095,6 @@
     "en": "Edit in Revisions…",
     "status": "draft"
   },
-  "inspector.page.from_page_type": {
-    "en": "from page type",
-    "status": "draft"
-  },
   "inspector.page.generated_pages": {
     "en": "Generated pages",
     "status": "draft"
@@ -5224,7 +5220,7 @@
     "status": "draft"
   },
   "pages.project_panel.page_title": {
-    "en": "Page title",
+    "en": "Page description",
     "status": "draft"
   },
   "pages.project_panel.renumber_in_this_folder": {

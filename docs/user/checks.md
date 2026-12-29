@@ -152,7 +152,7 @@ channels, and locations and functions. Some objects are counted in a particular 
   not blank; one is when the address style is `none` and none is typed. A **PLC slot**'s address counts when it has
   channels and neither a start of its own nor one from its node.
 
-A device's rating has its own row per device (**Device with no rating**). A page's title, a connector's family
+A device's rating has its own row per device (**Device with no rating**). A page's description, a connector's family
 (plain unless another is chosen), a PLC slot's PLC type and a channel's safe state (an output has the project's when it
 has none of its own, an input has none) always hold a value, so requiring them lists
 nothing; the screen says so.

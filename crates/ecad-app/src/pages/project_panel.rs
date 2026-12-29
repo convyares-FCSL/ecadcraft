@@ -62,7 +62,7 @@ pub fn add_in_label(name: &str) -> String {
 pub const NEW_PAGE: &str = "New page";
 pub const COLLAPSE: &str = "Collapse the Project panel";
 /// Accessible label of the rename field.
-pub const RENAME: &str = "Page title";
+pub const RENAME: &str = "Page description";
 /// A folder's start number while it has none; typed, it takes the number away as an empty field does.
 pub const NO_START: &str = "\u{2013}";
 /// Said where writing is disabled.

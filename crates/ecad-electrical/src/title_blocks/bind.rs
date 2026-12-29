@@ -133,7 +133,7 @@ pub fn name(b: &Binding) -> String {
             _ => return b.text(),
         },
         Binding::Page(f) => match f {
-            PageField::Title => "Page title",
+            PageField::Title => "Page description",
             PageField::Number => "Page number",
             PageField::Next => "Next page",
             PageField::Total => "Total pages",

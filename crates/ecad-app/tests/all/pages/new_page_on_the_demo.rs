@@ -22,13 +22,13 @@ fn by_key(h: &mut H) {
     press(h, Key::S);
 }
 
-fn press(h: &mut H, key: Key) {
+pub(crate) fn press(h: &mut H, key: Key) {
     h.key_press(key);
     h.run_steps(4);
 }
 
 /// `text` typed over what the field `id` holds.
-fn type_over(h: &mut H, id: &str, text: &str) {
+pub(crate) fn type_over(h: &mut H, id: &str, text: &str) {
     h.get_by_id(id).click();
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -83,7 +83,7 @@ fn made(h: &mut H, before: &[PageId]) -> (String, String, Option<FolderId>) {
     (Book::of(&d).number(&d, new), d.pages()[&new].title.to_string(), d.pages()[&new].folder)
 }
 
-fn folder(h: &mut H, name: &str, start: Option<&str>) -> FolderId {
+pub(crate) fn folder(h: &mut H, name: &str, start: Option<&str>) -> FolderId {
     let v = h.state_mut().cad.run("newfolder", json!({"name": name})).unwrap();
     let id = v["folder"].as_str().unwrap().to_string();
     if let Some(start) = start {
