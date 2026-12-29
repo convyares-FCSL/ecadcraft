@@ -4,6 +4,7 @@ use crate::ProjectError;
 use crate::file::ProjectFileError;
 use crate::project::autosave::Standing;
 use crate::project::*;
+use ecad_electrical::wires::in_line::Body;
 
 /// Injected failures for tests (never set in normal use).
 #[derive(Debug, Clone, Default)]
@@ -116,6 +117,8 @@ pub(crate) struct ClipSnapshot {
     pub source: crate::translate::ClipPage,
     pub page: PageId,
     pub map: HandleMap,
+    /// The devices' symbols put there.
+    pub symbols: Vec<Body>,
 }
 
 impl Project {

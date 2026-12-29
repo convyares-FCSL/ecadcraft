@@ -29,8 +29,26 @@ carries a wire. A line with a free end is drawn and can be slashed into a cable,
 given terminal blocks, but carries no wire yet: Checks lists **Open end**, or **Loose wire** when neither end is
 on anything, with its page and place. Draw on from its free end to a connection point, or place or move a
 symbol so that one of its connection points is on the free end, and the wire forms. A connection point put on a T or on
-a corner of a line is joined to every line that meets there. One put on a straight piece of a line is not joined: draw a
-wire to it, or place a terminal there, which cuts the line.
+a corner of a line is joined to every line that meets there.
+
+**A symbol on a wire.** Place, move, copy or paste a symbol onto the straight piece of a wire and it is wired into it: a contact on
+a wire gives two wires, one to each side, and a three-pole contactor on three wires gives six. It works from the other side too:
+draw a wire, or several with Multi-wire, straight through a symbol, and it is wired to both sides. Both parts keep the wire's
+type, size and potential, and it is one step to undo.
+
+- Before you click, the wires that will be cut are marked, with a ring at each connection point, and the line beside the pointer says
+  how many.
+- Every pole that stands on a wire is wired in, or none is. A pole beside the wires stays open.
+- A symbol with one connection point there has both parts of the wire on that point.
+- A PE wire is never cut, unless by a terminal or a connector.
+- Where it can't be done the pointer says why, the symbol is placed all the same, and the wire stays whole: it is a PE wire, another
+  wire joins inside the symbol, two wires cross on one point, the wire has a point of the symbol on one side only, or the wire ends on another point of the symbol, which stays
+  where you put it. Checks then
+  has the row [Wire runs through a symbol without connecting to it](checks/nets.md#wire-runs-through-a-symbol-without-connecting-to-it).
+- A reference arrow is not wired into a straight piece: put it on the end of a line.
+
+An agent gets the same: the reply to `place` has the wires cut in `cut`, or the reason in `not_cut`; that of `wire` and `multiwire`
+has the symbols in `through` and `not_through`.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its

@@ -395,6 +395,7 @@ pub fn page_checks(doc: &Document, page: PageId, m: &dyn ecad_model::look::Look)
         said: conductor_sentence(doc, &names, w),
         fix: None,
     }));
+    out.extend(super::passes_point::on_page(doc, page));
     out
 }
 

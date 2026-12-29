@@ -34,12 +34,18 @@ pub fn set_route(ops: &mut Vec<Op>, r: RouteId, before: Route, after: Route) {
 
 /// Several `ModifyRoute`s of one route, each worked out on the document before the ops (erase
 /// follow-ups beside this translation's own), become one: the later ones' changes (points, each
-/// end) are laid onto the first. A later one that follows on from the first replaces its result.
+/// end) are laid onto the first. A later one that follows on from the first replaces its result. One that lands on a route
+/// added after the first stays where it is.
 pub fn merge_route_edits(ops: &mut Vec<Op>) {
     let mut first: BTreeMap<RouteId, usize> = BTreeMap::new();
+    let mut added: BTreeMap<RouteId, usize> = BTreeMap::new();
     let mut out: Vec<Op> = Vec::with_capacity(ops.len());
     for op in std::mem::take(ops) {
+        if let Op::AddRoute { id, .. } = &op {
+            added.insert(*id, out.len());
+        }
         if let Op::ModifyRoute { id, before, after } = &op
+            && !after.ends.iter().filter_map(|e| added.get(&e.route()?)).any(|new| first.get(id).is_some_and(|i| new > i))
             && let Some(Op::ModifyRoute { after: a0, .. }) = first.get(id).and_then(|i| out.get_mut(*i))
         {
             if before == a0 {

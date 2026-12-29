@@ -27,6 +27,10 @@ pub(super) trait Then: Send {
     fn joined(&self) -> bool {
         false
     }
+    /// Whether the shapes stay where they are too ([`Drag::copies`]).
+    fn copies(&self) -> bool {
+        false
+    }
     /// The shapes are known. A command that needs no more does its work here.
     fn begin(&mut self, _s: &mut Session, _shapes: &[Handle]) -> Result<Step> {
         Ok(Step::Continue)
@@ -137,7 +141,7 @@ impl<T: Then> Interactive for SelectThen<T> {
             });
             extra.extend(texts.iter().filter_map(|h| d.entity(*h)).map(|e| moved(&e.kind, &matrix)));
         }
-        Some(Drag { handles, matrix, extra, clipboard: false, joined: self.then.joined() })
+        Some(Drag { handles, matrix, extra, clipboard: false, joined: self.then.joined(), copies: self.then.copies() })
     }
 }
 

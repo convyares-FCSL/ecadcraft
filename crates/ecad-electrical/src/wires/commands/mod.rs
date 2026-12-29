@@ -7,5 +7,6 @@ pub mod nets;
 pub mod order;
 pub mod potentials;
 pub mod scoot;
+pub mod through;
 pub mod tidy;
 pub mod wires;

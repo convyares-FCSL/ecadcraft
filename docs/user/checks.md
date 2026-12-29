@@ -199,6 +199,7 @@ right**: each topic says what it does not see.
 | [Open end](checks/nets.md#open-end) | `open-end` | Warning |
 | [Loose wire](checks/nets.md#loose-wire) | `loose-wire` | Warning |
 | [Looks connected](checks/nets.md#looks-connected) | `looks-connected` | Warning |
+| [Wire runs through a symbol without connecting to it](checks/nets.md#wire-runs-through-a-symbol-without-connecting-to-it) | `passes-point` | Warning |
 | [End drawn away from its connection point](checks/nets.md#end-drawn-away-from-its-connection-point) | `drawn-away` | Warning |
 | [Net with a single connection point](checks/nets.md#net-with-a-single-connection-point) | `single-point` | Warning |
 | [Connection point not connected](checks/nets.md#connection-point-not-connected) | `unconnected` | Note |
