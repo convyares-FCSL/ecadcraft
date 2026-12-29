@@ -5,9 +5,10 @@
 //! - A folder's **start number** is the project property `folder.<folder id>.start`: 1 to 6
 //!   digits, leading zeros setting the width. Setting it renumbers nothing. The first page added
 //!   to a folder with one takes it (`ecad_engine::pages::commands::sheets::new_page_ops_at`).
-//! - **Renumber pages** walks the book order. Each page belongs to the **run** of the nearest
-//!   folder above it with a start number, else the book's run from `1`; each run numbers its pages
-//!   in book order from its start by the project's step. A number given in this renumber, a
+//! - **Renumber pages** walks the book order. The first page in a folder with a start number begins that folder's
+//!   **run**; every other page is numbered on from the page before it, so a folder with no start number goes on where the
+//!   one before it stopped. The pages before any such folder are the book's run, from `1`. Each run counts from its start
+//!   by the project's step. A number given in this renumber, a
 //!   continuation sheet's number, or a number in another run's span is skipped, never
 //!   refused. One transaction; nothing written when nothing changes.
 //! - `deletepage` removes generated pages only: they store nothing but their properties, so undo
@@ -78,18 +79,23 @@ pub fn start_of(doc: &Document, folder: FolderId) -> Option<String> {
     doc.folders().get(&folder)?.start.as_ref().map(|s| s.as_str().trim()).filter(|s| is_start(s)).map(str::to_string)
 }
 
-/// The run a page belongs to: the nearest folder above it (its own first) with a start number,
-/// else `None` (the book's run from 1).
-fn run_of(doc: &Document, page: PageId) -> Option<FolderId> {
-    let mut at = book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
-    for _ in 0..=MAX_FOLDER_DEPTH {
-        let f = at?;
-        if start_of(doc, f).is_some() {
-            return Some(f);
+/// Each page in book order with the run it is numbered in: that of the last folder with a start number begun at or before it,
+/// `None` the book's own from 1. A folder's run begins at the first page in it or in a folder inside it, unless a nearer
+/// folder has a start number of its own.
+fn page_runs(doc: &Document, book: &Book) -> Vec<(PageId, Option<FolderId>)> {
+    let mut entered: BTreeSet<FolderId> = BTreeSet::new();
+    let mut run = None;
+    let numbered = book.order.iter().map(|page| {
+        let path = book::folder_path(doc, *page);
+        if let Some(started) = path.iter().rev().find(|f| start_of(doc, **f).is_some())
+            && !entered.contains(started)
+        {
+            run = Some(*started);
         }
-        at = doc.folders().get(&f).and_then(|x| x.parent);
-    }
-    None
+        entered.extend(path);
+        (*page, run)
+    });
+    numbered.collect()
 }
 
 /// Whether `page` is in `folder` or one of its sub-folders.
@@ -119,8 +125,8 @@ type Runs = BTreeMap<Option<FolderId>, Vec<(PageId, usize)>>;
 
 fn runs(doc: &Document, book: &Book, reports: Option<&ReportModels>) -> Runs {
     let mut out: Runs = BTreeMap::new();
-    for p in &book.order {
-        out.entry(run_of(doc, *p)).or_default().push((*p, generated::sheets_of(doc, *p, reports).max(1)));
+    for (p, run) in page_runs(doc, book) {
+        out.entry(run).or_default().push((p, generated::sheets_of(doc, p, reports).max(1)));
     }
     out
 }
@@ -204,10 +210,14 @@ pub fn renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<Fo
         let others: BTreeSet<u64> =
             sp.iter().filter(|(r, _)| *r != run && start_value(doc, **r).0 > mine).flat_map(|(_, s)| s.iter().copied()).collect();
         for (p, k) in pages {
+            let k64 = *k as u64;
             if !in_scope(*p) {
+                // It keeps its number, and the next goes on from it.
+                if let Some(kept) = book.number(doc, *p).parse::<u64>().ok().filter(|m| *m >= mine) {
+                    n = kept.saturating_add(k64 - 1).saturating_add(step);
+                }
                 continue;
             }
-            let k64 = *k as u64;
             // Bounded: each step passes at least one blocked number, and there are at most
             // (pages + their sheets) of them.
             let mut tries = 0usize;
@@ -433,7 +443,7 @@ pub fn check_rows(doc: &Document) -> Vec<Check> {
 }
 
 fn runs_first_page(doc: &Document, run: Option<FolderId>) -> Option<PageId> {
-    Book::of(doc).order.iter().copied().find(|p| run_of(doc, *p) == run)
+    page_runs(doc, Book::of(doc)).into_iter().find(|(_, r)| *r == run).map(|(p, _)| p)
 }
 
 /// Every folder start number: folder → start, for the Book.

@@ -28,6 +28,9 @@ pub struct PageRow {
     pub folder: Option<ecad_model::FolderId>,
     /// Another page is shown with the same number.
     pub duplicate: bool,
+    /// The generated kind of its content (`None`: a page drawn on, or a panel layout), and its page type.
+    pub generated: Option<ecad_model::GenKind>,
+    pub page_type: ecad_model::StyleRef,
 }
 
 /// One row of the Pages tree.
@@ -88,6 +91,8 @@ pub fn tree_rows(doc: &Document, unavailable: impl Fn(PageId) -> bool) -> Vec<Tr
                     title: doc.pages().get(id).map(|p| p.title.to_string()).unwrap_or_default(),
                     unavailable: unavailable(*id),
                     depth: *depth,
+                    generated: ecad_electrical::pages::generated::kind_of(doc, *id),
+                    page_type: ecad_electrical::styles::page::type_of(doc, *id),
                     folder: ecad_model::document::book::folder_of(doc, *id).filter(|f| doc.folders().contains_key(f)),
                 })
             }

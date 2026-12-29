@@ -317,7 +317,7 @@ It is in five places:
 - in the panel under **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
-- in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be ticked together, not with other
+- in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be picked together, not with other
   pages.
 
 ## Draw by clicks

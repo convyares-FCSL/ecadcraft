@@ -1,4 +1,4 @@
-//! In the app at 1920 × 1080: the wheel on the page and on a page row, the
+//! In the app at 1920 × 1080: the wheel on the page, the
 //! intent line in place of the command line, every key, the tool groups and
 //! Ctrl+Space over pages, tags, symbols and actions.
 
@@ -17,7 +17,7 @@ use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
 
-/// The wheel's slot labelled `label` (a page row's wheel shares labels with the Pages buttons:
+/// The wheel's slot labelled `label` (a wheel shares labels with the ribbon's buttons:
 /// the slot is the one inside the wheel's ring).
 fn wheel_slot<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
     let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("a wheel is open");
@@ -447,14 +447,19 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     assert!(!prompt.to_lowercase().contains("click a wire"), "the wire was given: {prompt}");
 }
 
+/// The item `label` of the page row's menu, which stands above New page here.
+fn menu_item<'a>(h: &'a H, label: &'a str) -> egui_kittest::Node<'a> {
+    let menu = h.get_by_label("New page here").rect();
+    h.get_all_by_label(label).find(|n| n.rect().left() == menu.left()).expect("in the menu")
+}
+
 #[test]
-fn a_page_row_opens_its_wheel() {
+fn a_page_row_opens_its_menu() {
     let F { mut h, .. } = fixture();
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    let t = h.state().wheel_target().cloned().expect("the page row's wheel");
-    assert_eq!(t.kind, ObjectKind::PageRow);
-    wheel_slot(&h, "Rename").click();
+    assert!(h.state().wheel_target().is_none(), "a menu, not a wheel");
+    menu_item(&h, "Rename").click();
     h.run_steps(3);
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
@@ -537,7 +542,7 @@ fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
     let n = pages(&mut h);
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    wheel_slot(&h, "Duplicate").click();
+    menu_item(&h, "Duplicate").click();
     h.run_steps(4);
     assert_eq!(pages(&mut h), n + 1, "{:?}", h.state().cad.session.log.last());
     let tab = h.get_all_by_label("Pages").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the ribbon's tab");
@@ -669,13 +674,13 @@ fn esc_with_nothing_focused_closes_the_wheel_and_the_name_box_and_the_command_li
     assert!(h.state().wheel_target().is_none(), "Esc closes the wheel on the page");
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    assert!(h.state().wheel_target().is_some(), "the page row's wheel");
+    assert!(h.query_by_label("New page here").is_some(), "the page row's menu");
     nothing_focused(&mut h);
     keys(&mut h, Modifiers::NONE, Key::Escape);
-    assert!(h.state().wheel_target().is_none(), "Esc closes the page row's wheel");
+    assert!(h.query_by_label("New page here").is_none(), "Esc closes the page row's menu");
     h.get_by_label_contains("Page 1:").click_secondary();
     h.run_steps(3);
-    wheel_slot(&h, "Rename").click();
+    menu_item(&h, "Rename").click();
     h.run_steps(3);
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
     nothing_focused(&mut h);

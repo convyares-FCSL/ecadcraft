@@ -369,7 +369,19 @@ impl crate::shell::app::App {
         target.kind == ObjectKind::Text && target.handles.first().and_then(|h| layer(*h)) == Some(ecad_engine::styles::draw::HIDDEN_LAYER)
     }
 
-    /// The page row's wheel (the Pages tab's right-click).
+    /// Show `page` (else the page open) with nothing selected, and its properties.
+    pub(crate) fn show_page_properties(&mut self, page: Option<PageId>) -> Result<(), AppError> {
+        if let Some(pg) = page
+            && (self.panel.active != Some(pg) || self.shell.no_page)
+        {
+            self.pick_page(pg)?;
+        }
+        self.cad.session.set_selection(Vec::new());
+        self.open_properties();
+        Ok(())
+    }
+
+    /// The wheel of a page's button in the bottom bar.
     pub fn open_page_wheel(&mut self, page: PageId, at: egui::Pos2) {
         let name = self
             .panel
@@ -986,15 +998,7 @@ impl crate::shell::app::App {
                     self.give_object(t).ok_or(AppError::refused("no text"))??;
                 }
             }
-            App::PageProperties => {
-                if let Some(pg) = page
-                    && (self.panel.active != Some(pg) || self.shell.no_page)
-                {
-                    self.pick_page(pg)?;
-                }
-                self.cad.session.set_selection(Vec::new());
-                self.open_properties();
-            }
+            App::PageProperties => self.show_page_properties(page)?,
             App::PageRow => {
                 self.set_left_tab(LeftTab::Pages);
                 if let Some(pg) = page {

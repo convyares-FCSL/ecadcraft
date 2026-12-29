@@ -139,8 +139,7 @@ table the list is in brackets.
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
-from the Properties of its device or wire. A page button in the bottom bar or
-a page row in the Browser opens the page's wheel. See the guide for each.
+from the Properties of its device or wire. A page button in the bottom bar opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
 

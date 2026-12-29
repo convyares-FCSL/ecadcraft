@@ -5,6 +5,7 @@ use crate::AppError;
 use crate::shell::app::*;
 use crate::shell::sure::Act;
 use crate::{developer, settings, shell};
+use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::duplicate::{Duplicatepage, DuplicatepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
@@ -428,7 +429,11 @@ impl App {
                 }
             },
             A::Move(page, index) => {
-                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index: Some(index), folder: None });
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams {
+                    page: Some(page),
+                    index: Some(index),
+                    ..Default::default()
+                });
             }
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
@@ -437,6 +442,11 @@ impl App {
             A::UseSample => self.use_open_sample(),
             A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
+            A::PageProperties(page) => {
+                if let Err(e) = self.show_page_properties(Some(page)) {
+                    self.panel.note = Some(e.to_string());
+                }
+            }
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
             }
@@ -571,8 +581,6 @@ impl App {
                     let _ = self.run_line(&format!("cablecore {}", json!({"wire": w.hex(), "core": l})));
                 }
             }
-            // The page row's wheel.
-            A::PageWheel(page, at) => self.open_page_wheel(page, at),
             // The lone pins' mates, through Place ▸ Connector's prompts (connector,
             // halves, draw), as a person answers them.
             A::PlaceMates(c, side) => {
@@ -666,8 +674,11 @@ impl App {
                 };
                 let _ = self.run_typed::<Newpage>(&p);
             }
-            A::MoveInto { page, folder, index } => {
-                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index, folder: Some(folder) });
+            A::MoveInto { pages, folder, index } => {
+                let p = page_edits::MovepageParams { pages: Some(Bounded(pages)), index, folder: Some(folder), ..Default::default() };
+                if let Some(e) = self.run_typed::<page_edits::Movepage>(&p) {
+                    self.panel.note = Some(e);
+                }
             }
             A::MoveFolder { folder, parent } => {
                 if let Some(e) = self.run_typed::<folders::Movefolder>(&folders::MovefolderParams { folder, parent: Some(parent), index: None }) {

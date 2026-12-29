@@ -25,7 +25,7 @@ pub struct Change {
 
 impl Project {
     /// A number that changes exactly when [`Project::page_rows`] could differ (update map of the
-    /// Project panel's rows): a page added or removed (rename and move are a remove and
+    /// Project panel's rows): a page added or removed, or given another page type (rename and move are a remove and
     /// an add, [`ecad_electrical::devices::device_list::DeviceTouch::pages`]), or a page becoming available or
     /// unavailable. Every other change (drawing edits, devices, undo or redo of those, view
     /// switches) leaves it alone, so the panel keeps its rows.

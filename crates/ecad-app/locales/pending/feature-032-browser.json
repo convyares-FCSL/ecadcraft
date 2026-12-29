@@ -1,0 +1,26 @@
+{
+  "en": {
+    "pages.browser.move_to_folder": "Move to folder",
+    "pages.browser.pick_one_page": "Pick one page to duplicate it",
+    "pages.browser.pick_one_enclosure": "Panel layout pages go with their enclosure. Pick pages of one enclosure only to delete it.",
+    "pages.browser.pages_into_folder": "{pages} into {folder}",
+    "pages.browser.start_number_is": "Start number: {number}",
+    "history.step.move_pages": "Move pages"
+  },
+  "fr": {
+    "pages.browser.move_to_folder": "Déplacer vers le dossier",
+    "pages.browser.pick_one_page": "Sélectionnez une seule page pour la dupliquer",
+    "pages.browser.pick_one_enclosure": "Les pages d'implantation partent avec leur armoire. Ne sélectionnez que les pages d'une seule armoire pour la supprimer.",
+    "pages.browser.pages_into_folder": "{pages} dans {folder}",
+    "pages.browser.start_number_is": "Numéro de départ : {number}",
+    "history.step.move_pages": "Déplacer les pages"
+  },
+  "de": {
+    "pages.browser.move_to_folder": "In Ordner verschieben",
+    "pages.browser.pick_one_page": "Wählen Sie nur eine Seite aus, um sie zu duplizieren",
+    "pages.browser.pick_one_enclosure": "Aufbauseiten gehören zu ihrem Gehäuse. Wählen Sie nur Seiten eines Gehäuses aus, um es zu löschen.",
+    "pages.browser.pages_into_folder": "{pages} in {folder}",
+    "pages.browser.start_number_is": "Startnummer: {number}",
+    "history.step.move_pages": "Seiten verschieben"
+  }
+}

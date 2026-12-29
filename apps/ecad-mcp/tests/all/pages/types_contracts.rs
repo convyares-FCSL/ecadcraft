@@ -52,6 +52,9 @@ fn page_type_commands_record_one_transaction_by_the_agent() {
     one_by_agent(&mut c, "folderprops", json!({"folder": f, "start": "100"}), &["ModifyFolder"]);
     c.exec("movepage", json!({"page": first, "folder": f}));
     one_by_agent(&mut c, "renumberpages", json!({}), &["ModifyPage"]);
+    // Several pages into a folder: one transaction, one undo.
+    one_by_agent(&mut c, "movepage", json!({"pages": [net, cover], "folder": f}), &["ModifyPage"]);
+    assert!([&net, &cover].iter().all(|x| c.doc().pages().iter().any(|(id, p)| id.hex() == **x && p.folder.is_some_and(|y| y.hex() == f))));
     one_by_agent(&mut c, "deletepage", json!({"page": cover}), &["RemovePage"]);
     // A new folder and its page: one transaction, one undo.
     let v =
@@ -79,6 +82,7 @@ fn with_writes_off_page_type_writes_are_refused() {
         ("setdefault", json!({"key": "front.cover.notes", "level": "project", "value": "off"})),
         ("folderprops", json!({"folder": "0000000000000000000000000000000a", "start": "100"})),
         ("renumberpages", json!({})),
+        ("movepage", json!({"pages": [page], "folder": "0000000000000000000000000000000a"})),
         ("deletepage", json!({"page": page})),
     ];
     for (cmd, params) in writes {

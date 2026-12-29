@@ -37,8 +37,7 @@
       "other": "{n} images"
     },
     "panels.delete.link_goes": "Its link to 3D and the pictures from 3D go too.",
-    "panels.delete.undo": "One undo brings it all back.",
-    "panels.delete.tick_one_enclosure": "Panel layout pages go with their enclosure. Tick pages of one enclosure only to delete it."
+    "panels.delete.undo": "One undo brings it all back."
   },
   "fr": {
     "commands.ribbon.delete_enclosure": "Supprimer l'armoire",
@@ -78,8 +77,7 @@
       "other": "{n} images"
     },
     "panels.delete.link_goes": "Son lien avec la 3D et les images de la 3D sont supprimés aussi.",
-    "panels.delete.undo": "Une seule annulation remet tout.",
-    "panels.delete.tick_one_enclosure": "Les pages d'implantation partent avec leur armoire. Ne cochez que les pages d'une seule armoire pour la supprimer."
+    "panels.delete.undo": "Une seule annulation remet tout."
   },
   "de": {
     "commands.ribbon.delete_enclosure": "Gehäuse löschen",
@@ -119,7 +117,6 @@
       "other": "{n} Bilder"
     },
     "panels.delete.link_goes": "Die Verbindung zu 3D und die Bilder aus 3D werden auch gelöscht.",
-    "panels.delete.undo": "Einmal Rückgängig bringt alles zurück.",
-    "panels.delete.tick_one_enclosure": "Aufbauseiten gehören zu ihrem Gehäuse. Haken Sie nur Seiten eines Gehäuses an, um es zu löschen."
+    "panels.delete.undo": "Einmal Rückgängig bringt alles zurück."
   }
 }

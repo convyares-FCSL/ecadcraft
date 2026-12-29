@@ -13,6 +13,8 @@
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::InPlace as InPlaceField;
+use ecad_widgets::table::Selection;
+use ecad_widgets::tokens::Icon;
 use std::collections::BTreeSet;
 
 use ecad_engine::{PageRow, TreeRow};
@@ -23,6 +25,8 @@ use eframe::egui::{self, Color32, Key, Modifiers, Rect, RichText, Sense, Stroke,
 const CHEVRON: f32 = 10.0;
 const MARK: f32 = 14.0;
 const ADD_BUTTON: f32 = 20.0;
+/// The side of a button of the view switch.
+const VIEW_BUTTON: f32 = 26.0;
 /// A page's thumbnail in the list.
 const THUMB: egui::Vec2 = egui::vec2(38.0, 26.0);
 
@@ -31,21 +35,17 @@ pub const ROW_H: f32 = 20.0;
 /// Book's row height: with thumbnails, and as a plain list.
 pub(crate) const THUMB_ROW_H: f32 = 36.0;
 pub(crate) const LIST_ROW_H: f32 = 26.0;
-/// Book's search field, its multi-select footer and its buttons.
+/// The search field, and the items of a page row's menu for the pages picked.
 pub const FIND: &str = "Find a page";
-pub const CLEAR_PICKED: &str = "Clear";
-pub const MOVE_TO_GROUP: &str = "Move to group";
+pub const MOVE_TO_FOLDER: &str = "Move to folder";
 pub const DUPLICATE: &str = "Duplicate";
-pub(crate) const DELETE_PAGES: &str = "Delete the selected pages";
-/// Why Duplicate is greyed while several pages are ticked.
-pub const ONE_PAGE: &str = "Tick one page to duplicate it";
-/// A folder row's menu items and the Book header's Renumber pages.
+pub const DELETE_PAGES: &str = "Delete…";
+/// The view switch beside the search.
+pub const VIEW_LIST: &str = "Show the pages as a list";
+pub const VIEW_THUMBS: &str = "Show the pages with thumbnails";
+/// A folder row's menu items.
 pub(crate) const START_NUMBER: &str = "Start number…";
 pub(crate) const RENUMBER_PAGES: &str = "Renumber pages";
-/// The accessible label of a page row's checkbox: `Select page 04`.
-pub fn pick_label(number: &str) -> String {
-    tr!("pages.project_panel.select_page_number", number = number.to_string())
-}
 /// A page number as Book shows it: a plain number padded to two digits (`2` → `02`).
 pub fn padded(number: &str) -> String {
     if number.len() < 2 && ecad_model::naming::words::is_digits(number) { format!("{number:0>2}") } else { number.to_string() }
@@ -63,6 +63,8 @@ pub const NEW_PAGE: &str = "New page";
 pub const COLLAPSE: &str = "Collapse the Project panel";
 /// Accessible label of the rename field.
 pub const RENAME: &str = "Page title";
+/// A folder's start number while it has none; typed, it takes the number away as an empty field does.
+pub const NO_START: &str = "\u{2013}";
 /// Said where writing is disabled.
 pub const READ_ONLY: &str = "The project is read-only.";
 
@@ -145,6 +147,8 @@ pub enum Action {
     },
     /// Rename this page in the name box (the row's right-click menu).
     RenameInBox(PageId),
+    /// Show this page and its properties (the row's right-click menu).
+    PageProperties(PageId),
     /// `folderprops {folder, start}` (`None` clears).
     SetFolderStart(FolderId, Option<String>),
     /// `renumberpages {folder?}`, asked about first.
@@ -176,10 +180,10 @@ pub enum Action {
     RenumberPage(PageId),
     /// Devices tab: open the Renumber dialog.
     Renumber,
-    /// `movepage {page, folder, index}` (index 1 = first of that folder's pages; `None`
+    /// `movepage {pages, folder, index}`, one step (index 1 = first of that folder's pages that stay; `None`
     /// the end).
     MoveInto {
-        page: PageId,
+        pages: Vec<PageId>,
         folder: Option<FolderId>,
         index: Option<usize>,
     },
@@ -259,8 +263,6 @@ pub enum Action {
     EditPlcVariable(ecad_model::DeviceId, u32),
     /// Place ▸ Connector on this connector's lacking side, pin by pin.
     PlaceMates(ecad_model::DeviceId, ecad_electrical::symbols::Side),
-    /// A page row's right-click opens its wheel here (screen point).
-    PageWheel(PageId, egui::Pos2),
     /// The Devices panel's Project →, Project ▸ Device list.
     ProjectDevices,
     /// **Show in Power**: Project ▸ Power ▸ Current with this device's source row selected.
@@ -334,10 +336,11 @@ pub struct Rename {
 }
 
 /// A row being dragged.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Drag {
+    /// The page taken hold of, and every page that goes with it, in book order.
     page: PageId,
-    from: usize,
+    pages: Vec<PageId>,
     /// The gap the row would land in (0 = before the first row), while over the list.
     gap: Option<usize>,
     /// A folder is being dragged instead of a page.
@@ -427,8 +430,10 @@ pub struct ProjectPanel {
     folders_present: bool,
     /// Book shows thumbnails (else a plain list), set by the shell.
     pub thumbnails: bool,
-    /// Pages ticked for moving (never the same look as the open page).
-    pub picked: BTreeSet<PageId>,
+    /// The pages picked, as in any list: what a drag and a row's menu act on. The open page need not be one.
+    pub picked: Selection<PageId>,
+    /// The page last seen open: a pick of one page goes with it.
+    followed: Option<PageId>,
     /// The search text; while set, only the pages it finds are shown, without their folders.
     pub find: String,
     /// Each folder's start number, and the enclosure of each panel layout page, which Delete takes with it;
@@ -520,6 +525,9 @@ impl ProjectPanel {
             })
             .collect();
         self.tree = tree;
+        // Pages no longer in the book are not picked.
+        let there: BTreeSet<PageId> = self.rows.iter().map(|r| r.id).collect();
+        self.picked.retain(|p| there.contains(&p));
         self.relayout();
     }
 
@@ -624,7 +632,7 @@ impl ProjectPanel {
 
     /// The row being dragged and the gap it would land in (0 = before the first row), if any.
     pub fn dragging(&self) -> Option<(PageId, Option<usize>)> {
-        self.drag.map(|d| (d.page, d.gap))
+        self.drag.as_ref().map(|d| (d.page, d.gap))
     }
 
     /// The row index of `page`.
@@ -668,7 +676,22 @@ impl ProjectPanel {
         }
         self.reveal(page);
         self.cursor = self.index_of(page);
+        self.picked.click(page);
         self.armed = true;
+    }
+
+    /// The pages listed, in the order they stand: what a range picked with Shift runs over.
+    fn shown_pages(&self) -> Vec<PageId> {
+        let page = |v: &Vis| match v {
+            Vis::Page(i) => self.rows.get(*i).map(|r| r.id),
+            _ => None,
+        };
+        self.visible.iter().filter_map(page).collect()
+    }
+
+    /// The pages picked, in book order.
+    fn picked_pages(&self) -> Vec<PageId> {
+        self.rows.iter().map(|r| r.id).filter(|p| self.picked.contains(*p)).collect()
     }
 
     /// The row the header's Move and Preview act on: the cursor row, else the active row.
@@ -750,14 +773,33 @@ impl ProjectPanel {
             }
             Tab::Pages => {}
         }
+        if self.followed != self.active {
+            self.followed = self.active;
+            if let Some(open) = self.active.filter(|_| self.picked.keys().len() == 1) {
+                self.picked.click(open);
+            }
+        }
         self.keyboard(ui, writable, &mut out);
 
-        // Find a page.
+        // Find a page, and beside it the view switch.
         let before = self.find.clone();
-        ecad_widgets::prim::Field::new(&mut self.find, ecad_widgets::prim::FieldKind::Search, crate::text::label(FIND))
-            .placeholder(crate::text::label(FIND))
-            .width(ui.available_width())
-            .show(ui);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let gap = ecad_widgets::tokens::space::S;
+            ecad_widgets::prim::Field::new(&mut self.find, ecad_widgets::prim::FieldKind::Search, crate::text::label(FIND))
+                .placeholder(crate::text::label(FIND))
+                .width(ui.available_width() - gap - 2.0 * VIEW_BUTTON)
+                .show(ui);
+            ui.add_space(gap);
+            for thumbnails in [false, true] {
+                let glyph: crate::shell::left::Glyph = if thumbnails { crate::shell::glyphs::thumbs } else { crate::shell::glyphs::list };
+                let label = if thumbnails { crate::text::label(VIEW_THUMBS) } else { crate::text::label(VIEW_LIST) };
+                let (at, _) = ui.allocate_exact_size(egui::Vec2::splat(VIEW_BUTTON), Sense::hover());
+                if crate::shell::left::glyph_button(ui, at, label, self.thumbnails == thumbnails, false, glyph).clicked() {
+                    self.thumbnails = thumbnails;
+                }
+            }
+        });
         if self.find != before {
             self.relayout();
         }
@@ -772,13 +814,11 @@ impl ProjectPanel {
             ui.label(RichText::new(n).small().color(t.text_dim));
         }
         let rh = self.row_h();
-        // The footer under the rows: the multi-select actions while pages are ticked, else New
-        // page and New group.
-        let footer_h = if self.picked.is_empty() { 36.0_f32.max(self.footer_need) } else { 70.0 };
+        // The footer under the rows: how many pages are picked when several are, then New page and New folder.
+        let footer_h = 36.0_f32.max(self.footer_need);
         let n = self.visible.len();
         // A card too short for a row, the page bar and New page under them keeps the list: New page is on the ribbon too.
-        // What the ticked pages take is nowhere else, so it stays and the list has what is left.
-        let has_footer = !self.picked.is_empty() || ui.available_height() >= least_list(ui, n, rh, footer_h);
+        let has_footer = ui.available_height() >= least_list(ui, n, rh, footer_h);
         let footer_h = if has_footer { footer_h } else { 0.0 };
         let list_h = (ui.available_height() - footer_h).max(rh);
         let list_end = (ui.cursor().top() + list_h).min(panel_rect.bottom() - footer_h);
@@ -788,7 +828,7 @@ impl ProjectPanel {
         // Rows are exactly rh apart (the reveal and drag maths count on it).
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut drawn = 0;
-        let drag_before = self.drag;
+        let dragging = self.drag.is_some();
         let list_id = egui::Id::unique("ecad.project.list");
         let list = ui
             .allocate_ui(vec2(ui.available_width(), list_h), |ui| {
@@ -819,9 +859,10 @@ impl ProjectPanel {
                                 let Some(row) = self.rows.get(i).cloned() else { continue };
                                 let indent = if self.has_folders() && self.find.trim().is_empty() { row.depth as f32 * INDENT } else { 0.0 };
                                 let inner = Rect::from_min_max(pos2(rect.left() + indent, rect.top()), rect.max);
-                                self.sheet_row(ui, inner, resp, &row, k, &mut out);
+                                self.sheet_row(ui, inner, resp, (&row, k), writable, &mut out);
                             }
-                            Vis::Empty(_, depth) => {
+                            Vis::Empty(id, depth) => {
+                                empty_menu(&resp, Some(id), writable, &mut out);
                                 let x = rect.left() + depth as f32 * INDENT + INDENT + 4.0;
                                 ui.painter().text(
                                     pos2(x, rect.center().y),
@@ -834,9 +875,7 @@ impl ProjectPanel {
                         }
                     }
                     // The insertion line of a drag in progress.
-                    if let (Some(d), Some(top)) = (self.drag, first_top)
-                        && let Some(g) = d.gap
-                    {
+                    if let (Some(g), Some(top)) = (self.drag.as_ref().filter(|d| d.onto.is_none()).and_then(|d| d.gap), first_top) {
                         let y = top + g as f32 * rh;
                         let r = ui.max_rect();
                         ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, t.accent));
@@ -852,21 +891,15 @@ impl ProjectPanel {
             let below = Rect::from_min_max(pos2(r.left(), (top + n as f32 * rh).max(r.top())), r.max);
             if below.height() > 4.0 {
                 let resp = ui.interact(below, egui::Id::unique("ecad.project.empty"), Sense::click());
-                resp.context_menu(|ui| {
-                    if ui.add_enabled(writable, egui::Button::new(tr!("pages.project_panel.new_page"))).clicked() {
-                        out.push(Action::New);
-                        ui.close();
-                    }
-                    if ui.add_enabled(writable, egui::Button::new(crate::text::label(NEW_FOLDER))).clicked() {
-                        out.push(Action::NewFolder(None));
-                        ui.close();
-                    }
-                });
+                if resp.clicked() {
+                    self.picked.clear();
+                }
+                empty_menu(&resp, None, writable, &mut out);
             }
         }
 
         // Dragging: where the row would land, auto-scroll near the edges, drop or cancel.
-        if let Some(mut d) = self.drag {
+        if let Some(mut d) = self.drag.clone() {
             let pointer = ui.ctx().pointer_latest_pos();
             let inside = pointer.filter(|p| list.rect.contains(*p));
             d.gap = match (inside, list.inner) {
@@ -917,19 +950,15 @@ impl ProjectPanel {
                         out.push(Action::MoveFolder { folder, parent });
                     }
                 } else if let Some(f) = d.onto {
-                    out.push(Action::MoveInto { page: d.page, folder: Some(f), index: None });
+                    out.push(Action::MoveInto { pages: d.pages, folder: Some(f), index: None });
                 } else if let Some(g) = d.gap {
-                    if self.has_folders() {
-                        let (folder, index) = self.place_at_gap(g, d.page);
-                        out.push(Action::MoveInto { page: d.page, folder, index });
-                    } else {
-                        let to = if g > d.from { g - 1 } else { g };
-                        if to != d.from && to < n {
-                            out.push(Action::Move(d.page, to + 1));
-                        }
-                    }
+                    let (folder, index) = self.place_at_gap(g, &d.pages);
+                    out.push(Action::MoveInto { pages: d.pages, folder, index });
                 }
-            } else if drag_before.is_some() {
+            } else if dragging {
+                if let Some(p) = inside.filter(|_| d.folder.is_none()) {
+                    ecad_widgets::table::drop_words(ui, list_id, p, &self.drop_said(&d), true);
+                }
                 self.drag = Some(d);
             }
         }
@@ -970,19 +999,37 @@ impl ProjectPanel {
         of(self.visible.get(g)).or_else(|| of(g.checked_sub(1).and_then(|i| self.visible.get(i)))).flatten()
     }
 
-    /// Where a page dropped in gap `g` goes: its folder and its 1-based place among that folder's
-    /// pages (`None`: the end), with `page` itself left out of the count.
-    fn place_at_gap(&self, g: usize, page: PageId) -> (Option<FolderId>, Option<usize>) {
-        let folder = self.folder_at_gap(g);
-        let before = match self.visible.get(g) {
-            Some(Vis::Page(i)) => self.rows.get(*i).filter(|r| r.folder == folder).map(|r| r.id),
+    /// What letting go of the pages dragged does now: `3 pages into Power`, or how many they are.
+    fn drop_said(&self, d: &Drag) -> String {
+        let pages = tr!("library.review.n_page", n = d.pages.len() as u64);
+        let onto = self.tree.iter().find_map(|r| match r {
+            TreeRow::Folder { id, name, .. } if Some(*id) == d.onto => Some(name.clone()),
             _ => None,
-        };
-        let index = before.map(|b| self.rows.iter().filter(|r| r.folder == folder && r.id != page).take_while(|r| r.id != b).count() + 1);
+        });
+        match onto {
+            Some(folder) => tr!("pages.browser.pages_into_folder", pages = pages, folder = folder),
+            None => pages,
+        }
+    }
+
+    /// Where `pages` dropped in gap `g` go: their folder and the 1-based place of the first among that folder's
+    /// pages (`None`: the end), with `pages` themselves left out of the count.
+    fn place_at_gap(&self, g: usize, pages: &[PageId]) -> (Option<FolderId>, Option<usize>) {
+        let folder = self.folder_at_gap(g);
+        let moved: BTreeSet<PageId> = pages.iter().copied().collect();
+        // The first page under the gap that stays: a report's sheets and the pages dragged are passed over.
+        let under = self.visible.iter().skip(g).map_while(|v| match v {
+            Vis::Page(i) => self.rows.get(*i).filter(|r| r.folder == folder).map(|r| Some(r.id)),
+            Vis::Sheet(..) => Some(None),
+            Vis::Folder(_) | Vis::Empty(..) => None,
+        });
+        let before = under.flatten().find(|p| !moved.contains(p));
+        let staying = self.rows.iter().filter(|r| r.folder == folder && !moved.contains(&r.id));
+        let index = before.map(|b| staying.take_while(|r| r.id != b).count() + 1);
         (folder, index)
     }
 
-    /// One folder row: chevron, name, `(n)`; click folds, double-click renames, drag moves it,
+    /// One folder row: chevron, name, its start number; click folds, double-click renames, drag moves it,
     /// right-click offers the folder's actions.
     fn folder_row(
         &mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, (id, name, depth, pages): (FolderId, &str, usize, usize), writable: bool,
@@ -992,7 +1039,7 @@ impl ProjectPanel {
         let label = folder_label(name, pages);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
         let p = ui.painter_at(rect);
-        let target = self.drag.and_then(|d| d.onto) == Some(id);
+        let target = self.drag.as_ref().and_then(|d| d.onto) == Some(id);
         if target {
             p.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         } else if resp.hovered() {
@@ -1004,15 +1051,10 @@ impl ProjectPanel {
         let s = ecad_widgets::SHELL;
         let chev = Rect::from_min_size(pos2(x, y - 5.0), egui::Vec2::splat(CHEVRON));
         let folded = self.folded.contains(&id);
-        ecad_widgets::icons::paint(
-            &p,
-            chev,
-            if folded { ecad_widgets::tokens::Icon::ChevronRight } else { ecad_widgets::tokens::Icon::ChevronDown },
-            ink(s.text_3),
-        );
-        // A group is a folder icon, its name, its page count and a +.
+        ecad_widgets::icons::paint(&p, chev, if folded { Icon::ChevronRight } else { Icon::ChevronDown }, ink(s.text_3));
+        // A folder is its icon, its name, its start number and a +.
         let folder = Rect::from_min_size(pos2(chev.right() + 6.0, y - 7.0), egui::Vec2::splat(MARK));
-        ecad_widgets::icons::paint(&p, folder, ecad_widgets::tokens::Icon::Folder, ink(s.text_3));
+        ecad_widgets::icons::paint(&p, folder, Icon::Folder, ink(s.text_3));
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
         if self.folder_rename.as_ref().is_some_and(|r| r.of == id) {
             let field = Rect::from_min_max(pos2(folder.right() + 6.0, rect.top() + 4.0), pos2(rect.right() - 4.0, rect.bottom() - 4.0));
@@ -1025,36 +1067,22 @@ impl ProjectPanel {
             self.start_field(ui, field, out);
         }
         let add = Rect::from_center_size(pos2(rect.right() - 10.0, y), egui::Vec2::splat(ADD_BUTTON));
-        let count = p.text(
-            pos2(add.left() - 8.0, y),
-            egui::Align2::RIGHT_CENTER,
-            pages.to_string(),
-            crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
-            ink(s.text_3),
-        );
-        // The folder's start number, grey after its name (`Schematic  100`).
-        let start = self.starts.get(&id).cloned();
-        let start_w = start.as_ref().map_or(0.0, |n| 10.0 + 8.0 * n.len() as f32);
-        let room = (count.left() - folder.right() - 14.0 - start_w).max(0.0);
+        // `Start number: 200`, or a dash while it has none, at the right; a card with no room for both cuts the name.
+        let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
+        let start = self.starts.get(&id).map_or(NO_START, String::as_str).to_string();
+        let start =
+            p.text(pos2(add.left() - 6.0, y), egui::Align2::RIGHT_CENTER, tr!("pages.browser.start_number_is", number = start), small, ink(s.text_3));
+        let room = (start.left() - folder.right() - 14.0).max(0.0);
         let shown = cut(ui, name, &font, room);
-        let named = p.text(pos2(folder.right() + 6.0, y), egui::Align2::LEFT_CENTER, shown, font, ink(s.text_2));
-        if let Some(n) = start {
-            p.text(
-                pos2(named.right() + 10.0, y),
-                egui::Align2::LEFT_CENTER,
-                n,
-                crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
-                ink(s.text_3),
-            );
-        }
+        p.text(pos2(folder.right() + 6.0, y), egui::Align2::LEFT_CENTER, shown, font, ink(s.text_2));
         // The +: a new page in this group (added after the row, so it takes the click first).
         let add_label = add_in_label(name);
-        if crate::shell::bar::icon_button(ui, add, ecad_widgets::tokens::Icon::Plus, &add_label, 12.0, writable).clicked() {
+        if crate::shell::bar::icon_button(ui, add, Icon::Plus, &add_label, 12.0, writable).clicked() {
             out.push(Action::NewPageIn(Some(id)));
             return;
         }
         if resp.drag_started() && writable {
-            self.drag = Some(Drag { page: PageId(0), from: usize::MAX, gap: None, folder: Some(id), onto: None });
+            self.drag = Some(Drag { page: PageId(0), pages: Vec::new(), gap: None, folder: Some(id), onto: None });
         }
         if resp.double_clicked() || resp.triple_clicked() {
             if writable {
@@ -1064,7 +1092,7 @@ impl ProjectPanel {
             self.armed = true;
             self.toggle_fold(id);
         }
-        resp.context_menu(|ui| {
+        menu_of(&resp, |ui| {
             if ui.add_enabled(writable, egui::Button::new(tr!("pages.project_panel.new_page_here"))).clicked() {
                 out.push(Action::NewPageIn(Some(id)));
                 ui.close();
@@ -1122,7 +1150,7 @@ impl ProjectPanel {
         if let Some((text, done)) = in_place(ui, rect, &id, tr!("pages.add_page.start_number"), r) {
             if done {
                 let t = text.trim().to_string();
-                out.push(Action::SetFolderStart(folder, (!t.is_empty()).then_some(t)));
+                out.push(Action::SetFolderStart(folder, Some(t).filter(|t| !["", "-", NO_START].contains(&t.as_str()))));
             } else {
                 self.start_edit = None;
             }
@@ -1142,39 +1170,27 @@ impl ProjectPanel {
         }
     }
 
-    /// One row: checkbox, thumbnail (in thumbnail view), number, title and
-    /// states, and its clicks. The open page has a 3 px blue bar, a blue outline on its thumbnail
-    /// and a blue number; a ticked page a ticked checkbox and a plain grey ground, so the two never
-    /// look alike.
-    #[allow(clippy::too_many_arguments)]
+    /// Whether a row of page `id` is lit as picked. A report has a row for each of its sheets: with that open page alone
+    /// picked, only the row `shown` is lit; otherwise every row of a page picked is.
+    fn lit(&self, id: PageId, shown: bool) -> bool {
+        self.picked.contains(id) && (shown || self.active != Some(id) || self.picked.keys().len() > 1)
+    }
+
     /// Sheet `k` (0-based, after the first) of report `row`: a page row of the Book with the sheet's own number and the
-    /// report's title. A click shows it. It is ticked, dragged and renamed with its report, never apart from it.
-    fn sheet_row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, row: &PageRow, k: usize, out: &mut Vec<Action>) {
+    /// report's title. A click shows it. It is picked, dragged and renamed with its report, never apart from it.
+    fn sheet_row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, (row, k): (&PageRow, usize), writable: bool, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
         let shown = self.active == Some(row.id) && self.sheets.page == Some(row.id) && self.sheets.shown == k;
         let number = self.reports.get(&row.id).and_then(|n| n.get(k)).cloned().unwrap_or_default();
         let label = row_label(&number, &row.title);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, shown, &label));
+        let picked = self.lit(row.id, shown);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, shown || picked, &label));
         let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
         let p = ui.painter_at(full);
-        if shown {
-            ecad_widgets::prim::picked(&p, full, 0.0);
-        } else if resp.hovered() {
-            p.rect_filled(full, 0.0, t.chrome);
-        }
+        ground(&p, full, shown, picked, resp.hovered());
         let y = rect.center().y;
-        // A sheet is ticked with its report: its tick shows the report's, and a click on it is the row's.
-        let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
-        crate::shell::glyphs::checkbox(
-            &p,
-            check,
-            self.picked.contains(&row.id),
-            t.accent,
-            ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
-        );
-        let mut x = check.right() + 8.0;
+        let mut x = type_icon(&p, rect, row, t.text_dim);
         if self.thumbnails {
             let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             crate::shell::glyphs::thumbnail(
@@ -1191,51 +1207,46 @@ impl ProjectPanel {
         let room = (rect.right() - 4.0 - num.right() - 8.0).max(0.0);
         let title = cut(ui, &row.title, &font, room);
         p.text(pos2(num.right() + 8.0, y), egui::Align2::LEFT_CENTER, title, font, t.text);
-        if resp.clicked() && !shown {
-            out.push(Action::OpenSheet(row.id, k));
+        if resp.clicked() {
+            let keys = ui.input(|i| i.modifiers);
+            let pages = self.shown_pages();
+            self.picked.press(row.id, keys, &pages);
+            if !shown && !keys.command && !keys.shift {
+                out.push(Action::OpenSheet(row.id, k));
+            }
+        }
+        if self.revision.is_none() {
+            self.page_menu(&resp, row, writable, out);
         }
     }
 
+    /// One row: the icon of its type, thumbnail (in thumbnail view), number, title and states, and its clicks. The open
+    /// page has a bar at its left, a blue outline on its thumbnail and a blue number; a page picked is lit, as in any list.
+    #[allow(clippy::too_many_arguments)]
     fn row(&mut self, ui: &mut egui::Ui, rect: Rect, resp: egui::Response, i: usize, row: &PageRow, writable: bool, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
         // A report's row is its first sheet: current only while that sheet is shown.
         let active = self.active == Some(row.id) && !(self.sheets.page == Some(row.id) && self.sheets.shown > 0);
-        let picked = self.picked.contains(&row.id);
+        let picked = self.lit(row.id, active);
         let label = row_label(&row.number, &row.title);
         let resp = if row.duplicate {
             resp.on_hover_text(tr!("pages.project_panel.two_pages_are_numbered_number", number = row.number.to_string()))
         } else {
             resp
         };
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, &label));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active || picked, &label));
         // The row's ground runs under the indent too.
         let full = Rect::from_min_max(pos2(ui.max_rect().left(), rect.top()), rect.max);
         let p = ui.painter_at(full);
-        let dragging = self.drag.is_some_and(|d| d.page == row.id);
-        if active {
-            ecad_widgets::prim::picked(&p, full, 0.0);
-        } else if picked {
-            p.rect_filled(full, 0.0, ecad_widgets::color(if resp.hovered() { s.hover } else { s.raised }));
-        } else if resp.hovered() {
-            p.rect_filled(full, 0.0, t.chrome);
-        }
+        let dragging = self.drag.as_ref().is_some_and(|d| d.pages.contains(&row.id));
+        ground(&p, full, active, picked, resp.hovered());
         if self.armed && self.cursor == Some(i) {
             p.rect_stroke(full.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         }
         let fade = |c: Color32| if dragging { c.gamma_multiply(ecad_widgets::tokens::fade::HALF) } else { c };
         let y = rect.center().y;
-        // The checkbox: ticks the page for the footer's actions.
-        let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
-        crate::shell::glyphs::checkbox(
-            &p,
-            check,
-            picked,
-            t.accent,
-            ecad_widgets::color(s.line_strong),
-            ecad_widgets::color(s.text_3).gamma_multiply(ecad_widgets::tokens::fade::QUIET),
-        );
-        let mut x = check.right() + 8.0;
+        let mut x = type_icon(&p, rect, row, fade(t.text_dim));
         if self.thumbnails {
             let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             let outline = active.then_some(t.accent);
@@ -1261,7 +1272,7 @@ impl ProjectPanel {
         }
         if previewed {
             let r = Rect::from_center_size(pos2(rect.right() - 10.0, y), egui::Vec2::splat(ecad_widgets::tokens::space::L));
-            ecad_widgets::icons::paint(&p, r, ecad_widgets::tokens::Icon::Eye, t.text_dim);
+            ecad_widgets::icons::paint(&p, r, Icon::Eye, t.text_dim);
         }
 
         if self.number_edit.as_ref().is_some_and(|r| r.of == row.id) {
@@ -1284,14 +1295,6 @@ impl ProjectPanel {
         let was_cut = shown != title;
         p.text(pos2(title_x, y), egui::Align2::LEFT_CENTER, shown, font, fade(t.text));
 
-        // The checkbox's own click (added after the row, so it takes the click first).
-        let pick = ui.interact(check.expand(3.0), ui.scope_id().with(("ecad.book.pick", row.id)), Sense::click());
-        let pick_label = pick_label(&row.number);
-        pick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, picked, &pick_label));
-        if pick.clicked() {
-            self.toggle_pick(row.id);
-            return;
-        }
         // A title cut with `…` shows in full on hover.
         let resp = if was_cut {
             resp.on_hover_text(tr!("pages.project_panel.page_number_title", number = row.number.to_string(), title = row.title.to_string()))
@@ -1306,7 +1309,8 @@ impl ProjectPanel {
             return;
         }
         if resp.drag_started() && writable {
-            self.drag = Some(Drag { page: row.id, from: i, gap: None, folder: None, onto: None });
+            self.picked.hold(row.id);
+            self.drag = Some(Drag { page: row.id, pages: self.picked_pages(), gap: None, folder: None, onto: None });
         }
         // A click just before a double-click makes egui count three: either renames. On the
         // number, it edits the number.
@@ -1317,30 +1321,75 @@ impl ProjectPanel {
             } else if writable {
                 self.start_rename(row.id);
             }
-        } else if resp.clicked() && ui.input(|i| i.modifiers.command) {
-            // Ctrl+click ticks the page, as its checkbox does.
-            self.toggle_pick(row.id);
         } else if resp.clicked() {
             self.armed = true;
             self.cursor = Some(i);
-            if !active {
+            let keys = ui.input(|i| i.modifiers);
+            let pages = self.shown_pages();
+            self.picked.press(row.id, keys, &pages);
+            if !active && !keys.command && !keys.shift {
                 out.push(Action::Open(row.id));
             }
         }
-        // The page row's wheel (Open, Rename, Page properties, Preview, New page, New
-        // folder); moving stays Alt+Up/Down and drag.
         if resp.secondary_clicked() {
             self.armed = true;
             self.cursor = Some(i);
-            out.push(Action::PageWheel(row.id, resp.interact_pointer_pos().unwrap_or(resp.rect.center())));
         }
+        self.page_menu(&resp, row, writable, out);
     }
 
-    /// Tick or untick `page`.
-    pub fn toggle_pick(&mut self, page: PageId) {
-        if !self.picked.remove(&page) {
-            self.picked.insert(page);
+    /// The right-click menu of page `row`. Open, Rename, Page properties and Preview are of that page; Move to folder,
+    /// Duplicate and Delete take every page picked. A page that is not picked is picked alone first.
+    fn page_menu(&mut self, resp: &egui::Response, row: &PageRow, writable: bool, out: &mut Vec<Action>) {
+        if resp.secondary_clicked() {
+            self.picked.hold(row.id);
         }
+        menu_of(resp, |ui| {
+            let mut item = |ui: &mut egui::Ui, on: bool, words: &str, does: Action| {
+                if ui.add_enabled(on, egui::Button::new(words)).clicked() {
+                    out.push(does);
+                    ui.close();
+                }
+            };
+            item(ui, true, tr!("agent.busy.open"), Action::Open(row.id));
+            item(ui, writable, tr!("commands.actions.rename"), Action::RenameInBox(row.id));
+            item(ui, true, tr!("commands.actions.page_properties"), Action::PageProperties(row.id));
+            item(ui, true, tr!("commands.actions.preview"), Action::Preview(row.id));
+            ui.separator();
+            item(ui, writable, tr!("pages.project_panel.new_page_here"), row.folder.map_or(Action::New, |f| Action::NewPageIn(Some(f))));
+            item(ui, writable, tr!("pages.add_page.new_folder"), Action::NewFolder(row.folder));
+            let picked = self.picked_pages();
+            ui.add_enabled_ui(writable, |ui| {
+                ui.menu_button(crate::text::label(MOVE_TO_FOLDER), |ui| {
+                    for r in &self.tree {
+                        let TreeRow::Folder { id, name, depth, .. } = r else { continue };
+                        let words = format!("{}{name}", "    ".repeat(depth.saturating_sub(1)));
+                        item(ui, true, &words, Action::MoveInto { pages: picked.clone(), folder: Some(*id), index: None });
+                    }
+                    item(ui, true, tr!("pages.add_page.no_folder"), Action::MoveInto { pages: picked.clone(), folder: None, index: None });
+                });
+            });
+            ui.separator();
+            let one = <[PageId; 1]>::try_from(picked.as_slice()).ok();
+            let duplicate = ui.add_enabled(writable && one.is_some(), egui::Button::new(crate::text::label(DUPLICATE)));
+            let why = if writable { tr!("pages.browser.pick_one_page") } else { crate::text::label(READ_ONLY) };
+            if duplicate.on_disabled_hover_text(why).clicked()
+                && let Some([page]) = one
+            {
+                out.push(Action::DuplicatePage(page));
+                ui.close();
+            }
+            // Delete takes any page with what is drawn on it. Panel layout pages go with their enclosure, so they are asked
+            // about, one enclosure at a time.
+            let deletable = self.layout_of(&picked).is_some() || !picked.iter().any(|p| self.layouts.contains_key(p));
+            let delete = ui.add_enabled(writable && deletable, egui::Button::new(crate::text::label(DELETE_PAGES)));
+            let why = if writable { tr!("pages.browser.pick_one_enclosure") } else { crate::text::label(READ_ONLY) };
+            if delete.on_disabled_hover_text(why).clicked() {
+                // They stay picked until the answer is Yes.
+                out.push(Action::DeletePages(picked));
+                ui.close();
+            }
+        });
     }
 
     /// The enclosure whose layout every one of `pages` shows.
@@ -1349,112 +1398,48 @@ impl ProjectPanel {
         pages.iter().all(|p| self.layouts.get(p) == Some(&of)).then_some(of)
     }
 
-    /// The footer under the rows: while pages are ticked, how many with Clear, then
-    /// Move to group, Duplicate and Delete; otherwise New page (and its kinds) and New group.
+    /// The footer under the rows: how many pages are picked when several are, then New page (and its kinds) and New folder.
     fn footer(&mut self, ui: &mut egui::Ui, r: Rect, writable: bool, top: f32, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
         let area = Rect::from_min_max(pos2(r.left() - 8.0, top.max(r.top())), pos2(r.right() + 8.0, r.bottom()));
         ui.painter().hline(area.x_range(), area.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
         let inner = area.shrink2(vec2(ecad_widgets::tokens::space::M, ecad_widgets::tokens::space::S));
-        // Pages no longer in the book drop out of the ticks.
-        if !self.picked.is_empty() {
-            let rows = &self.rows;
-            self.picked.retain(|p| rows.iter().any(|r| r.id == *p));
-        }
         let read_only = if writable { None } else { Some(crate::text::label(READ_ONLY)) };
         crate::shell::in_rect(ui, inner, "ecad.book.footer", |ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::S);
-            if self.picked.is_empty() {
-                let line = ui.horizontal_wrapped(|ui| {
-                    let new_page = ecad_widgets::prim::Button::new(crate::text::label(NEW_PAGE)).small();
-                    let new_page = match read_only {
-                        Some(why) => new_page.disabled(why),
-                        None => new_page,
-                    };
-                    if ui.add(new_page).clicked() {
-                        self.armed = true;
-                        out.push(if self.has_folders() { Action::NewPageIn(self.target_folder()) } else { Action::New });
-                    }
-                    self.kinds_menu(ui, writable, out);
-                    let new_group = ecad_widgets::prim::Button::new(crate::text::label(NEW_FOLDER)).kind(ecad_widgets::prim::Kind::Quiet).small();
-                    let new_group = match read_only {
-                        Some(why) => new_group.disabled(why),
-                        None => new_group,
-                    };
-                    if ui.add(new_group).clicked() {
-                        self.armed = true;
-                        out.push(Action::NewFolder(self.target_folder()));
-                    }
-                });
-                self.footer_need = line.response.rect.height() + 2.0 * ecad_widgets::tokens::space::S + 1.0;
-                return;
-            }
-            let n = self.picked.len();
-            ui.horizontal(|ui| {
+            let top = ui.cursor().top();
+            let n = self.picked.keys().len();
+            if n > 1 {
                 let words = tr!("pages.project_panel.n_selected", n = tr!("library.review.n_page", n = n as u64));
-                ui.label(RichText::new(words).color(t.text));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(ecad_widgets::prim::Button::new(crate::text::label(CLEAR_PICKED)).kind(ecad_widgets::prim::Kind::Quiet).small())
-                        .clicked()
-                    {
-                        self.picked.clear();
-                    }
-                });
-            });
-            ui.horizontal(|ui| {
-                let picked: Vec<PageId> = self.rows.iter().filter(|r| self.picked.contains(&r.id)).map(|r| r.id).collect();
-                let folders: Vec<(FolderId, String)> = self
-                    .tree
-                    .iter()
-                    .filter_map(|r| match r {
-                        TreeRow::Folder { id, name, .. } => Some((*id, name.clone())),
-                        TreeRow::Page(_) => None,
-                    })
-                    .collect();
-                ui.add_enabled_ui(writable, |ui| {
-                    ui.menu_button(format!("{} \u{25be}", crate::text::label(MOVE_TO_GROUP)), |ui| {
-                        for (f, name) in folders {
-                            if ui.button(&name).clicked() {
-                                out.extend(picked.iter().map(|p| Action::MoveInto { page: *p, folder: Some(f), index: None }));
-                                ui.close();
-                            }
-                        }
-                        if ui.button(tr!("pages.project_panel.no_group")).clicked() {
-                            out.extend(picked.iter().map(|p| Action::MoveInto { page: *p, folder: None, index: None }));
-                            ui.close();
-                        }
-                    })
-                    .response
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(MOVE_TO_GROUP)));
-                });
-                let duplicate = ecad_widgets::prim::Button::new(crate::text::label(DUPLICATE)).small();
-                let why = if writable { crate::text::label(ONE_PAGE) } else { crate::text::label(READ_ONLY) };
-                let one = <[PageId; 1]>::try_from(picked.as_slice()).ok().filter(|_| writable);
-                let duplicate = if one.is_some() { duplicate } else { duplicate.disabled(why) };
-                if ui.add(duplicate).clicked()
-                    && let Some([page]) = one
-                {
-                    out.push(Action::DuplicatePage(page));
-                    self.picked.clear();
-                }
-                // Delete takes any page with what is drawn on it. Panel layout pages go with their enclosure, so they are asked
-                // about, one enclosure at a time.
-                let deletable = self.layout_of(&picked).is_some() || !picked.iter().any(|p| self.layouts.contains_key(p));
-                let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
-                let del = if !writable {
-                    del.disabled(crate::text::label(READ_ONLY))
-                } else if deletable {
-                    del
-                } else {
-                    del.disabled(tr!("panels.delete.tick_one_enclosure"))
+                ui.label(RichText::new(words).color(t.text_dim));
+            }
+            let line = ui.horizontal_wrapped(|ui| {
+                let new_page = ecad_widgets::prim::Button::new(crate::text::label(NEW_PAGE)).small();
+                let new_page = match read_only {
+                    Some(why) => new_page.disabled(why),
+                    None => new_page,
                 };
-                if ui.add(del).clicked() && writable && deletable {
-                    // The ticks stay until the answer is Yes.
-                    out.push(Action::DeletePages(picked.clone()));
+                if ui.add(new_page).clicked() {
+                    self.armed = true;
+                    out.push(if self.has_folders() { Action::NewPageIn(self.target_folder()) } else { Action::New });
+                }
+                self.kinds_menu(ui, writable, out);
+                let new_folder = ecad_widgets::prim::Button::new(crate::text::label(NEW_FOLDER)).kind(ecad_widgets::prim::Kind::Quiet).small();
+                let new_folder = match read_only {
+                    Some(why) => new_folder.disabled(why),
+                    None => new_folder,
+                };
+                if ui.add(new_folder).clicked() {
+                    self.armed = true;
+                    out.push(Action::NewFolder(self.target_folder()));
                 }
             });
+            let need = line.response.rect.bottom() - top + 2.0 * ecad_widgets::tokens::space::S + 1.0;
+            if need != self.footer_need {
+                self.footer_need = need;
+                ui.ctx().request_repaint();
+            }
         });
     }
 
@@ -1545,14 +1530,17 @@ impl ProjectPanel {
         if !self.armed || self.rename.is_some() || self.rows.is_empty() {
             return;
         }
-        if ecad_canvas::view::framework::widget_has_keyboard(ui.ctx()) {
+        // An open menu and a drag have their own keys: Esc closes the one and gives up the other.
+        if self.drag.is_some() || ecad_canvas::view::framework::widget_has_keyboard(ui.ctx()) || egui::Popup::is_any_open(ui.ctx()) {
             return;
         }
         let n = self.rows.len();
         let page_rows = ((ui.available_height() / self.row_h()).floor() as usize).max(1);
         let cur = self.target().unwrap_or(0).min(n - 1);
         let take = |k: Key, m: Modifiers| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        let mut moved = None;
+        // Shift with a key that moves picks the range.
+        let range = ui.input(|i| i.modifiers.shift);
+        let mut moved: Option<isize> = None;
         if take(Key::ArrowUp, Modifiers::ALT) {
             if writable && cur > 0 {
                 self.move_row(cur, cur - 1, out);
@@ -1562,17 +1550,17 @@ impl ProjectPanel {
                 self.move_row(cur, cur + 1, out);
             }
         } else if take(Key::ArrowUp, Modifiers::NONE) {
-            moved = Some(cur.saturating_sub(1));
+            moved = Some(-1);
         } else if take(Key::ArrowDown, Modifiers::NONE) {
-            moved = Some((cur + 1).min(n - 1));
+            moved = Some(1);
         } else if take(Key::Home, Modifiers::NONE) {
-            moved = Some(0);
+            moved = Some(-(n as isize));
         } else if take(Key::End, Modifiers::NONE) {
-            moved = Some(n - 1);
+            moved = Some(n as isize);
         } else if take(Key::PageUp, Modifiers::NONE) {
-            moved = Some(cur.saturating_sub(page_rows));
+            moved = Some(-(page_rows as isize));
         } else if take(Key::PageDown, Modifiers::NONE) {
-            moved = Some((cur + page_rows).min(n - 1));
+            moved = Some(page_rows as isize);
         } else if take(Key::Enter, Modifiers::NONE) {
             if let Some(r) = self.rows.get(cur) {
                 out.push(Action::Open(r.id));
@@ -1584,6 +1572,7 @@ impl ProjectPanel {
                 self.start_rename(r);
             }
         } else if crate::shell::keys::take_escape(ui.ctx()) {
+            self.picked.clear();
             self.armed = false;
         } else if take(Key::Space, Modifiers::NONE) {
             // Space also arrives as text, which the command line takes as Enter.
@@ -1595,10 +1584,83 @@ impl ProjectPanel {
             // Any other key goes to the command line and disarms the panel.
             self.armed = false;
         }
-        if let Some(m) = moved {
-            self.cursor = Some(m);
-            self.reveal = Some(m);
+        if let Some(by) = moved {
+            // From the cursor's page, wherever the pick was.
+            if let Some(at) = self.rows.get(cur).map(|r| r.id).filter(|p| self.picked.cursor() != Some(*p)) {
+                self.picked.click(at);
+            }
+            let pages = self.shown_pages();
+            if let Some(page) = self.picked.step(&pages, by, range) {
+                self.cursor = self.index_of(page);
+                self.reveal = self.cursor;
+            }
         }
+    }
+}
+
+/// The ground of a page row: lit when `picked`, with a bar at its left when `open`.
+fn ground(p: &egui::Painter, row: Rect, open: bool, picked: bool, hovered: bool) {
+    if picked {
+        p.rect_filled(row, 0.0, ecad_widgets::color(ecad_widgets::SHELL.accent_soft));
+    } else if hovered {
+        p.rect_filled(row, 0.0, crate::shell::left::colours().chrome);
+    }
+    if open {
+        ecad_widgets::prim::picked_bar(p, row);
+    }
+}
+
+/// Draw the icon of `page`'s type at the left of its row `at`. Returns where what follows it starts.
+fn type_icon(p: &egui::Painter, at: Rect, page: &PageRow, ink: Color32) -> f32 {
+    let r = Rect::from_center_size(pos2(at.left() + 12.0, at.center().y), egui::Vec2::splat(MARK));
+    ecad_widgets::icons::paint(p, r, icon_of(page), ink);
+    r.right() + 7.0
+}
+
+/// The right-click menu of `resp`. With the menu open already, a right-click elsewhere on it opens the menu again there: egui
+/// alone takes that click for one outside the menu, and only closes it.
+fn menu_of(resp: &egui::Response, content: impl FnOnce(&mut egui::Ui)) {
+    let popup = egui::Popup::context_menu(resp);
+    let popup = if resp.secondary_clicked() { popup.close_behavior(egui::PopupCloseBehavior::IgnoreClicks) } else { popup };
+    popup.show(content);
+}
+
+/// The menu of the space under the pages, and of the line of a folder with no page (`folder`): a new page or folder there.
+fn empty_menu(resp: &egui::Response, folder: Option<FolderId>, writable: bool, out: &mut Vec<Action>) {
+    menu_of(resp, |ui| {
+        if ui.add_enabled(writable, egui::Button::new(tr!("pages.project_panel.new_page"))).clicked() {
+            out.push(folder.map_or(Action::New, |f| Action::NewPageIn(Some(f))));
+            ui.close();
+        }
+        if ui.add_enabled(writable, egui::Button::new(crate::text::label(NEW_FOLDER))).clicked() {
+            out.push(Action::NewFolder(folder));
+            ui.close();
+        }
+    });
+}
+
+/// The icon of a page's type: a generated page's by what it shows, any other by its page type.
+pub fn icon_of(page: &PageRow) -> Icon {
+    use ecad_model::GenKind as G;
+    match page.generated {
+        Some(G::Cover | G::Contents) => Icon::Book,
+        Some(G::Revisions) => Icon::History,
+        Some(G::TerminalBlocks) => Icon::TerminalBlock,
+        Some(G::PlcNodes | G::IoTest) => Icon::Plc,
+        Some(G::Network) => Icon::Share,
+        Some(G::Report) => Icon::Table,
+        None => match &page.page_type {
+            ecad_model::StyleRef::Builtin(word) => match word.as_str() {
+                "schematic" => Icon::Wire,
+                "front" => Icon::Book,
+                "network" => Icon::Share,
+                "singleline" => Icon::Power,
+                "panel" => Icon::Cube,
+                "report" => Icon::Table,
+                _ => Icon::Text,
+            },
+            ecad_model::StyleRef::Own(_) => Icon::Pages,
+        },
     }
 }
 

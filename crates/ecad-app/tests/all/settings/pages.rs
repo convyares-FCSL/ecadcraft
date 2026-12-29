@@ -393,6 +393,6 @@ fn num_the_book_names_renumber_and_start_number() {
     // The row paints it (not in the accessibility tree): read what the Book panel shows.
     let fid = ecad_model::FolderId::from(u128::from_str_radix(&f, 16).unwrap());
     assert_eq!(h.state().panel.starts.get(&fid).map(String::as_str), Some("100"), "the folder row shows its start number");
-    // Opening the header and row menus (ecad.book.renumber, ecad.book.folder.start.<id>) is left
+    // Opening the folder's row menu (ecad.book.folder.start.<id>) is left
     // to the click-through trial: the design names the items, not how the menus open.
 }
