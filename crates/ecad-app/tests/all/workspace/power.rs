@@ -30,6 +30,8 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     project(&mut h, &dir);
+    let breaker = crate::canvas::mouse::doc(&mut h).components_tagged("Q03")[0];
+    h.state_mut().cad.run("setprop", serde_json::json!({"device": breaker, "key": "rating.current", "value": null})).unwrap();
     show(&mut h, ListsView::Power);
     let (keys, q03) = {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
@@ -42,7 +44,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     let q03 = q03.expect("-Q03 is a source");
     {
         let p = &h.state().dialogs.reports.as_ref().unwrap().power;
-        // -Q03 (the control circuit breaker) has loads and no rated current.
+        // -Q03 (the control circuit breaker) has loads, and its rated current is taken off.
         assert_eq!(p.current.cell(q03, ecad_app::power::list::CHECK), Cell::Badge("no capacity".into(), ecad_widgets::prim::Tone::Neutral));
         assert!(matches!(p.current.cell(q03, ecad_app::power::list::SOURCE), Cell::Tree { .. }));
         assert!(p.current.columns().iter().any(|c| c.id == ecad_app::power::list::INRUSH), "Inrush is on by default");
