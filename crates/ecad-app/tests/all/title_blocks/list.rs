@@ -183,6 +183,22 @@ fn a_new_one_starts_from_the_picture_picked_on_the_paper_chosen() {
     assert!(r.line.starts_with("A4 portrait") && !r.layout.items.is_empty(), "{}", r.line);
 }
 
+/// A built-in one stays as it is: in place of the tools is one button, which makes a copy, opens it and brings the tools.
+#[test]
+fn a_built_in_one_offers_a_copy_to_edit_in_place_of_the_tools() {
+    let mut h = editor(None);
+    assert!(h.state().library.tb.draft.as_ref().unwrap().builtin);
+    assert!(h.query_by_label("Polyline").is_none() && h.query_by_label("Trim").is_none(), "no tools");
+    assert!(h.query_by_id("library.tb.palette.logo").is_none(), "no fields to drag");
+    assert_eq!(h.query_all_by_label("Copy to edit").count(), 2, "in the ribbon and over the block");
+    h.query_all_by_label("Copy to edit").next().unwrap().click();
+    h.run_steps(4);
+    let d = h.state().library.tb.draft.clone().unwrap();
+    assert_eq!((d.builtin, d.now.name.as_str()), (false, "Schematic sheet 2"));
+    assert!(h.query_by_label("Polyline").is_some());
+    assert!(h.query_by_label("Copy to edit").is_none());
+}
+
 /// The list, a block of the project's own open and zoomed, and a built-in one, in windows of two sizes, for a person to look
 /// at (written only when `ECAD_TESTER_SHOTS` names a folder and there is a graphics card).
 #[test]

@@ -47,7 +47,9 @@ pub(crate) fn show(ui: &mut egui::Ui, rect: Rect, ed: &mut Editor, scale: f32, w
             if !builtin {
                 button(tr!("commands.actions.delete"), DELETE, Kind::Secondary, Act::Delete(id.clone()));
             }
-            button(tr!("commands.actions.copy"), COPY, Kind::Secondary, Act::Copy(id.clone()));
+            let (copy, kind) =
+                if builtin { (tr!("title_blocks.copy_to_edit"), Kind::Primary) } else { (tr!("commands.actions.copy"), Kind::Secondary) };
+            button(copy, COPY, kind, Act::Copy(id.clone()));
             if !builtin {
                 button(tr!("commands.actions.rename"), RENAME, Kind::Secondary, Act::Rename(id.clone()));
             }

@@ -2068,7 +2068,6 @@
   "text_styles.title_block_page_number": "Numéro de page du cartouche",
   "text_styles.title_block_revision": "Révision du cartouche",
   "title_blocks.any_sheet": "Toute feuille",
-  "title_blocks.built_in_duplicate_it_to_make": "Intégré. Dupliquez-le pour créer le vôtre.",
   "title_blocks.canvas.insert": "Insérer",
   "title_blocks.canvas.keep_it_inside_the_block_w": "Gardez-le à l'intérieur du cadre ({w} × {h} mm).",
   "title_blocks.canvas.keep_mine": "Garder le mien",

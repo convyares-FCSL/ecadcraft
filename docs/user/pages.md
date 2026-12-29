@@ -151,7 +151,8 @@ block has the rest, **Rev** included, and a Revision history page lists the revi
   drags and the snap are the same at any zoom.
 - **+ New** over the list, or **Title block** in the ribbon, asks for a name, what the new one starts from, picked by its picture (any
   title block of the list, or an empty one), and its paper: the project's, or another size. Without a name it is named by its paper.
-- The built-in block is read only. **Import DXF** imports a block from a DXF at 1:1; its form opens over the list.
+- A built-in block stays as it is: in place of the tools is **Copy to edit**, which makes a copy of your own and opens it.
+- **Import DXF** imports a block from a DXF at 1:1; its form opens over the list.
 - Drag fields from the strip under the block onto it, or double-click one (project, page and revision fields, **Project
   field…** for a project property of your own, **Notice** for a text that says the same on every page, **Logo**). A field's **Filled from** (Properties) also offers
   the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints

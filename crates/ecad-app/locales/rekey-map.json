@@ -261,7 +261,6 @@
   "Built-in symbol. Saving makes a project copy; the built-in stays as it is.": "library.details.built_in_symbol_saving_makes_a",
   "Built-in {builtin}{standard}{project}": "settings.style_catalogues.built_in_builtin_standard_project",
   "Built-in {list}": "library.browser.built_in_list",
-  "Built-in. Duplicate it to make your own.": "title_blocks.built_in_duplicate_it_to_make",
   "Bundled": "wires.rating.bundled",
   "Busbar": "cmd.busbar",
   "By part": "reports.panel.by_part",

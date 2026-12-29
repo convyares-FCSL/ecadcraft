@@ -64,7 +64,7 @@ pub(crate) const FOOTER: &str = "Changes reach every page that uses this block. 
 pub const CAPTION: &str = "Zones and frame come from Frame…";
 pub const EMPTY_HINT: &str = "Drag fields onto it, or draw lines";
 pub(crate) const DROP_ON_BLOCK: &str = "Drop it on the block.";
-pub(crate) const BUILTIN_NOTE: &str = "Built-in. Duplicate it to make your own.";
+pub(crate) const BUILTIN_NOTE: &str = "Built in, so it stays as it is. Copy to edit makes one of your own.";
 pub const WRITES_OFF: &str = "Writes are off for this project.";
 
 pub use crate::sketch::Tool;
@@ -510,7 +510,7 @@ impl App {
     }
 
     /// A copy of title block `id` for the same paper, opened.
-    fn tb_copy(&mut self, id: &str) {
+    pub(crate) fn tb_copy(&mut self, id: &str) {
         let rows = &self.library.tb.rows;
         let Some(row) = rows.iter().find(|r| r.id == id) else { return };
         let name = copy_name(crate::text::label(&row.name), rows);

@@ -330,10 +330,11 @@ impl App {
             LibraryRun::Tool(_) | LibraryRun::Frame if ed.draft.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_title_block_first").to_string()))
             }
-            LibraryRun::Tool(_) if builtin => Err(Greyed::from(tr!("title_blocks.built_in_duplicate_it_to_make").to_string())),
+            LibraryRun::Tool(_) if builtin => Err(Greyed::from(crate::text::label(crate::title_blocks::BUILTIN_NOTE).to_string())),
             LibraryRun::Tool(_) | LibraryRun::Frame => Ok(()),
-            LibraryRun::NewBlock | LibraryRun::ImportDxf if !writable => read_only(),
-            LibraryRun::NewBlock | LibraryRun::ImportDxf => Ok(()),
+            LibraryRun::NewBlock | LibraryRun::CopyToEdit | LibraryRun::ImportDxf if !writable => read_only(),
+            LibraryRun::CopyToEdit if !builtin => Err(Greyed::from(tr!("title_blocks.not_a_built_in_one").to_string())),
+            LibraryRun::NewBlock | LibraryRun::CopyToEdit | LibraryRun::ImportDxf => Ok(()),
             LibraryRun::Images(r) => self.images_run_enabled(r),
         }
     }
@@ -349,7 +350,7 @@ impl App {
             LibraryRun::Frame => ed.frame.is_some(),
             LibraryRun::NewBlock => ed.new_block.is_some(),
             LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
-            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::Images(_) => false,
+            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::CopyToEdit | LibraryRun::Images(_) => false,
         }
     }
 
@@ -385,6 +386,11 @@ impl App {
                 };
             }
             LibraryRun::NewBlock => ed.new_block = Some(crate::title_blocks::new::NewBlock::from_open(ed)),
+            LibraryRun::CopyToEdit => {
+                if let Some(id) = ed.open.clone() {
+                    self.tb_copy(&id);
+                }
+            }
             LibraryRun::Images(r) => self.images_run(r),
             LibraryRun::ImportDxf => {
                 ed.dxf = match ed.dxf {

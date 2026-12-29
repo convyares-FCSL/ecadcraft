@@ -24,7 +24,10 @@
     "title_blocks.new.start_from": "Start from",
     "title_blocks.new.paper": "Paper",
     "title_blocks.new.an_empty_one": "An empty one",
-    "title_blocks.new.the_projects": "The project's"
+    "title_blocks.new.the_projects": "The project's",
+    "title_blocks.copy_to_edit": "Copy to edit",
+    "title_blocks.built_in_stays": "Built in, so it stays as it is. Copy to edit makes one of your own.",
+    "title_blocks.not_a_built_in_one": "This one is your own: change it here"
   },
   "fr": {
     "title_blocks.canvas.fit_the_title_block": "Ajuster le cartouche à la vue",
@@ -51,7 +54,10 @@
     "title_blocks.new.start_from": "Partir de",
     "title_blocks.new.paper": "Papier",
     "title_blocks.new.an_empty_one": "Un vide",
-    "title_blocks.new.the_projects": "Celui du projet"
+    "title_blocks.new.the_projects": "Celui du projet",
+    "title_blocks.copy_to_edit": "Copier pour modifier",
+    "title_blocks.built_in_stays": "Intégré : il reste tel quel. Copier pour modifier en fait un à vous.",
+    "title_blocks.not_a_built_in_one": "Celui-ci est à vous : modifiez-le ici"
   },
   "de": {
     "title_blocks.canvas.fit_the_title_block": "Schriftfeld einpassen",
@@ -78,6 +84,9 @@
     "title_blocks.new.start_from": "Ausgehen von",
     "title_blocks.new.paper": "Papier",
     "title_blocks.new.an_empty_one": "Ein leeres",
-    "title_blocks.new.the_projects": "Das des Projekts"
+    "title_blocks.new.the_projects": "Das des Projekts",
+    "title_blocks.copy_to_edit": "Zum Bearbeiten kopieren",
+    "title_blocks.built_in_stays": "Eingebaut, bleibt daher wie es ist. „Zum Bearbeiten kopieren“ macht daraus ein eigenes.",
+    "title_blocks.not_a_built_in_one": "Dieses gehört Ihnen: hier ändern"
   }
 }

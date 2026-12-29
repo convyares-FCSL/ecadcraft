@@ -536,13 +536,16 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     for x in [w * 0.15, w * 0.55] {
         p.line_segment([v.at(x, -4.0), v.at(x + 6.0, -4.0)], Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(sheet.ink_2)));
     }
-    p.text(
-        pos2(paper.center().x, paper.bottom() + 14.0),
-        Align2::CENTER_CENTER,
-        crate::text::label(crate::title_blocks::CAPTION),
-        bar::font(ui, ui_type::SMALL),
-        c32(s.text_3),
-    );
+    // The Frame button is there only for a block that can be changed.
+    if !d.builtin {
+        p.text(
+            pos2(paper.center().x, paper.bottom() + 14.0),
+            Align2::CENTER_CENTER,
+            crate::text::label(crate::title_blocks::CAPTION),
+            bar::font(ui, ui_type::SMALL),
+            c32(s.text_3),
+        );
+    }
     ui.scope(|ui| {
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
         paint_items(ui, v, &d.now.layout, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);

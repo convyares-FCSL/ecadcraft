@@ -2068,7 +2068,6 @@
   "text_styles.title_block_page_number": "Seitennummer im Schriftfeld",
   "text_styles.title_block_revision": "Revision im Schriftfeld",
   "title_blocks.any_sheet": "Jedes Blatt",
-  "title_blocks.built_in_duplicate_it_to_make": "Vorlage. Duplizieren Sie sie für eine eigene.",
   "title_blocks.canvas.insert": "Einfügen",
   "title_blocks.canvas.keep_it_inside_the_block_w": "Innerhalb des Feldes halten ({w} × {h} mm).",
   "title_blocks.canvas.keep_mine": "Meine behalten",
