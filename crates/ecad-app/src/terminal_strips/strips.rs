@@ -246,6 +246,7 @@ pub(crate) fn detail(t: &crate::shell::app::App, c: DeviceId) -> Option<crate::w
         title: r.tag.clone(),
         subtitle,
         go,
+        about: vec![ecad_electrical::checks::About::Device(c)],
         editor: true,
         group: true,
         sections: vec![Section {

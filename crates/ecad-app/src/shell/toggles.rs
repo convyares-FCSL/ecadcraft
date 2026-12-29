@@ -151,115 +151,138 @@ impl crate::shell::app::App {
 }
 
 const ROW: f32 = 30.0;
-const LABEL_W: f32 = 88.0;
-const WIDTH: f32 = 300.0;
+/// Between a row's name and its choices, and between two choices.
+const GAP: f32 = space::L;
+const CHOICE_GAP: f32 = space::XS;
 
-/// Draw toggle `command`'s popout beside `button`. Returns the commands its controls ran this
+/// One choice of a popout's row.
+struct Choice {
+    text: String,
+    on: bool,
+    /// Why it cannot be taken.
+    off: Option<&'static str>,
+    changes: Vec<Change>,
+}
+
+impl Choice {
+    fn new(text: impl Into<String>, on: bool, changes: Vec<Change>) -> Self {
+        Choice { text: text.into(), on, off: None, changes }
+    }
+
+    fn chip(&self) -> ecad_widgets::prim::Chip<'_> {
+        ecad_widgets::prim::Chip::new(&self.text).selected(self.on).off(self.off)
+    }
+}
+
+/// A popout's row: its name, its choices, and words after them.
+struct Line {
+    name: &'static str,
+    choices: Vec<Choice>,
+    after: Option<&'static str>,
+}
+
+impl Line {
+    /// The one taken already changes nothing.
+    fn of(name: &'static str, mut choices: Vec<Choice>) -> Self {
+        choices.iter_mut().filter(|c| c.on).for_each(|c| c.changes.clear());
+        Line { name, choices, after: None }
+    }
+
+    /// The row that turns the toggle on and off, with what it is about.
+    fn switch(name: &'static str, on: bool, flip: Change, after: &'static str) -> Self {
+        let text = if on { tr!("inspector.layout_tab.on") } else { tr!("agent.off") };
+        Line { name, choices: vec![Choice::new(text, on, vec![flip])], after: Some(after) }
+    }
+
+    /// The width of what stands after the name.
+    fn width(&self, ui: &egui::Ui) -> f32 {
+        let chips = self.choices.iter().map(|c| c.chip().width(ui));
+        let all: Vec<f32> = chips.chain(self.after.map(|t| bar::text_width(ui, t, ui_type::BODY).ceil())).collect();
+        all.iter().sum::<f32>() + CHOICE_GAP * all.len().saturating_sub(1) as f32
+    }
+}
+
+/// The rows of toggle `command`'s popout.
+fn lines(command: &str, s: &Settings, v: View) -> Vec<Line> {
+    let spacing = |now: f64, steps: [f64; 4], key: &str| {
+        let choice = |step: f64| Choice::new(mm(step), (now - step).abs() < 1e-9, vec![Change::Cad("dsettings", json!({ key: [step, step] }))]);
+        Line::of(tr!("shell.toggles.spacing"), steps.map(choice).into())
+    };
+    match command {
+        "snap" => vec![
+            Line::switch(
+                tr!("library.builder.snap"),
+                s.snapmode,
+                Change::Cad("snap", json!({"on": !s.snapmode})),
+                tr!("shell.toggles.to_the_spacing_below"),
+            ),
+            spacing(s.snapunit.x, SNAP_STEPS, "snapunit"),
+            Line::of(
+                tr!("shell.toggles.points"),
+                vec![Choice { off: Some(crate::text::label(ALWAYS_POINTS)), ..Choice::new(tr!("library.details.connection_points"), false, vec![]) }],
+            ),
+        ],
+        "grid" => {
+            let style = |(on, text)| Choice::new(text, v.grid_lines == on, vec![Change::GridLines(on)]);
+            let major = |m: u32| {
+                let text = tr!("shell.toggles.every_m", m = m.to_string());
+                Choice::new(text, s.gridmajor == m, vec![Change::Cad("dsettings", json!({"gridmajor": m}))])
+            };
+            vec![
+                Line::switch(tr!("library.builder.grid"), v.grid, Change::Grid(!v.grid), tr!("shell.toggles.shown_apart_from_snap")),
+                spacing(if s.gridunit.x > 0.0 { s.gridunit.x } else { s.snapunit.x }, GRID_STEPS, "gridunit"),
+                Line::of(tr!("settings.sheets.style"), [(false, tr!("shell.toggles.dots")), (true, tr!("shell.toggles.lines"))].map(style).into()),
+                Line::of(tr!("shell.toggles.major_lines"), MAJOR_STEPS.map(major).into()),
+            ]
+        }
+        _ => {
+            let way = |(o, text)| Choice::new(text, ortho(s) == o, set_ortho(o));
+            let ways = [
+                (Ortho::Right, tr!("shell.toggles.n90_only")),
+                (Ortho::Steps45, tr!("shell.toggles.n45_steps")),
+                (Ortho::Free, tr!("shell.toggles.free")),
+            ];
+            vec![Line::of(tr!("shell.toggles.angles"), ways.map(way).into())]
+        }
+    }
+}
+
+/// Draw toggle `command`'s popout beside `button`, as wide as what is in it. Returns the commands its controls ran this
 /// frame, and whether the pointer is over it or its button.
 pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, v: View, button: Rect) -> (Vec<Change>, bool) {
-    let (title, rows) = match command {
-        "snap" => (crate::text::label(SNAP), 3),
-        "grid" => (crate::text::label(GRID), 5),
-        _ => (crate::text::label(ORTHO), 1),
+    let title = match command {
+        "snap" => crate::text::label(SNAP),
+        "grid" => crate::text::label(GRID),
+        _ => crate::text::label(ORTHO),
     };
-    let height = (rows as f32) * ROW + space::M * 2.0;
-    let (out, rect) = crate::shell::tool_strip::popover(ui, title, button, vec2(WIDTH, height), |ui, rect| {
+    let lines = lines(command, s, v);
+    let names = lines.iter().map(|l| bar::text_width(ui, l.name, ui_type::SMALL)).fold(0.0, f32::max).ceil() + GAP;
+    let choices = lines.iter().map(|l| l.width(ui)).fold(0.0, f32::max).ceil();
+    let wanted = vec2(names + choices + 2.0 * space::L, lines.len() as f32 * ROW + 2.0 * space::M);
+    let (out, rect) = crate::shell::tool_strip::popover(ui, title, button, wanted, |ui, rect| {
         let mut out = Vec::new();
         let inner = rect.shrink2(vec2(space::L, space::M));
-        let mut y = inner.top();
-        let mut row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
-            let r = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), ROW));
-            y += ROW;
+        for (i, l) in lines.into_iter().enumerate() {
+            let r = Rect::from_min_size(pos2(inner.left(), inner.top() + i as f32 * ROW), vec2(inner.width(), ROW));
             ui.painter().text(
                 pos2(r.left(), r.center().y),
                 egui::Align2::LEFT_CENTER,
-                label,
+                l.name,
                 bar::font(ui, ui_type::SMALL),
                 ecad_widgets::color(ecad_widgets::SHELL.text_2),
             );
-            let field = Rect::from_min_max(pos2(r.left() + LABEL_W, r.top() + 2.0), pos2(r.right(), r.bottom() - 2.0));
+            let field = Rect::from_min_max(pos2(r.left() + names, r.top() + 2.0), pos2(r.right(), r.bottom() - 2.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(field).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                ui.spacing_mut().item_spacing.x = space::XS;
-                add(ui);
+                ui.spacing_mut().item_spacing.x = CHOICE_GAP;
+                for c in l.choices {
+                    if c.chip().show(ui).response.clicked() {
+                        out.extend(c.changes);
+                    }
+                }
+                if let Some(words) = l.after {
+                    ecad_widgets::prim::read_value(ui, words);
+                }
             });
-        };
-        let head = |ui: &mut egui::Ui, text: &str, on: bool, out: &mut Vec<Change>, flip: Change| {
-            if ecad_widgets::prim::Chip::new(if on { tr!("inspector.layout_tab.on") } else { tr!("agent.off") })
-                .selected(on)
-                .show(ui)
-                .response
-                .clicked()
-            {
-                out.push(flip);
-            }
-            ecad_widgets::prim::read_value(ui, text);
-        };
-        match command {
-            "snap" => {
-                row(ui, tr!("library.builder.snap"), &mut |ui| {
-                    head(ui, tr!("shell.toggles.to_the_spacing_below"), s.snapmode, &mut out, Change::Cad("snap", json!({"on": !s.snapmode})))
-                });
-                row(ui, tr!("shell.toggles.spacing"), &mut |ui| {
-                    for step in SNAP_STEPS {
-                        let on = (s.snapunit.x - step).abs() < 1e-9;
-                        if ecad_widgets::prim::Chip::new(&mm(step)).selected(on).show(ui).response.clicked() {
-                            out.push(Change::Cad("dsettings", json!({"snapunit": [step, step]})));
-                        }
-                    }
-                });
-                row(ui, tr!("shell.toggles.points"), &mut |ui| {
-                    ui.add(
-                        ecad_widgets::prim::Button::new(tr!("library.details.connection_points")).small().disabled(crate::text::label(ALWAYS_POINTS)),
-                    );
-                });
-            }
-            "grid" => {
-                row(ui, tr!("library.builder.grid"), &mut |ui| {
-                    head(ui, tr!("shell.toggles.shown_apart_from_snap"), v.grid, &mut out, Change::Grid(!v.grid))
-                });
-                let unit = if s.gridunit.x > 0.0 { s.gridunit.x } else { s.snapunit.x };
-                row(ui, tr!("shell.toggles.spacing"), &mut |ui| {
-                    for g in GRID_STEPS {
-                        let on = (unit - g).abs() < 1e-9;
-                        if ecad_widgets::prim::Chip::new(&mm(g)).selected(on).show(ui).response.clicked() {
-                            out.push(Change::Cad("dsettings", json!({"gridunit": [g, g]})));
-                        }
-                    }
-                });
-                row(ui, tr!("settings.sheets.style"), &mut |ui| {
-                    for (lines, text) in [(false, tr!("shell.toggles.dots")), (true, tr!("shell.toggles.lines"))] {
-                        if ecad_widgets::prim::Chip::new(text).selected(v.grid_lines == lines).show(ui).response.clicked() && v.grid_lines != lines {
-                            out.push(Change::GridLines(lines));
-                        }
-                    }
-                });
-                row(ui, tr!("shell.toggles.major_lines"), &mut |ui| {
-                    for m in MAJOR_STEPS {
-                        if ecad_widgets::prim::Chip::new(&tr!("shell.toggles.every_m", m = m.to_string()))
-                            .selected(s.gridmajor == m)
-                            .show(ui)
-                            .response
-                            .clicked()
-                        {
-                            out.push(Change::Cad("dsettings", json!({"gridmajor": m})));
-                        }
-                    }
-                });
-            }
-            _ => {
-                let now = ortho(s);
-                row(ui, tr!("shell.toggles.angles"), &mut |ui| {
-                    for (o, text) in [
-                        (Ortho::Right, tr!("shell.toggles.n90_only")),
-                        (Ortho::Steps45, tr!("shell.toggles.n45_steps")),
-                        (Ortho::Free, tr!("shell.toggles.free")),
-                    ] {
-                        if ecad_widgets::prim::Chip::new(text).selected(now == o).show(ui).response.clicked() && now != o {
-                            out.extend(set_ortho(o));
-                        }
-                    }
-                });
-            }
         }
         out
     });

@@ -3,10 +3,10 @@
 
 use crate::AppError;
 use crate::shell::app::*;
+use crate::shell::sure::Act;
 use crate::{developer, settings, shell};
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::duplicate::{Duplicatepage, DuplicatepageParams};
-use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
@@ -409,16 +409,13 @@ impl App {
         self.panel.note = None;
         match a {
             A::Open(page) => {
-                if !self.waits_elsewhere(page) {
-                    // A plain page switch gets the page's stored view back.
-                    self.shell.restore_view = true;
-                    let _ = self.show_page(page);
-                }
+                // A plain page switch gets the page's stored view back.
+                self.shell.restore_view = true;
+                let _ = self.pick_page(page);
             }
             A::OpenSheet(page, sheet) => {
-                if !self.waits_elsewhere(page) {
-                    self.show_sheet(page, sheet);
-                }
+                self.show_a_page_tab();
+                self.show_sheet(page, sheet);
             }
             A::New => self.open_new_page_box(),
             A::Rename(page, title) => match self.run_typed::<page_edits::Renamepage>(&page_edits::RenamepageParams { page, title: title.clone() }) {
@@ -518,6 +515,7 @@ impl App {
                 });
                 if let Some(rep) = rep {
                     let _ = self.goto_symbol(rep);
+                    self.leave_list();
                 }
             }
             A::ChoosePart(c) => {
@@ -720,11 +718,7 @@ impl App {
                     }
                 }
             }
-            A::RenumberPages(folder) => {
-                if let Some(e) = self.run_typed::<page_types::Renumberpages>(&page_types::RenumberpagesParams { folder }) {
-                    self.panel.note = Some(e);
-                }
-            }
+            A::RenumberPages(folder) => self.ask_sure(Act::RenumberPages(folder)),
             A::RunLine(line) => {
                 if let Some(e) = self.run_line(&line) {
                     self.panel.note = Some(e);
@@ -741,13 +735,7 @@ impl App {
                 }
             }
             A::AskDeleteEnclosure(e) => self.ask_delete_enclosure(e),
-            A::DeletePages(pages) => {
-                if let Some(e) =
-                    self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
-                {
-                    self.panel.note = Some(e);
-                }
-            }
+            A::DeletePages(pages) => self.ask_sure(Act::DeletePages(pages)),
             A::SetNumber(page, number) => {
                 match self.run_typed::<props::Pageprops>(&props::PagepropsParams {
                     page: Some(page),
@@ -979,11 +967,14 @@ impl App {
         }
         self.panel.reveal(page);
         self.after_logic();
+        if r.is_ok() {
+            self.page_opened_here(page);
+        }
         r.map_err(AppError::from)
     }
 
     /// Show sheet `sheet` (0-based) of `page`, as a click on its row under the page does (a command waiting at a prompt
-    /// is cancelled first): its rows as last worked out, followed from there ([`App::follow_lists`]). Returns whether it is
+    /// is cancelled first; the workspace stays): its rows as last worked out, followed from there ([`App::follow_lists`]). Returns whether it is
     /// shown; a refusal is echoed.
     pub fn show_sheet(&mut self, page: PageId, sheet: usize) -> bool {
         if self.cad.session.running.is_some() {
@@ -997,13 +988,13 @@ impl App {
         self.panel.reveal(page);
         self.after_logic();
         if r.is_ok() {
-            self.follow_page();
+            self.page_opened_here(page);
         }
         r.is_ok()
     }
 
     /// Show `page` at `at` as a go-to does: on a report page of several sheets, the sheet `at`
-    /// lies on ([`ecad_engine::Project::sheet_at`]). Returns the point on the shown sheet, `None`
+    /// lies on ([`ecad_engine::Project::sheet_at`]). The workspace stays. Returns the point on the shown sheet, `None`
     /// when the page cannot be shown (echoed).
     fn show_page_at(&mut self, page: PageId, at: ecad_model::Pt) -> Option<ecad_model::Pt> {
         let p = self.project.clone()?;
@@ -1064,12 +1055,19 @@ impl App {
     /// # Errors
     /// No project, a row with no page, or a page that cannot be shown (echoed).
     pub fn goto_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), AppError> {
+        self.show_check_here(check)?;
+        self.follow_page();
+        Ok(())
+    }
+
+    /// [`App::goto_check`] in the workspace the person is in.
+    fn show_check_here(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), AppError> {
         let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         let page = check.page.ok_or(AppError::refused("that row is not on a page"))?;
         let at = match check.at {
             Some(at) => Some(self.show_page_at(page, at).ok_or(AppError::refused("that page cannot be shown"))?),
             None => {
-                self.show_page(page)?;
+                self.open_page_here(page)?;
                 None
             }
         };
@@ -1104,10 +1102,10 @@ impl App {
     }
 
     /// Go to the next check of the Checks list as it is sorted and filtered (`forward`), or to the one before, and say which
-    /// it is. The list has its row picked.
+    /// it is, in the workspace the person is in. The list has its row picked.
     pub(crate) fn step_check(&mut self, forward: bool) {
         let Some(s) = self.panel.checks.step(forward) else { return };
-        if self.goto_check(&s.check).is_ok() {
+        if self.show_check_here(&s.check).is_ok() {
             self.cad.session.echo(tr!("checks.panel.step", n = s.n, count = s.count, row = s.words));
         }
     }
@@ -1221,6 +1219,7 @@ impl App {
     /// beside it gives way to it.
     pub fn goto_place(&mut self, page: PageId, at: ecad_model::Pt) {
         let Some(at) = self.show_page_at(page, at) else { return };
+        self.follow_page();
         if let Ok(st) = self.cad.session.state_mut() {
             let height = st.view().height.clamp(GOTO_MIN_HEIGHT, GOTO_MAX_HEIGHT);
             let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(at.x, at.y), height });

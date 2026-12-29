@@ -146,7 +146,10 @@ impl crate::shell::app::App {
     /// start its tool).
     fn search_ran(&mut self) {
         let Some(pick) = self.search.ran.take() else { return };
-        self.set_workspace(Workspace::Draw);
+        // A tool works on the page shown; with none shown, on the one Draw goes to.
+        if !self.page_in_main() {
+            self.set_workspace(Workspace::Draw);
+        }
         match pick {
             crate::library::search::Pick::Page(pg) => {
                 self.shell.restore_view = true;
@@ -985,9 +988,9 @@ impl crate::shell::app::App {
             }
             App::PageProperties => {
                 if let Some(pg) = page
-                    && self.panel.active != Some(pg)
+                    && (self.panel.active != Some(pg) || self.shell.no_page)
                 {
-                    self.show_page(pg)?;
+                    self.pick_page(pg)?;
                 }
                 self.cad.session.set_selection(Vec::new());
                 self.open_properties();
@@ -1002,10 +1005,7 @@ impl crate::shell::app::App {
             App::LineRow => self.show_picked_row(),
             App::Print => self.open_print_here(),
             App::OpenPage => {
-                let page = page.ok_or(AppError::refused("no page"))?;
-                if !self.waits_elsewhere(page) {
-                    self.show_page(page)?;
-                }
+                self.pick_page(page.ok_or(AppError::refused("no page"))?)?;
             }
             App::NewPage => {
                 // From a page row in a folder: a new page in that folder (as the row's menu did).

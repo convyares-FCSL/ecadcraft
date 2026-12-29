@@ -140,7 +140,7 @@ const PICTURES: &[Picture] = &[
     }),
     page("references-contact-table", Project::Demo, |s| {
         s.page("Control");
-        s.crop([27.0, 100.0], [95.0, 160.8])
+        s.crop([27.0, 100.0], [104.0, 160.8])
     }),
     page("references-arrows", Project::Demo, |s| {
         s.new_page();
@@ -207,6 +207,8 @@ const PICTURES: &[Picture] = &[
             s.run("setprop", json!({"device": tag, "key": "cut_out", "value": "22.5"}));
         }
         s.run("pageprops", json!({"page": page, "holes_from": "top-left"}));
+        s.h.state_mut().show_page(serde_json::from_value(page).unwrap()).unwrap();
+        s.h.run_steps(4);
         s.crop([145.0, 205.0], [290.0, 268.0])
     }),
 ];

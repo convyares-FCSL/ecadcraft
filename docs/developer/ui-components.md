@@ -69,7 +69,7 @@ Columns: **Editable**, **Hover**, **Focus**, **Read-only** (the value as read fr
 
 Every box is `size.control_small` high, centred in a `size.control` row, after a label column of
 `size.label_column`, so rows of mixed components line up. `control::row(ui, label, |ui| …)` lays out one row;
-`panel::value_row` does it for a value with its kind. A label too long for its column (a longer word in another language) wraps
+`panel::value_row` does it for a value that is only read there. A label too long for its column (a longer word in another language) wraps
 onto more lines and the row grows; it is never cut. A single word wider than the column is set a type size
 smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside one.
 
@@ -81,9 +81,9 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Tree pick | A function or location from the project's list, inside a typed box's drop-down: a search, then the tags indented by depth, each after what stands above it, with their descriptions; the arrow keys and Enter pick, and a code typed whole that is not there can be offered | The value is a code of a tree (it may also be typed) | `control::TreePick` (in the drop-down of the box's chevron) |
 | Segmented choice | One of two to six short choices, all visible: basis, scope, a text size | Every choice should be seen at once | `prim::Segmented` |
 | Toggle | On or off, applied at once: label shown, bold, sample, snap | The setting is a yes or no that takes effect without a Save | `control::Toggle` |
-| Colour | A wire or core colour: a swatch before the code (`▬ BK`) | The value is a colour code | `ValueBox`, `TextEntry` or `Select` with the `Decor` swatch |
-| Value with hint | A value set on this object but edited elsewhere (the table, the page, a dialog), with where it comes from: `auto`, `from the drawing`, `from wire type` (a wire's value from its wire type), `set by hand` | The panel shows it but its editor is elsewhere. It still looks editable and takes a click | `control::ValueBox` (the `Decor` hint) |
-| Read value | A value read from the drawing: from, to, cores used | The person can't change it here or anywhere but its page | `control::read_text`, or `prim::read_value` when it goes to its page |
+| Colour | A wire or core colour: a swatch before the code (`▬ BK`) | The value is a colour code | `TextEntry`, `Select` or `read_text` with the `Decor` swatch |
+| Value that opens its editor | A value in a box that turns into its entry, or opens its list, when it is clicked, with where it comes from: `auto`, `set by hand` | A click changes the value from here. A value changed elsewhere is a read value with the hint | `control::ValueBox` (the `Decor` hint) |
+| Read value | A value read here: from, to, cores used, or one set in the table, with where it comes from as its hint | The person can't type or pick it here | `panel::value_row`, `control::read_text`, or `prim::read_value` when it goes to its page |
 | Link value | A go-to that names its target: `→ 2/C1` | The value is somewhere to go | `control::link` |
 | Status pill | One line of status: `✓ No checks on L2-03`, `1 warning` | The status of the object shown, in its tone | `panel::status_pill` |
 | State pill | A state in short words with its status mark: `◉ Changing` | A state that must read without colour (the agent's) | `panel::state_pill`; `panel::state_pill_pulsing` with a pulse phase |
@@ -157,7 +157,8 @@ Ink on the accent is `shell.on_accent`; the `AI` chip's letters are `shell.ai_in
 
 - Every value the person can change is a `TextEntry`, `TextArea`, `Select`, `Segmented`, `Toggle` or `ValueBox`
   (in a table: an input cell or `Cell::Toggle`), never a bare `ui.label`.
-- Every read value is `read_text` or `read_value`, never boxed.
+- Every read value is `read_text` or `read_value`, never boxed: a box takes typing or a pick
+  (`shell::boxes_take_typing` holds the lists' panels to it).
 - No raw `egui::TextEdit`, `ComboBox` or hand-drawn switch. `cargo xtask layers` checks the first two.
 - Every word on screen goes through the lookup ("On-screen text"); a label read from a static table's field is
   looked up where it is drawn, which the guard cannot see.

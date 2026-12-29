@@ -170,10 +170,19 @@ crate::word_enum! {
     pub enum PotentialKind {
         /// It carries current out to loads (`L1`, `24V`).
         Line,
-        /// It carries current back (`N`, `0V`): never walked from a source.
+        /// It carries an AC supply's current back (`N`): never walked from a source.
+        Neutral,
+        /// It carries a DC supply's current back (`0V`): never walked from a source.
         Return,
         /// Protective earth (`PE`): never walked from a source.
         Earth,
+    }
+}
+
+impl PotentialKind {
+    /// Whether it carries current back to its supply: a neutral or a return.
+    pub fn goes_back(self) -> bool {
+        matches!(self, PotentialKind::Neutral | PotentialKind::Return)
     }
 }
 
@@ -246,6 +255,10 @@ pub struct WiringSettings {
     /// What one wire number counts: per net, or per conductor.
     #[serde(skip_serializing_if = "NumberBy::is_net")]
     pub number_by: NumberBy,
+    /// The one connection point where the project joins neutral to earth on purpose, when one is marked. A point since
+    /// deleted marks nothing ([`WiringSettings::bond`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neutral_earth_bond: Option<crate::ConnectionPointId>,
 }
 
 crate::word_enum! {
@@ -386,11 +399,17 @@ impl Default for WiringSettings {
             label_rule: None,
             label_min_length: None,
             number_by: NumberBy::Net,
+            neutral_earth_bond: None,
         }
     }
 }
 
 impl WiringSettings {
+    /// The connection point marked as the neutral and earth bond, while it is in `doc`.
+    pub fn bond(&self, doc: &crate::Document) -> Option<crate::ConnectionPointId> {
+        self.neutral_earth_bond.filter(|t| doc.connection_points().contains_key(t))
+    }
+
     /// The row with id `id`.
     pub fn by_id(&self, id: crate::naming::id::PotentialId) -> Option<&PotentialDef> {
         self.potentials.iter().find(|p| p.id == id)

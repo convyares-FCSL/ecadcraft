@@ -20,7 +20,8 @@ one with a supply and no kind counts as a line. What joins the two decides what 
 | Two lines (L1 and L3, 24V and 230V) | This row | This row |
 | Two lines that may be one supply | [Potentials joined that may be one supply](#potentials-joined-that-may-be-one-supply) | The same |
 | A potential with no kind and no supply | The same warning | [Mixed potentials in one net](#mixed-potentials-in-one-net) |
-| Two returns, or a return and an earth | Mixed potentials in one net | The same |
+| A neutral and an earth (N and PE) | [Neutral joined to earth](#neutral-joined-to-earth) | The same |
+| Two returns, or a DC return and an earth (0V and PE) | Mixed potentials in one net | The same |
 | One potential, or a potential and a net with none | None | None |
 
 On a terminal strip there is one row for each bar (bars that meet count as one), for each bridge and for each terminal
@@ -70,6 +71,31 @@ row with the reason.
 
 **Settings.** **Kind** and **Supply** of each potential, in **Wiring ▸ Potentials**.
 
+## Neutral joined to earth
+
+**What it means.** The neutral and the protective earth are one conductor at this place. That belongs at one place of an installation.
+Anywhere else part of the load current goes back through the earth: a residual-current device trips or no longer protects, and metal
+parts carry current.
+
+**The rule.** A potential of the kind **neutral** and one of the kind **earth** are joined by a jumper bar, a wire bridge, a terminal that
+joins its levels, a wire or an arrow's name. One row for each bar, bridge or terminal of a strip, and one for each net where wires or
+arrows join them.
+
+**Exceptions.** The place marked as the project's **neutral and earth bond** has no row. There is one: every other place where the two are
+joined is said to be a second one. A place is marked at a connection point, and stands for what joins neutral and earth there.
+
+**What it leaves out.** A 0V joined to earth: that is a **return**, and [a note](#mixed-potentials-in-one-net). A bond outside the drawing, in
+the supply or a transformer. A project that marks no bond has no row for that: it may be somewhere else.
+
+**Fine.** The incoming strip -X1 joins terminal 4 (N) to 5 (PE) with a bar, and that is the bond. **Not fine.** A second bar in another
+enclosure: `-X7: a jumper bar joins 1 (N) to 2 (PE): neutral joined to earth, a second time (the bond is at -X1:4)`.
+
+**To put it right.** Take the bar or the wire away. When it is the one place where the two belong together, press **This is the bond** on
+the row. Marking another place moves the mark.
+
+**Settings.** **Kind** of each potential, and **Neutral and earth bond**, which shows the place and clears it, in **Wiring ▸ Potentials**.
+Typed: `wiresettings {"neutral_earth_bond": "-X1:4"}`, and `""` clears it.
+
 ## Two nets share a number
 
 **What it means.** Two wires that are not joined have one number, so a technician who finds it can be at the wrong one.
@@ -108,7 +134,9 @@ a new line: `101, 205`.
 
 ## Open end
 
-**What it means.** A line ends on nothing, so it connects nothing there.
+**What it means.** A line ends on nothing, so it connects nothing there. A line is a wire only when both its ends are on
+something: until then it is in no wire list, has no number and is not in the BOM. The potential chosen for it is kept, and
+the wire takes it when it forms.
 
 **The rule.** One end of a line is on a connection point or on another line, and the other end is free.
 
@@ -126,7 +154,8 @@ are listed as [Connection point not connected](#connection-point-not-connected).
 
 ## Loose wire
 
-**What it means.** A line is connected at neither end. It is left over, or both ends missed.
+**What it means.** A line is connected at neither end. It is left over, or both ends missed. It is one row, not one for each
+end, and is no wire yet, as under [Open end](#open-end).
 
 **The rule.** Both ends are free.
 
@@ -139,25 +168,6 @@ connected](#looks-connected) says so as well.
 or none.
 
 **To put it right.** Connect its ends, or delete it.
-
-**Settings.** None of its own.
-
-## Line not connected at both ends: no wire yet
-
-**What it means.** A line is a wire only when both its ends are on something. Until then it is in no wire list, has no
-number and is not in the BOM.
-
-**The rule.** A line has a free end. It has one row, at its first free end, beside its **Open end** or **Loose wire**.
-
-**Exceptions.** The two under [Open end](#open-end) and [Loose wire](#loose-wire): a supply's line, and a line that
-others hang from.
-
-**What it leaves out.** Nothing else about the line. The potential chosen for it is kept, and the wire takes it when it
-forms.
-
-**Fine.** Both ends on connection points. **Not fine.** One end in the air.
-
-**To put it right.** Connect the free end.
 
 **Settings.** None of its own.
 
@@ -311,7 +321,7 @@ right as it is: ignore the row.
 
 **The rule.** The net has two or more potentials, and they are:
 
-- returns only, or returns and an earth: two supplies' 0V joined, or 0V earthed;
+- returns or neutrals only, or DC returns and an earth: two supplies' 0V joined, or 0V earthed;
 - joined by wires, with one among them that has no kind and no supply in the potentials table.
 
 **What it leaves out.** A line joined to anything else: that is [an error](#net-joins-two-potentials) or [a

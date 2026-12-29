@@ -292,11 +292,11 @@ fn each_seeded_fault_appears_once_where_it_is() {
     assert_eq!(count(Kind::LooksConnected), 1, "{listing:#?}");
     assert!(has(Kind::LooksConnected, Object::Route(tee)));
     // A line with a free end carries no wire, so X1 and X4 are in no net (no single-point rows);
-    // each such line is a no-wire-yet row instead.
+    // each such line has the one row above instead.
     assert_eq!(count(Kind::SinglePoint), 0, "{listing:#?}");
     let _ = x;
-    assert_eq!(count(Kind::NoWireYet), 3, "{listing:#?}");
-    assert!([open, loose, tee].into_iter().all(|r| has(Kind::NoWireYet, Object::Route(r))), "{listing:#?}");
+    let ends = |r| all.iter().filter(|c| matches!(c.kind, Kind::OpenEnd | Kind::LooseWire) && c.object == Object::Route(r)).count();
+    assert_eq!([open, loose, tee].map(ends), [1, 1, 1], "{listing:#?}");
     assert_eq!(count(Kind::LonelyContinuation), 1, "{listing:#?}");
     assert_eq!(count(Kind::MixedPotentials), 0, "{listing:#?}");
     assert_eq!(count(Kind::PotentialsToCheck), 1, "L1 and 24V: {listing:#?}");

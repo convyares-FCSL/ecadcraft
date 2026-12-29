@@ -433,7 +433,10 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     }
     let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
     for p in doc.settings().wiring.potentials.iter().filter(|p| {
-        p.checked && p.supply.is_none() && !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) && fed.contains(p.name.as_str())
+        p.checked
+            && p.supply.is_none()
+            && !matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth))
+            && fed.contains(p.name.as_str())
     }) {
         out.push(Check {
             kind: Kind::PowerNoSupply,

@@ -186,12 +186,12 @@ check_kinds! {
     JoinsPotentials = "joins-potentials", Wires, Error, "Net joins two potentials";
     /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
     PotentialsToCheck = "potentials-to-check", Wires, Warning, "Potentials joined that may be one supply";
+    /// Neutral and earth on one conductor, but at the project's one neutral and earth bond.
+    NeutralEarth = "neutral-earth", Wires, Warning, "Neutral joined to earth";
     SharedNumber = "shared-number", Wires, Error, "Two nets share a number";
     TwoFixed = "two-fixed", Wires, Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Wires, Warning, "Open end";
     LooseWire = "loose-wire", Wires, Warning, "Loose wire";
-    /// A drawn line with a free end carries no wire until both ends land.
-    NoWireYet = "no-wire-yet", Wires, Note, "Line not connected at both ends: no wire yet";
     LooksConnected = "looks-connected", Wires, Warning, "Looks connected";
     /// A wire over a connection point of a symbol that it is not joined to.
     PassesPoint = "passes-point", Wires, Warning, "Wire runs through a symbol without connecting to it";
@@ -206,6 +206,8 @@ check_kinds! {
     ContactBypassed = "contact-bypassed", Faults, Warning, "Contact with both sides on one net";
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
+    /// A coil, or a solid-state relay's input, with a wire on one side only.
+    CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
@@ -238,8 +240,12 @@ check_kinds! {
     DesignationMissing = "designation-missing", Devices, Warning, "Function or location no longer in the list";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Devices, Warning, "A device with two heads";
+    /// A coil drawn again under a tag that has one.
+    SecondCoil = "second-coil", Devices, Warning, "A second coil under one tag";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
     AdditionalAlone = "additional-alone", Devices, Warning, "Additional main symbol without a main symbol";
+    /// A relay, contactor or solid-state relay with contacts drawn and no coil or input.
+    NothingWorksIt = "nothing-works-it", Devices, Warning, "Contacts that nothing works";
     /// A busbar none of whose runs is drawn.
     BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.

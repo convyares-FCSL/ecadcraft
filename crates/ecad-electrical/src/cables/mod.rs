@@ -818,8 +818,10 @@ pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<St
     let mut parts: Vec<String> = Vec::new();
     parts.extend(cab.tag_shown());
     let label = core.label_str().unwrap_or_default().trim().to_string();
+    // The same colour written another way (`GNYE` for `GN/YE`) says nothing more.
+    let same = |c: &str| label.eq_ignore_ascii_case(c) || words::colour_code(&label).is_some_and(|l| Some(l) == words::colour_code(c));
     let mark = match colour_of_core(doc, k, i, core) {
-        Some(c) if !label.is_empty() && !label.eq_ignore_ascii_case(&c) => format!("{c}{label}"),
+        Some(c) if !label.is_empty() && !same(&c) => format!("{c}{label}"),
         Some(c) => c,
         None => label,
     };

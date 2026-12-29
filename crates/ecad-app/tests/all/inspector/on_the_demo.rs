@@ -140,7 +140,8 @@ fn the_bom_offers_only_the_rating_columns_in_use() {
     for want in ["voltages", "current", "power"] {
         assert!(in_use.contains(&want), "{want} in {in_use:?}");
     }
-    assert!(!in_use.contains(&"curve"), "{in_use:?}");
+    // -F11 has a trip class and no part, so it is on no BOM row.
+    assert!(!in_use.contains(&"trip_class"), "{in_use:?}");
 }
 
 /// The Device card keeps its fields still: the checks about the selection are the Checks card's, never above

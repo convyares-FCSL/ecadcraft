@@ -132,7 +132,7 @@ table the list is in brackets.
 | Mark of a cable that goes to another page | Edit tag | Preview | Go to the other end | Show row, of its cable | Properties | Delete | Scoot | – |
 | Place printed at a contact or a coil | – | Preview | Go to the other end | Show row, of its device | Properties | – | Scoot (Move text, Reset) | Position |
 | Location or function box | – | – | – | – | Properties | Delete | Move | – |
-| Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | – |
+| Wire end | Connect | Disconnect | Show net | Show row | Properties | Delete | – | Add reference |
 | Several objects | – | Rotate (Mirror X, Mirror Y, Lock in place or Unlock) | Make symbol | – | Properties | Delete | Move (Scoot, Grab) | Duplicate |
 | Several wires | – | – | – | – | Properties | Delete | Inline or Above (Align) | Make busbar |
 | Empty page | Rename | New page | Row of this line, on a line of a report page | Show page in Pages | Page properties | – | – | Paste |

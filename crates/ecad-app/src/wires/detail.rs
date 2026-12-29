@@ -13,7 +13,7 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let rows = &v.source.rows;
     let number = rows.text(k, WireColumn::WireNumber.header());
     let (from, to, page) = (rows.text(k, WireColumn::From.header()), rows.text(k, WireColumn::To.header()), rows.text(k, WireColumn::Page.header()));
-    let checks = rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Warning)).collect()).unwrap_or_default();
+    let says = rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Warning)).collect()).unwrap_or_default();
     let (cable, core) = (rows.text(k, WireColumn::Cable.header()), rows.text(k, WireColumn::Core.header()));
     let cable = if core.is_empty() { cable } else { format!("{cable} core {core}") };
     // The hints: a number is given by the numbering ("auto") unless it is provisional; a
@@ -37,7 +37,8 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         provisional: v.source.provisional(k),
         subtitle: kind_line(tr!("cables.list.wire"), &[&rows.text(k, WireColumn::Potential.header()), &format!("{from} \u{2192} {to}")]),
         go: v.gos.get(k).copied().flatten().map(|(pg, at)| (page.clone(), Go::Place(pg, at))),
-        checks,
+        about: v.source.ids.get(k).copied().map(About::Wire).into_iter().collect(),
+        says,
         editor: false,
         slot: false,
         cable_editor: None,
@@ -46,8 +47,9 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
             Section {
                 title: tr!("cables.editor.identity"),
                 props: vec![
-                    set(tr!("wires.detail.number"), nonempty(&number), number_hint).bold(),
-                    set(tr!("wires.detail.potential"), nonempty(&rows.text(k, WireColumn::Potential.header())), tr!("wires.detail.from_the_drawing")),
+                    read(tr!("wires.detail.number"), nonempty(&number)).hint_text(number_hint).bold(),
+                    read(tr!("wires.detail.potential"), nonempty(&rows.text(k, WireColumn::Potential.header())))
+                        .hint_text(tr!("wires.detail.from_the_drawing")),
                     read(tr!("cables.list.from"), nonempty(&from)),
                     read(tr!("cables.list.to"), nonempty(&to)),
                 ],
@@ -57,19 +59,13 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                 title: tr!("wires.detail.made_as"),
                 hint: tr!("wires.detail.from_the_wire_type").into(),
                 props: vec![
-                    set(tr!("settings.potentials.wire_type"), nonempty(&rows.text(k, WireColumn::WireType.header())), "").choice(),
-                    set(
-                        tr!("cables.list.colour"),
-                        nonempty(&rows.text(k, WireColumn::Colour.header())),
-                        source(colour_own, &rows.text(k, WireColumn::Colour.header())),
-                    )
-                    .swatch(&rows.text(k, WireColumn::Colour.header())),
-                    set(
-                        tr!("checks.which.field_size"),
-                        nonempty(&rows.text(k, WireColumn::CrossSection.header())),
-                        source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
-                    )
-                    .unit(MM2),
+                    read(tr!("settings.potentials.wire_type"), nonempty(&rows.text(k, WireColumn::WireType.header()))),
+                    read(tr!("cables.list.colour"), nonempty(&rows.text(k, WireColumn::Colour.header())))
+                        .hint_text(source(colour_own, &rows.text(k, WireColumn::Colour.header())))
+                        .swatch(&rows.text(k, WireColumn::Colour.header())),
+                    read(tr!("checks.which.field_size"), nonempty(&rows.text(k, WireColumn::CrossSection.header())))
+                        .hint_text(source(size_own, &rows.text(k, WireColumn::CrossSection.header())))
+                        .unit(MM2),
                     read(tr!("cables.list.cable"), nonempty(&cable)),
                 ],
                 ..Section::default()

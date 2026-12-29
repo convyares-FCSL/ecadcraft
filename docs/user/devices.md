@@ -49,8 +49,7 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   `pin` the one you want (`"pin":"4"`).
 - A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
   lists no contacts, or every terminal its strip offers is drawn.
-- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
-  page open beside the table (**View ▸ Split**), drag the row onto it.
+- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked.
 
 ### Place a contact from the device's own list
 
@@ -107,6 +106,10 @@ A device can be drawn more than once as a main symbol: a heater with its sensor 
 drawn apart from its node, an earth bar drawn at several points. Place the second drawing with the
 device's tag (typed at the place prompt, or `place {"symbol": …, "tag": "-E01"}`): it becomes an **additional main symbol** of that device, and the
 command line says so.
+
+A second **coil** is asked about first: `-K05 has a coil already, at 101/B3. Is this a second coil of -K05? [Yes/Choose another]`. Enter
+is **Choose another**, which goes back to the tag. After **Yes** the coil is drawn, the next click makes a new device, and Checks has a
+row until you say it is right ([A second coil under one tag](checks/devices.md#a-second-coil-under-one-tag)).
 
 - The device stays one device: one tag, one BOM line. Its contacts, contact table, references and
   numbering stay with the main symbol.
@@ -441,7 +444,7 @@ answers is in `describe_command`.
 
 ## Numbering and renumbering
 
-**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the Terminal group) opens the Renumber
+**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the panel under **Place**) opens the Renumber
 dialog: **What** (Devices, Cables, Wires, Terminal blocks, All), **Which** (All, the selection,
 Provisional, a Prefix, a Folder), **Start**, and a preview of every row, old → new, in
 **drawing order**: page in book order, then column, then row of the sheet grid. **Apply n** writes

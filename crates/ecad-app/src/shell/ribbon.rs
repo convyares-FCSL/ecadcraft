@@ -596,6 +596,7 @@ pub(crate) fn enabled(t: &mut App, b: &Button) -> Result<(), Greyed> {
             m.group(t.shell.state.last_export).buttons.first().map_or(Ok(()), |b| enabled(t, b))
         }
         Run::Menu(_) if !t.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
+        Run::Menu(Menu::Tag | Menu::BomRef | Menu::AutoPlace) => t.page_takes(false, true),
         Run::Menu(_) => Ok(()),
         Run::Shell(s) => t.shell_run_enabled(s),
     }
@@ -608,7 +609,7 @@ fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), Greyed> {
     }
     let writable = t.writable();
     match (a.enabled)(&actions::Context { target: None, writable }) {
-        Enabled::Ok => Ok(()),
+        Enabled::Ok => t.page_takes(a.is_for_page(false), a.is_for_page(true)).and_then(|()| t.panels_page_takes(a.writes())),
         Enabled::Greyed { why, .. } => Err(Greyed::from(why)),
     }
 }
@@ -630,7 +631,6 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Checks) => t.checks_shown() && t.panel.checks.page().is_none(),
         Run::Shell(ShellRun::PageChecks) => t.checks_shown() && t.panel.checks.page().is_some(),
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
-        Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
@@ -658,6 +658,8 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
     let resp = match &can {
+        // Its menu opens under the pointer and says what it is: a tip would stand over the menu.
+        Ok(()) if matches!(b.run, Run::Shell(ShellRun::Mode(m)) if crate::shell::toggles::has_popout(m)) => resp,
         Ok(()) => {
             // What a delete takes with it is worked out only while it is asked about.
             let more = if resp.hovered() || resp.has_focus() { t.row_goes_with(b.run) } else { None };
@@ -906,9 +908,45 @@ impl Button {
 }
 
 impl App {
-    /// The type of page whose tools the ribbon shows: the page shown's, or a schematic page's on Draw's empty screen.
+    /// The type of page whose tools the ribbon shows: the page shown's. Draw keeps a schematic page's on its empty screen,
+    /// and on a panel layout page, whose own tools are in Panels.
     fn ribbon_page_type(&mut self) -> PageType {
-        if self.shell.no_page && self.shell.state.workspace == Workspace::Draw { PageType::Schematic } else { self.page_type() }
+        if self.shell.state.workspace != Workspace::Draw {
+            return self.page_type();
+        }
+        match self.page_type() {
+            _ if self.shell.no_page => PageType::Schematic,
+            PageType::Panel => PageType::Schematic,
+            other => other,
+        }
+    }
+
+    /// Whether the page shown takes a tool that is for `drawn` pages, for `panel` layout pages or for both, and why not:
+    /// Draw and Panels each show a page of the other's kind when it is opened there.
+    fn page_takes(&mut self, drawn: bool, panel: bool) -> Result<(), Greyed> {
+        if (drawn && panel) || !self.page_in_main() {
+            return Ok(());
+        }
+        let on_panel = self.on_panel_page();
+        if if on_panel { panel } else { drawn } {
+            return Ok(());
+        }
+        let w = if on_panel { Workspace::Panels } else { Workspace::Draw };
+        let workspace = match crate::shell::keymap::first_words(&format!("workspace.{}", w.index() + 1)) {
+            Some(key) => format!("{} ({key})", w.label()),
+            None => w.label().to_string(),
+        };
+        Err(Greyed::from(if on_panel {
+            tr!("shell.ribbon.on_a_panel_page", workspace = workspace)
+        } else {
+            tr!("shell.ribbon.not_a_panel_page", workspace = workspace)
+        }))
+    }
+
+    /// Whether a tool that `writes` can work on the page shown in Panels, where a report page may be open too.
+    fn panels_page_takes(&mut self, writes: bool) -> Result<(), Greyed> {
+        let report = writes && self.shell.state.workspace == Workspace::Panels && self.page_in_main() && self.page_type() == PageType::Report;
+        if report { Err(Greyed::from(tr!("shell.ribbon.on_a_report_page"))) } else { Ok(()) }
     }
 
     /// The type of the page shown.
@@ -936,7 +974,7 @@ impl App {
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
-            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks => Ok(()),
             ShellRun::PageChecks => need(open && self.panel.active.is_some()),
             ShellRun::Views => need(open).and_then(|()| self.can_choose_views()),
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
@@ -1136,15 +1174,6 @@ impl App {
                 }
                 ShellRun::Filters => self.shell.open_filter = true,
                 ShellRun::ReportPage(r) => self.report_page_run(r),
-                ShellRun::Split => {
-                    self.shell.state.companion = match self.shell.state.companion {
-                        Some(_) => None,
-                        None => {
-                            self.open_reports();
-                            Some(crate::shell::state::Companion::default())
-                        }
-                    };
-                }
                 ShellRun::NewPage => self.panel_action(P::New),
                 ShellRun::NewFolder => self.panel_action(P::NewFolder(None)),
                 ShellRun::RenamePage => {

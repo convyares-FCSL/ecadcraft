@@ -1,4 +1,5 @@
 pub(crate) mod add_page;
+pub(crate) mod are_you_sure;
 pub(crate) mod delete_drawn;
 pub(crate) mod duplicate;
 pub(crate) mod filter;
@@ -7,6 +8,7 @@ pub(crate) mod panel_layout_menu;
 pub(crate) mod printed_signs;
 pub(crate) mod project_panel;
 pub(crate) mod project_workspace;
+pub(crate) mod report_order;
 pub(crate) mod report_sheets;
 pub(crate) mod shapes;
 pub(crate) mod sheet_sizes;

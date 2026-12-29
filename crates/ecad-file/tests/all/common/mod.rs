@@ -1429,7 +1429,7 @@ pub(crate) fn written(ledger: &mut Ledger) -> Vec<u8> {
     backend.bytes()
 }
 
-/// The default wiring with a supply on L1 (400/230 V 3~ 50 Hz) and on 24V (DC).
+/// The default wiring with a supply on L1 (400/230 V 3~ 50 Hz) and on 24V (DC), and a neutral and earth bond marked.
 fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
     use ecad_model::connectivity::supply::Supply;
     use ecad_model::geometry::units::{Hertz, Volts};
@@ -1442,6 +1442,7 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
             _ => None,
         };
     }
+    w.neutral_earth_bond = Some(ecad_model::ConnectionPointId(0xB04D));
     w
 }
 

@@ -244,6 +244,23 @@ impl Place {
         ecad_electrical::plc::node::SlotKind::new_slot(self.symbol(), self.join.is_some())
     }
 
+    /// Where device `c`'s coil is drawn, when the symbol chosen is a coil too: its next click would draw a second one.
+    fn second_coil(&self, s: &Session, c: DeviceId) -> Option<String> {
+        let def = self.definition()?;
+        read(s, |p, _| Ok(ecad_electrical::checks::coils::drawn_already(p.ledger.document(), c, def))).ok().flatten()
+    }
+
+    /// The next symbol joins device `c`: a second coil is asked about first.
+    fn join_or_ask(&mut self, s: &Session, c: DeviceId) {
+        if self.second_coil(s, c).is_some() {
+            let tag = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
+            self.stage = Stage::ConfirmJoin(c, tag);
+        } else {
+            self.join = Some(c);
+            self.go_to_point(s);
+        }
+    }
+
     /// Go on to the insertion point, asking Node and Slot first for a new slot.
     fn go_to_point(&mut self, s: &Session) {
         let needs = self.slot.needs_node(s, self.symbol(), self.join.is_some(), self.tag.is_some());
@@ -430,6 +447,7 @@ impl Place {
             return Err(other(OUT_OF_RANGE));
         }
         let sym = self.symbol();
+        let second_coil = self.join.is_some_and(|c| self.second_coil(s, c).is_some());
         let key = self.project.as_ref().map_or(ecad_model::Word::word(sym.key), |p| p.key.as_str());
         let name = self.project.as_ref().map_or(sym.name, |p| p.name.as_str()).to_string();
         let (node, slot_number) = self.slot.params();
@@ -477,6 +495,10 @@ impl Place {
         self.contacts = None;
         self.contact = None;
         self.last = component;
+        // The device has its coils: the next click makes another.
+        if second_coil {
+            self.join = None;
+        }
         // The next slot goes in the same node's next free slot (the Node keyword changes
         // it), so Enter at the insertion point still ends the command.
         self.slot.slot_number = None;
@@ -534,8 +556,13 @@ impl Place {
                     }
                     Input::Enter => {
                         self.take_default()?;
-                        self.join = device;
-                        self.go_to_point(s);
+                        match device {
+                            Some(c) => self.join_or_ask(s, c),
+                            None => {
+                                self.join = None;
+                                self.go_to_point(s);
+                            }
+                        }
                         Ok(Step::Continue)
                     }
                     Input::Text(t) => {
@@ -576,9 +603,10 @@ impl Place {
                                             .map_err(other)?;
                                     }
                                 }
-                                self.join = Some(c);
+                                self.join_or_ask(s, c);
+                            } else {
+                                self.go_to_point(s);
                             }
-                            self.go_to_point(s);
                         }
                         Ok(Step::Continue)
                     }
@@ -633,8 +661,13 @@ impl Place {
                 // The default device's keyword, clicked or typed: the same as typing its tag.
                 Input::Keyword(k) => self.step(s, Input::Text(k)),
                 Input::Enter => {
-                    self.join = self.default_device(s);
-                    self.go_to_point(s);
+                    match self.default_device(s) {
+                        Some(c) => self.join_or_ask(s, c),
+                        None => {
+                            self.join = None;
+                            self.go_to_point(s);
+                        }
+                    }
                     Ok(Step::Continue)
                 }
                 Input::Text(t) => {
@@ -655,10 +688,7 @@ impl Place {
                     })
                     .map_err(other)?;
                     match holder {
-                        Some(c) => {
-                            self.join = Some(c);
-                            self.go_to_point(s);
-                        }
+                        Some(c) => self.join_or_ask(s, c),
                         None => self.stage = Stage::ConfirmNew(normal),
                     }
                     Ok(Step::Continue)
@@ -717,6 +747,11 @@ impl Place {
                 _ => Ok(Step::Continue),
             },
             Stage::ConfirmJoin(c, _) => match (yes(&i), &i) {
+                // A second coil is not taken by Enter.
+                (None, Input::Enter) if self.second_coil(s, c).is_some() => {
+                    self.stage = Stage::Tag;
+                    Ok(Step::Continue)
+                }
                 (Some(true), _) | (None, Input::Enter) => {
                     read(s, |p, _| {
                         ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
@@ -811,6 +846,12 @@ impl Interactive for Place {
                 prompt("Enter contacts the device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], own)
             }
             Stage::Contacts => prompt("Enter contacts the new device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], self.contacts.clone()),
+            Stage::ConfirmJoin(c, t) if let Some(at) = self.second_coil(s, *c) => prompt(
+                format!("{t} has a coil already, at {at}. Is this a second coil of {t}?"),
+                Accept::TEXT,
+                &["Yes", "Choose another"],
+                Some("Choose another".into()),
+            ),
             Stage::ConfirmJoin(c, t) => {
                 let holder = read(s, |p, _| Ok(ecad_electrical::devices::tags::holder_words(p.ledger.document(), *c))).unwrap_or_default();
                 let name = self.symbol().name;

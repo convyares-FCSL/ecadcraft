@@ -59,7 +59,7 @@ or **Standard** level, and **Reset** a level. **Used by** names what uses the st
 project style into the standard.
 
 An object may choose its own style: a device a text style per kind, a location box its box style, a
-page its frame style. The Properties panel's Layout tab shows the choice (see
+page its frame style. The Properties panel shows the choice (see
 [properties.md](properties.md)). A choice that names a style that no longer exists is drawn with
 the next level's style and listed in Checks.
 
@@ -104,14 +104,14 @@ computer does not have falls back to ECAD's stroke font, where bold is drawn as 
 project's stored font name is kept. A sign ECAD writes that the font lacks is drawn, on screen and on paper, with signs it
 has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
 
-To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Pages and
-sheets ▸ Text styles**. **OK** writes every change as one undoable step; Cancel or Esc writes
+To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Text
+styles**. **OK** writes every change as one undoable step; Cancel or Esc writes
 nothing. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
 
 Typed: `textstyle {}` (the font, what draws it, every kind),
 `textstyle {"kind":"tag","height":3,"weight":"regular"}`, `textstyle {"font":"Arial"}`,
-`textstyle {"kind":"wire_label","height":2}` (the same value as the wire label height in Pages and
-sheets), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
+`textstyle {"kind":"wire_label","height":2}` (the height of every
+wire label), `textstyle {"kind":"wire_label","height":null}` (back to "not chosen").
 `projectprops`, `pageprops` and `setprop` refuse `text.` keys: text goes through `textstyle`,
 `showtext` and `setdefault`.
 
@@ -132,8 +132,8 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
-- The Properties panel sets the same per kind: for a device, its Layout tab's **Text on the sheet**
-  (each text's On box); for a page or another object, the Device tab's **Texts shown** group.
+- The Properties panel sets the same per kind: under **Symbol**, **Texts** for the one symbol (each text's **On**
+  box); under **Device**, **Texts shown** for every symbol of the device.
 
 Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"component"`,
 `"representation"` or `"conductor"` with an ID for narrower), `"show":"first"` (once per run, tags
@@ -225,7 +225,8 @@ Built-in types:
 | 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |
 | Signal, Analogue | none | none | 0.5 | ink |
 
-**A wire's type** is its own (the wire's **Wire type** in Wiring ▸ Wires, or `wiretype`), else the type whose
+**A wire's type** is its own (**Wire type** under Draw ▸ **Device** with the wire selected on its page, or `wiretype`; Wiring ▸ Wires
+only shows it), else the type whose
 potential is its net's, else the project's or standard's default type, else none. A wire's own
 colour and size override its type's, and a potential's [minimum size](wires.md#the-smallest-size-of-a-potentials-wires) a type's smaller one; with none of its own it shows the type's, named in grey.
 Choosing a type on a net with no potential also sets the type's potential; a net with another

@@ -89,11 +89,11 @@ fn a_cables_from_end_stays_when_its_cores_wires_are_rewritten() {
     let ends = |h: &mut H| -> String { cable_ends(h).into_iter().find(|c| c.contains("-W01")).unwrap() };
     let from = |e: &str| e.split(" -> ").next().unwrap_or_default().to_string();
     let before = ends(&mut h);
-    assert!(from(&before).ends_with("[\"-F11\"]"), "-W01 runs from -F11: {before}");
+    assert!(from(&before).ends_with("[\"-F11\", \"-X01\"]"), "-W01 runs from -F11, its earth from -X01: {before}");
     let field = doc(&mut h).page_order()[3];
     h.state_mut().show_page(field).unwrap();
     h.run_steps(2);
-    h.state_mut().cad.run("terminalblocks", json!({"from": [40, 235], "to": [60, 235]})).unwrap();
+    h.state_mut().cad.run("terminalblocks", json!({"from": [40, 235], "to": [65, 235]})).unwrap();
     h.run_steps(2);
     let split = ends(&mut h);
     assert!(!split.contains("-X02"), "the cable ends at the new strip: {split}");

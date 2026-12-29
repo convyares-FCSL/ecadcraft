@@ -119,8 +119,8 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     let [Ask::Cell(_, MINIMUM_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
     ok(&mut h, line);
     assert_eq!(least(&mut h), None);
-    // A kind that is not line, return or earth is refused under the cell; nothing is asked.
-    let asks = edit(&mut t, k, KIND, "neutral");
+    // A kind that is not line, neutral, return or earth is refused under the cell; nothing is asked.
+    let asks = edit(&mut t, k, KIND, "phase");
     assert!(asks.is_empty(), "{asks:?}");
     assert!(t.state().p.table.refusal.is_some(), "the refusal is under the cell");
     // Renaming onto an existing name asks first.

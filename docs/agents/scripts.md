@@ -43,6 +43,9 @@ wire {"points": [[100, 250], [100, 235]], "potential": "24V"}
 checks
 ```
 
+`printbook {"path": "out/book.pdf"}` saves the project's PDF, with `--write`, in the folder it may write to; `"replace": true` writes over the one
+that is there ([The gate](mcp.md#the-gate)).
+
 What each command takes: [commands.md](commands.md). Values typed one after another, as a window asks for them (`wire 0,0
 60,0`), are refused, and so are commands that open files. A line cannot use an earlier line's reply; a program that needs the
 ID of what it has just made writes to stdin with `--script -`, and reads each answer before it writes the next line.

@@ -436,6 +436,36 @@ fn typed_search_then_device_then_click_records_the_json_join() {
     assert!(above);
 }
 
+/// A second coil given a tag that has one is asked about however the tag is given, and Enter does not take it.
+#[test]
+fn a_second_coil_for_a_tag_that_has_one_is_asked_about() {
+    let mut h = new_h();
+    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
+    let symbols = |h: &mut H| h.doc().representations_of(Subject::Device(k1)).count();
+    let asks = |h: &H| {
+        let p = prompt(h);
+        assert!(p.starts_with("-K01 has a coil already, at "), "{p}");
+        assert!(p.ends_with(". Is this a second coil of -K01? [Yes/Choose another] <Choose another>:"), "{p}");
+    };
+    for ways in [["coil", "T", "k1"], ["coil", "D", "k1"], ["-K01", "coil", ""]] {
+        h.s.start("place").unwrap();
+        for w in ways.into_iter().filter(|w| !w.is_empty()) {
+            typed(&mut h, w);
+        }
+        asks(&h);
+        typed(&mut h, "");
+        assert_eq!(prompt(&h), "Enter tag for the new device <-K02>:", "{ways:?}");
+        h.s.cancel();
+    }
+    assert_eq!(symbols(&mut h), 1);
+    h.s.start("place").unwrap();
+    for w in ["coil", "T", "k1", "Y", "60,0"] {
+        typed(&mut h, w);
+    }
+    assert_eq!(symbols(&mut h), 2);
+    assert!(prompt(&h).contains("new device -K02"), "the next click makes a device of its own: {}", prompt(&h));
+}
+
 #[test]
 fn a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
     let mut h = new_h();

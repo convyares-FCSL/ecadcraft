@@ -119,7 +119,7 @@ pub fn group_of(c: &Check) -> Group {
         return Group::Errors;
     }
     match c.kind {
-        Kind::OpenEnd | Kind::LooseWire | Kind::NoWireYet | Kind::DrawnAway | Kind::LooksConnected | Kind::PassesPoint | Kind::Unconnected => {
+        Kind::OpenEnd | Kind::LooseWire | Kind::DrawnAway | Kind::LooksConnected | Kind::PassesPoint | Kind::Unconnected | Kind::CoilOpen => {
             Group::OpenEnds
         }
         Kind::OrphanReference | Kind::LonelyContinuation | Kind::SinglePoint => Group::Orphans,

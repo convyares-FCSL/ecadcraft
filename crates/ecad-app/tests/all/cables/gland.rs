@@ -393,7 +393,9 @@ fn a_gland_size_never_touches_the_open_end_beside_it() {
     let (_tmp, mut h, _) = demo("gland-words");
     h.state_mut().show_project_tab(ListsView::Cables);
     h.run_steps(6);
+    // A fifth core on no wire, the last drawn, beside the gland's words.
     let k = w01(&mut h);
+    run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cores": "1,2,3,GNYE,5"}}));
     let r = h.state_mut().dialogs.reports.as_mut().unwrap();
     let i = r.cables.ids.iter().position(|c| *c == k).unwrap();
     r.cables.table.selection.set([i]);
@@ -406,7 +408,7 @@ fn a_gland_size_never_touches_the_open_end_beside_it() {
             run(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"from": {"gland": g}, "to": {"gland": g}}}));
             h.run_steps(4);
             let ends: Vec<_> = painted(&h, &[open]).into_iter().filter(|(t, _)| t == open).collect();
-            assert!(ends.len() >= 2, "{language}: the open ends of the PE core: {ends:?}");
+            assert!(ends.len() >= 2, "{language}: the open ends of core 5: {ends:?}");
             assert!(painted(&h, &[again]).is_empty(), "{language}: said again");
             // The drawing's gland words, not the table's cell: on the open ends' level.
             let glands: Vec<_> = painted(&h, &[g]).into_iter().filter(|(_, r)| (r.top() - ends[0].1.top()).abs() < 40.0).collect();

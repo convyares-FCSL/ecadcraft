@@ -3743,10 +3743,6 @@
     "en": "Go to it",
     "status": "draft"
   },
-  "inspector.checks_tab.go_to_the_check": {
-    "en": "Go to the check",
-    "status": "draft"
-  },
   "inspector.checks_tab.here_more_in_project_check_list": {
     "en": "{here} more in Project ▸ Check list.",
     "status": "draft"

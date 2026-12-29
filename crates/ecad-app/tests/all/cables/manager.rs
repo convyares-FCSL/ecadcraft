@@ -188,6 +188,7 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     demo(&mut h, &dir);
+    crate::shell::on_the_demo::open_core(&mut h);
     let d = doc(&mut h);
     let w01 = d.cables_tagged("-W01")[0];
     let k = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w01).unwrap();
@@ -203,11 +204,12 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     assert!(!refused.1.is_empty(), "a Go to per page");
     assert!(h.query_by_id("ecad.lists.cables.remove.refused").is_some());
     // The Checks tab lists -W01's own rows (its open core) with a Go to.
-    let rows = h.state().dialogs.reports.as_ref().unwrap().cables.cable_checks.clone();
-    assert!(rows.iter().any(|(c, _)| c.kind == ecad_electrical::checks::Kind::CoreOpen), "{rows:?}");
+    let words = ecad_app::checks::kind_words(ecad_electrical::checks::Kind::CoreOpen);
+    let words = words.split(" (").next().unwrap();
+    assert!(h.query_all_by_label_contains(words).next().is_some(), "its open core");
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.detail_tab = 1;
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("-W01 GNYE").next().is_some(), "the Checks tab lists it");
+    assert!(h.query_all_by_label_contains("-W01 4").next().is_some(), "the Checks tab lists it");
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.detail_tab = 0;
     h.run_steps(2);
     shot(&h, &deltas, "059-remove-refused.png");
@@ -242,7 +244,7 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
 }
 
 /// A command left running in Draw ends when the workspace shown has no page: after Assign starts the slash,
-/// Library ▸ Title blocks ▸ Duplicate works at once, with no "finish or cancel the current command first".
+/// Library ▸ Title blocks ▸ Duplicate works at once, with nothing to finish or cancel first.
 #[test]
 fn leaving_the_page_ends_the_running_command() {
     let tmp = tempfile::Builder::new().prefix("ecad-059t-leave-").tempdir().unwrap();

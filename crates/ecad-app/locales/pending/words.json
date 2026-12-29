@@ -51,8 +51,8 @@
       "other": "The same goes for {n} more projects."
     },
     "shell.home.n_without_a_file": {
-      "one": "ECAD stopped with work on a project that has no file yet.",
-      "other": "ECAD stopped with work on {n} projects that have no file yet."
+      "one": "A project has no file yet:",
+      "other": "{n} projects have no file yet:"
     },
     "shell.home.gets_a_file": "Opening it gives it a file.",
     "shell.home.open_it": "Open it",
@@ -135,8 +135,8 @@
       "other": "Il en va de même pour {n} autres projets."
     },
     "shell.home.n_without_a_file": {
-      "one": "ECAD s'est arrêté avec du travail sur un projet qui n'a pas encore de fichier.",
-      "other": "ECAD s'est arrêté avec du travail sur {n} projets qui n'ont pas encore de fichier."
+      "one": "Un projet n'a pas encore de fichier :",
+      "other": "{n} projets n'ont pas encore de fichier :"
     },
     "shell.home.gets_a_file": "L'ouvrir lui donne un fichier.",
     "shell.home.open_it": "L'ouvrir",
@@ -219,8 +219,8 @@
       "other": "Das gilt auch für {n} weitere Projekte."
     },
     "shell.home.n_without_a_file": {
-      "one": "ECAD wurde mit Arbeit an einem Projekt beendet, das noch keine Datei hat.",
-      "other": "ECAD wurde mit Arbeit an {n} Projekten beendet, die noch keine Datei haben."
+      "one": "Ein Projekt hat noch keine Datei:",
+      "other": "{n} Projekte haben noch keine Datei:"
     },
     "shell.home.gets_a_file": "Beim Öffnen bekommt es eine Datei.",
     "shell.home.open_it": "Öffnen",

@@ -90,6 +90,16 @@ fn without_write_a_script_only_reads_and_files_stay_out_of_reach() {
     assert_eq!(std::fs::read(dir.path().join("a.ecadproj")).unwrap(), before);
 }
 
+#[test]
+fn a_script_saves_the_pdf_in_the_write_folder() {
+    let dir = TempDir::new().unwrap();
+    let print = "newpage {\"title\": \"A\"}\nprintbook {\"path\": \"out/book.pdf\"}\nprintbook {\"path\": \"../book.pdf\"}\n";
+    let (code, answers, said) = run(&dir, print, &["--write", "--create", "a.ecadproj"]);
+    assert_eq!((code, numbers(&answers)), (Some(3), vec![(1, true), (2, true), (3, false)]), "{said}\n{answers:?}");
+    assert!(std::fs::read(dir.path().join("out").join("book.pdf")).unwrap().starts_with(b"%PDF"));
+    assert_eq!(answers[2]["kind"], json!("not_allowed"), "{answers:?}");
+}
+
 /// A program that writes the script reads each answer before it writes the next line; and while it runs, the project is
 /// its own.
 #[test]
