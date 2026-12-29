@@ -1,5 +1,5 @@
 //! The symbol builder's commands: `symbolnew`, `symboledit`,
-//! `symbolimpact` (read only) and `symbolupdate`: params in, ops and the version written (or the
+//! `symbolimpact` (read only), `symbolupdate` and `symboldelete`: params in, ops and the version written (or the
 //! impact) out, with the content fields the builder's `makesymbol` shares. Generic ([`crate::commands::run`]); the rules
 //! are in [`super::commands`].
 //!
@@ -293,6 +293,15 @@ pub struct UpdateParams {
     pub to: Option<DefinitionId>,
 }
 
+/// Deletes a symbol of the project's own, with all its versions. One that a device or an arrow uses is refused, naming what
+/// uses it and where. A built-in symbol cannot be deleted.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteParams {
+    /// The symbol (its lineage ID).
+    pub lineage: DefinitionId,
+}
+
 /// What `symboledit` answers: the version written, and the copies updated and left.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 pub struct SymbolEdited {
@@ -316,6 +325,15 @@ pub struct SymbolUpdated {
     pub updated: usize,
 }
 impl Reply for SymbolUpdated {}
+
+/// What `symboldelete` answers: the symbol that is gone, as its newest version was.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct SymbolDeleted {
+    /// Its newest version.
+    #[serde(flatten)]
+    pub version: rules::SymbolVersion,
+}
+impl Reply for SymbolDeleted {}
 
 /// What `symbolimpact` answers: every placed copy and what an update does there.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
@@ -370,6 +388,14 @@ impl Request for Symbolupdate {
     const ID: &'static str = "symbolupdate";
     type Params = UpdateParams;
     type Reply = SymbolUpdated;
+}
+
+/// `symboldelete`.
+pub enum Symboldelete {}
+impl Request for Symboldelete {
+    const ID: &'static str = "symboldelete";
+    type Params = DeleteParams;
+    type Reply = SymbolDeleted;
 }
 
 /// `ops` with what the type letter of `content` stands for, when `words` are given with it.
@@ -474,5 +500,16 @@ impl Generic for Symbolupdate {
         let plan = rules::plan_update(cx.doc, cx.ids, copies, p.lineage, p.to)?;
         let (id, updated) = (plan.id, plan.updated);
         Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| SymbolUpdated { version: rules::result(doc, id), updated }))
+    }
+}
+
+impl Generic for Symboldelete {
+    const TITLE: &'static str = "Delete Symbol";
+
+    fn run(p: DeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<SymbolDeleted>, CmdError> {
+        let plan = rules::plan_delete(cx.doc, p.lineage)?;
+        // Read before it goes.
+        let version = rules::result(cx.doc, plan.id);
+        Ok(Outcome::edit_then(plan.label, plan.ops, move |_| SymbolDeleted { version }))
     }
 }

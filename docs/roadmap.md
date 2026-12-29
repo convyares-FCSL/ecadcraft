@@ -283,10 +283,9 @@ hold, which WIR-96 needs; then DRW-42.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-32 | **Library ▸ Symbols**: groups that fold, and a right-click to add, edit, copy and delete | Neither | Owner |
+| SYM-32 W | **Library ▸ Symbols**: groups that fold, and a right-click to add, edit, copy and delete | Built ([how](user/library.md#the-library-workspace)), with the menus of the Symbol library panel. A symbol in use is not deleted, and ECAD says where it is used | Owner |
 | DRW-53 W | A list of title blocks with their pictures, those of the project and the built-in ones, with new, copy, rename and delete; **New** starts from one you pick by its picture. On a built-in one the tools give way to one button, **Copy to edit**. Design first | Built ([how](user/pages.md#title-blocks)): the list with pictures, rename, copy, delete and a right click; New from a picture; Copy to edit. One is taken to another project through a library (SYM-31) | Owner |
 | DRW-56 W | Zoom and pan in the title block editor | Built ([how](user/pages.md#title-blocks)): the wheel, the middle button, F, Shift+F, **Fit** and the zoom % as on a page | Owner |
-| SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built; it was left out of DRW-7 | Design |
 
 ## Release 0.3.3: lists you can work in
 
@@ -458,6 +457,7 @@ its behaviour settled together.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-37 | **The ISO library,** the first `.ecadlib` there is, made from what is built into the program now: symbols with their panel symbols and how they work, terminal and connector types, tag letters, wire and cable types, title blocks, texts, reports, and every default value. After it, none of this is in the program | About 150 symbols, 11 terminal types and 416 default values are part of the program | Owner |
+| SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built. The library does not say that one symbol is a variant of another: each of the 152 built-in symbols stands alone, and so does each of a project's. It needs a value on a symbol that names the symbol it is a variant of, and a name for the variant; for a project's own symbol that is stored | Design |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive and plain earth | Not built | Review |
 | SYM-23 | An earth rail, an earth point with several screws, and a coaxial connector | Not built | Use |
 | SYM-2 | Search finds a symbol by its everyday name, and by the other names people use for it | Partly | Review |

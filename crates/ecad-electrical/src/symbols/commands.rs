@@ -1,5 +1,5 @@
 //! The rules of the symbol builder's commands: `symbolnew`,
-//! `symboledit`, `symbolimpact`, `symbolupdate` and `makesymbol`, and placing a project symbol.
+//! `symboledit`, `symbolimpact`, `symbolupdate`, `symboldelete` and `makesymbol`, and placing a project symbol.
 //! Each function reads the document and returns the ops to commit and what to report; the engine
 //! crate's shims read the parameters, find the selection on the page, commit and answer in JSON.
 //!
@@ -1112,6 +1112,51 @@ pub(crate) fn plan_update(
     ops.extend(gone.into_iter().filter(|o| !matches!(o, Op::RemoveDefinition { id, .. } if *id == target.id)));
     ops.extend(symbols::project::overrides_follow(doc, &ops));
     Ok(SymbolPlan { ops, label: format!("Update symbol {}", target.def.name), id: target.id, updated: chosen.len(), left: 0 })
+}
+
+/// How many of a symbol's users a refused delete names.
+const USERS_NAMED: usize = 5;
+
+/// What uses the versions `versions` of a symbol, each with its page: the devices and arrows drawn with it, then the
+/// devices that have it and are drawn nowhere.
+fn users(doc: &Document, versions: &[Version<'_>]) -> Vec<String> {
+    let defs: Vec<DefinitionId> = versions.iter().map(|v| v.id).collect();
+    let mut drawn: BTreeSet<DeviceId> = BTreeSet::new();
+    let mut out = Vec::new();
+    for (_, rep, page) in copies_of(doc, &defs) {
+        let name = match doc.representations().get(&rep).map(|r| r.subject) {
+            Some(Subject::Device(c)) => {
+                drawn.insert(c);
+                crate::devices::tags::tag_words(doc, c)
+            }
+            Some(Subject::Aid(a)) => crate::continuations::display_name(doc, a),
+            _ => continue,
+        };
+        out.push(format!("{name} ({})", crate::references::cables::page_number_words(doc, page)));
+    }
+    let undrawn: BTreeSet<DeviceId> = defs.iter().flat_map(|d| doc.components_using(*d)).filter(|c| !drawn.contains(c)).collect();
+    out.extend(undrawn.into_iter().map(|c| crate::devices::tags::tag_words(doc, c)));
+    out
+}
+
+/// `symboldelete`: the project symbol `lineage` with all its versions, and the project's own values for it.
+///
+/// # Errors
+/// No such symbol of the project, or one that is used, naming what uses it.
+pub(crate) fn plan_delete(doc: &Document, lineage: DefinitionId) -> Result<SymbolPlan, CmdError> {
+    let versions = symbols::project::versions_of(doc, lineage);
+    let newest = versions.last().ok_or(CmdError::NotFound(Noun::Symbol))?;
+    let name = &newest.def.name;
+    let users = users(doc, &versions);
+    if !users.is_empty() {
+        let more = users.len().saturating_sub(USERS_NAMED);
+        let named = users.iter().take(USERS_NAMED).map(String::as_str).collect::<Vec<_>>().join(", ");
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        return Err(CmdError::refused(format!("{name} is used by {named}{more}. Delete a symbol when nothing uses it.")));
+    }
+    let mut ops: Vec<Op> = versions.iter().map(|v| Op::RemoveDefinition { id: v.id, definition: v.def.clone() }).collect();
+    ops.extend(symbols::project::overrides_follow(doc, &ops));
+    Ok(SymbolPlan { ops, label: format!("Delete symbol {name}"), id: newest.id, updated: 0, left: 0 })
 }
 
 // ---------------------------------------------------------------- make symbol
