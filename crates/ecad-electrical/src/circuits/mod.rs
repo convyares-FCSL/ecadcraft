@@ -69,6 +69,7 @@ pub mod powergroup_command;
 pub(crate) mod protection;
 mod returns;
 pub mod rows;
+pub mod simulation;
 pub mod supply;
 pub mod trace;
 pub mod upstream;

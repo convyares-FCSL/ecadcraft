@@ -1,0 +1,19 @@
+//! Trying a circuit before anyone builds it: which devices move, what is live and what goes wrong when a button is
+//! pressed, a wire is cut or a supply is lost.
+//!
+//! # Semantics
+//! - **What it is for:** finding faults in a circuit's logic and in its drawing. It is no exact picture of the electricity:
+//!   a load is a resistance, times are round figures, and wave forms, starting currents and leakage to earth are left out.
+//! - A drawing is read once into a [`model::Circuit`]: numbered points, the wires between them (each can be cut) and the
+//!   devices, each with its [`model::Kind`] and its [`model::Way`]s. Nothing is guessed: what the drawing does not say is
+//!   a [`model::Unknown`], and a device with no kind lets nothing through.
+//! - Trying it changes nothing in the project. Switch positions, cut wires and faults are never stored with it.
+//! - The rules know no clock: the caller hands them each step of time.
+//!
+//! Excluded: how it looks on the page, and the program that runs in a PLC.
+
+pub(crate) mod kinds;
+pub mod model;
+pub mod read;
+pub mod run;
+pub mod solve;
