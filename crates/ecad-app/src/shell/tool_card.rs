@@ -285,7 +285,8 @@ impl App {
         self.intent_title()
     }
 
-    /// Draw `card` with its `lines` where the person has it; they are given the height the person made them, if any. What was pressed on it: Enter, or what ends the tool.
+    /// Draw `card` with its `lines` where the person has it; they are given the height the person made them, if any.
+    /// What was pressed on it: Enter, or what ends the tool.
     fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui, Option<f32>)) -> Option<Pressed> {
         let (page, slots) = (self.shell.page_rect?, self.shell.slots?);
         let ctx = ui.ctx().clone();
