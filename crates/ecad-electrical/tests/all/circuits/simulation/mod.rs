@@ -1,8 +1,12 @@
 //! Trying a circuit: the engine on circuits built by hand, the reading of drawings, and drawings tried.
 
+mod additions;
 mod engine;
 mod first_circuit;
 mod names;
 mod page;
 mod reader;
+mod record;
 mod script;
+mod set;
+mod setup;

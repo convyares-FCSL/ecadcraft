@@ -102,11 +102,12 @@ Try it on the demo project. Its test is `examples/demo/test-pump.json`.
 5. Change `200` in "check -K01 is on within 200 ms" to `10` and press **Run test** again: it fails there, and says what it found. A
    contactor takes 20 ms to pull in.
 
-- **Steps:** type over a value or a time, move a step with its arrows, take it off with ✕. **+ Wait** adds a step that waits. Other steps
-  can't be added by a click yet: write them under JSON. A long test scrolls, and goes to the step at work by
-  itself, or to the one that failed.
+- **Steps:** type over a value or a time, move a step with its arrows, take it off with ✕. **+ Wait** adds a step that waits. Click
+  a device or a wire on the page and the panel has the steps that fit it: press one to add it. A click works the device too. A long test
+  scrolls, and goes to the step at work by itself, or to the one that failed.
 - **JSON** has the test as text. Change it and press **Use this text**. What is wrong is said with the number of its step, and until it is
-  right the test stays as it was. An agent runs the same text with `simulate`.
+  right the test stays as it was. An agent runs the same text with `simulate`. A test can say
+  what comes in (`"setup": { "supply": "230 V 1~ 50 Hz" }`): the page is then fed with that.
 - **Result:** when each step was done, what was found where one failed, and what else went wrong meanwhile.
 - **Load…** and **Save…** read and write the test as a file, under **Result** what came of it.
 

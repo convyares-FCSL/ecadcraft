@@ -3,7 +3,8 @@
 //! # Semantics
 //! - Every offer can be done: the run takes its act.
 //! - What works a device comes first, and a plain click does it ([`Offer::on_click`]). A click never makes a fault, never cuts a wire and
-//!   never takes a supply away.
+//!   never takes a supply away. Nor does it have an input of a PLC read what it does not have, which would hide the very mistake a person
+//!   looks for: it only stops that.
 //! - Of what has a value the offers are its two ends; [`Circuit::takes`](super::super::model::Circuit::takes) says what lies between.
 //! - A device that nothing can be done to has no offers: a terminal, or one that nothing says the kind of.
 
@@ -95,7 +96,7 @@ pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Part>) -> Vec<Offer> {
                         out.add(Act::Force { device, channel, value: Some(!to) });
                     }
                     None => {
-                        out.click(Act::Force { device, channel, value: Some(!reads) });
+                        out.add(Act::Force { device, channel, value: Some(!reads) });
                         out.add(Act::Force { device, channel, value: Some(reads) });
                     }
                 }

@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Names, Part, Thing};
+use ecad_electrical::circuits::simulation::model::{Circuit, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::run::{Fault, State};
 use ecad_electrical::circuits::simulation::script::{
-    Action, Check, Expect, Given, Is, MOST_REPEATS, MOST_STEPS, Measure, Outcome, Refusal, Runner, Script, Step, StepResult, Wrong,
+    Action, Check, Expect, Fixed, Given, Is, MOST_REPEATS, MOST_STEPS, Measure, Outcome, Refusal, Runner, Script, Step, StepResult, Wrong,
 };
+use ecad_electrical::circuits::simulation::setup::{GivenSetup, Setup};
 use ecad_model::WireId;
 
 use super::engine::control::starter;
@@ -15,7 +16,7 @@ use super::engine::whole::{emergency_stop, machine, star_delta};
 
 /// Names given by hand.
 #[derive(Default)]
-struct Called(BTreeMap<String, Thing>);
+pub(super) struct Called(pub(super) BTreeMap<String, Thing>);
 
 impl Names for Called {
     fn find(&self, name: &str) -> Option<Thing> {
@@ -27,12 +28,12 @@ impl Names for Called {
     }
 }
 
-fn called(parts: &[(&str, Part)]) -> Called {
+pub(super) fn called(parts: &[(&str, Part)]) -> Called {
     Called(parts.iter().map(|(name, part)| (name.to_string(), Thing::Part(*part))).collect())
 }
 
 /// The motor starter, its control wires as W0 to W7.
-fn motor() -> (Circuit, Called) {
+pub(super) fn motor() -> (Circuit, Called) {
     let s = starter();
     let mut names = called(&[
         ("-Q1", s.breaker),
@@ -48,13 +49,13 @@ fn motor() -> (Circuit, Called) {
     (s.bench.run.circuit().clone(), names)
 }
 
-fn script(steps: &str) -> Script {
+pub(super) fn script(steps: &str) -> Script {
     let json = format!(r#"{{ "format": "ecad-test/1", "test": "a test", "steps": [{steps}] }}"#);
     Script::from_json(&json).unwrap()
 }
 
 fn tried((circuit, names): &(Circuit, Called), steps: &str) -> Outcome {
-    Runner::new(circuit, Figures::default(), script(steps), names).unwrap().run_to_end()
+    Runner::new(circuit, &Setup::default(), script(steps), names).unwrap().run_to_end()
 }
 
 #[track_caller]
@@ -142,7 +143,7 @@ fn all_steps() -> Vec<(&'static str, Step, &'static str)> {
 #[test]
 fn every_step_is_read_written_and_said() {
     for (json, step, sentence) in all_steps() {
-        assert_eq!(script(json).steps, std::slice::from_ref(&step), "{json}");
+        assert_eq!(script(json).steps, [step.clone().into()], "{json}");
         assert_eq!(serde_json::to_string(&step).unwrap(), json);
         assert_eq!(step.to_string(), sentence);
     }
@@ -150,7 +151,8 @@ fn every_step_is_read_written_and_said() {
         test: "all of it".to_string(),
         notes: Some("every step once".to_string()),
         repeat: 3,
-        steps: all_steps().into_iter().map(|(_, step, _)| step).collect(),
+        setup: Setup::default(),
+        steps: all_steps().into_iter().map(|(_, step, _)| step.into()).collect(),
     };
     assert_eq!(Script::from_json(&whole.to_json().unwrap()), Ok(whole));
     let plain = script(r#"{"wait_ms":1}"#).to_json().unwrap();
@@ -219,7 +221,7 @@ fn names_and_steps_that_do_not_fit_are_all_said_before_anything_runs() {
         {"check":"-S1","is":"tripped"},
         {"do":"trip","what":"W1"},
         {"do":"off","what":"-F1"}"#;
-    let refusal = Runner::new(&circuit, Figures::default(), script(steps), &names).unwrap_err();
+    let refusal = Runner::new(&circuit, &Setup::default(), script(steps), &names).unwrap_err();
     let Refusal::Steps(wrong) = &refusal else { panic!("{refusal:?}") };
     assert_eq!(wrong.iter().map(|w| w.step).collect::<Vec<_>>(), [1, 3, 4, 5, 6, 7, 8]);
     let said = refusal.to_string();
@@ -236,7 +238,7 @@ fn given(json: &str) -> Given {
 #[test]
 fn a_test_that_is_given_says_every_bad_step_and_every_bad_name_at_once() {
     let (circuit, names) = motor();
-    let begin = |json: &str| given(json).begin(&circuit, Figures::default(), &names);
+    let begin = |json: &str| given(json).begin(&mut Fixed { circuit: &circuit, names: &names }, &GivenSetup::default());
     let steps = r#"{"do":"on","what":"-Q9"}, {"do":"jump","what":"-S2"}, {"do":"press","what":"-S2"}, {"do":"on","what":"-K1"}, {}"#;
     let refusal = begin(&format!(r#"{{ "format": "ecad-test/1", "test": "x", "steps": [{steps}] }}"#)).unwrap_err();
     let Refusal::Steps(wrong) = refusal else { panic!("{refusal:?}") };
@@ -250,8 +252,23 @@ fn a_test_that_is_given_says_every_bad_step_and_every_bad_name_at_once() {
     }
     // What a script is given as is the script.
     let script = script(r#"{"do":"press","what":"-S2"}, {"check":"-K1","is":"on","within_ms":200}"#);
-    let out = Given::of(&script).unwrap().begin(&circuit, Figures::default(), &names).unwrap().run_to_end();
+    let given = Given::of(&script).unwrap();
+    let out = given.begin(&mut Fixed { circuit: &circuit, names: &names }, &GivenSetup::default()).unwrap().run_to_end();
     assert!(out.passed, "{out:#?}");
+}
+
+#[test]
+fn a_note_on_a_step_comes_back_with_its_result() {
+    let json = r#"{"do":"press","what":"-S2","note":"The start button"}, {"check":"-K1","is":"on","within_ms":200,"note":"It pulls in"}, {"wait_ms":5},
+        {"check":"-K1","is":"off","note":"wrong"}, {"wait_ms":5,"note":"never comes"}"#;
+    let test = script(json);
+    assert_eq!(Script::from_json(&test.to_json().unwrap()), Ok(test.clone()));
+    assert_eq!(serde_json::to_string(&test.steps[1]).unwrap(), r#"{"check":"-K1","is":"on","within_ms":200,"note":"It pulls in"}"#);
+    let out = tried(&motor(), json);
+    let notes: Vec<_> = out.steps.iter().map(|s| s.note.as_deref()).collect();
+    assert_eq!(notes, [Some("The start button"), Some("It pulls in"), None, Some("wrong"), Some("never comes")]);
+    let bad = r#"{ "format": "ecad-test/1", "test": "x", "steps": [{"wait_ms":5,"note":7}] }"#;
+    assert!(wrong(Script::from_json(bad)).contains(r#""note" is to be a text, not 7"#));
 }
 
 #[test]
@@ -291,7 +308,10 @@ fn the_schema_of_a_test_takes_every_step_that_is_read_and_no_other() {
     let schema = ecad_electrical::commands::input::schema::<Script>();
     let step_schema = &schema["properties"]["steps"]["items"];
     for (json, _, sentence) in all_steps() {
-        assert!(fits(step_schema, &serde_json::from_str(json).unwrap()), "{sentence}");
+        let mut step: serde_json::Value = serde_json::from_str(json).unwrap();
+        assert!(fits(step_schema, &step), "{sentence}");
+        step["note"] = "why".into();
+        assert!(fits(step_schema, &step), "{sentence} with a note");
     }
     for json in [
         "{}",
@@ -334,7 +354,10 @@ fn a_motor_started_and_stopped() {
         {"do":"let_go","what":"-S1"},
         {"check":"-M1","is":"off","within_ms":2000,"for_ms":1000}"#,
     );
-    assert_eq!(out.steps[2], StepResult { step: "check -K1 is on within 200 ms".to_string(), at_ms: Some(20), ok: Some(true), found: None });
+    assert_eq!(
+        out.steps[2],
+        StepResult { step: "check -K1 is on within 200 ms".to_string(), at_ms: Some(20), ok: Some(true), found: None, note: None }
+    );
     assert!(out.notices.is_empty());
 }
 
@@ -395,7 +418,7 @@ fn on_and_off_do_what_fits_the_thing() {
 
     let refused = Runner::new(
         &on.0,
-        Figures::default(),
+        &Setup::default(),
         script(
             r#"{"do":"turn","what":"-S1","to":3}, {"do":"on","what":"-S1"}, {"do":"on","what":"%I0.0"}, {"do":"force","what":"%I0.0","to":2},
             {"do":"set","what":"%Q0.0","to":1}, {"check":"-K1","above":3}"#,
@@ -458,7 +481,7 @@ fn a_check_that_fails_says_what_it_found_and_the_rest_is_not_run() {
 #[test]
 fn a_notice_nobody_asked_for_is_listed_and_fails_nothing() {
     let (mut circuit, names) = motor();
-    let on = |steps: &str, circuit: &Circuit| Runner::new(circuit, Figures::default(), script(steps), &names).unwrap().run_to_end();
+    let on = |steps: &str, circuit: &Circuit| Runner::new(circuit, &Setup::default(), script(steps), &names).unwrap().run_to_end();
     // A wire across the control circuit, from after the fuse to N.
     let [after_fuse, neutral] = [circuit.wires[3].ends[0], circuit.wires[8].ends[1]];
     circuit.wires.push(ecad_electrical::circuits::simulation::model::Wire { id: WireId(99), ends: [after_fuse, neutral] });
@@ -479,12 +502,12 @@ fn a_notice_nobody_asked_for_is_listed_and_fails_nothing() {
 #[test]
 fn a_test_that_takes_too_long_is_stopped() {
     let (circuit, names) = motor();
-    let mut runner = Runner::new(&circuit, Figures::default(), script(r#"{"wait_ms":5000}, {"wait_ms":1}"#), &names).unwrap().with_limit(3_000);
+    let mut runner = Runner::new(&circuit, &Setup::default(), script(r#"{"wait_ms":5000}, {"wait_ms":1}"#), &names).unwrap().with_limit(3_000);
     let out = runner.run_to_end();
     assert_eq!((out.passed, out.took_ms), (false, 3_000));
     assert_eq!(found(&out), "stopped: a test may take 3 s, and this one takes longer");
     assert_eq!(out.steps[1].ok, None);
-    let mut runner = Runner::new(&circuit, Figures::default(), script(r#"{"wait_ms":3000}"#), &names).unwrap().with_limit(3_000);
+    let mut runner = Runner::new(&circuit, &Setup::default(), script(r#"{"wait_ms":3000}"#), &names).unwrap().with_limit(3_000);
     assert!(runner.run_to_end().passed, "just in time");
 }
 
@@ -492,7 +515,7 @@ fn a_test_that_takes_too_long_is_stopped() {
 fn it_can_be_followed_and_comes_to_the_same() {
     let (circuit, names) = motor();
     let steps = r#"{"do":"press","what":"-S2"}, {"check":"-K1","is":"on","within_ms":200}, {"wait_ms":303}, {"check":"-M1","is":"forward"}"#;
-    let new = || Runner::new(&circuit, Figures::default(), script(steps), &names).unwrap();
+    let new = || Runner::new(&circuit, &Setup::default(), script(steps), &names).unwrap();
     let mut runner = new();
     assert_eq!((runner.at_step(), runner.run().now_ms()), (Some(0), 0));
     runner.advance(0);
@@ -520,7 +543,7 @@ fn it_can_be_followed_and_comes_to_the_same() {
 fn a_repeated_test_goes_on_from_where_it_stands() {
     let (circuit, names) = motor();
     let steps = r#"{"do":"press","what":"-S0"}, {"wait_ms":10}"#;
-    let runner = |repeat| Runner::new(&circuit, Figures::default(), Script { repeat, ..script(steps) }, &names).unwrap();
+    let runner = |repeat| Runner::new(&circuit, &Setup::default(), Script { repeat, ..script(steps) }, &names).unwrap();
     for (repeat, state) in [(2, State::Off), (3, State::On)] {
         let mut runner = runner(repeat);
         let out = runner.run_to_end();
@@ -585,7 +608,7 @@ fn an_emergency_stop_as_a_script() {
 }
 
 /// The loop of [`a_loop`], by the names of a drawing.
-fn analogue() -> (Circuit, Called) {
+pub(super) fn analogue() -> (Circuit, Called) {
     let a = a_loop();
     let mut names = called(&[("-B1", a.sensor), ("-A1", a.card)]);
     names.0.insert("%IW2".to_string(), Thing::Input(a.card, 1));
@@ -617,7 +640,7 @@ fn a_value_is_set_ramped_and_looked_at() {
 fn a_ramp_goes_evenly_from_where_the_value_is() {
     let (circuit, names) = analogue();
     let steps = r#"{"wait_ms":20}, {"do":"set","what":"-B1","to":8}, {"do":"ramp","what":"-B1","to":4,"over_ms":1000}"#;
-    let mut runner = Runner::new(&circuit, Figures::default(), script(steps), &names).unwrap();
+    let mut runner = Runner::new(&circuit, &Setup::default(), script(steps), &names).unwrap();
     let sensor = names.find("-B1").unwrap();
     runner.advance(20);
     for (ms, value) in [(250, 7.0), (250, 6.0), (250, 5.0), (250, 4.0)] {
@@ -634,7 +657,7 @@ fn a_value_that_does_not_fit_is_said_before_anything_runs() {
     let (circuit, names) = analogue();
     let steps = r#"{"do":"set","what":"-B1","to":11}, {"do":"ramp","what":"-B1","to":-1,"over_ms":5}, {"do":"force","what":"%IW2","to":1},
         {"do":"set","what":"%IW2","to":5}, {"do":"on","what":"-B1"}, {"check":"-A1","above":5}, {"check":"%IW2","is":"on"}"#;
-    let refusal = Runner::new(&circuit, Figures::default(), script(steps), &names).unwrap_err();
+    let refusal = Runner::new(&circuit, &Setup::default(), script(steps), &names).unwrap_err();
     let Refusal::Steps(wrong) = &refusal else { panic!("{refusal:?}") };
     let said: Vec<String> = wrong.iter().map(ToString::to_string).collect();
     assert_eq!(said.len(), 7, "{said:?}");

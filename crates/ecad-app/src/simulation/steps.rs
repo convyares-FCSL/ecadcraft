@@ -1,6 +1,6 @@
 //! The section **Script** of the right panel: the test step by step, as text, and what came of it.
 
-use ecad_electrical::circuits::simulation::script::{Outcome, Script, StepResult};
+use ecad_electrical::circuits::simulation::script::{Outcome, Script, Step, StepResult};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextArea, TextEntry, ValueBox, code_view};
 use ecad_widgets::paging::{self, LongLists, Pager};
@@ -9,7 +9,7 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use super::script::{Editor, Kept, Note, Tab, Wrong};
-use super::sentence::{Piece, pieces, with};
+use super::sentence::{Piece, pieces, short, with};
 use crate::shell::app::App;
 use crate::shell::pick::PickFor;
 
@@ -54,6 +54,7 @@ enum Did {
     Stop,
     Set(Script),
     Wait,
+    Add(Step),
     UseText,
     /// The text is the test's again.
     KeepOld,
@@ -163,6 +164,7 @@ impl App {
             Some(Did::Stop) => self.stop_test(),
             Some(Did::Set(script)) => self.set_script(script),
             Some(Did::Wait) => self.add_wait(),
+            Some(Did::Add(step)) => self.add_step(step),
             Some(Did::UseText) => {
                 let text = self.simulation.script.text.clone();
                 self.take_test(&text);
@@ -251,11 +253,21 @@ impl App {
             did = Some(Did::Wait);
         }
         ui.add_space(space::S);
-        let last = self.simulation.last.and_then(|thing| self.trial(|_, t| t.name(thing)));
+        let last = self.simulation.last.and_then(|thing| self.trial(|_, t| (t.name(thing), t.steps_for(thing))));
         match last {
-            Some(name) => {
+            Some((name, steps)) => {
                 prim::caption(ui, &tr!("simulation.script.add_for", name = name));
-                prim::body(ui, tr!("simulation.script.add_for_later"), true);
+                if steps.is_empty() {
+                    prim::body(ui, tr!("simulation.script.nothing_fits"), true);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
+                    for step in steps {
+                        if ui.add(Button::new(&short(&step)).small()).on_hover_text(step.to_string()).clicked() {
+                            did = Some(Did::Add(step));
+                        }
+                    }
+                });
             }
             None => _ = prim::body(ui, tr!("simulation.script.add_how"), true),
         }
@@ -288,7 +300,7 @@ impl App {
     /// One step: its number, how it went, its sentence, and what moves it and takes it off.
     fn step(&mut self, ui: &mut egui::Ui, i: usize, can_change: bool) -> Option<Did> {
         let editor = &mut self.simulation.script;
-        let step = editor.script.steps.get(i)?.clone();
+        let step = editor.script.steps.get(i)?.step.clone();
         let count = editor.script.steps.len();
         let at_work = editor.at == Some(i);
         let is_looked_at = editor.looked_at() == Some(i);
@@ -368,7 +380,7 @@ impl App {
         }
         let mut script = editor.script.clone();
         if let (Some(to), Some(at)) = (changed, script.steps.get_mut(i)) {
-            *at = to;
+            at.step = to;
         }
         match steps {
             Some(Moved::Up) if i > 0 => script.steps.swap(i - 1, i),

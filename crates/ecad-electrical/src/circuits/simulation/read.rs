@@ -10,6 +10,7 @@
 //! - **Devices** ([`devices`]) have the kind their stored type gives. One device can be several of a circuit's: each fuse or
 //!   disconnect terminal of a strip, each output of a fuse bank or a protector and each coil of a valve is one, all with the
 //!   device's id; [`Read::part_of`] tells which part each is.
+//!   They stand in the order they are drawn: by page, from the top, from the left, so that which of two alike comes first does not hang on an id.
 //! - **Which way round** a device is to be connected is told for those that have a polarity only ([`Circuit::polarised`]), by the rule
 //!   Checks has for one that is reversed.
 //! - **Potentials** ([`potentials`]): the mains, and a potential drawn again fed from where it is made.
@@ -128,6 +129,11 @@ struct Source<'d> {
 /// Where something is drawn, in reading order: the page, from the top, from the left.
 type Place = (usize, i64, i64);
 
+/// Hundredths of a millimetre: nearer than that is one place.
+fn place(page: usize, at: Pt) -> Place {
+    (page, (-at.y * 100.0).round() as i64, (at.x * 100.0).round() as i64)
+}
+
 impl Source<'_> {
     fn at(&self, t: ConnectionPointId) -> Option<Point> {
         self.points.get(&t).copied()
@@ -152,11 +158,19 @@ impl Source<'_> {
         }
         let places = shown.into_iter().filter_map(|r| {
             let (_, p) = ecad_model::connectivity::derive::shown_by(doc, r).into_iter().find(|(x, _)| *x == t)?;
-            let page = self.pages.get(&r.page).copied().unwrap_or(usize::MAX);
-            // Hundredths of a millimetre: nearer than that is one place.
-            Some(((page, (-p.y * 100.0).round() as i64, (p.x * 100.0).round() as i64), r.page, p))
+            Some((place(self.pages.get(&r.page).copied().unwrap_or(usize::MAX), p), r.page, p))
         });
         places.min_by_key(|(place, ..)| *place)
+    }
+
+    /// The first place device `c` is drawn at.
+    fn first_place(&self, c: DeviceId) -> Option<Place> {
+        let doc: &Document = &self.doc;
+        let shown = doc.representations_of(ecad_model::Subject::Device(c)).flat_map(|(_, r)| {
+            let page = self.pages.get(&r.page).copied().unwrap_or(usize::MAX);
+            ecad_model::connectivity::derive::shown_by(doc, r).into_iter().map(move |(_, p)| place(page, p))
+        });
+        shown.min()
     }
 
     /// The device point that arrow point `t` stands for: the nearest one its own line comes to on its page, else one its line
@@ -223,7 +237,9 @@ pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
         circuit.wires.push(Wire { id: *id, ends });
     }
 
-    let found = devices::read(&source, &mut joins);
+    let mut found = devices::read(&source, &mut joins);
+    // The parts of one device stay in their order.
+    found.devices.sort_by_cached_key(|(d, _)| source.first_place(d.id));
     for (t, x) in doc.connection_points() {
         let to = match x.device() {
             // A terminal that can be opened joins nothing, whatever its symbol bridges.

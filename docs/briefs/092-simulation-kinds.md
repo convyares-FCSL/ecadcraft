@@ -99,7 +99,14 @@ under 3.6 mA, and any input is past its end from 5 % over it. A thermometer with
 ### Sensors that follow a device
 
 A sensor is switched by a person or a test. After the first circuits work it can also be told to follow a device: a flow switch that closes 2 s
-after -M1 runs and opens when it stops. It needs three things stored: the device, the time, and whether it closes or opens.
+after -M1 runs and opens when it stops. It needs three things told: the device, the time, and whether it closes or opens.
+
+- They are told in the **setup** of a trial or of a test, with the supply, the figures that differ and how devices stand at the start. That is
+  JSON beside the drawing; nothing of it is stored in the project.
+- Closes or opens is said as **on** or **off**, as a click on it is: on is that it senses something. So a flow switch drawn with a contact that is
+  closed at rest opens when the flow comes, and a contact drawn the wrong way shows.
+- One with a value goes evenly to it in that time while the device runs, and as fast back to its low end when it stops.
+- A motor runs until it stands still. A person's click on the sensor wins until the device starts or stops the next time.
 
 ### What it does not do
 

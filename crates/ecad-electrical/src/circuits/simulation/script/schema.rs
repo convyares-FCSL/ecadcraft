@@ -11,8 +11,9 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde_json::{Value, json};
 
 use super::super::run::Fault;
+use super::super::setup::GivenSetup;
 use super::json::Do;
-use super::{Is, MOST_REPEATS, Measure, Script};
+use super::{Is, MOST_REPEATS, MOST_TESTS, Measure, Script, TestSet};
 
 /// What an action does, and to what.
 fn does(action: Do) -> &'static str {
@@ -94,12 +95,12 @@ fn action(of: Do, word: &str, takes: Value) -> Value {
     step(does(of), properties, &["do", "what", word])
 }
 
-fn thing() -> Value {
+pub(in super::super) fn thing() -> Value {
     json!({"type": "string", "description": "A thing by its name on the drawing: a device `-K1`, a part of one `-X1:4`, a channel of a PLC \
         `%I0.0` or `-A1:DI0`, a wire by its two ends `-Q1:2 to -K1:1` or by its number, a mains by its first line `L1`."})
 }
 
-fn ms(says: &str) -> Value {
+pub(in super::super) fn ms(says: &str) -> Value {
     json!({"type": "integer", "minimum": 0, "maximum": u32::MAX, "description": says})
 }
 
@@ -121,46 +122,97 @@ fn check(says: &str, properties: [(&str, Value); 2], needed: &[&str]) -> Value {
     step(says, all, needed)
 }
 
+fn value() -> Value {
+    json!({"type": "number", "description": "The value, in the unit it has on the drawing."})
+}
+
+/// Every step that does something and takes no time.
+pub(in super::super) fn deeds() -> Vec<Value> {
+    let plain = |action: &Do| !matches!(action, Do::Turn | Do::Fail | Do::Force | Do::Set | Do::Ramp);
+    vec![
+        step("Does something to a thing.", json!({"do": words(does, plain), "what": thing()}), &["do", "what"]),
+        action(Do::Turn, "to", json!({"type": "integer", "minimum": 0, "description": "The position, counted from 0."})),
+        action(Do::Fail, "fault", words(fault, |_| true)),
+        action(Do::Force, "to", json!({"oneOf": [value(), {"const": null}]})),
+        action(Do::Set, "to", value()),
+    ]
+}
+
+/// Every step of a test.
+fn steps() -> Vec<Value> {
+    let ramp = json!({"do": {"const": Do::Ramp.word()}, "what": thing(), "to": value(), "over_ms": ms("How long it takes, in milliseconds.")});
+    let of = || ("of", words(figure, |_| true));
+    let than = |says: &str| json!({"type": "number", "description": says});
+    let mut steps = deeds();
+    steps.extend([
+        step(does(Do::Ramp), ramp, &["do", "what", "to", "over_ms"]),
+        step("Lets time pass.", json!({"wait_ms": ms("In milliseconds of the circuit's own time.")}), &["wait_ms"]),
+        check("Looks how a thing stands.", [("is", words(stands, |_| true)), ("of", Value::Null)], &["check", "is"]),
+        check("Looks whether a figure is above a value.", [("above", than(FIGURE)), of()], &["check", "above"]),
+        check("Looks whether a figure is below a value.", [("below", than(FIGURE)), of()], &["check", "below"]),
+    ]);
+    for step in &mut steps {
+        step["properties"]["note"] = json!({"type": "string", "description": "What it is for: given back with what came of it."});
+    }
+    steps
+}
+
+/// The words of a test but for its format.
+fn test(generator: &mut SchemaGenerator) -> Value {
+    json!({
+        "test": {"type": "string", "description": "The name of the test."},
+        "notes": {"type": ["string", "null"], "description": "What it is for."},
+        "repeat": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": MOST_REPEATS,
+            "description": "How many times the steps are gone through (default 1). The circuit goes on from where it stands.",
+        },
+        "setup": generator.subschema_for::<GivenSetup>(),
+        "steps": {"type": "array", "items": {"oneOf": steps()}},
+    })
+}
+
 impl JsonSchema for Script {
     fn schema_name() -> Cow<'static, str> {
         "Test".into()
     }
 
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let plain = |action: &Do| !matches!(action, Do::Turn | Do::Fail | Do::Force | Do::Set | Do::Ramp);
-        let value = || json!({"type": "number", "description": "The value, in the unit it has on the drawing."});
-        let ramp = json!({"do": {"const": Do::Ramp.word()}, "what": thing(), "to": value(), "over_ms": ms("How long it takes, in milliseconds.")});
-        let of = || ("of", words(figure, |_| true));
-        let than = |says: &str| json!({"type": "number", "description": says});
-        let steps = [
-            step("Does something to a thing.", json!({"do": words(does, plain), "what": thing()}), &["do", "what"]),
-            action(Do::Turn, "to", json!({"type": "integer", "minimum": 0, "description": "The position, counted from 0."})),
-            action(Do::Fail, "fault", words(fault, |_| true)),
-            action(Do::Force, "to", json!({"oneOf": [value(), {"const": null}]})),
-            action(Do::Set, "to", value()),
-            step(does(Do::Ramp), ramp, &["do", "what", "to", "over_ms"]),
-            step("Lets time pass.", json!({"wait_ms": ms("In milliseconds of the circuit's own time.")}), &["wait_ms"]),
-            check("Looks how a thing stands.", [("is", words(stands, |_| true)), ("of", Value::Null)], &["check", "is"]),
-            check("Looks whether a figure is above a value.", [("above", than(FIGURE)), of()], &["check", "above"]),
-            check("Looks whether a figure is below a value.", [("below", than(FIGURE)), of()], &["check", "below"]),
-        ];
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let mut properties = test(generator);
+        properties["format"] = json!({"const": "ecad-test/1"});
         json_schema!({
             "type": "object",
             "description": "A test of a circuit: steps that do something, wait or check, one after the other. It begins with the circuit as \
-                drawn, breakers on and nothing pressed, and stops at the first step that fails.",
-            "properties": {
-                "format": {"const": "ecad-test/1"},
-                "test": {"type": "string", "description": "The name of the test."},
-                "notes": {"type": ["string", "null"], "description": "What it is for."},
-                "repeat": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MOST_REPEATS,
-                    "description": "How many times the steps are gone through (default 1). The circuit goes on from where it stands.",
-                },
-                "steps": {"type": "array", "items": {"oneOf": steps}},
-            },
+                drawn, breakers on and nothing pressed, or as its setup has it, and stops at the first step that fails.",
+            "properties": properties,
             "required": ["format", "test", "steps"],
+            "additionalProperties": false,
+        })
+    }
+}
+
+impl JsonSchema for TestSet {
+    fn schema_name() -> Cow<'static, str> {
+        "Tests".into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "object",
+            "description": "Several tests of a circuit. Each begins anew, and one that fails does not stop the rest.",
+            "properties": {
+                "format": {"const": "ecad-tests/1"},
+                "setup": generator.subschema_for::<GivenSetup>(),
+                "tests": {
+                    "type": "array",
+                    "maxItems": MOST_TESTS,
+                    "description": "Each as a test of its own, but for the format. No two have the same name. What the setup of one says \
+                        comes before that of them all.",
+                    "items": {"allOf": [generator.subschema_for::<Script>()]},
+                },
+            },
+            "required": ["format", "tests"],
             "additionalProperties": false,
         })
     }

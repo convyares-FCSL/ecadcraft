@@ -123,9 +123,9 @@ resistance, times are round figures, and starting currents, leakage to earth and
 
 1. Run `simulate {}`. The circuit runs as drawn for a second (`run_ms`), breakers on and nothing pressed, and `devices` has each
    device with its `state` in words, its `volts` and its `amps` (`at_least` when something it feeds does not say what it draws), and in
-   `values` what a sensor with a signal gives and each analogue channel gives or reads, with the values it `takes`.
-2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with `supply`
-   (`"400/230 V 3~ 50 Hz"`, `"24 V DC"`), for this trial only, or give the project its incoming supply.
+   `values` what a sensor with a signal gives and each channel of a PLC card gives or reads, with the values it `takes`.
+2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with
+   `"setup": {"supply": "400/230 V 3~ 50 Hz"}` (or `"24 V DC"`), for this trial only, or give the project its incoming supply.
 3. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it.
 4. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
    too low, a phase missing, plus and minus the wrong way round, a relay that chatters, a 4 to 20 mA loop that is broken, a sensor on an
@@ -137,8 +137,9 @@ answer each time.
 
 ### Tests
 
-A test is a JSON object: `format` (`"ecad-test/1"`), `test` (its name), `steps`, and if wanted `notes` and `repeat` (1 to 1000 times). It begins
-with the circuit as drawn and stops at the first step that fails. `describe_command` has its schema, with every step and word.
+A test is a JSON object: `format` (`"ecad-test/1"`), `test` (its name), `steps`, and if wanted `notes`, `repeat` (1 to 1000 times) and `setup`.
+It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) has it, and stops at the first step that fails.
+`describe_command` has its schema, with every step and word. A step can have a `note`, which is given back with what came of it.
 
 | Step | Does |
 | --- | --- |
@@ -173,6 +174,41 @@ with the circuit as drawn and stops at the first step that fails. `describe_comm
 
 [`examples/demo/test-pump.json`](../../examples/demo/test-pump.json) is a whole test, of the pump of the demo project. Its supply is
 `400/230 V 3~ 50 Hz`.
+
+### How the circuit begins
+
+`setup` says what is not in the drawing, beside a run or a test (`{"setup": {…}, "test": {…}}`) or in the test itself. Each part is left out
+when it is as usual. Nothing of it is stored in the project.
+
+| Part | Says |
+| --- | --- |
+| `"supply": "400/230 V 3~ 50 Hz"` | what comes in: it stands for the project's incoming supply, or, when no line follows that, for the lines in `unfed` |
+| `"start": [{"do": "off", "what": "-Q1"}]` | how devices stand at the start, as steps that take no time: a breaker `off`, a switch `on` or at a position, an output `on`, a sensor `set` to 5 |
+| `"figures": {"motor_runs_up_ms": 3000}` | the figures that are to differ, below |
+| `"sensors": [{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}]` | a sensor that follows a device: a flow switch that goes on 2 s after the pump began to run, and off when it stands |
+
+- **A sensor that follows** has `then` `on` or `off`, or with a signal `"to": 8`: it goes there evenly in `after_ms` while the device runs, and as
+  fast back to its low end when it stops. `on` is that it senses something: a contact that is closed at rest opens then. A device runs while it
+  is on: a motor turns, a valve is open, a coil is in. A step that works the sensor wins until the device starts or stops the next time.
+- **The figures,** with what they are as usual: `coil_pulls_in_percent` (85) and `coil_lets_go_percent` (50) of its voltage, `coil_pulls_in_ms` (20),
+  `coil_lets_go_ms` (10), `voltage_too_high_percent` (110), `voltage_breaks_percent` (130), `breaker_holds_percent` (113) of its rating,
+  `breaker_trips_ms` (5000), `motor_runs_up_ms` (1000), `timer_ms` (1000) of a timer that does not say its time, `input_on_percent` (62.5) and
+  `input_off_percent` (20.833) of an input's voltage. Each has a range, and a value outside it is refused with that.
+- **Where a test and the call both say the same thing,** of the same device or figure, the call is heard.
+
+### Several tests
+
+One file can have several tests, with the setup they share. No two have the same name, and there are at most 200:
+
+```json
+{ "format": "ecad-tests/1", "setup": { "supply": "400/230 V 3~ 50 Hz" },
+  "tests": [ { "test": "The pump starts", "steps": [ … ] }, { "test": "The supply is lost", "setup": { … }, "steps": [ … ] } ] }
+```
+
+Give it as `test`. Each begins anew, and one that fails does not stop the rest. `tests` in the answer has how many `passed` and `failed`, and
+for each test whether it passed, the step that `failed`, and its first 20 `notices`; run one alone for all its steps. What one test's own
+`setup` says comes before the shared one. `unfed` and `unknown` are told with the shared one.
+[`examples/demo/tests-pump.json`](../../examples/demo/tests-pump.json) is one for the demo project.
 
 ## Report rows
 

@@ -128,7 +128,7 @@ impl App {
         let clear = slots.clear_of_ribbon(page);
         let is_on = self.simulation.is_on;
         let view = self.simulation_view();
-        let assumed = view.supply.clone().filter(|_| is_on);
+        let assumed = self.simulation.supply.filter(|_| is_on).map(|s| s.to_string());
         let mut typed = self.simulation.bar.supply.take().unwrap_or_else(|| view.supply.unwrap_or_else(|| self.shell.state.simulated_supply.clone()));
         let s = ecad_widgets::SHELL;
         let c32 = ecad_widgets::color;

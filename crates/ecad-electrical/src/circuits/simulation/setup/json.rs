@@ -1,0 +1,271 @@
+//! A setup as JSON.
+//!
+//! # Semantics
+//! - The start is steps as a test has them, without a note. The figures are one object, each by its name.
+//! - A setup that comes in ([`GivenSetup`]) is read whole, so that all that is wrong with it is said at once.
+
+use std::borrow::Cow;
+
+use ecad_model::connectivity::supply::Supply;
+use ecad_model::naming::words::Word;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use serde_json::{Map, Value, json};
+
+use super::super::model::Names;
+use super::super::run::{Run, Then};
+use super::super::script::plan::plan;
+use super::super::script::{Refusal, Words, Wrong, plain, read_step, schema};
+use super::{Follower, Setting, Setup, WrongSetup, is_a_start};
+
+/// The parts of a setup, by their words.
+const PARTS: [&str; 4] = ["supply", "start", "figures", "sensors"];
+
+ecad_model::word_enum! {
+    /// Where a sensor with a contact or a switched output goes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Goes {
+        On,
+        Off,
+    }
+}
+
+impl Setup {
+    /// Reads a setup.
+    ///
+    /// # Errors
+    /// [`Refusal`] when it is no JSON of a setup, or with all that has something in it that is not known.
+    pub fn from_json(text: &str) -> Result<Setup, Refusal> {
+        GivenSetup(serde_json::from_str(text).map_err(|e| Refusal::NotATest(e.to_string()))?).read()
+    }
+
+    /// The setup as a person reads it.
+    ///
+    /// # Errors
+    /// None that a setup can cause; it is passed on as `serde_json` gives it.
+    pub fn to_json(&self) -> serde_json::Result<String> {
+        serde_json::to_string_pretty(self)
+    }
+}
+
+/// Only what it says.
+impl Serialize for Setup {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut map = to.serialize_map(None)?;
+        if let Some(supply) = self.supply {
+            map.serialize_entry("supply", &supply.to_string())?;
+        }
+        if !self.start.is_empty() {
+            map.serialize_entry("start", &self.start)?;
+        }
+        if !self.figures.is_empty() {
+            let figures: Map<String, Value> = self.figures.iter().map(|(setting, value)| (setting.word().to_string(), plain(*value))).collect();
+            map.serialize_entry("figures", &figures)?;
+        }
+        if !self.sensors.is_empty() {
+            map.serialize_entry("sensors", &self.sensors)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Setup {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Setup, D::Error> {
+        GivenSetup::deserialize(from)?.read().map_err(de::Error::custom)
+    }
+}
+
+impl Serialize for Follower {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut map = to.serialize_map(None)?;
+        map.serialize_entry("sensor", &self.sensor)?;
+        map.serialize_entry("follows", &self.follows)?;
+        map.serialize_entry("after_ms", &self.after_ms)?;
+        match self.then {
+            Then::On => map.serialize_entry("then", &Goes::On)?,
+            Then::Off => map.serialize_entry("then", &Goes::Off)?,
+            Then::To(to) => map.serialize_entry("to", &plain(to))?,
+        }
+        map.end()
+    }
+}
+
+fn follower(value: &Value) -> Result<Follower, Wrong> {
+    let mut words = Words::of(value)?;
+    let sensor = words.text("sensor", "the name of a sensor")?;
+    let follows = words.text("follows", "the name of the device it follows")?;
+    let after_ms =
+        words.whole("after_ms")?.ok_or(Wrong::Missing { word: "after_ms", needs: "how long the device runs until the sensor has moved" })?;
+    let then = if words.has("to") {
+        Then::To(words.value()?)
+    } else if words.has("then") {
+        match words.one::<Goes>("then", "state")? {
+            Goes::On => Then::On,
+            Goes::Off => Then::Off,
+        }
+    } else {
+        return Err(Wrong::Missing { word: "then", needs: "on or off, or for a sensor with a value \"to\" with that" });
+    };
+    words.end().map(|()| Follower { sensor, follows, after_ms, then })
+}
+
+/// A setup as it comes in, not read yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct GivenSetup(Value);
+
+/// One that says nothing.
+impl Default for GivenSetup {
+    fn default() -> GivenSetup {
+        GivenSetup(Value::Object(Map::new()))
+    }
+}
+
+/// The circuit its names are held against.
+type On<'r> = Option<(&'r Run, &'r dyn Names)>;
+
+impl GivenSetup {
+    /// `setup` to be given to a command.
+    ///
+    /// # Errors
+    /// None that a setup can cause; it is passed on as `serde_json` gives it.
+    pub fn of(setup: &Setup) -> serde_json::Result<GivenSetup> {
+        serde_json::to_value(setup).map(GivenSetup)
+    }
+
+    /// The setup as it is written, whatever circuit it is for.
+    ///
+    /// # Errors
+    /// [`Refusal::Setup`] with all that has something in it that is not known.
+    pub fn read(&self) -> Result<Setup, Refusal> {
+        self.held_against(None)
+    }
+
+    /// The setup for this circuit, or all that is wrong with it there.
+    pub(in super::super) fn read_for(&self, run: &Run, names: &dyn Names) -> Result<Setup, Refusal> {
+        self.held_against(Some((run, names)))
+    }
+
+    /// The supply it has come in.
+    pub(in super::super) fn supply(&self) -> Result<Option<Supply>, Wrong> {
+        match self.0.get("supply") {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(text)) => crate::devices::supply::read(text).map(Some).map_err(|e| Wrong::Supply(format!("it does not read: {e}"))),
+            Some(other) => Err(Wrong::Unfit { word: "supply", needs: "a text", found: other.to_string() }),
+        }
+    }
+
+    fn held_against(&self, on: On<'_>) -> Result<Setup, Refusal> {
+        let mut setup = Setup::default();
+        let mut wrong: Vec<WrongSetup> = Vec::new();
+        let Value::Object(parts) = &self.0 else {
+            return Err(Refusal::Setup(vec![WrongSetup { at: "all of it".to_string(), why: Wrong::NoObject(self.0.to_string()) }]));
+        };
+        let stray = parts.keys().filter(|k| !PARTS.contains(&k.as_str()));
+        wrong.extend(stray.map(|word| WrongSetup { at: "all of it".to_string(), why: Wrong::Stray(word.clone()) }));
+        match self.supply() {
+            Ok(supply) => setup.supply = supply,
+            Err(why) => wrong.push(WrongSetup { at: "supply".to_string(), why }),
+        }
+        setup.start = listed(parts, "start", &mut wrong, |value| {
+            let step = read_step(Words::of(value)?)?;
+            is_a_start(&step)?;
+            on.map_or(Ok(()), |(run, names)| plan(&step, run, names).map(|_| ()))?;
+            Ok(step)
+        });
+        match parts.get("figures") {
+            None => {}
+            Some(Value::Object(figures)) => {
+                for (word, value) in figures {
+                    match figure(word, value) {
+                        Ok((setting, value)) => _ = setup.figures.insert(setting, value),
+                        Err(why) => wrong.push(WrongSetup { at: "figures".to_string(), why }),
+                    }
+                }
+            }
+            Some(other) => wrong.push(WrongSetup { at: "figures".to_string(), why: Wrong::NoObject(other.to_string()) }),
+        }
+        setup.sensors = listed(parts, "sensors", &mut wrong, |value| {
+            let follower = follower(value)?;
+            on.map_or(Ok(()), |(run, names)| follower.follow(run, names).map(|_| ()))?;
+            Ok(follower)
+        });
+        if wrong.is_empty() { Ok(setup) } else { Err(Refusal::Setup(wrong)) }
+    }
+}
+
+/// Each of a list made by `make`. What is wrong goes to `wrong`.
+fn listed<T>(parts: &Map<String, Value>, word: &'static str, wrong: &mut Vec<WrongSetup>, make: impl Fn(&Value) -> Result<T, Wrong>) -> Vec<T> {
+    let all = match parts.get(word) {
+        None => return Vec::new(),
+        Some(Value::Array(all)) => all,
+        Some(other) => {
+            wrong.push(WrongSetup { at: word.to_string(), why: Wrong::Unfit { word, needs: "a list", found: other.to_string() } });
+            return Vec::new();
+        }
+    };
+    let mut out = Vec::new();
+    for (i, value) in all.iter().enumerate() {
+        match make(value) {
+            Ok(made) => out.push(made),
+            Err(why) => wrong.push(WrongSetup { at: format!("{word} {}", i + 1), why }),
+        }
+    }
+    out
+}
+
+fn figure(word: &str, value: &Value) -> Result<(Setting, f64), Wrong> {
+    let setting = Setting::parse(word).ok_or_else(|| Wrong::Unknown { word: word.to_string(), what: "figure", allowed: Setting::WORDS })?;
+    let number = value.as_f64().ok_or_else(|| Wrong::Unfit { word: setting.word(), needs: "a number", found: value.to_string() })?;
+    Ok((setting, setting.check(number)?))
+}
+
+impl JsonSchema for GivenSetup {
+    fn schema_name() -> Cow<'static, str> {
+        "Setup".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        let figure = |setting: &Setting| {
+            let (takes, says) = (setting.takes(), format!("{} (as usual: {} {})", setting.means(), plain(setting.usual()), setting.unit()));
+            (setting.word().to_string(), json!({"type": "number", "minimum": takes.start(), "maximum": takes.end(), "description": says}))
+        };
+        let figures: Map<String, Value> = Setting::ALL.iter().map(figure).collect();
+        let sensor = |goes: &str, needs: Value| {
+            let mut properties = json!({
+                "sensor": schema::thing(),
+                "follows": schema::thing(),
+                "after_ms": schema::ms("How long the device runs until the sensor has moved."),
+            });
+            properties[goes] = needs;
+            json!({"type": "object", "properties": properties, "required": ["sensor", "follows", "after_ms", goes], "additionalProperties": false})
+        };
+        let then = json!({"enum": Goes::WORDS, "description": "Where a sensor with a contact or a switched output goes. When the device stops it goes back at once."});
+        let to = json!({"type": "number", "description": "The value a sensor with a signal goes to evenly. When the device stops it goes back to its low end as fast."});
+        json_schema!({
+            "type": "object",
+            "description": "How the circuit begins, beside what is drawn. Leave out what is as usual.",
+            "properties": {
+                "supply": {
+                    "type": "string",
+                    "description": "The supply that comes in: `400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`. It stands for the project's incoming \
+                        supply; when no line follows that, for the lines that nothing feeds. Left out: what the project says.",
+                },
+                "start": {
+                    "type": "array",
+                    "description": "How devices stand at the start, as steps that take no time: a breaker `off`, a switch `on` or at a position, \
+                        an output `on`, a sensor `set` to a value.",
+                    "items": {"oneOf": schema::deeds()},
+                },
+                "figures": {"type": "object", "properties": figures, "additionalProperties": false},
+                "sensors": {
+                    "type": "array",
+                    "description": "Sensors that follow a device: a flow switch that goes on 2 s after a pump runs, and off when it stands.",
+                    "items": {"oneOf": [sensor("then", then), sensor("to", to)]},
+                },
+            },
+            "additionalProperties": false,
+        })
+    }
+}

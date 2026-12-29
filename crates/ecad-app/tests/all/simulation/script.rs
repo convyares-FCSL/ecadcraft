@@ -154,3 +154,27 @@ fn a_slider_sets_a_sensor_and_an_output_and_the_inputs_read_them() {
     }
     s.h.get_by_label("25 is not one of its values: it takes 4..20 mA");
 }
+
+#[test]
+fn a_step_is_added_by_a_click_on_the_page_and_a_test_brings_its_own_supply() {
+    let mut s = Stage::new(Theme::DARK);
+    s.page("Control");
+    s.enter();
+    s.run_fed();
+    s.click(START);
+    s.wait(3);
+    s.h.get_by_label("Add for -S02");
+    s.h.get_by_label("press").click();
+    s.wait(1);
+    let kept = s.kept();
+    assert!(kept.contains(r#""do": "press""#) && kept.contains(r#""what": "-S02""#), "{kept}");
+
+    let text = r#"{ "format": "ecad-test/1", "test": "Other mains", "setup": { "supply": "230 V 1~ 50 Hz" }, "steps": [{ "wait_ms": 20 }] }"#;
+    assert!(s.h.state_mut().take_test(text));
+    s.wait(1);
+    s.h.get_by_label("Run test").click();
+    s.wait(2);
+    s.run_out();
+    assert!(s.outcome().passed);
+    assert!(s.h.query_by_label_contains("230 V 1~ 50 Hz").is_some(), "the line says what feeds it");
+}

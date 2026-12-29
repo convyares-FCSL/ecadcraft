@@ -5,13 +5,13 @@
 //!   hangs on the moment is left to the run, as tripping a breaker that is off.
 
 use super::super::model::{Device, Hand, Kind, Moves, Names, Part, Shows, Thing};
-use super::super::run::{Act, Fault, Run, Source};
+use super::super::run::{Act, Fault, Run, Source, State};
 use super::looks::can_look;
 use super::{Action, Check, Expect, Step, Wrong};
 
 /// A step that is ready to be done.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Planned {
+pub(in super::super) enum Planned {
     Act(Act),
     /// Puts a switch that stays in one of its two positions.
     Put {
@@ -35,7 +35,12 @@ pub(super) enum Planned {
     },
 }
 
-pub(super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Result<Planned, Wrong> {
+/// Whether a switch that stays is in this position already.
+pub(in super::super) fn is_put(run: &Run, device: Part, on: bool) -> bool {
+    run.state(device).and_then(State::is_on) == Some(on)
+}
+
+pub(in super::super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Result<Planned, Wrong> {
     let find = |name: &str| names.find(name).ok_or_else(|| Wrong::Name(name.to_string()));
     match step {
         Step::Do { action, what } => {
@@ -160,7 +165,7 @@ fn source(action: Action, source: Source) -> Option<Act> {
 
 /// How a person can get at a device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Worked {
+pub(super) enum Worked {
     SpringsBack,
     Stays,
     Turns {
@@ -186,7 +191,7 @@ enum Worked {
     Nothing,
 }
 
-fn worked(device: &Device) -> Worked {
+pub(super) fn worked(device: &Device) -> Worked {
     match &device.kind {
         Some(Kind::Hand(Hand::SpringsBack)) => Worked::SpringsBack,
         Some(Kind::Hand(Hand::Stays)) => Worked::Stays,

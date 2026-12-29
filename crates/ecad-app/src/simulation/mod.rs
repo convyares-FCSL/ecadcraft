@@ -33,6 +33,7 @@ use ecad_electrical::circuits::simulation::read::Assumed;
 use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_engine::Project;
 use ecad_engine::simulation::{NotDone, Shows, Trial};
+use ecad_model::connectivity::supply::Supply;
 use ecad_model::palette::Color;
 use ecad_model::{PageId, PotentialId};
 use eframe::egui::{self, Rect};
@@ -65,6 +66,8 @@ struct Held {
 pub struct Simulation {
     /// A trial was begun here and is there still.
     is_on: bool,
+    /// The supply the trial was given.
+    supply: Option<Supply>,
     /// Counts the trials.
     serial: u64,
     /// What is shown on the page, also for the next trial.
@@ -101,6 +104,7 @@ impl Default for Simulation {
     fn default() -> Simulation {
         Simulation {
             is_on: false,
+            supply: None,
             serial: 0,
             shows: Shows::default(),
             at: None,
@@ -289,7 +293,11 @@ impl App {
     /// Begins to try the circuit as it is drawn, with the supply a person gave for it.
     fn start_simulation(&mut self, is_running: bool) {
         let typed = self.simulation_view().supply;
-        let incoming = typed.and_then(|s| ecad_electrical::devices::supply::read(&s).ok());
+        self.start_simulation_with(is_running, typed.and_then(|s| ecad_electrical::devices::supply::read(&s).ok()));
+    }
+
+    /// Begins to try the circuit with `incoming` where nothing feeds it. It is not kept for the next time.
+    fn start_simulation_with(&mut self, is_running: bool, incoming: Option<Supply>) {
         let (shows, speed) = (self.simulation.shows, self.simulation.speed);
         let begun = self.trial_mut(|p| {
             p.start_trial_with(&Assumed { incoming }).map(|t| {
@@ -302,6 +310,7 @@ impl App {
             Some(Ok(())) => {
                 self.forget_simulation();
                 self.simulation.is_on = true;
+                self.simulation.supply = incoming;
                 self.simulation.serial += 1;
                 self.read_simulation();
                 self.check_script();

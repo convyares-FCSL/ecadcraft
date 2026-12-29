@@ -124,6 +124,20 @@ pub(super) fn pieces(step: &Step) -> Vec<Piece> {
     out
 }
 
+/// The sentence of `step` for a button: without the name of its thing, and without the time it is given.
+pub(super) fn short(step: &Step) -> String {
+    let mut step = step.clone();
+    if let Step::Check(check) = &mut step {
+        check.within_ms = None;
+    }
+    let words = pieces(&step).into_iter().filter_map(|piece| match piece {
+        Piece::Words(words) => Some(words),
+        Piece::Number(_, value) => Some(value.to_string()),
+        Piece::Name(_) => None,
+    });
+    words.collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use ecad_electrical::circuits::simulation::script::{Check, Measure};

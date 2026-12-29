@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::script::{Outcome, Refusal, Script, Step};
+use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::export::dxf;
 use ecad_engine::simulation::{Trial, tests};
 use ecad_text_macros::tr;
@@ -109,14 +110,18 @@ impl Default for Editor {
 }
 
 fn empty() -> Script {
-    Script { test: String::new(), notes: None, repeat: 1, steps: Vec::new() }
+    Script { test: String::new(), notes: None, repeat: 1, setup: Setup::default(), steps: Vec::new() }
 }
 
 /// What is wrong, step by step.
 fn wrongs(refusal: &Refusal) -> Vec<Wrong> {
     match refusal {
+        Refusal::Several(all) => all.iter().flat_map(wrongs).collect(),
         Refusal::Steps(steps) => steps.iter().map(|w| Wrong { step: w.step.checked_sub(1), why: w.why.to_string() }).collect(),
-        Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) => vec![Wrong { step: None, why: refusal.to_string() }],
+        Refusal::Setup(all) => all.iter().map(|w| Wrong { step: None, why: w.to_string() }).collect(),
+        Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) | Refusal::Twice(_) | Refusal::TooManyTests(_) | Refusal::Tests(_) => {
+            vec![Wrong { step: None, why: refusal.to_string() }]
+        }
     }
 }
 
@@ -175,7 +180,7 @@ impl App {
 
     pub(super) fn add_step(&mut self, step: Step) {
         let mut script = self.simulation.script.script.clone();
-        script.steps.push(step);
+        script.steps.push(step.into());
         self.set_script(script);
     }
 
@@ -222,10 +227,13 @@ impl App {
         self.simulation.script.failed = done.err();
     }
 
-    /// Runs the test on the pages, with the circuit as drawn. Begins a trial where there is none.
+    /// Runs the test on the pages, with the circuit as drawn. Begins a trial where there is none, or with another supply than the test's.
     pub fn run_test(&mut self) {
-        if !self.simulation.is_on {
-            self.start_simulation(true);
+        // A test that says what comes in is tried with that.
+        match self.simulation.script.script.setup.supply {
+            Some(supply) if self.simulation.supply != Some(supply) => self.start_simulation_with(true, Some(supply)),
+            _ if !self.simulation.is_on => self.start_simulation(true),
+            Some(_) | None => {}
         }
         self.simulation.held = None;
         self.simulation.mouse.close();

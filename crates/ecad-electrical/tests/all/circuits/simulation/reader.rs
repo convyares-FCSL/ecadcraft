@@ -5,7 +5,7 @@ mod polarity;
 mod unfed;
 mod values;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::circuits::simulation::model::{Breaker, Device as Tried, Hand, Kind, Moves, Point, Shows, Unknown, Volts, Way};
 use ecad_electrical::circuits::simulation::read::{Is, Read, read};
@@ -417,6 +417,22 @@ pub(super) fn motor() -> MotorCircuit {
     let (arrow, at) = (b.arrow(2, "N"), b.point((contactor, "A2")));
     b.line(2, arrow, at);
     MotorCircuit { doc: b.finish(), breaker, contactor, overload, motor, emergency_stop, stop, start, control, lamp }
+}
+
+#[test]
+fn the_devices_stand_as_they_are_drawn_whatever_their_ids() {
+    let mut by_id = BTreeSet::new();
+    for seed in 1..9 {
+        let mut b = Board::seeded(seed);
+        let on_the_next = b.place(2, K::Mcb1);
+        let [upper, lower] = [K::Mcb1; 2].map(|k| b.place(1, k));
+        let drawn = [upper, lower, on_the_next];
+        let t = Tested::of(b);
+        assert_eq!(t.read.circuit.devices.iter().map(|d| d.id).collect::<Vec<_>>(), drawn, "{seed}");
+        assert!(drawn.iter().enumerate().all(|(i, c)| t.read.devices_of(*c) == [i]));
+        by_id.insert(upper < lower);
+    }
+    assert_eq!(by_id.len(), 2, "the ids were both ways round");
 }
 
 #[test]

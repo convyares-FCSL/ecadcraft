@@ -9,7 +9,10 @@
 //! - A check with no time looks at once. `within_ms` gives it so long to come true, `for_ms` has it stay true that long, and with
 //!   both it comes true in the first and then stays for the second.
 //! - The test stops at the first step that fails. Repeated, it goes on from where the circuit stands, not from the beginning.
-//! - It begins with the circuit as drawn, at time 0.
+//! - It begins at time 0 with the circuit as drawn, or as its [`Setup`] has it. What is given beside a test ([`Setup::over`]) comes
+//!   before what the test says itself.
+//! - Several tests are a [`TestSet`], in one file with the setup they share. Each begins anew, and one that fails does not stop the rest.
+//! - [`compare`] tells what is different from an earlier result, and [`steps_for`] which steps fit a thing.
 //!
 //! # Example
 //! ```
@@ -18,26 +21,38 @@
 //! let test = r#"{ "format": "ecad-test/1", "test": "start", "steps": [
 //!     { "do": "press", "what": "-S1" }, { "check": "-K1", "is": "on", "within_ms": 200 } ] }"#;
 //! let script = Script::from_json(test).unwrap();
-//! assert_eq!(script.steps[1].to_string(), "check -K1 is on within 200 ms");
+//! assert_eq!(script.steps[1].step.to_string(), "check -K1 is on within 200 ms");
 //! ```
 //!
 //! Excluded: the program of a PLC. A test sets its outputs.
 
+mod additions;
+mod compare;
+mod ground;
 mod json;
 pub(super) mod looks;
-mod plan;
+pub(super) mod plan;
 mod runner;
-mod schema;
+pub(super) mod schema;
+mod set;
 mod words;
 
+pub use additions::steps_for;
+pub use compare::{Compared, Failed, StillFails, compare};
+pub use ground::{Drawing, Fixed, Ground};
 pub use json::Given;
+pub(super) use json::{Words, plain, step as read_step};
 pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
+pub use set::{MOST_TESTS, SetOutcome, SetOutcomeFormat, SetRunner, TestSet};
 
 use std::fmt;
+
+use serde::Serialize;
 
 use ecad_model::naming::words::unknown_word_message;
 
 use super::run::Fault;
+use super::setup::{Setup, WrongSetup};
 
 /// The most times a test is repeated.
 pub const MOST_REPEATS: u32 = 1_000;
@@ -52,7 +67,25 @@ pub struct Script {
     pub notes: Option<String>,
     /// How many times its steps are gone through, from 1 to [`MOST_REPEATS`].
     pub repeat: u32,
-    pub steps: Vec<Step>,
+    /// How the circuit begins, where that is not as drawn.
+    pub setup: Setup,
+    pub steps: Vec<Noted>,
+}
+
+/// A step with a person's note on it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Noted {
+    #[serde(flatten)]
+    pub step: Step,
+    /// It is given back with what came of the step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl From<Step> for Noted {
+    fn from(step: Step) -> Noted {
+        Noted { step, note: None }
+    }
 }
 
 /// One step of a test. It reads as a sentence.
@@ -169,6 +202,32 @@ pub enum Refusal {
     /// Every step with something wrong.
     #[error("{}", listed(.0))]
     Steps(Vec<WrongStep>),
+    /// All that is wrong with how it is to begin.
+    #[error("{}", listed(.0))]
+    Setup(Vec<WrongSetup>),
+    #[error("several tests are called {}", .0.join(", "))]
+    Twice(Vec<String>),
+    #[error("one file has at most {MOST_TESTS} tests, not {0}")]
+    TooManyTests(usize),
+    /// Of several tests, each with something wrong by its name.
+    #[error("{}", .0.iter().map(|(test, why)| format!("test \"{test}\": {why}")).collect::<Vec<_>>().join("; "))]
+    Tests(Vec<(String, Refusal)>),
+    /// More than one of these.
+    #[error("{}", listed(.0))]
+    Several(Vec<Refusal>),
+}
+
+impl Refusal {
+    /// Whether nothing is wrong but names that nothing has.
+    pub fn is_of_names(&self) -> bool {
+        match self {
+            Refusal::Steps(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_))),
+            Refusal::Setup(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_))),
+            Refusal::Tests(wrong) => wrong.iter().all(|(_, why)| why.is_of_names()),
+            Refusal::Several(wrong) => wrong.iter().all(Refusal::is_of_names),
+            Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) | Refusal::Twice(_) | Refusal::TooManyTests(_) => false,
+        }
+    }
 }
 
 /// A step with something wrong in it.
@@ -205,6 +264,21 @@ pub enum Wrong {
     /// The step as a sentence.
     #[error("cannot {0}: that does not fit what it is")]
     DoesNotFit(String),
+    /// The step as a sentence, and why it cannot be done as the circuit stands then.
+    #[error("cannot {step}: {why}")]
+    NotThen { step: String, why: String },
+    #[error("{0} takes time, and a circuit begins at once: put it in the test")]
+    TakesTime(String),
+    #[error("{0} is no sensor that can go there")]
+    NoSuchSensor(String),
+    #[error("{0} is never on or off, so no sensor can follow it")]
+    NeverRuns(String),
+    #[error("{0} follows one device already")]
+    FollowsAlready(String),
+    #[error("{low} is to be no more than {high}")]
+    Order { low: &'static str, high: &'static str },
+    #[error("{0}")]
+    Supply(String),
 }
 
 impl fmt::Display for WrongStep {
@@ -213,8 +287,8 @@ impl fmt::Display for WrongStep {
     }
 }
 
-fn listed(wrong: &[WrongStep]) -> String {
-    wrong.iter().map(WrongStep::to_string).collect::<Vec<_>>().join("; ")
+fn listed(wrong: &[impl fmt::Display]) -> String {
+    wrong.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
 }
 
 /// Each step made into something else, or all that is wrong with them.
@@ -227,4 +301,13 @@ fn each<T, U>(steps: &[T], mut make: impl FnMut(&T) -> Result<U, Wrong>) -> Resu
         }
     }
     if wrong.is_empty() { Ok(out) } else { Err(Refusal::Steps(wrong)) }
+}
+
+/// The two, or all that is wrong with either.
+fn both<A, B>(one: Result<A, Refusal>, other: Result<B, Refusal>) -> Result<(A, B), Refusal> {
+    match (one, other) {
+        (Ok(a), Ok(b)) => Ok((a, b)),
+        (Err(a), Err(b)) => Err(Refusal::Several(vec![a, b])),
+        (Err(wrong), Ok(_)) | (Ok(_), Err(wrong)) => Err(wrong),
+    }
 }

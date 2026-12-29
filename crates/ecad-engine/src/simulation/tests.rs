@@ -10,9 +10,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::model::{Figures, Kind, Names, Thing};
+use ecad_electrical::circuits::simulation::model::{Kind, Names, Thing};
 use ecad_electrical::circuits::simulation::run::{Run, Source};
-use ecad_electrical::circuits::simulation::script::{Action, Outcome, Refusal, Runner, Script, Step};
+use ecad_electrical::circuits::simulation::script::{Action, Outcome, Refusal, Runner, Script, Step, steps_for};
+use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_store::disk;
 
 use super::Trial;
@@ -51,7 +52,7 @@ impl Trial {
     }
 
     fn runner(&self, script: &Script) -> Result<Runner, Refusal> {
-        Runner::new(self.run.circuit(), Figures::default(), script.clone(), &self.named)
+        Runner::new(self.run.circuit(), &Setup::default(), script.clone(), &self.named)
     }
 
     /// Begins `script` on the circuit as drawn, in place of a test that runs. Its first steps are done when time passes.
@@ -64,6 +65,11 @@ impl Trial {
         self.test = Some(Box::new(Test { read_at: runner.at_step(), runner, script: script.clone() }));
         self.begin_anew();
         Ok(())
+    }
+
+    /// The steps that can be added to a test for `thing`, the best first.
+    pub fn steps_for(&self, thing: Thing) -> Vec<Step> {
+        steps_for(self.run(), &self.named, thing)
     }
 
     /// Whether a test drives the circuit.
@@ -113,7 +119,7 @@ impl Trial {
         self.lost.clear();
         let done = outcome.steps.iter().take_while(|s| s.ok == Some(true)).count();
         for step in test.script.steps.iter().cycle().take(done) {
-            if let Step::Do { action, what } = step
+            if let Step::Do { action, what } = &step.step
                 && let Some(thing) = self.named.find(what)
             {
                 self.note_fault(*action, thing);

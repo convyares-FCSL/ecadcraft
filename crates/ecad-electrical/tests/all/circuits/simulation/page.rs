@@ -291,6 +291,7 @@ fn all_can_be_done(run: &Run) {
             assert_eq!(run.act(offer.act), Ok(()), "{thing:?}: {offer}");
             assert!(offer.let_go.is_none_or(|act| run.act(act) == Ok(())), "{thing:?}: {offer}");
             let is_harm = matches!(offer.act, Act::Fail { .. } | Act::Cut(_) | Act::Lose(_));
+            let is_harm = is_harm || matches!(offer.act, Act::Force { value: Some(_), .. } | Act::ForceValue { .. });
             assert!(!(offer.on_click && is_harm), "a click does no harm: {thing:?}: {offer}");
         }
     }
