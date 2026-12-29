@@ -430,11 +430,13 @@ impl Check {
         }
     }
 
-    /// Book order: severity, then page, then position (top to bottom, left to right).
-    pub fn order_key(&self, order: &HashMap<PageId, usize>) -> (Severity, usize, i64, i64, Kind, Object) {
+    /// Book order: severity, then page, then position (top to bottom, left to right). The notes of one kind stand together,
+    /// in book order among themselves.
+    pub fn order_key(&self, order: &HashMap<PageId, usize>) -> (Severity, Option<Kind>, usize, i64, i64, Kind, Object) {
         let page = self.page.and_then(|p| order.get(&p).copied()).unwrap_or(usize::MAX);
         let (y, x) = self.at.map_or((0, 0), |a| ((-a.y * 1000.0) as i64, (a.x * 1000.0) as i64));
-        (self.severity(), page, y, x, self.kind, self.object)
+        let severity = self.severity();
+        (severity, (severity == Severity::Note).then_some(self.kind), page, y, x, self.kind, self.object)
     }
 
     /// The row as `checks` answers it; `places` as for [`Check::locator`].

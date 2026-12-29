@@ -38,8 +38,11 @@ pub fn section_header_with(ui: &mut Ui, open: bool, title: &str, summary: &str, 
     let chevron = Rect::from_min_size(pos2(rect.left(), rect.center().y - size::ICON / 2.0), vec2(size::ICON, size::ICON));
     let icon = if open { Icon::ChevronDown } else { Icon::ChevronRight };
     crate::icons::paint(p, chevron, icon, color(if resp.hovered() { s.text } else { s.text_3 }));
-    let title_g = p.layout_no_wrap(title.to_string(), fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS), color(s.text));
     let title_x = chevron.right() + space::XS;
+    // A title too long for the row beside its summary is cut with an ellipsis.
+    let summary_w = p.layout_no_wrap(summary.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3)).size().x;
+    let title_room = (rect.right() - trailing - title_x - if summary.is_empty() { 0.0 } else { space::L + summary_w }).max(0.0);
+    let title_g = crate::table::cells::fitted(ui, title, ui_type::BODY_EMPHASIS, color(s.text), title_room);
     let title_w = title_g.size().x;
     p.galley(pos2(title_x, rect.center().y - title_g.size().y / 2.0), title_g, color(s.text));
     if !summary.is_empty() {

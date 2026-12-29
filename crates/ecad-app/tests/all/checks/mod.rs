@@ -7,6 +7,7 @@ pub(crate) mod ignored;
 pub(crate) mod joined;
 pub(crate) mod left_out;
 pub(crate) mod miswired;
+pub(crate) mod notes;
 pub(crate) mod on_the_demo;
 mod only_what_is_so;
 pub(crate) mod pin_two_wires;

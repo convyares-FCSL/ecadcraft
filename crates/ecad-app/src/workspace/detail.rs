@@ -1557,6 +1557,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     };
     let found = t.checks_on(&d.about);
     let said = d.said(&found);
+    let project = t.seen.project_serial;
     t.shell.panels.open_views = false;
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
@@ -1660,13 +1661,25 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                 let id = egui::Id::unique("ecad.project.detail.checks");
                 if section_head(ui, id, tr!("cables.list.checks"), &said.len().to_string()) {
                     // What Checks found comes first in `said`, row for row.
-                    for (k, (words, tone)) in said.iter().enumerate() {
-                        panel::status_pill(ui, *tone, words, words);
-                        let Some(r) = found.rows.get(k).filter(|r| r.check.page.is_some()) else { continue };
-                        let place = if r.locator.is_empty() { tr!("cables.manager.go_to") } else { &r.locator };
-                        if ecad_widgets::control::link(ui, &format!("\u{2192} {place}")).clicked() {
-                            out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(r.check.clone()))));
+                    let mut lines = said.iter();
+                    for together in crate::inspector::check_card::by_notes(&found.rows) {
+                        let lines = lines.by_ref().take(together.len()).collect::<Vec<_>>();
+                        if !crate::inspector::check_card::notes_open(ui, project, together) {
+                            continue;
                         }
+                        for (r, (words, tone)) in together.iter().zip(lines) {
+                            panel::status_pill(ui, *tone, words, words);
+                            if r.check.page.is_none() {
+                                continue;
+                            }
+                            let place = if r.locator.is_empty() { tr!("cables.manager.go_to") } else { &r.locator };
+                            if ecad_widgets::control::link(ui, &format!("\u{2192} {place}")).clicked() {
+                                out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(r.check.clone()))));
+                            }
+                        }
+                    }
+                    for (words, tone) in lines {
+                        panel::status_pill(ui, *tone, words, words);
                     }
                     for f in &d.core_fixes {
                         if ui.add(prim::Button::new(crate::text::label(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {

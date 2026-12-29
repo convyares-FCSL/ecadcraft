@@ -217,6 +217,8 @@ pub struct ChecksPanel {
     /// (project serial, change count, filter, the language shown) the copy was taken at: a row is known by its words, so a
     /// new language copies it again.
     seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
+    /// The project the notes were opened in: another one starts with them closed.
+    opened_in: Option<u64>,
     /// What the table does not show yet: it is brought up to date when it is drawn.
     unshown: Option<ecad_widgets::table::Changed<CheckKey>>,
     /// Kinds unticked in Show (kept for the session).
@@ -263,6 +265,7 @@ impl Default for ChecksPanel {
         table.empty = crate::text::label(NO_PROBLEMS);
         Self {
             seen: None,
+            opened_in: None,
             unshown: None,
             hidden: BTreeSet::new(),
             page: None,
@@ -363,6 +366,9 @@ impl ChecksPanel {
         let language = crate::text::current();
         if p.kept_checks().is_none() {
             return;
+        }
+        if self.opened_in.replace(serial).is_some_and(|s| s != serial) {
+            self.table.view.close_own();
         }
         let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == self.hidden && *l == language);
         let count = p.change_count();
@@ -567,11 +573,11 @@ impl ChecksPanel {
         !self.building && self.rows().iter().any(|r| r.check.page.is_some())
     }
 
-    /// The checks a step goes through: the open rows with a place on a page, in the order the table shows them. All of them
-    /// in book order when what the table shows has none.
+    /// The checks a step goes through: the open rows with a place on a page, in the order the table lists them, those of a
+    /// closed row of notes too. All of them in book order when what the table shows has none.
     fn stops(&self) -> Vec<CheckKey> {
         let stop = |k: &CheckKey| self.source.row(*k).is_some_and(|r| r.ignored.is_none() && r.check.page.is_some());
-        let shown: Vec<CheckKey> = self.table.view.visible_keys().into_iter().filter(stop).collect();
+        let shown: Vec<CheckKey> = self.table.view.listed_keys().into_iter().filter(stop).collect();
         if shown.is_empty() { self.source.all_keys().iter().copied().filter(stop).collect() } else { shown }
     }
 
@@ -601,6 +607,7 @@ impl ChecksPanel {
         let key = *stops.get(i)?;
         self.at = Some((key, i));
         self.selected = self.source.place(key);
+        self.table.view.open_own(&self.source, &[key]);
         self.table.reveal(&[key]);
         let r = self.source.row(key)?;
         Some(Step { check: r.check.clone(), n: i + 1, count, words: row_label(r) })

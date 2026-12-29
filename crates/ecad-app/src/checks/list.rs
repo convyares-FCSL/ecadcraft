@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 
 use ecad_widgets::prim::Tone;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, TableSource, Width};
+use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, GroupHead, TableSource, Width};
 use {ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
 use crate::checks::panel::{self as cp, Row};
@@ -376,6 +376,18 @@ impl TableSource for ChecksSource {
             },
             _ => Cell::Empty,
         }
+    }
+
+    /// The notes of one kind are one row that opens; an ignored one stands by itself, with its reason.
+    fn own_group(&self, key: CheckKey) -> Option<&'static str> {
+        let r = self.row(key).filter(|r| r.ignored.is_none())?;
+        (r.check.severity() == Severity::Note).then(|| r.check.kind.name())
+    }
+
+    fn group_head(&self, group: &str, count: usize) -> Option<GroupHead> {
+        let kind = Kind::ALL.into_iter().find(|k| k.name() == group)?;
+        let words = crate::inspector::check_card::severity_count(Severity::Note, count);
+        Some(GroupHead { title: crate::checks::kind_words(kind), words, right: String::new() })
     }
 
     fn has_row_menu(&self) -> bool {

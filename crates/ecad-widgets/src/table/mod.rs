@@ -623,14 +623,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
     }
 
-    /// The rows shown, as CSV (the toolbar's Copy as CSV).
+    /// The rows listed, as CSV (the toolbar's Copy as CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
-        export::csv(src, &self.exported(src), &self.view.visible_keys(), self.view.words())
+        export::csv(src, &self.exported(src), &self.view.listed_keys(), self.view.words())
     }
 
-    /// The rows shown, for a workbook (the toolbar's Save as Excel).
+    /// The rows listed, for a workbook (the toolbar's Save as Excel).
     pub fn grid<S: TableSource<Key = K>>(&self, src: &S) -> export::Grid {
-        export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
+        export::grid(self.name, src, &self.exported(src), &self.view.listed_keys(), self.view.words())
     }
 
     /// Copy the rows picked at the next frame, as Ctrl+C does while the table has the keys.
@@ -905,7 +905,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let paging = crate::paging::LongLists::shown(ui.ctx()) == crate::paging::LongLists::Pages;
         let all_rows = self.view.rows().len();
         // A page is the rows that fit whichever they are: a group's line is the taller.
-        let row_h = if self.view.group_by().is_some() { size::ROW_GROUP.max(size::ROW_TABLE) } else { size::ROW_TABLE };
+        let row_h = if self.view.has_headings() { size::ROW_GROUP.max(size::ROW_TABLE) } else { size::ROW_TABLE };
         let head_guess = if self.bands.is_empty() { size::ROW_TABLE } else { 2.0 * size::ROW_TABLE - space::M };
         let jump = self.scroll_to.take().and_then(|k| self.view.row_of(k));
         let mut pager = crate::paging::Pager::new(
@@ -1051,7 +1051,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         self.chooser_button = button_at;
         let shown = if paging { pager.rows(all_rows) } else { 0..all_rows };
         let rows = &self.view.rows()[shown];
-        let grouped = self.view.group_by().is_some();
+        let grouped = self.view.has_headings();
         let mut drawn = 0usize;
         let mut clicked: Option<(K, Option<ColumnId>, bool, Modifiers)> = None;
         let mut menu: Option<(K, usize)> = None;
@@ -1071,7 +1071,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                     Row::Group { label, count, open, depth } => {
                         let name = if label.is_empty() { "(none)" } else { label.as_str() };
                         // A source that says more about its group gives a title, words and a summary.
-                        let head = src.group_head(label);
+                        let head = src.group_head(label, *count);
                         let text = match &head {
                             Some(h) => [h.title.as_str(), h.words.as_str(), h.right.as_str()]
                                 .iter()

@@ -174,7 +174,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | CHK-20 W | A signal between two devices whose supplies do not share a 0 V is reported: a PLC input on one supply and its sensor on another reads nothing until the two are joined | Built: PLC signals to sensors, other slots, coils, lamps and loads, one row for two supplies. A volt-free contact fed from another supply and a 0 V with no name are not read | Owner |
 | CHK-44 W | Two CPUs in one PLC node are a row in Checks, and the second is asked about when it is added | Built: a row for the node, a question in the PLC screen's Add slot, and the reply of `place`, `plcadd` and `plcslot` | Owner |
 | CHK-60 | Going to a cable from a check or a list shows its first drawing in the book | A cable drawn on two pages is gone to on either one, by chance | Building TOOL-34 |
-| CHK-50 | Notes of one kind, such as **No part chosen** and **Required fields**, are one row that opens | A small job had 56 rows, of which 4 were warnings | Audit |
+| CHK-50 W | Notes of one kind, such as **No part chosen** and **Required fields**, are one row that opens | Built, on the Checks screen and in the right panel: two or more notes of a kind are one row with their number, closed until it is opened. Errors and warnings keep a row each | Audit |
 
 **On the page and on paper**
 
