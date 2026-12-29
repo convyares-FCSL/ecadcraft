@@ -4,16 +4,21 @@
 use super::{Cx, Inspector, InspectorAction, Row, setdefault_line};
 use crate::inspector::widgets as w;
 use ecad_electrical::defaults::print::{TAG_FORM, TagForm};
-use ecad_model::Word;
+use ecad_electrical::defaults::text::OFFSET;
 use ecad_model::look::ShownText;
+use ecad_model::{UserFieldNo, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
 
-/// The defaults of these rows: whether each text is shown, and whether the tag is printed with its function and location.
+/// The width of the offset's box.
+const OFFSET_WIDTH: f32 = 80.0;
+
+/// The defaults of a symbol's rows: whether each text is shown, whether the tag is printed with its function and location, and
+/// how far the block stands off.
 pub(super) fn entries() -> impl Iterator<Item = &'static ecad_model::registry::Entry> {
-    ShownText::AT_SYMBOL.into_iter().map(ecad_drawing_style::text::shown_entry).chain([&TAG_FORM])
+    ShownText::AT_SYMBOL.into_iter().map(ecad_drawing_style::text::shown_entry).chain([&TAG_FORM, &OFFSET])
 }
 
 /// A text's name in the language shown.
@@ -32,6 +37,17 @@ pub(crate) fn name(text: ShownText) -> &'static str {
     }
 }
 
+/// The name of a device's user field `n`: the project's (`named`), else its number.
+pub(crate) fn user_name(named: &[(UserFieldNo, String)], n: UserFieldNo) -> String {
+    let own = named.iter().find(|(x, _)| *x == n).map(|(_, name)| name.clone());
+    own.unwrap_or_else(|| tr!("settings.user_fields.field_n", n = n.word().to_string()))
+}
+
+/// The user field the default `key` shows, of one that shows a user field.
+pub(crate) fn user_field(key: &str) -> Option<UserFieldNo> {
+    UserFieldNo::ALL.iter().copied().find(|n| ecad_drawing_style::text::shown_entry(ShownText::of_user_field(*n)).key == key)
+}
+
 impl Inspector {
     fn row_of(&self, key: &str) -> Option<&Row> {
         self.rows.iter().find(|r| r.key == key)
@@ -45,9 +61,10 @@ impl Inspector {
         let Some(row) = self.row_of(ecad_drawing_style::text::shown_entry(text).key) else { return };
         ui.horizontal(|ui| {
             ui.set_min_height(w::FIELD_H);
+            let label = if text.user_field().is_some() { row.label.as_str() } else { name(text) };
             let mut on = row.on;
             let set = row.here.filter(|_| writable);
-            let r = ui.add_enabled_ui(set.is_some(), |ui| prim::Checkbox::new(&mut on, name(text)).show(ui)).inner;
+            let r = ui.add_enabled_ui(set.is_some(), |ui| prim::Checkbox::new(&mut on, label).show(ui)).inner;
             prim::author_id(&r, &format!("ecad.inspector.{}", row.key));
             let changed = r.changed() || on != row.on;
             r.on_hover_text(&row.value);
@@ -81,6 +98,25 @@ impl Inspector {
         self.refused(ui, row.key);
     }
 
+    /// How far the block of texts stands off the symbol, in the project's unit: typed here for this symbol alone.
+    pub(super) fn offset(&self, ui: &mut egui::Ui, unit: ecad_model::LengthUnit, writable: bool, out: &mut Vec<InspectorAction>) {
+        let Some(row) = self.row_of(OFFSET.key) else { return };
+        let label = tr!("inspector.texts.offset");
+        w::row(ui, label, |ui| {
+            let set = row.here.filter(|_| writable);
+            let id = format!("ecad.inspector.{}", row.key);
+            let typed = crate::inspector::points::entry(ui, (label, &id), &row.value, OFFSET_WIDTH, set.is_some(), None);
+            if let (Some(typed), Some((level, target))) = (typed, set) {
+                let line = crate::settings::standards_list::typed_value(&OFFSET, &typed, unit)
+                    .map_err(crate::AppError::from)
+                    .and_then(|v| setdefault_line(row.key, level, target, Some(&v)));
+                out.push(InspectorAction::Run(row.key, line));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| super::origin(ui, row, writable, out));
+        });
+        self.refused(ui, row.key);
+    }
+
     /// The refusal of the last change of `key`, under its row.
     pub(super) fn refused(&self, ui: &mut egui::Ui, key: &str) {
         if let Some(e) = self.errors.get(key) {
@@ -93,6 +129,7 @@ impl Inspector {
 pub(crate) fn rank(key: &str) -> Option<usize> {
     match key {
         k if k == TAG_FORM.key => Some(1),
+        k if k == OFFSET.key => Some(2 * ShownText::AT_SYMBOL.len()),
         k => ShownText::AT_SYMBOL.iter().position(|t| ecad_drawing_style::text::shown_entry(*t).key == k).map(|i| 2 * i),
     }
 }
@@ -110,7 +147,7 @@ fn on_page() -> impl Iterator<Item = ShownText> {
 pub(super) fn on_a_page(ui: &mut egui::Ui, cx: &mut Cx<'_>, folded: &mut w::Folds, out: &mut Vec<InspectorAction>) {
     let insp = &*cx.insp;
     let on = on_page().filter(|t| insp.row_of(ecad_drawing_style::text::shown_entry(*t).key).is_some_and(|r| r.on)).count();
-    let all = on_page().count();
+    let all = on_page().filter(|t| insp.row_of(ecad_drawing_style::text::shown_entry(*t).key).is_some()).count();
     let summary = if on == all { tr!("inspector.texts.all_on").to_string() } else { tr!("inspector.texts.some_on", on = on.to_string()) };
     w::section(ui, folded, cx.full, "page-texts", tr!("inspector.device.texts_shown"), &summary, true, |ui| {
         for text in on_page() {

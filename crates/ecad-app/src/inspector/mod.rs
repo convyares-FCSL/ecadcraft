@@ -1086,6 +1086,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let at_symbol = |e: &Entry| ecad_model::look::ShownText::AT_SYMBOL.iter().any(|t| ecad_drawing_style::text::shown_entry(*t).key == e.key);
+    let named = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
     let rows = entries
         .into_iter()
         // A text the symbol cannot have (the place of its coil, at a coil) has no row.
@@ -1106,7 +1107,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             };
             Row {
                 key: e.key,
-                label: e.label.to_string(),
+                label: ticks::user_field(e.key).map_or_else(|| e.label.to_string(), |n| ticks::user_name(&named, n)),
                 differs: r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs),
                 on: ticks.as_ref().and_then(|t| t.get(e.key).copied()).unwrap_or_else(|| ecad_model::naming::words::flag(r.word()) != Some(false)),
                 value,
@@ -1126,6 +1127,8 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                     .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
+        // A user field nobody named has no row where it is off.
+        .filter(|r: &Row| r.on || ticks::user_field(r.key).is_none_or(|n| named.iter().any(|(x, _)| *x == n)))
         .collect();
     let placements = match what {
         What::Device(c, _) => doc.representations_of(Subject::Device(c)).map(|(id, _)| id).collect(),

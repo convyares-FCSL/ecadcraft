@@ -154,7 +154,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         });
         // Texts: each with its tick and its size, the tag's position; under the pin labels, each labelled point's own.
         let insp = &mut *cx.insp;
-        let writable = cx.writable;
+        let (writable, unit) = (cx.writable, d.unit);
         let texts: Vec<ShownText> = ShownText::AT_SYMBOL.into_iter().filter(|t| insp.rows.iter().any(|r| r.key == shown_entry(*t).key)).collect();
         let of_texts = |r: &crate::inspector::Row| {
             crate::inspector::ticks::entries().any(|e| e.key == r.key)
@@ -179,6 +179,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                     insp.point_labels(ui, writable, out);
                 }
             }
+            insp.offset(ui, unit, writable, out);
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let why = if here.is_empty() { Some(tr!("inspector.layout_tab.every_text_already_follows_the_standard")) } else { None };

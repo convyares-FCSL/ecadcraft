@@ -215,6 +215,8 @@ pub struct DefaultsSource {
     pub(crate) unit: LengthUnit,
     /// The project's saved connector types.
     pub(crate) connector_types: Vec<crate::settings::connector_types::OwnType>,
+    /// The names the project gave a device's user fields.
+    pub(crate) user_fields: Vec<(ecad_model::UserFieldNo, String)>,
 }
 
 impl Default for DefaultsSource {
@@ -242,6 +244,7 @@ impl Default for DefaultsSource {
             rows: Vec::new(),
             unit: LengthUnit::default(),
             connector_types: Vec::new(),
+            user_fields: Vec::new(),
         }
     }
 }
@@ -251,6 +254,7 @@ impl DefaultsSource {
     pub fn build(&mut self, doc: &Document) {
         self.unit = doc.settings().length_unit;
         self.connector_types = crate::settings::connector_types::read(doc);
+        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
@@ -259,6 +263,7 @@ impl DefaultsSource {
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
         self.unit = doc.settings().length_unit;
         self.connector_types = crate::settings::connector_types::read(doc);
+        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         let mut touched = Vec::new();
         for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);

@@ -541,6 +541,35 @@ fn a_reference_description_reads_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains("TO PSU"), "the record holds it");
 }
 
+/// How far a symbol's texts stand off and a user field shown beside it, in the debugger: the op's Readable view names the key
+/// and its value, and the saved record holds them (Raw).
+#[test]
+fn a_symbols_offset_and_user_field_read_raw_and_readable() {
+    let d = TempDir::new("offset");
+    let (mut h, c1, _c2, _w) = small_project(52);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("offset.ecadproj")})).unwrap();
+    let rep = h.doc().representations_of(ecad_model::Subject::Device(c1)).next().unwrap().0.hex();
+    for (command, params, value) in [
+        ("setdefault", json!({"key": "text.offset", "level": "object", "representation": rep, "value": "4"}), "4"),
+        ("showtext", json!({"kind": "user_2", "show": "yes", "representation": rep}), "yes"),
+    ] {
+        h.run(command, params).unwrap();
+        h.write().unwrap();
+        let mut panel = Panel::default();
+        assert!(panel.refresh(&mut h).unwrap());
+        let snap = panel.snap();
+        let seq = panel.log.last().expect("the edit").seq;
+        let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "SetProperty").unwrap();
+        let after = v.after.expect("after");
+        assert!(after.as_object().unwrap().values().any(|x| *x == json!(value)), "{after}");
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        let shown = objects::printable(&rec.shown);
+        assert!(shown.contains(if command == "showtext" { ".user_2.show" } else { ".offset" }) && shown.contains(value), "{shown}");
+    }
+}
+
 /// The neutral and earth bond, and a neutral, in the debugger: the op's Readable view and the Settings object name them, and
 /// the saved record holds them (Raw).
 #[test]

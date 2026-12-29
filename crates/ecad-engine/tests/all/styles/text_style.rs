@@ -601,7 +601,7 @@ fn hostile_stored_values_give_the_default() {
         ("text.font", "Bad\u{1}Font".into()),
         ("text.run.gap", "-5".into()),
         ("text.run.gap", "1e999".into()),
-        ("text.tag.gap", "99".into()),
+        ("text.label.gap", "99".into()),
         ("text.line_pitch", "0".into()),
         ("text.bold_stroke_weight", "5".into()),
     ];
@@ -1512,7 +1512,8 @@ fn lane_t_keys() -> Vec<String> {
         "text.tag.show.plc",
         "text.run.align",
         "text.run.gap",
-        "text.tag.gap",
+        "text.offset",
+        "text.label.gap",
         "text.line_pitch",
         "text.wire_clearance",
         "text.bold_stroke_weight",
@@ -1567,7 +1568,8 @@ fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
     for (key, val) in [
         ("text.run.align", 1.0),
         ("text.run.gap", 15.0),
-        ("text.tag.gap", 0.6),
+        ("text.offset", 1.5),
+        ("text.label.gap", 0.6),
         ("text.line_pitch", 1.4),
         ("text.wire_clearance", 0.3),
         ("text.bold_stroke_weight", 0.35),

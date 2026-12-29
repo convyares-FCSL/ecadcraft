@@ -233,6 +233,7 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, title: &str
     }
     let mut todo = None;
     let own = t.settings.standards.defaults.connector_types.clone();
+    let fields = t.settings.standards.defaults.user_fields.clone();
     let view = &mut t.settings.topic;
     crate::settings::card(
         ui,
@@ -243,7 +244,9 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, title: &str
         |ui| {
             egui::Grid::new(("ecad.topic.defaults", id)).num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
                 for (e, current, from) in &rows {
-                    let label = crate::text::label(e.label);
+                    // A user field goes by the name the project gave it.
+                    let field = crate::inspector::ticks::user_field(e.key).map(|n| crate::inspector::ticks::user_name(&fields, n));
+                    let label = field.as_deref().unwrap_or_else(|| crate::text::label(e.label));
                     let (r, at) = ui.allocate_exact_size(egui::vec2(NAME_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
                     let go = view.go == Some(e.key);
                     if go {

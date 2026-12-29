@@ -109,7 +109,7 @@ pub(crate) fn wires_entry(ui: &mut egui::Ui, names: (&str, &str), stored: &str, 
 }
 
 /// [`wires_entry`] for any text; `unit` makes it a number's.
-fn entry(ui: &mut egui::Ui, (name, id): (&str, &str), stored: &str, width: f32, writable: bool, unit: Option<&str>) -> Option<String> {
+pub(super) fn entry(ui: &mut egui::Ui, (name, id): (&str, &str), stored: &str, width: f32, writable: bool, unit: Option<&str>) -> Option<String> {
     let edit = ui.make_persistent_id(id);
     let mut text = ui.data(|d| d.get_temp::<String>(edit)).unwrap_or_else(|| stored.to_string());
     let e = TextEntry::new(&mut text, name).author_id(id).id(edit).width(width).read_only(!writable);

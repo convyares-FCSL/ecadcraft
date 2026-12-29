@@ -51,7 +51,8 @@ fn the_data_holds_the_values_the_code_held() {
     use defaults::{connectors, plc, strip_pages, symbols, text, wires};
     let cases: &[(&ecad_model::registry::Entry, Value<'static>)] = &[
         (&ecad_drawing_style::defaults::text::FONT, Value::Text(ecad_drawing_style::defaults::text::SHEET_FONT)),
-        (&text::TAG_GAP, Value::Number(0.6)),
+        (&text::OFFSET, Value::Length(1.5)),
+        (&text::LABEL_GAP, Value::Number(0.6)),
         (&text::RUN_GAP, Value::Length(15.0)),
         (&wires::WIRING_LABEL_RULE, Value::Choice("net")),
         (&wires::WIRING_LABEL_MIN_LENGTH, Value::Length(0.0)),

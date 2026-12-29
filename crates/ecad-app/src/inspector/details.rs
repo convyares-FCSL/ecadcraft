@@ -100,6 +100,8 @@ pub struct DeviceDetails {
     pub on_symbol: BTreeSet<ConnectionPointId>,
     /// The size each text slot takes (`2.5 B`), by kind.
     pub sizes: Vec<(TextKind, String)>,
+    /// The project's length unit, which lengths are typed in.
+    pub unit: ecad_model::LengthUnit,
     /// The selected symbol is locked in place.
     pub locked: bool,
     /// The selected symbol is an additional main symbol: it can be made the main one.
@@ -179,6 +181,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
             _ => None,
         });
         let scope = ecad_model::registry::Scope::symbol(doc, rep);
+        d.unit = doc.settings().length_unit;
         d.sizes = kinds.iter().map(|k| (*k, size_words(&ecad_drawing_style::text::text_style_at(doc, *k, scope)))).collect();
     }
     let (drawn, drawn_count) = crate::references::drawn::rows(doc, c, rep, &dev, &mut places, deps);

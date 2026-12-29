@@ -436,6 +436,7 @@ pub(crate) fn fixture() -> Fixture {
     let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
     let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
     use ecad_model::objects::aid::ReferenceDirection::{From, To};
+    let text = |object, key, value: &str| Op::SetProperty { object, key, before: None, after: Some(value.into()) };
     f.commit(
         "Device outline, node overview and linked references",
         vec![
@@ -445,6 +446,10 @@ pub(crate) fn fixture() -> Fixture {
             Op::LinkRepresentation { id: overview, rep: drawn },
             Op::AddItem { id: leads_at, item: leads_point },
             Op::LinkRepresentation { id: leads, rep: end },
+            // How far the texts stand off, in the project and at one symbol, which also shows a user field.
+            text(ObjectRef::Project, "text.offset".into(), "2.5"),
+            text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.offset", rid), "4"),
+            text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.user_1.show", rid), "yes"),
             Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
             Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
         ],
