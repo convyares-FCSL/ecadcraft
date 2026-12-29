@@ -57,7 +57,7 @@ pub(super) fn is_end(
 fn supply_can_come_in(doc: &Document, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|p| p.device()) else { return true };
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
-    !(protects || load_tree::is_load(doc, c) || load_tree::is_supplied(doc, t))
+    !(protects || load_tree::draws_at(doc, t) || load_tree::is_supplied(doc, t))
 }
 
 /// The first net of what is joined, and the net the supply comes in at.

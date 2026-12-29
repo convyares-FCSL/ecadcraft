@@ -46,6 +46,7 @@ potential's wire type, colour and look. Until then they are set by command.
 - A PEN is said by the person. A potential made with the name `PEN` starts as one; nothing else makes one of an earth.
 - The stored order of the potentials is the phase order. A list sorted on screen never changes it.
 - A potential with volts but no **Fed by** is no source where something drawn leads to it, such as 24 V behind a safety relay.
+  A contact is followed: behind one it is on the supply that leads there, and its wires still take what the potential itself says.
 
 ## What reads which figure
 

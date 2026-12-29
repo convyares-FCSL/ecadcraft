@@ -462,10 +462,7 @@ impl Rows<'_> {
         let mut unfed = self.tree.unfed.clone();
         // The nets with a load are counted there; these have only breakers and supplies.
         let conn = doc.connectivity();
-        let with_load = |n: ecad_model::NetKey| {
-            let owner = |t: &ecad_model::ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.device());
-            conn.net(n).is_some_and(|net| net.connection_points.iter().filter_map(owner).any(|c| load_tree::is_load(doc, c)))
-        };
+        let with_load = |n: ecad_model::NetKey| conn.net(n).is_some_and(|net| net.connection_points.iter().any(|t| load_tree::draws_at(doc, *t)));
         for ((_, start), why) in &self.tree.not_given {
             if let Unreached::Potential(name) = why
                 && !with_load(*start)
