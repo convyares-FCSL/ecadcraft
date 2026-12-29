@@ -1,13 +1,15 @@
-//! Each value of a device's type by itself, for the list of what changed between two states.
+//! Each value of a device's type by itself, for the list of what changed between two states and for the question a merge
+//! asks about a type.
 //!
 //! # Semantics
 //! - [`compare`] lists every value that differs: what the device is within its group, each rating field under the name the
 //!   Properties panel gives it and the key `setprop` takes ([`crate::objects::devices::RatingField`]), and what its group
 //!   keeps beside its ratings.
+//! - [`apart`] names the values that differ in one question, with what each side has: a merge keeps one side's type whole.
 //! - What is kept by output or by pin is one value: `1: Valves; 2: Lamps`.
 //!
-//! This module excludes a terminal strip, a PLC node and a PLC slot, whose values `conflicts` reads one by one, and a merge:
-//! there a type that both branches changed is one question.
+//! This module excludes a terminal strip, a PLC node and a PLC slot, whose values `conflicts` reads one by one, and
+//! merging a type value by value.
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
@@ -40,6 +42,33 @@ pub(super) fn compare(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, t: &DeviceTyp
     // Two values that read alike are still a change.
     if pairs.iter().all(|(was, now)| was.text == now.text) {
         field(ctx, obj, "device_type", format!("{what} \u{b7} type"), t, t, s, &|d| d.group().label().into());
+    }
+}
+
+/// What differs between two types, in the words of one question.
+pub(super) struct Apart {
+    /// The values that differ: `Rated current, Curve`; `type` where the two are of different groups.
+    pub(super) names: String,
+    /// The target's: `10 A`, or with their names where there are more: `Rated current 10 A, Curve (none)`.
+    pub(super) target: String,
+    /// The source's.
+    pub(super) source: String,
+}
+
+/// What differs between `t` and `s`: value by value for two of one group, else the group.
+pub(super) fn apart(t: &DeviceType, s: &DeviceType) -> Apart {
+    let pairs: Vec<(Value, Value)> =
+        if t.group() == s.group() { values(t).into_iter().zip(values(s)).filter(|(x, y)| x.text != y.text).collect() } else { Vec::new() };
+    let text = |v: &Value| v.text.clone().unwrap_or_else(|| "(none)".into());
+    let listed = |of: &dyn Fn(&(Value, Value)) -> String| pairs.iter().map(of).collect::<Vec<_>>().join(", ");
+    match pairs.as_slice() {
+        [] => Apart { names: "type".into(), target: t.group().label().into(), source: s.group().label().into() },
+        [(x, y)] => Apart { names: x.name.clone(), target: text(x), source: text(y) },
+        _ => Apart {
+            names: listed(&|(x, _)| x.name.clone()),
+            target: listed(&|(x, _)| format!("{} {}", x.name, text(x))),
+            source: listed(&|(_, y)| format!("{} {}", y.name, text(y))),
+        },
     }
 }
 

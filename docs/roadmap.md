@@ -205,7 +205,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-66 W | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | Built ([how](user/checks.md#where-to-see-them)). Heads that do nothing after a start were found beside a list in a narrow window, and mended; on a page it could not be made to happen, so it is looked for again in the next trial | Use |
 | PAN-44 | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | One row fewer than there are, the last on a second page; "Right side" printed over "Every device of this location is placed" | Owner |
 | DEV-93 | **Choose part…** says what it does until there is a catalogue (SYM-10): it opens a field to type in | It promises a choice | Audit |
-| FIL-51 | A merge that asks about two ratings names what differs and shows both values | It probably reads "Protection" or "Protection"; read in the code, not yet tried | Building REP-33 |
+| FIL-51 W | A merge that asks about two ratings names what differs and shows both values | Built ([how](user/history.md#choose-for-each-conflict)). The question is one for all of a device's ratings, so each side's change to another rating is not kept by itself | Building REP-33 |
 
 **Speed and the project**
 
