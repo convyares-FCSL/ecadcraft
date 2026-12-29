@@ -12,7 +12,7 @@ use crate::common::{H, id};
 /// read alike: along the cores in x.
 fn fan(n: usize, long: f64, upright: bool, label: impl Fn(usize) -> String) -> (views::Fan, f64) {
     match on_page(n, long, upright, label) {
-        (views::FanOnPage::Drawn(f), height) => (f, height),
+        (views::FanOnPage::Drawn(f), height) => (*f, height),
         other => panic!("{n} cores, {long} mm, not drawn: {other:?}"),
     }
 }

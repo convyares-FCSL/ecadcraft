@@ -113,7 +113,7 @@ fn fan(h: &mut H, page: PageId, k: CableId) -> views::Fan {
     let doc = h.doc();
     let tol = h.p(|p| p.tolerance);
     match views::fan_on_page(&doc, page, k, tol) {
-        FanOnPage::Drawn(f) => f,
+        FanOnPage::Drawn(f) => *f,
         other => panic!("not drawn: {other:?}"),
     }
 }

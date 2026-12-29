@@ -103,7 +103,7 @@ pub enum FanOnPage {
     /// finite): the cable is drawn traditional on this page.
     Failed,
     /// The fan, with the items it hides.
-    Drawn(Fan),
+    Drawn(Box<Fan>),
 }
 
 /// A cable's fan on one page.
@@ -124,7 +124,7 @@ pub fn fan_on_page(doc: &Document, page: PageId, cable: CableId, tol: f64) -> Fa
     }
     let d = ecad_electrical::cables::layout::cable_on_page(doc, page, cable, true, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     match d.state {
-        ecad_electrical::cables::layout::FanState::Drawn => FanOnPage::Drawn(d),
+        ecad_electrical::cables::layout::FanState::Drawn => FanOnPage::Drawn(Box::new(d)),
         ecad_electrical::cables::layout::FanState::TooFew => FanOnPage::TooFew,
         _ => FanOnPage::Failed,
     }
