@@ -129,8 +129,8 @@ fn the_narrowest_level_wins() {
     assert_eq!(shown_tags(&mut h, page, c), vec![reps[0]], "shown on one symbol");
     // Refusals.
     for (p, words) in [
-        (json!({"kind": "reference", "show": "off", "device": c.hex()}), "At device level the kinds are"),
-        (json!({"kind": "description", "show": "first"}), "Shown is yes, no or first"),
+        (json!({"kind": "wire_label", "show": "off", "device": c.hex()}), "At device level the kinds are"),
+        (json!({"kind": "description", "show": "first"}), "Shown is yes or no; for the tag also first"),
         (json!({"kind": "tag", "show": "off", "page": page.hex(), "device": c.hex()}), "at most one"),
         (json!({"kind": "tag", "show": "off", "representation": "00000000000000000000000000000001"}), "No representation"),
     ] {

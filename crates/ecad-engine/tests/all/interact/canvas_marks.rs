@@ -302,7 +302,7 @@ fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     assert_eq!((v["font"].as_str(), v["height_is"].as_str()), (Some("Barlow Semi Condensed"), Some("cap height")));
     assert_eq!(v["drawn_with"], "Barlow Semi Condensed", "{v}");
     let tag = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "tag").unwrap().clone();
-    assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.0), Some("bold")));
+    assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.5), Some("bold")));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     assert_eq!(fonts.bold, "Barlow Semi Condensed SemiBold", "bold is the SemiBold face");
     // The plotted geometry of `K` at the tag height: its outline, baseline at y = 0.

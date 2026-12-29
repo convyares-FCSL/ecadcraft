@@ -135,7 +135,7 @@ fn terminals_and_tags_read_as_the_project_shows_them() {
     let full = devices.iter().find(|r| !text(r, "location").is_empty()).unwrap().clone();
     assert!(text(&full, "label").contains(text(&full, "location")), "{full}");
     // The label goes on the device, where no page says its place: what the drawing's tags print does not change it.
-    run(&mut h, "setdefault", json!({"level": "project", "key": "tags.form", "value": "full"}));
+    run(&mut h, "setdefault", json!({"level": "project", "key": "text.tag.form", "value": "full"}));
     assert_eq!(labels(&mut h, "devices"), devices);
 }
 

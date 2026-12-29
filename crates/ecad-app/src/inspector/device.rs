@@ -75,11 +75,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     cx.sh.view = view;
 }
 
-/// The page's own section, whatever is selected; `texts`: with the texts it shows, on a page to draw on.
-pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, texts: bool, out: &mut Vec<InspectorAction>) {
+/// The page's own section, whatever is selected; the texts it shows are ticks of their own ([`super::ticks`]).
+pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
     let view = std::mem::take(&mut cx.sh.page_view);
     for s in view.sections.iter().filter(|s| s.kind == SectionKind::Page) {
-        section(ui, cx, s, texts, out);
+        section(ui, cx, s, false, out);
     }
     cx.sh.page_view = view;
 }

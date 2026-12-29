@@ -722,7 +722,7 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 
 /// The built-in text sizes (cap height, weight) of every kind; the built-in text styles must carry
 /// them exactly.
-pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
+pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 25] = [
     ("tag", 2.5, "bold"),
     ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
@@ -749,6 +749,8 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
     ("channel_text", 1.5, "regular"),
     ("address", 1.5, "regular"),
     ("terminal_text", 1.2, "regular"),
+    // A tag on a panel layout and a PLC sheet.
+    ("panel_tag", 2.0, "bold"),
 ];
 
 fn near(a: f64, b: f64) -> bool {
@@ -1564,7 +1566,7 @@ fn a_hostile_style_file_opens_draws_and_reports() {
     });
     inject(&mut h, ops);
     let rows = styles(&mut h, "text");
-    assert!(rows.len() <= 20 + 1000 + 6, "MAX_STYLES_PER_CATALOGUE bounds the listing: {}", rows.len());
+    assert!(rows.len() <= BUILTIN_TEXT.len() + 1000 + 2, "MAX_STYLES_PER_CATALOGUE bounds the listing: {}", rows.len());
     let unk = rows.iter().find(|r| s(&r["name"]) == "Unknown field");
     if let Some(r) = unk {
         assert!(r["unknown_fields"].to_string().contains("wobble"), "unknown fields are listed: {r}");

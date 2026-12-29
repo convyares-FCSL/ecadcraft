@@ -37,8 +37,16 @@ fn what_every_arrows_wire_carries_is_drawn_clear_of_the_other_texts_until_it_is_
         let (named, drawn) = names(&mut h, *page);
         assert_eq!(drawn, named, "what is drawn, and what the wires carry");
         seen += named.len();
-        let on_another: Vec<Found> = faults(&mut h, *page).into_iter().filter(|f| f.fault.is_label()).collect();
-        assert!(on_another.is_empty(), "{on_another:?}");
+    }
+    // Clear of the other texts; what runs over at a fixed place, as a long description past the frame, is in Checks and is no arrow's.
+    let placed = crate::pages::page_faults::but_what_checks_lists(&mut h, &pages);
+    let on_another: Vec<Found> = placed.into_iter().filter(|f| f.fault.is_label()).collect();
+    assert!(on_another.is_empty(), "{on_another:?}");
+    let d = doc(&mut h);
+    for page in &pages {
+        let arrows = names(&mut h, *page).1;
+        let theirs = faults(&mut h, *page).into_iter().filter(|f| f.texts.iter().any(|t| arrows.contains(t))).collect::<Vec<_>>();
+        assert!(theirs.is_empty(), "{:?}: {theirs:?}", d.pages()[page].title);
     }
     assert!(seen > 3, "the demo has arrows: {seen}");
     run(&mut h, "setdefault", json!({"key": "text.continuation_name.show", "value": "off"}));

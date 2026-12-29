@@ -23,13 +23,6 @@ ecad_model::word_enum! {
     }
 }
 ecad_model::word_enum! {
-    /// Where a contact table goes when the title block is in the way.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum ContactTableFallback {
-        RightThenLift,
-    }
-}
-ecad_model::word_enum! {
     /// Whether prints are black or in the wires' colours.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum PrintColour {
@@ -61,14 +54,8 @@ pub static MISSING_MARK: Entry = entry("print.missing_mark", "Missing value mark
 /// `ecad.missing-box`: how far the box round a missing value is inset into its cell.
 pub static MISSING_BOX_INSET: Entry = entry("print.missing_box_inset", "Missing value box inset", Kind::Length { min: 0.0, max: 2.0 });
 
-/// Where an automatic contact table goes when it would meet the title block:
-/// right of its head, else lifted.
-pub static CONTACT_TABLE_FALLBACK: Entry =
-    entry("print.contact_table_fallback", "Contact table clear of the title block", Kind::Choice(<ContactTableFallback as ecad_model::Word>::WORDS));
-
-/// The room kept between an automatic contact table and the title block's top line.
-pub static CONTACT_TABLE_CLEARANCE: Entry =
-    entry("print.contact_table_clearance", "Contact table gap above the title block", Kind::Length { min: 0.0, max: 20.0 });
+/// How far under its coil's lower connection point (or another head's) a contact table's heading starts.
+pub static CONTACT_TABLE_GAP: Entry = entry("print.contact_table_gap", "Contact table below its coil", Kind::Length { min: 0.0, max: 100.0 });
 
 /// Whether contact tables print their contacts' descriptions (a switching device may say otherwise).
 pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
@@ -190,19 +177,19 @@ ecad_model::word_enum! {
 
 /// What a symbol prints of its device's designation ([`TagForm`]).
 pub static TAG_FORM: Entry = Entry {
-    key: "tags.form",
+    key: "text.tag.form",
     label: "Tag at a symbol",
     group: "Tags",
 
     kind: Kind::Choice(<TagForm as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
+    levels: &[Level::Standard, Level::Project, Level::Page, Level::Object],
     project: ProjectSource::Property,
 };
 
-/// What a symbol of `doc` prints of its device's designation.
-pub(crate) fn tag_form(doc: &ecad_model::Document) -> TagForm {
-    ecad_model::registry::resolve(doc, &TAG_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+/// What the symbol `at` prints of its device's designation: its own choice, its device's, its page's, else the project's.
+pub(crate) fn tag_form(doc: &ecad_model::Document, at: ecad_model::registry::Scope) -> TagForm {
+    ecad_model::registry::resolve(doc, &TAG_FORM, at).choice().unwrap_or_default()
 }
 
 /// What the labels of the location boxes show ([`ecad_model::objects::aid::BoxShows`]), where a box does not say its own.
@@ -437,8 +424,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTINUATION_NUMBERS,
     &MISSING_MARK,
     &MISSING_BOX_INSET,
-    &CONTACT_TABLE_FALLBACK,
-    &CONTACT_TABLE_CLEARANCE,
+    &CONTACT_TABLE_GAP,
     &CONTACT_TABLE_DESCRIPTIONS,
     &CONTACT_TABLE_ROWS,
     &COLOUR,

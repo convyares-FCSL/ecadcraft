@@ -141,3 +141,8 @@ weight = "regular"
 [styles.text.cable_length]
 height = 1.5
 weight = "regular"
+
+# A device's tag on a panel layout and a PLC sheet, where the devices are drawn close to each other.
+[styles.text.panel_tag]
+height = 2.0
+weight = "bold"

@@ -4,7 +4,7 @@ use crate::CmdError;
 use crate::checks::{Fill, Sentence};
 use crate::devices::traits::DeviceKind;
 use ecad_model::look::Look;
-use ecad_model::objects::devices::{ContactTable, TableRows};
+use ecad_model::objects::devices::TableRows;
 use ecad_model::{CableId, Device as StoredDevice, DeviceId, DeviceType, Document, PageId, Pt, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::classify::{Class, Device, Group, anchor, device};
 use super::index::RefIndex;
-use super::parse::{Placement, offer_of, placement_of, rows_listed};
+use super::parse::{offer_of, placement_of, rows_listed};
 use super::places::Places;
-use super::table::{State, counts, drawn_table, enters_title_block, rows, table_box, table_measured, unit};
+use super::table::{State, counts, enters_title_block, rows, table_box, table_measured, unit};
 
 /// Refusal of an edit of the text under a contact.
 pub const TEXT_DERIVED: &str =
@@ -335,8 +335,6 @@ pub struct DrawnTable {
     pub bottom: f64,
     /// Its placement word.
     pub placement: String,
-    /// Which step placed it.
-    pub shown: crate::references::devices::table::TableShown,
 }
 
 /// `contacts {device}`'s result.
@@ -392,9 +390,9 @@ pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Co
 
 /// The `contacts` reply's `table`, when the table is drawn.
 fn drawn(doc: &Document, places: &mut Places<'_>, dev: &Device, m: &dyn Look) -> Option<DrawnTable> {
-    let t = drawn_table(doc, places, dev, m)?;
+    let t = table_measured(doc, places, dev, m)?;
     let k = unit(doc);
-    Some(DrawnTable { top: [t.top.x / k, t.top.y / k], bottom: t.bottom / k, placement: t.placement.word(), shown: t.shown })
+    Some(DrawnTable { top: [t.top.x / k, t.top.y / k], bottom: t.bottom / k, placement: t.placement.word() })
 }
 
 /// The target `refgoto` goes to from `source`: a cable end's partner, a
@@ -607,9 +605,9 @@ pub fn table_text_key(key: &str) -> bool {
     key == ecad_model::look::TextKind::Table.style_key() || key == ecad_model::look::FONT_KEY
 }
 
-/// Whether a project key says which contacts every table lists: the wide case too.
-pub(super) fn table_rows_key(key: &str) -> bool {
-    key == crate::defaults::print::CONTACT_TABLE_ROWS.key
+/// Whether a project key says which contacts every table lists, or how far under its head it stands: the wide case too.
+pub(crate) fn every_table_key(key: &str) -> bool {
+    key == crate::defaults::print::CONTACT_TABLE_ROWS.key || key == crate::defaults::print::CONTACT_TABLE_GAP.key
 }
 
 /// Whether a `ModifyDevice` from `before` to `after` changes what the device offers, where its
@@ -625,23 +623,14 @@ pub(super) fn contacts_changed(before: &StoredDevice, after: &StoredDevice) -> b
     of(before) != of(after) || own_rows(before) != own_rows(after)
 }
 
-/// The devices whose table the user placed (`at dx,dy`): the ones a sheet change can move onto
-/// or off the title block. O(components), on a project sheet change only.
-pub(crate) fn placed_tables(doc: &Document) -> Vec<DeviceId> {
-    doc.devices()
-        .iter()
-        .filter(|(_, c)| matches!(&c.device_type, DeviceType::Switching(s) if matches!(s.contact_table, Some(ContactTable::At { .. }))))
-        .map(|(id, _)| *id)
-        .collect()
+/// The devices that may have a contact table: those a change of every table, or of the sheet, can move onto or off the
+/// title block. O(components), on such a change of the project only.
+pub(crate) fn with_tables(doc: &Document) -> impl Iterator<Item = DeviceId> + '_ {
+    doc.devices().keys().copied().filter(|c| crate::symbols::reps::head(doc, *c).is_some())
 }
 
-/// The Checks row of a table the user placed over the title block: its words,
-/// page and the table's top; `None` for an automatic placement (never moved onto it) or no table.
+/// The Checks row of a contact table over the title block: its words, page and the table's top; `None` for no table.
 pub(crate) fn title_check(doc: &Document, c: DeviceId, m: &dyn Look) -> Option<(Sentence, PageId, Pt)> {
-    let (placement, _) = placement_of(doc, c);
-    if !matches!(placement, Placement::At(_)) {
-        return None;
-    }
     let dev = device(doc, c);
     let mut places = Places::new(doc);
     let t = table_measured(doc, &mut places, &dev, m)?;

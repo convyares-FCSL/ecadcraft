@@ -91,7 +91,7 @@ The follow-up after a move is a separate transaction so the movement code stays 
 rules.
 
 Where a symbol's context differs from its device's value, the symbol prints the device's value on the last line beside
-it; where it is the same, never. A project that prints the full tag (`tags.form`) has it in front of the tag instead
+it; where it is the same, never. A project that prints the full tag (`text.tag.form`) has it in front of the tag instead
 (`=F1+CP1-K01`, function then location then product, as IEC 81346 orders them). One function decides whether each is said
 (`locations::places_beside`). Contact tables, cable tags, strip labels and references print the tag alone. It reads only the
 symbol's own page, so it never makes another page stale.

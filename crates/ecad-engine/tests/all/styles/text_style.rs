@@ -854,9 +854,9 @@ fn showtext_refusals() {
     let mut f = fixture_c(0x7031_0503);
     refused(&mut f.h, "showtext", json!({"kind": "x", "show": "off"}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "point_label", "show": "first"}), "first");
-    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", or null");
+    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", \"differs\", or null");
     // `reference` and `location` are page and project kinds only.
-    refused(&mut f.h, "showtext", json!({"kind": "reference", "show": "off", "device": f.k1.hex()}), "tag");
+    refused(&mut f.h, "showtext", json!({"kind": "wire_label", "show": "off", "device": f.k1.hex()}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "location", "show": "off", "representation": f.r1[0].hex()}), "tag");
     let ghost = "0123456789abcdef0123456789abcdef";
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "representation": ghost}), &format!("No representation {ghost}."));

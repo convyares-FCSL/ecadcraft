@@ -36,7 +36,7 @@ pub(crate) fn sheet(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: Leng
         d.line_of(Some(LineOf::OnNetwork(b.node.device)), at((x, y + h)), at((x + w, y)));
         let room = Some(w - 3.0);
         let tag = if b.continued { lang.said(&Sentence::new("{what} (continued)").with("what", b.node.tag.clone())) } else { b.node.tag.clone() };
-        d.text(at((x + 1.5, y + 3.5)), draw(TextKind::Tag), &tag, HAlign::Left, None, room);
+        d.text(at((x + 1.5, y + 3.5)), draw(TextKind::PanelTag), &tag, HAlign::Left, None, room);
         d.text(at((x + 1.5, y + 7.5)), draw(TextKind::Table), &lang.said(&b.node.what), HAlign::Left, None, room);
         d.text(at((x + 1.5, y + 11.3)), draw(TextKind::Table), &b.node.address, HAlign::Left, None, room);
         if !b.free.is_empty() {
@@ -46,7 +46,7 @@ pub(crate) fn sheet(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: Leng
         let goes = ecad_electrical::symbols::reps::goto_place(doc, b.node.device).and_then(|(page, at)| Some(Goes::spot((page, at?))));
         d.go(from, goes.as_ref());
     }
-    let (port, tag, what) = (draw(TextKind::Reference), draw(TextKind::Tag), draw(TextKind::Reference));
+    let (port, tag, what) = (draw(TextKind::Reference), draw(TextKind::PanelTag), draw(TextKind::Reference));
     for l in &s.lines {
         let ((x0, y0), (x1, y1)) = (l.from, l.to);
         d.line(at(l.from), at(l.to));

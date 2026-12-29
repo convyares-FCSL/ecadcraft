@@ -102,8 +102,8 @@ fn twice_the_wires_is_about_twice_the_work() {
     }
 }
 
-/// A page of up to 200 wires with a tagged coil on each: twice the circuits is about twice the boxes looked at to place the tags, and to
-/// tidy every wire.
+/// A page of up to 200 wires with a tagged coil on each: the tags stand at fixed places and
+/// look at no box, and twice the circuits is about twice the boxes looked at to tidy every wire.
 #[test]
 fn tags_and_tidying_cost_what_is_near_them() {
     let work = |rows: u32| {
@@ -129,10 +129,9 @@ fn tags_and_tidying_cost_what_is_near_them() {
         assert_eq!(tidied.lines.len(), rows as usize * 10, "each jog goes");
         [tags, ecad_electrical::dev::boxes_compared() - before]
     };
-    let (few, twice) = (work(5), work(10));
-    for (one, two) in few.into_iter().zip(twice) {
-        assert!(one > 0 && two < one * 5 / 2, "{one} comparisons for 100 wires, {two} for 200");
-    }
+    let ([tags, one], [more_tags, two]) = (work(5), work(10));
+    assert_eq!((tags, more_tags), (0, 0), "a tag looks for no place");
+    assert!(one > 0 && two < one * 5 / 2, "{one} comparisons for 100 wires, {two} for 200");
 }
 
 /// Notes over notes on a page: twice as many is about twice the boxes looked at to find them.

@@ -83,7 +83,7 @@ pub(crate) static FUNCTION_SHOW: Entry = entry("text.function.show", "Function s
 pub(crate) static PLACE_SIDE: Entry =
     entry("text.place.side", "Place of the coil or contacts", Kind::Choice(<ecad_model::look::PlaceSide as ecad_model::Word>::WORDS), SP);
 pub(crate) static CONTINUATION_NAME_SHOW: Entry = entry("text.continuation_name.show", "Reference name shown", SHOW, SPGO);
-pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPG);
+pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPGO);
 pub(crate) static CONTINUATION_CAPTION_SHOW: Entry = entry("text.continuation_caption.show", "Reference captions shown", SHOW, SPG);
 pub(crate) static LOCATION_SHOW: Entry = entry("text.location.show", "Location labels shown", SHOW, SPG);
 /// Read for (conductor, page, project).
