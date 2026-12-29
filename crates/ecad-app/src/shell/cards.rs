@@ -206,6 +206,46 @@ impl Cards {
     }
 }
 
+/// The cards a tool opens for as long as it runs: what was open and on before, kept up with what the person opens and
+/// closes meanwhile.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Lent {
+    before: Cards,
+    /// As the tool left them.
+    set: Cards,
+}
+
+impl Lent {
+    pub(crate) fn new(now: Cards) -> Lent {
+        Lent { before: now, set: now }
+    }
+
+    /// What the person changed since the tool last did is how it stays.
+    pub(crate) fn follow(&mut self, now: Cards) {
+        for i in 0..Card::N {
+            if now.open[i] != self.set.open[i] {
+                self.before.open[i] = now.open[i];
+            }
+            if now.off[i] != self.set.off[i] {
+                self.before.off[i] = now.off[i];
+            }
+        }
+        self.set = now;
+    }
+
+    /// The tool opened cards: they stand as `now`.
+    pub(crate) fn set(&mut self, now: Cards) {
+        self.set = now;
+    }
+
+    /// The tool has ended: `cards` as they were, but for what the person changed.
+    pub(crate) fn put_back(mut self, cards: &mut Cards) {
+        self.follow(*cards);
+        cards.open = self.before.open;
+        cards.off = self.before.off;
+    }
+}
+
 /// How tall an open card is: as its content needs (up to the room there is), all the room, the
 /// least, or what its resize bar was dragged to. Kept per card.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]

@@ -363,14 +363,15 @@ fn place_from_the_library_goes_to_a_schematic_page() {
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.as_str()), Some("place"), "placing the coil");
 }
 
-/// The Place panel's Browse the library opens the Library on its symbols, and a symbol picked there shows its details
-/// in Properties.
+/// Show in Library, on a symbol of the page's Symbol library, opens Library on its symbols, and a symbol picked there
+/// shows its details in Properties.
 #[test]
-fn browse_opens_the_symbols_and_a_picked_symbol_shows_in_properties() {
+fn show_in_library_opens_the_symbols_and_a_picked_symbol_shows_in_properties() {
     let mut h = window(None);
     let _ = h.state_mut().submit_command("place");
     h.run_steps(4);
-    h.get_by_label("Browse the library").click();
+    let lamp = browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Lamp);
+    h.state_mut().symbol_menu_act(ecad_app::shell::symbol_library::Ask::ShowInLibrary, lamp);
     h.run_steps(4);
     assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Library);
     assert_eq!(h.state().library.browser.tab, browser::LibraryTab::Symbols, "the symbols, not the parts");

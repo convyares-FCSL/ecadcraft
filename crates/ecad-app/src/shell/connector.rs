@@ -1,5 +1,5 @@
-//! The connector builder: the picker's Connector side in the tool card,
-//! while Device ▸ Connector runs. It lays the connector questions out as sections that fold to a
+//! The connector builder: the tool card's lines while Connector runs (the ribbon's button, or the connector builder's tile
+//! in the Symbol library). It lays the connector questions out as sections that fold to a
 //! one-line summary; the section the tool is asking opens, and its chips answer the prompt (its
 //! keywords). Every answer goes to the running `connector` form.
 //!
@@ -180,10 +180,6 @@ impl App {
         let tag =
             answers.get("Connector").filter(|a| !a.eq_ignore_ascii_case("new")).cloned().or_else(|| default.clone().filter(|_| label == "Connector"));
         let mut send: Option<String> = None;
-        let mut symbol = false;
-        if crate::shell::placing::tabs(ui, false) {
-            symbol = true;
-        }
         for (i, (title, prompts)) in SECTIONS.iter().enumerate() {
             let set = !pins.is_empty() && matches!(i, PINS | PIECES);
             let shown = open == Some(i) || set;
@@ -292,9 +288,7 @@ impl App {
         if choice != was {
             self.connector_choice(|c| *c = choice);
         }
-        if symbol && let Some(a) = crate::commands::actions::find("place.symbol") {
-            self.start_tool(a);
-        } else if let Some(k) = send {
+        if let Some(k) = send {
             self.shell.tools.builder.sent = Some((label.clone(), k.clone()));
             if let Err(e) = self.cad.session.input(Input::Keyword(k)) {
                 self.cad.session.echo(e.to_string());

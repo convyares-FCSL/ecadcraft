@@ -478,6 +478,11 @@ fn a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
     assert_eq!(prompt(&h), "-K01 exists: -K01 (Contactor / relay coil, page 1 \"1\"). Add this NC contact to it? [Yes/Choose another] <Yes>:");
     typed(&mut h, "C");
     assert_eq!(prompt(&h), "Enter tag for the new device <-K02>:", "Choose another goes back to the tag");
+    typed(&mut h, "K9");
+    typed(&mut h, "T");
+    h.s.input(Input::Text(String::new())).unwrap();
+    assert!(prompt(&h).contains("new device -K02"), "emptied, it is the next free tag again: {}", prompt(&h));
+    typed(&mut h, "T");
     typed(&mut h, "k1");
     typed(&mut h, "Y");
     typed(&mut h, "60,0");

@@ -1,10 +1,11 @@
 //! The tool strip's flyouts (Location and Terminal block), placing
-//! a symbol with the picker folded and open, the connector builder and the
+//! a symbol, the connector builder and the
 //! radial wheel. These check the layout and write the screenshots.
 
 use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
+use ecad_app::shell::placing::Step;
 use ecad_app::shell::state::RightTab;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
@@ -137,102 +138,68 @@ fn every_group_has_a_flyout_with_its_items_and_none_is_greyed() {
 }
 
 #[test]
-fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
-    use ecad_app::shell::placing::{self, Shown};
-    let dir = temp("picker");
+fn device_opens_the_symbol_library_and_p_opens_it_again() {
+    let dir = temp("choosing");
     let mut h = window(None);
     demo(&mut h, dir.path());
-    // Device ▸ Symbol asks for a symbol: the picker is open, on Symbol.
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Open);
-    assert!(h.query_by_label(placing::PICKER).is_some());
-    // A tile chooses the symbol: the picker folds to its chip, which names the next tag.
-    {
-        use egui_kittest::kittest::NodeT;
-        h.get_all_by_label("Contactor / relay coil")
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .expect("its tile in the picker")
-    }
-    .click();
+    assert_eq!(h.state().placing_step(), Step::Symbol);
+    assert!(h.query_by_id(ecad_app::shell::symbol_library::SEARCH).is_some(), "the Symbol library is open");
+    assert!(h.state().shell.tools.card.rect.is_none(), "and nothing of it is in a tool card");
+    // A tile chooses the symbol: placing goes on to the point, and the Device card names the next tag.
+    coil_tile(&h).click();
     h.run_steps(3);
-    assert_eq!(running(&h).as_deref(), Some("place"));
-    assert_eq!(h.state().picker_shown(), Shown::Chip);
-    let chip = h.state().shell.tools.chip_text.clone();
-    assert!(chip.starts_with("Contactor / relay coil as -K"), "{chip}");
+    assert_eq!((running(&h).as_deref(), h.state().placing_step()), (Some("place"), Step::Point));
+    let tag = h.get_by_id(ecad_app::inspector::HEAD_TITLE).rect();
+    assert!(h.state().shell.slots.unwrap().right.x_range().intersects(tag.x_range()), "in the right panel");
     // Choosing restarted the tool: the page view's cancel line of the first start is not shown.
     assert!(!h.state().intent_text().contains("Cancel"), "{}", h.state().intent_text());
-    // The intent line sits at the top of the canvas the ribbon leaves clear, and names the symbol.
+    // The intent line sits at the top of the canvas the ribbon leaves clear.
     let line = h.get_by_label(ecad_app::shell::intent::LINE).rect();
     let clear = h.state().shell.slots.unwrap().clear();
     assert!(line.top() >= clear.top() && line.top() < clear.top() + 30.0, "at the top of the clear canvas: {line:?}");
-    // P opens the picker again; Change does too.
     hover(&mut h, Pos2::new(1100.0, 400.0));
     h.key_press(eframe::egui::Key::P);
     h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Open);
+    assert_eq!(h.state().placing_step(), Step::Symbol);
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Nothing);
+    assert_eq!(h.state().placing_step(), Step::Idle);
 }
 
-/// The picker as Device ▸ Symbol opens it (asking for the symbol, its default's choices shown):
-/// a real click on "New device" places nothing on the page behind it.
+fn coil_tile(h: &H) -> egui_kittest::Node<'_> {
+    h.get_by_id(&format!("{}.coil", ecad_app::shell::symbol_library::TILE))
+}
+
+/// A real click on what the symbol is placed as, while a symbol is chosen and while it waits for its point, never reaches
+/// the page.
 #[test]
-fn a_click_on_new_device_as_the_picker_opens_places_nothing_behind() {
-    let dir = temp("picker-first");
+fn a_click_on_what_the_symbol_is_placed_as_places_nothing() {
+    let dir = temp("place-as");
     let mut h = window(None);
     demo(&mut h, dir.path());
-    h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
-    h.run_steps(3);
     let devices = doc(&mut h).devices().len();
-    let at = h.get_by_label_contains("New device (").rect().center();
-    assert!(h.state().shell.page_rect.unwrap().contains(at), "the page lies behind the choice");
-    pointer(&mut h, at, PointerButton::Primary, true);
-    pointer(&mut h, at, PointerButton::Primary, false);
-    h.run_steps(3);
-    assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
-}
-
-/// The picker opened again while Place Symbol waits for a point: a real click on "New device"
-/// folds it to its chip and never reaches the page behind it as that point.
-#[test]
-fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
-    use ecad_app::shell::placing::Shown;
-    let dir = temp("picker-through");
-    let mut h = window(None);
-    demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
-    {
-        use egui_kittest::kittest::NodeT;
-        h.get_all_by_label("Contactor / relay coil")
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .expect("its tile in the picker")
+    for _ in 0..2 {
+        let at = h.get_by_id(&format!("{}.0", ecad_app::inspector::PLACE_AS)).rect().center();
+        pointer(&mut h, at, PointerButton::Primary, true);
+        pointer(&mut h, at, PointerButton::Primary, false);
+        h.run_steps(3);
+        assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
+        assert_eq!(h.state().placing_step(), Step::Point, "placing goes on to the point");
+        h.state_mut().change_symbol();
+        h.run_steps(3);
+        assert_eq!(h.state().placing_step(), Step::Symbol);
     }
-    .click();
-    h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Chip);
-    hover(&mut h, Pos2::new(1100.0, 400.0));
-    h.key_press(eframe::egui::Key::P);
-    h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Open);
-    let devices = doc(&mut h).devices().len();
-    let at = h.get_by_label_contains("New device (").rect().center();
-    let canvas = h.state().shell.page_rect.unwrap();
-    assert!(canvas.contains(at), "the page lies behind the picker's choice");
-    pointer(&mut h, at, PointerButton::Primary, true);
-    pointer(&mut h, at, PointerButton::Primary, false);
-    h.run_steps(3);
-    assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
-    assert_eq!(h.state().picker_shown(), Shown::Chip, "the picker folds once placing goes on");
 }
 
-/// Device ▸ Symbol opens the picker with the keyboard in its search: what is typed finds
+/// Device opens the Symbol library, and what is typed over the page is typed in its search: it finds
 /// symbols and never reaches the command line.
 #[test]
-fn the_picker_takes_the_keyboard_when_it_opens() {
-    let dir = temp("picker-focus");
+fn what_is_typed_after_device_searches_the_symbol_library() {
+    let dir = temp("search-typed");
     let mut h = window(None);
     demo(&mut h, dir.path());
     hover(&mut h, Pos2::new(1100.0, 400.0));
@@ -240,7 +207,7 @@ fn the_picker_takes_the_keyboard_when_it_opens() {
     h.run_steps(3);
     h.event(Event::Text("cont".into()));
     h.run_steps(3);
-    assert_eq!(h.state().shell.tools.placing.list.query, "cont");
+    assert_eq!(h.state().shell.tools.symbol_library.query, "cont");
     assert_eq!(h.state().cad.cmd.buffer.trim(), "", "nothing typed at the command line");
 }
 
@@ -260,19 +227,20 @@ fn drawn_texts(h: &H) -> Vec<(String, eframe::egui::Rect, usize)> {
     out
 }
 
-/// A picker tile's long name stays on one line inside its tile.
+/// A long name takes two lines, whole and inside its tile.
 #[test]
-fn a_pickers_long_symbol_name_stays_in_its_tile() {
-    let dir = temp("picker-tile");
+fn a_long_symbol_name_is_read_whole_in_its_tile() {
+    let dir = temp("long-name");
     let mut h = window(None);
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
-    h.state_mut().shell.tools.placing.list.query = "power".into();
+    h.run_steps(3);
+    h.state_mut().shell.tools.symbol_library.query = "power".into();
     h.run_steps(3);
     let tile = h.get_by_label("Power contacts, 3-pole").rect();
     let texts = drawn_texts(&h);
     let (_, name, rows) = texts.iter().find(|(t, ..)| t == "Power contacts, 3-pole").cloned().expect("its name");
-    assert_eq!(rows, 1, "one line");
+    assert_eq!(rows, 2, "two lines");
     assert!(tile.contains_rect(name), "{name:?} in {tile:?}");
 }
 
@@ -460,7 +428,7 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the
 /// pictures).
 #[test]
-fn screenshots_of_the_flyouts_the_picker_the_connector_builder_and_the_wheel() {
+fn screenshots_of_the_flyouts_placing_the_connector_builder_and_the_wheel() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = temp("shots");
@@ -480,12 +448,12 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_builder_and_the_wheel() {
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Page);
     h.run_steps(3);
 
-    // 1.11 and 1.12: placing a contactor coil, the picker folded and then open.
+    // 1.11 and 1.12: placing a contactor coil, and choosing another symbol.
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
     h.run_steps(3);
     hover(&mut h, Pos2::new(1200.0, 380.0));
     shot(&h, "uiv3-C-1.11-ours.png");
-    h.state_mut().open_picker();
+    h.state_mut().change_symbol();
     h.run_steps(3);
     hover(&mut h, Pos2::new(1200.0, 380.0));
     shot(&h, "uiv3-C-1.12-ours.png");
@@ -604,10 +572,9 @@ fn type_answer(h: &mut H, text: &str) {
     h.run_steps(2);
 }
 
-/// P while a prompt takes text (a tag such as -P02) is that text, not the picker.
+/// P while a prompt takes text (a tag such as -P02) is that text, and opens no Symbol library.
 #[test]
-fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
-    use ecad_app::shell::placing::Shown;
+fn the_p_key_asks_for_no_symbol_while_a_tag_is_being_typed() {
     let dir = temp("ptag");
     let mut h = window(None);
     demo(&mut h, dir.path());
@@ -619,14 +586,14 @@ fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     hover(&mut h, Pos2::new(1100.0, 400.0));
     h.key_press(eframe::egui::Key::P);
     h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Chip, "P is part of the tag");
+    assert_eq!(h.state().placing_step(), Step::Point, "P is part of the tag");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
 }
 
-/// A symbol typed at the command line is the one the chip names.
+/// A symbol typed at the command line is the one the Device card names.
 #[test]
-fn the_chip_names_a_symbol_typed_at_the_command_line() {
+fn the_device_card_names_a_symbol_typed_at_the_command_line() {
     let dir = temp("typedsym");
     let mut h = window(None);
     demo(&mut h, dir.path());
@@ -634,8 +601,9 @@ fn the_chip_names_a_symbol_typed_at_the_command_line() {
     h.run_steps(3);
     type_answer(&mut h, "lamp");
     assert_eq!(h.state().shell.tools.placing.symbol, Some(ecad_electrical::symbols::StarterKey::Lamp));
-    let chip = h.state().shell.tools.chip_text.clone();
-    assert!(chip.starts_with("Indicator lamp as -"), "{chip}");
+    use egui_kittest::kittest::NodeT;
+    let sub = h.get_by_id(ecad_app::inspector::HEAD_SUB).accesskit_node().value().unwrap_or_default();
+    assert!(sub.starts_with("Indicator lamp"), "{sub}");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
 }

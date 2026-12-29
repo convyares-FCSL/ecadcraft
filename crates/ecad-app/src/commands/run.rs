@@ -198,20 +198,9 @@ impl App {
             return self.start_next(device, &choice.symbol.to_string(), Some(choice.symbol));
         }
         self.start_pick(crate::library::search::Pick::Symbol(choice.symbol))?;
-        let r = match &choice.device {
-            Some(tag) => self
-                .cad
-                .session
-                .input(ecad_canvas::Input::Keyword(tr!("commands.actions.device").into()))
-                .and_then(|()| self.cad.session.input(ecad_canvas::Input::Text(tag.clone())))
-                .map_err(|e| e.to_string()),
-            None => Ok(()),
-        };
-        if let Err(e) = &r {
-            self.cad.session.echo(e.clone());
-        }
+        let refusal = choice.device.as_deref().and_then(|tag| self.place_as(Some(tag)));
         self.after_logic();
-        r.map_err(AppError::refused)
+        refusal.map_or(Ok(()), |why| Err(AppError::refused(why)))
     }
 
     /// Start Place Symbol for a search row: a symbol goes to the insertion point, a device asks
@@ -223,12 +212,14 @@ impl App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        // The picker's chip names the symbol being placed.
+        // The cards name the symbol being placed.
         match &pick {
             crate::library::search::Pick::Symbol(k) => self.choose(Some(&k.to_string()), |_| Some(*k)),
             crate::library::search::Pick::Project(key) => self.choose(Some(key), |_| None),
             _ => self.choose(None, |_| None),
         }
+        let placing = &mut self.shell.tools.placing;
+        (placing.one_device, placing.again) = (false, false);
         // A cable mark (a twist, a screen) is drawn on a cable's cores, never placed as a device: its tile starts
         // Cable mark with that mark chosen.
         if let crate::library::search::Pick::Symbol(
@@ -268,15 +259,6 @@ impl App {
         self.command.focus_drawing = true;
         self.after_logic();
         r.map_err(AppError::refused)
-    }
-
-    /// What the picker's search does when it finds nothing: Place Symbol asks for a symbol again and offers none, so the
-    /// symbol placed before is not on the cursor as if it had been found.
-    pub(crate) fn place_no_symbol(&mut self) {
-        if let Err(e) = self.cad.session.input(ecad_canvas::Input::Keyword(ecad_engine::devices::NO_SYMBOL.into())) {
-            self.cad.session.echo(e.to_string());
-        }
-        self.after_logic();
     }
 
     /// Show or hide the debugger, inline in the Project panel's Developer section (which unfolds).

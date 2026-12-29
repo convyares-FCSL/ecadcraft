@@ -7,7 +7,7 @@
 //! - While a tool runs: its prompt, what is being typed, and the electrical intent at the cursor where it is known
 //!   (`interact::intent`: "joins A1 of -K01"). What the tool asks besides a click is in its card
 //!   ([`crate::shell::tool_card`]); where the card says the question, the line does not. The options of a grip in hand,
-//!   which is no tool and has no card, are chips here. The line keeps its place while the pointer is on it, so nothing on
+//!   which is no tool and has no card, are chips here; those of Place Symbol are in the Device card. The line keeps its place while the pointer is on it, so nothing on
 //!   it moves away under the mouse.
 //! - A refusal: what was refused, why, and **Show it** where there is a place to show; a line a running tool echoed
 //!   (its refusal of a click, or what it made: "Placed -K01") shows the same way, and so does a core an edit moved
@@ -136,7 +136,8 @@ impl App {
         let (parts, sentence) = self.intent_parts(ui.ctx());
         let prompt = self.cad.session.current_prompt();
         let card = self.shell.tools.card.rect;
-        let own_options = prompt.as_ref().filter(|_| card.is_none());
+        // What is given while placing is in the Device card.
+        let own_options = prompt.as_ref().filter(|_| card.is_none() && self.placing_step() == crate::shell::placing::Step::Idle);
         if parts.is_empty() && self.shell.tools.intent.refusal.is_none() && self.shell.tools.intent.note.is_none() {
             self.shell.tools.intent_text.clear();
             return;

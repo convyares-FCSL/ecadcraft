@@ -1,4 +1,4 @@
-//! The list of symbols on the demo project, in the Symbol library card and in the picker of the tool card: groups of their
+//! The Symbol library card on the demo project: groups of their
 //! kind with their counts, the search with the project's own symbols first, favourites, the right-click, and tiles of one
 //! size.
 
@@ -108,7 +108,7 @@ fn make(h: &mut H, name: &str, key: &str, family: Option<&str>) {
     h.run_steps(4);
 }
 
-fn open_picker(h: &mut H) {
+fn press_device(h: &mut H) {
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
 }
@@ -185,8 +185,8 @@ fn the_projects_symbols_show_under_their_type_and_place() {
     // Other is still open; a click on a project symbol's tile starts placing it, and the tool names it.
     click(&mut h, &odd);
     assert!(h.state().cad.session.running.is_some(), "Place runs");
-    let chip = h.state().shell.tools.chip_text.clone();
-    assert_eq!(chip, "Odd thing This project");
+    let title = says(&h, ecad_app::inspector::HEAD_TITLE);
+    assert!(title.starts_with("Odd thing"), "{title}");
 }
 
 #[test]
@@ -211,7 +211,8 @@ fn a_group_has_the_same_count_here_and_in_library() {
     let d = doc(&mut h);
     let listing = Listing::read(Some(&d), &[]);
     for (g, name) in GROUPS {
-        assert_eq!(says(&h, &heading(g)), format!("{name}, {} symbols", listing.group_count(g)));
+        let n = listing.group_count(g);
+        assert_eq!(says(&h, &heading(g)), format!("{name}, {n} symbol{}", if n == 1 { "" } else { "s" }));
     }
     let all: usize = GROUPS.iter().map(|(g, _)| listing.group_count(*g)).sum();
     assert_eq!(ecad_app::shell::left::summary(h.state(), LeftTab::SymbolLibrary), all.to_string(), "the panel's title counts them all");
@@ -225,7 +226,7 @@ fn right_click_copy_of_lamp(h: &mut H) {
     right_click(h, &tile(StarterKey::Lamp), "copy");
 }
 
-/// The project's own symbols come before the built-in ones, in the card and in the picker, and Enter takes the first.
+/// The project's own symbols come before the built-in ones, and Enter takes the first, in the search as over the page.
 #[test]
 fn a_search_finds_the_projects_symbols_first() {
     let (_tmp, mut h) = demo();
@@ -234,18 +235,16 @@ fn a_search_finds_the_projects_symbols_first() {
     h.run_steps(4);
     let found = tiles(&h);
     assert_eq!(found[..2], ["sf1", "fuse"], "{found:?}");
-    assert_eq!(says(&h, &format!("{GROUP}.found_project")), "This project, 1 symbols");
-    h.state_mut().set_card_on(ecad_app::shell::cards::Card::SymbolLibrary, false);
-    h.run_steps(3);
-    open_picker(&mut h);
+    assert_eq!(says(&h, &format!("{GROUP}.found_project")), "This project, 1 symbol");
+    press_device(&mut h);
     h.event(egui::Event::Text("fuse".into()));
     h.run_steps(4);
-    assert_eq!(tiles(&h), found, "the picker shows the same list");
+    assert_eq!(tiles(&h), found, "the same list");
     key(&mut h, Key::Enter);
     h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), ecad_app::shell::placing::Shown::Chip);
-    let chip = h.state().shell.tools.chip_text.clone();
-    assert_eq!(chip, "Special fuse This project");
+    assert_eq!(h.state().placing_step(), ecad_app::shell::placing::Step::Point);
+    let title = says(&h, ecad_app::inspector::HEAD_TITLE);
+    assert!(title.starts_with("Special fuse"), "{title}");
 }
 
 #[test]
@@ -276,7 +275,7 @@ fn favourites_are_the_persons_in_every_project() {
     h.run_steps(4);
     h.state_mut().set_left_tab(LeftTab::SymbolLibrary);
     h.run_steps(4);
-    assert_eq!(says(&h, &favourites), "Favourites, 1 symbols");
+    assert_eq!(says(&h, &favourites), "Favourites, 1 symbol");
     right_click(&mut h, &lamp, "favourite");
     assert_eq!(says(&h, &favourites), "Favourites, 0 symbols");
 }
@@ -401,9 +400,4 @@ fn child_pictures_of_the_list() {
     h.get_by_id(&tile(StarterKey::No)).click_secondary();
     take(&mut h, "6-right-click");
     key(&mut h, Key::Escape);
-    open_picker(&mut h);
-    away(&mut h);
-    take(&mut h, "7-picker");
-    h.event(egui::Event::Text("fuse".into()));
-    take(&mut h, "8-picker-search");
 }
