@@ -34,6 +34,7 @@ pub(crate) mod side_widths;
 pub(crate) mod small_window;
 pub(crate) mod symbol_library;
 pub(crate) mod symbol_search;
+mod text_tool;
 pub(crate) mod toggles;
 mod tool_card;
 pub(crate) mod ui;

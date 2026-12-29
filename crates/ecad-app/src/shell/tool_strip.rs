@@ -497,7 +497,7 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
             t.shell.tools.popout = Some(ti);
         }
         if t.shell.tools.popout == Some(ti) {
-            let (cmds, over) = crate::shell::toggles::popout(ui, command, &settings, view, r);
+            let (cmds, over) = crate::shell::toggles::popout(ui, command, &settings, view, t.length_unit(), r);
             popout_cmds = cmds;
             over_popout |= over;
         }

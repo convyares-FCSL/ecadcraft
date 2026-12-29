@@ -83,7 +83,7 @@ fn the_grid_lies_under_the_drawing() {
     let deltas = Deltas::default();
     let (_tmp, mut h, _) = crate::wires::order::run_of_four(&deltas);
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [110, 170], "p2": [130, 181]})).unwrap();
-    h.state_mut().shell.state.points = true;
+    h.state_mut().shell.state.points_shown = true;
     h.run_steps(4);
     let _ = crate::pages::project_panel::take(&h, &deltas, "grid-under.png");
     let grid = ecad_widgets::color(ecad_model::palette::sheet::PAPER.grid);

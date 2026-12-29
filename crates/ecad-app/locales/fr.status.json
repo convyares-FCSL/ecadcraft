@@ -7807,10 +7807,6 @@
     "en": "The devices are shown in Project ▸ Devices.",
     "status": "draft"
   },
-  "shell.toggles.always_on_ecad_s_tools_snap": {
-    "en": "Always on: ECAD's tools snap to connection points.",
-    "status": "draft"
-  },
   "shell.toggles.angles": {
     "en": "Angles",
     "status": "draft"
@@ -7855,24 +7851,12 @@
     "en": "Points",
     "status": "draft"
   },
-  "shell.toggles.shown_apart_from_snap": {
-    "en": "shown, apart from snap",
-    "status": "draft"
-  },
   "shell.toggles.snap_settings": {
     "en": "Snap settings",
     "status": "draft"
   },
   "shell.toggles.spacing": {
     "en": "Spacing",
-    "status": "draft"
-  },
-  "shell.toggles.t_mm": {
-    "en": "{t} mm",
-    "status": "draft"
-  },
-  "shell.toggles.to_the_spacing_below": {
-    "en": "to the spacing below",
     "status": "draft"
   },
   "shell.tool_strip.cable_c": {

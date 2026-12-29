@@ -153,13 +153,8 @@
   answer: {error "invalid parameters for `loops`: `tolerance` must be a positive number"}
 > text 1700,0
   said: Command: TEXT
-  said: Current text style:  "Standard"  Text height:  2.5000  Justify:  Left
-  prompt: "Specify height <2.5000>:"
-  last point: 1700,0
-> 2.5
-  prompt: "Specify rotation angle of text <0>:"
-> 0
   prompt: "Enter text:"
+  last point: 1700,0
 > A
   prompt: "Enter the next line:"
   shapes + [text #704 halign "left" height 2.5 insert 1700,0 style "Standard" valign "baseline" value "A" widthFactor 1]

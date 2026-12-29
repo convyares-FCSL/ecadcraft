@@ -108,7 +108,7 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
     let painter = ui.painter_at(rect.intersect(page_rect));
     let grid = t.shell.state.grid.then(|| {
         let d = t.cad.session.drafting_settings();
-        let pitch = if d.gridunit.x > 0.0 { d.gridunit.x } else { sheet::GRID_MM };
+        let pitch = crate::shell::toggles::grid_spacing(&d);
         sheet::Grid { pitch, lines: t.shell.state.grid_lines, major: d.gridmajor }
     });
     sheet::paint(&painter, &xf, sheet, &st.page.frames, rect, grid, t.cad.canvas.ground);
@@ -163,7 +163,7 @@ fn apply_preferences(t: &mut App) {
         let _ = p.configure(&mut t.cad.session, |p| p.display.sheet = tokens);
     }
     // The connection points' rings follow View ▸ Points (the overlay is drawn each frame).
-    let points = t.shell.state.points;
+    let points = t.shell.state.points_shown;
     if let Some(p) = t.project.clone()
         && p.read(&mut t.cad.session, |p, _| p.display.show_points != points).unwrap_or(false)
     {

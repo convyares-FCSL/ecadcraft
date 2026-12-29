@@ -332,10 +332,12 @@ pub trait Interactive: Send {
     fn begin(&mut self, _s: &mut Session) -> Result<Step> {
         Ok(Step::Continue)
     }
-    /// Esc: takes back the last step, as its Undo does. `false`: there is none, and the command is given up.
-    fn back(&mut self, _s: &mut Session) -> bool {
+    /// Whether Esc takes back a step now ([`Interactive::back`]); otherwise it ends the command.
+    fn takes_back(&self, _s: &Session) -> bool {
         false
     }
+    /// Esc: takes back the last step, as its Undo does. Called only while [`Interactive::takes_back`] says there is one.
+    fn back(&mut self, _s: &mut Session) {}
     /// Called when the command is given up (Esc, or another command starts).
     fn cancelled(&mut self, _s: &mut Session) {}
     /// The rubber band for the cursor's place, drawn as a new shape would be.

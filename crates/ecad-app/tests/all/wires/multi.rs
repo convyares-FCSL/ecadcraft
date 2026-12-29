@@ -441,6 +441,13 @@ fn the_tool_draws_what_the_line_at_the_top_says_and_keeps_it() {
     };
     pick(&mut h, "ecad.wireset.wires.3p+n");
     assert_eq!(h.state().shell.state.wire_set.wires, Wires::ThreePhaseN);
+    // Slid a step of 2.5 mm, then typed.
+    type_spacing(&mut h, "10");
+    h.get_by_id("ecad.wireset.spacing.slider").focus();
+    h.run_steps(2);
+    h.key_press(Key::ArrowRight);
+    h.run_steps(3);
+    assert_eq!(h.state().shell.state.wire_set.spacing_mm, Some(12.5));
     type_spacing(&mut h, "7.5");
     click(&mut h, 60.0, 200.0);
     click(&mut h, 140.0, 200.0);

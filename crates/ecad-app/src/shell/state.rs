@@ -455,8 +455,9 @@ pub struct ShellState {
     pub grid: bool,
     /// The grid is drawn as lines, not dots.
     pub grid_lines: bool,
-    /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
-    pub points: bool,
+    /// Every connection point's ring is shown (View ▸ Points, the bottom bar's Points), per person; the screen only. Hidden, a
+    /// ring still shows under the pointer and while a tool that needs the points runs.
+    pub points_shown: bool,
     /// A symbol placed is wired to the free points it faces (the bottom bar's Join in line), per person.
     pub join_in_line: bool,
     /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
@@ -539,7 +540,7 @@ impl Default for ShellState {
             print: Default::default(),
             grid: true,
             grid_lines: false,
-            points: true,
+            points_shown: false,
             join_in_line: true,
             join_in_line_mm: ecad_electrical::wires::facing::WITHIN_MM,
             theme: crate::shell::theme::Choice::default(),

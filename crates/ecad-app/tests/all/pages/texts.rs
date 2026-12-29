@@ -51,7 +51,7 @@ fn value(p: &Primitive) -> &str {
     value
 }
 
-/// TEXT, a click, its height and rotation: then the words are typed on the page, Enter starting a new line. A click beside
+/// TEXT and a click: then the words are typed on the page, Enter starting a new line. A click beside
 /// them finishes, a double click opens them again, Ctrl+Enter finishes, and Esc leaves the text as it was.
 #[test]
 fn a_note_of_several_lines_is_typed_on_the_page() {
@@ -64,10 +64,6 @@ fn a_note_of_several_lines_is_typed_on_the_page() {
     h.run_steps(2);
     let place = at(&h, 40.0, 60.0);
     click(&mut h, place);
-    for answer in ["2.5", "0"] {
-        h.state_mut().submit_command(answer);
-        h.run_steps(3);
-    }
     assert!(h.state().cad.canvas.words.is_some(), "the words are typed on the page");
     typed(&mut h, "NOTE: all wires not marked");
     key(&mut h, Key::Enter, Modifiers::NONE);

@@ -745,7 +745,8 @@ fn mode_popout(t: &mut App, ui: &mut egui::Ui, r: Rect, mode: &'static str) {
         return;
     }
     let settings = t.cad.session.drafting_settings();
-    let (changes, over) = crate::shell::toggles::popout(ui, mode, &settings, t.toggle_view(), r);
+    let unit = t.length_unit();
+    let (changes, over) = crate::shell::toggles::popout(ui, mode, &settings, t.toggle_view(), unit, r);
     t.apply_toggles(changes);
     if !over && !hovered {
         t.ribbon.popout = None;
