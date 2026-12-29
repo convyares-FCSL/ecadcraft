@@ -37,7 +37,7 @@ pub(crate) const TERMINAL_RADIUS: f64 = 1.0;
 
 /// The fit of a kind not drawn anew.
 fn fit(s: &Starter) -> Fit {
-    if matches!(s.family, ecad_model::SymbolFamily::Connectors | ecad_model::SymbolFamily::Plc) || crate::plc::channels::cell_type(s).is_some() {
+    if matches!(s.group, SymbolGroup::Connectors | SymbolGroup::Plc) {
         return AS_DRAWN;
     }
     let k = s.key;

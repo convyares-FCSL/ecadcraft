@@ -150,13 +150,7 @@ impl App {
         if let Some(id) = embedded {
             return self.edit_symbol(id, None);
         }
-        let def = s.definition()?;
-        let mut draft = Draft::of_content(&Content::of(def), Source::New);
-        draft.key.clear();
-        draft.name = s.name.to_string();
-        draft.prefix = s.prefix().to_string();
-        draft.from = Some(s.id.hex());
-        draft.mark_start();
+        let draft = self.draft_from(browser::Tile::Builtin(key))?;
         self.library.back_to_page = false;
         self.open_builder(draft);
         Ok(())
@@ -473,17 +467,8 @@ impl App {
 
     pub fn place_project_symbol(&mut self, key: &str) {
         self.go_to_a_drawing_page();
-        if self.cad.session.running.is_some() {
-            self.cad.session.cancel();
-        }
-        self.command.focus_drawing = true;
-        if let Err(e) = self.cad.session.start("place") {
-            self.cad.session.echo(e.to_string());
-            return;
-        }
-        if let Err(e) = self.cad.session.input(ecad_canvas::Input::Text(key.to_string())) {
-            self.cad.session.echo(e.to_string());
-        }
+        // What the tool refuses it says itself.
+        let _ = self.start_pick(search::Pick::Project(key.to_string()));
     }
 }
 

@@ -112,14 +112,14 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         ("di", "-A01"),
         ("do", "-A02"),
     ];
-    // Every basic starter but the tagless continuation; the other families are covered by
+    // Every starter of the catalogue's first block but the tagless continuation; the other blocks are covered by
     // `library_contracts`.
     assert_eq!(
         want.len(),
         STARTERS
             .iter()
             .filter(|s| s.kind != ecad_electrical::symbols::Kind::Tagless
-                && s.family == ecad_model::SymbolFamily::Basic
+                && (s.id.0 >> 8) & 0xff == 0
                 // Level starters join strips as positions (`levels_contracts`).
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
             .count()
@@ -150,7 +150,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         .iter()
         .filter(|s| {
             s.kind != symbols::Kind::Tagless
-                && s.family == ecad_model::SymbolFamily::Basic
+                && (s.id.0 >> 8) & 0xff == 0
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key)
         })
         .collect();

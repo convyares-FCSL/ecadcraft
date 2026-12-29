@@ -915,7 +915,7 @@ impl crate::shell::app::App {
             App::PlcNodes => self.show_list(ListsView::Plc),
             App::PlcSlot => {
                 self.start_command(a.command)?;
-                self.shell.tools.placing.query = PLC_WORD.to_string();
+                self.shell.tools.placing.list.query = PLC_WORD.to_string();
             }
             App::SwapTerminal => {
                 let found = target

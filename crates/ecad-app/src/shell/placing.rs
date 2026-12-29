@@ -1,9 +1,10 @@
 //! Placing a device: the picker, which the tool card ([`crate::shell::tool_card`]) holds while Place Symbol runs.
 //!
 //! - **Open** while the tool asks for a symbol (Device ▸ Symbol, or the folded picker's Change): the
-//!   Symbol | Connector switch, a search, the matching symbols as tiles (more of them in a card made larger), a note
-//!   pointing to the Library, and, once a symbol is chosen, what it can be placed as (a new device with the next
-//!   free tag, or another symbol of a device that takes it; [`crate::library::search::choices`]).
+//!   Symbol | Connector switch, the list of symbols as the Symbol library card has it ([`crate::shell::symbol_library`];
+//!   more of it in a card made larger), a button to the Library, and, once a symbol is chosen, what it can be placed as
+//!   (a new device with the next free tag, or another symbol of a device that takes it;
+//!   [`crate::library::search::choices`]). The group of the chosen symbol is unfolded.
 //! - **Folded** once a symbol is chosen and the tool asks for the point: the symbol,
 //!   "as -K02", Change (P) and search. P or a click opens it again.
 //!
@@ -13,25 +14,23 @@
 //! Connector starts Device ▸ Connector, whose questions the connector builder shows
 //! ([`crate::shell::connector`]).
 //!
-//! Update map: the tiles come from the built-in table (no project read); the second step is read
-//! from the project when the symbol or the project's change count moved.
+//! Update map: the tiles are the list's ([`crate::shell::symbol_library`]); the second step is read from the project when the
+//! symbol or the project's change count moved.
 
 use ecad_electrical::symbols;
 use ecad_text_macros::tr;
 use ecad_widgets::prim;
-use ecad_widgets::prim::SearchField;
 use ecad_widgets::tokens::{Icon, line, radius, space, ui_type};
-use eframe::egui::{self, Rect, pos2, vec2};
+use eframe::egui::{self, vec2};
 
+use crate::library::browser::Tile;
 use crate::library::search::{Choice, Pick};
 use crate::shell::app::App;
 use crate::shell::bar;
-use crate::shell::tool_card::Lines;
+use crate::shell::symbol_library::{Ask, Did, Heading, Shown as Listed, SymbolList};
 
-/// A tab, the room right of the search field, and a tile's picture.
+/// The folded picker's picture.
 const TAB: egui::Vec2 = egui::vec2(36.0, 30.0);
-const SEARCH_GAP: f32 = 140.0;
-const TILE_PICTURE_H: f32 = 56.0;
 
 /// Accessible labels.
 pub const PICKER: &str = "Symbol picker";
@@ -43,26 +42,27 @@ pub(crate) const BROWSE: &str = "Browse the library";
 pub(crate) const SYMBOL_TAB: &str = "Symbol";
 pub(crate) const CONNECTOR_TAB: &str = "Connector";
 
-/// Room after the search field for its count ("12 of 40").
-const COUNT_WIDTH: f32 = 72.0;
-/// The tiles in a row and their rows, in a card as it starts; a tile is never narrower than this.
-const COLUMNS: usize = 3;
-const ROWS: usize = 3;
-const TILE_LEAST: f32 = 116.0;
-const TILE_H: f32 = 104.0;
+/// The list in the picker: its search's stable id (author id), and its height in a card as it starts and at the least.
+pub const LIST_SEARCH: &str = "ecad.shell.placing.search";
+const LIST_H: f32 = 320.0;
+const LIST_LEAST: f32 = 120.0;
 
 /// The picker's state between frames.
 #[derive(Debug, Clone, Default)]
 pub struct State {
     /// The symbol chosen for the running Place Symbol, when the window knows it.
     pub symbol: Option<ecad_electrical::symbols::StarterKey>,
+    /// The project's own symbol chosen instead.
+    pub(crate) own: Option<OwnSymbol>,
     /// The person opened the picker while the tool asks for a point (Change, P, the chip).
     pub open: bool,
     /// The symbol was dragged off the Devices list and the pointer is still down: letting go places it there.
     pub dragged: bool,
-    /// The picker's search text.
-    pub query: String,
-    /// How high the picker's other lines were last frame: a card made larger has tiles in the rest.
+    /// The picker's view of the list of symbols.
+    pub list: SymbolList,
+    /// The symbol whose group was unfolded for it.
+    unfolded_for: Option<Tile>,
+    /// How high the picker's other lines were last frame: a card made larger has the list in the rest.
     others: f32,
     /// The second step for (symbol, change count).
     choices: Option<((symbols::StarterKey, u64), Vec<Choice>)>,
@@ -77,6 +77,13 @@ pub struct State {
     /// What was typed at the command line last frame while the tool asked for a symbol: the
     /// answer it took when the prompt moved on.
     typed: Option<String>,
+}
+
+/// A symbol of the project, as the picker and the panel name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OwnSymbol {
+    pub key: String,
+    pub name: String,
 }
 
 /// What [`Read`] was read for: the prompt, the symbol, the page shown and the change count.
@@ -273,7 +280,7 @@ impl App {
                 }
             }
             Shown::Open => {
-                let query = &mut self.shell.tools.placing.query;
+                let query = &mut self.shell.tools.placing.list.query;
                 let was = query.clone();
                 let mut enter = false;
                 ctx.input_mut(|i| {
@@ -322,30 +329,57 @@ impl App {
         // symbol set it already, through `start_pick`).
         let asks_symbol = self.cad.session.current_prompt().filter(|p| p.message.starts_with("Enter symbol"));
         let buffer = self.cad.cmd.buffer.trim().to_string();
-        let st = &mut self.shell.tools.placing;
         match asks_symbol {
             Some(p) => {
-                st.symbol = p.default.as_deref().and_then(symbols::catalogue::by_key).map(|s| s.key);
-                st.typed = (!buffer.is_empty()).then_some(buffer);
+                self.choose(p.default.as_deref(), |key| symbols::catalogue::by_key(key).map(|s| s.key));
+                self.shell.tools.placing.typed = (!buffer.is_empty()).then_some(buffer);
             }
             None => {
-                if let Some(t) = st.typed.take() {
-                    st.symbol = typed_symbol(&t);
+                if let Some(t) = self.shell.tools.placing.typed.take() {
+                    self.choose(Some(&t), typed_symbol);
                 }
             }
         }
         shown
     }
 
+    /// The symbol being placed is the project's own with the key `word`, else the built-in one `word` names.
+    pub(crate) fn choose(&mut self, word: Option<&str>, built_in: impl FnOnce(&str) -> Option<symbols::StarterKey>) {
+        let own = word.and_then(|w| self.own_symbol(w));
+        let st = &mut self.shell.tools.placing;
+        st.symbol = word.filter(|_| own.is_none()).and_then(built_in);
+        st.own = own;
+    }
+
+    /// The project's symbol with the key `key`.
+    fn own_symbol(&mut self, key: &str) -> Option<OwnSymbol> {
+        let project = self.listed_symbols();
+        let found = project.iter().find(|p| p.key.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(key.trim())))?;
+        Some(OwnSymbol { key: found.key.clone()?, name: found.name.clone() })
+    }
+
+    /// The symbol being placed, as the list has it.
+    fn chosen_tile(&mut self) -> Option<Tile> {
+        match self.shell.tools.placing.own.clone() {
+            Some(own) => self.listed_symbols().iter().find(|p| p.key.as_ref() == Some(&own.key)).map(|p| p.tile()),
+            None => self.shell.tools.placing.symbol.map(Tile::Builtin),
+        }
+    }
+
     /// The folded picker: the symbol, "as -K02", Change (P) and search.
     pub(crate) fn chip(&mut self, ui: &mut egui::Ui) {
         let s = ecad_widgets::SHELL;
         let sym = self.shell.tools.placing.symbol.map(symbols::catalogue::starter);
+        let own = self.shell.tools.placing.own.clone();
+        let project = self.listed_symbols();
+        let own_def = own.as_ref().and_then(|o| project.iter().find(|p| p.key.as_ref() == Some(&o.key))).map(|p| &p.def);
+        let def = own_def.or_else(|| sym.and_then(|s| s.definition().ok()));
         let tag = self.cad.session.current_prompt().and_then(|p| tag_in(&p.message));
-        let name = sym.map_or(tr!("commands.actions.symbol"), |x| crate::text::label(x.name));
+        let name = placed_name(own.as_ref(), sym).to_string();
+        let source = if own.is_some() { tr!("library.browser.this_project") } else { tr!("library.browser.iec_built_in") };
         let as_words = match &tag {
-            Some(t) => tr!("shell.placing.as_t_iec_built_in", t = t.to_string()),
-            None => tr!("library.browser.iec_built_in").to_string(),
+            Some(t) => tr!("shell.placing.as_t_from", t = t.to_string(), source = source.to_string()),
+            None => source.to_string(),
         };
         let mut clicked = false;
         ui.horizontal(|ui| {
@@ -353,7 +387,7 @@ impl App {
             let (r, resp) = ui.allocate_exact_size(TAB, egui::Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CHIP)));
             clicked |= resp.clicked();
-            thumb(ui, r, sym);
+            crate::shell::symbol_library::thumb(ui, r, def);
             let line = |ui: &mut egui::Ui, words: &str, style, ink| {
                 let text = egui::RichText::new(words).font(ecad_widgets::fonts::font(ui.ctx(), style)).color(ecad_widgets::color(ink));
                 ui.add(egui::Label::new(text).truncate());
@@ -363,7 +397,7 @@ impl App {
                 ui.set_width(room);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    line(ui, name, ui_type::BODY_EMPHASIS, s.text);
+                    line(ui, &name, ui_type::BODY_EMPHASIS, s.text);
                     line(ui, &as_words, ui_type::SMALL, s.text_2);
                 });
             });
@@ -381,82 +415,42 @@ impl App {
 
     /// Enter in the search takes the first match shown; with nothing typed, the symbol already chosen; with no match, none.
     fn enter_search(&mut self) {
-        let q = self.shell.tools.placing.query.trim().to_string();
-        let first = || symbols::project::search(&q).first().map(|s| s.key);
-        match if q.is_empty() { self.shell.tools.placing.symbol } else { first() } {
-            Some(k) => self.pick_symbol(k),
-            None if q.is_empty() => {}
+        let project = self.listed_symbols();
+        let list = &self.shell.tools.placing.list;
+        let empty = list.query.trim().is_empty();
+        let first = if empty { None } else { list.first(&project, &self.shell.state.favourites) };
+        match if empty { self.chosen_tile() } else { first } {
+            Some(tile) => self.symbol_menu_act(Ask::Place, tile),
+            None if empty => {}
             None => self.place_no_symbol(),
         }
     }
 
-    fn pick_symbol(&mut self, key: symbols::StarterKey) {
-        self.shell.tools.placing.open = false;
-        self.shell.tools.placing.symbol = Some(key);
-        let _ = self.start_pick(Pick::Symbol(key));
-    }
-
-    /// The open picker's lines.
-    pub(crate) fn picker(&mut self, ui: &mut egui::Ui, lines: Lines) {
+    /// The open picker's lines, in the `height` the person made them, if any.
+    pub(crate) fn picker(&mut self, ui: &mut egui::Ui, height: Option<f32>) {
         let s = ecad_widgets::SHELL;
-        let width = lines.width;
-        let found = symbols::project::search(self.shell.tools.placing.query.trim());
-        let total = symbols::catalogue::STARTERS.len();
+        let project = self.listed_symbols();
+        let writable = self.project_open() && self.writable();
         let chosen_key = self.shell.tools.placing.symbol;
         let choices = chosen_key.map(|k| self.picker_choices(k)).unwrap_or_default();
-        let mut pick = None;
+        let chosen = self.chosen_tile();
         let mut choice = None;
         let top = ui.cursor().top();
         let connector = tabs(ui, true);
-        // The search.
-        let entered = ui
-            .horizontal(|ui| {
-                let query = &mut self.shell.tools.placing.query;
-                let r = SearchField::new(query, crate::text::label(FIELD))
-                    .id(egui::Id::unique("ecad.shell.placing.field"))
-                    .placeholder(tr!("shell.placing.find_a_symbol_tag_or_family"))
-                    .char_limit(symbols::project::MAX_QUERY)
-                    .width(width - COUNT_WIDTH)
-                    .show(ui);
-                let entered = searched(ui, &r);
-                prim::read_value(ui, &tr!("shell.placing.count_of_total", count = found.len().to_string(), total = total.to_string()));
-                entered
-            })
-            .inner;
-        if found.is_empty() {
-            ui.label(egui::RichText::new(tr!("shell.symbol_library.no_symbol_matches")).color(ecad_widgets::color(s.text_2)));
+        let st = &mut self.shell.tools.placing;
+        if st.unfolded_for != chosen {
+            st.unfolded_for = chosen;
+            let own = project.iter().find(|p| Some(p.tile()) == chosen).map(|p| p.group);
+            let group = own.or_else(|| chosen_key.map(|k| symbols::catalogue::starter(k).group));
+            st.list.open.extend(group.map(Heading::Group));
         }
-        // The tiles: as many as a card made larger has room for.
-        let columns = (((width + space::S) / (TILE_LEAST + space::S)) as usize).max(COLUMNS);
-        let fit = lines.height.map_or(0, |h| ((h - self.shell.tools.placing.others) / (TILE_H + space::S)).max(0.0) as usize);
-        let w = (width - space::S * (columns as f32 - 1.0)) / columns as f32;
-        let tiles = ui.cursor().top();
-        for row in found.chunks(columns).take(fit.max(ROWS)) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = space::S;
-                for sym in row {
-                    if tile(ui, sym, w, chosen_key == Some(sym.key)).clicked() {
-                        pick = Some(sym.key);
-                    }
-                }
-            });
-        }
-        let tiles = ui.cursor().top() - tiles;
-        let browse = ui
-            .horizontal(|ui| {
-                ui.allocate_ui(vec2(width - SEARCH_GAP, ecad_widgets::tokens::size::SEARCH_FIELD), |ui| {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(tr!("shell.placing.this_panel_places_by_search_for"))
-                                .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
-                                .color(ecad_widgets::color(s.text_2)),
-                        )
-                        .wrap(),
-                    )
-                });
-                ui.add(prim::Button::new(crate::text::label(BROWSE)).small()).clicked()
-            })
-            .inner;
+        let entered = st.list.search_line(ui, LIST_SEARCH);
+        let room = height.map_or(LIST_H, |h| (h - st.others).max(LIST_LEAST));
+        let listed = Listed { project: &project, favourites: &self.shell.state.favourites, chosen, writable };
+        let list = ui.cursor().top();
+        let did = st.list.tiles(ui, &listed, Some(room));
+        let list = ui.cursor().top() - list;
+        let browse = ui.add(prim::Button::new(crate::text::label(BROWSE)).small()).clicked();
         // The second step: what the chosen symbol is placed as.
         if let Some(sym) = chosen_key.map(symbols::catalogue::starter)
             && !choices.is_empty()
@@ -480,20 +474,17 @@ impl App {
                 }
             }
         }
-        self.shell.tools.placing.others = ui.cursor().top() - top - tiles;
+        self.shell.tools.placing.others = ui.cursor().top() - top - list;
         if connector && let Some(a) = crate::commands::actions::find("place.connector") {
             self.shell.tools.placing = State::default();
             self.start_tool(a);
         } else if browse {
-            // The library's symbols, the panel's own kind.
-            self.library.browser.tab = crate::library::browser::LibraryTab::Symbols;
-            self.set_workspace(crate::shell::Workspace::Library);
-            self.shell.state.set_tab(crate::shell::Tab::Symbols);
+            self.browse_symbols();
         } else if entered {
             self.command.focus_drawing = true;
             self.enter_search();
-        } else if let Some(k) = pick {
-            self.pick_symbol(k);
+        } else if let Some(Did::Asked(ask, tile)) = did {
+            self.symbol_menu_act(ask, tile);
         } else if let Some(c) = choice {
             self.shell.tools.placing.open = false;
             let _ = self.start_choice(&c);
@@ -564,64 +555,13 @@ const KEY_ROOM: f32 = 32.0;
 /// The room Change, its key and the search take at the right of the folded picker.
 const CHIP_BUTTONS: f32 = 150.0;
 
-/// A symbol drawn in `r` on a light tile (the sheet's paper), or a plain tile.
-fn thumb(ui: &egui::Ui, r: Rect, sym: Option<&symbols::Starter>) {
-    thumb_of(ui, r, sym.and_then(|s| s.definition().ok()));
-}
-
-/// Definition `def` drawn in `r` on a light tile, or a plain tile.
-fn thumb_of(ui: &egui::Ui, r: Rect, def: Option<&ecad_model::Definition>) {
-    let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
-    ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::CHIP), paper);
-    if let Some(d) = def {
-        crate::library::browser::paint_symbol(ui.painter(), r.shrink(space::XS), d, ecad_widgets::color(ecad_model::palette::sheet::PAPER.ink), None);
+/// The name of the symbol being placed, in the language shown: the project's own, or the built-in one.
+pub(crate) fn placed_name<'a>(own: Option<&'a OwnSymbol>, symbol: Option<&symbols::Starter>) -> &'a str {
+    match (own, symbol) {
+        (Some(own), _) => &own.name,
+        (None, Some(s)) => crate::text::label(s.name),
+        (None, None) => tr!("commands.actions.symbol"),
     }
-}
-
-/// One tile of a built-in symbol ([`symbol_tile`]).
-pub(crate) fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Response {
-    symbol_tile(ui, crate::text::label(sym.name), tr!("library.browser.iec_built_in"), sym.definition().ok(), w, on)
-}
-
-/// One tile: the symbol, its name on one line (cut short with `…`, the whole name on hover and as its accessible
-/// name) and, under it, where it comes from (`source`). A tile with the keyboard is outlined.
-pub(crate) fn symbol_tile(ui: &mut egui::Ui, name: &str, source: &str, def: Option<&ecad_model::Definition>, w: f32, on: bool) -> egui::Response {
-    let s = ecad_widgets::SHELL;
-    let (r, resp) = ui.allocate_exact_size(vec2(w, TILE_H), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
-    let fill = if on {
-        s.accent_soft
-    } else if resp.hovered() {
-        s.hover
-    } else {
-        s.raised
-    };
-    let stroke = if on || resp.has_focus() { s.accent } else { s.line };
-    let width = if resp.has_focus() { 2.0 * ecad_widgets::tokens::line::HAIRLINE_PX } else { ecad_widgets::tokens::line::HAIRLINE_PX };
-    ui.painter().rect(
-        r,
-        ecad_widgets::style::corner(radius::TILE),
-        ecad_widgets::color(fill),
-        egui::Stroke::new(width, ecad_widgets::color(stroke)),
-        egui::StrokeKind::Inside,
-    );
-    thumb_of(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, TILE_PICTURE_H)), def);
-    let mut job = egui::text::LayoutJob::single_section(
-        name.to_string(),
-        egui::TextFormat { font_id: bar::font(ui, ui_type::SMALL), color: ecad_widgets::color(s.text), ..Default::default() },
-    );
-    job.wrap = egui::text::TextWrapping { max_width: w - 2.0 * space::XS, max_rows: 1, break_anywhere: false, overflow_character: Some('\u{2026}') };
-    let text = ui.painter().layout_job(job);
-    let y = r.top() + space::XS + TILE_PICTURE_H + space::XS;
-    ui.painter().galley(pos2(r.center().x - text.size().x / 2.0, y), text.clone(), ecad_widgets::color(s.text));
-    ui.painter().text(
-        pos2(r.center().x, y + text.size().y + space::XXS),
-        egui::Align2::CENTER_TOP,
-        source,
-        bar::font(ui, ui_type::CAPTION),
-        ecad_widgets::color(s.text_3),
-    );
-    if text.elided { resp.on_hover_text(name) } else { resp }
 }
 
 #[cfg(test)]
