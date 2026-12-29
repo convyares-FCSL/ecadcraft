@@ -224,7 +224,7 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<crate::objects::wire::ProtectedBy>,
     /// The device at the cable's From end (`cableedit {swap_ends}` writes it); the other cores are placed by what they land
-    /// on. `None`, or a device no core lands on, leaves the end to the device whose tag sorts first.
+    /// on. `None`, or a device no core lands on, leaves the end to the way the cable is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_end: Option<crate::DeviceId>,
     /// What is bought (`None`: no part chosen yet; its cable type's then). Its quantity is the length ordered, in
@@ -328,7 +328,7 @@ impl EndPlan {
     }
 }
 
-/// A cable's two ends as planned: `from` (its cabinet end) and `to`.
+/// A cable's two ends as planned: `from` and `to`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CableEnds {

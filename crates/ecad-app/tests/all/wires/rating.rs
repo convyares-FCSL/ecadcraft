@@ -157,7 +157,9 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let its_row = r.cables.cores.rows.keys.iter().position(|i| *i == fifth).unwrap();
     let open_rows = |h: &mut H| doc_checks(h).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).count();
     assert_eq!(open_rows(&mut h), 1);
-    assert!(h.query_all_by_label_contains("Field end").next().is_some(), "the board's columns");
+    for end in ["From", "To"] {
+        assert!(h.query_all_by_label(end).next().is_some(), "the board's column {end}");
+    }
     // v3: the row's fixes and the panel's buttons, the shared splitter.
     let fix = doc_checks(&mut h).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).and_then(|c| c.fix);
     assert_eq!(fix, Some(ecad_electrical::checks::Fix::CoreOpen(w01, 0)));
@@ -193,7 +195,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     };
     let before = ends(&h);
     assert!(before.0.iter().any(|(f, t)| !f.is_empty() && !t.is_empty() && f != t), "a core drawn end to end: {before:?}");
-    // Each core's wire at the cabinet end and at the field end (the core table's two wire columns): they swap
+    // Each core's wire at the From end and at the To end (the core table's two wire columns): they swap
     // with the ends, as From and To do, and the undo puts them back.
     let wires = |h: &H| {
         let c = &h.state().dialogs.reports.as_ref().unwrap().cables.cores;

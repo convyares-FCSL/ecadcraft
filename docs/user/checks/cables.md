@@ -172,7 +172,7 @@ there. A row comes when none of them has the planned one.
 **What it leaves out.** An end with no plan, or with no device drawn. The two ends differing from each other: a cable
 goes from one place to another.
 
-**Fine.** Planned to +FIELD, and landing on -M01 in +FIELD. **Not fine.** Landing on -X3 in +JB1: `-W01's field end is planned
+**Fine.** Planned to +FIELD, and landing on -M01 in +FIELD. **Not fine.** Landing on -X3 in +JB1: `-W01's To end is planned
 +FIELD but drawn at +JB1.`
 
 **To put it right.** **Use the drawing** in the row takes the drawn place as the plan. Or land the cores where it was
@@ -237,7 +237,7 @@ cable.
 no gland type gives diameters.
 
 **Fine.** A cable of 9.5 mm and a gland type from 7 to 13 mm. **Not fine.** A shielded cable of 9.5 mm where that gland is
-the only one, and is not for shielded cable: `-W01 has no gland at the field end: no gland type for shielded cable takes 9.5
+the only one, and is not for shielded cable: `-W01 has no gland at the To end: no gland type for shielded cable takes 9.5
 mm.`
 
 **To put it right.** **Set gland** in the row: pick one, or **No gland at this end**. Or add the gland type you buy.
@@ -258,7 +258,7 @@ a gland that is not for it, armoured cable in a gland that is not for it. Each r
 cable with no shield: it seals just as well.
 
 **Fine.** A cable of 9.5 mm in a gland from 7 to 13 mm: 7 ≤ 9.5 ≤ 13. **Not fine.** One of 14.2 mm: `-W01 is 14.2 mm thick:
-too thick for gland M20 at the field end, which takes 13 mm or less.`
+too thick for gland M20 at the To end, which takes 13 mm or less.`
 
 **To put it right.** **Set gland** in the row, and pick another or let the rule choose.
 

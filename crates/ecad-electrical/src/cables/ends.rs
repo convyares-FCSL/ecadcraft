@@ -5,10 +5,12 @@
 //!   that end; a core is drawn either way round, so its wire's end A may be the cable's From or its To.
 //! - An end at a network port is that port's device's, whatever its cores land on.
 //! - The cable stores one fact: the device at its From end ([`ecad_model::Cable::from_end`], `cableedit {swap_ends}`
-//!   writes it); with none, a device at the planned From location or function, else the device whose tag sorts first, is at From. Every other core is placed by what it lands on:
-//!   a device sits at one end, so a core that lands on a device already placed puts its other end's device at the
-//!   opposite end. A core that meets nothing placed lands where its location already is, else the device that sorts
-//!   first goes to From. Nothing reads a wire's own A and B, so rewriting the wires keeps the ends.
+//!   writes it); with none, a device at the planned From location or function, else the device its first core's wire is
+//!   drawn from, is at From. Every other core is placed by what it lands on: a device sits at one end, so a core that lands
+//!   on a device already placed puts its other end's device at the opposite end. A core that meets nothing placed lands
+//!   where its location already is, else the device its wire is drawn from goes to From.
+//! - A wire is drawn from its end A: the end met first as its net is walked, from what feeds it, else down the page and from
+//!   left to right (`ecad_model::connectivity`). A tag never decides an end.
 //! - A device that lands cores at both ends is listed in [`Ends::both`]; the places of an end are read by
 //!   [`Ends::places`], and an end that reaches more than one place is a Checks row.
 
@@ -76,22 +78,15 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
             Some((w, dev(a), dev(b)))
         })
         .collect();
-    // A device's sort key: its tag, then its id, so nothing depends on the order the project was built in.
-    let key = |d: DeviceId| (crate::devices::tags::tag_shown_of(doc, d).unwrap_or_default(), d);
-    let all: BTreeSet<DeviceId> = edges.iter().flat_map(|(_, a, b)| a.iter().chain(b)).copied().collect();
-    // The From end: the device the cable stores, else the one whose tag sorts first.
-    // With none stored, a device at the planned From location or function, else the first by tag.
+    // The devices as drawn: core by core, each wire from its end A.
+    let drawn = || edges.iter().flat_map(|(_, a, b)| a.iter().chain(b)).copied();
     let planned = |d: DeviceId| {
         let is = |aspect, have: Option<String>| {
             super::planned(doc, k, Side::From, aspect).is_some_and(|p| have.is_some_and(|h| h.eq_ignore_ascii_case(&p)))
         };
         is(Aspect::Location, crate::locations::resolve(doc, d).value) || is(Aspect::Function, crate::locations::resolve_function(doc, d).value)
     };
-    let seed = cab
-        .from_end
-        .filter(|d| all.contains(d))
-        .or_else(|| all.iter().copied().filter(|d| planned(*d)).min_by_key(|d| key(*d)))
-        .or_else(|| all.iter().copied().min_by_key(|d| key(*d)));
+    let seed = cab.from_end.filter(|from| drawn().any(|d| d == *from)).or_else(|| drawn().find(|d| planned(*d))).or_else(|| drawn().next());
     for (port, side) in [(&cab.ends.from.port, Side::From), (&cab.ends.to.port, Side::To)] {
         if let Some(p) = port.as_ref().filter(|p| doc.devices().contains_key(&p.device)) {
             out.side.insert(p.device, side);
@@ -146,10 +141,7 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
         let (sa, sb) = match (by_place(da), by_place(db)) {
             (Some(s), _) => (s, s.other()),
             (None, Some(t)) => (t.other(), t),
-            (None, None) => match (da, db) {
-                (Some(x), Some(y)) if key(*y) < key(*x) => (Side::To, Side::From),
-                _ => (Side::From, Side::To),
-            },
+            (None, None) => (Side::From, Side::To),
         };
         if let Some(d) = da {
             out.side.entry(*d).or_insert(sa);
