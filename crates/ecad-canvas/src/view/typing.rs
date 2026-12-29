@@ -261,7 +261,7 @@ fn take(app: &mut CadApp, event: Event) {
             Key::Enter => submit(app),
             Key::Escape => {
                 app.cmd.clear();
-                app.session.cancel();
+                app.session.escape();
             }
             Key::Backspace => app.cmd.backspace(),
             Key::ArrowDown if !modifiers.any() => step_options(app, 1),

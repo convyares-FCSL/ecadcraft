@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 
 use super::params::{bad, point_req, points_param, say, targets};
 use super::pline::poly;
-use super::then::line;
 use crate::own::doc::{EntityKind, Handle};
 use crate::own::geom::{PI, PolyVertex, Polyline, TAU, Vec2};
 use crate::own::session::{Accept, CommandSpec, Input, Interactive, Measured, Prompt, Result, Session, Step};
@@ -88,14 +87,13 @@ impl Interactive for DistanceM {
         }
         Ok(Step::Continue)
     }
-    fn preview(&self, _s: &Session, c: Vec2) -> Vec<EntityKind> {
-        let c = (!self.finished).then_some(c);
-        let ends = self.points.iter().zip(self.points.iter().skip(1).chain(&c));
-        ends.map(|(a, b)| line(*a, *b)).collect()
-    }
-    fn measured(&self, _s: &Session, c: Vec2) -> Option<Measured> {
+    fn measured_line(&self, _s: &Session, c: Vec2) -> Vec<Vec2> {
         let mut points = self.points.clone();
-        points.extend((!self.finished).then_some(c));
+        points.extend((!self.finished && !points.is_empty()).then_some(c));
+        points
+    }
+    fn measured(&self, s: &Session, c: Vec2) -> Option<Measured> {
+        let points = self.measured_line(s, c);
         match points[..] {
             [] | [_] => None,
             [a, b] => Some(distance(a, b)),

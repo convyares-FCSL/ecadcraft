@@ -131,6 +131,7 @@ fn colours() -> ecad_canvas::view::theme::Colours {
         held: c(page.error),
         near: c(page.warning),
         attached: c(page.wire_end_attached),
+        measure: c(page.placement_preview),
         ground: c(s.panel),
         edge: c(s.line_strong),
         field: c(s.raised),

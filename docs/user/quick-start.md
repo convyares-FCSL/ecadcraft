@@ -44,7 +44,8 @@ motor control panel ([how to write it](#install-and-run)), with **Open projectâ€
 3. **Place a second device**: press **Device**, type `push`, click **Push button, NO** and click above the coil. It is `-S01`.
 4. **Wire them.** Press **W**. Move onto the lower connection point of the push button: a ring and its
    name show before you click. Click, click where the wire should bend, then click the upper connection
-   point of the coil. The wire is finished, and the next wire starts at that point; Esc ends the tool. The wire has no
+   point of the coil. The wire is finished, and the next wire starts at that point; Esc drops that start, and
+   Esc again ends the tool. The wire has no
    number yet: **Number wires** gives it one ([Wire numbers](wires.md#wire-numbers)).
 5. **Look.** With no tool running, rest the pointer on the wire or a connection point: a tooltip
    names it and what it is connected to. Hovering changes nothing.

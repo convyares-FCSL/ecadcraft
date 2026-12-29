@@ -33,7 +33,7 @@ const CLIP_MARGIN: f32 = 16.0;
 /// The parts of a world-space polyline within `xf`'s view, as screen points, each with how far
 /// along the whole polyline it starts (in points). Clipped in world coordinates, so an outline far
 /// larger than the screen costs only what can show, and its points stay precise when zoomed far in.
-fn visible_runs(xf: &Xf, pts: &[Vec2]) -> Vec<(Vec<Pos2>, f64)> {
+pub(super) fn visible_runs(xf: &Xf, pts: &[Vec2]) -> Vec<(Vec<Pos2>, f64)> {
     let vis = xf.world_bounds().expand(f64::from(CLIP_MARGIN) / xf.scale);
     let mut runs: Vec<(Vec<Pos2>, f64)> = Vec::new();
     // World length before the current segment; whether the last run reaches its start.

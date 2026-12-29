@@ -332,6 +332,10 @@ pub trait Interactive: Send {
     fn begin(&mut self, _s: &mut Session) -> Result<Step> {
         Ok(Step::Continue)
     }
+    /// Esc: takes back the last step, as its Undo does. `false`: there is none, and the command is given up.
+    fn back(&mut self, _s: &mut Session) -> bool {
+        false
+    }
     /// Called when the command is given up (Esc, or another command starts).
     fn cancelled(&mut self, _s: &mut Session) {}
     /// The rubber band for the cursor's place, drawn as a new shape would be.
@@ -349,6 +353,11 @@ pub trait Interactive: Send {
     /// What a measuring command reads with the cursor there, in the drawing's own unit.
     fn measured(&self, _s: &Session, _cursor: Vec2) -> Option<Measured> {
         None
+    }
+    /// The points a measuring command shows its line through with the cursor there: from two of them the line has its level
+    /// and its upright part beside it, each with its length on it.
+    fn measured_line(&self, _s: &Session, _cursor: Vec2) -> Vec<Vec2> {
+        Vec::new()
     }
     /// The value the cursor would give, as the prompt asks for it.
     fn live_value(&self, _s: &Session, _cursor: Vec2) -> Option<String> {
