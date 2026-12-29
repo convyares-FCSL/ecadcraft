@@ -14,7 +14,11 @@
     "sure.delete_pages": {
       "one": "Page {pages} goes, with everything on it.",
       "other": "Pages {pages} go, with everything on them."
-    }
+    },
+    "shell.home.let_go_of": "Let go of {name}",
+    "shell.home.close_notice": "Close this notice",
+    "sure.let_go": "ECAD no longer offers the work on {name}, and it gets no file.",
+    "sure.work_stays": "What was drawn stays in the recovery folder of ECAD's settings, with .let-go after its name."
   },
   "fr": {
     "inspector.properties_of": "Propriétés : {what}",
@@ -31,7 +35,11 @@
     "sure.delete_pages": {
       "one": "La page {pages} est supprimée, avec tout son contenu.",
       "other": "Les pages {pages} sont supprimées, avec tout leur contenu."
-    }
+    },
+    "shell.home.let_go_of": "Abandonner {name}",
+    "shell.home.close_notice": "Fermer cet avis",
+    "sure.let_go": "ECAD ne propose plus le travail sur {name}, et il n'a pas de fichier.",
+    "sure.work_stays": "Ce qui a été dessiné reste dans le dossier recovery des réglages d'ECAD, avec .let-go après son nom."
   },
   "de": {
     "inspector.properties_of": "Eigenschaften: {what}",
@@ -48,6 +56,10 @@
     "sure.delete_pages": {
       "one": "Seite {pages} wird mit allem Inhalt gelöscht.",
       "other": "Seiten {pages} werden mit allem Inhalt gelöscht."
-    }
+    },
+    "shell.home.let_go_of": "{name} verwerfen",
+    "shell.home.close_notice": "Diesen Hinweis schließen",
+    "sure.let_go": "ECAD bietet die Arbeit an {name} nicht mehr an, und sie bekommt keine Datei.",
+    "sure.work_stays": "Das Gezeichnete bleibt im Ordner recovery der ECAD-Einstellungen, mit .let-go nach seinem Namen."
   }
 }

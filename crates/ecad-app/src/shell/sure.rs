@@ -12,6 +12,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind};
 use eframe::egui;
+use std::path::PathBuf;
 
 use crate::shell::app::App;
 
@@ -29,6 +30,11 @@ pub(crate) enum Act {
     /// Number the pages again: those of one folder, or all.
     RenumberPages(Option<FolderId>),
     DeletePages(Vec<PageId>),
+    /// Offer the kept work of a project that never had a file no more.
+    LetGo {
+        journal: PathBuf,
+        name: String,
+    },
 }
 
 /// The question asked.
@@ -56,9 +62,11 @@ impl App {
                 });
                 names.filter(|n| !n.is_empty()).map(|names| delete_words(pages.len(), &names))
             }
+            Act::LetGo { name, .. } => Some(tr!("sure.let_go", name = name.clone())),
         };
+        let after = if matches!(act, Act::LetGo { .. }) { tr!("sure.work_stays") } else { tr!("panels.delete.undo") };
         let Some(what) = what else { return };
-        self.dialogs.sure = Some(Question { lines: vec![what, tr!("panels.delete.undo").to_string()], act, shown: false });
+        self.dialogs.sure = Some(Question { lines: vec![what, after.to_string()], act, shown: false });
     }
 
     /// The question, while it is open.
@@ -74,7 +82,7 @@ impl App {
             },
             |ui| {
                 // Laid right to left: the answer first.
-                let kind = if matches!(q.act, Act::DeletePages(_)) { Kind::Danger } else { Kind::Primary };
+                let kind = if matches!(q.act, Act::DeletePages(_) | Act::LetGo { .. }) { Kind::Danger } else { Kind::Primary };
                 let yes = action(ui, tr!("sure.yes"), kind, YES, None);
                 if first {
                     yes.request_focus();
@@ -95,6 +103,7 @@ impl App {
     fn do_sure(&mut self, act: Act) {
         let refused = match act {
             Act::RenumberPages(folder) => self.run_typed::<Renumberpages>(&RenumberpagesParams { folder }),
+            Act::LetGo { journal, .. } => return self.let_go_unfiled(&journal),
             Act::DeletePages(pages) => {
                 self.panel.picked.clear();
                 self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(Bounded(pages)) })

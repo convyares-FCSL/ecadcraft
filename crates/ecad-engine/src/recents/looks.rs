@@ -87,12 +87,36 @@ fn open_somewhere(path: &Path) -> bool {
     disk::is_file(&disk::lock_path(path)) && !matches!(WriterLock::try_acquire(path, "ecad home"), Ok(LockAttempt::Acquired { .. }))
 }
 
-/// How many projects that never had a file ECAD keeps the work of, in the settings folder `settings`, and no session has
-/// open.
+/// The kept work of a project that never had a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfiled {
+    /// Its journal in the settings folder.
+    pub journal: PathBuf,
+    /// The title in its project info; empty when it has none.
+    pub title: String,
+    /// When it was last worked on, milliseconds since 1970; 0 when that is not known.
+    pub worked_ms: u64,
+}
+
+/// The projects that never had a file ECAD keeps the work of, in the settings folder `settings`, and no session has open:
+/// the newest first. Each is read through for its title.
 #[must_use]
-pub fn without_file(settings: &Path) -> usize {
+pub fn without_file(settings: &Path) -> Vec<Unfiled> {
     let all = disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX).unwrap_or_default();
-    all.iter().filter(|p| journal::read_header(p).is_ok_and(|h| h.base_seq == 0) && work_in(p) == Some(Work::Kept) && !open_somewhere(p)).count()
+    all.into_iter()
+        .filter_map(|path| {
+            let header = journal::read_header(&path).ok().filter(|h| h.base_seq == 0)?;
+            if work_in(&path) != Some(Work::Kept) || open_somewhere(&path) {
+                return None;
+            }
+            let since = disk::modified(&path).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            let worked_ms = since.and_then(|d| u64::try_from(d.as_millis()).ok()).unwrap_or_default();
+            let kept = journal::read_untitled(&path, header.project).ok().flatten()?;
+            let (ledger, _) = ecad_model::Ledger::replay_prefix(kept.txs, 0);
+            let title = ecad_electrical::pages::frames::project_text(ledger.document(), "title").unwrap_or_default();
+            Some(Unfiled { journal: path, title, worked_ms })
+        })
+        .collect()
 }
 
 /// The project in the file at `path`, which is only read.
@@ -107,7 +131,7 @@ pub fn project_at(path: &Path) -> Result<ProjectId, crate::ProjectFileError> {
 #[derive(Debug)]
 enum Told {
     File(PathBuf, Found),
-    WithoutFile(usize),
+    WithoutFile(Vec<Unfiled>),
 }
 
 /// What the looks found since they were last asked.
@@ -115,7 +139,7 @@ enum Told {
 pub struct News {
     pub files: BTreeMap<PathBuf, Found>,
     /// [`without_file`], when that was asked.
-    pub without_file: Option<usize>,
+    pub without_file: Option<Vec<Unfiled>>,
 }
 
 /// The looks under way and what they found.
@@ -146,8 +170,8 @@ impl Looks {
         }
     }
 
-    /// Count the projects that never had a file ([`without_file`]) in the background.
-    pub fn count_without_file(&mut self, settings: PathBuf, wake: impl FnOnce() + Send + 'static) {
+    /// Look for the projects that never had a file ([`without_file`]) in the background.
+    pub fn find_without_file(&mut self, settings: PathBuf, wake: impl FnOnce() + Send + 'static) {
         self.start(wake, move || Told::WithoutFile(without_file(&settings)));
     }
 

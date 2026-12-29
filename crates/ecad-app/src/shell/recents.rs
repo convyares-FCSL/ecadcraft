@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use ecad_engine::background::{At, Jobs};
-use ecad_engine::recents::looks::{Ask, Found, Looks, News, Work};
+use ecad_engine::recents::looks::{Ask, Found, Looks, News, Unfiled, Work};
 use ecad_engine::recents::pictures::Pictures;
 use ecad_engine::{ProjectError, ProjectFileError};
 use ecad_model::{PageId, ProjectId};
@@ -77,9 +77,12 @@ pub(crate) struct Recents {
     looks: Looks,
     found: BTreeMap<String, Found>,
     asked: BTreeMap<String, Instant>,
-    /// How many projects that never had a file have work kept; `None` until they are counted.
-    without_file: Option<usize>,
-    counted: bool,
+    /// The projects that never had a file ECAD keeps the work of, the newest first.
+    pub(crate) without_file: Vec<Unfiled>,
+    /// They were looked for since Home is shown.
+    looked: bool,
+    /// Their notice was closed: it is not shown again before the next start.
+    pub(crate) without_file_closed: bool,
     /// The project being opened opens at its checks.
     pub(crate) at_checks: bool,
     /// The entry a file is looked for, in the app's own path dialog.
@@ -125,7 +128,7 @@ impl App {
             // Read again when Home is shown again.
             self.recents.thumbs.clear();
             self.recents.asked.clear();
-            self.recents.counted = false;
+            self.recents.looked = false;
         }
         let home = self.home_shown() && self.recents.thumbs.is_empty();
         if let Some(wait) = open.ok().flatten().and_then(|o| self.picture_of_page(&o, home)) {
@@ -261,20 +264,22 @@ impl App {
         self.recents.looks.ask(ask, move || wake.request_repaint());
     }
 
-    /// Have the projects that never had a file counted, once each time Home is shown.
+    /// Have the projects that never had a file looked for, once each time Home is shown.
     pub(crate) fn look_for_unfiled(&mut self, ctx: &egui::Context) {
-        if std::mem::replace(&mut self.recents.counted, true) {
+        if std::mem::replace(&mut self.recents.looked, true) {
             return;
         }
         if let Some(dir) = crate::shell::host::host().settings.dir() {
             let wake = ctx.clone();
-            self.recents.looks.count_without_file(dir.to_path_buf(), move || wake.request_repaint());
+            self.recents.looks.find_without_file(dir.to_path_buf(), move || wake.request_repaint());
         }
     }
 
     fn take_found(&mut self, ctx: &egui::Context, news: News) {
         self.recents.found.extend(news.files.into_iter().map(|(p, f)| (p.to_string_lossy().into_owned(), f)));
-        self.recents.without_file = news.without_file.or(self.recents.without_file);
+        if let Some(all) = news.without_file {
+            self.recents.without_file = all;
+        }
         self.take_pictures(ctx);
     }
 
@@ -297,12 +302,11 @@ impl App {
         self.recents.found.get(path).filter(|_| !is_open).cloned().unwrap_or_default()
     }
 
-    /// The newest project on the list with work that did not get into its file, how many more there are, and how many that
-    /// never had a file.
-    pub(crate) fn work_kept(&self, open: Option<&str>) -> (Option<(&Recent, Work)>, usize, usize) {
+    /// The newest project on the list with work that did not get into its file, and how many more there are.
+    pub(crate) fn work_kept(&self, open: Option<&str>) -> (Option<(&Recent, Work)>, usize) {
         let mut with = self.shell.views.recent.iter().filter_map(|r| self.found_at(&r.path, open).work.map(|w| (r, w)));
         let first = with.next();
-        (first, with.count(), self.recents.without_file.unwrap_or(0))
+        (first, with.count())
     }
 
     /// Keep the project at `path` at the top of the list, or no more.
@@ -325,12 +329,24 @@ impl App {
         self.recents.at_checks = self.files.opening.is_some() || self.files.after_close.is_some();
     }
 
-    /// Open the project ECAD kept the work of that never had a file, in place of the open one.
-    pub(crate) fn open_unfiled(&mut self) {
-        self.recents.without_file = None;
-        self.recents.counted = false;
+    /// Open the project that never had a file whose work is in `journal`, in place of the open one.
+    pub(crate) fn open_unfiled(&mut self, journal: PathBuf) {
+        self.forget_unfiled(&journal);
         self.shell.home.open = false;
-        self.close_then(AfterClose::Unfiled);
+        self.close_then(AfterClose::Unfiled(journal));
+    }
+
+    /// Offer the work in `journal`, of a project that never had a file, no more. It stays in the settings folder.
+    pub(crate) fn let_go_unfiled(&mut self, journal: &std::path::Path) {
+        match ecad_engine::project::journal::let_go(journal) {
+            Ok(_) => self.forget_unfiled(journal),
+            Err(e) => self.show_error(e.to_string()),
+        }
+    }
+
+    fn forget_unfiled(&mut self, journal: &std::path::Path) {
+        self.recents.without_file.retain(|u| u.journal != journal);
+        self.recents.looked = false;
     }
 
     /// Offer the daily copies of the file at `path`, which is not there.

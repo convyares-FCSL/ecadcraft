@@ -340,7 +340,7 @@ pub(crate) struct NewProject {
 }
 
 /// What follows the close that New or Open started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AfterClose {
     /// Create a new project.
     New,
@@ -348,8 +348,8 @@ pub enum AfterClose {
     Open,
     /// Open the sample asked for, to look at only.
     Sample,
-    /// Open the kept work of a project that never had a file.
-    Unfiled,
+    /// Open the kept work of a project that never had a file: its journal in the settings folder.
+    Unfiled(PathBuf),
 }
 
 /// The ECAD command field.
@@ -544,7 +544,7 @@ impl App {
                 }
             }
             None => {
-                t.open_untitled();
+                t.open_untitled(None);
             }
         }
         if let Some(timing) = timing {
