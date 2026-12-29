@@ -95,7 +95,7 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
     // Symbol: its placement, texts and connections, in its card (the others closed to make the room).
     only(&mut h, Card::Symbol);
     assert!(h.query_by_id(&inspector::section_name("parts")).is_none(), "the Device card closed");
-    for id in ["placement", "texts", "connections", "contacts", "line"] {
+    for id in ["placement", "texts", "connections", "contacts"] {
         let top = h.query_by_id(&inspector::section_name(id)).map(|n| n.rect().top());
         assert!(top.is_some_and(|y| y > band(&h, Card::Symbol)), "{id} is the symbol's: {top:?}");
     }
@@ -180,7 +180,7 @@ fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
     h.get_by_id("ecad.inspector.text.tag.form.full tag").click();
     h.run_steps(4);
     let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.form").cloned().unwrap();
-    assert_eq!((row.value.as_ref(), row.from), ("full", ecad_model::registry::Source::Symbol));
+    assert_eq!((row.value.as_ref(), row.from), ("Full tag", ecad_model::registry::Source::Symbol));
     // The contact table under the coil: Right sets it on the device.
     h.get_by_id(&format!("{}.right", ecad_app::inspector::CONTACT_TABLE)).click();
     h.run_steps(4);

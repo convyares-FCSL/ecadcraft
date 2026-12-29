@@ -80,7 +80,7 @@ pub(crate) static DEVICE_LOCATION_SHOW: Entry = entry("text.device_location.show
 /// Read for (symbol, device, page, project): the device's function on the small lines.
 pub(crate) static FUNCTION_SHOW: Entry = entry("text.function.show", "Function shown at a symbol", SHOW_PLACE, SPGO);
 /// Where the place of a symbol's coil or contacts prints.
-pub(crate) static PLACE_SIDE: Entry =
+pub static PLACE_SIDE: Entry =
     entry("text.place.side", "Place of the coil or contacts", Kind::Choice(<ecad_model::look::PlaceSide as ecad_model::Word>::WORDS), SP);
 pub(crate) static CONTINUATION_NAME_SHOW: Entry = entry("text.continuation_name.show", "Reference name shown", SHOW, SPGO);
 pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPGO);

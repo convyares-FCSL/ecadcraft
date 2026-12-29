@@ -6,14 +6,15 @@
     "inspector.texts.full_tag": "Full tag",
     "inspector.texts.all_on": "All on",
     "inspector.texts.some_on": "{on} on",
-    "registry.value.where_it_differs": "Where it differs",
-    "registry.value.full": "full",
+    "registry.value.where_it_differs": "Only where it differs from the page",
     "checks.which.the_symbol": "the symbol {tag}",
     "checks.which.a_symbol": "a symbol",
     "checks.which.the_frame_edge": "the edge of the frame",
     "settings.text_styles.panel_tag": "Tag on a panel or PLC sheet",
     "defaults.text.panel_tag.style": "Style of tags on panels and PLC sheets",
-    "settings.topic.beside_a_symbol": "Texts beside a symbol"
+    "settings.topic.beside_a_symbol": "Texts beside a symbol",
+    "settings.choice.under_the_description": "Under the description",
+    "settings.choice.opposite_the_tag": "Opposite the tag"
   },
   "fr": {
     "settings.defaults.contact_table_gap": "Tableau des contacts sous sa bobine",
@@ -22,14 +23,15 @@
     "inspector.texts.full_tag": "Repère complet",
     "inspector.texts.all_on": "Tous affichés",
     "inspector.texts.some_on": "{on} affichés",
-    "registry.value.where_it_differs": "S'il diffère",
-    "registry.value.full": "complet",
+    "registry.value.where_it_differs": "Seulement s'il diffère de la page",
     "checks.which.the_symbol": "le symbole {tag}",
     "checks.which.a_symbol": "un symbole",
     "checks.which.the_frame_edge": "le bord du cadre",
     "settings.text_styles.panel_tag": "Repère sur une platine ou une feuille API",
     "defaults.text.panel_tag.style": "Style des repères sur platines et feuilles API",
-    "settings.topic.beside_a_symbol": "Textes à côté d'un symbole"
+    "settings.topic.beside_a_symbol": "Textes à côté d'un symbole",
+    "settings.choice.under_the_description": "Sous la description",
+    "settings.choice.opposite_the_tag": "À l'opposé du repère"
   },
   "de": {
     "settings.defaults.contact_table_gap": "Kontaktspiegel unter seiner Spule",
@@ -38,13 +40,14 @@
     "inspector.texts.full_tag": "Volles Kennzeichen",
     "inspector.texts.all_on": "Alle ein",
     "inspector.texts.some_on": "{on} ein",
-    "registry.value.where_it_differs": "Wo abweichend",
-    "registry.value.full": "vollständig",
+    "registry.value.where_it_differs": "Nur wo abweichend vom Blatt",
     "checks.which.the_symbol": "das Symbol {tag}",
     "checks.which.a_symbol": "ein Symbol",
     "checks.which.the_frame_edge": "den Rand des Rahmens",
     "settings.text_styles.panel_tag": "Kennzeichen auf Schaltschrank- oder SPS-Blatt",
     "defaults.text.panel_tag.style": "Stil der Kennzeichen auf Schaltschrank- und SPS-Blättern",
-    "settings.topic.beside_a_symbol": "Texte neben einem Symbol"
+    "settings.topic.beside_a_symbol": "Texte neben einem Symbol",
+    "settings.choice.under_the_description": "Unter der Beschreibung",
+    "settings.choice.opposite_the_tag": "Gegenüber dem Kennzeichen"
   }
 }

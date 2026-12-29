@@ -591,6 +591,8 @@ pub struct Row {
     pub key: &'static str,
     pub label: String,
     pub value: String,
+    /// Its stored word, of a choice or a switch.
+    pub word: String,
     /// Of a text that is shown or not: whether it is, on what is selected.
     pub on: bool,
     /// It is shown only where it is not the page's or the box's.
@@ -1108,6 +1110,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 differs: r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs),
                 on: ticks.as_ref().and_then(|t| t.get(e.key).copied()).unwrap_or_else(|| ecad_model::naming::words::flag(r.word()) != Some(false)),
                 value,
+                word: r.word().to_string(),
                 from: r.from,
                 here: target.filter(|(l, _)| e.allows(*l)),
                 choices: match e.kind {

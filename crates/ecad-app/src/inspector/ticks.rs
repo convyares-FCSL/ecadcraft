@@ -69,7 +69,7 @@ impl Inspector {
         ui.horizontal(|ui| {
             ui.add_space(space::L);
             let set = row.here.filter(|_| writable);
-            let mut at = usize::from(row.value == TagForm::Full.word());
+            let mut at = usize::from(row.word == TagForm::Full.word());
             let words = [tr!("cables.editor.tag"), tr!("inspector.texts.full_tag")];
             let id = format!("ecad.inspector.{}", row.key);
             let picked = ui.add_enabled_ui(set.is_some(), |ui| prim::Segmented::new(&mut at, &words).name(&id).show(ui)).inner.clicked;

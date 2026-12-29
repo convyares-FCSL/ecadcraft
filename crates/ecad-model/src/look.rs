@@ -294,7 +294,7 @@ impl ShowAs {
             ShowAs::Yes => Shown::On.label(),
             ShowAs::No => Shown::Off.label(),
             ShowAs::First => Shown::First.label(),
-            ShowAs::Differs => "Where it differs",
+            ShowAs::Differs => "Only where it differs from the page",
         }
     }
 }
