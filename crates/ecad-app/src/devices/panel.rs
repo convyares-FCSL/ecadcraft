@@ -232,7 +232,8 @@ pub struct DevicesPanel {
     pub pages: Pages<DeviceColumn>,
     /// The (project serial, change count) the table was brought up to.
     seen: Option<(u64, u64)>,
-    /// Power's currents the rows were read with (`None`: not kept yet).
+    /// The number of what the devices draw that the rows were read with ([`ecad_electrical::circuits::power_view::PowerView::drawn_now`];
+    /// `None`: not kept yet).
     drawn: Option<u64>,
     /// The page selection last followed (handles), so the table follows only a new one.
     followed: Vec<ecad_canvas::doc::Handle>,
