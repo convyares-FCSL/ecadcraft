@@ -745,7 +745,6 @@ Agreed ideas for after 0.7.1, most likely 0.8.0: the app opened to others. The o
 | TOOL-45 | Plugins: forms and panels of their own, drawn by the app | Not built | Owner |
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built | Owner |
 | AGT-4 | A chat with an agent inside the app, with forms and choices drawn in it | Not built | Owner |
-| SIM-18 | In Manage, steps of a test that run at the same time, and a loop that repeats some of its steps | Only a whole test repeats | Owner |
 
 **Files and history**
 
@@ -776,6 +775,12 @@ Agreed ideas for after 0.7.1, most likely 0.8.0: the app opened to others. The o
 Out of scope on purpose: hazardous areas, functional-safety calculations, and a 3D program of our own. 3D panel layout is done in
 SolidCraft, through the panel exchange file. A simulation (0.6.0) shows how a circuit behaves; it is never a proof of functional safety,
 and says so.
+
+**Simulation**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| SIM-18 | In Manage, steps of a test that run at the same time, and a loop that repeats some of its steps | Only a whole test repeats | Owner |
 
 ## Waiting for the owner
 
