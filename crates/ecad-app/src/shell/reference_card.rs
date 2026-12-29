@@ -1,4 +1,4 @@
-//! Add Reference's lines in the tool card: two ends joined or one for now, what the end is for, the first end once it is
+//! Add Reference's lines in the tool card: two ends joined or one alone, what the end is for, the first end once it is
 //! chosen, and the ends that wait for their other one, found by name, description, place or page.
 //!
 //! The choices are the tool's ([`ecad_engine::references::next::Choice`], a session default of the project), and picking a
@@ -86,7 +86,7 @@ impl App {
             Some(first) => first_end(ui, first),
             None => {
                 let mut at = usize::from(choice.one);
-                let words = [tr!("shell.reference_card.join_two_ends"), tr!("shell.reference_card.one_end_for_now")];
+                let words = [tr!("shell.reference_card.join_two_ends"), tr!("shell.reference_card.one_end")];
                 if Segmented::new(&mut at, &words).name(WHAT).fill_width().show(ui).response.changed() {
                     choice.one = at == 1;
                 }

@@ -1,7 +1,7 @@
 {
   "en": {
     "shell.reference_card.join_two_ends": "Join two ends",
-    "shell.reference_card.one_end_for_now": "One end for now",
+    "shell.reference_card.one_end": "One end",
     "shell.reference_card.such_as_to_psu": "such as TO PSU",
     "shell.reference_card.no_end_waits_click": "No other end waits: click where it goes, on any page.",
     "shell.reference_card.no_end_waits": "No reference waits for its other end.",
@@ -17,7 +17,7 @@
   },
   "fr": {
     "shell.reference_card.join_two_ends": "Relier deux extrémités",
-    "shell.reference_card.one_end_for_now": "Une seule pour l’instant",
+    "shell.reference_card.one_end": "Une extrémité",
     "shell.reference_card.such_as_to_psu": "par exemple VERS ALIM",
     "shell.reference_card.no_end_waits_click": "Aucune autre extrémité en attente : cliquez son emplacement, sur n’importe quelle page.",
     "shell.reference_card.no_end_waits": "Aucun renvoi n’attend son autre extrémité.",
@@ -33,7 +33,7 @@
   },
   "de": {
     "shell.reference_card.join_two_ends": "Zwei Enden verbinden",
-    "shell.reference_card.one_end_for_now": "Vorerst ein Ende",
+    "shell.reference_card.one_end": "Ein Ende",
     "shell.reference_card.such_as_to_psu": "z. B. ZUM NETZTEIL",
     "shell.reference_card.no_end_waits_click": "Kein anderes Ende wartet: Klicken Sie die Stelle an, auf einer beliebigen Seite.",
     "shell.reference_card.no_end_waits": "Kein Verweis wartet auf sein anderes Ende.",

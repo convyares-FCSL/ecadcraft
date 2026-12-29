@@ -145,7 +145,7 @@ cross-reference, continue and off-page).
 
 The first end leaves its page (**To**) and the other arrives (**From**).
 
-**One end for now.** Choose it in the [card](drawing.md#the-tool-card), and one end is placed alone: say **To**, it leaves here, or **From**, it
+**One end.** Choose it in the [card](drawing.md#the-tool-card), and one end is placed alone: say **To**, it leaves here, or **From**, it
 arrives here. Its place shows a red `?` while it waits for its other end. To finish it, start **Add reference** and:
 
 - click the end that waits, then where the other one goes; or
@@ -180,7 +180,7 @@ A **cable reference** (more about [cables](cables.md)) marks where a cable's wir
 other wires of another page (its signal cores on one page, its power cores on another), you need no
 reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
-1. On the first page choose **Add reference** and **One end for now**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
+1. On the first page choose **Add reference** and **One end**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
 2. On the other page choose **Add reference** and press Enter to take the cable that waits. Click
    where the cable arrives, then point the way the wires should run. ECAD draws short wires that are the same wires as on the
    first page, and a slash across them.

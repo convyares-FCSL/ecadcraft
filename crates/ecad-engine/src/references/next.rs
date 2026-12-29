@@ -1,4 +1,4 @@
-//! What Add Reference makes next: two ends joined or one for now, which way one goes, what the end is for, and the first end
+//! What Add Reference makes next: two ends joined or one alone, which way one goes, what the end is for, and the first end
 //! while its other one is chosen.
 //!
 //! The choice is a session default of the project: the tool reads it at each step and the window's card changes it. The
@@ -13,7 +13,7 @@ use ecad_model::{CableId, Document, PageId, Pt, RepresentationId};
 /// What the next reference is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Choice {
-    /// One end for now; else two ends are joined.
+    /// One end alone; else two ends are joined.
     pub one: bool,
     /// Which way an end made alone goes, offered first.
     pub direction: ReferenceDirection,

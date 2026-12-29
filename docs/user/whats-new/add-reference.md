@@ -1,6 +1,6 @@
 ## Two references joined by two clicks
 
-- **Add reference** joins two ends: click one, then the other, on any page. It is one step to undo. Or choose **One end for now** and finish it later: the ends that wait are listed in the card and found by number, name, description or page. See [References](../references.md#add-a-reference).
+- **Add reference** joins two ends: click one, then the other, on any page. It is one step to undo. Or choose **One end** and finish it later: the ends that wait are listed in the card and found by number, name, description or page. See [References](../references.md#add-a-reference).
 - An end can say what it is for, such as `TO PSU`. The description stands in front of the arrow, the wire's number behind it above the line, and the place of the other end below it, at the same places on every arrow.
 - Two wires of different potentials are joined only after ECAD has said so and you say **Yes**.
 - An erased arrow is gone, and its other end waits again.

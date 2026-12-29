@@ -20,7 +20,7 @@ fn meet(a: &Box2, b: &Box2) -> bool {
 /// What a number may not stand on: each symbol and arrow of `page`, and each text drawn on it but the wires' own.
 struct Page {
     numbers: Vec<WireLabel>,
-    /// The symbols and the texts, each with what it is.
+    /// The symbols and the texts, each with what it is: a text's box is as wide as its font prints it.
     things: Vec<(String, Box2)>,
     lines: Vec<(RepresentationId, Pt, Pt)>,
 }
@@ -40,7 +40,9 @@ impl Page {
             for e in pg.entities_of(p, page).iter().filter(|e| e.common.layer != ecad_electrical::wires::LABEL_LAYER) {
                 if let Some(text) = e.kind.text() {
                     let b = ecad_canvas::doc::entity_bounds(&drawing, e, 0);
-                    things.push((format!("{text:?}"), (Pt::new(b.min.x, b.min.y), Pt::new(b.max.x, b.max.y))));
+                    let guess = (Pt::new(b.min.x, b.min.y), Pt::new(b.max.x, b.max.y));
+                    let font = ecad_canvas::fonts::TextFont::resolve(&drawing.text_style(&text.style).expect("its style is in the drawing").font);
+                    things.push((format!("{text:?}"), ecad_engine::dev::page_faults::in_its_font(&font, text, guess)));
                 }
             }
             let line = |s: &Subject| if let Subject::Route(r) = s { d.routes()[r].points.clone() } else { Vec::new() };

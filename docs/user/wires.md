@@ -481,7 +481,7 @@ renumbers another net.
 
 **Where a number stands.** The program puts a number at the middle of its wire's longest straight, and never on a symbol, a
 reference arrow, another text or the outline of a location box while the wire has a free place: it goes to the other side of the wire, further along it, or to
-another straight of the same line. When a number put inline has no room, the number beside it moves along its own wire.
+another straight of the same line. It starts at least 2.5 mm from the end of a reference arrow's texts, which stand in the same line. When a number put inline has no room, the number beside it moves along its own wire.
 Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
 it, whatever is there.
 

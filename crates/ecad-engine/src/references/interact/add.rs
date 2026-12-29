@@ -1,5 +1,5 @@
 //! The interactive form of Add Reference, the same for a wire and a cable. Two ends are joined: one is clicked, then the
-//! other, on any page. Or one end is made for now: what it is of, To or From, the link, the place.
+//! other, on any page. Or one end is made alone: what it is of, To or From, the link, the place.
 //! Like every ECAD form it only collects and resolves values; each commit runs `addreference`, or `setprop` where both ends
 //! are drawn already.
 //!
@@ -11,7 +11,7 @@
 //!   ([`ecad_electrical::references::waiting`]). The first leaves its page (To) and the other arrives (From), unless one of
 //!   them waits and says so itself. The first end is kept with the session's choice ([`crate::references::next`]).
 //! - Two wires of different potentials are joined after the person was told and said yes.
-//! - One end for now: a cable's link is one of its ends that wait on another page, or none yet. A wire's is joined later,
+//! - One end alone: a cable's link is one of its ends that wait on another page, or none yet. A wire's is joined later,
 //!   or by the name typed at the start.
 //! - A From end of a cable that is not drawn on this page yet draws its wires: the place, then their direction and length.
 //! - Of several selected wires each is asked for its link in turn. A wire added by hand asks for the next one; Enter ends.
@@ -50,7 +50,7 @@ const MAX_OFFERED: usize = 6;
 /// Linked to no end yet.
 const NONE_YET: &str = "None yet";
 /// What the two ways are called where a person reads them.
-const ENDS: &[(&str, &str)] = &[("OneEnd", "One end for now"), ("TwoEnds", "Join two ends")];
+const ENDS: &[(&str, &str)] = &[("OneEnd", "One end"), ("TwoEnds", "Join two ends")];
 const NOTHING_OF: &str = "That has no reference: click a wire, a cable or a free place.";
 
 /// `addreference`: step by step, from what is selected or clicked.
