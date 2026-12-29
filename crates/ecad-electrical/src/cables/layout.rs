@@ -18,11 +18,12 @@
 //! This module excludes measuring text with fonts and drawing: the engine's `draw` turns
 //! [`Part`]s into entities.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cables::slash::ShownSlash;
 use crate::cables::words::{FlagShape, FlagSide, MAX_CORE_CHARS, flag_shape, label_height, shorten};
-use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
+use ecad_model::connectivity::derive::{CableReference, MAX_REFERENCES_PER_CABLE, cable_references_of};
 use ecad_model::look::TextKind;
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteEnd, RouteId, Subject, WireId};
 
@@ -232,23 +233,9 @@ pub const REFERENCE_PLACEHOLDER: &str = "/?";
 pub const ORPHAN_ACI: u8 = crate::references::cables::ORPHAN_ACI;
 
 /// The text a reference end shows: the live reference (`/2.3`), or
-/// `/?` for an orphan. The one function both the marker and the hover take it from.
+/// `/?` for an orphan.
 pub fn reference_text(doc: &Document, reference: RepresentationId) -> String {
-    reference_marker(doc, reference).0
-}
-
-/// [`reference_text`] with whether the end is an orphan (drawn red).
-pub(crate) fn reference_marker(doc: &Document, reference: RepresentationId) -> (String, bool) {
-    let (text, orphan, _) = reference_marker_side(doc, reference);
-    (text, orphan)
-}
-
-/// [`reference_marker`] with the side its flag sits on (the direction away from the wires).
-fn reference_marker_side(doc: &Document, reference: RepresentationId) -> (String, bool, FlagSide) {
-    match crate::references::cables::marker_text_dir(doc, reference) {
-        Some((text, orphan, dir)) => (text, orphan, FlagSide::away(dir)),
-        None => (REFERENCE_PLACEHOLDER.to_string(), true, FlagSide::Right),
-    }
+    crate::references::cables::marker_text(doc, reference).map_or_else(|| REFERENCE_PLACEHOLDER.to_string(), |(text, _)| text)
 }
 
 // ---------------------------------------------------------------- what is drawn
@@ -447,8 +434,11 @@ fn markers_of(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn ec
         .iter()
         .filter_map(|(id, r, at)| {
             let at = *at;
-            let (text, orphan, side) = reference_marker_side(doc, *id);
-            let text = shorten(&text, 64);
+            let (text, orphan, side) = match idx.reference(doc, *id) {
+                Some(r) => (r.text.as_str(), r.orphan, FlagSide::away(r.text_dir)),
+                None => (REFERENCE_PLACEHOLDER, true, FlagSide::Right),
+            };
+            let text = shorten(text, 64);
             let h = look.text_style(doc, TextKind::Reference).height;
             let width = look.text_width(doc, TextKind::Reference, &text);
             let through = cores_through(doc, idx, cable, at, (references.len() > 1).then_some((*r, open.as_slice())));
@@ -1315,6 +1305,7 @@ pub(crate) struct PageIndex<'a> {
     items: BTreeMap<CorePosition, Vec<(ItemId, &'a Primitive)>>,
     lines: BTreeMap<RouteId, Vec<&'a ecad_model::Representation>>,
     cables: BTreeMap<CableId, Vec<(RepresentationId, &'a ecad_model::Representation)>>,
+    references: OnceCell<BTreeMap<RepresentationId, CableReference>>,
 }
 
 impl<'a> PageIndex<'a> {
@@ -1325,8 +1316,14 @@ impl<'a> PageIndex<'a> {
 
     /// [`PageIndex::new`] with the wires of the page's lines read by the caller.
     fn with(doc: &'a Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId) -> PageIndex<'a> {
-        let mut idx =
-            PageIndex { routes: BTreeMap::new(), prims: BTreeMap::new(), items: BTreeMap::new(), lines: BTreeMap::new(), cables: BTreeMap::new() };
+        let mut idx = PageIndex {
+            routes: BTreeMap::new(),
+            prims: BTreeMap::new(),
+            items: BTreeMap::new(),
+            lines: BTreeMap::new(),
+            cables: BTreeMap::new(),
+            references: OnceCell::new(),
+        };
         for (id, r) in doc.representations_on(page) {
             match r.subject {
                 Subject::Route(x) => {
@@ -1363,6 +1360,16 @@ impl<'a> PageIndex<'a> {
             }
         }
         idx
+    }
+    /// What reference end `id` of a cable on the page says. The page's references are worked out together, when the first
+    /// is asked for: each reads the order of the whole book.
+    fn reference(&self, doc: &Document, id: RepresentationId) -> Option<&CableReference> {
+        let of_page = || {
+            let on_page = self.cables.iter().filter(|(_, reps)| reps.iter().any(|(_, r)| crate::references::cables::is_reference(r)));
+            let cables: BTreeSet<CableId> = on_page.map(|(k, _)| *k).collect();
+            cable_references_of(doc, &cables).into_iter().map(|r| (r.reference, r)).collect()
+        };
+        self.references.get_or_init(of_page).get(&id)
     }
     fn route(&self, w: CorePosition) -> Option<&'a Primitive> {
         self.routes.get(&key(w)).map(|(_, p)| *p)

@@ -122,6 +122,16 @@ pub enum Node {
     Page { id: PageId, depth: usize, position: usize },
 }
 
+thread_local! {
+    static BUILT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has worked out a book order: what a test counts to see that a page or an edit works it out
+/// a fixed number of times, not once for each thing it shows.
+pub fn books_built() -> u64 {
+    BUILT.with(std::cell::Cell::get)
+}
+
 /// The book order of a document's pages, with the tree it comes from.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Book {
@@ -158,6 +168,7 @@ impl Outline {
 
     /// The book order of this outline.
     pub fn book(&self) -> Book {
+        BUILT.with(|c| c.set(c.get() + 1));
         // Children per parent (None = top level), each list in its stored order.
         let mut pages_in: BTreeMap<Option<FolderId>, Vec<PageId>> = BTreeMap::new();
         for p in &self.page_order {
