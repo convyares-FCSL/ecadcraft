@@ -649,6 +649,7 @@ Made in the same way as the first six, by the same tool (SYM-42).
 | UI-4 | An editor in its own window, for a second screen: the drawing on one, and Devices, Terminals or any other list on the other | Not built | Owner |
 | UI-37 | A **high contrast** theme | Light, dark and full dark (UI-1) | Owner |
 | UI-71 | A **warm** theme with a cream page; the themes people commonly use elsewhere are looked at first, and the colours are our own | Light, dark and full dark (UI-1) | Owner |
+| TOOL-49 | **ECADCraft to try in the browser,** on the website, before downloading: the demo project in memory, with nothing saved and no PLC or 3D link. A short trial build first, to answer three things before more is made: whether it builds, how large the download is, and whether the demo runs smoothly. The desktop program stays the product | Desktop only; the core crates that hold the drawing touch no files or network, while saving, history and printing do | Owner |
 
 ## Release 0.6.0: Simulation
 
@@ -671,7 +672,7 @@ comes after it, in 0.7.2.
 | SIM-10 | **What flows, drawn on the page:** each potential in its colour while it is live, the way the current goes, and volts and amps on the wires, each switched on and off. The figures come from the supplies and the ratings of the loads: a steady picture, not a wave form, and a figure that is not known is left out | Not built | Owner |
 | SIM-11 | **Manage:** how it runs (speed, step, how each device stands at the start), the tests in a list at the left, many small ones, each with notes, repeats and faults, **Run all**, a PDF of the results (a summary, then a page for each test you tick), and the results of each run with its date, its revision and its graph, kept on this computer, compared with an earlier one, or added to the project as a page. Design first. Stores | Not built | Owner |
 | SIM-12 | **What would go wrong, goes wrong.** A breaker, a fuse or a supply that carries more than its rating trips by itself after a time; a device on more voltage than it is made for (400 V on a 230 V motor) breaks; one on too little does not pull in. It flashes on the page and says why in one line, and stays so until it is reset or mended. A test can wait for it. The times are simple to start with, and come from the trip curves once CHK-52 has them | Not built | Owner |
-| TOOL-32 | macOS and a browser looked into: a written answer, with what each would cost to make and to keep, before anything is built | Desktop only, Windows and Linux; the website speaks of a sandbox | Owner |
+| TOOL-32 | macOS and a browser looked into: a written answer, with what each would cost to make and to keep, before anything is built. A page to try it in the browser is TOOL-49 | Desktop only, Windows and Linux; the website speaks of a sandbox | Owner |
 
 ## Release 0.7.0: proof for the finished machine
 
