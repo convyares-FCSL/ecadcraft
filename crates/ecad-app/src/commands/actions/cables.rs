@@ -5,7 +5,7 @@ use ecad_engine::cables::commands::ViewParam;
 
 /// The tools of the Cable group.
 pub(crate) const TOOLS: &[Action] = &[
-    tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
+    tool("cable.slash", "cableslash", "Cable", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
     tool("cable.mark", "cablemark", "Cable mark (twist or screen)", Icon::Cable, ToolGroup::Cable, 1, &["twisted pair", "twist", "screen", "shield"]),
 ];

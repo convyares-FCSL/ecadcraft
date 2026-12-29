@@ -1223,10 +1223,6 @@
     "en": "cable on another page",
     "status": "draft"
   },
-  "commands.actions.cable_slash": {
-    "en": "Cable slash",
-    "status": "draft"
-  },
   "commands.actions.slot": {
     "en": "Slot…",
     "status": "draft"
@@ -2065,10 +2061,6 @@
   },
   "commands.tools.cable_join": {
     "en": "Cable Join",
-    "status": "draft"
-  },
-  "commands.tools.cable_slash": {
-    "en": "Cable Slash",
     "status": "draft"
   },
   "commands.tools.cable_view": {
