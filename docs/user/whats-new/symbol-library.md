@@ -4,6 +4,6 @@
 - **Favourites**: right-click a symbol to keep it at the top of the list, in every project.
 - Right-click also edits a symbol, copies a built-in one to the project, or starts a new symbol from one. See [Library](../library.md#the-symbol-library-panel).
 - The search shows the project's own symbols before the built-in ones.
-- **Device** opens the Symbol library itself, also when it was shut or hidden, and puts the panels back afterwards. **Connector** is a tile in it. What you can set before the click is in the **Device** panel at the right: another symbol, how it is turned, the tag, the contacts, and whether it is a new device or one more symbol of one there is. See [Devices](../devices.md#place-a-device).
+- **Device** opens the Symbol library itself, also when it was shut or hidden, and puts the panels back afterwards. **Connector** is a tile in it. What you can set before the click is in **Device properties** at the right: another symbol, how it is turned, the tag, the contacts, and whether it is a new device or one more symbol of one there is. See [Devices](../devices.md#place-a-device).
 - **P** goes back to the Symbol library for another symbol, and types nothing.
 - A name stands on two lines under its picture. The pictures keep one size: a wider panel shows more of them in a row.

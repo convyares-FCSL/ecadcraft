@@ -2,7 +2,7 @@
 //! thumbnails, ticks and footer, Devices' grouping with "Not on a page yet" first, History's
 //! sections, the page well's hover preview, and the screenshots.
 
-use crate::common::{self, Opts};
+use crate::common::{self, ById, Opts};
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::pages::project_panel;
 use ecad_app::shell::app::App;
@@ -156,14 +156,14 @@ fn devices_groups_by_location_with_not_on_a_page_yet_first() {
     h.state_mut().toggle_panel(LeftTab::Devices);
     h.run_steps(4);
     for g in ecad_app::devices::panel::Grouping::ALL {
-        assert!(h.query_by_label(&format!("Group by {}", g.label())).is_some(), "{g:?}");
+        assert!(h.query_by_label(g.label()).is_some(), "{g:?}");
     }
     assert_eq!(h.state().panel.devices.grouping, ecad_app::devices::panel::Grouping::Location);
     assert!(h.query_all_by_label_contains("Device -K").count() > 0, "the device is listed");
-    h.get_by_label("Group by Type").click();
+    h.get_by_label("By type").click();
     h.run_steps(3);
     assert_eq!(h.state().panel.devices.grouping, ecad_app::devices::panel::Grouping::Type);
-    assert!(h.query_by_label_contains("Group -K").is_some(), "grouped by its tag's letter");
+    assert!(h.query_by_label_contains("Group K").is_some(), "grouped by its tag's letter");
 }
 
 /// Location groups by the location stored on the device. A
@@ -344,7 +344,7 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     // Browser pinned by its header's pin: opening History leaves it open and folds Devices.
     h.state_mut().open_card(Card::Browser);
     h.run_steps(3);
-    h.get_by_label("Pin Browser").click();
+    h.get_by_label("Pin Page browser").click();
     h.run_steps(2);
     h.state_mut().open_card(Card::History);
     h.run_steps(3);
@@ -365,7 +365,7 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     h.state_mut().open_card(Card::History);
     assert!(h.state().card_is_open(Card::Device), "a free card has no neighbours");
     // Typed: `ui.pin` pins a card, `ui.autocollapse off` stops the folding; a word that is neither is refused.
-    h.state_mut().pin_command("ui.pin devices on");
+    h.state_mut().pin_command("ui.pin device_browser on");
     assert!(h.state().shell_state().card_open.is_pinned(Card::Devices));
     h.state_mut().auto_collapse_command("ui.autocollapse maybe");
     assert!(h.state().shell_state().card_open.auto_collapse, "refused: unchanged");
@@ -373,4 +373,85 @@ fn opening_a_card_folds_its_unpinned_neighbours_in_the_column_it_is_in() {
     h.state_mut().open_card(Card::Devices);
     h.state_mut().open_card(Card::Browser);
     assert!(h.state().card_is_open(Card::Device) && h.state().card_is_open(Card::Devices), "nothing folds by itself");
+}
+
+/// View ▸ Panels lists every panel in one order, with the side it stands at; Left and Right move it to its place there.
+#[test]
+fn view_panels_puts_each_panel_left_or_right_in_one_order() {
+    use ecad_app::shell::cards::{Card, Column};
+    let mut h = harness();
+    for button in ["View", "Panels"] {
+        h.get_by_label(button).click();
+        h.run_steps(4);
+    }
+    let listed: Vec<(String, f32)> =
+        Card::ALL.iter().map(|c| (c.name().to_string(), h.get_by_id(&format!("ecad.panels.{}.left", c.word())).rect().center().y)).collect();
+    let names: Vec<&str> = listed.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Page browser",
+            "Device browser",
+            "Symbol library",
+            "History",
+            "Page properties",
+            "Device properties",
+            "Symbol properties",
+            "Check",
+            "Agent"
+        ]
+    );
+    assert!(listed.windows(2).all(|w| w[0].1 < w[1].1), "{listed:?}");
+    h.get_by_id("ecad.panels.device_browser.right").click();
+    h.run_steps(4);
+    let places = h.state().shell_state().cards.normalized();
+    assert_eq!(places.column_of(Card::Devices), Some(Column::Right));
+    assert_eq!(places.right[..2], [Card::Devices, Card::Page], "before the panels that come after it");
+    h.get_by_id("ecad.panels.device_browser.left").click();
+    h.run_steps(4);
+    assert_eq!(h.state().shell_state().cards.normalized().left, [Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History]);
+    assert!(h.state().ribbon.panels, "the list stays open");
+}
+
+/// Agent is a panel of its own: it opens under the device's properties, beside a table too, and closing it leaves them.
+#[test]
+fn the_agent_panel_never_takes_the_place_of_the_device_s_properties() {
+    use ecad_app::shell::cards::Card;
+    use ecad_app::shell::state::Workspace;
+    let mut h = harness();
+    h.state_mut().pin_card(Card::Device, true);
+    for w in [Workspace::Draw, Workspace::Devices] {
+        h.state_mut().set_workspace(w);
+        h.state_mut().open_card(Card::Device);
+        h.state_mut().set_agent_panel(true);
+        h.run_steps(4);
+        let body = |h: &Harness<'static, App>, c: Card| h.state().shell.slots.and_then(|s| s.bodies[c.index()]);
+        let (device, agent) = (body(&h, Card::Device).expect("Device is open"), body(&h, Card::Agent).expect("Agent is open"));
+        assert!(agent.top() > device.bottom() && agent.is_positive(), "{w:?}: {device:?} {agent:?}");
+        h.state_mut().set_agent_panel(false);
+        h.run_steps(4);
+        assert!(body(&h, Card::Device).is_some() && body(&h, Card::Agent).is_none(), "{w:?}");
+    }
+}
+
+/// View > Panels open on the demo, dark, as pictures.
+#[test]
+fn look_check_view_panels() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (w, high) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        let tmp = tempfile::Builder::new().prefix("ecad-look-panels-").tempdir().unwrap();
+        let path = crate::checks::ui::demo_file(tmp.path());
+        let deltas = crate::canvas::mouse::Deltas::default();
+        let mut h = super::look::window(w, high, deltas.clone());
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(8);
+        for button in ["View", "Panels"] {
+            h.get_by_label(button).click();
+            h.run_steps(8);
+        }
+        drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("view-panels-{high}.png"))));
+    }
 }

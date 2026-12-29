@@ -127,7 +127,8 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     ok(&mut h, &format!(r#"openpage {{"page":"{}"}}"#, cover.hex()));
     ok(&mut h, "zoom e");
     h.run_steps(6);
-    // Only the Page card open, so its rows have the column's room.
+    // Only the Page card open and Agent off, so its rows have the column's room.
+    h.state_mut().set_card_on(ecad_app::shell::cards::Card::Agent, false);
     for c in ecad_app::shell::cards::Card::SELECTION {
         h.state_mut().shell.state.card_open.open[c.index()] = c == ecad_app::shell::cards::Card::Page;
     }

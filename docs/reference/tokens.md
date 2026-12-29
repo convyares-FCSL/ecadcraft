@@ -284,7 +284,7 @@ Tool icons echo the schematic.
 | `icon.wire_set` | Several wires | Three lanes round one bend (Multi-wire) |
 | `icon.cable_bundle` | Cable tools | Three leads tied by two strokes (the Cable group) |
 | `icon.location_box` | Location tools | A dashed box with a marked corner (the Location group) |
-| `icon.device_grid` | Devices panel | Three squares and a plus (the Devices panel) |
+| `icon.device_grid` | Device browser | Three squares and a plus |
 | `icon.share` | Share | An arrow rising out of a tray (the top bar) |
 | `icon.home` | Home | A house (the title bar's home page) |
 | `icon.save` | Save | A disk with its label |

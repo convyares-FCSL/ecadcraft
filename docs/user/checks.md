@@ -8,7 +8,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks screen from anywhere. The count follows a moment after each edit.
+  `No problems`. Click it, or press F8, to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Publish and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
@@ -21,7 +21,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
   Excel** have them all, open or closed. The notes come in the order of [the list of checks](#every-check).
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
-- **Properties ▸ Checks** shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
+- The **Check** panel shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
   every check on that page, those on its wires, points and devices too. With something selected it lists the checks on that:
   a device and the symbol picked, a wire, a line, a cable, an arrow, or several of them together; the checks on the page
   itself stay above, with how many more there are on other things on the page. Here and in every other panel too, two or more notes of one

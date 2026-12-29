@@ -283,10 +283,10 @@ pub(super) fn no_poles(doc: &Document, c: DeviceId) -> Vec<Check> {
             .with("in", p.fed_at.join(", "))
             .with("out", p.feeds.join(", ")),
         None if by_output => Sentence::new(
-            "{tag} has no output marked: ECAD can't tell what it protects. Label each output with its number, and set its side to Output in Properties, Symbol, Connection points",
+            "{tag} has no output marked: ECAD can't tell what it protects. Label each output with its number, and set its side to Output in Symbol properties, under Connection points",
         ),
         None => Sentence::new(
-            "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points",
+            "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Symbol properties, under Connection points",
         ),
     };
     let (page, at) = super::places::connection_point_place(doc, *first);

@@ -178,10 +178,6 @@ impl App {
         if let Some(to) = self.shell.state.table_export.take() {
             self.head_action(ui.ctx(), HeadAction::Export(to));
         }
-        // Properties is the only card beside a table: Layout and Checks open it instead.
-        if self.shell.state.right_tab != crate::shell::RightTab::Agent {
-            self.shell.state.right_tab = crate::shell::RightTab::Device;
-        }
         let open = self.project_open();
         if open {
             // The views below read Reports' kept models.
@@ -367,9 +363,6 @@ impl App {
 
     /// Cables in `main`: its three panels (the cable, the cable drawn, its cores), straight on the backdrop.
     fn cables_view(&mut self, ui: &mut egui::Ui, main: Rect) {
-        if self.shell.state.right_tab != crate::shell::RightTab::Agent {
-            self.shell.state.right_tab = crate::shell::RightTab::Device;
-        }
         if !self.project_open() {
             return;
         }
@@ -408,9 +401,6 @@ impl App {
 
     /// PLC in `main`: its three panels, straight on the backdrop.
     fn plc_view(&mut self, ui: &mut egui::Ui, main: Rect) {
-        if self.shell.state.right_tab != crate::shell::RightTab::Agent {
-            self.shell.state.right_tab = crate::shell::RightTab::Device;
-        }
         if !self.project_open() {
             return;
         }

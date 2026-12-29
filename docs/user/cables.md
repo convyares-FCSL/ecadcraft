@@ -30,7 +30,7 @@ too: its core moves onto the wire when the line is finished.
 cable …; a wire can be in only one cable.` The prompt stays, so you can try another point.
 
 **An existing cable.** Type `C` (Cable) at the prompt, then a cable's tag, or Enter for **New**:
-the slash then assigns that cable. While the tool runs, the Device panel lists **New cable**, the
+the slash then assigns that cable. While the tool runs, Device properties lists **New cable**, the
 cables not drawn yet, and the drawn cables. A slash with a drawn cable's tag shows that cable again, on
 any page and as often as you need it on one page: the wires it crosses that are already the cable's
 cores are shown again, and wires in no cable become new cores of it (the next spare cores of its offer,

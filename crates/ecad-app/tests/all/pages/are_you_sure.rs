@@ -1,7 +1,7 @@
 //! The question before a command that changes a lot at once, on the demo: Renumber pages and deleting pages ask it, No and
 //! Esc change nothing, Yes and Enter do it in one step, and an agent's command does not wait on it.
 
-use ecad_app::pages::project_panel::{self, Action, PAGES_TAB};
+use ecad_app::pages::project_panel::{self, Action};
 use ecad_app::shell::sure::{DIALOG, NO, YES};
 use ecad_model::PageId;
 use eframe::egui::{Key, Modifiers};
@@ -40,7 +40,7 @@ fn out_of_order(tag: &str) -> (tempfile::TempDir, H) {
     let (tmp, mut h, _) = demo(tag);
     let first = doc(&mut h).page_order()[0];
     ok(&mut h, &format!("pageprops {}", json!({"page": first, "number": "40"})));
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     (tmp, h)
 }
 
@@ -77,7 +77,7 @@ fn deleting_pages_asks_and_keeps_them_picked_until_yes() {
         let d = doc(&mut h);
         d.page_order().iter().filter(|p| d.pages()[p].kind.enclosure().is_none()).take(2).copied().collect()
     };
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     h.state_mut().panel.picked.set(pages.iter().copied());
     h.run_steps(3);
     let before = head(&mut h);

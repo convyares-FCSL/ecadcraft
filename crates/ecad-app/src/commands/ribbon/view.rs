@@ -23,11 +23,7 @@ pub(crate) const VIEW: &[Group] = &[
     g(
         SIDE_PANELS,
         3,
-        &[
-            b(SIDE_PANELS, Icon::Properties, None, Run::Shell(ShellRun::SidePanels)),
-            b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
-            b("Filters", Icon::Filter, None, Run::Shell(ShellRun::Filters)),
-        ],
+        &[b(SIDE_PANELS, Icon::Properties, None, Run::Shell(ShellRun::SidePanels)), b("Filters", Icon::Filter, None, Run::Shell(ShellRun::Filters))],
         &[],
     ),
     g(

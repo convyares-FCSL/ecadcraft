@@ -1,8 +1,8 @@
 //! The slots of the wheel, object by object, on the demo project: what each runs, by its name.
 
 use ecad_app::commands::actions::{self, Action};
+use ecad_app::shell::ListsView;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::{ListsView, RightTab};
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_engine::pointer::kind::Target;
 use ecad_model::objects::panel::PanelItemKind;
@@ -58,18 +58,17 @@ fn type_in_the_box(h: &mut H, text: &str) {
     assert!(h.state().dialogs.name_box.is_none(), "{:?}", h.state().dialogs.name_box);
 }
 
-/// Properties opens the right panel with it shut, and with another tab in front.
+/// Properties opens the right panel with it shut, and with the Agent panel open.
 fn properties_opens(h: &mut H, target: &Target) {
     for shut in [true, false] {
         if shut {
             h.state_mut().close_card(Card::Device);
         } else {
-            h.state_mut().open_inspector(RightTab::Agent);
+            h.state_mut().set_agent_panel(true);
         }
         h.run_steps(3);
         act(h, "object.properties", target);
         assert!(h.state().card_is_open(Card::Device), "{} (shut: {shut})", target.name);
-        assert_eq!(h.state().shell.state.right_tab, RightTab::Device, "{} (shut: {shut})", target.name);
     }
 }
 

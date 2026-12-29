@@ -287,7 +287,7 @@ fn a_symbol_on_a_picture_is_picked_before_it() {
     draw(&mut h, page);
     run(&mut h, "place", json!({"symbol": "coil", "at": at}));
     run(&mut h, "placeimage", json!({"image": "Nameplate", "page": page.hex(), "at": at, "width": 90.0}));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
     // Inside the coil, off its lines.
@@ -306,7 +306,7 @@ fn the_panel_shows_the_picked_picture_and_its_size_is_typed_there() {
     let (page, at) = free_place(&mut h);
     draw(&mut h, page);
     run(&mut h, "placeimage", json!({"image": "Nameplate", "at": at, "width": 80.0}));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     let put = only_placed(&mut h);
     click_at(&mut h, [at[0] + 20.0, at[1] + 10.0]);
     let typed = |h: &mut H, id: &str, text: &str| {
@@ -342,7 +342,7 @@ fn a_device_gets_a_picture_in_its_panel_and_loses_it_again() {
     let plate = *d.images().iter().find(|(_, i)| i.name == "Nameplate").unwrap().0;
     h.state_mut().choose_workspace(Workspace::Draw);
     h.state_mut().goto_symbol(symbol).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     let press = |h: &mut H, id: &str| {
         h.get_by_id(id).scroll_to_me();
@@ -505,7 +505,7 @@ fn look_check_images_on_a_page() {
     let d = doc(&mut h);
     let device = *d.devices().keys().find(|c| ecad_electrical::symbols::reps::goto_place(&d, **c).is_some_and(|(on, _)| on == page)).unwrap();
     run(&mut h, "deviceimages", json!({"device": device.hex(), "images": ["Nameplate"]}));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     let wait = |h: &mut H| {
         for _ in 0..60 {
             h.run_steps(1);

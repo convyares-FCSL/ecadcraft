@@ -83,7 +83,7 @@ use eframe::egui::{self, Rect};
 use crate::shell::app::App;
 pub use files::OpenProjectError;
 pub use layout::{Slots, layout};
-pub use state::{LeftTab, RightTab, ShellState, Tab, Views, Workspace, WorkspaceGroup};
+pub use state::{LeftTab, ShellState, Tab, Views, Workspace, WorkspaceGroup};
 
 /// The margin round the sheet when it fits the canvas, px.
 pub const FIT_MARGIN: f32 = 24.0;
@@ -386,14 +386,12 @@ impl Shell {
     /// Take the stored shell state and views (eframe storage); an unreadable value starts with
     /// the default and leaves one line for the command history. The project always opens on
     /// Draw, whichever workspace was shown when the app last closed. The right panel starts closed but for its
-    /// pinned cards ([`crate::shell::cards::Cards::start`]), without the Text panel over it, and the Agent panel is
-    /// never open at the start (it never opens by itself): a stored Agent tab starts on Device.
+    /// pinned cards ([`crate::shell::cards::Cards::start`]), without the Text panel over it.
     pub fn load(&mut self, shell: Option<&str>, views: Option<&str>) {
         let (state, a) = ShellState::from_stored(shell);
         let (views, b) = Views::from_stored(views);
         self.state = state;
         self.state.workspace = Workspace::Draw;
-        self.state.right_tab = RightTab::Device;
         self.state.card_open.start();
         self.state.text_panel = false;
         // Settings stored by another release: ECAD was updated since. With none stored it is new here.

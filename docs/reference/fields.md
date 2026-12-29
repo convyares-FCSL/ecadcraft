@@ -638,7 +638,7 @@ Stored as `Page`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Number | `number` | typed (identity in the book) | identity |
-| Description: what the page is called, in the Browser, lists and Contents (a title block prints it under its own words) | `title` | typed | yes |
+| Description: what the page is called, in the Page browser, lists and Contents (a title block prints it under its own words) | `title` | typed | yes |
 | Page kind: where its content comes from (Drawn, Panel layout, or what is generated) | `kind` | set when the page is made | identity |
 | Page type: its sheet, frame, title block, zones and rules (Schematic, Single-line, Plain…) | `page_type` | typed | no |
 | Folder, sheet, title block | `folder`, `sheet`, `title_block` | typed | no |

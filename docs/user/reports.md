@@ -160,7 +160,7 @@ memory card, fuse inserts. Each is an **accessory** (a part line) with a manufac
 supplier part number, pack sizes, quantity, unit, stock length, the ticks **Include in BOM** and **Consumable**, kit and, for a fuse bank or a strip, `for` (the fuses or positions it
 serves, such as `1-2`: its quantity is per fuse). An accessory may come from another manufacturer than the device's main
 part. Line `n` is the device's `n`th accessory: removing one closes the gap. They are added, edited and removed in both of the device's panels: Draw's
-Device card (**+ Accessory** under Parts; a click on a line's card shows its fields) and Devices ▸ Devices' right panel
+Device properties (**+ Accessory** under Parts; a click on a line's card shows its fields) and Devices ▸ Devices' right panel
 (**+ Blank**; the list at the top of Parts picks the line). **Make main part**, under a picked accessory, makes it the device's main part and puts the main part in its place, in one step; what is
 bought stays the same (a main part has no part type, kit, `for` or half, so those go). A terminal strip has none: its terminals are its main part. The main part's **Description** is its own, and shows the
 device's while it is blank. **Qty** is the line's own quantity (per fuse for a `for`
@@ -338,7 +338,7 @@ the window.
 
 ## Report pages
 
-A report can be a page of the book, drawn by ECAD and kept up to date: in the Browser, **New
+A report can be a page of the book, drawn by ECAD and kept up to date: in the Page browser, **New
 page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Device list**, **Terminal plan**, **Terminal list**, **Connector plan**, **Cable
 schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
@@ -358,11 +358,11 @@ history** (see [pages.md](pages.md)).
 - **Groups stay together** on the BOM page: a group (a location, a function, …) that fits on one sheet starts on the next
   rather than breaking off. One longer than a sheet runs on, its heading repeated as `+CP1 (cont.)`.
 - The cable list is a ruled table, its header row on every sheet.
-- **Each sheet is a page of the book.** The Browser lists every sheet of a report as a page row of its own, by its own
+- **Each sheet is a page of the book.** The Page browser lists every sheet of a report as a page row of its own, by its own
   number and the report page's description (`401  Terminal plan`); click one to show it. The report's own row (its first
   sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
   bottom shows the page's number and its place among the book's pages (`402 · 8 of 14`), with a button for each other
-  sheet; the Page card, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
+  sheet; Page properties, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
   list or Checks shows the right sheet.
 - Printing prints every sheet of every page, in order. Each sheet is a page of the book: its number in the Pages
   field prints that sheet (`401`), and a range runs over sheets (`400-402`).
@@ -506,7 +506,7 @@ search finds wires by one, the box says so and leaves it out. The cable schedule
 On **Devices**, the chips, **Current drawn**, **Panel** and **To draw** are on the screen alone, and the box says so of any in use. The search there finds `-K01` by `k1`; a page has only the rows that contain
 the words as typed, and the box says that too.
 
-**On the page itself**, **Properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
+**On the page itself**, **Page properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
 changed there. The ribbon's **Columns**, **Group** and **Filter** go to their line. The list on screen stays as it is, and the
 other pages too: a page that shows a list as shipped, or one another page shows as well, gets its own. The [parts list](#the-parts-list-as-a-report)'s page
 is the project's BOM: its columns, grouping, form and roll-up are the list's, the files' and the BOM refs' too, while it lists the whole
@@ -623,7 +623,7 @@ It has a page, files, **Add to project** and **Update page** as the parts list h
 With a report page shown, Draw's first ribbon tab is about that page:
 
 - **Open its list** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
-  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Browser for the contents.
+  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Page browser for the contents.
 - **Row of this line** opens that list at one line of the page. Point at a line and it lights; click it and it is picked. Then
   **Row of this line**, on the ribbon or on the right-click wheel, opens the list with that row picked and in view. A
   double-click on the line does the same. A line that counts several things, as a wire type or a cable type does, picks all of

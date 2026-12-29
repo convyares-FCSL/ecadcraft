@@ -8,7 +8,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Find and open pages
 
-- **The Browser** (the first panel at the left of the page) lists the pages, by thumbnail or as a list (the
+- **The Page browser** (the first panel at the left of the page) lists the pages, by thumbnail or as a list (the
   two buttons beside the search). **Find a page** filters by number or description. A folder shows its name, its
   **Start number** (`–` while it has none) and a **+** for a new page in it; click a folder to fold it. Each page has the icon of
   its type, and the open page has a blue bar and a blue number. The panel can be pinned beside the drawing or float over it.
@@ -17,10 +17,10 @@ Words used here are in the [glossary](../reference/glossary.md).
   folded), and **+** (**Add a page after this one**). Hovering a page button shows a preview with
   its number, description and folder.
 - **Pick pages** as in any list: a click opens a page and picks it, Ctrl+click adds or takes off one, Shift+click picks the range.
-  The pages picked are lit, and the Browser's foot says how many they are. A drag, and **Move to folder** and **Delete…** in the
+  The pages picked are lit, and the Page browser's foot says how many they are. A drag, and **Move to folder** and **Delete…** in the
   right-click menu, take them all; **Duplicate** takes one page. A right-click on a page that is not picked picks it alone. Esc, or a click on the
   empty space under the pages, picks none.
-- Keys in the Browser: Up and Down move (with Shift, pick the range), Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
+- Keys in the Page browser: Up and Down move (with Shift, pick the range), Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
   page; dragging a row moves it too.
 - A page's menu (right-click) has **Open**, **Rename**, **Page properties**, **Preview**, **New page here**, **New folder…**,
   **Move to folder**, **Duplicate** and **Delete…**. The wheel of a page's button in the bottom bar opens, renames and duplicates it too. **Preview** shows another page read-only, without leaving the one you are on.
@@ -29,7 +29,7 @@ Undo and redo bring the page they change to the front.
 
 ## Add, rename, number and move pages
 
-**New page** is one small box, the same from every way in: **New page** in the Browser's footer, a folder's **+**, **New page here** in the
+**New page** is one small box, the same from every way in: **New page** in the Page browser's footer, a folder's **+**, **New page here** in the
 menu of a page or a folder, **New page…** in the menu of the empty space, **Pages ▸ Page** in the ribbon (the key `S` while that tab shows) and the
 **+** of the page well. It is filled in when it opens, so Enter alone makes the page. Esc leaves without one.
 
@@ -51,7 +51,7 @@ the order you added them.
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
   12 letters, digits or `_` (`105`, `105a`). A number another page has is refused. A page keeps its
   number when it moves, so references do not change.
-- **Folders**: **New folder** in the Browser's footer, a page's menu or the menu of the empty space under the pages. Drag
+- **Folders**: **New folder** in the Page browser's footer, a page's menu or the menu of the empty space under the pages. Drag
   pages onto a folder, or between two others: all that are picked go together, in one step. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
   a level.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
@@ -60,7 +60,7 @@ the order you added them.
   the pages of a folder with `–` on from the page before them, by the page number step in **Settings ▸ Tags and numbering**. After
   `200` and `201` in one folder, the next folder with `–` has `202` and `203`. Numbers are never rewritten until you press it
   and answer **Yes** to **Are you sure?**
-- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel or its menu in the Browser. The copy goes
+- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel or its menu in the Page browser. The copy goes
   right after the page, with the next free number and the same description, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
   texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
@@ -203,14 +203,14 @@ The kinds:
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
 from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
-more sheets of the same page. Each sheet is a page of the book: its own row in the Browser (`401  Terminal plan`), its own
+more sheets of the same page. Each sheet is a page of the book: its own row in the Page browser (`401  Terminal plan`), its own
 number and title block (the report's title, with no sheet count) and its own line in Contents; the page bar counts
 it (`402 · 8 of 14`). One sheet shows at a time; PgUp and PgDn step through the sheets before moving to the page
 before or after. Go-to from a list or Checks opens the right sheet.
 Printing prints every sheet; a sheet's number in its Pages field (`401`) prints just that sheet, as any page.
 Page numbers and the book's total count every sheet.
 
-**The cover**: with nothing selected on it, the Page panel shows **On this page** (a row per
+**The cover**: with nothing selected on it, Page properties shows **On this page** (a row per
 cover block with its summary, **Edit…** and an on/off switch), **Generated pages** (Revision history and
 Contents on or off: off removes the page, undo brings it back), under the page's own fields.
 **Edit…** opens the table editor: Notes are typed (add, remove, reorder); Wire colours and Symbol legend
@@ -274,7 +274,7 @@ titleblocks {}
 erasing all of it would: a device whose only symbols
 were there goes, a device drawn on other pages too keeps them, and wires that ran on into the page end free there.
 One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead:
-**Delete** in the Browser [asks about the enclosure](panel-layout.md#delete-an-enclosure) (`deleteenclosure {"location": "+CP1"}`).
+**Delete** in the Page browser [asks about the enclosure](panel-layout.md#delete-an-enclosure) (`deleteenclosure {"location": "+CP1"}`).
 
 ## Limits
 

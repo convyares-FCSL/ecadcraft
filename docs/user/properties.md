@@ -1,19 +1,18 @@
-# The Properties panel
+# Properties
 
-The **Properties** card shows what is selected and lets you change it. It starts in the right column of the
-Draw workspace; drag it elsewhere as any panel ([The panels](panels.md)). Grey text is read from the drawing;
+Three panels show what is selected and let you change it: **Page properties**, **Device properties** and **Symbol properties**. They
+start in the right column of the Draw workspace; drag them elsewhere as any panel ([The panels](panels.md)). Grey text is read from the drawing;
 an input box is something you set here. Every edit is one undoable step and goes through the same commands an
 agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 
 ## Opening it
 
-Click the card's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. The card holds three
-levels, top to bottom: **Page**, **Device** and **Symbol**. Each level's band names what it is about
-(`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`) and folds with a click; its pin keeps it open.
-A level with nothing selected says so in one line, such as `No device selected`.
+Click a panel's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. Each header names what the
+panel is about (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`); its pin keeps the panel open.
+A panel with nothing selected says so in one line, such as `No device selected`.
 
 Every titled section folds to a one-line summary; click its title. With **Auto-collapse** on, opening a
-section folds the other sections of the card; pin a section (the pin at the right of its title) to keep it
+section folds the other sections of the panel; pin a section (the pin at the right of its title) to keep it
 open.
 
 ## A device
@@ -73,7 +72,7 @@ Click empty paper (nothing selected). **Page** opens with **This page**, the sam
   for what it shows; a panel layout page **Panel layout** or a type the project added. With only one to choose it is read, not a
   list. A type with **Checks and references** off, such as **Plain**, leaves the devices and wires on the page out of the checks,
   the cross-references and the numbering, so ECAD says so and asks **Are you sure?** first.
-- **Folder**: the page goes last in the folder you pick and keeps its number, as when you drag it there in the Browser.
+- **Folder**: the page goes last in the folder you pick and keeps its number, as when you drag it there in the Page browser.
 
 Each change is one step of undo. Then come groups that start folded, on the pages they apply to:
 
@@ -139,7 +138,7 @@ name: `setprop {"device":"<id>","key":"user.Panel row","value":"3"}` (or `"cable
 ## Device links
 
 Two devices that belong together can be **linked**: a breaker and the motor it protects, a drive and its brake resistor.
-Both show it in the Device panel under **Linked devices**, and a click on the other device goes to it. Type a tag in **Link
+Both show it in Device properties under **Linked devices**, and a click on the other device goes to it. Type a tag in **Link
 to** to make a link; the cross on a row takes it off, on both devices. A link is a note for whoever reads the drawing: no
 check or report reads it. Deleting a device removes its links in the same step, and undo brings them back. Linking a device
 to itself, or the same link twice, is refused.
@@ -156,7 +155,7 @@ reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it
   rectangle), `behind` (`48`, mm: how far a device in a door or a wall reaches behind it) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it.
   `shape` (`box`, `round`, `stepped` or `custom`), `nose`, `shoulder` and `blocks` are its [shape](panel-layout.md#shape), and
   `terminals_top`, `terminals_bottom`, `terminals_left` and `terminals_right` are the [terminals as printed](panel-layout.md#terminals-as-printed). The
-  [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
+  [panel layout](panel-layout.md) draws a device's footprint from them. Device properties' **Datasheet values**
   fold edits them.
 - Its [power](power.md) values are keys of the same kind: `heat_loss` (`12`, W), `current_drawn`,
   `inrush` and `boost` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (what it is of a
