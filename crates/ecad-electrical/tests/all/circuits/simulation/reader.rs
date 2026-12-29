@@ -1,5 +1,8 @@
 //! Drawings read into circuits: symbols placed and wired as the program does it, and what each becomes.
 
+pub(super) mod plc;
+mod unfed;
+
 use std::collections::BTreeMap;
 
 use ecad_electrical::circuits::simulation::model::{Breaker, Device as Tried, Hand, Kind, Moves, Point, Shows, Unknown, Volts, Way};
@@ -9,6 +12,9 @@ use ecad_electrical::continuations::ArrowSymbol;
 use ecad_electrical::defaults::connectors::ConnectorSide;
 use ecad_electrical::devices::placing::{Target, plan_place};
 use ecad_electrical::devices::tags::TagHigh;
+use ecad_electrical::plc::commands::{RestAt, plan_rest};
+use ecad_electrical::plc::node::SlotKind;
+use ecad_electrical::plc::terminals::read_rows;
 use ecad_electrical::symbols::catalogue::{self, STARTERS, starter};
 use ecad_electrical::symbols::project::PROJECT_SYMBOLS;
 use ecad_electrical::symbols::{Kind as Joins, StarterKey as K};
@@ -19,9 +25,11 @@ use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, default_potential_id};
 use ecad_model::geometry::units::{Amps, Current, RatedVoltage, Volts as V, Watts};
+use ecad_model::naming::tag::TagState;
 use ecad_model::objects::devices::{
     self as devices, BlockFunction, Control, CurrentRange, Fuse, MotorKind, Operator, PowerSupply, Protection, Psu, Switching, TripCurve,
 };
+use ecad_model::objects::plc::PlcSlot;
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::objects::styles::connector::ConnectorLayout;
 use ecad_model::{
@@ -41,7 +49,7 @@ pub(super) struct Board {
 }
 
 /// A device and the labels of its points.
-type At = (DeviceId, &'static str);
+pub(super) type At = (DeviceId, &'static str);
 
 impl Board {
     pub(super) fn new() -> Board {
@@ -71,7 +79,7 @@ impl Board {
         self.ledger.commit_extended(Author::User, "Draw", ops, None, passes).unwrap();
     }
 
-    fn doc(&self) -> &Document {
+    pub(super) fn doc(&self) -> &Document {
         self.ledger.document()
     }
 
@@ -94,7 +102,7 @@ impl Board {
     }
 
     /// Terminal `key` at position `position` of strip `strip`, a new one when none is given: the strip.
-    fn terminal(&mut self, page: u128, key: K, strip: Option<DeviceId>, position: &str) -> DeviceId {
+    pub(super) fn terminal(&mut self, page: u128, key: K, strip: Option<DeviceId>, position: &str) -> DeviceId {
         let (at, s, mut ops) = (self.placement(), starter(key), Vec::new());
         let definition = catalogue::embedded(self.doc(), s).unwrap_or_else(|| {
             let id = self.ids.fresh();
@@ -110,6 +118,34 @@ impl Board {
         level_symbol(&mut self.ids, page, Self::style(), definition, s, strip, position, at, Default::default(), &mut ops).unwrap();
         self.commit(ops);
         strip
+    }
+
+    /// A slot of a PLC of type `m`, tagged `tag`, on no page yet. `rows` are its terminals as pasted from a sheet, and none when empty.
+    pub(super) fn slot(&mut self, tag: &str, m: PlcSlot, rows: &str) -> DeviceId {
+        let terminals = (!rows.is_empty()).then(|| read_rows(rows, 0).unwrap());
+        let device = ecad_model::Device { device_type: DeviceType::PlcSlot(PlcSlot { terminals, ..m }), ..Default::default() };
+        let id = self.ids.fresh();
+        self.commit(vec![Op::CreateDevice { id, device: device.with_tag(Some(tag), TagState::Fixed) }]);
+        id
+    }
+
+    /// The channels of slot `c` that are not drawn yet, on `page`, with the terminals that go with them.
+    pub(super) fn channels(&mut self, page: u128, c: DeviceId) {
+        let at = RestAt { at: Some(self.placement().origin), pitch: None };
+        let plan = plan_rest(self.ledger.document(), &mut self.ids, PageId(page), Self::style(), c, SlotKind::Di, at).unwrap();
+        self.commit(plan.ops);
+    }
+
+    /// An arrow of potential `name` with its line to `at`.
+    pub(super) fn arrow_to(&mut self, page: u128, name: &str, at: At) {
+        let (arrow, at) = (self.arrow(page, name), self.point(at));
+        self.line(page, arrow, at);
+    }
+
+    /// 24 V DC comes in on 24V and 0V.
+    pub(super) fn dc_24v(&mut self) {
+        self.potential("24V", |p| (p.kind, p.supply) = (Some(PotentialKind::Line), Some(Supply::Dc { nominal: V(24.0) })));
+        self.potential("0V", |p| (p.kind, p.supply) = (Some(PotentialKind::Return), None));
     }
 
     /// Both halves of a connector of `pins` pins.
@@ -175,12 +211,12 @@ impl Board {
         self.carried.push((self.point(at), potential));
     }
 
-    fn edit(&mut self, edit: impl FnOnce(&mut ecad_model::DocumentParts) + 'static) {
+    pub(super) fn edit(&mut self, edit: impl FnOnce(&mut ecad_model::DocumentParts) + 'static) {
         self.edits.push(Box::new(edit));
     }
 
     /// The potential `name` changed by `edit`, added when the table has none.
-    fn potential(&mut self, name: &'static str, edit: impl FnOnce(&mut PotentialDef) + 'static) {
+    pub(super) fn potential(&mut self, name: &'static str, edit: impl FnOnce(&mut PotentialDef) + 'static) {
         self.edit(move |p| {
             let id = default_potential_id(name);
             let table = &mut p.settings.wiring.potentials;
@@ -716,6 +752,25 @@ fn a_run_of_a_busbar_is_no_wire_to_cut() {
     assert!(t.read.circuit.wires.is_empty() && t.joined(t.at((one, "1")), t.at((two, "1"))));
 }
 
+/// The input of a solid-state relay is a coil, and its output the pole that moves with it.
+#[test]
+fn a_solid_state_relay_is_a_coil_with_its_power_pole() {
+    let mut b = Board::new();
+    let relay = b.place(1, K::Ssrin);
+    b.add(2, K::Ssrout, relay);
+    b.set(relay, |t| {
+        let control = Control { voltage: volts(24.0, Current::Dc), power: Some(Watts(0.24)) };
+        *t = DeviceType::Switching(Switching { operator: Operator::SolidState(control), ..Default::default() });
+    });
+    let t = Tested::of(b);
+    let k = t.one(relay);
+    let Some(Kind::Coil(coil)) = &k.kind else { panic!("{:?}", k.kind) };
+    assert_eq!(coil.ends, ["A1", "A2"].map(|l| t.at((relay, l))));
+    assert_eq!((coil.rated.volts, coil.rated.dc, coil.rated.amps), (Some(24.0), Some(true), Some(0.01)));
+    assert_eq!(t.ways(k), [way("1-2", false, Moves::WithDevice, true)]);
+    assert!(k.unknown.is_empty(), "{:?}", k.unknown);
+}
+
 /// A fuse bank's outputs and a dual valve's coils are each a device of the circuit; a change-over is two ways from its common.
 #[test]
 fn one_device_can_be_several_and_a_change_over_is_two_ways() {
@@ -764,8 +819,6 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
     let placed = if s.kind == Joins::TerminalBlock { Ok((b.terminal(1, s.key, None, "1"), Vec::new())) } else { b.try_place(1, s.key, target) };
     let c = match placed {
         Ok((c, _)) => c,
-        // A part of a PLC's slot, which is of no kind yet.
-        Err(_) if s.key.device_group() == DeviceGroup::PlcSlot => return "not yet",
         Err(e) => panic!("{}: {e}", s.key),
     };
     // A protector's feed is nothing without a channel.
@@ -812,18 +865,20 @@ fn every_built_in_symbol_has_its_kind() {
     }
     let counts: Vec<(&str, usize)> = by_kind.iter().map(|(k, of)| (*k, of.len())).collect();
     let want = [
+        ("PLC card", 7),
         ("breaker", 22),
         ("coil", 10),
         ("disconnect", 2),
         ("drawing only", 4),
-        ("load", 7),
-        // PLCs, and the sensors whose output is no contact.
-        ("not yet", 29),
+        ("fed sensor", 2),
+        ("load", 9),
+        // The parts of a PLC that carry a value or none, and the sensors that give one.
+        ("not yet", 17),
         ("passthrough", 61),
         ("sensor", 10),
         ("springs back", 2),
         ("stays", 2),
-        ("supply", 2),
+        ("supply", 3),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
     assert_eq!(STARTERS.len(), 151);
@@ -835,9 +890,11 @@ fn every_built_in_symbol_has_its_kind() {
     );
     assert_eq!(of("coil"), "coil no nc power3 co power1 power2 power4 ssrin ssrout");
     assert_eq!(of("disconnect"), "isolator3 terminal_block_disconnect");
-    assert_eq!(of("load"), "lamp motor3 motor1 motordc valve valve2 heater");
+    assert_eq!(of("load"), "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim");
+    assert_eq!(of("fed sensor"), "prox3 photo3");
+    assert_eq!(of("PLC card"), "di do plcdi plcdq chdi chdq chterm");
     assert_eq!(of("sensor"), "floatno floatnc rollerno rollernc interlocknc interlockno pressureno pressurenc flowno flownc");
-    assert_eq!((of("springs back"), of("stays"), of("supply")), ("pbno pbnc".into(), "sel swco".into(), "psu trafo".into()));
+    assert_eq!((of("springs back"), of("stays"), of("supply")), ("pbno pbnc".into(), "sel swco".into(), "psu trafo plcps".into()));
     // What is not tried yet is a PLC or a sensor, never something else that was forgotten.
     for key in &by_kind["not yet"] {
         let group = catalogue::by_key(key).unwrap().key.device_group();

@@ -2,8 +2,11 @@
 //!
 //! # Semantics
 //! - **The kind** is the stored type's ([`DeviceType`]), and how a hand switch works that of its built-in symbol
-//!   ([`super::super::kinds`]). A type the simulation does not try yet (a PLC, a sensor with a switched output or a signal) and
-//!   a device of no type are [`Unknown::Kind`].
+//!   ([`super::super::kinds`]). A type the simulation does not try yet (a sensor that gives a signal) and a device of no type are
+//!   [`Unknown::Kind`]. The slots of a PLC are in [`plc`].
+//! - **A sensor with a PNP or an NPN output** gives its plus or its minus at the one point of it that is neither. It is taken as open
+//!   at rest: whether it is a normally closed one is not stored. One with more outputs, or with a contact drawn as well, does not say
+//!   which of them moves how: that is [`Unknown::Contact`].
 //! - **The poles** of a breaker or a fuse are told by the sides stored on its points ([`trace::across_pole`]), each from its
 //!   supply side to its load side. Those of an RCD, an overload relay and a switch-disconnector are told by its built-in symbol.
 //! - **A contact** is open or closed at rest as its built-in symbol draws it. One of another symbol, an edited copy too, is
@@ -11,6 +14,8 @@
 //! - **A coil, a load** and what is fed are found by the points of its main symbol: two of them, or of more the one marked + and
 //!   the one marked -.
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
+
+mod plc;
 
 use std::collections::BTreeSet;
 
@@ -24,7 +29,7 @@ use ecad_model::objects::devices::{
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointRole, Polarity, Subject};
 
 use super::super::kinds::{self, Worked};
-use super::super::model::{Breaker, Coil, Device, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way};
+use super::super::model::{Breaker, Coil, Device, Feed, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way};
 use super::{Joins, Source};
 use crate::circuits::{budget, trace};
 use crate::symbols::Starter;
@@ -36,6 +41,8 @@ pub(super) struct Found {
     pub(super) devices: Vec<(Device, Option<String>)>,
     /// The points of the terminals that can be opened: disconnect and fuse terminals.
     pub(super) opened: BTreeSet<ConnectionPointId>,
+    /// The pairs of points joined inside a slot of a PLC, from the one that is fed.
+    pub(super) inside: Vec<[Point; 2]>,
 }
 
 /// A fuse trips at once from this many times its rating, and a motor breaker.
@@ -69,7 +76,9 @@ pub(super) fn read(source: &Source<'_>, joins: &mut Joins) -> Found {
             }),
             DeviceType::Sensor(s) => found.devices.push(match s.output {
                 Output::Contact => x.moving(Some(Kind::Sensor), Vec::new(), Moves::WithDevice),
-                Output::Pnp | Output::Npn | Output::Thermocouple | Output::Signal => x.moving(None, Vec::new(), Moves::WithDevice),
+                Output::Pnp => x.fed_sensor(Polarity::Plus, s.supply),
+                Output::Npn => x.fed_sensor(Polarity::Minus, s.supply),
+                Output::Thermocouple | Output::Signal => x.moving(None, Vec::new(), Moves::WithDevice),
             }),
             DeviceType::PowerSupply(p) => found.devices.push(x.supply(p, joins)),
             DeviceType::Motor(m) => {
@@ -82,7 +91,8 @@ pub(super) fn read(source: &Source<'_>, joins: &mut Joins) -> Found {
                 x.load(Shows::Works, phases, Volts::rated(l.rated_voltage), &mut found);
             }
             DeviceType::Indicator(i) => x.load(Shows::Lights, 2, Volts::rated(i.rated_voltage), &mut found),
-            DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) | DeviceType::General => {
+            DeviceType::PlcSlot(m) => x.slot(m, joins, &mut found),
+            DeviceType::PlcNode(_) | DeviceType::General => {
                 found.devices.push(x.moving(None, Vec::new(), Moves::WithDevice));
             }
         }
@@ -172,16 +182,23 @@ impl<'s, 'd> Drawn<'s, 'd> {
         out
     }
 
+    /// What connection point `t` is marked: +, - or neither.
+    fn polarity(&self, t: ConnectionPointId) -> Option<Polarity> {
+        self.source.doc.connection_points().get(&t)?.polarity
+    }
+
     /// The two of `points` something is connected between: they are two, or one of them is marked + and one -.
     fn two_of(&self, points: &[ConnectionPointId]) -> Option<[ConnectionPointId; 2]> {
-        if let [a, b] = points {
-            return Some([*a, *b]);
-        }
-        let marked = |p: Polarity| {
-            let mut of = points.iter().filter(|t| self.source.doc.connection_points().get(t).is_some_and(|x| x.polarity == Some(p)));
+        if let [a, b] = points { Some([*a, *b]) } else { self.marked(points) }
+    }
+
+    /// The one of `points` that is marked +, and the one marked -.
+    fn marked(&self, points: &[ConnectionPointId]) -> Option<[ConnectionPointId; 2]> {
+        let one = |p: Polarity| {
+            let mut of = points.iter().filter(|t| self.polarity(**t) == Some(p));
             of.next().filter(|_| of.next().is_none()).copied()
         };
-        Some([marked(Polarity::Plus)?, marked(Polarity::Minus)?])
+        Some([one(Polarity::Plus)?, one(Polarity::Minus)?])
     }
 
     /// Its contacts, moving as `moves` says; [`Unknown::Contact`] is added to `unknown` for one that is not known.
@@ -390,6 +407,26 @@ impl<'s, 'd> Drawn<'s, 'd> {
         self.whole(kind, ways, unknown)
     }
 
+    /// A sensor fed with `supply` that switches its pole `gives` to its output.
+    fn fed_sensor(&self, gives: Polarity, supply: Option<RatedVoltage>) -> (Device, Option<String>) {
+        let own = self.own_points();
+        let Some([plus, minus]) = self.marked(&own) else { return self.moving(None, Vec::new(), Moves::WithDevice) };
+        let Some(ends) = self.source.both([plus, minus]) else { return self.moving(None, Vec::new(), Moves::WithDevice) };
+        let mut unknown = Vec::new();
+        let rated = self.rated(Volts::rated(supply), &mut unknown);
+        let outputs: Vec<ConnectionPointId> = own.into_iter().filter(|t| self.polarity(*t).is_none()).collect();
+        let from = if gives == Polarity::Plus { plus } else { minus };
+        let mut ways = Vec::new();
+        match outputs.as_slice() {
+            [out] if !self.symbols.iter().any(|s| self.is_contact(s)) => {
+                let ends = self.source.both([from, *out]);
+                ways.extend(ends.map(|ends| Way { ends, closed_at_rest: false, moves: Moves::WithDevice, power: false }));
+            }
+            _ => unknown.push(Unknown::Contact),
+        }
+        self.whole(Some(Kind::FedSensor(Feed { ends, rated })), ways, unknown)
+    }
+
     // ---- What gives and what draws.
 
     /// The potential connection point `t` is on.
@@ -409,13 +446,9 @@ impl<'s, 'd> Drawn<'s, 'd> {
             PowerSupply::Psu(x) => (x.input, x.output, trace::amps_of(doc, self.id, None)),
             PowerSupply::Transformer(x) => (x.input, x.output, trace::amps_of(doc, self.id, None)),
         };
-        let mut unknown = Vec::new();
         if let PowerSupply::Psu(_) = p {
             // It gives one voltage: its points marked + are one, and those marked -.
-            let marked = |p: Polarity| {
-                let of = outputs.iter().copied().filter(|t| doc.connection_points().get(t).is_some_and(|x| x.polarity == Some(p)));
-                of.collect::<Vec<_>>()
-            };
+            let marked = |p: Polarity| outputs.iter().copied().filter(|t| self.polarity(*t) == Some(p)).collect::<Vec<_>>();
             let (plus, minus) = (marked(Polarity::Plus), marked(Polarity::Minus));
             joins.chain(self.source.all(&plus));
             joins.chain(self.source.all(&minus));
@@ -424,8 +457,17 @@ impl<'s, 'd> Drawn<'s, 'd> {
             }
         } else if inputs.len() > 2 {
             // Three phases in and out are no one voltage between two points.
-            return self.moving(None, unknown, Moves::WithDevice);
+            return self.moving(None, Vec::new(), Moves::WithDevice);
         }
+        self.makes(&inputs, outputs, Volts::rated(input_volts).size, Volts::rated(output), amps)
+    }
+
+    /// What makes one voltage at its two `outputs` out of what it has at its `inputs`: made for `input_volts`, giving `output`
+    /// up to `amps`.
+    fn makes(
+        &self, inputs: &[ConnectionPointId], mut outputs: Vec<ConnectionPointId>, input_volts: Option<f64>, output: Volts, amps: Option<f64>,
+    ) -> (Device, Option<String>) {
+        let mut unknown = Vec::new();
         if let [a, b] = outputs.as_slice()
             && self.potential(*a).is_some_and(|p| p.kind == Some(PotentialKind::Return))
             && !self.potential(*b).is_some_and(|p| p.kind == Some(PotentialKind::Return))
@@ -447,14 +489,14 @@ impl<'s, 'd> Drawn<'s, 'd> {
                 Fed::Ac3 { line_to_line, .. } => (line_to_line.0, false),
             })
         };
-        let gives = output.map(|v| (v.volts.0, v.current == Current::Dc)).or_else(fed);
+        let gives = output.size.zip(output.dc).or_else(fed);
         unknown.extend(input_volts.is_none().then_some(Unknown::Volts));
         unknown.extend(gives.is_none().then_some(Unknown::Output));
         unknown.extend(amps.is_none().then_some(Unknown::Rating));
         // Fed by three phases it is counted on two of them.
         unknown.extend((inputs.len() > 2).then_some(Unknown::Amps));
         let (output_volts, output_dc) = gives.unwrap_or_default();
-        let kind = Supply { input, input_volts: input_volts.map(|v| v.volts.0), output: output_ends, output_volts, output_dc, output_amps: amps };
+        let kind = Supply { input, input_volts, output: output_ends, output_volts, output_dc, output_amps: amps };
         self.moving(Some(Kind::Supply(kind)), unknown, Moves::WithDevice)
     }
 
