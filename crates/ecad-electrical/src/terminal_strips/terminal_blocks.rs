@@ -303,6 +303,20 @@ pub fn feedthrough() -> &'static BlockType {
     &TYPES[0]
 }
 
+/// The types `doc` offers a new terminal, in offer order: the catalogue's, which every project has.
+pub fn offered(_doc: &Document) -> impl Iterator<Item = &'static BlockType> {
+    TYPES.iter()
+}
+
+/// The symbol of type `t` as `doc` draws it: level `n`, or the whole terminal.
+pub fn symbol<'a>(doc: &'a Document, t: &BlockType, n: Option<u32>) -> Option<&'a ecad_model::Definition> {
+    let starter = crate::symbols::catalogue::starter(t.starter_key(n));
+    match crate::symbols::catalogue::embedded(doc, starter) {
+        Some(d) => doc.definitions().get(&d),
+        None => starter.definition().ok(),
+    }
+}
+
 /// The type whose whole-terminal starter is `key`.
 pub fn by_key(key: StarterKey) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.key == key)
@@ -597,6 +611,20 @@ pub(crate) fn spares(doc: &Document, c: DeviceId) -> Vec<(String, &'static Block
 /// The highest whole-number position label of strip `c`.
 pub fn highest_number(doc: &Document, c: DeviceId) -> u64 {
     doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_deref()?.parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0)
+}
+
+/// A terminal's number as typed.
+///
+/// # Errors
+/// Empty, too long, or with a space in it.
+pub fn position_typed(text: &str) -> Result<String, CmdError> {
+    let t = text.trim();
+    if t.is_empty() || t.chars().count() > MAX_POSITION_CHARS || t.chars().any(char::is_whitespace) {
+        return Err(CmdError::refused(format!(
+            "A position label is 1 to {MAX_POSITION_CHARS} characters, without spaces. Enter for the next free one."
+        )));
+    }
+    Ok(t.to_string())
 }
 
 /// Positions chosen for levels within one transaction.

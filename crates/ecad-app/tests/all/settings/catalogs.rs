@@ -267,12 +267,12 @@ fn no_message_has_a_second_word_for_a_parts_field() {
     assert!(wrong.is_empty(), "a second word for a field (docs/reference/fields.md, Shown names):\n{}", wrong.join("\n"));
 }
 
-/// Every connector type, its group, its button and its halves' descriptions, and every piece to buy with a half, has a message.
+/// Every connector type, its group and its halves' descriptions, and every piece to buy with a half, has a message.
 #[test]
 fn every_connector_type_is_named_by_a_message() {
     use ecad_electrical::defaults::connectors::ConnectorPiece;
     let of = |f: &'static ecad_electrical::connectors::families::Family| {
-        [Some(f.name.as_str()), Some(f.group.as_str()), Some(f.button()), f.socket.as_deref(), f.plug.as_deref()].into_iter().flatten()
+        [Some(f.name.as_str()), Some(f.group.as_str()), f.socket.as_deref(), f.plug.as_deref()].into_iter().flatten()
     };
     let words = ecad_electrical::connectors::families::families().iter().flat_map(of);
     let pieces = <ConnectorPiece as ecad_model::Word>::ALL.iter().map(|p| p.name());

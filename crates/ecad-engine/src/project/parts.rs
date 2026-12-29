@@ -231,6 +231,8 @@ pub struct Defaults {
     pub connector: ConnectorChoice,
     /// What the PLC tool puts down next.
     pub plc: crate::plc::next::Choice,
+    /// What Terminal places next.
+    pub terminals: crate::terminal_strips::next::Choice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
