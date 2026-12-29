@@ -650,15 +650,16 @@ fn lit(t: &mut App, b: &Button) -> bool {
     let running = t.cad.session.running.as_ref().map(|r| r.id.to_ascii_lowercase());
     let runs = |c: &str| !c.is_empty() && running.as_deref() == Some(c.to_ascii_lowercase().as_str());
     match b.run {
-        Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
+        Run::Action(id) => {
+            // Location and Function start one tool: the one the box is for is lit.
+            actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)) && t.box_action().is_none_or(|of| of == id)
+        }
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
         Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
         Run::Shell(ShellRun::SidePanels) => t.ribbon.panels,
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
-        Run::Shell(ShellRun::Properties) => {
-            t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
-        }
+        Run::Shell(ShellRun::Properties) => t.card_is_open(crate::shell::cards::Card::Device),
         Run::Shell(ShellRun::Checks) => t.checks_shown() && t.panel.checks.page().is_none(),
         Run::Shell(ShellRun::PageChecks) => t.checks_shown() && t.panel.checks.page().is_some(),
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
@@ -1199,7 +1200,7 @@ impl App {
                     let changes = crate::shell::toggles::click(&settings, self.toggle_view(), m);
                     self.apply_toggles(changes);
                 }
-                ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
+                ShellRun::Properties => self.toggle_inspector(),
                 ShellRun::Views => self.show_views(),
                 ShellRun::Checks => self.show_checks(),
                 ShellRun::PageChecks => self.show_page_checks(),

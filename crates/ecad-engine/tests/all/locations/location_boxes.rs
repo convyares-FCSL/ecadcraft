@@ -49,7 +49,8 @@ fn a_box_draws_in_its_own_style_and_is_its_user() {
     h.run("setprop", json!({"aids": [b.hex()], "key": "style", "value": null})).unwrap();
     assert_eq!(h.doc().aids()[&b].as_box().and_then(|x| x.style.clone()), None);
     let e = h.run("setprop", json!({"aids": [b.hex()], "key": "colour", "value": "red"})).unwrap_err().to_string();
-    assert!(e.contains("A location box has a `function`, a `location`, a `shows`, a `panel_temperature` and a `style`, not `colour`."), "{e}");
+    assert!(e.contains("A location box has a `function`, a `location`, a `shows`, a `name_corner`, a `name_side`, a `name_direction`, "), "{e}");
+    assert!(e.ends_with("a `panel_temperature` and a `style`, not `colour`."), "{e}");
     h.check();
 }
 
@@ -113,22 +114,17 @@ fn a_default_box_reads_as_dash_dot_on_a_short_side() {
     assert_eq!(ecad_drawing_style::catalogues::location::box_draw(&d, b).linetype, ecad_model::palette::line::DASHED);
 }
 
-/// The tool draws a box from its two corners with no question first and leaves it selected; Properties then says it is a
-/// location, a function or both. What is typed before the first corner says it at once.
+/// An agent's box may say neither yet; Properties then says it is a location, a function or both. In the tool, what is typed
+/// before the first corner says it at once.
 #[test]
-fn a_box_is_drawn_from_two_corners_and_said_in_properties() {
+fn a_box_drawn_with_neither_is_said_in_properties() {
     let mut h = H::new(0x72f_c220);
     let before: std::collections::BTreeSet<_> = h.doc().aids().keys().copied().collect();
     let new =
         |h: &mut H, seen: &std::collections::BTreeSet<ecad_model::AidId>| h.doc().aids().keys().copied().find(|a| !seen.contains(a)).expect("a box");
-    h.s.start("locationbox").unwrap();
-    for corner in ["20,40", "120,140"] {
-        h.s.cmdline(corner).unwrap();
-    }
-    assert!(!h.s.prompting(), "two corners are all it asks");
+    h.run("locationbox", json!({"corners": [[20, 40], [120, 140]]})).unwrap();
     let b = new(&mut h, &before);
     assert_eq!(h.doc().aids()[&b], ecad_model::Aid::Box(ecad_model::LocationBox::default()), "it says neither yet");
-    assert_eq!(h.s.selection().len(), 1, "the box is selected for Properties");
     let page = h.first_page();
     let label = |h: &mut H| ecad_electrical::locations::labels_on_page(&h.doc(), page).into_iter().map(|l| l.text).collect::<Vec<_>>();
     assert_eq!(label(&mut h), ["?"]);

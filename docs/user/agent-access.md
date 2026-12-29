@@ -107,11 +107,11 @@ Nothing takes room from the drawing: there is no banner.
 
 ## The Agent panel
 
-The Agent panel is shown in the right-hand card, which is then titled **Agent** (over the right column in
-Publish and in the symbol builder). Open it
+**Agent** is a panel of its own, the last at the right ([The panels](panels.md)); beside a list it stands under the row's properties
+while it is open, and in Publish and in the symbol builder it lies over the right column. Open it from its header,
 with the agent icon, in any state, Off included; from the command wheel or Ctrl+Space (**Agent panel**);
 or with `ui.agentpanel on`. It never opens by itself, and it is closed when ECAD starts, even if it
-was open when ECAD last closed. Its head names the agent (`claude-code`; `No agent` before any) with its
+was open when ECAD last closed, unless you pinned it. Its head names the agent (`claude-code`; `No agent` before any) with its
 state beside it, and one line under it says what it may do and since when (`Agent · Read and change ·
 since 14:02`). It has the same three sections, which fold, in every state and at every width:
 

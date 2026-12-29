@@ -523,7 +523,7 @@ one row, at one distance from it: see [Wire labels at a PLC slot](wires.md#wire-
 ## Datasheet fields
 
 A CPU or a coupler takes **Supply**, **Backplane capacity** and **Power**; any slot takes **Backplane current drawn**.
-They show in the Device panel and a BOM rating column; there is no rating line.
+They show in Device properties and a BOM rating column; there is no rating line.
 
 A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
 past the **Slot limit** is `Slot number its node does not have`. What the slots draw is summed under

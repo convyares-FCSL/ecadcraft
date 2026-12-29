@@ -117,7 +117,12 @@ fn highlights(app: &mut CadApp, p: &egui::Painter, xf: &Xf, t: &Colours) {
 
 /// What the running command is about to draw, or what it drags.
 fn commands_drawing(app: &mut CadApp, p: &egui::Painter, xf: &Xf, bg: Rgb) {
-    let Some(c) = app.canvas.cursor.filter(|_| app.session.prompting()) else { return };
+    if !app.session.prompting() {
+        return;
+    }
+    // Where no click answers, what is about to be drawn stays in view while the pointer is off the page.
+    let waits = || app.session.current_prompt().is_some_and(|p| !p.accept.point);
+    let Some(c) = app.canvas.cursor.or_else(|| waits().then_some(app.session.cursor)) else { return };
     let Ok(st) = app.session.state() else { return };
     let shapes = match app.canvas.gpu.and_then(|_| app.session.drag(c)) {
         Some((drag, others)) => {

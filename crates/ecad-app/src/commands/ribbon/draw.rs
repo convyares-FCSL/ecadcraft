@@ -87,6 +87,7 @@ const SCOOT: Button = b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.sc
 const ROTATE: Button = b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate"));
 const TEXT: Button = b("Text", Icon::Text, Some("tool.text"), Run::Action("text.text"));
 const LOCATION: Button = b("Location", Icon::LocationBox, Some("tool.location"), Run::Action("box.location"));
+const FUNCTION: Button = b("Function", Icon::LocationBox, None, Run::Action("box.function"));
 
 /// References, the same for wires and cables: what is clicked says which.
 const REFERENCES: Group = tab("References", 1, &[ADD_REFERENCE, b("Go to reference", Icon::GoTo, None, Run::Action("reference.gototool"))]);
@@ -99,7 +100,7 @@ const HOME: &[Group] = &[
     tab("Cable", 2, &[DRAW_CABLE, until(4, CABLE_VIEW)]),
     tab("Number", 1, &[NUMBER_WIRES, until(3, ALIGN)]),
     tab("Modify", STAYS, &[MOVE, until(4, SCOOT), until(3, ROTATE)]),
-    tab("Annotate", 0, &[until(2, TEXT), until(1, LOCATION)]),
+    tab("Annotate", 0, &[until(2, TEXT), until(1, LOCATION), until(1, FUNCTION)]),
 ];
 
 /// Draw ▸ Place. The buttons of a whole strip and of a slot by its number go first on a narrow window.
@@ -267,7 +268,7 @@ const ANNOTATE: &[Group] = &[
             b("Find and replace", Icon::Search, Some("text.find"), Run::Action("text.find")),
         ],
     ),
-    tab("Boxes", 3, &[LOCATION, OUTLINE]),
+    tab("Boxes", 3, &[LOCATION, FUNCTION, OUTLINE]),
     tab(
         "Draw",
         2,
@@ -357,7 +358,10 @@ const CHECK: &[Group] = &[
     g(
         "Checks",
         4,
-        &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::PageChecks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
+        &[
+            b("This page", Icon::Checks, None, Run::Shell(ShellRun::PageChecks)),
+            b("Project", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
+        ],
         &[],
     ),
     STEP,

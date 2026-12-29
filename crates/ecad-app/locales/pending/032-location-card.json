@@ -1,0 +1,50 @@
+{
+  "en": {
+    "commands.actions.function_box": "Function box",
+    "shell.box_card.box_for": "Box for",
+    "shell.box_card.where_the_name_goes": "Where the name goes",
+    "shell.box_card.find_or_type_a_location": "Find a location, or type a new one, such as +CP3",
+    "shell.box_card.find_or_type_a_function": "Find a function, or type a new one, such as =F3",
+    "shell.box_card.new_location_made_with_the_box": "New location {tag}: made with the box",
+    "shell.box_card.new_function_made_with_the_box": "New function {tag}: made with the box",
+    "properties.name_corner": "Name corner",
+    "properties.name_side": "Name side",
+    "properties.name_direction": "Name direction",
+    "prompt.locations.interact.choose_the_location_of_the_box": "Choose the location of the box, or type a new one",
+    "prompt.locations.interact.choose_the_function_of_the_box": "Choose the function of the box, or type a new one",
+    "prompt.locations.interact.choose_a_location_first": "Choose a location, or type a new one.",
+    "prompt.locations.interact.choose_a_function_first": "Choose a function, or type a new one."
+  },
+  "fr": {
+    "commands.actions.function_box": "Cadre de fonction",
+    "shell.box_card.box_for": "Cadre pour",
+    "shell.box_card.where_the_name_goes": "Où va le nom",
+    "shell.box_card.find_or_type_a_location": "Cherchez un emplacement, ou tapez-en un nouveau, comme +CP3",
+    "shell.box_card.find_or_type_a_function": "Cherchez une fonction, ou tapez-en une nouvelle, comme =F3",
+    "shell.box_card.new_location_made_with_the_box": "Nouvel emplacement {tag} : créé avec le cadre",
+    "shell.box_card.new_function_made_with_the_box": "Nouvelle fonction {tag} : créée avec le cadre",
+    "properties.name_corner": "Coin du nom",
+    "properties.name_side": "Côté du nom",
+    "properties.name_direction": "Sens du nom",
+    "prompt.locations.interact.choose_the_location_of_the_box": "Choisissez l'emplacement du cadre, ou tapez-en un nouveau",
+    "prompt.locations.interact.choose_the_function_of_the_box": "Choisissez la fonction du cadre, ou tapez-en une nouvelle",
+    "prompt.locations.interact.choose_a_location_first": "Choisissez un emplacement, ou tapez-en un nouveau.",
+    "prompt.locations.interact.choose_a_function_first": "Choisissez une fonction, ou tapez-en une nouvelle."
+  },
+  "de": {
+    "commands.actions.function_box": "Funktionsrahmen",
+    "shell.box_card.box_for": "Rahmen für",
+    "shell.box_card.where_the_name_goes": "Wo der Name steht",
+    "shell.box_card.find_or_type_a_location": "Ort suchen oder einen neuen eingeben, etwa +CP3",
+    "shell.box_card.find_or_type_a_function": "Funktion suchen oder eine neue eingeben, etwa =F3",
+    "shell.box_card.new_location_made_with_the_box": "Neuer Ort {tag}: wird mit dem Rahmen angelegt",
+    "shell.box_card.new_function_made_with_the_box": "Neue Funktion {tag}: wird mit dem Rahmen angelegt",
+    "properties.name_corner": "Ecke des Namens",
+    "properties.name_side": "Seite des Namens",
+    "properties.name_direction": "Richtung des Namens",
+    "prompt.locations.interact.choose_the_location_of_the_box": "Ort des Rahmens wählen oder einen neuen eingeben",
+    "prompt.locations.interact.choose_the_function_of_the_box": "Funktion des Rahmens wählen oder eine neue eingeben",
+    "prompt.locations.interact.choose_a_location_first": "Wählen Sie einen Ort oder geben Sie einen neuen ein.",
+    "prompt.locations.interact.choose_a_function_first": "Wählen Sie eine Funktion oder geben Sie eine neue ein."
+  }
+}

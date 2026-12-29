@@ -70,13 +70,15 @@ impl App {
         self.developer.reply = vec![tr!("settings.appearance.auto_collapse_reply", state = state.to_string())];
     }
 
-    /// `ui.pin <browser|devices|history|properties> [on|off]`: pin a panel (it never folds when another opens) or
+    /// `ui.pin <page_browser|device_browser|…> [on|off]` ([`crate::shell::cards::PANELS`]): pin a panel (it never folds when another opens) or
     /// unpin it; without on or off, the reply says which.
     pub fn pin_command(&mut self, line: &str) {
         let mut words = line.split_whitespace().skip(1);
         let card = words.next().and_then(|w| crate::shell::cards::Card::ALL.into_iter().find(|c| c.word().eq_ignore_ascii_case(w)));
         let Some(card) = card else {
-            self.developer.reply = vec![tr!("shell.cards.pin_refused", other = format!("{:?}", line.split_whitespace().nth(1).unwrap_or("")))];
+            let panels = crate::shell::cards::PANELS.map(|p| p.word).join(", ");
+            self.developer.reply =
+                vec![tr!("shell.cards.pin_refused", other = format!("{:?}", line.split_whitespace().nth(1).unwrap_or("")), panels = panels)];
             return;
         };
         if let Some(w) = words.next() {

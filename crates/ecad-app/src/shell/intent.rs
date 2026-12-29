@@ -287,7 +287,8 @@ impl App {
             let symbol = placing.symbol.map(ecad_electrical::symbols::catalogue::starter);
             return (ecad_widgets::tokens::Icon::Pin, crate::shell::placing::placed_name(placing.own.as_ref(), symbol).to_string());
         }
-        let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
+        let named = self.box_action().and_then(crate::commands::actions::find);
+        let a = named.or_else(|| crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool)));
         match a {
             Some(a) => (a.icon, crate::text::label(a.label).to_string()),
             None => (ecad_widgets::tokens::Icon::Select, command_label(&tool)),

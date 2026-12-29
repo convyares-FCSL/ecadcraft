@@ -252,7 +252,29 @@ pub(crate) fn buttons(ui: &mut egui::Ui, sh: &mut PropsShared, list: &[Button]) 
 /// whose full designation is `current` ticked. `none`: a first row that picks nothing (an empty value). `add`: a designation
 /// typed whole that is not there is offered too, for a value that adds its levels. The value picked this frame, if any.
 pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current: &str, name: &str, none: Option<&str>, add: bool) -> Option<String> {
-    let items: Vec<ecad_widgets::control::TreeItem> = entries
+    let items = tree_items(entries);
+    let find = match a {
+        Aspect::Location => tr!("devices.structure.find_a_location"),
+        Aspect::Function => tr!("devices.structure.find_a_function"),
+    };
+    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).none(none);
+    if add { pick.add(a.sign(), tr!("plc.slot_editor.add")) } else { pick }.show(ui)
+}
+
+/// [`tree_pick`]'s list standing in a card, where a designation that is not there yet can be typed.
+pub(crate) fn tree_within(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current: &str, name: &str) -> Option<String> {
+    let find = match a {
+        Aspect::Location => tr!("shell.box_card.find_or_type_a_location"),
+        Aspect::Function => tr!("shell.box_card.find_or_type_a_function"),
+    };
+    let items = tree_items(entries);
+    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).add(a.sign(), tr!("plc.slot_editor.add"));
+    // The list lays its rows out by its own spacing, not that of the lines under it.
+    ui.scope(|ui| pick.within().show(ui)).inner
+}
+
+fn tree_items(entries: &[Entry]) -> Vec<ecad_widgets::control::TreeItem> {
+    entries
         .iter()
         .map(|e| ecad_widgets::control::TreeItem {
             depth: u16::try_from(e.depth).unwrap_or(u16::MAX),
@@ -260,13 +282,7 @@ pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current
             tag: e.tag.clone(),
             note: e.description.clone().unwrap_or_default(),
         })
-        .collect();
-    let find = match a {
-        Aspect::Location => tr!("devices.structure.find_a_location"),
-        Aspect::Function => tr!("devices.structure.find_a_function"),
-    };
-    let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).none(none);
-    if add { pick.add(a.sign(), tr!("plc.slot_editor.add")) } else { pick }.show(ui)
+        .collect()
 }
 
 /// What [`tree_select`] did this frame.

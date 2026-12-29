@@ -1,4 +1,4 @@
-//! A location box's label place (its anchor inside the box and its turn) shows in the Readable view of the
+//! A location box's label place (its side or corner, its turn and that it is outside the box) shows in the Readable view of the
 //! transaction that makes the box, and the Raw view's stored bytes decode to the same.
 
 use std::time::Duration;
@@ -14,7 +14,7 @@ fn a_location_box_label_place_is_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(0x7e9);
     let a: AidId = ids.fresh();
-    let values = LocationBox { label: Some(BoxLabel { anchor: Compass8::E, rotation: TextTurn::Quarter }), ..LocationBox::default() };
+    let values = LocationBox { label: Some(BoxLabel { anchor: Compass8::E, rotation: TextTurn::Quarter, outside: true }), ..LocationBox::default() };
     l.commit(Author::User, "box", vec![Op::CreateAid { id: a, aid: Aid::Box(values) }]).unwrap();
     let path = written(&dir, &l);
 
@@ -25,7 +25,7 @@ fn a_location_box_label_place_is_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    let want = r#""label":{"anchor":"e","rotation":90}"#;
+    let want = r#""label":{"anchor":"e","outside":true,"rotation":90}"#;
     assert!(text.contains(want), "the label place in the readable record: {text}");
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert_eq!(raw["ok"]["truncated"], false);

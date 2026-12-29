@@ -153,14 +153,33 @@ crate::word_enum! {
     }
 }
 
-/// Where the label of a location box or a device's outline sits: inside the box at a side or corner (`e`: along the right edge), and how it
-/// is turned (`90`: reading upwards, as along a side edge).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Where the label of a location box or a device's outline sits: at a side or corner of the box, inside or outside it, and
+/// upright or reading upwards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BoxLabel {
+    /// The corner (`nw`, `ne`, `sw`, `se`) or side (`n`, `e`, `s`, `w`) of the box.
     pub anchor: crate::Compass8,
+    /// 0 (upright) or 90 (reading upwards).
     #[serde(default, skip_serializing_if = "crate::TextTurn::is_upright")]
     pub rotation: crate::TextTurn,
+    /// Outside the box, along its edge; left out: inside it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside: bool,
+}
+
+impl Default for BoxLabel {
+    /// Inside the top-left corner, upright.
+    fn default() -> Self {
+        BoxLabel { anchor: crate::Compass8::Nw, rotation: crate::TextTurn::Upright, outside: false }
+    }
+}
+
+impl BoxLabel {
+    /// As a box stores it: nothing for the default place.
+    pub fn stored(self) -> Option<BoxLabel> {
+        (self != BoxLabel::default()).then_some(self)
+    }
 }
 
 /// An aid's kind, without its data.

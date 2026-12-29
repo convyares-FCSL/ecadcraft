@@ -5,3 +5,4 @@
 - A page of the device list, and its CSV and Excel files, can have the list's **Size** and **Mounting** columns: tick them in the list's **Columns** and **Add to project** takes them along.
 - The PLC ribbon's import of a PLC project's variables is now called Import PLC variables.
 - A device with no symbol yet takes the type of the first symbol it is placed with.
+- **Device browser** has its search and four buttons on one line: by type, by location, by function, or not grouped. A type says what is under its letter, a location its description. A right-click on a device goes to it, renames, places, copies or deletes it, and **Show fewer** folds a long group again.

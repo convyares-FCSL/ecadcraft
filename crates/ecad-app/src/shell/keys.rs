@@ -86,6 +86,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if keymap::take(ctx, "commands_panel") {
         t.toggle_text_panel();
     }
+    // Every check of the project, from any tab.
+    if t.project.is_some() && keymap::take(ctx, "check.checks") && !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
+        t.show_checks();
+    }
     // From check to check wherever one shows: a page in Draw, a panel's page, or a list.
     for (id, forward) in [("check.next", true), ("check.previous", false)] {
         if keymap::take(ctx, id) && !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {

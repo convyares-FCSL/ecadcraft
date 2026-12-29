@@ -63,9 +63,6 @@ pub const AUTHOR: &str = "history.author";
 /// The person's author chip.
 pub const YOU: &str = "You";
 
-/// Accessible label of the tab.
-pub const HISTORY_TAB: &str = "History";
-
 /// What the History tab asks the app to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Do {

@@ -31,7 +31,7 @@ pub(crate) const NO_REFERENCE: &str = "That symbol shows no reference: a contact
 pub(crate) const REFERENCE_UPRIGHT: &str = "A contact's reference reads upright: give it an anchor, a point (at), shown or reset.";
 pub(crate) const NOTHING_TO_DO: &str = "Give an anchor, a point (at), a rotation, shown or reset.";
 
-pub(crate) const BOX_LABEL_PLACE: &str = "A location box's label takes an anchor inside the box, a rotation, or reset: not at, justify or shown.";
+pub(crate) const BOX_LABEL_PLACE: &str = "A location box's label takes an anchor, outside, a rotation, or reset: not at, justify or shown.";
 pub(crate) const NOT_A_BOX: &str = "box_label needs the representation of a location box or a device's outline.";
 
 ecad_model::word_enum! {
@@ -140,7 +140,7 @@ pub(crate) fn asked(p: &TextplaceParams) -> Result<Asked, CmdError> {
         (None, Some(at)) => Some(Some(AskedPlace::At(at.0, p.justify))),
         (None, None) => None,
     };
-    if place.is_none() && p.shown.is_none() && p.rotation.is_none() {
+    if place.is_none() && p.shown.is_none() && p.rotation.is_none() && p.outside.is_none() {
         return Err(CmdError::refused(NOTHING_TO_DO));
     }
     Ok(Asked { place, shown: p.shown, rotation: p.rotation })
@@ -201,7 +201,8 @@ pub(crate) fn plan(doc: &Document, rep: RepresentationId, t: &Target, asked: Ask
 /// place. The place is stored on the symbol in its own frame, so it turns and mirrors with the symbol; the text
 /// itself reads upright, or upwards with `rotation: 90` (a tag turns with its description and part number lines), never
 /// upside down. With `kind: box_label` and a location box's representation it places the box's label instead: `anchor`
-/// is the side or corner of the box it sits inside (default top left), stored on the box. With `kind: cable_length` and a
+/// is the side or corner of the box it sits at (default top left), and `outside` whether it stands outside the box there or
+/// inside it; both are stored on the box. With `kind: cable_length` and a
 /// `cable` drawn as text it places the cable's length on the open page: `at` puts it beside the core line nearest that
 /// point, `reset` back beside the first core.
 ///
@@ -263,6 +264,9 @@ pub struct TextplaceParams {
     /// The text's turn on the page: 0 (upright) or 90 (reading upwards).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<ecad_model::TextTurn>,
+    /// For box_label: outside the box, along its edge (true), or inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside: Option<bool>,
 }
 
 impl TextplaceParams {
@@ -285,6 +289,7 @@ impl TextplaceParams {
             shown: None,
             reset: None,
             rotation: None,
+            outside: None,
         }
     }
 }
@@ -326,6 +331,9 @@ impl Generic for Textplace {
     const TITLE: &'static str = "Place Text";
 
     fn run(p: TextplaceParams, cx: &mut Cx<'_>) -> Result<Outcome<TextplaceReply>, CmdError> {
+        if p.outside.is_some() && p.kind != Some(PlacedText::BoxLabel) {
+            return Err(CmdError::refused("outside is for box_label only."));
+        }
         if p.kind == Some(PlacedText::WireLabel) {
             return place_wire_label(&p, cx);
         }
@@ -348,7 +356,7 @@ impl Generic for Textplace {
             if p.at.is_some() || p.justify.is_some() || p.shown.is_some() {
                 return Err(CmdError::refused(BOX_LABEL_PLACE));
             }
-            return box_label(doc, rep, asked);
+            return box_label(doc, rep, asked, p.outside);
         }
         if kind == PlacedText::Reference || kind == PlacedText::Tag && is_arrow(doc, rep) {
             return place_reference(doc, rep, kind, asked, look);
@@ -487,9 +495,9 @@ pub fn reference_dragged(doc: &Document, rep: RepresentationId, by: ecad_model::
     Ok(plan.op.map(|op| (op, plan.label)))
 }
 
-/// `textplace {kind: box_label}`: the label of location box `rep` placed inside the box at an anchor, turned, or put
-/// back in its top-left corner (`reset`), stored on the box by one `ModifyAid`.
-fn box_label(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outcome<TextplaceReply>, CmdError> {
+/// `textplace {kind: box_label}`: the label of location box `rep` placed at an anchor, inside or outside the box, turned, or put
+/// back inside its top-left corner (`reset`), stored on the box by one `ModifyAid`.
+fn box_label(doc: &Document, rep: RepresentationId, asked: Asked, outside: Option<bool>) -> Result<Outcome<TextplaceReply>, CmdError> {
     let r = doc.representations().get(&rep).ok_or(CmdError::NotFound(ecad_model::Noun::Representation))?;
     let page = r.page;
     let Subject::Aid(aid) = r.subject else { return Err(CmdError::refused(NOT_A_BOX)) };
@@ -499,15 +507,14 @@ fn box_label(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outc
         (ecad_model::Aid::Outline(x), ecad_model::Role::DeviceOutline) => x.label,
         _ => return Err(CmdError::refused(NOT_A_BOX)),
     };
+    let now = now.unwrap_or_default();
+    // Put back, it keeps its turn alone.
+    let from = if asked.place == Some(None) { ecad_model::BoxLabel { rotation: now.rotation, ..Default::default() } } else { now };
     let anchor = match asked.place {
-        Some(Some(AskedPlace::Anchor(c))) => Some(c),
-        Some(None) => None,
-        _ => now.map(|l| l.anchor),
+        Some(Some(AskedPlace::Anchor(c))) => c,
+        _ => from.anchor,
     };
-    let rotation = asked.rotation.or(now.map(|l| l.rotation)).unwrap_or_default();
-    // The default (top left, upright) is stored as nothing.
-    let label = Some(ecad_model::BoxLabel { anchor: anchor.unwrap_or(Compass8::Nw), rotation })
-        .filter(|l| !(l.anchor == Compass8::Nw && l.rotation.is_upright()));
+    let label = ecad_model::BoxLabel { anchor, rotation: asked.rotation.unwrap_or(from.rotation), outside: outside.unwrap_or(from.outside) }.stored();
     let mut after = before.clone();
     match &mut after {
         ecad_model::Aid::Box(x) => x.label = label,

@@ -2,7 +2,7 @@
 //! filled in. The guide: docs/user/pages.md, "Add, rename, number and move pages".
 
 use ecad_app::pages::new_page::{self, At, Makes, NewPage};
-use ecad_app::pages::project_panel::{self, PAGES_TAB};
+use ecad_app::pages::project_panel;
 use ecad_app::shell::state::Tab;
 use ecad_model::document::book::Book;
 use ecad_model::{FolderId, PageId, PageKind};
@@ -10,7 +10,7 @@ use eframe::egui::{Event, Key, Modifiers, pos2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::project_panel::{click, doc, head, ok, shots};
+use super::project_panel::{doc, head, ok, shots};
 use crate::common::ById;
 use crate::shell::on_the_demo::{H, button, demo};
 
@@ -119,7 +119,7 @@ fn every_way_in_opens_the_same_box_and_esc_leaves_it() {
     let first = doc(&mut h).page_order()[0];
     ok(&mut h, &format!(r#"movepage {{"page": "{}", "folder": "{}"}}"#, first.hex(), power.hex()));
     ok(&mut h, &format!(r#"openpage {{"page": "{}"}}"#, first.hex()));
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     let row = {
         let r = h.state().panel.rows().iter().find(|r| r.id == first).expect("its row");
         project_panel::row_label(&r.number, &r.title)
@@ -323,7 +323,7 @@ fn look_check_new_page() {
     }
     ok(&mut h, "renumberpages {}");
     h.state_mut().show_page(order[0]).unwrap();
-    click(&mut h, PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
     h.state_mut().fit_sheet();
     h.run_steps(8);
     let take = |h: &H, name: &str| drop(crate::canvas::mouse::shot(h, &deltas, &out.join(name)));

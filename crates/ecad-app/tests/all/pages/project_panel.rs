@@ -230,18 +230,7 @@ fn tab_title(h: &Harness<'static, App>) -> String {
 }
 
 pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
-    // The panels' tabs (View ▸ Panels on the ribbon) and the inspector's Checks tab.
-    let tab = match label {
-        project_panel::PAGES_TAB => Some(LeftTab::Pages),
-        project_panel::DEVICES_TAB => Some(LeftTab::Devices),
-        ecad_app::history::panel::HISTORY_TAB => Some(LeftTab::History),
-        _ => None,
-    };
-    if let Some(tab) = tab {
-        if !h.state().card_is_open(ecad_app::shell::cards::Card::of_left(tab)) {
-            h.state_mut().set_left_tab(tab);
-        }
-    } else if label == ecad_app::checks::panel::CHECKS_TAB {
+    if label == ecad_app::checks::panel::CHECKS_TAB {
         // The bottom bar's Checks counter opens the Checks screen.
         if !h.state().checks_shown() {
             h.get_by_label_contains(ecad_app::shell::title_bar::CHECKS_PILL).click();
@@ -252,10 +241,18 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     h.run_steps(3);
 }
 
+/// Open the panel of `tab`, if it is not open.
+pub(crate) fn open_panel(h: &mut Harness<'static, App>, tab: LeftTab) {
+    if !h.state().card_is_open(ecad_app::shell::cards::Card::of_left(tab)) {
+        h.state_mut().set_left_tab(tab);
+    }
+    h.run_steps(3);
+}
+
 /// Close the first open navigation card from its "…" menu.
 pub(crate) fn close_left_card(h: &mut Harness<'static, App>) {
     let Some(tab) = LeftTab::ALL.into_iter().find(|t| h.state().card_is_open(ecad_app::shell::cards::Card::of_left(*t))) else { return };
-    let name = tab.label();
+    let name = ecad_app::shell::cards::Card::of_left(tab).name();
     click(h, &format!("{name} card menu"));
     click(h, "Close");
 }
@@ -959,8 +956,8 @@ fn devices_tab_refreshes_only_the_devices_a_change_touches() {
     assert_eq!(h.state().panel.devices.list.rebuilds, rebuilds, "never rebuilt whole while shown");
 
     // Hidden, then shown again: rebuilt once.
-    click(&mut h, project_panel::PAGES_TAB);
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     assert_eq!(h.state().panel.devices.list.rebuilds, rebuilds + 1);
 }
 
@@ -1011,7 +1008,8 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
     let mut h = build(new_app(), Some(deltas.clone()));
     assert!(h.query_by_label("ECAD Dev").is_none(), "no ECAD Dev tab");
     assert!(h.query_by_label(ecad_app::developer::FIELD).is_none(), "folded by default");
-    // The Developer section is the Text panel's Commands tab (Ctrl+/).
+    // The Developer section is the Text panel's Commands tab (Ctrl+/). Agent is off, so it has the column's room.
+    h.state_mut().set_card_on(ecad_app::shell::cards::Card::Agent, false);
     h.state_mut().toggle_text_panel();
     h.run_steps(3);
     assert!(h.state().developer.open);

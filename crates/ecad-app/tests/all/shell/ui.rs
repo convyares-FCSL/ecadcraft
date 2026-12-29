@@ -12,7 +12,7 @@ use ecad_app::shell::state::{Companion, PageView, ShellState, Views, Workspace};
 use ecad_app::shell::{layout, layout::Slots, ribbon, title_bar, tool_strip};
 use eframe::egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use {ecad_app::commands::tools, ecad_app::developer, ecad_app::pages::project_panel, ecad_app::shell::app::App};
 
 fn window(w: f32, h: f32) -> Rect {
@@ -157,11 +157,11 @@ fn workspaces_left_tabs_and_the_text_panel() {
 
     // Each left tab shows today's content.
     assert!(h.query_by_label("Page 1: 1").is_some(), "Pages");
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Devices");
-    click(&mut h, ecad_app::history::panel::HISTORY_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::History);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::History));
-    click(&mut h, project_panel::PAGES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Pages);
 
     // Ctrl+/ opens the Commands tab; a command typed there runs.
     assert!(h.query_by_label(developer::FIELD).is_none(), "closed by default");
@@ -267,11 +267,18 @@ fn nothing_from_the_old_panels_is_lost() {
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER] {
         assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
-    // The panels: View ▸ Panels.
-    let checks = h.query_all_by_label("Checks (F8)").count();
+    // The project's checks: F8, and Check ▸ Project. (Check is also a side panel's name.)
+    h.key_press(Key::F8);
+    h.run_steps(4);
+    assert!(h.state().checks_shown(), "F8");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.run_steps(4);
+    let tab = h.query_all_by_role(egui::accesskit::Role::Tab).find(|n| n.accesskit_node().label().as_deref() == Some("Check"));
+    tab.expect("Draw's Check tab").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Project (F8)").is_some(), "Check ▸ Project (F8)");
+    // The panels: View ▸ Panels has every side panel.
     click(&mut h, "View");
-    assert!(h.query_all_by_label("Checks (F8)").count() > checks, "View ▸ Panels: Checks (F8)");
-    // Its list has every side panel.
     let before = Card::ALL.map(|c| h.query_all_by_label(c.name()).count());
     click(&mut h, "Panels");
     for (card, n) in Card::ALL.into_iter().zip(before) {
@@ -507,7 +514,7 @@ fn hover_tooltips_stay_off_hosted_views() {
 #[test]
 fn lists_shows_the_device_list_at_the_main_views_width() {
     let mut h = shell_harness();
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     ctrl_workspace(&mut h, Workspace::Devices);
     assert_eq!(h.state().shell.lists, ecad_app::shell::ListsView::Devices);
     let main = h.state().shell.slots.unwrap().main;

@@ -6,7 +6,6 @@ use crate::common::ById;
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::shell::app::App;
 use ecad_app::shell::placing::Step;
-use ecad_app::shell::state::RightTab;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -54,7 +53,7 @@ fn demo(h: &mut H, dir: &std::path::Path) {
     if let Some(&p) = order.get(1).or(order.first()) {
         h.state_mut().show_page(p).unwrap();
     }
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     h.state_mut().fit_sheet();
     h.run_steps(4);
@@ -111,7 +110,7 @@ fn every_group_has_a_flyout_with_its_items_and_none_is_greyed() {
     );
     assert_eq!(ToolGroup::TerminalBlock.link().map(|a| a.label), Some("Terminal manager"));
     assert_eq!(labels(ToolGroup::Plc), ["PLC", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
-    assert_eq!(labels(ToolGroup::Location), ["Function and location box", "Device or PLC outline"]);
+    assert_eq!(labels(ToolGroup::Location), ["Location box", "Function box", "Device or PLC outline"]);
     assert_eq!(labels(ToolGroup::Wire), ["Wire", "Multi-wire", "Bridge", "Add reference", "Potential", "Turn"]);
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };
     let greyed: Vec<&str> =
@@ -507,7 +506,7 @@ fn screenshots_of_the_flyouts_placing_the_connector_builder_and_the_wheel() {
         d.representations_of(ecad_model::Subject::Device(*c)).next().unwrap().0
     };
     h.state_mut().goto_symbols(&[connector]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
     let notes = ecad_app::inspector::section_name("notes");

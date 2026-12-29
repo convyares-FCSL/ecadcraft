@@ -102,7 +102,7 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
   wires across it. From clamp 1 of one to clamp 2 of the next it steps across between the two.
 
-## The strip in the Device panel
+## The strip in Device properties
 
 Select a terminal block or its strip:
 
@@ -273,10 +273,10 @@ place when a terminal beside it is erased: a partition after 4 is after 3 once 4
   your own: type its name and press Enter, and it goes after the picked terminal, or at the strip's end when none is picked.
 - All of one name on a strip are bought as one part, once each. The strip page draws a test plug, a shield clamp and a part of your own as a
   narrow box with its name in it; the printed table names it in its row, between the terminals.
-- Parts: what each accessory and each terminal type is bought as, on the strip in the Device panel (**Parts (BOM)**: a line for each,
+- Parts: what each accessory and each terminal type is bought as, on the strip in Device properties (**Parts (BOM)**: a line for each,
   with the fields every part has, the ticks **Include in BOM** and **Consumable** included), or for every
   strip of the project in **Settings ▸ Terminals and connectors** (`strippart {"project": true, "item": "end_stop",
-  "manufacturer_part_no": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and the Device panel shows it greyed in the empty field, Qty and Pack size too. The
+  "manufacturer_part_no": "ES-1"}`). A field the strip leaves blank takes the project's, one field at a time, and Device properties shows it greyed in the empty field, Qty and Pack size too. The
   project's supplier, supplier part number, description, Qty and Pack size come with its manufacturer part number only: a strip with a part number of
   its own takes none of them. **Qty** is how many each terminal, accessory, marker card or jumper bar takes (one
   when blank: two screws to an end stop is `2`), and the BOM counts them for the strip; **Pack size** is how it is sold. Jumper bars of one
@@ -306,12 +306,12 @@ there is no such row, and it can be turned off or ignored like any other.
 
 ### Parts of one terminal
 
-- **One terminal that is another part**: pick it in Terminals ▸ Strips and type its part in Properties ▸ **Parts (BOM)**, such as
+- **One terminal that is another part**: pick it in Terminals ▸ Strips and type its part in Device properties ▸ **Parts (BOM)**, such as
   a larger terminal for the incoming supply. The fields show its type's part until you type there, and again when you clear them.
   A part number of its own takes no supplier part number from the type. The BOM counts it as its own part and one fewer of
   the type's, and the printed terminal plan names it in the strip's heading (`terminal 5 (part: WDU 4)`). The part stays with the terminal
   when its number changes, and goes when you change its type. On the page, select the terminal: its part number and
-  manufacturer are in the Device panel.
+  manufacturer are in Device properties.
 
 ## Jumper bars
 
@@ -344,7 +344,7 @@ parts list. The terminal plan and the strip page still show it, so the strip is 
 1. Choose **Jumper bar** in Draw ▸ Place, or on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
 2. Hovering the line shows its positions and the bars needed. Selecting it shows its **Positions** in the
-   Device panel; type `1-5` to extend it. Erase the line to delete the jumper bar.
+   Device properties; type `1-5` to extend it. Erase the line to delete the jumper bar.
 
 On a multi-level strip a jumper bar joins one level across positions (the `+` levels of a sensor strip,
 for example) or the levels of one position. On a fuse or disconnect level a jumper bar is on clamp 1 unless its

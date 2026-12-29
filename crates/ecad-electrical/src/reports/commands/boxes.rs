@@ -66,6 +66,22 @@ impl Shape {
     }
 }
 
+/// The corners of a box drawn as `shape`.
+///
+/// # Errors
+/// An outline no box can have.
+pub fn corners_of(doc: &Document, shape: &Shape) -> Result<Vec<Pt>, CmdError> {
+    let v = match shape {
+        Shape::Corners(a, b) => rectangle(*a, *b),
+        Shape::Points(v) => v.clone(),
+        Shape::Item(i) => match &locations::plain_outline(doc, *i)?.kind {
+            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Polyline { vertices, .. }) => vertices.clone(),
+            _ => Vec::new(),
+        },
+    };
+    locations::check_outline(&v).map(|()| v)
+}
+
 /// What a box is called: by what it says.
 fn kind_words(b: &locations::LocBox) -> &'static str {
     match (b.location_key.is_some(), b.function_key.is_some()) {
@@ -95,27 +111,19 @@ pub(crate) struct BoxPlan {
     pub message: String,
 }
 
-/// A box on `page` carrying `function` and `location`
-/// (either, both or neither yet), drawn as `shape`, and the proposal it makes for the device symbols inside.
+/// Box `new` on `page`, drawn as `shape`, and the proposal it makes for the device symbols inside.
 /// Unset devices take its values in the same transaction; devices with another value are listed as
 /// conflicts (`mode`: propose, move or keep).
 ///
 /// # Errors
 /// No such page or item, an outline that is not a box, or a value that is not a valid tag.
 pub(crate) fn plan_box(
-    doc: &ecad_model::Document, ids: &mut IdAllocator, page: PageId, function: Option<&str>, location: Option<&str>, shape: Shape, mode: &Mode,
+    doc: &ecad_model::Document, ids: &mut IdAllocator, page: PageId, new: &locations::NewBox<'_>, shape: Shape, mode: &Mode,
 ) -> Result<BoxPlan, CmdError> {
-    let mut values: Vec<(Aspect, &str)> = Vec::new();
-    if let Some(f) = function {
-        values.push((Aspect::Function, f));
-    }
-    if let Some(l) = location {
-        values.push((Aspect::Location, l));
-    }
     let planned = match shape {
-        Shape::Corners(a, b) => locations::plan_box_with(doc, ids, page, &values, rectangle(a, b))?,
-        Shape::Points(v) => locations::plan_box_with(doc, ids, page, &values, v)?,
-        Shape::Item(i) => locations::plan_from_item_with(doc, ids, i, &values)?,
+        Shape::Corners(a, b) => locations::plan_box_with(doc, ids, page, new, rectangle(a, b))?,
+        Shape::Points(v) => locations::plan_box_with(doc, ids, page, new, v)?,
+        Shape::Item(i) => locations::plan_from_item_with(doc, ids, i, new)?,
     };
     let b = locations::planned_box(doc, &planned).ok_or(CmdError::refused("the box could not be read back"))?;
     let shown = locations::label_of(&b).0;
@@ -228,6 +236,12 @@ pub struct LocationboxParams {
     /// The box's function: "=F1".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<String>,
+    /// The description of the location or function above, when it is one the project's list does not have yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Where the name goes (default: inside the top-left corner, upright): {"anchor": "ne", "outside": true, "rotation": 90}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<ecad_model::BoxLabel>,
     /// Two opposite corners [[x, y], [x, y]].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corners: Option<Bounded<Point, 2, 2>>,
@@ -245,7 +259,8 @@ pub struct LocationboxParams {
     pub proposal: Option<proposals::ProposalWord>,
 }
 
-/// `locationbox`: a box carrying a location, a function or both.
+/// `locationbox`: a box carrying a location, a function or both, and the proposal it makes for the device symbols inside.
+/// The conflicts it finds wait for an answer when no device was moved.
 pub enum Locationbox {}
 impl Request for Locationbox {
     const ID: &'static str = "locationbox";
@@ -258,29 +273,16 @@ impl Generic for Locationbox {
     const STATE: State = State::Conflicts;
 
     fn run(p: LocationboxParams, cx: &mut Cx<'_>) -> Result<Outcome<BoxReply>, CmdError> {
-        let b = BoxInput { function: p.function, location: p.location, corners: p.corners, points: p.points, item: p.item };
-        b.run(cx, p.page, p.proposal)
-    }
-}
-
-/// What the box command takes.
-struct BoxInput {
-    function: Option<String>,
-    location: Option<String>,
-    corners: Option<Bounded<Point, 2, 2>>,
-    points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>,
-    item: Option<ItemId>,
-}
-
-impl BoxInput {
-    /// A box: its values, outline, and the proposal it
-    /// makes for the device symbols inside. The conflicts it finds wait for an answer when no
-    /// device was moved.
-    fn run(self, cx: &mut Cx<'_>, page: Option<PageId>, proposal: Option<proposals::ProposalWord>) -> Result<Outcome<BoxReply>, CmdError> {
-        let mode = crate::pages::commands::sheets::proposal_mode(proposal);
-        let shape = Shape::given(self.corners, self.points, self.item)?;
-        let page = page.or(cx.page).ok_or(CmdError::refused("no active page"))?;
-        let mut plan = plan_box(cx.doc, cx.ids, page, self.function.as_deref(), self.location.as_deref(), shape, &mode)?;
+        let mode = crate::pages::commands::sheets::proposal_mode(p.proposal);
+        let shape = Shape::given(p.corners, p.points, p.item)?;
+        let page = p.page.or(cx.page).ok_or(CmdError::refused("no active page"))?;
+        let values = [(Aspect::Function, p.function.as_deref()), (Aspect::Location, p.location.as_deref())];
+        let new = locations::NewBox {
+            values: values.into_iter().filter_map(|(a, v)| Some((a, v?))).collect(),
+            description: p.description.as_deref(),
+            label: p.label,
+        };
+        let mut plan = plan_box(cx.doc, cx.ids, page, &new, shape, &mode)?;
         let ops = std::mem::take(&mut plan.ops);
         let mut lines = vec![plan.message.clone()];
         lines.extend(proposals::conflict_words(cx.doc, &plan.proposed.conflicts));

@@ -30,6 +30,7 @@
 
 pub mod commands;
 pub mod designations;
+pub mod name_place;
 pub mod outlines;
 use std::collections::BTreeMap;
 
@@ -62,6 +63,10 @@ pub(crate) const EDGE_TOL: f64 = 0.01;
 pub(crate) const MAX_VERTICES: usize = 10_000;
 /// The label of a box that says neither a location nor a function yet.
 pub const UNSAID: &str = "?";
+/// Refusals of a description that goes with no new designation, or with two.
+pub(crate) const DESCRIBES_NOTHING: &str =
+    "`description` is for a location or function that is new. Change the one in the list with `designationedit`.";
+pub(crate) const DESCRIBES_BOTH: &str = "`description` is for one new location or function: both are new here.";
 /// Refusal of a too small outline.
 pub(crate) const TOO_SMALL: &str = "A box needs at least 10 x 10 mm.";
 /// Refusal of an item that is not a closed polyline.
@@ -741,35 +746,58 @@ pub struct Planned {
     pub added: Option<String>,
 }
 
-/// A new box for `values` typed per aspect: a function, a location, both or
-/// neither yet, each stored as an entry's id ([`designations::Pending`]), typed so fixed.
+/// What a new box says, as typed.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NewBox<'a> {
+    /// A function, a location, both or neither yet.
+    pub values: Vec<(Aspect, &'a str)>,
+    /// The description of the one of them that the project's list does not have yet.
+    pub description: Option<&'a str>,
+    /// Where its name goes.
+    pub label: Option<ecad_model::BoxLabel>,
+}
+
+/// The values of new box `new`, each stored as an entry's id ([`designations::Pending`]), typed so fixed.
 fn new_box(
-    doc: &Document, ids: &mut IdAllocator, values: &[(Aspect, &str)], pending: &mut designations::Pending, ops: &mut Vec<Op>,
+    doc: &Document, ids: &mut IdAllocator, new: &NewBox<'_>, pending: &mut designations::Pending, ops: &mut Vec<Op>,
 ) -> Result<LocationBox, CmdError> {
-    let mut b = LocationBox::default();
-    for (a, text) in values {
+    let mut b = LocationBox { label: new.label.and_then(ecad_model::BoxLabel::stored), ..LocationBox::default() };
+    // The last level of each designation that is new.
+    let mut added = Vec::new();
+    for (a, text) in &new.values {
         if text.trim().is_empty() {
             continue;
         }
+        let had = ops.len();
         let key = pending.store(doc, ids, *a, text, ops)?;
+        if ops.len() > had {
+            added.push(ops.len() - 1);
+        }
         b = designations::with_box_key(&b, *a, Some(&key));
+    }
+    if let Some(d) = new.description.map(str::trim).filter(|d| !d.is_empty()) {
+        let [at] = added.as_slice() else {
+            return Err(CmdError::refused(if added.is_empty() { DESCRIBES_NOTHING } else { DESCRIBES_BOTH }));
+        };
+        let d = designations::list_description(d)?;
+        if let Some(Op::AddDesignation(e)) = ops.get_mut(*at) {
+            let said = designations::described(e, <ecad_model::Language as crate::language::Prints>::of(doc), Some(d));
+            *e = e.with(e.raw_parent(), e.tag().clone(), said);
+        }
     }
     Ok(b)
 }
 
-/// The ops of a new box carrying `values` (a function, a location or both),
-/// drawn on `page` with outline `vertices`. A tag not in the project's list adds its entry in
+/// The ops of new box `new`, drawn on `page` with outline `vertices`. A tag not in the project's list adds its entry in
 /// the same ops.
 ///
 /// # Errors
 /// As [`check_outline`]; a value that is not a valid tag.
-pub(crate) fn plan_box_with(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, values: &[(Aspect, &str)], vertices: Vec<Pt>,
-) -> Result<Planned, CmdError> {
+pub(crate) fn plan_box_with(doc: &Document, ids: &mut IdAllocator, page: PageId, new: &NewBox<'_>, vertices: Vec<Pt>) -> Result<Planned, CmdError> {
     let mut pending = designations::Pending::default();
     let mut list_ops = Vec::new();
     page_takes(doc, page, &vertices)?;
-    let values = new_box(doc, ids, values, &mut pending, &mut list_ops)?;
+    let values = new_box(doc, ids, new, &mut pending, &mut list_ops)?;
     let planned = plan_frame(doc, ids, page, vertices, Framed { aid: Aid::Box(values), role: ecad_model::Role::LocationBox, first: list_ops })?;
     Ok(Planned { added: pending.words(), ..planned })
 }
@@ -825,15 +853,15 @@ pub(crate) fn plan_frame(doc: &Document, ids: &mut IdAllocator, page: PageId, ve
     Ok(Planned { aid, rep, item, ops, added: None })
 }
 
-/// The ops that turn the existing closed polyline `item` into a box carrying `values`.
+/// The ops that turn the existing closed polyline `item` into box `new`.
 ///
 /// # Errors
 /// Not a closed polyline, part of another object, or as [`plan_box_with`].
-pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: ItemId, values: &[(Aspect, &str)]) -> Result<Planned, CmdError> {
+pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: ItemId, new: &NewBox<'_>) -> Result<Planned, CmdError> {
     plain_outline(doc, item)?;
     let mut pending = designations::Pending::default();
     let mut list_ops = Vec::new();
-    let values = new_box(doc, ids, values, &mut pending, &mut list_ops)?;
+    let values = new_box(doc, ids, new, &mut pending, &mut list_ops)?;
     let planned = plan_frame_of(doc, ids, item, Framed { aid: Aid::Box(values), role: ecad_model::Role::LocationBox, first: list_ops })?;
     Ok(Planned { added: pending.words(), ..planned })
 }
@@ -842,7 +870,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
 ///
 /// # Errors
 /// Not a closed polyline, part of another object, or as [`check_outline`].
-fn plain_outline(doc: &Document, item: ItemId) -> Result<&Item, CmdError> {
+pub(crate) fn plain_outline(doc: &Document, item: ItemId) -> Result<&Item, CmdError> {
     let it = doc.items().get(&item).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     if let Some((_, r)) = doc.representation_of_item(item) {
         let who = match r.subject {
@@ -932,7 +960,7 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
         function: tag(Aspect::Function, &function_key),
         location_description: None,
         function_description: None,
-        label: None,
+        label: props.label,
         shows: BoxShows::default(),
         location_key,
         function_key,
@@ -1030,17 +1058,22 @@ pub struct BoxLabelText {
     pub rotation: ecad_model::TextTurn,
 }
 
+/// A designation in a box's label, as `shows` says; its tag where there is no description.
+pub(crate) fn name_words(shows: BoxShows, tag: String, description: Option<&str>) -> String {
+    match (shows, description.map(str::trim).filter(|d| !d.is_empty())) {
+        (BoxShows::Tag, _) | (_, None) => tag,
+        (BoxShows::Description, Some(d)) => d.to_string(),
+        (BoxShows::Both, Some(d)) => format!("{tag} - {d}"),
+    }
+}
+
 /// The label of box `b` as drawn: for each aspect its tag, its entry's description, or the description after the tag
 /// (`+CP1 - Control panel`), as [`LocBox::shows`] says; the tag where there is no description.
 pub fn drawn_label(b: &LocBox) -> BoxLabelText {
     let part = |a: Aspect, description: &Option<String>| {
         b.key(a).map(|_| {
             let tag = b.tag(a).map_or_else(|| format!("{}?", a.sign()), str::to_string);
-            match (b.shows, description.as_deref().map(str::trim).filter(|d| !d.is_empty())) {
-                (BoxShows::Tag, _) | (_, None) => tag,
-                (BoxShows::Description, Some(d)) => d.to_string(),
-                (BoxShows::Both, Some(d)) => format!("{tag} - {d}"),
-            }
+            name_words(b.shows, tag, description.as_deref())
         })
     };
     let text = [part(Aspect::Function, &b.function_description), part(Aspect::Location, &b.location_description)]
@@ -1051,9 +1084,9 @@ pub fn drawn_label(b: &LocBox) -> BoxLabelText {
     placed_label(b.rep, if text.is_empty() { UNSAID.into() } else { text }, &b.vertices, b.label)
 }
 
-/// `text` as the label of the frame `rep` with corners `vertices`: at its stored place `label` ([`LABEL_INSET`]
-/// in from the edges), else inside the frame's top-left corner; upright or reading upwards. The anchor's side or corner
-/// of the frame is where the text's box sits, so a label on the right edge turned a quarter runs up along that edge.
+/// `text` as the label of the frame `rep` with corners `vertices`: at its stored place `label` ([`LABEL_INSET`] from the
+/// edge it stands at), else inside the frame's top-left corner; upright or reading upwards. Outside a corner it runs
+/// along the frame's edge: above or below it when upright, beside it when it reads upwards.
 fn placed_label(rep: RepresentationId, text: String, vertices: &[Pt], label: Option<ecad_model::BoxLabel>) -> BoxLabelText {
     use ecad_model::{Compass8, TextHAlign as H, TextTurn, TextVAlign as V};
     let (lo, hi) = bounds(vertices);
@@ -1062,40 +1095,48 @@ fn placed_label(rep: RepresentationId, text: String, vertices: &[Pt], label: Opt
         return BoxLabelText { rep, text, at, halign: H::Left, valign: V::Top, rotation: TextTurn::Upright };
     };
     let (dx, dy) = Compass8::step(l.anchor);
-    let x = match dx {
-        1 => hi.x - LABEL_INSET,
-        -1 => lo.x + LABEL_INSET,
-        _ => (lo.x + hi.x) / 2.0,
+    // Which way the text leaves the frame on each axis; 0: it stays along the edge.
+    let (out_x, out_y) = match (l.outside, l.rotation) {
+        (false, _) => (0, 0),
+        (true, TextTurn::Upright) if dy != 0 => (0, dy),
+        (true, TextTurn::Quarter) if dx != 0 => (dx, 0),
+        (true, _) => (dx, dy),
     };
-    let y = match dy {
-        1 => hi.y - LABEL_INSET,
-        -1 => lo.y + LABEL_INSET,
-        _ => (lo.y + hi.y) / 2.0,
+    // The point on an axis, and the side of it the text's box is on (1: up or right of it).
+    let along = |side: i8, out: i8, lo: f64, hi: f64| {
+        let edge = match side {
+            1 => hi,
+            -1 => lo,
+            _ => (lo + hi) / 2.0,
+        };
+        let inset = if l.outside && out == 0 { 0.0 } else { LABEL_INSET };
+        let grows = if out == 0 { -side } else { out };
+        (edge + inset * f64::from(grows), grows)
     };
-    // The text's box goes inward from the point: (left, right, centre) × (top, bottom, middle) on the page, which
-    // for a text turned a quarter is its own (top, bottom, middle) × (right, left, centre).
+    let ((x, right), (y, up)) = (along(dx, out_x, lo.x, hi.x), along(dy, out_y, lo.y, hi.y));
+    // A text turned a quarter has its start at the bottom of its box on the page, and its top at the left.
     let (halign, valign) = match l.rotation {
         TextTurn::Upright => (
-            match dx {
-                1 => H::Right,
-                -1 => H::Left,
+            match right {
+                1 => H::Left,
+                -1 => H::Right,
                 _ => H::Center,
             },
-            match dy {
-                1 => V::Top,
-                -1 => V::Bottom,
+            match up {
+                1 => V::Bottom,
+                -1 => V::Top,
                 _ => V::Middle,
             },
         ),
         TextTurn::Quarter => (
-            match dy {
-                1 => H::Right,
-                -1 => H::Left,
+            match up {
+                1 => H::Left,
+                -1 => H::Right,
                 _ => H::Center,
             },
-            match dx {
-                1 => V::Bottom,
-                -1 => V::Top,
+            match right {
+                1 => V::Top,
+                -1 => V::Bottom,
                 _ => V::Middle,
             },
         ),

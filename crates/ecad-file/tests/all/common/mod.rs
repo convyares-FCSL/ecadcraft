@@ -396,7 +396,7 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Text places", vec![Op::ModifyRepresentation { id: rid, before, after }]);
     // A location box whose label runs up its right edge.
     let boxed: ecad_model::AidId = f.ids.fresh();
-    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter };
+    let label = ecad_model::BoxLabel { anchor: Compass8::E, rotation: ecad_model::TextTurn::Quarter, outside: false };
     let values =
         ecad_model::LocationBox { label: Some(label), shows: Some(ecad_model::objects::aid::BoxShows::Tag), ..ecad_model::LocationBox::default() };
     f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);

@@ -646,7 +646,10 @@ impl crate::shell::app::App {
             }
         }
         let r = match a.params {
-            Params::Start => self.start_command(a.command).inspect(|()| self.terminal_started(a.id)),
+            Params::Start => self.start_command(a.command).inspect(|()| {
+                self.terminal_started(a.id);
+                self.box_started(a.id);
+            }),
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
                 answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
@@ -1074,11 +1077,9 @@ impl crate::shell::app::App {
         Ok(())
     }
 
-    /// Open the Device card on the section of what is picked: turned on when it is off, unfolded, and in front of its other
-    /// tabs.
+    /// Open the Device card on what is picked, turned on when it is off.
     fn open_properties(&mut self) {
         self.open_card(crate::shell::cards::Card::Device);
-        self.open_inspector(crate::shell::RightTab::Device);
     }
 
     /// Pick what `target`'s Properties are of: a tag's symbol, a wire number's wire, else the object itself.

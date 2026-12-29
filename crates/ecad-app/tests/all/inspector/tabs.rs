@@ -7,7 +7,6 @@ use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::inspector;
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::RightTab;
 use ecad_model::{RepresentationId, Subject};
 use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
@@ -58,10 +57,10 @@ pub(crate) fn coil(h: &mut H) -> RepresentationId {
         .expect("its coil")
 }
 
-fn select_coil(h: &mut H, tab: RightTab) {
+fn select_coil(h: &mut H) {
     let rep = coil(h);
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(tab);
+    h.state_mut().open_inspector();
     h.run_steps(5);
 }
 
@@ -79,7 +78,7 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
     // Tall enough that one card shows its sections without scrolling.
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     let d = h.state().settings.inspector.device.clone().expect("the device's details");
     assert_eq!(d.tag, "-K01");
     // Four cards, top to bottom in the right column; with a device selected the Page card folds to its header.
@@ -134,7 +133,7 @@ fn the_selection_cards_show_the_page_the_device_and_the_symbol() {
 #[test]
 fn with_nothing_selected_each_level_says_so() {
     let (_tmp, mut h, _one) = harness(None);
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(6);
     assert!(h.query_by_id("ecad.props.page.number").is_some(), "the page's own fields");
@@ -146,7 +145,7 @@ fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
     let (_tmp, mut h, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     // Only the Symbol card open: the symbol's controls in view.
     only(&mut h, Card::Symbol);
     h.run_steps(3);
@@ -190,7 +189,7 @@ fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
 #[test]
 fn the_selection_shows_its_own_checks_and_the_checks_screen_shows_every_one() {
     let (_tmp, mut h, _one) = harness(None);
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     let rows = h.state().panel.checks.rows().to_vec();
     let k1 = h.state().settings.inspector.device.as_ref().and_then(|d| d.component).unwrap();
     let mine = |r: &&ecad_app::checks::panel::Row| matches!(r.check.object, ecad_electrical::checks::Object::Device(x) if x == k1);
@@ -217,15 +216,15 @@ fn screenshots_of_the_properties_card() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let (_tmp, mut h, _one) = harness(Some(deltas.clone()));
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     h.state_mut().fit_sheet();
     h.run_steps(6);
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-1.05-ours.png"));
     // 1.11: placing a contactor coil.
     h.state_mut().cad.session.set_selection(Vec::new());
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
     h.run_steps(4);
     h.event(egui::Event::PointerMoved(egui::pos2(1100.0, 420.0)));
@@ -237,7 +236,7 @@ fn screenshots_of_the_properties_card() {
     h.run_steps(3);
     // Nothing selected: the page.
     h.state_mut().cad.session.set_selection(Vec::new());
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-nothing-selected-ours.png"));
 }
@@ -247,7 +246,7 @@ fn screenshots_of_the_properties_card() {
 #[test]
 fn placing_a_coil_shows_the_device_about_to_be_placed() {
     let (_tmp, mut h, _one) = harness(None);
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
     h.run_steps(4);
     assert_eq!(h.state().placing_step(), ecad_app::shell::placing::Step::Point);
@@ -290,7 +289,7 @@ fn check_fixes_are_off_while_an_old_revision_is_shown() {
 fn the_device_tab_keeps_every_text_inside_the_inspector() {
     let (_tmp, mut h, _one) = harness(None);
     // The demo's -K01: its own checks name pages (`2/E1`), and its rows are right-aligned.
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     let right = h.state().shell.slots.expect("laid out").right;
     assert!(right.width() > 0.0, "the inspector is open");
     let mut past = Vec::new();
@@ -323,7 +322,7 @@ fn the_location_drop_down_searches_and_sets_the_location() {
     let k1 = d.devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t.ends_with("K01"))).map(|(id, _)| *id).expect("-K01");
     let now = ecad_electrical::locations::resolve(&d, k1).value;
     let other = designations::entries(&d, Aspect::Location).into_iter().map(|e| e.tag).find(|c| Some(c) != now.as_ref()).expect("another location");
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     let field = h.get_by_id("ecad.props.device.location").rect();
     let chevron = h
         .query_all_by_label("Choose")
@@ -344,7 +343,7 @@ fn opening_a_section_folds_the_others_unless_pinned() {
     let (_tmp, mut h, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     only(&mut h, Card::Device);
     let open = |h: &H, field: &str| h.query_by_id(field).is_some();
     assert!(open(&h, "ecad.props.device.description"), "Identity is open");
@@ -380,7 +379,7 @@ fn the_contact_table_selected_shows_its_own_settings_in_the_symbol_card() {
     let (_tmp, mut h, _one) = harness(None);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(2);
-    select_coil(&mut h, RightTab::Device);
+    select_coil(&mut h);
     only(&mut h, Card::Symbol);
     let rep = coil(&mut h);
     let parts = table_handles(&mut h, rep);

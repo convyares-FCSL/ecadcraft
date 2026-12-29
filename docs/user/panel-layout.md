@@ -67,7 +67,7 @@ dimensions and notes go on any of them. The size of a wall follows from the encl
 
 ![Views: a tick for each side the page shows](../images/guides/panel-layout-views.png)
 
-**Choose what a page shows** in **Properties ▸ Page ▸ Views**: a tick per side, in the groups **Inside** and **Outside**, with what stands on
+**Choose what a page shows** in **Page properties ▸ Views**: a tick per side, in the groups **Inside** and **Outside**, with what stands on
 each (`4 devices`). **Views** on the **Layout** tab opens the list. A side with something on it that no page shows says so in the warning
 colour (`1 item · on no page`), and so does [Checks](checks/panel.md#side-on-no-page). Clearing a tick takes the view off the page; what is on
 it stays on the enclosure. The last tick cannot be cleared.
@@ -189,7 +189,7 @@ A dimension selected has its section in the right panel, each row one undo step:
 
 ## Fills of trunking and cut-outs
 
-Select a trunking run or a cut-out, or several, and open the right panel's **Page** card. **Fill** has the same choices as for
+Select a trunking run or a cut-out, or several, and open **Page properties**. **Fill** has the same choices as for
 [a shape drawn on a page](drawing.md#fills-and-what-lies-on-top): **None**, **Solid**, **Lines** at 45 degrees or **Dots**, with a colour and,
 for lines and dots, their spacing in mm on the page. A trunking run also has **Hatched**, which is how it is drawn until you choose otherwise.
 
@@ -309,7 +309,7 @@ stay in the project, off the panel.`, `3 rails, 5 trunking runs and 2 cut-outs g
 go too, and the question says so. **Delete** takes them in one step, and one undo brings all of it back; **Cancel** or Esc changes
 nothing. A page with drawing on it besides the layout cannot go: the question says so instead.
 
-Panels then shows no page: open another in the Browser, or add one with **+** in the bottom bar.
+Panels then shows no page: open another in the Page browser, or add one with **+** in the bottom bar.
 
 It is in five places:
 
@@ -317,7 +317,7 @@ It is in five places:
 - in the panel under **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
-- in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be picked together, not with other
+- in the Page browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be picked together, not with other
   pages.
 
 ## Draw by clicks
@@ -393,7 +393,7 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
 
 ## Place devices
 
-On a panel layout page the **Devices** panel starts with **Not in panel yet**: the enclosure's devices
+On a panel layout page the **Device browser** starts with **Not in panel yet**: the enclosure's devices
 with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
 whose location is unset. Each row shows the tag, the description and the size (`45 × 90`), or `size?` in the
 warning colour when the device has none. Click a row to start placing that device; placed, it leaves the group.
@@ -440,7 +440,7 @@ reaches it. The prompt and Properties say which two devices it finds. Two device
 
 ## The right panel
 
-With nothing selected on a panel layout page the right panel's **Page** shows the enclosure, as the details beside Panels ▸ Panels do
+With nothing selected on a panel layout page **Page properties** shows the enclosure, as the details beside Panels ▸ Panels do
 and in Calculations ▸ Heat: **Identity** (its location, W × H × D, the plate's W × H, **Door** (Has a door or No door) and, with a door, its W × H and [Plate to door](#depth-does-the-door-shut), its **IP rating** and its **Description**), **Views** ([the sides the page shows](#sides)), **Heat** ([what is typed of its heat and the temperature inside](power.md#heat-of-an-enclosure)), **Parts (BOM)** (its one part line, typed there: Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No and Pack size) and **Page** (the
 page's **Scale**).
 
@@ -452,7 +452,7 @@ Select a rail, trunking run, cut-out or fitted plate to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
 - **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray, or **Custom** and a Type name of your own, which the BOM then says: `Trunking 60 × 80 Halogen-free`; no drawing or check goes by a type), [Fill](#fills-of-trunking-and-cut-outs), Length, Start, Axis, Cut length and its part.
-- **Comb busbar:** it is a device, so the **Device** card shows it: what every device has, and how it lies here: **From** and **To** (**Auto**, with
+- **Comb busbar:** it is a device, so **Device properties** shows it: what every device has, and how it lies here: **From** and **To** (**Auto**, with
   the devices it finds, or two devices on the rail), **Edge**, and its **Length** with how many devices it lies across, worked out and never typed.
 - **A run's part:** Manufacturer, Manufacturer Part No, Description, Supplier, Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), **Stock length** (the length one piece is
   sold in: the BOM then buys whole pieces and lists the cuts) and the tick **Consumable**, on until it is cleared (see
@@ -466,7 +466,7 @@ Each edit is one step to undo; a
 value that does not read is refused under the section (`Start X, Y is a number in mm.`). An emptied part field is cleared, on the BOM too; an empty Description shows what the BOM says instead
 (`Enclosure 600 × 800 × 250`).
 
-A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm),
+A device's **Datasheet values** fold in Device properties holds its Size W × H × D (mm) (`45x90x75`, or `45x90` with no depth), Mounting, Cut-out (mm),
 on a device in a door or a wall Depth behind (mm), and, on a terminal strip, Pitch (mm). Its rating rows say their units too
 (**Rated current (A)**, **Rated power (W)**).
 
