@@ -9,7 +9,7 @@
 //!   circuit: it stays as at rest.
 //! - Every figure is as the drawing or the part gives it. One it does not give is `None`, never a made-up value.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use ecad_model::objects::plc::AnalogSignal;
@@ -58,9 +58,10 @@ pub struct Circuit {
     /// The two points of a feed, a coil, a load or a supply's input that are marked + and -, the one marked + first, in the order
     /// that thing has them. It works with DC this way round only. Two points with no marks are not here: either way will do.
     pub polarised: BTreeSet<[Point; 2]>,
-    /// The points of what nothing is known of: a device with no kind, a channel of a PLC that is not tried. What a signal does that
-    /// comes to one is not known either.
-    pub not_known: BTreeSet<Point>,
+    /// The points of what nothing is known of, each with its device: all of one with no kind, a contact that can be open or closed at rest,
+    /// a channel of a PLC that is not tried. Any point of one device can lead to any other, and none lets anything through. What a signal
+    /// does that comes to one is not known either.
+    pub not_known: BTreeMap<Point, Part>,
 }
 
 /// One wire: a single link between two points.
@@ -233,17 +234,19 @@ pub struct Timer {
     pub time_ms: Option<u32>,
 }
 
-/// When the delayed ways of a timer are moved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TimerFunction {
-    /// From its time after the coil comes on, until the coil goes off.
-    OnDelay,
-    /// From the coil coming on until its time after the coil goes off.
-    OffDelay,
-    /// From the coil coming on, for its time. They go back early when the coil goes off.
-    Pulse,
-    /// While the coil is on: half the time moved, half not, beginning moved.
-    Flashing,
+ecad_model::word_enum! {
+    /// When the delayed ways of a timer are moved.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TimerFunction {
+        /// From its time after the coil comes on, until the coil goes off.
+        OnDelay,
+        /// From the coil coming on until its time after the coil goes off.
+        OffDelay,
+        /// From the coil coming on, for its time. They go back early when the coil goes off.
+        Pulse,
+        /// While the coil is on: half the time moved, half not, beginning moved.
+        Flashing,
+    }
 }
 
 /// A safety relay. A pair of points of it is **made** while wires, joins and closed ways alone join the two. Its ways move at once
@@ -259,6 +262,17 @@ pub struct SafetyRelay {
     pub reset: SafetyReset,
     /// Of its delayed outputs, in milliseconds. `None`: [`Figures::timer_ms`].
     pub delay_ms: Option<u32>,
+}
+
+impl SafetyRelay {
+    /// The pairs of points it looks at: its channels, its feedback loop and its reset.
+    pub(super) fn contacts(&self) -> impl Iterator<Item = [Point; 2]> {
+        let reset = match self.reset {
+            SafetyReset::ByItself => None,
+            SafetyReset::ByHand(ends) | SafetyReset::ByHandLetGo(ends) => Some(ends),
+        };
+        [Some(self.channel), self.second, self.feedback, reset].into_iter().flatten()
+    }
 }
 
 /// How a safety relay is reset.
@@ -445,7 +459,7 @@ impl fmt::Display for Unknown {
         match self {
             Unknown::Kind => f.write_str(
                 "It is not known what it does in a circuit, so it lets nothing through. Draw it with the built-in symbol of what it is; one that \
-                 needs a supply has its points marked + and -",
+                 needs a supply has its points marked + and -. For a trial its kind can be given too",
             ),
             Unknown::Contact => f.write_str(
                 "It is not known which of its contacts are open and which closed at rest, so those let nothing through. Draw them with the \

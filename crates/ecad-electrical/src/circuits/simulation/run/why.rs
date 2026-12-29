@@ -9,12 +9,17 @@
 //! - **Nearest** is with the fewest things to close: two contacts one after the other are both in the way, and so are two side by
 //!   side. A longer way round, by more open contacts, is left out.
 //! - Another load is no way through, so of two loads in series each is asked about its own two sides.
+//! - **What nothing is known of** ([`Circuit::not_known`]) is looked at last: when nothing that is open or cut would bring a supply, and
+//!   one can come through such a device, that device is the answer.
 //! - A supply that gives nothing is no pole. What hangs on it has no supply, and the supply itself can be asked why.
+//!
+//! [`Circuit::not_known`]: super::super::model::Circuit::not_known
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::WireId;
 
+use super::super::gaps::gaps;
 use super::super::model::{Kind, Part, Point, Transmitter, Volts, Wired};
 use super::super::solve::CLEAR_VOLTS;
 use super::parts::Standing;
@@ -41,6 +46,18 @@ pub enum Open {
     Way { device: Part, way: usize },
     /// A wire that is cut.
     Wire(WireId),
+    /// A device, or a part of one, that nothing is known of: the way goes through it.
+    NotKnown(Part),
+}
+
+impl Why {
+    /// What is in the way.
+    pub fn open(&self) -> &[Open] {
+        match self {
+            Why::NoSupply => &[],
+            Why::FeedOpen { open } | Why::ReturnOpen { open } => open,
+        }
+    }
 }
 
 impl Run {
@@ -51,7 +68,15 @@ impl Run {
         if standing.works(&self.solution, &self.figures) {
             return None;
         }
-        let net = Net::of(self);
+        let known = self.why_on(device, &Net::of(self, false))?;
+        if !known.open().is_empty() {
+            return Some(known);
+        }
+        let through = self.why_on(device, &Net::of(self, true)).filter(|why| !why.open().is_empty());
+        Some(through.unwrap_or(known))
+    }
+
+    fn why_on(&self, device: Part, net: &Net<'_>) -> Option<Why> {
         match self.circuit.devices.get(device.0)?.kind.as_ref()? {
             Kind::Coil(coil) | Kind::Impulse(coil) => net.two(coil.ends),
             Kind::Latching(latching) => net.two(latching.set.ends),
@@ -92,7 +117,8 @@ struct Reach {
 type InTheWay = Vec<(usize, Open)>;
 
 impl<'r> Net<'r> {
-    fn of(run: &'r Run) -> Net<'r> {
+    /// The gaps ([`super::super::gaps`]) are among what is open when it is to go `through` them.
+    fn of(run: &'r Run, through: bool) -> Net<'r> {
         let node = |p: &Point| Some((run.solution.node(*p)?, *p));
         let mains = run.circuit.mains.iter().zip(&run.mains).filter(|(_, part)| **part == MainsPart::There);
         let mains = mains.flat_map(|(m, _)| m.lines.iter().map(|line| line.point));
@@ -108,7 +134,9 @@ impl<'r> Net<'r> {
             open.map(move |(way, made)| (made.ends, Open::Way { device: Part(d), way }))
         });
         let mut open: BTreeMap<usize, Vec<(usize, Open)>> = BTreeMap::new();
-        for ([a, b], what) in cut.chain(ways) {
+        let gaps = if through { gaps(&run.circuit) } else { Vec::new() };
+        let not_known = gaps.iter().flat_map(|gap| gap.pairs().map(|ends| (ends, Open::NotKnown(gap.part))));
+        for ([a, b], what) in cut.chain(ways).chain(not_known) {
             if let (Some((a, _)), Some((b, _))) = (node(&a), node(&b))
                 && a != b
             {

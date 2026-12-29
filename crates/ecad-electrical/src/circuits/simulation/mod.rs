@@ -15,6 +15,7 @@
 //! Excluded: how it looks on the page, and the program that runs in a PLC.
 
 pub mod command;
+mod gaps;
 pub(crate) mod kinds;
 pub mod model;
 pub mod names;

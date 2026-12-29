@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use super::super::model::Figures;
 use super::super::run::Run;
-use super::super::setup::{GivenSetup, Setup};
+use super::super::setup::{Basis, GivenSetup, Setup};
 use super::plan::plan;
 use super::{Action, Check, Expect, Ground, Is, MOST_REPEATS, MOST_STEPS, Measure, Noted, Refusal, Runner, Script, Step, TestSet, Wrong, both, each};
 
@@ -127,12 +127,12 @@ impl Read {
 
     /// The test ready to run on `on`, with what is given `beside` it. What neither says is as `under` has it.
     pub(super) fn begin(&self, on: &mut dyn Ground, beside: &GivenSetup, under: &Setup) -> Result<Runner, Refusal> {
-        // With no supply that reads, which lines there are is not known, and so no name is held against the circuit.
-        let supply = match (beside.supply(), self.setup.supply()) {
-            (Ok(first), Ok(own)) => first.or(own).or(under.supply),
-            (Err(_), _) | (_, Err(_)) => both(beside.read(), self.script()).map(|_| None)?,
+        // With a supply or a kind that is wrong, what the circuit is is not known, and so no name is held against it.
+        let basis = match (beside.basis(on), self.setup.basis(on)) {
+            (Some(first), Some(own)) => first.over(own).over(under.basis()),
+            (None, _) | (_, None) => both(beside.read_on(on), self.made(self.setup.read_on(on), noted)).map(|_| Basis::default())?,
         };
-        let (circuit, names) = on.with(supply);
+        let (circuit, names) = on.with(basis.supply, &basis.kinds);
         let run = Run::new(circuit.clone(), Figures::default());
         let given = beside.read_for(&run, names);
         let script = self.made(self.setup.read_for(&run, names), |value| {
@@ -218,6 +218,16 @@ impl Words {
     /// Refuses a word that nothing has asked for.
     pub(in super::super) fn end(self) -> Result<(), Wrong> {
         self.0.into_iter().next().map_or(Ok(()), |(word, _)| Err(Wrong::Stray(word)))
+    }
+
+    /// Refuses every word that nothing has asked for.
+    pub(in super::super) fn strays(self) -> impl Iterator<Item = Wrong> {
+        self.0.into_iter().map(|(word, _)| Wrong::Stray(word))
+    }
+
+    /// What stands under `word`, as it came in.
+    pub(in super::super) fn take(&mut self, word: &str) -> Option<Value> {
+        self.0.remove(word)
     }
 
     pub(in super::super) fn text(&mut self, word: &'static str, needs: &'static str) -> Result<String, Wrong> {

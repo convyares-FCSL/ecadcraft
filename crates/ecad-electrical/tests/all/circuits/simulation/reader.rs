@@ -18,6 +18,7 @@ use ecad_electrical::plc::commands::{RestAt, plan_rest};
 use ecad_electrical::plc::node::SlotKind;
 use ecad_electrical::plc::terminals::read_rows;
 use ecad_electrical::symbols::catalogue::{self, STARTERS, starter};
+use ecad_electrical::symbols::commands;
 use ecad_electrical::symbols::project::PROJECT_SYMBOLS;
 use ecad_electrical::symbols::{Kind as Joins, StarterKey as K};
 use ecad_electrical::terminal_strips::commands::terminal_strips::level_symbol;
@@ -35,8 +36,8 @@ use ecad_model::objects::plc::PlcSlot;
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::objects::styles::connector::ConnectorLayout;
 use ecad_model::{
-    Aid, Author, Color, ConnectionPointId, DeviceGroup, DeviceId, DeviceType, Document, IdAllocator, Layer, LayerId, Ledger, Op, Page, PageId,
-    Passes, Placement, PotentialId, Pt, Route, RouteEnd, RouteId, Style, WireId,
+    Aid, Author, Color, ConnectionPointDef, ConnectionPointId, Definition, DeviceGroup, DeviceId, DeviceType, Document, IdAllocator, Layer, LayerId,
+    Ledger, Op, Origin, Page, PageId, PartRole, Passes, Placement, PointKey, PointLabel, PotentialId, Pt, Route, RouteEnd, RouteId, Style, WireId,
 };
 
 /// A project being drawn: symbols placed on its three pages, lines between their points, and the potentials the wires carry.
@@ -96,6 +97,31 @@ impl Board {
     /// Symbol `key` on `page` as a device of its own.
     pub(super) fn place(&mut self, page: u128, key: K) -> DeviceId {
         self.try_place(page, key, Target::New(None)).unwrap().0
+    }
+
+    /// A device on `page` drawn with a symbol of the project's own called `name`, with these points: nothing says what it is.
+    pub(super) fn own(&mut self, page: u128, name: &str, labels: &[&str]) -> DeviceId {
+        let at = self.placement();
+        let found = self.doc().definitions().iter().find(|(_, d)| d.name == name).map(|(id, d)| (*id, d.clone()));
+        let (id, own) = found.unwrap_or_else(|| {
+            let like = starter(K::Lamp).definition().unwrap();
+            let mut own = Definition { graphics: like.graphics.clone(), ..Definition::new(name.parse().unwrap()) };
+            for (i, label) in labels.iter().enumerate() {
+                let (key, at) = (PointKey::def(label), Pt::new(5.0 * i as f64, 5.0));
+                own.connection_points.push(ConnectionPointDef { key, label: PointLabel::new(label).ok(), at, ..like.connection_points[0].clone() });
+                own.connection_points[i].polarity = None;
+            }
+            own.part_role = PartRole::Head;
+            let content_hash = ecad_file::definition_hash(&own).unwrap();
+            own.origin = Some(Origin { library: PROJECT_SYMBOLS, definition: self.ids.fresh(), library_seq: 1, content_hash });
+            let id = self.ids.fresh();
+            self.commit(vec![Op::EmbedDefinition { id, definition: own.clone() }]);
+            (id, own)
+        });
+        let plan = commands::plan_place(&self.ledger, &mut self.ids, &mut self.high, PageId(page), Self::style(), id, &own, at, None, None);
+        let plan = plan.unwrap();
+        self.commit(plan.ops);
+        plan.component
     }
 
     /// Symbol `key` on `page` as one more of device `of`: its points.

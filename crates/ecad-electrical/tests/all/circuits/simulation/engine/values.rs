@@ -250,7 +250,7 @@ fn nothing_is_told_of_a_spare_channel_or_of_what_is_not_known() {
     d.wire("P", "X 1");
     d.wire("P -", "X 2");
     let unknown = d.two(["X 1", "X 2"]);
-    d.circuit.not_known.extend(unknown);
+    d.circuit.not_known.extend(unknown.map(|p| (p, drives)));
     let mut b = d.tried();
     b.set(Thing::Output(drives, 0), 5.0);
     assert!(b.notices().is_empty(), "{:?}", b.notices());

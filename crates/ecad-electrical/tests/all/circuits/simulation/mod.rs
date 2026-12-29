@@ -3,6 +3,8 @@
 mod additions;
 mod engine;
 mod first_circuit;
+mod given;
+mod grey;
 mod names;
 mod page;
 mod reader;
