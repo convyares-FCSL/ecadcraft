@@ -42,14 +42,14 @@ fn the_panel_beside_a_list_is_headed_by_what_it_shows() {
         (Workspace::Devices, Tab::Devices, "Device"),
     ] {
         go(&mut h, w, tab);
-        assert_eq!(heading(&h), want, "{w:?} {tab:?}");
+        assert_eq!(heading(&h), format!("Properties: {want}"), "{w:?} {tab:?}");
     }
     // Two kinds of row in one tab: the picked one's.
     go(&mut h, Workspace::Devices, Tab::Structure);
     for (list, want) in [(0, "Location"), (1, "Function")] {
         h.state_mut().shell.structure.pick(list, 0);
         h.run_steps(4);
-        assert_eq!(heading(&h), want);
+        assert_eq!(heading(&h), format!("Properties: {want}"));
     }
 }
 
@@ -63,8 +63,8 @@ fn a_check_picked_in_the_list_is_shown_beside_it() {
     h.run_steps(4);
     assert!(h.query_by_label("Select a row to see it here.").is_none());
     let panel = body(&h).expect("the panel is open");
-    let picked = h.state().panel.checks.source.row(row).map(ecad_app::checks::panel::row_label).expect("the row");
-    let shown = h.query_all_by_label(&picked).any(|n| panel.contains_rect(n.rect()));
+    let picked = h.state().panel.checks.source.row(row).map(|r| r.check.which().to_string()).expect("the row");
+    let shown = h.query_all_by_label_contains(&picked).any(|n| panel.contains_rect(n.rect()));
     assert!(shown, "{picked} in the panel");
 }
 

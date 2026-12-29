@@ -66,7 +66,7 @@ pub(crate) fn checks_list(ui: &mut egui::Ui, cx: &mut Cx<'_>, level: &str, own: 
     let head = ui.label(w::rich(ui, title, ui_type::SMALL, w::text_3()));
     ecad_widgets::prim::author_id(&head, &format!("ecad.inspector.checks.{level}"));
     for r in own {
-        crate::inspector::check_card::card(ui, r, cx.fixes, &mut cx.panel_out);
+        crate::inspector::check_card::card(ui, r, &crate::checks::panel::row_label(r), cx.fixes, &mut cx.panel_out);
     }
 }
 

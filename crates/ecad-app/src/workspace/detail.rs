@@ -1460,10 +1460,11 @@ fn check_card(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: crate::checks::li
     let Some(row) = t.panel.checks.source.row(key).cloned() else { return };
     let writable = t.project_writable();
     let mut acts = Vec::new();
-    crate::shell::in_rect(ui, rect.shrink2(vec2(space::L, space::M)), "ecad.project.detail", |ui| {
-        egui::ScrollArea::vertical().id_salt("ecad.project.detail.scroll").auto_shrink([false, false]).show(ui, |ui| {
-            crate::inspector::check_card::card(ui, &row, writable, &mut acts);
-        });
+    let body = rect.shrink2(vec2(space::L, space::M));
+    crate::inspector::in_scroll(ui, body, "ecad.check.card", |ui| {
+        // Spoken as it reads: the row beside it has the row's words.
+        let label = crate::inspector::check_card::sentence(&row);
+        crate::inspector::check_card::card(ui, &row, &label, writable, &mut acts);
     });
     for a in acts {
         t.panel_action(a);

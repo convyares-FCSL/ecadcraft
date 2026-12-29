@@ -159,19 +159,23 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     } else if let Some(v) = shapes::picked(t) {
         device_summary = tr!("inspector.shapes.count", count = v.shapes.len()).to_string();
     }
+    let beside_list = t.shell.state.right_tab != RightTab::Agent && !t.shell.state.workspace.shows_page(t.shell.state.tab());
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
             Card::Page => (card.name().to_string(), page_summary.as_str()),
             Card::Device if t.shell.state.right_tab == RightTab::Agent => (crate::text::label(crate::agent::panel::TITLE).to_string(), ""),
-            Card::Device if !t.shell.state.workspace.shows_page(t.shell.state.tab()) => (shows_word(t).to_string(), ""),
+            Card::Device if beside_list => (shows_word(t).to_string(), ""),
             Card::Device => (card.name().to_string(), device_summary.as_str()),
             Card::Symbol => (card.name().to_string(), symbol_summary.as_str()),
             _ => (card.name().to_string(), ""),
         };
-        // Without a heading it is still spoken as the card it is.
-        let label = name.is_empty().then(|| card.name());
-        let head = crate::shell::left::SlotHead { card, name: &name, summary, label, items: Vec::new() };
+        // Beside a list it is spoken as Properties of what it shows: the word alone is a button's in the ribbon too.
+        let label = (card == Card::Device && beside_list).then(|| match name.as_str() {
+            "" => tr!("commands.actions.properties").to_string(),
+            what => tr!("inspector.properties_of", what = what.to_string()),
+        });
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: label.as_deref(), items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }
@@ -179,7 +183,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
 }
 
 /// A card's fields in `rect`, scrolled when the card is shorter than they are.
-fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
     crate::shell::in_rect(ui, rect, id, |ui| {
         egui::ScrollArea::vertical().id_salt("scroll").auto_shrink([false, false]).show(ui, fields);
     });
