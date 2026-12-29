@@ -502,7 +502,7 @@ pub(crate) fn pick(ui: &mut egui::Ui, id: &str, answers: &[Answer<'_>]) -> Optio
         let off: Vec<Option<&str>> = answers.iter().map(|a| a.off).collect();
         // Nothing is chosen yet, so that the one Enter takes can be picked as well.
         let mut at = usize::MAX;
-        let start = answers.iter().find(|a| a.default).map_or(tr!("shell.tool_card.choose"), |a| a.words);
+        let start = answers.iter().find(|a| a.default).map_or(tr!("inspector.fields.choose"), |a| a.words);
         let list = Select::new(&mut at, &words, tr!("shell.tool_card.options")).author_id(id).off(&off).placeholder(start);
         list.width(ui.available_width().min(LIST_W)).show(ui);
         return (at < answers.len()).then_some(at);

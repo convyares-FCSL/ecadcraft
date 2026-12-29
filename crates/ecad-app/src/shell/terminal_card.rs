@@ -179,7 +179,7 @@ impl App {
         if choice.ty.multi() && choice.ty == was.ty {
             row(ui, tr!("terminal_strips.detail.level"), |ui| level(ui, &shown, &mut choice));
         }
-        row(ui, tr!("shell.terminal.place"), |ui| {
+        row(ui, tr!("library.browser.place"), |ui| {
             let mut at = usize::from(choice.across);
             Segmented::new(&mut at, &[tr!("shell.terminal.one"), tr!("shell.terminal.a_line_across_wires")]).name(PLACE).show(ui);
             choice.across = at == 1;
@@ -187,7 +187,7 @@ impl App {
         self.number_line(ui, &shown, &mut choice);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = space::S;
-            prim::keycap(ui, tr!("shell.terminal.space"));
+            prim::keycap(ui, egui::Key::Space.name());
             prim::body(ui, tr!("shell.terminal.changes_between_one_and_a_line"), true);
             prim::keycap(ui, tr!("commands.actions.esc"));
             prim::body(ui, tr!("shell.intent.finish"), true);

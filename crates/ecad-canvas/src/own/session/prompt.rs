@@ -128,6 +128,8 @@ const SHORT_FORMS: &[(&str, &str)] = &[
     ("eRase", "Erase"),
     ("cuTting edges", "Cutting edges"),
     ("cLose", "Close"),
+    ("CLose", "Close"),
+    ("CEnter", "Centre"),
     ("mEthod", "Method"),
     ("DElta", "Delta"),
     ("DYnamic", "Dynamic"),
