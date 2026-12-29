@@ -190,7 +190,7 @@ const TITLE_BLOCKS: &[Group] = &[
         2,
         &[
             b("Sample values", Icon::Eye, None, Run::Shell(ShellRun::Library(LibraryRun::Sample))),
-            b("Snap 1 mm", Icon::Snap, None, Run::Shell(ShellRun::Library(LibraryRun::Snap))),
+            b("Snap", Icon::Snap, None, Run::Shell(ShellRun::Library(LibraryRun::Snap))),
         ],
         &[],
     ),

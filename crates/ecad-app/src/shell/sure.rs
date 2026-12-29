@@ -32,6 +32,8 @@ pub(crate) enum Act {
     DeletePages(Vec<PageId>),
     /// Change a page to a type that leaves what is drawn on it out of the checks and the numbering.
     PageType(PageId, StyleRef),
+    /// Delete the title block of this id; what uses it gets the built-in one.
+    DeleteTitleBlock(String),
     /// Offer the kept work of a project that never had a file no more.
     LetGo {
         journal: PathBuf,
@@ -53,6 +55,13 @@ impl App {
     /// Ask before `act` is done.
     pub(crate) fn ask_sure(&mut self, act: Act) {
         let what = match &act {
+            Act::DeleteTitleBlock(id) => {
+                let words = StyleRef::parse(id).and_then(|id| self.read_doc(|doc| crate::title_blocks::delete_words(doc, &id)));
+                let Some(mut lines) = words else { return };
+                lines.push(tr!("panels.delete.undo").to_string());
+                self.dialogs.sure = Some(Question { lines, act, shown: false });
+                return;
+            }
             Act::RenumberPages(None) => Some(tr!("sure.renumber_all").to_string()),
             Act::RenumberPages(Some(f)) => {
                 self.read_doc(|doc| doc.folders().get(f).map(|f| f.name.to_string())).flatten().map(|name| tr!("sure.renumber_folder", name = name))
@@ -88,7 +97,8 @@ impl App {
             },
             |ui| {
                 // Laid right to left: the answer first.
-                let kind = if matches!(q.act, Act::DeletePages(_) | Act::LetGo { .. }) { Kind::Danger } else { Kind::Primary };
+                let kind =
+                    if matches!(q.act, Act::DeletePages(_) | Act::DeleteTitleBlock(_) | Act::LetGo { .. }) { Kind::Danger } else { Kind::Primary };
                 let yes = action(ui, tr!("sure.yes"), kind, YES, None);
                 if first {
                     yes.request_focus();
@@ -110,6 +120,7 @@ impl App {
         let refused = match act {
             Act::RenumberPages(folder) => self.run_typed::<Renumberpages>(&RenumberpagesParams { folder }),
             Act::PageType(page, to) => return self.set_page_type(page, &to),
+            Act::DeleteTitleBlock(id) => return self.tb_run(crate::title_blocks::TbWrite::Delete(id)),
             Act::LetGo { journal, .. } => return self.let_go_unfiled(&journal),
             Act::DeletePages(pages) => {
                 self.panel.picked.clear();

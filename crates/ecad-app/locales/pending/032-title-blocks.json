@@ -1,11 +1,65 @@
 {
   "en": {
-    "title_blocks.canvas.fit_the_title_block": "Fit the title block"
+    "title_blocks.canvas.fit_the_title_block": "Fit the title block",
+    "title_blocks.list.new": "+ New",
+    "title_blocks.list.search": "Search title blocks",
+    "title_blocks.list.the_standard": "The standard's",
+    "title_blocks.list.none_yet": "None yet. Copy a built-in one, or make a new one.",
+    "title_blocks.list.none_found": "None found",
+    "title_blocks.fields.how": "Drag it onto the block, or double-click it. Filled from: {source}",
+    "title_blocks.drag_fields_onto_it": "Drag fields onto it, or draw lines",
+    "title_blocks.delete.what": "The title block {name} is deleted.",
+    "title_blocks.delete.page_types": {
+      "one": "{n} page type uses it: {names}.",
+      "other": "{n} page types use it: {names}."
+    },
+    "title_blocks.delete.pages": {
+      "one": "{n} page uses it: {names}.",
+      "other": "{n} pages use it: {names}."
+    },
+    "title_blocks.delete.instead": "Instead they get the built-in one, {name}.",
+    "title_blocks.inspector.keep_inside": "Keep it inside the block ({width} × {height})."
   },
   "fr": {
-    "title_blocks.canvas.fit_the_title_block": "Ajuster le cartouche à la vue"
+    "title_blocks.canvas.fit_the_title_block": "Ajuster le cartouche à la vue",
+    "title_blocks.list.new": "+ Nouveau",
+    "title_blocks.list.search": "Rechercher un cartouche",
+    "title_blocks.list.the_standard": "Du standard",
+    "title_blocks.list.none_yet": "Aucun. Copiez-en un intégré ou créez-en un.",
+    "title_blocks.list.none_found": "Aucun résultat",
+    "title_blocks.fields.how": "Glissez-le sur le cartouche, ou double-cliquez. Rempli depuis : {source}",
+    "title_blocks.drag_fields_onto_it": "Glissez-y des champs, ou tracez des lignes",
+    "title_blocks.delete.what": "Le cartouche {name} est supprimé.",
+    "title_blocks.delete.page_types": {
+      "one": "{n} type de page l'utilise : {names}.",
+      "other": "{n} types de page l'utilisent : {names}."
+    },
+    "title_blocks.delete.pages": {
+      "one": "{n} page l'utilise : {names}.",
+      "other": "{n} pages l'utilisent : {names}."
+    },
+    "title_blocks.delete.instead": "À la place, l'intégré : {name}.",
+    "title_blocks.inspector.keep_inside": "Restez à l'intérieur du cartouche ({width} × {height})."
   },
   "de": {
-    "title_blocks.canvas.fit_the_title_block": "Schriftfeld einpassen"
+    "title_blocks.canvas.fit_the_title_block": "Schriftfeld einpassen",
+    "title_blocks.list.new": "+ Neu",
+    "title_blocks.list.search": "Schriftfeld suchen",
+    "title_blocks.list.the_standard": "Aus dem Standard",
+    "title_blocks.list.none_yet": "Noch keines. Kopieren Sie ein eingebautes oder legen Sie ein neues an.",
+    "title_blocks.list.none_found": "Nichts gefunden",
+    "title_blocks.fields.how": "Auf das Schriftfeld ziehen oder doppelklicken. Gefüllt aus: {source}",
+    "title_blocks.drag_fields_onto_it": "Felder hineinziehen oder Linien zeichnen",
+    "title_blocks.delete.what": "Das Schriftfeld {name} wird gelöscht.",
+    "title_blocks.delete.page_types": {
+      "one": "{n} Seitentyp verwendet es: {names}.",
+      "other": "{n} Seitentypen verwenden es: {names}."
+    },
+    "title_blocks.delete.pages": {
+      "one": "{n} Seite verwendet es: {names}.",
+      "other": "{n} Seiten verwenden es: {names}."
+    },
+    "title_blocks.delete.instead": "Stattdessen gilt das eingebaute: {name}.",
+    "title_blocks.inspector.keep_inside": "Innerhalb des Schriftfelds bleiben ({width} × {height})."
   }
 }

@@ -101,19 +101,13 @@ impl Draft {
         self.selected = BTreeSet::from([i]);
         i
     }
+}
 
-    /// The items outside the block (drawn with a warning outline), by index.
-    pub fn outside(&self) -> Vec<usize> {
-        let (w, h) = self.now.layout.size;
-        self.now
-            .layout
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| i.bounds().is_some_and(|b| b.x < -1e-6 || b.y < -1e-6 || b.right() > w + 1e-6 || b.top() > h + 1e-6))
-            .map(|(n, _)| n)
-            .collect()
-    }
+/// The items of `l` outside its block (drawn with a warning outline), by index.
+pub(crate) fn outside(l: &TitleBlockLayout) -> Vec<usize> {
+    let (w, h) = l.size;
+    let out = |b: Rect| b.x < -1e-6 || b.y < -1e-6 || b.right() > w + 1e-6 || b.top() > h + 1e-6;
+    l.items.iter().enumerate().filter(|(_, i)| i.bounds().is_some_and(out)).map(|(n, _)| n).collect()
 }
 
 /// The outline of `item`, as the tools take hold of it: a line or a shape is itself, the rest a box.

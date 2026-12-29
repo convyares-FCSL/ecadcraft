@@ -1,10 +1,9 @@
 //! Library ▸ Title blocks: the title block and frame editor.
 //!
-//! - **Left**: the project's frames (built-ins first, then the standard's, then the project's), a
-//!   thumbnail and a grey line each; **+ Title block** and **Import DXF**; the field palette.
-//! - **Toolbar**: the Library tabs, Select, Line, Text, Field, Logo, Sample, Snap and Frame….
-//! - **Main view**: the block on paper at print size with 20 mm of the frame around it; the
-//!   footer says what Save reaches.
+//! - **Left** ([`list`]): every title block with its picture, the project's own apart from the built-in ones.
+//! - **Ribbon**: Select, Line, Text, Field, Logo and the page's other tools, Sample, Snap and Frame….
+//! - **Main view** ([`canvas`]): the block on paper with 20 mm of the frame around it; over it its name, what can be done
+//!   with it and the zoom ([`head`]), under it the fields to drag onto it ([`fields`]).
 //! - **Right panel**: the selection's Value, Style and Box; with nothing selected, the block.
 //!
 //! The editor works on a **draft** ([`draft`]): nothing is written while editing; **Save** writes
@@ -18,7 +17,9 @@
 
 pub(crate) mod canvas;
 pub mod draft;
+pub mod fields;
 pub(crate) mod frame_popover;
+pub mod head;
 pub mod inspector;
 pub mod list;
 pub(crate) mod picture;
@@ -60,7 +61,7 @@ pub(crate) const KEEP: &str = "library.tb.banner.keep";
 /// Words.
 pub(crate) const FOOTER: &str = "Changes reach every page that uses this block. Fields fill themselves; nothing is typed on a page.";
 pub const CAPTION: &str = "Zones and frame come from Frame…";
-pub const EMPTY_HINT: &str = "Drag fields from the left, or draw lines";
+pub const EMPTY_HINT: &str = "Drag fields onto it, or draw lines";
 pub(crate) const DROP_ON_BLOCK: &str = "Drop it on the block.";
 pub(crate) const BUILTIN_NOTE: &str = "Built-in. Duplicate it to make your own.";
 pub const WRITES_OFF: &str = "Writes are off for this project.";
@@ -164,12 +165,16 @@ pub struct Editor {
     pub meanwhile: bool,
     pub new_menu: bool,
     pub dxf: Option<DxfAsk>,
+    /// The unit the project shows lengths in.
+    pub(crate) unit: ecad_model::LengthUnit,
+    /// What the list is searched for.
+    pub query: String,
+    /// The new name being typed for the open block.
+    pub(crate) renaming: Option<String>,
     /// Project field…: the key being typed.
     pub project_key: Option<String>,
     /// A Checks row's item to select once its frame opens.
     pub pending_select: Option<usize>,
-    /// The left column's two cards (Title blocks, Fields): their heads.
-    pub(crate) stack: crate::workspace::panels::Stack,
 }
 
 impl Default for Editor {
@@ -193,9 +198,11 @@ impl Default for Editor {
             meanwhile: false,
             new_menu: false,
             dxf: None,
+            unit: ecad_model::LengthUnit::default(),
+            query: String::new(),
+            renaming: None,
             project_key: None,
             pending_select: None,
-            stack: crate::workspace::panels::Stack::new(2),
         }
     }
 }
@@ -306,6 +313,7 @@ impl App {
 
     /// Read the list again when the head moved; keep the open draft's base current.
     pub fn tb_refresh(&mut self) {
+        self.library.tb.unit = self.length_unit();
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             if self.library.tb.rows.is_empty() {
                 self.library.tb.rows = read_rows(&ecad_model::Document::default());
@@ -375,6 +383,7 @@ impl App {
         ed.draft = Some(d);
         ed.open = Some(id.to_string());
         ed.canvas.fit();
+        ed.renaming = None;
         ed.meanwhile = false;
         ed.ask_discard = false;
         ed.frame = None;
@@ -454,8 +463,8 @@ impl App {
     /// frame it makes opens.
     pub(crate) fn tb_run(&mut self, w: TbWrite) {
         let made = match w {
-            TbWrite::New { from, sheet } => {
-                let new = NewParams { from: Some(from), sheet, ..NewParams::default() };
+            TbWrite::New { from, sheet, name } => {
+                let new = NewParams { from: Some(from), sheet, name, ..NewParams::default() };
                 self.call::<Titleblock>(TitleblockParams { new: Some(new), ..TitleblockParams::default() }).map(|r| match r {
                     TitleblockReply::New { id, .. } => Some(id),
                     TitleblockReply::Frame(_) => None,
@@ -499,6 +508,44 @@ impl App {
         }
     }
 
+    /// A copy of title block `id` for the same paper, opened.
+    fn tb_copy(&mut self, id: &str) {
+        let rows = &self.library.tb.rows;
+        let Some(row) = rows.iter().find(|r| r.id == id) else { return };
+        let name = copy_name(crate::text::label(&row.name), rows);
+        let sheet = row.state.fields.get(sheet::FRAME_SHEET_FIELD).filter(|s| s.as_str() != ecad_drawing_style::catalogues::frame::PAGE_SHEET);
+        self.tb_run(TbWrite::New { from: id.to_string(), sheet: sheet.cloned(), name: Some(name) });
+    }
+
+    /// Give own title block `id` a new name, in one step of its own; what is not saved of the open draft stays.
+    fn tb_rename(&mut self, id: String, name: String) {
+        let was = self.library.tb.rows.iter().find(|r| r.id == id).map(|r| r.name.clone());
+        if was.as_ref() == Some(&name) {
+            return;
+        }
+        let params = TitleblockParams { id: Some(id.clone()), name: Some(name.clone()), ..TitleblockParams::default() };
+        match self.call::<Titleblock>(params) {
+            Ok(_) => {
+                self.library.tb.notice = None;
+                if let Some(d) = self.library.tb.draft.as_mut().filter(|d| d.id == id) {
+                    d.now.name.clone_from(&name);
+                    d.base.name = name;
+                }
+                self.tb_refresh();
+            }
+            Err(e) => self.library.tb.notice = Some(e.to_string()),
+        }
+    }
+
+    /// Delete own title block `id`. One that pages or page types use, or that new pages would get, asks first.
+    fn tb_delete(&mut self, id: String) {
+        if self.read_doc(|doc| StyleRef::parse(&id).is_some_and(|id| in_use(doc, &id))).unwrap_or_default() {
+            self.ask_sure(crate::shell::sure::Act::DeleteTitleBlock(id));
+        } else {
+            self.tb_run(TbWrite::Delete(id));
+        }
+    }
+
     /// The title blocks' main view.
     pub(crate) fn title_blocks_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         self.tb_refresh();
@@ -518,12 +565,13 @@ impl App {
         let animate = self.cad.shows_animations();
         let key = self.drafts_key().unwrap_or_default();
         let acts = crate::shell::in_rect(ui, main, CANVAS, |ui| {
-            list::head(ui, main);
+            crate::shell::fill(ui, main, ecad_widgets::SHELL.bg);
             // Frame… opens under the ribbon, at the view's top right.
             self.library.tb.canvas.frame_button = Some(Rect::from_min_size(egui::pos2(main.right() - 8.0, main.top()), egui::vec2(0.0, 0.0)));
-            let mut acts = list::show(ui, main, &mut self.library.tb, &key, writable);
             self.tb_logos(ui.ctx());
-            acts.extend(canvas::show(ui, main, &mut self.library.tb, sheet, writable, animate));
+            let (left, body) = main.split_left_right_at_x(main.left() + list::LIST_W);
+            let mut acts = list::show(ui, left, &mut self.library.tb, &key, writable);
+            acts.extend(canvas::show(ui, body, &mut self.library.tb, sheet, writable, animate));
             frame_popover::show(ui.ctx(), &mut self.library.tb);
             acts
         });
@@ -546,28 +594,43 @@ impl App {
                 Act::Discard => self.tb_discard(),
                 Act::Resample => self.tb_sample(),
                 Act::Run(w) => self.tb_run(w),
+                Act::Copy(id) => self.tb_copy(&id),
+                Act::Delete(id) => self.tb_delete(id),
+                Act::Rename(id) => {
+                    if self.library.tb.open.as_deref() != Some(id.as_str()) {
+                        self.tb_open(&id);
+                    }
+                    self.library.tb.renaming = self.library.tb.open_row().map(|r| r.name.clone());
+                }
+                Act::Named(id, name) => self.tb_rename(id, name),
                 Act::Logo { at, path } => self.tb_logo(at, &path),
             }
         }
     }
 
-    /// The images the draft's logos show, read when they are first shown.
+    /// The images the logos of the draft and of the listed blocks show, read when they are first shown.
     fn tb_logos(&mut self, ctx: &egui::Context) {
-        let Some(layout) = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone()) else { return };
-        self.library.tb.logos = self.logos_of(ctx, &layout);
+        let ed = &self.library.tb;
+        let draft = ed.draft.as_ref().map(|d| Arc::new(d.now.layout.clone()));
+        let layouts: Vec<Arc<TitleBlockLayout>> = ed.rows.iter().map(|r| r.layout.clone()).chain(draft).collect();
+        self.library.tb.logos = self.logos_of(ctx, layouts.iter().map(Arc::as_ref));
     }
 
-    /// The images the logos of `layout` show.
-    fn logos_of(&mut self, ctx: &egui::Context, layout: &TitleBlockLayout) -> Logos {
+    /// The images the logos of `layouts` show.
+    fn logos_of<'a>(&mut self, ctx: &egui::Context, layouts: impl Iterator<Item = &'a TitleBlockLayout>) -> Logos {
         let empty = |i: &BlockItem| matches!(i, BlockItem::Logo { image: None, prims, .. } if prims.is_empty());
-        let shows_project = layout.items.iter().any(empty);
-        let mut wanted: Vec<ImageId> = layout.logos().collect();
+        let mut shows_project = false;
+        let mut wanted = std::collections::BTreeSet::<ImageId>::new();
+        for l in layouts {
+            shows_project |= l.items.iter().any(empty);
+            wanted.extend(l.logos());
+        }
         let project = self.read_doc(|d| d.settings().logo).flatten().filter(|_| shows_project);
         wanted.extend(project);
         let images = if wanted.is_empty() {
             BTreeMap::new()
         } else {
-            self.image_previews(ctx, &wanted).into_iter().map(|p| (p.image, (p.name, p.picture))).collect()
+            self.image_previews(ctx, &wanted.into_iter().collect::<Vec<_>>()).into_iter().map(|p| (p.image, (p.name, p.picture))).collect()
         };
         Logos { images, project }
     }
@@ -620,6 +683,50 @@ impl App {
     }
 }
 
+/// Whether a page, a page type or the project's choice for its pages names title block `id`.
+fn in_use(doc: &ecad_model::Document, id: &StyleRef) -> bool {
+    !pages_using(doc, id).is_empty()
+        || !ecad_electrical::styles::page::types_with_frame(doc, id).is_empty()
+        || doc.display().get(FRAME_STYLE_KEY).is_some_and(|v| *v == id.text())
+}
+
+/// What deleting title block `id` does, a sentence each: the page types and the pages that use it, and what they get instead.
+pub(crate) fn delete_words(doc: &ecad_model::Document, id: &StyleRef) -> Vec<String> {
+    /// How many are named before the rest is counted.
+    const NAMED: usize = 5;
+    let name_of = |id: &StyleRef| {
+        let name = ecad_model::registry::styles::name(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, id);
+        crate::text::label(&name).to_string()
+    };
+    let list = |mut names: Vec<String>| {
+        let more = names.len().saturating_sub(NAMED);
+        names.truncate(NAMED);
+        let named = names.join(", ");
+        if more == 0 { named } else { tr!("sure.and_more", names = named, n = more as u64) }
+    };
+    let types = ecad_electrical::styles::page::types_with_frame(doc, id).into_iter().map(|r| crate::text::label(&r.name).to_string());
+    let types: Vec<String> = types.collect();
+    let pages: Vec<String> = pages_using(doc, id).into_iter().map(|p| crate::checks::panel::page_name(doc, p)).collect();
+    let mut out = vec![tr!("title_blocks.delete.what", name = name_of(id))];
+    if !types.is_empty() {
+        out.push(tr!("title_blocks.delete.page_types", n = types.len() as u64, names = list(types)));
+    }
+    if !pages.is_empty() {
+        out.push(tr!("title_blocks.delete.pages", n = pages.len() as u64, names = list(pages)));
+    }
+    out.push(tr!("title_blocks.delete.instead", name = name_of(&StyleRef::Builtin(BUILTIN_FRAME.to_string()))));
+    out
+}
+
+/// A name for a copy of the block called `name` that no block of `rows` has: `House`, `House 2`, `House 3`.
+pub(crate) fn copy_name(name: &str, rows: &[Row]) -> String {
+    let base = name.rsplit_once(' ').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(name, |(base, _)| base);
+    // Room for the number.
+    let base: String = base.chars().take(ecad_model::objects::styles::MAX_NAME_CHARS - 5).collect();
+    let taken = |n: &String| rows.iter().any(|r| r.name.eq_ignore_ascii_case(n) || crate::text::label(&r.name).eq_ignore_ascii_case(n));
+    (2..10_000).map(|n| format!("{base} {n}")).find(|n| !taken(n)).unwrap_or(base)
+}
+
 /// What the editor's parts ask of the window.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
@@ -630,6 +737,14 @@ pub enum Act {
     Resample,
     /// A writing command.
     Run(TbWrite),
+    /// A copy of this title block, opened.
+    Copy(String),
+    /// This title block deleted, after the question when something uses it.
+    Delete(String),
+    /// Type a new name for this title block.
+    Rename(String),
+    /// The name typed for it.
+    Named(String, String),
     /// A logo's file into the selected logo, or a new one at `at`.
     Logo {
         at: Option<ecad_model::objects::title_block::Rect>,
@@ -641,8 +756,8 @@ pub enum Act {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TbWrite {
     /// `titleblock {new}`: a new frame from `from` (a frame, `sheet` or `blank`), drawn for `sheet`
-    /// (default the project's).
-    New { from: String, sheet: Option<String> },
+    /// (default the project's), called `name` (default from the sheet's size).
+    New { from: String, sheet: Option<String>, name: Option<String> },
     /// `titleblockimport`: a new frame from the DXF file at `path`, drawn for `sheet`.
     Import { path: String, sheet: String },
     /// `promote`: the frame into the standard.

@@ -1,6 +1,6 @@
 //! The editor's main view: the block on paper at print size, with 20 mm of the frame around it; fields as dashed boxes;
 //! the tools. It opens fitted, and stays fitted as the window changes until it is zoomed or moved; the mouse and the zoom
-//! are the page's own ([`ecad_canvas::view::navigate`], [`crate::shell::status_bar::zoom_pill`]).
+//! are the page's own ([`ecad_canvas::view::navigate`], [`crate::title_blocks::head`]).
 //!
 //! Coordinates: the block's own millimetres, from its bottom-left corner, y up ([`View`]).
 
@@ -13,11 +13,11 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 
 use crate::shell::bar;
-use crate::shell::status_bar::{ZOOM_STEPS, ZoomAsk, percent_of, zoom_pill};
+use crate::shell::status_bar::{ZOOM_STEPS, ZoomAsk, percent_of};
 use crate::sketch::{Board, Grid, Inks, Place, paint_shape};
-use crate::title_blocks::draft::{self, Draft};
-use crate::title_blocks::list::{Drops, PALETTE};
-use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool};
+use crate::title_blocks::draft;
+use crate::title_blocks::fields::{self, Drops, PALETTE};
+use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool, head};
 
 /// The words at the footer's right, and how far above centre the paper sits.
 const USED_BY_W: f32 = 160.0;
@@ -33,8 +33,6 @@ pub(crate) const LOGO_PATH: &str = "library.tb.logo.path";
 pub(crate) const LOGO_GO: &str = "library.tb.logo.go";
 /// The footer's height.
 pub(crate) const FOOTER_H: f32 = 32.0;
-/// The head's height: the block's name, and the zoom.
-pub(crate) const TOP_H: f32 = 40.0;
 /// The frame shown around the block (mm).
 pub(crate) const AROUND_MM: f64 = 20.0;
 
@@ -118,7 +116,7 @@ pub struct CanvasState {
     look: Option<Look>,
     mouse: Mouse,
     /// The zoom being typed over.
-    zoom_typed: Option<String>,
+    pub(crate) zoom_typed: Option<String>,
     /// Where the block is drawn: its keys are taken while the pointer is over it.
     pub area: Option<Rect>,
     /// A key changed the block.
@@ -235,10 +233,10 @@ fn dashed_rect(p: &egui::Painter, r: Rect, stroke: Stroke) {
     p.extend(Shape::dashed_line(&pts, stroke, 5.0, 3.0));
 }
 
-/// Paint the block's items (and their editor marks) in `v`.
+/// Paint the items of block `l` in `v`, with their editor marks when `marks`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_items(
-    ui: &egui::Ui, v: View, d: &Draft, logos: &super::Logos, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet,
+    ui: &egui::Ui, v: View, l: &TitleBlockLayout, logos: &super::Logos, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet,
     marks: bool,
 ) {
     let p = ui.painter();
@@ -249,8 +247,8 @@ pub(crate) fn paint_items(
     let accent = c32(s.accent);
     let thin = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let thick = Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ink);
-    let outside = d.outside();
-    for (i, item) in d.now.layout.items.iter().enumerate() {
+    let outside = if marks { draft::outside(l) } else { Vec::new() };
+    for (i, item) in l.items.iter().enumerate() {
         let colour = |draw: &TextDraw| if draw.colour == Ink::Red { red } else { ink };
         match item {
             BlockItem::Line { a, b, weight } => {
@@ -300,8 +298,7 @@ pub(crate) fn paint_items(
                 }
             }
         }
-        if marks
-            && outside.contains(&i)
+        if outside.contains(&i)
             && let Some(b) = item.bounds()
         {
             p.rect_stroke(
@@ -450,18 +447,29 @@ impl Editor {
     }
 }
 
-/// Draw the canvas and handle the tools; returns what the window must do.
-/// `animate`: the window shows animations.
-pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_model::palette::Sheet, writable: bool, animate: bool) -> Vec<Act> {
+/// Draw the open block in `body`, the head over it and the fields under it, and handle the tools; returns what the window
+/// must do. `animate`: the window shows animations.
+pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_model::palette::Sheet, writable: bool, animate: bool) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
-    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top()), main.max);
-    let top = Rect::from_min_size(body.min, vec2(body.width(), TOP_H));
+    let top = Rect::from_min_size(body.min, vec2(body.width(), head::HEIGHT));
     let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - FOOTER_H), body.max);
-    let area = Rect::from_min_max(top.left_bottom(), pos2(body.right(), footer.top()));
+    // A built-in block takes no fields.
+    let takes_fields = ed.draft.as_ref().is_some_and(|d| !d.builtin);
+    let strip_h = if takes_fields { fields::height(ui, ed, body.width()) } else { 0.0 };
+    let strip = Rect::from_min_max(pos2(body.left(), footer.top() - strip_h), footer.right_top());
+    let area = Rect::from_min_max(top.left_bottom(), pos2(body.right(), strip.top()));
     ui.painter().rect_filled(footer, 0.0, c32(s.panel));
     ui.painter().hline(footer.x_range(), footer.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)));
-    bar::text_at(ui, footer.left() + space::M, footer.center().y, crate::text::label(crate::title_blocks::FOOTER), ui_type::SMALL, c32(s.text_3));
+    // Why the last action did nothing; else what the block is.
+    let (words, ink) = match &ed.notice {
+        Some(n) => (n.clone(), s.warning),
+        None => (crate::text::label(crate::title_blocks::FOOTER).to_string(), s.text_3),
+    };
+    let at = Rect::from_min_max(footer.min + vec2(space::M, 0.0), footer.max - vec2(USED_BY_W + space::M, 0.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(words).font(bar::font(ui, ui_type::SMALL)).color(c32(ink))).truncate());
+    });
     let used = ed.open_row().map_or(0, |r| r.pages);
     let used = if used == 1 {
         tr!("title_blocks.canvas.used_by_1_page").to_string()
@@ -478,8 +486,11 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     ecad_widgets::prim::author_id(&resp, crate::title_blocks::USED_BY);
     ui.painter().text(pos2(footer.right() - space::M, footer.center().y), Align2::RIGHT_CENTER, used, f, c32(s.text_3));
 
+    if takes_fields {
+        fields::show(ui, strip, ed, &mut acts);
+    }
     let sample_data = ed.sample_data.clone();
-    let Some(d) = ed.draft.as_mut() else {
+    let Some(d) = ed.draft.as_ref() else {
         ui.painter().text(
             area.center(),
             Align2::CENTER_CENTER,
@@ -501,20 +512,15 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             Ask::All => ed.canvas.fit(),
         }
     }
-    let zoom = percent_of(f64::from(ed.canvas.view_in(area, (w, h)).k));
-    let (pill, asked) =
-        zoom_pill(ui, top.right() - space::M, top.center().y, Some(zoom), tr!("title_blocks.canvas.fit_the_title_block"), &mut ed.canvas.zoom_typed);
-    match asked {
+    let shown = ed.canvas.view_in(area, (w, h));
+    match head::show(ui, top, ed, shown.k, writable, &mut acts) {
         Some(ZoomAsk::Fit) => ed.canvas.fit(),
         Some(ZoomAsk::To(z)) if z > 0.0 => {
-            let v = ed.canvas.view_in(area, (w, h)).zoomed(z / zoom, area.center());
-            ed.canvas.look_at(area, v);
+            ed.canvas.look_at(area, shown.zoomed(z / percent_of(f64::from(shown.k)), area.center()));
         }
         _ => {}
     }
-    let name_room = pill.left() - space::M - (top.left() + space::M);
-    let name = ecad_widgets::table::cells::fitted(ui, &d.now.name, ui_type::OBJECT, c32(s.text), name_room);
-    ui.painter().galley(pos2(top.left() + space::M, top.center().y - name.size().y / 2.0), name, c32(s.text));
+    let Some(d) = ed.draft.as_mut() else { return acts };
     let v = ed.canvas.view_in(area, (w, h));
     let k = v.k;
     let (paper_w, paper_h) = paper_of((w, h));
@@ -539,7 +545,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     );
     ui.scope(|ui| {
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
-        paint_items(ui, v, d, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
+        paint_items(ui, v, &d.now.layout, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
     });
     if d.now.layout.items.is_empty() {
         p.text(
@@ -694,7 +700,6 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let mm = pointer.map(|p| v.mm(p));
     let block = BRect::new(0.0, 0.0, w, h);
     let inside = |q: (f64, f64)| q.0 >= 0.0 && q.1 >= 0.0 && q.0 <= w && q.1 <= h;
-    let _ = writable;
 
     // A palette row dragged from the left.
     if let Some(i) = ed.canvas.palette {
@@ -805,7 +810,7 @@ fn fmt(v: f64) -> String {
 }
 
 /// Drop palette row `row` with its top-left at `at` (mm).
-fn drop_row(ed_state: &mut Editor, row: &crate::title_blocks::list::PaletteRow, at: (f64, f64), acts: &mut Vec<Act>) {
+fn drop_row(ed_state: &mut Editor, row: &fields::PaletteRow, at: (f64, f64), acts: &mut Vec<Act>) {
     match row.drops {
         Drops::ProjectField => ed_state.project_key = Some(String::new()),
         Drops::Logo => ed_state.tool = Tool::Logo,

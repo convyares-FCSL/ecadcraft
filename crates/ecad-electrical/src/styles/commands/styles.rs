@@ -286,6 +286,10 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
     if cat.catalogue == ecad_model::StyleCatalogue::PartType {
         out.extend(styles::parttype::move_users(doc, id, to));
     }
+    // A page type's frame and title block are its fields, and so is a page's own title block.
+    if cat.catalogue == ecad_model::StyleCatalogue::Frame {
+        out.extend(styles::page::move_frame(doc, id, to));
+    }
     // A location box's own style is its field.
     for a in styles::box_users(doc, cat.catalogue, id) {
         out.extend(crate::continuations::commands::box_op(doc, a, |b| b.style = Some(to.clone())));
@@ -329,6 +333,18 @@ fn cables_using(doc: &Document, users: &[(&'static str, ObjectRef)], name: &str)
         crate::cables::clip(name),
         if verb == "uses" { "it" } else { "them" }
     )
+}
+
+/// "X is used by 3 pages and the page type Power; give replace_with.": what uses frame style `id`, called `name`, for a refusal.
+fn frame_users(doc: &Document, id: &StyleRef, name: &str) -> String {
+    use ecad_model::document::sheet::{frame_style, title_block_style};
+    let pages = doc.page_order().iter().filter(|p| frame_style(doc, **p) == *id || title_block_style(doc, **p) == *id).count();
+    let types: Vec<String> = styles::page::types_with_frame(doc, id).into_iter().map(|r| r.name).collect();
+    let pages = (pages > 0).then(|| format!("{pages} {}", if pages == 1 { "page" } else { "pages" }));
+    let types = (!types.is_empty()).then(|| format!("the page type{} {}", if types.len() == 1 { "" } else { "s" }, types.join(", ")));
+    let who: Vec<String> = pages.into_iter().chain(types).collect();
+    let who = if who.is_empty() { "The project".to_string() } else { who.join(" and ") };
+    format!("{name} is used by {who}; give replace_with.")
 }
 
 /// Most cables a refusal names by tag.
@@ -699,11 +715,16 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
     let boxes = styles::box_users(doc, cat.catalogue, &id).len();
     let mut ops = Vec::new();
     let keeps_name = cat.catalogue == ecad_model::StyleCatalogue::PartType && replace_with.is_none();
-    if !keeps_name && (!users.is_empty() || boxes > 0 || chosen_by_levels(doc, cat, &id)) {
+    let framed = if cat.catalogue == ecad_model::StyleCatalogue::Frame { styles::page::move_frame(doc, &id, &id).len() } else { 0 };
+    let used = users.len() + boxes + framed;
+    if !keeps_name && (used > 0 || chosen_by_levels(doc, cat, &id)) {
         let Some(w) = replace_with.map(str::trim) else {
             // A cable type in use names its cables.
             if cat.catalogue == ecad_model::StyleCatalogue::Cable {
                 return Err(CmdError::refused(cables_using(doc, &users, &name)));
+            }
+            if cat.catalogue == ecad_model::StyleCatalogue::Frame {
+                return Err(CmdError::refused(frame_users(doc, &id, &name)));
             }
             let (who, verb) = who_uses(&users, boxes);
             return Err(CmdError::refused(format!("{who} {verb} {name}; give replace_with.")));
@@ -719,7 +740,7 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
             ops.push(Op::SetStyle { layer: l, catalogue: cat.catalogue, id: id.clone(), before: Some(r.clone()), after: None });
         }
     }
-    Ok(DeletePlan { ops, id, name, moved: if keeps_name { 0 } else { users.len() + boxes } })
+    Ok(DeletePlan { ops, id, name, moved: if keeps_name { 0 } else { used } })
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -529,10 +529,10 @@ fn demo_data() -> Vec<String> {
     let wire_types: Vec<String> =
         ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect();
     // The title block editor's field texts are the block's own words: what a dropped row writes on the block.
-    let fields: Vec<String> = ecad_app::title_blocks::list::PALETTE
+    let fields: Vec<String> = ecad_app::title_blocks::fields::PALETTE
         .iter()
         .filter_map(|r| match r.drops {
-            ecad_app::title_blocks::list::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
+            ecad_app::title_blocks::fields::Drops::Fields(f) => Some(f.iter().map(|(_, text)| text.to_string()).collect::<Vec<_>>()),
             _ => None,
         })
         .flatten()

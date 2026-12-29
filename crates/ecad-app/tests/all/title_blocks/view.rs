@@ -146,7 +146,10 @@ fn fit_shows_the_whole_block_again() {
     let (x, y) = view(&h).mm(middle);
     assert!((x - 115.0).abs() < 0.1 && (y - 24.0).abs() < 0.1, "{x} {y}");
     // Another block opens fitted.
-    h.state_mut().tb_open("sheet");
+    ok(&mut h, r#"titleblock {"new":{"from":"blank","sheet":"A3","name":"Other"}}"#);
+    h.run_steps(3);
+    let other = h.state().library.tb.rows.iter().find(|r| r.name == "Other").unwrap().id.clone();
+    h.state_mut().tb_open(&other);
     h.run_steps(3);
     h.state_mut().library.tb.draft.as_mut().unwrap().now.layout = TitleBlockLayout::blank(180.0, 40.0);
     h.run_steps(3);
