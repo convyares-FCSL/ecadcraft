@@ -197,7 +197,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | DRW-54 | A command left running on a page never blocks another workspace: going to another tab or back ends it, the page takes no keys while it is hidden, and a refusal names the command that is running | "Finish or cancel the current command first" in Library, with nothing to finish there; Esc in Draw ends it | Owner |
 | UI-53 | **Split** is taken off until it is built properly (UI-4) | It fills half the window with nothing, and no button on it closes it | Owner |
 | UI-52 | The small menus of the ribbon are as wide as what is in them | Grid's last choice sticks out of its menu | Owner |
-| UI-61 | The right panel is headed by what it shows, or by nothing | "Page" over Potentials, Panels, Library and Revisions | Owner |
+| UI-61 W | The right panel is headed by what it shows, or by nothing | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | One press renumbers every page; Delete takes the picked pages at once, though one undo brings them back | Owner |
 | UI-62 | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | It counts them, opens only the newest and stays | Owner |
 | UI-66 | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | After a start the heads do nothing until `]` is pressed once; a picked check says "Select a row to see it here." | Use |

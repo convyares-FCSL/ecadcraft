@@ -131,6 +131,8 @@ Release ▸ **Checks** is one too.
 - A list's head has its filter and chips, and its counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
 - **View ▸ Split** opens the page beside the list; press it again to close it. View is the last tab of every workspace.
+- The panel at the right is headed by what it shows: **Potential**, **Enclosure**, **Revision**, **Symbol**. In a list with several
+  kinds of row it is headed by the kind picked, and by nothing until you pick one.
 - Click a row: Properties shows that item only, with where it is drawn (a go-to), its own
   checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.

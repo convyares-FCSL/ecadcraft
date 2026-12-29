@@ -169,7 +169,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             Card::Symbol => (card.name().to_string(), symbol_summary.as_str()),
             _ => (card.name().to_string(), ""),
         };
-        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: None, items: Vec::new() };
+        // Without a heading it is still spoken as the card it is.
+        let label = name.is_empty().then(|| card.name());
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label, items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }
@@ -471,26 +473,16 @@ fn page_auto_fold(t: &mut App) {
     }
 }
 
-/// The word for what the properties panel shows:
-/// `Page` for a page or a generated page, `Device` for a device, `Wire`, `Cable` and so on for
-/// the other selections.
+/// The word for what the properties panel shows, empty for nothing: `Page` for a page or a generated page, `Device` for a
+/// device, `Wire`, `Cable` and so on for the other selections; beside a list, what its row is.
 pub fn shows_word(t: &mut App) -> &'static str {
-    // In the Project workspace the panel shows the
-    // selected row of the tab shown: `Cable` on Cables, `Wire` on Wires, `Device` on Devices,
-    // else `Properties`.
-    if t.table_shown().is_some() {
-        return match t.shell.lists {
-            crate::shell::ListsView::Cables => tr!("cables.list.cable"),
-            crate::shell::ListsView::Wires => tr!("cables.list.wire"),
-            crate::shell::ListsView::Devices
-            | crate::shell::ListsView::Connectors
-            | crate::shell::ListsView::TerminalList
-            | crate::shell::ListsView::IoList => tr!("commands.actions.device"),
-            _ => tr!("commands.actions.properties"),
-        };
+    if t.shell.state.text_panel {
+        // It has its own tab at its top.
+        return "";
     }
-    if t.shell.state.workspace == crate::shell::Workspace::Library && t.shell.state.tab() == crate::shell::Tab::Images {
-        return tr!("library.images.image");
+    let workspace = t.shell.state.workspace;
+    if !workspace.shows_page(t.shell.state.tab()) {
+        return list_word(t);
     }
     if t.settings.inspector.device.is_some() {
         return tr!("commands.actions.device");
@@ -508,6 +500,45 @@ pub fn shows_word(t: &mut App) -> &'static str {
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
         Some(_) => RightTab::Device.label(),
+    }
+}
+
+/// The word for what the panel beside a list shows: what the list's rows are, or what the picked row is where they are of
+/// several kinds. Nothing where there is no word for it.
+fn list_word(t: &App) -> &'static str {
+    use crate::shell::{ListsView, Tab};
+    use crate::workspace::detail::{Selected, selected_key};
+    use ecad_electrical::locations::designations::Aspect;
+    if t.table_shown().is_some() {
+        return match (t.shell.lists, selected_key(t)) {
+            (ListsView::Cables, _) => tr!("cables.list.cable"),
+            (ListsView::Wires, _) => tr!("cables.list.wire"),
+            (ListsView::Devices | ListsView::Connectors | ListsView::TerminalList | ListsView::IoList, _) => tr!("commands.actions.device"),
+            (ListsView::Checks, _) => tr!("settings.checks.check"),
+            (_, Some(Selected::Strip(_))) => tr!("terminal_strips.detail.strip"),
+            (_, Some(Selected::ConnectionPoint(_))) => tr!("commands.actions.terminal"),
+            (_, Some(Selected::Node(_))) => tr!("shell.ribbon.node"),
+            (_, Some(Selected::Slot(_))) => tr!("plc.slot"),
+            (_, Some(Selected::Source(_))) => tr!("settings.potentials.supply"),
+            (_, Some(Selected::Enclosure(_))) => tr!("shell.ribbon.enclosure"),
+            (ListsView::Reports, Some(_)) => tr!("cables.editor.part"),
+            _ => "",
+        };
+    }
+    match t.shell.state.tab() {
+        Tab::Potentials => tr!("wires.detail.potential"),
+        Tab::PanelsManager => tr!("shell.ribbon.enclosure"),
+        Tab::Structure => match t.shell.structure.picked() {
+            Some((Aspect::Location, _)) => tr!("cables.editor.location"),
+            Some((Aspect::Function, _)) => tr!("cables.editor.function"),
+            None => "",
+        },
+        Tab::Revisions => tr!("publish.revision"),
+        Tab::Symbols => tr!("commands.actions.symbol"),
+        Tab::Parts => tr!("cables.editor.part"),
+        Tab::TitleBlocks => tr!("inspector.page.title_block"),
+        Tab::Images => tr!("library.images.image"),
+        _ => "",
     }
 }
 
