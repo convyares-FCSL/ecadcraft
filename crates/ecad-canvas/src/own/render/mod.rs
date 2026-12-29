@@ -137,7 +137,8 @@ pub fn alpha(transparency: u8) -> u8 {
     u8::try_from((255 * shown + 50) / 100).unwrap_or(u8::MAX)
 }
 
-/// A character in a printed picture, for a file that keeps text as text: it says the same as the mark `mark`.
+/// A character in a printed picture. The mark `mark` holds its place in the draw order and the box it takes; what is drawn is
+/// the character itself, as text or as its outlines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlotText {
     /// Its place in [`DisplayList::marks`].
