@@ -200,6 +200,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-52 | The small menus of the ribbon are as wide as what is in them | Grid's last choice sticks out of its menu | Owner |
 | UI-61 | The right panel is headed by what it shows, or by nothing | "Page" over Potentials, Panels, Library and Revisions | Owner |
 | UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | One press renumbers every page; Delete takes the picked pages at once, though one undo brings them back | Owner |
+| UI-73 | The wheel of an empty place on a page has **Print…** | Print… and Paste have the same place on it, so Print… never shows | Building TOOL-30 |
 | UI-62 | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | It counts them, opens only the newest and stays | Owner |
 | UI-66 | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | After a start the heads do nothing until `]` is pressed once; a picked check says "Select a row to see it here." | Use |
 | PAN-44 | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | One row fewer than there are, the last on a second page; "Right side" printed over "Every device of this location is placed" | Owner |
@@ -216,7 +217,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | TOOL-43 | Why the first start of the day is slow: mended, or its reason written down | 5.1 s | Audit |
 | TOOL-44 | What the memory is used for, and what of it can go | 170 MB on an 80-page project | Audit |
 | AGT-9 W | A script or an agent saves the PDF to a file in a folder it may use ([how](agents/mcp.md#the-gate)) | Built. A file that is there already is written over only when the command says so | Audit |
-| TOOL-30 | The guides say what the program does | They say one click on a wire places a terminal, a wire's type is set in the Wires list, and the Browser deletes only generated pages; none is so | Reading the code |
+| TOOL-30 W | The guides say what the program does | Built. The user guides' clicks, menus, tabs and lists are read against the code | Reading the code |
 | TOOL-34 W | The demo project is right: its motor has an earth wire and its devices have their ratings | Built. The earth runs from -X01 through the green-yellow core of -W01 to the motor | Audit |
 | TOOL-26 | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
 

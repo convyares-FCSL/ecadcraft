@@ -8,7 +8,7 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 
 ## Make a cable with a slash
 
-1. Press **C** (or **Cable ▸ Cable slash**). The prompt says
+1. Press **C** (or **Cable** under Draw ▸ Schematic ▸ **Cable**). The prompt says
    `Specify first point of cable slash or [Cable]:`.
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).

@@ -89,8 +89,8 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64); s
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
-**A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Draw ▸
-Not used**, then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
+**A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Not
+used** (in the panel under Draw ▸ Schematic ▸ **Number**), then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
 **Properties ▸ Symbol ▸ Connection points**, and untick it to take the mark off. The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
 lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
 comes back when the wire goes.
@@ -215,7 +215,7 @@ corners as that takes. No page is tidied unless you ask.
   (`end A joins wire … (now one wire)`); the Wire tool shows `join` while you point at the end.
 - **Join off.** Type `J` while drawing: ends that meet another wire stay open. Checks then shows
   **Looks connected** with **Join**.
-- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in the list of Draw ▸ Schematic ▸ **Connect**): click where two open ends
+- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in the panel under Draw ▸ Schematic ▸ **Wire**): click where two open ends
   meet.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
@@ -248,7 +248,7 @@ lines carrying different potentials are not joined, as for wires. Select such a 
 
 ### Draw a potential as a line
 
-**Draw ▸ Connect ▸ Potential** draws a potential as one line across the page (or up it), to hang things from:
+**Potential** (in the panel under Draw ▸ Schematic ▸ **Wire**) draws a potential as one line across the page (or up it), to hang things from:
 
 1. Pick the potential, or type a new name.
 2. Click where the line starts and where it ends. It is always straight. The next line is of the same potential;
