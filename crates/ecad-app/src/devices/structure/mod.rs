@@ -443,7 +443,7 @@ impl App {
 
     /// The picked entry, as Properties shows it: a grouping, its Identity and what has it.
     pub(crate) fn structure_detail(&self) -> Option<crate::workspace::detail::Detail> {
-        use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Section, kind_line, read, set};
+        use crate::workspace::detail::{About, Detail, FieldEdit, FieldOn, Go, Section, kind_line, read};
         let v = &self.shell.structure;
         let (a, r) = v.picked()?;
         let on = FieldOn::Description(a, v.picked_id()?);
@@ -462,7 +462,7 @@ impl App {
         let devices = format!("{} {}", r.devices, tr!("devices.structure.devices"));
         let mut sections = vec![Section {
             title: tr!("cables.editor.identity"),
-            props: vec![set(en!("settings.designations.tag"), r.tag.clone(), tr!("plc.detail.set_in_the_table")).bold()],
+            props: vec![read(en!("settings.designations.tag"), r.tag.clone()).hint_text(tr!("plc.detail.set_in_the_table")).bold()],
             fields: vec![described(v.language, tr!("cables.editor.description"), r.description.as_deref().unwrap_or_default())],
             ..Section::default()
         }];
@@ -515,7 +515,12 @@ impl App {
             ],
             ..Section::default()
         });
+        let about = v.picked_id().map(|id| match a {
+            Aspect::Location => About::Location(id.into()),
+            Aspect::Function => About::Function(id.into()),
+        });
         Some(Detail {
+            about: about.into_iter().collect(),
             group: true,
             title: r.designation.clone(),
             subtitle: kind_line(kind, &[r.description.as_deref().unwrap_or(""), &devices]),

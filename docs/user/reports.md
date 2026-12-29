@@ -51,7 +51,7 @@ rail, trunking run or busbar is on the BOM once its part names something to buy:
 or a supplier part number (words alone name nothing to order). A device, connector half, enclosure, rail, trunking run or
 busbar with no such part has no row to order; the BOM page lists it at its end under **No part chosen**, with its tag and
 what it is, and it is a Checks row, **No part chosen** (`no-part`, a note), whose
-**Choose part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
+**Type its part…** goes to the device with its Parts (BOM) section open, or to the enclosure or run on its panel page,
 selected. Part lines and items are always listed: they are added on purpose. In **Lines under devices**, a part-less
 device's lines are listed under its tag, and a line of a connector half at another location is listed there.
 A device is bought before it is drawn too: one not on a page yet is listed, a copied connector with both its halves.

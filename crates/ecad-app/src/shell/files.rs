@@ -30,20 +30,18 @@ pub enum OpenProjectError {
 }
 
 impl App {
-    /// Open again the work of a project that had no file yet, which a session left, newest first (the others at the
-    /// next start), and give it a file in the default folder. Returns whether there was one.
-    pub(crate) fn open_untitled(&mut self) -> bool {
+    /// Open again the work of a project that had no file yet, which a session left, and give it a file in the default
+    /// folder: the one whose journal is `journal`, else the newest. Returns whether there was one.
+    pub(crate) fn open_untitled(&mut self, journal: Option<&std::path::Path>) -> bool {
         let settings = crate::shell::host::host().settings.clone();
         let Some(dir) = settings.dir() else { return false };
         let (mut found, said) = ecad_engine::project::journal::untitled_journals(dir);
         for line in said {
             self.cad.session.echo(line);
         }
-        if found.is_empty() {
-            return false;
-        }
+        let Some(which) = found.iter().position(|u| journal.is_none_or(|j| u.path() == j)) else { return false };
         let name = crate::text::label(PROJECT_NAME);
-        let (p, mut line) = match Project::open_untitled(&mut self.cad.session, name, found.remove(0), session_seed(), settings) {
+        let (p, mut line) = match Project::open_untitled(&mut self.cad.session, name, found.remove(which), session_seed(), settings) {
             Ok(v) => v,
             Err(e) => {
                 self.show_error(e.to_string());
@@ -604,7 +602,7 @@ impl App {
     /// Carry out [`App::close_then`]'s step once the project has closed, or drop it when the
     /// close ended with the project still open (cancelled, or a save that failed and was left).
     pub(crate) fn follow_close(&mut self) {
-        let Some(then) = self.files.after_close else { return };
+        let Some(then) = self.files.after_close.clone() else { return };
         if !self.project_open() {
             self.files.after_close = None;
             self.after_close(then);
@@ -641,8 +639,8 @@ impl App {
                     self.open_sample_in_background(&path);
                 }
             }
-            AfterClose::Unfiled => {
-                self.open_untitled();
+            AfterClose::Unfiled(journal) => {
+                self.open_untitled(Some(&journal));
             }
         }
     }

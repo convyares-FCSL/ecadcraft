@@ -26,11 +26,29 @@ Press **W** (or **Wire** on the ribbon). W always starts Wire. The tool stays on
 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
-given terminal blocks, but carries no wire yet: Checks lists **Line not connected at both ends: no
-wire yet** with its page and place. Draw on from its free end to a connection point, or place or move a
+given terminal blocks, but carries no wire yet: Checks lists **Open end**, or **Loose wire** when neither end is
+on anything, with its page and place. Draw on from its free end to a connection point, or place or move a
 symbol so that one of its connection points is on the free end, and the wire forms. A connection point put on a T or on
-a corner of a line is joined to every line that meets there. One put on a straight piece of a line is not joined: draw a
-wire to it, or place a terminal there, which cuts the line.
+a corner of a line is joined to every line that meets there.
+
+**A symbol on a wire.** Place, move, copy or paste a symbol onto the straight piece of a wire and it is wired into it: a contact on
+a wire gives two wires, one to each side, and a three-pole contactor on three wires gives six. It works from the other side too:
+draw a wire, or several with Multi-wire, straight through a symbol, and it is wired to both sides. Both parts keep the wire's
+type, size and potential, and it is one step to undo.
+
+- Before you click, the wires that will be cut are marked, with a ring at each connection point, and the line beside the pointer says
+  how many.
+- Every pole that stands on a wire is wired in, or none is. A pole beside the wires stays open.
+- A symbol with one connection point there has both parts of the wire on that point.
+- A PE wire is never cut, unless by a terminal or a connector.
+- Where it can't be done the pointer says why, the symbol is placed all the same, and the wire stays whole: it is a PE wire, another
+  wire joins inside the symbol, two wires cross on one point, the wire has a point of the symbol on one side only, or the wire ends on another point of the symbol, which stays
+  where you put it. Checks then
+  has the row [Wire runs through a symbol without connecting to it](checks/nets.md#wire-runs-through-a-symbol-without-connecting-to-it).
+- A reference arrow is not wired into a straight piece: put it on the end of a line.
+
+An agent gets the same: the reply to `place` has the wires cut in `cut`, or the reason in `not_cut`; that of `wire` and `multiwire`
+has the symbols in `through` and `not_through`.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
@@ -266,13 +284,13 @@ nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
   negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a return. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
-- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
-  **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
+- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **neutral** (it carries an AC supply's
+  current back: `N`), **return** (a DC supply's: `0V`) or **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
   [Power](power.md) walks only line potentials and those with no kind, so a `0V`
   shared by two power supplies never puts one supply's loads under the other. A new project's table
-  has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+  has `L`, `L1`–`L3` and `24V` as line, `N` as neutral, `0V` as return and `PE` as earth.
   A new potential takes what its name says, here or typed on a wire: `24V`, `+24` and `24V-2` are a line at 24 V DC, `-10V` one at
-  -10 V DC, `0V` and `N` a return, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
+  -10 V DC, `0V` a return, `N` a neutral, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
   with no supply. It is only filled in: change the kind and the supply as you like, or clear them. Another name says nothing.
 - **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without reference
@@ -345,16 +363,19 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `neutral`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
 **Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter then
-asks what it is in a circuit (**Line**, **Return**, **Earth** or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
+asks what it is in a circuit (**Line**, **Neutral**, **Return**, **Earth** or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
 or a click elsewhere while naming it adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
+
+**Neutral and earth bond**, above the table, is the one connection point where the project joins neutral to earth ([Neutral joined to
+earth](checks/nets.md#neutral-joined-to-earth)). It is marked from its row in Checks; **Clear** takes the mark away.
 
 A row that wires, or lines with a free end, carry cannot be deleted: `L1 is on 38 wires. Rename it into another
 potential, or set those wires first.` A wire type naming a row that goes is cleared in the same step.
@@ -575,7 +596,8 @@ nets**.
   Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
-  Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
+  Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its
+  rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
   of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
   [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**

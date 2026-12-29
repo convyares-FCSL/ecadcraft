@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 The **Panels** workspace's first tab lists every location, in three panels:
 
-- **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
+- **Enclosures:** every location, a row each: its enclosure's size (`no enclosure` without one) and **IP rating**, how many devices are
   placed and still to place, its rails and the fullest one, its trunking, its **Heat load (%)**
   (its [heat loss](power.md#heat-of-an-enclosure) against its capacity, once its heat transfer is typed), its layout page and the state of its 3D link. Double-click a row, or click its
   page number, to open the page.

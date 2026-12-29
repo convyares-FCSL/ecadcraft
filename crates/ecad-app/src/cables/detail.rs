@@ -16,7 +16,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     let (from, to) = (rows.text(k, CableColumn::From.header()), rows.text(k, CableColumn::To.header()));
     // A cable not drawn has no drawing to flag (no type, no ends yet): its one row is
     // "not in the drawing yet".
-    let mut checks: Vec<(String, Tone)> = if v.source.drawn(k) {
+    let mut says: Vec<(String, Tone)> = if v.source.drawn(k) {
         rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Error)).collect()).unwrap_or_default()
     } else {
         Vec::new()
@@ -24,18 +24,18 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     // Each open core, as an error, with its two fixes.
     let mut core_fixes = Vec::new();
     for (i, open) in v.source.open.get(k).into_iter().flatten().enumerate() {
-        checks.push((crate::text::said(&open.sentence()), Tone::Error));
+        says.push((crate::text::said(&open.sentence()), Tone::Error));
         if let Some(cable) = v.ids.get(k) {
             core_fixes.push(ecad_electrical::checks::Fix::CoreOpen(*cable, u16::try_from(i).unwrap_or(u16::MAX)));
         }
     }
     if let Some(n) = v.source.spare(k).filter(|n| *n > 0) {
-        checks.push((format!("{}.", ecad_electrical::cables::cores::spare_core_words(n)), Tone::Neutral));
+        says.push((format!("{}.", ecad_electrical::cables::cores::spare_core_words(n)), Tone::Neutral));
     }
     // A cable not drawn says so (Note), with no core rows.
     let drawn = v.source.drawn(k);
     if !drawn {
-        checks.push((tr!("cables.detail.tag_is_not_in_the_drawing", tag = tag.to_string()), Tone::Neutral));
+        says.push((tr!("cables.detail.tag_is_not_in_the_drawing", tag = tag.to_string()), Tone::Neutral));
     }
     let runs = if drawn {
         format!(
@@ -55,7 +55,8 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
         provisional: false,
         subtitle,
         go: v.gos.get(k).copied().flatten().map(|(pg, at)| (place, Go::Place(pg, at))),
-        checks,
+        about: v.ids.get(k).copied().map(About::Cable).into_iter().collect(),
+        says,
         editor: false,
         slot: false,
         cable_editor: v.ids.get(k).map(|c| (*c, [from, to])),

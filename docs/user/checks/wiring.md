@@ -62,6 +62,27 @@ ignore the row with the reason.
 
 **Settings.** None of its own.
 
+## Coil with one side open
+
+**What it means.** One side of a relay's or contactor's coil is wired and the other is not. No current can flow, so it never pulls in
+and nothing it switches works.
+
+**The rule.** The coil, or the input of a solid-state relay, has a wire or a line on one side and nothing on the other. The two sides are
+A1 and A2, or the two ends of each coil of a device with more (B1 and B2). The row is at the open side.
+
+**Exceptions.** No row when the open side is marked **not used** ([Wires](../wires.md#draw-a-wire)), or when its symbol joins it inside to
+a point that is wired.
+
+**What it leaves out.** A coil with nothing on either side: it is still being drawn, and its points are listed as [Connection point not
+connected](nets.md#connection-point-not-connected). A lamp, a valve or another load with one side open is listed there too.
+
+**Fine.** -K05 with 24V switched to A1 and 0V on A2. **Not fine.** The 0V wire was forgotten: `-K05:A2 has no wire and the other side of the
+coil, A1, has: it can never pull in`.
+
+**To put it right.** Draw the wire to the point the row names.
+
+**Settings.** None of its own.
+
 ## Supply that goes nowhere
 
 **What it means.** A supply is wired to one side of a pole, and nothing is on the other. A phase, or a whole circuit,

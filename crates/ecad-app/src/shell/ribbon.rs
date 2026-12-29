@@ -631,7 +631,6 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Checks) => t.checks_shown() && t.panel.checks.page().is_none(),
         Run::Shell(ShellRun::PageChecks) => t.checks_shown() && t.panel.checks.page().is_some(),
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
-        Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
@@ -659,6 +658,8 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
     let resp = match &can {
+        // Its menu opens under the pointer and says what it is: a tip would stand over the menu.
+        Ok(()) if matches!(b.run, Run::Shell(ShellRun::Mode(m)) if crate::shell::toggles::has_popout(m)) => resp,
         Ok(()) => {
             // What a delete takes with it is worked out only while it is asked about.
             let more = if resp.hovered() || resp.has_focus() { t.row_goes_with(b.run) } else { None };
@@ -973,7 +974,7 @@ impl App {
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
-            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks => Ok(()),
             ShellRun::PageChecks => need(open && self.panel.active.is_some()),
             ShellRun::Views => need(open).and_then(|()| self.can_choose_views()),
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
@@ -1173,15 +1174,6 @@ impl App {
                 }
                 ShellRun::Filters => self.shell.open_filter = true,
                 ShellRun::ReportPage(r) => self.report_page_run(r),
-                ShellRun::Split => {
-                    self.shell.state.companion = match self.shell.state.companion {
-                        Some(_) => None,
-                        None => {
-                            self.open_reports();
-                            Some(crate::shell::state::Companion::default())
-                        }
-                    };
-                }
                 ShellRun::NewPage => self.panel_action(P::New),
                 ShellRun::NewFolder => self.panel_action(P::NewFolder(None)),
                 ShellRun::RenamePage => {

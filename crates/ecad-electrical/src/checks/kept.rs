@@ -494,6 +494,14 @@ impl Checks {
             scope.wires.extend(wires_moved(doc, &was, &self.enclosures));
         }
         let read_through = self.read_through(doc, &nets, &mut scope);
+        // The neutral and earth bond marked at another place, or gone: every other place says so.
+        if scope.bond {
+            let of = |(k, rows): (&Key, &Vec<Check>)| match k {
+                Key::Net(id) if rows.iter().any(|c| c.kind == Kind::NeutralEarth) => Some(*id),
+                _ => None,
+            };
+            nets.extend(self.by_key.iter().filter_map(of).filter(|id| conn.net(*id).is_some()));
+        }
         // Geometry first: the grid must hold the new routes before any route is re-checked.
         let mut routes = scope.routes.clone();
         for r in &scope.routes {
@@ -543,6 +551,9 @@ impl Checks {
                     .map(|(id, _)| id),
             );
         }
+        // One side of a coil wired or not is a row of the other.
+        let devices: BTreeSet<DeviceId> = points.iter().filter_map(|t| doc.connection_points().get(t)?.device()).collect();
+        points.extend(devices.into_iter().flat_map(|c| super::miswired::coil_sides(doc, c)).flat_map(|(a, b)| [a, b]));
         points.extend(read_through);
         for t in &points {
             self.set(Key::ConnectionPoint(*t), connection_point_checks(doc, *t));
@@ -618,7 +629,7 @@ impl Checks {
         }
         pages.extend(routes.iter().filter_map(|r| doc.routes().get(r)).map(|r| r.page));
         // Where a line went, another line of its net may show the number now.
-        pages.extend(&scope.slash_pages);
+        pages.extend(scope.slash_pages.iter().chain(&scope.symbol_pages));
         let renumbered: BTreeSet<NetKey> = scope.renumbered.iter().filter_map(|w| conn.net_of_conductor(*w)).collect();
         for w in renumbered.iter().filter_map(|n| conn.net(*n)).flat_map(|n| &n.wires) {
             pages.extend(crate::wires::routes::wire_pages(doc, *w));

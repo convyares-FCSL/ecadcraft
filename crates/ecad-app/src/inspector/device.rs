@@ -4,7 +4,6 @@
 //! checks about the device. A wire, a cable or another object selected fills this level with its own fields; with
 //! nothing selected it says so in one line. The Page level's own fields are drawn here too ([`page_fields`]).
 
-use ecad_electrical::checks::Object;
 use ecad_electrical::devices::commands::device_links::{KindParam, Link, LinkParams, Unlink, UnlinkParams};
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{Button, DevicePlace, Section, SectionKind};
@@ -38,36 +37,6 @@ pub(crate) fn on_layout_tab(row: &Row) -> bool {
 /// A row that is the visibility of one kind of text.
 pub(crate) fn is_text(row: &Row) -> bool {
     matches!(row.kind, ecad_electrical::properties::RowKind::Text(..))
-}
-
-/// The device's own checks: about it, or one of its connection points not drawn on the selected symbol (those are
-/// the Symbol level's).
-pub(crate) fn own_checks<'r>(cx: &Cx<'r>) -> Vec<&'r crate::checks::panel::Row> {
-    let Some(d) = &cx.insp.device else { return Vec::new() };
-    let Some(c) = d.component else { return Vec::new() };
-    cx.checks
-        .iter()
-        .filter(|r| match r.check.object {
-            Object::Device(x) => x == c,
-            Object::ConnectionPoint(t) => d.connection_points.contains(&t) && !d.on_symbol.contains(&t),
-            _ => false,
-        })
-        .collect()
-}
-
-/// A level's checks, at its end: a card each under `title` (its stable id `ecad.inspector.checks.<level>`), or one grey
-/// line `none` when there are none.
-pub(crate) fn checks_list(ui: &mut egui::Ui, cx: &mut Cx<'_>, level: &str, own: &[&crate::checks::panel::Row], title: &str, none: &str) {
-    ui.add_space(space::S);
-    if own.is_empty() {
-        ui.label(w::rich(ui, none, ui_type::SMALL, w::text_3()));
-        return;
-    }
-    let head = ui.label(w::rich(ui, title, ui_type::SMALL, w::text_3()));
-    ecad_widgets::prim::author_id(&head, &format!("ecad.inspector.checks.{level}"));
-    for r in own {
-        crate::inspector::check_card::card(ui, r, &crate::checks::panel::row_label(r), cx.fixes, &mut cx.panel_out);
-    }
 }
 
 /// The Device level.

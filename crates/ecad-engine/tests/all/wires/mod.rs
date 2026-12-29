@@ -2,6 +2,7 @@ mod align_tags;
 mod dropped_on_a_line;
 pub(crate) mod free_ends;
 mod grab;
+mod in_line;
 pub(crate) mod junctions;
 pub(crate) mod leg_labels;
 pub(crate) mod line_potential;

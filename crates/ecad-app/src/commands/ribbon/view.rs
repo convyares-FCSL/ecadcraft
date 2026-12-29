@@ -48,5 +48,4 @@ pub(crate) const VIEW: &[Group] = &[
         ],
         &[],
     ),
-    g("Editors", 1, &[b("Split", Icon::Table, None, Run::Shell(ShellRun::Split))], &[]),
 ];

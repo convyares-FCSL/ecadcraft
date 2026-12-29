@@ -18,6 +18,7 @@ mod link_card;
 mod move_by_hand;
 mod no_part_numbers_on_the_demo;
 mod notes_beside_items_on_the_demo;
+mod overview;
 mod rail_pairs_on_the_demo;
 pub(crate) mod right_panel;
 mod scale_fits;

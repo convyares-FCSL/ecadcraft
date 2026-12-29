@@ -210,7 +210,7 @@ fn output_potentials(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> Vec<St
         let Some(name) = supply_on(doc, Some(n)).0 else { continue };
         let row = table.iter().enumerate().find(|(_, p)| p.name.as_str().eq_ignore_ascii_case(name.trim()));
         match row {
-            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) => {}
+            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)) => {}
             Some((i, p)) => {
                 found.insert((i, p.name.to_string()));
             }

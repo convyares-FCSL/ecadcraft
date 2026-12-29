@@ -37,10 +37,12 @@
 //! This module reads the document and plans ops; it commits nothing itself.
 
 pub mod commands;
+pub mod cut_words;
 pub mod dropped;
 pub mod end_names;
 pub mod grab;
 pub mod hover;
+pub mod in_line;
 pub mod incoming;
 pub mod joining;
 pub mod kept_number;

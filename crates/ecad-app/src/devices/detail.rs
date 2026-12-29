@@ -16,15 +16,12 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
     let subtitle = kind_line(tr!("commands.actions.device"), &[&e.description, &r.location]);
     // The go-to names the place it goes to.
     let go = place.clone().map(|p| (p, Go::Symbols(e.symbols.iter().map(|s| s.rep).collect())));
-    let mut checks = Vec::new();
+    let mut says = Vec::new();
     if e.tag_state.is_provisional() {
-        checks.push((tr!("devices.detail.the_tag_is_provisional").to_string(), Tone::Provisional));
+        says.push((tr!("devices.detail.the_tag_is_provisional").to_string(), Tone::Provisional));
     }
     if e.is_unplaced() {
-        checks.push((tr!("devices.detail.not_on_a_page_yet").to_string(), Tone::Warning));
-    }
-    if prop(3).is_empty() && !e.is_collection {
-        checks.push((tr!("devices.detail.no_part_yet_it_has_no").to_string(), Tone::Warning));
+        says.push((tr!("devices.detail.not_on_a_page_yet").to_string(), Tone::Warning));
     }
     let manufacturer = prop(2);
     let part = prop(3);
@@ -38,7 +35,8 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
         provisional: e.tag_state.is_provisional(),
         subtitle,
         go,
-        checks,
+        about: vec![About::Device(c)],
+        says,
         editor: true,
         slot: false,
         cable_editor: None,

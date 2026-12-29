@@ -49,6 +49,10 @@ it does not change that time; changing something in it does.
   the list names it, and **Open it** puts back what was kept ([Recovery](recovery.md)). When some of it cannot be read, the line
   says so, and opening the project says what was put back.
 
+- **Projects with no file yet:** a line above the list names each project ECAD stopped with before it had a file, by its title
+  and when you last worked on it. A click on the name opens it and gives it a file. The cross beside it lets go of it, after
+  **Are you sure?**: it is not offered again. The cross at the end closes the line until ECAD next starts.
+
 The list and the pictures are kept with ECAD's own settings on this computer, never in a project file: the pictures are in
 `pictures` in the settings folder, which only you can read. Home opens no project to draw them, so a picture is of the last time
 the project was open here.

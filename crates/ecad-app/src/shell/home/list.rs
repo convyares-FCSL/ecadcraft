@@ -17,8 +17,8 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type, ui_type::Ty
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 use super::{
-    AT_CHECKS, DAILY_COPY, Do, FIND_FILE, OPEN_PROJECT, PUT_BACK, PUT_BACK_OPEN, ROW, SHOW_FOLDER, STAR, STEP_H, Step, TAKE_OFF, checks_words,
-    folder_of, next_step, updated_banner, words,
+    AT_CHECKS, DAILY_COPY, Do, FIND_FILE, OPEN_PROJECT, PUT_BACK, PUT_BACK_OPEN, ROW, SHOW_FOLDER, STAR, STEP_H, Step, TAKE_OFF, UNFILED,
+    UNFILED_CLOSE, UNFILED_LET_GO, UNFILED_OPEN, checks_words, folder_of, next_step, updated_banner, words,
 };
 use crate::pages::preview::Preview;
 use crate::shell::app::App;
@@ -138,6 +138,7 @@ pub(super) fn view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
     let open = t.status().map(|st| (st.file.path.clone().filter(|_| !st.sample), st));
     let open_path = open.as_ref().and_then(|(p, _)| p.clone());
     put_back(t, ui, w, open_path.as_deref(), todo);
+    unfiled(t, ui, w, todo);
 
     let picked = picked(t, open);
     let body = ui.available_rect_before_wrap();
@@ -181,19 +182,10 @@ fn picked(t: &mut App, open: Option<(Option<String>, crate::shell::app::Status)>
 
 /// What a session that stopped left out of a file: said plainly, with the way to put it back.
 fn put_back(t: &App, ui: &mut egui::Ui, w: f32, open: Option<&str>, todo: &mut Vec<Do>) {
-    let (first, more, unfiled) = t.work_kept(open);
-    let (head, rest, act) = match first {
-        Some((r, work)) => {
-            let rest = if work == Work::Kept { tr!("shell.home.put_back_when_opened") } else { tr!("shell.home.part_cannot_be_read") };
-            let others = more + unfiled;
-            let rest = if others == 0 { rest.to_string() } else { format!("{rest} {}", tr!("shell.home.and_n_more_projects", n = others as u64)) };
-            (tr!("shell.home.stopped_before", name = r.name.clone()), rest, Do::OpenFile(r.path.clone()))
-        }
-        None if unfiled > 0 => {
-            (tr!("shell.home.n_without_a_file", n = unfiled as u64).to_string(), tr!("shell.home.gets_a_file").to_string(), Do::Unfiled)
-        }
-        None => return,
-    };
+    let (Some((r, work)), others) = t.work_kept(open) else { return };
+    let rest = if work == Work::Kept { tr!("shell.home.put_back_when_opened") } else { tr!("shell.home.part_cannot_be_read") };
+    let rest = if others == 0 { rest.to_string() } else { format!("{rest} {}", tr!("shell.home.and_n_more_projects", n = others as u64)) };
+    let head = tr!("shell.home.stopped_before", name = r.name.clone());
     let s = ecad_widgets::SHELL;
     let (rect, strip) = ui.allocate_exact_size(vec2(w, size::CONTROL + 2.0 * space::M), Sense::hover());
     let (ground, edge) = (Tone::Warning.ground(), hair(s.warning));
@@ -203,7 +195,7 @@ fn put_back(t: &App, ui: &mut egui::Ui, w: f32, open: Option<&str>, todo: &mut V
     let open = row.add(prim::Button::new(tr!("shell.home.open_it")).kind(Kind::Primary));
     prim::author_id(&open, PUT_BACK_OPEN);
     if open.clicked() {
-        todo.push(act);
+        todo.push(Do::OpenFile(r.path.clone()));
     }
     let end = open.rect.left() - space::L;
     let x = inner.left() + line_at(ui, inner.left(), rect.center().y, &head, ui_type::BODY_EMPHASIS, s.text, end - inner.left()) + space::M;
@@ -213,6 +205,60 @@ fn put_back(t: &App, ui: &mut egui::Ui, w: f32, open: Option<&str>, todo: &mut V
     prim::author_id(&strip, PUT_BACK);
     strip.on_hover_text(&all);
     ecad_widgets::live::announce_new(ui.ctx(), PUT_BACK, &all);
+    ui.add_space(space::XL - space::XS);
+}
+
+/// The projects ECAD keeps the work of that have no file yet, each named with when it was worked on: a click on the name
+/// opens it, its cross lets go of it. The cross at the end closes the notice.
+fn unfiled(t: &App, ui: &mut egui::Ui, w: f32, todo: &mut Vec<Do>) {
+    let all = &t.recents.without_file;
+    if all.is_empty() || t.recents.without_file_closed {
+        return;
+    }
+    let s = ecad_widgets::SHELL;
+    let head = tr!("shell.home.n_without_a_file", n = all.len() as u64);
+    let pad = egui::Margin::symmetric(space::L as i8, space::S as i8);
+    let frame = egui::Frame::new().fill(ecad_widgets::color(Tone::Warning.ground())).stroke(hair(s.warning)).inner_margin(pad);
+    let shown = frame.corner_radius(ecad_widgets::style::corner(radius::TILE)).show(ui, |ui| {
+        ui.set_width(w - 2.0 * (space::L + line::HAIRLINE_PX));
+        ui.horizontal_top(|ui| {
+            let names = vec2(ui.available_width() - size::ICON_BUTTON - space::M, 0.0);
+            ui.allocate_ui_with_layout(names, egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
+                ui.set_width(names.x);
+                ui.spacing_mut().item_spacing.x = space::XS;
+                // As high as the crosses, so all the words stand on one line.
+                let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
+                let head_w = ui.painter().layout_no_wrap(head.clone(), font, Color32::PLACEHOLDER).size().x;
+                let (at, _) = ui.allocate_exact_size(vec2(head_w, size::ICON_BUTTON), Sense::hover());
+                line_at(ui, at.left(), at.center().y, &head, ui_type::BODY_EMPHASIS, s.text, head_w + space::XS);
+                for (i, u) in all.iter().enumerate() {
+                    let title = if u.title.is_empty() { crate::text::label(crate::shell::app::PROJECT_NAME) } else { u.title.as_str() };
+                    let name = [title, &when_words(u.worked_ms)].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
+                    ui.add_space(space::S);
+                    let open = ecad_widgets::control::link(ui, &name).on_hover_text(tr!("shell.home.gets_a_file"));
+                    prim::author_id(&open, &format!("{UNFILED_OPEN}{i}"));
+                    if open.clicked() {
+                        todo.push(Do::Unfiled(u.journal.clone()));
+                    }
+                    let let_go = ui.add(prim::IconButton::new(Icon::Close, &tr!("shell.home.let_go_of", name = name.clone())));
+                    prim::author_id(&let_go, &format!("{UNFILED_LET_GO}{i}"));
+                    if let_go.clicked() {
+                        todo.push(Do::LetGo(u.journal.clone(), format!("{title} ({})", when_words(u.worked_ms))));
+                    }
+                }
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                let close = ui.add(prim::IconButton::new(Icon::Close, tr!("shell.home.close_notice")));
+                prim::author_id(&close, UNFILED_CLOSE);
+                if close.clicked() {
+                    todo.push(Do::CloseUnfiled);
+                }
+            });
+        });
+    });
+    shown.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &head));
+    prim::author_id(&shown.response, UNFILED);
+    ecad_widgets::live::announce_new(ui.ctx(), UNFILED, &head);
     ui.add_space(space::XL - space::XS);
 }
 

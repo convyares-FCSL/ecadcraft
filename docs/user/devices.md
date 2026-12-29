@@ -15,7 +15,8 @@ points are in [Wires](wires.md).
    take it (a contact lists the devices with a coil first, and only devices that carry contacts: switching gear,
    protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp).
 3. The picker folds to a chip ("as -K02"), and the intent line says what a click makes. Click on
-   the page; each further click places another. Press **P**, or **Change** on the chip, to open
+   the page; each further click places another. With **Snap** on, a symbol always stands on the grid, whatever the pointer has rested
+   on or is near, also when it is moved, copied or pasted, so wires between symbols run straight. Press **P**, or **Change** on the chip, to open
    the picker again. Esc, or the picker's **×**, ends the tool.
 
 Ctrl+Space finds symbols too. **Place on page N** in the Library places the selected symbol. A new
@@ -48,8 +49,7 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   `pin` the one you want (`"pin":"4"`).
 - A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
   lists no contacts, or every terminal its strip offers is drawn.
-- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
-  page open beside the table (**View ▸ Split**), drag the row onto it.
+- In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked.
 
 ### Place a contact from the device's own list
 
@@ -106,6 +106,10 @@ A device can be drawn more than once as a main symbol: a heater with its sensor 
 drawn apart from its node, an earth bar drawn at several points. Place the second drawing with the
 device's tag (typed at the place prompt, or `place {"symbol": …, "tag": "-E01"}`): it becomes an **additional main symbol** of that device, and the
 command line says so.
+
+A second **coil** is asked about first: `-K05 has a coil already, at 101/B3. Is this a second coil of -K05? [Yes/Choose another]`. Enter
+is **Choose another**, which goes back to the tag. After **Yes** the coil is drawn, the next click makes a new device, and Checks has a
+row until you say it is right ([A second coil under one tag](checks/devices.md#a-second-coil-under-one-tag)).
 
 - The device stays one device: one tag, one BOM line. Its contacts, contact table, references and
   numbering stay with the main symbol.

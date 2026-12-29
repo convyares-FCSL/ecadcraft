@@ -175,6 +175,8 @@ fn a_fitted_plates_drilling_drawing_is_made_and_opened_from_the_list() {
     let enclosures = doc(&mut h).enclosures().len();
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::DeletePages(vec![own]));
     h.run_steps(4);
+    h.get_by_id(ecad_app::shell::sure::YES).click();
+    h.run_steps(4);
     let d = doc(&mut h);
     assert_eq!((d.pages().contains_key(&own), d.enclosures().len()), (false, enclosures));
 }

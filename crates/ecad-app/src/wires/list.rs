@@ -11,6 +11,7 @@
 //! **Update map:** see [`crate::reports::report`]: the copy is taken again only when the report models'
 //! revision changed, and only while the tab is shown.
 
+use ecad_electrical::checks::{About, Severity};
 use ecad_electrical::reports::kept::{self, ReportModels, WireColumn};
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::SortLine;
@@ -251,6 +252,8 @@ pub struct WiresSource {
     /// The project can be changed here: a length is a field, else read text.
     pub writable: bool,
     pub rating: RatingCopy,
+    /// The worst check on each row's wire; `None` while the checks are being read.
+    worst: Option<Vec<Option<Severity>>>,
 }
 
 impl Default for WiresSource {
@@ -265,11 +268,17 @@ impl Default for WiresSource {
             ferrules: Vec::new(),
             writable: false,
             rating: RatingCopy::default(),
+            worst: None,
         }
     }
 }
 
 impl WiresSource {
+    /// The severity of the worst check on row `k`'s wire.
+    fn worst(&self, k: usize) -> Option<Severity> {
+        self.worst.as_ref().and_then(|w| w.get(k).copied().flatten())
+    }
+
     /// Whether row `k`'s number is provisional.
     pub fn provisional(&self, k: usize) -> bool {
         ecad_model::naming::tag::provisional(&self.rows.text(k, WireColumn::WireNumber.header())).is_some_and(|(_, n)| n > 0)
@@ -343,12 +352,20 @@ impl ReportColumns for WiresSource {
                     _ => Cell::Empty,
                 }
             }
+            // An error of its rating says what it is; any other error Checks has on the wire comes before the rest.
+            STATUS if self.worst(k) == Some(Severity::Error) && !self.rating(k).is_some_and(|r| r.fails()) => {
+                Cell::Badge(tr!("checks.list.error").to_lowercase(), Tone::Error)
+            }
             // The worst rating row in words.
             STATUS if let Some((w, fails)) = self.rating(k).and_then(|r| r.status().map(|w| (w, r.fails()))) => {
                 Cell::Badge(w, if fails { Tone::Error } else { Tone::Warning })
             }
             STATUS if self.provisional(k) => Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional),
-            STATUS if self.rows.flag(k).is_some() => Cell::Badge(crate::text::label(CHECK).into(), Tone::Warning),
+            STATUS if self.rows.flag(k).is_some() || self.worst(k) == Some(Severity::Warning) => {
+                Cell::Badge(crate::text::label(CHECK).into(), Tone::Warning)
+            }
+            // Nothing found yet is not a pass.
+            STATUS if self.worst.is_none() => Cell::Empty,
             // Fine is a tick; anything else says what in words.
             STATUS => Cell::Badge("\u{2713}".into(), Tone::Ok),
             _ => Cell::Empty,
@@ -409,6 +426,8 @@ pub struct WiresView {
     /// right panel's hints: "set here" or "from wire type").
     pub own: Vec<(bool, bool)>,
     seen: Option<(u64, u64)>,
+    /// What the worst checks were read at: the project's serial, its change count, the checks' and this copy's.
+    checked: Option<(u64, u64, u64, u64)>,
     /// The wire to pick once its row is there (Show row).
     pub(crate) pending_select: Vec<ecad_model::WireId>,
     /// How many times the copy was taken (tests: the update map).
@@ -431,6 +450,7 @@ impl Default for WiresView {
             own: Vec::new(),
             pending_select: Vec::new(),
             seen: None,
+            checked: None,
             copies: 0,
             pages: Default::default(),
         }
@@ -540,6 +560,23 @@ impl WiresView {
     pub fn differs(&self) -> Option<(&ListPage<WireColumn>, Vec<Aspect>)> {
         let (page, how) = self.pages.nearest(&self.chosen(), |a| self.group_picked || *a != Aspect::Group)?;
         (!how.is_empty()).then_some((page, how))
+    }
+
+    /// Read the worst check on each wire again after a change to the checks or the rows, for Status.
+    pub(crate) fn sync_checks(&mut self, serial: u64, changed: u64, p: &ecad_engine::Project) {
+        let key = (serial, p.change_count(), changed, self.copies);
+        if self.checked == Some(key) {
+            return;
+        }
+        let Some(kept) = p.kept_checks() else { return };
+        self.checked = Some(key);
+        let doc = p.ledger.document();
+        let worst = ecad_electrical::checks::shown::Worst::new(doc, kept.rows());
+        let now = Some(self.source.ids.iter().map(|w| worst.on(doc, About::Wire(*w))).collect());
+        if self.source.worst != now {
+            self.source.worst = now;
+            self.table.update(&self.source, Changed::All);
+        }
     }
 
     /// Bring the rating copy up to date and patch the Status cells of the re-checked

@@ -298,7 +298,7 @@ impl Interactive for Paste {
     }
     fn drag(&self, s: &Session, c: Vec2) -> Option<Drag> {
         let clip = s.clipboard.as_ref()?;
-        Some(Drag { handles: Vec::new(), matrix: Mat3::translate(c - clip.base), extra: Vec::new(), clipboard: true, joined: false })
+        Some(Drag { handles: Vec::new(), matrix: Mat3::translate(c - clip.base), extra: Vec::new(), clipboard: true, joined: false, copies: true })
     }
     fn preview(&self, s: &Session, c: Vec2) -> Vec<EntityKind> {
         let Some(clip) = &s.clipboard else { return Vec::new() };

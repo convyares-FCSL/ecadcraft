@@ -76,3 +76,36 @@ fn the_view_and_bottom_bar_toggles_turn_grid_snap_ortho_and_points_on_and_off() 
     click(&mut h, at);
     assert!(st(&h).2 && shown(&mut h), "View ▸ Points shows them again");
 }
+
+/// The menus of Snap, Grid and Ortho hold every choice, with its margin, in every language.
+#[test]
+fn the_menus_of_the_toggles_are_as_wide_as_their_choices() {
+    use egui_kittest::kittest::NodeT;
+    let tmp = tempfile::Builder::new().prefix("ecad-toggle-menus-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let mut h = harness_with(None);
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::View);
+    for language in ["en", "fr", "de"] {
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(4);
+        let words = |english: &str| ecad_app::text::scope(language, || ecad_app::text::label(english).to_string());
+        for (toggle, title) in [("Snap", "Snap settings"), ("Grid", ecad_app::shell::toggles::GRID), ("Ortho", ecad_app::shell::toggles::ORTHO)] {
+            let at = button(&h, &words(toggle), false);
+            h.event(egui::Event::PointerMoved(at));
+            h.run_steps(4);
+            let menu = h.get_by_label(&words(title)).rect();
+            let inside = |r: egui::Rect| r.min.y > menu.min.y && r.max.y < menu.max.y && r.min.x > menu.min.x && r.min.x < menu.max.x;
+            let all = [egui::accesskit::Role::Button, egui::accesskit::Role::Link].into_iter().flat_map(|role| h.query_all_by_role(role));
+            let held: Vec<_> = all.filter(|n| inside(n.rect())).map(|n| (n.accesskit_node().label(), n.rect())).collect();
+            assert!(held.len() >= 3, "{language} {toggle}: {held:?}");
+            for (choice, r) in held {
+                assert!(r.max.x + 4.0 <= menu.max.x, "{language} {toggle}: {choice:?} {r:?} in {menu:?}");
+            }
+            h.event(egui::Event::PointerMoved(egui::pos2(900.0, 700.0)));
+            h.run_steps(4);
+        }
+    }
+}

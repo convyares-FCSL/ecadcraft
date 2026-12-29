@@ -27,7 +27,9 @@
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
+//! | a device link made or removed; a symbol of a device | also the devices linked to it and its sub-parts, whose contacts its coil may work |
 //! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table), or the default `wiring.minimum_sizes` | every net (rare and explicit) |
+//! | `SetProjectSettings` marking the neutral and earth bond, or that point made or deleted | the nets with neutral on earth, and those of the marked points |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
@@ -35,6 +37,7 @@
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
 //! | the wire label settings, a text style, a wire type | every page's own rows |
+//! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
@@ -59,6 +62,7 @@ mod between_enclosures;
 pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
+pub mod coils;
 pub(crate) mod devices;
 mod grid;
 pub mod images;
@@ -67,8 +71,10 @@ pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
 pub mod open_ends;
+mod passes_point;
 mod reversed;
 mod sentence;
+pub mod shown;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
@@ -102,6 +108,24 @@ pub enum Object {
     /// A rail, trunking run, cut-out or dimension.
     PanelItem(ecad_model::PanelItemId),
     None,
+}
+
+impl Object {
+    /// The object by its id; `None` for a row that points at nothing.
+    pub fn about(self) -> Option<About> {
+        match self {
+            Object::Wire(x) => Some(About::Wire(x)),
+            Object::Route(x) => Some(About::Route(x)),
+            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
+            Object::Device(x) => Some(About::Device(x)),
+            Object::Aid(x) => Some(About::Aid(x)),
+            Object::Reference(x) => Some(About::Symbol(x)),
+            Object::Cable(x) => Some(About::Cable(x)),
+            Object::Enclosure(x) => Some(About::Enclosure(x)),
+            Object::PanelItem(x) => Some(About::PanelItem(x)),
+            Object::None => None,
+        }
+    }
 }
 
 /// What a fix button on a row does.
@@ -147,6 +171,9 @@ pub enum Fix {
     MoveTable(DeviceId),
     /// **Make main symbol**: `mainsymbol` on this additional main symbol.
     MainSymbol(ecad_model::RepresentationId),
+    /// **This is the bond**: mark this connection point as the project's neutral and earth bond (`wiresettings
+    /// neutral_earth_bond`).
+    MarkBond(ConnectionPointId),
     /// **Renumber…** opens this page's number field.
     RenumberPage(PageId),
     /// **Move to next free** (the level drawn twice, to the next position of its type
@@ -262,18 +289,7 @@ impl Check {
     /// reports (`docs/design/checks.md`). Names, places and page numbers are no part of it.
     pub fn finding(&self) -> Finding {
         let (mut about, mut facts) = (Vec::new(), Vec::new());
-        about.extend(match self.object {
-            Object::Wire(x) => Some(About::Wire(x)),
-            Object::Route(x) => Some(About::Route(x)),
-            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
-            Object::Device(x) => Some(About::Device(x)),
-            Object::Aid(x) => Some(About::Aid(x)),
-            Object::Reference(x) => Some(About::Symbol(x)),
-            Object::Cable(x) => Some(About::Cable(x)),
-            Object::Enclosure(x) => Some(About::Enclosure(x)),
-            Object::PanelItem(x) => Some(About::PanelItem(x)),
-            Object::None => None,
-        });
+        about.extend(self.object.about());
         self.said.state(&mut about, &mut facts);
         // A row about a page and nothing on it.
         if about.is_empty() {
@@ -303,6 +319,10 @@ impl Check {
             // Joined on a terminal strip: where, and what is joined.
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
+            | Kind::NothingWorksIt
+            | Kind::SecondCoil
+            | Kind::CoilOpen
+            | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
@@ -323,6 +343,7 @@ impl Check {
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
             | Kind::WireBetweenEnclosures
+            | Kind::PassesPoint
             | Kind::NoGland
             | Kind::GlandUnsuited
             | Kind::CableBadValue
@@ -680,6 +701,8 @@ pub struct Scope {
     cables: BTreeSet<ecad_model::CableId>,
     /// Pages with a line changed, their slashes' cables already in `cables`.
     slash_pages: BTreeSet<PageId>,
+    /// Pages with a device's symbol changed.
+    symbol_pages: BTreeSet<PageId>,
     /// What every wire label of the project looks like: the pages' own rows measure them.
     labels: bool,
     /// Wires with another number, which the whole of their nets shows.
@@ -690,6 +713,8 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
+    /// The neutral and earth bond: every net with a row about neutral on earth.
+    bond: bool,
     /// The enclosures to look into again for what meets with the door shut (`crate::panel::checks::in_depth`).
     in_depth: BTreeSet<ecad_model::EnclosureId>,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
@@ -718,6 +743,7 @@ impl Scope {
     pub fn extend(&mut self, other: Scope) {
         self.all |= other.all;
         self.relocate |= other.relocate;
+        self.bond |= other.bond;
         self.nodes.extend(other.nodes);
         self.old_nets.extend(other.old_nets);
         self.numbers.extend(other.numbers);
@@ -729,6 +755,7 @@ impl Scope {
         self.cable_references.extend(other.cable_references);
         self.cables.extend(other.cables);
         self.slash_pages.extend(other.slash_pages);
+        self.symbol_pages.extend(other.symbol_pages);
         self.labels |= other.labels;
         self.renumbered.extend(other.renumbered);
         self.styles |= other.styles;
@@ -853,6 +880,7 @@ impl Scope {
             // Added, removed, or both (a relabel).
             Effect::ConnectionPoint { id, before, after } => {
                 self.connection_points.insert(*id);
+                self.bond |= doc.settings().wiring.neutral_earth_bond == Some(*id) && before.is_some() != after.is_some();
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 self.node(doc, Node::ConnectionPoint(*id));
                 self.wires.extend(doc.ends_at(*id).into_iter().map(|(w, _)| w));
@@ -1025,6 +1053,12 @@ impl Scope {
                     self.devices.extend(crate::references::devices::read::placed_tables(doc));
                 }
                 let (b, a) = (&before.wiring, &after.wiring);
+                if b.neutral_earth_bond != a.neutral_earth_bond {
+                    self.bond = true;
+                    for t in b.neutral_earth_bond.iter().chain(&a.neutral_earth_bond) {
+                        self.node(doc, Node::ConnectionPoint(*t));
+                    }
+                }
                 if b.scheme != a.scheme || b.digits != a.digits || b.unclassified_prefix != a.unclassified_prefix || b.potentials != a.potentials {
                     self.all = true;
                 } else if before.sheet != after.sheet
@@ -1101,7 +1135,8 @@ impl Scope {
             | Effect::Folder { .. }
             | Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Project | ObjectRef::Standard, .. } => self.relocate = true,
             // No check or report reads a device link yet.
-            Effect::DeviceLink { .. } => {}
+            // An auxiliary block's contacts are worked by the device it is linked to.
+            Effect::DeviceLink { before, after, .. } => self.devices.extend(before.iter().chain(after.iter()).flat_map(|l| [l.a, l.b])),
             // A box's values are a context for the devices on its pages; a
             // continuation's names join nets.
             Effect::Aid { id, before, after } => {
@@ -1272,8 +1307,13 @@ impl Scope {
                 }
             }
             Subject::Device(c) => {
+                // The page's lines may pass its points.
+                self.symbol_pages.insert(r.page);
                 // Its points moved: the routes landing on them may now be drawn away.
                 self.component(doc, c);
+                // Its coil works the contacts of its sub-parts and of an auxiliary block linked to it.
+                self.devices.extend(doc.all_sub_parts_of(c));
+                self.devices.extend(doc.links_of(c).map(|(_, l)| l.other(c)));
                 // Inside the device, the symbol may join a point it shows to those with its label: their nets may be others.
                 let labels: BTreeSet<_> = r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref()).collect();
                 for (t, x) in doc.connection_points_of(c) {

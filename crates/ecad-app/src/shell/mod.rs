@@ -58,6 +58,7 @@ pub mod ribbon;
 pub mod runtime;
 pub mod state;
 pub mod status_bar;
+pub mod sure;
 pub mod symbol_library;
 pub mod table_editor;
 pub(crate) mod text_panel;

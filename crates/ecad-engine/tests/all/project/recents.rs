@@ -153,19 +153,27 @@ fn a_look_finds_the_daily_copies_of_a_file_that_is_gone() {
 
 /// The work of a project that never had a file is in the settings folder.
 #[test]
-fn projects_with_no_file_and_work_kept_are_counted() {
+fn projects_with_no_file_and_work_kept_are_named_and_let_go_of() {
     let settings = tmp_dir("home untitled");
-    assert_eq!(without_file(&settings), 0);
+    assert_eq!(without_file(&settings), []);
     let (mut h, ..) = small_project(626);
     h.cfg(|p| {
         p.storage.persistence = Persistence::File;
         p.display.view_settings = ecad_engine::cables::views::Settings::at(settings.clone());
     });
     wire(&mut h, 200.0);
+    h.run("projectprops", json!({"title": "Pump panel"})).unwrap();
     h.p(|p| p.id);
-    assert_eq!(without_file(&settings), 0, "it is open");
+    assert_eq!(without_file(&settings), [], "it is open");
     drop(h);
-    assert_eq!(without_file(&settings), 1);
+    let found = without_file(&settings);
+    assert_eq!(found.iter().map(|u| u.title.as_str()).collect::<Vec<_>>(), ["Pump panel"]);
+    assert!(found[0].worked_ms > 0);
+    // Let go of, it is not offered again, and its work is still there.
+    let work = std::fs::read(&found[0].journal).unwrap();
+    let kept = ecad_engine::project::journal::let_go(&found[0].journal).unwrap();
+    assert_eq!(without_file(&settings), []);
+    assert_eq!(std::fs::read(kept).unwrap(), work);
 }
 
 #[test]
@@ -182,12 +190,12 @@ fn looks_go_on_beside_the_window_one_at_a_time_for_each_file() {
     let news = looks.settle(LONG);
     assert_eq!(news.files.get(&gone).map(|f| f.gone), Some(true));
     assert!(told.recv().is_err(), "asked once");
-    looks.count_without_file(dir, || {});
+    looks.find_without_file(dir, || {});
     let end = std::time::Instant::now() + LONG;
     let mut counted = None;
     while counted.is_none() && std::time::Instant::now() < end {
         std::thread::sleep(Duration::from_millis(2));
         counted = looks.take().without_file;
     }
-    assert_eq!(counted, Some(0));
+    assert_eq!(counted, Some(Vec::new()));
 }

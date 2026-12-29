@@ -95,6 +95,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::PlaceByRule(_) => crate::text::label(cp::PLACE_THEM),
             Fix::MoveTable(_) => crate::text::label(cp::MOVE_TABLE),
             Fix::MainSymbol(_) => crate::text::label(cp::MAKE_MAIN_SYMBOL),
+            Fix::MarkBond(_) => tr!("checks.panel.this_is_the_bond"),
             Fix::RenumberPage(_) => crate::text::label(cp::RENUMBER_PAGE),
             Fix::Page(f) => f.label(),
             // Named by `PanelFix::labels` above.
@@ -113,7 +114,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             // Named above.
             Fix::PartTwice(..) => crate::text::label(cp::REMOVE_REPEAT),
             Fix::DropMissingFor(..) => crate::text::label(cp::REMOVE),
-            Fix::ChoosePart(_) => tr!("checks.panel.choose_part"),
+            Fix::ChoosePart(_) => tr!("checks.panel.type_part"),
             Fix::ShowRating(_) => tr!("checks.list.show_rating"),
             Fix::UseSize(..) => tr!("checks.list.use_the_larger_size"),
             Fix::PickCableType(..) => tr!("cables.editor.change_cable_type"),
