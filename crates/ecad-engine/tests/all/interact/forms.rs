@@ -660,3 +660,46 @@ fn a_panic_in_a_prompt_or_preview_keeps_what_the_run_committed() {
     assert_eq!(h.doc().connection_points_of(c).count(), 3, "40,10 from the scene, then 0,10 and 0,5");
     h.check();
 }
+
+/// Rested on a point of another symbol, the pointer finds paths and ends to keep to; a symbol being placed stays on the grid.
+#[test]
+fn a_symbol_is_placed_on_the_grid_after_the_pointer_rested_on_another() {
+    let mut h = H::new(0x4301);
+    h.s.viewport_px = (1280.0, 800.0);
+    h.s.settings.snapmode = true;
+    h.run("place", json!({"symbol": "no", "at": [100.4, 100.3]})).unwrap();
+    h.s.cmdline("place no").unwrap();
+    let unit = h.s.drafting_settings().snapunit;
+    let on_grid = |v: f64, step: f64| (v / step - (v / step).round()).abs() < 1e-6;
+    // Rests on its upper point, then goes across and along the paths from there.
+    for step in 0..20 {
+        h.s.move_cursor(Vec2::new(100.4, 105.3), f64::from(step) * 0.1, false);
+    }
+    for (i, to) in [(100.4, 105.3), (140.2, 105.35), (160.1, 105.2), (100.45, 150.2), (100.3, 170.1)].into_iter().enumerate() {
+        let at = h.s.move_cursor(Vec2::new(to.0, to.1), 3.0 + i as f64 * 0.05, false).point;
+        assert!(on_grid(at.x, unit.x) && on_grid(at.y, unit.y), "at {to:?} the symbol stands at {at:?}, off the grid of {unit:?}");
+    }
+    h.s.cancel();
+    // Moved, copied and pasted from a point beside it, it goes from grid to grid.
+    let page = h.first_page();
+    let v = h.run("place", json!({"symbol": "no", "at": [200.0, 100.0]})).unwrap();
+    let handles = h.rep_handles(page, id(&v, "device"));
+    for tool in ["move", "grab", "copy", "pasteclip"] {
+        h.run("copyclip", json!({"handles": handles})).unwrap();
+        let from = if tool == "pasteclip" { h.s.clipboard.as_ref().unwrap().base } else { Vec2::new(200.7, 101.2) };
+        h.s.set_selection(handles.iter().filter_map(|x| Handle::parse_hex(x)).collect());
+        h.s.start(tool).unwrap();
+        if tool != "pasteclip" {
+            h.s.input(Input::Point(from)).unwrap();
+        }
+        for step in 0..20 {
+            h.s.move_cursor(Vec2::new(100.4, 105.3), 10.0 + f64::from(step) * 0.1, false);
+        }
+        for (i, to) in [(100.4, 105.3), (140.2, 105.35), (100.45, 150.2)].into_iter().enumerate() {
+            let c = h.s.move_cursor(Vec2::new(to.0, to.1), 13.0 + i as f64 * 0.05, false).point;
+            let at = Vec2::new(200.0, 100.0) + (c - from);
+            assert!(on_grid(at.x, unit.x) && on_grid(at.y, unit.y), "{tool} to {to:?} puts the symbol at {at:?}, off the grid of {unit:?}");
+        }
+        h.s.cancel();
+    }
+}

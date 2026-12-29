@@ -14,7 +14,7 @@ level) in **Show**, and **Columns** and
 ## What Power reads
 
 - **Potentials** ([Wires](wires.md), "The potentials table"): each potential's supply (`24 V DC`), its
-  kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
+  kind (line, neutral, return or earth) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: heat loss (W, at rated load), current drawn (A, for
   a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a

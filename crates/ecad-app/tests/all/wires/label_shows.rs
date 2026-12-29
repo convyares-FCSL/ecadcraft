@@ -35,10 +35,10 @@ fn the_project_chooses_what_a_wire_label_and_a_cable_tag_show() {
     run_ok(&mut h, "potential", json!({"wire": w, "value": "24V"}));
     run_ok(&mut h, "wirenumber", json!({"wire": w, "value": "71"}));
     let has = |h: &mut H, text: &str| texts(h, page).iter().any(|t| t == text);
-    assert!(has(&mut h, "71 24V 1.5 BU"), "{:?}", texts(&mut h, page));
+    assert!(has(&mut h, "71 24V  1.5  BU"), "{:?}", texts(&mut h, page));
     set(&mut h, "wiring.label_potential", "no");
     set(&mut h, "wiring.label_colour", "no");
-    assert!(has(&mut h, "71 1.5"), "{:?}", texts(&mut h, page));
+    assert!(has(&mut h, "71  1.5"), "{:?}", texts(&mut h, page));
     set(&mut h, "wiring.label_size", "no");
     assert!(has(&mut h, "71"), "{:?}", texts(&mut h, page));
 
@@ -51,4 +51,32 @@ fn the_project_chooses_what_a_wire_label_and_a_cable_tag_show() {
     assert!(line(&mut h).ends_with("/ 1.5"), "{}", line(&mut h));
     set(&mut h, "wiring.cable_core_size", "no");
     assert!(!line(&mut h).contains("1.5"), "{}", line(&mut h));
+}
+
+/// docs/user/wires.md, "What a label shows": between a wire's number and its size, and its size and its colour, there is
+/// nearly a figure's width, so that `24V-01` and `0.5` are never read as one, in a level label and an upright one.
+#[test]
+fn a_labels_number_size_and_colour_stand_apart_on_every_page_of_the_demo() {
+    use ecad_model::look::{Look as _, TextKind};
+    let (_tmp, mut h, _) = demo("label-gaps");
+    let d = doc(&mut h);
+    let look = ecad_engine::styles::draw::LOOK;
+    let wide = |t: &str| look.text_width(&d, TextKind::WireLabel, t);
+    let (mut level, mut upright) = (0, 0);
+    for page in d.page_order() {
+        h.state_mut().show_page(*page).unwrap();
+        let drawn = texts(&mut h, *page);
+        for l in ecad_engine::wires::draw::labels_on_page(&d, *page) {
+            let parts: Vec<&str> = l.text.split_whitespace().collect();
+            let Some((last, before)) = parts.split_last() else { continue };
+            if before.is_empty() {
+                continue;
+            }
+            let room = wide(&l.text) - parts.iter().map(|p| wide(p)).sum::<f64>();
+            assert!(room > before.len() as f64 * 0.7 * wide("0"), "{:?} up to {last}: {room} mm in all, a figure {}", l.text, wide("0"));
+            assert!(drawn.contains(&l.text), "drawn as it is measured: {:?}", l.text);
+            *(if l.rotation.abs() < 1e-9 { &mut level } else { &mut upright }) += 1;
+        }
+    }
+    assert!(level > 0 && upright > 0, "{level} level, {upright} upright");
 }

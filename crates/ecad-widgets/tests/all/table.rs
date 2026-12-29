@@ -24,11 +24,14 @@ struct Demo {
     cols: Vec<Column>,
     keys: Vec<u32>,
     rows: HashMap<u32, [String; 4]>,
+    /// The source groups its switches itself.
+    own: bool,
 }
 
 impl Demo {
     fn new(rows: &[(u32, &str, &str, &str, &str)]) -> Self {
         Demo {
+            own: false,
             cols: vec![
                 Column::set(0, "Tag", Width::Initial(120.0)),
                 Column::set(1, "Description", Width::Remainder),
@@ -73,6 +76,10 @@ impl TableSource for Demo {
         let ends = group.match_indices('/').map(|(at, _)| at).chain([group.len()]);
         ends.map(|end| group[..end].to_string()).collect()
     }
+    /// Switches stand together, as one row that opens.
+    fn own_group(&self, key: u32) -> Option<&'static str> {
+        self.rows.get(&key).filter(|r| self.own && r[3] == "switch").map(|_| "switches")
+    }
     fn chips(&self) -> &[&'static str] {
         &["Coils"]
     }
@@ -99,6 +106,42 @@ fn tags(v: &ViewModel<u32>, src: &Demo) -> Vec<String> {
             Row::Item(k) => src.rows.get(k).map(|r| r[0].clone()).unwrap_or_default(),
         })
         .collect()
+}
+
+/// Rows the source groups itself are one closed row that opens, a single one is itself; a search shows them, and a column's
+/// sort or groups take their place.
+#[test]
+fn a_sources_own_group_is_closed_until_it_is_opened() {
+    let mut src = demo();
+    src.own = true;
+    src.keys = vec![1, 2, 4, 3, 5];
+    let mut v = ViewModel::default();
+    v.rebuild(&src);
+    let closed = ["-K10", "-K2", "-K1", "[switches 2 closed]"];
+    assert_eq!(tags(&v, &src), closed);
+    assert_eq!((v.item_count(), v.listed_keys()), (5, vec![1, 2, 4, 3, 5]), "closed, not gone");
+    v.toggle_group(&src, "switches");
+    let open = ["-K10", "-K2", "-K1", "[switches 2]", "-Q1", "-S3"];
+    assert_eq!(tags(&v, &src), open);
+    v.rebuild(&src);
+    assert_eq!(tags(&v, &src), open, "read again, still open");
+    v.set_group(&src, Some(KIND));
+    assert_eq!(tags(&v, &src)[0], "[coil 3]");
+    v.set_group(&src, None);
+    assert_eq!(tags(&v, &src), open);
+    v.toggle_group(&src, "switches");
+    v.set_query(&src, "s");
+    assert!(tags(&v, &src).contains(&"-S3".to_string()), "a search shows what it finds: {:?}", tags(&v, &src));
+    v.set_query(&src, "");
+    assert_eq!(tags(&v, &src), closed);
+    v.open_own(&src, &[5]);
+    assert_eq!(tags(&v, &src), open);
+    v.close_own();
+    src.keys.pop();
+    v.patch(&src, &[5]);
+    assert_eq!(tags(&v, &src), ["-K10", "-K2", "-K1", "-Q1"], "one alone is itself");
+    v.set_sort(&src, Some((TAG, Dir::Asc)));
+    assert_eq!(tags(&v, &src), ["-K1", "-K2", "-K10", "-Q1"]);
 }
 
 /// Criterion 1: natural tag order.
@@ -712,6 +755,31 @@ fn a_column_starts_wide_enough_for_its_heading() {
         .filter(|t| t.starts_with("Pertes"))
         .collect();
     assert_eq!(headings, vec!["Pertes au régime assigné".to_string()]);
+}
+
+/// A group's heading is one row across: no column line shows in it, and the rows between have theirs.
+#[test]
+fn no_column_line_runs_through_a_group_heading() {
+    let mut h =
+        widget(Demo::new(&[(1, "-K01", "Contactor", "1", "Coil"), (2, "-K02", "Contactor", "1", "Coil"), (3, "-X01", "Strip", "2", "Terminal")]));
+    let src = h.state().1.clone();
+    h.state_mut().0.view.set_group(&src, Some(KIND));
+    h.run();
+    let shapes: Vec<egui::Shape> = h.output().shapes.iter().map(|c| c.shape.clone()).collect();
+    let upright = |s: &egui::Shape| match s {
+        egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x && (a.y - b.y).abs() > 40.0 => Some((a.x, a.y.min(b.y), a.y.max(b.y))),
+        _ => None,
+    };
+    let lines: Vec<(usize, (f32, f32, f32))> = shapes.iter().enumerate().filter_map(|(i, s)| Some((i, upright(s)?))).collect();
+    assert!(lines.len() >= 2, "the columns have lines between them");
+    for name in ["Coil \u{b7} 2", "Terminal \u{b7} 1"] {
+        let row = h.get_by_label(name).rect();
+        for (i, (x, top, bottom)) in &lines {
+            assert!(*top < row.center().y && *bottom > row.center().y, "the line at {x} passes {name}");
+            let over = |s: &egui::Shape| matches!(s, egui::Shape::Rect(r) if r.fill.a() == 255 && r.rect.contains(egui::pos2(*x, row.center().y)) && r.rect.width() >= row.width());
+            assert!(shapes.iter().skip(i + 1).any(over), "the line at {x} shows in the heading {name}");
+        }
+    }
 }
 
 /// Cores with a "Not used" toggle.

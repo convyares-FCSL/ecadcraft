@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `15` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 14, and this ECAD opens only file version 15" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `16` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 15, and this ECAD opens only file version 16" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -594,12 +594,14 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `minimum_size` (of its panel wires, in mm²) and `description`, what a person
+  when not typed: `supply`, `kind` (`line`, `neutral`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `minimum_size` (of its panel wires, in mm²) and `description`, what a person
   says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
   left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
   lines.
+- `neutral_earth_bond` in `wiring` is the ID of the one connection point where the project joins neutral to earth on
+  purpose; left out when none is marked.
 - `label_rule` is `net` or `each`.
 - The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or
   `french`), or the standard's value of that name; left out, it is English. It is a stored word, English whatever the

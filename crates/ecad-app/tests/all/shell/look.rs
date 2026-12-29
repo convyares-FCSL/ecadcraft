@@ -15,7 +15,7 @@ use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, App>;
 
-fn window(w: f32, h: f32, deltas: Deltas) -> H {
+pub(crate) fn window(w: f32, h: f32, deltas: Deltas) -> H {
     let app = |ui: &mut egui::Ui, t: &mut App| {
         let r = ui.ctx().content_rect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {

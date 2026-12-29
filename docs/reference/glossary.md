@@ -64,7 +64,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **core** | One conductor of a cable, with its core number or colour (`1`, `BK`). |
 | **not drawn** | A cable built in Project ▸ Cables that has no wires and no slash yet. It is shown as `not drawn`, never as an error. |
 | **assign** | Make wires the cores of an existing cable, by slashing them or with **Add to cable**. |
-| **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the cabinet end), set before it is drawn. |
+| **planned end** | Where each end of a cable is meant to be, as a function and location (`=PUMP +CAB1` at the From end), set before it is drawn. |
 | **gland** | The cable gland at an end of a cable. A **gland type** (`GlandType`) is a library entry: its gland size (`M20`), the cable diameters it takes, whether it is for shielded or armoured cable, and its part. An end's gland is **picked** by hand, **chosen by rule**, or there is none (`EndGland`). |
 | **custom type** | The values typed for one cable, one wire or the gland at one cable end, instead of a type from the list: a style record of the kind `custom` (`RecordKind`), on no list. **Save as type** names it and puts it there. |
 | **shield connected inside** | A cable end whose shield is joined to earth inside the enclosure, not in the gland. |
@@ -177,7 +177,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **spare** (A) | — | Capacity minus current drawn. |
 | **diversity group** | `DiversityGroup` | Loads that are not all on at once, named by the designer, with a count on at once (`4` of 6 valves) or a factor (`70 %`). The project's table starts empty. |
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
-| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
+| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **neutral** (carries an AC supply's current back: `N`), a **return** (a DC supply's: `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
+| **neutral and earth bond** | `WiringSettings::neutral_earth_bond` | The one connection point where the project joins neutral to earth on purpose. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
 | **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, what it is of a cooler or heater with its figures, its diversity group. |
 | **cooling or heating** | `Climate` | What a device does to the air of its enclosure: a fan, a filter fan, a heater, an air conditioner, a heat exchanger or a custom one, with the figures of its datasheet. |

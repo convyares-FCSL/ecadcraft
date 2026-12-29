@@ -353,9 +353,14 @@ impl Fonts {
         self.own.set(faces.iter().filter_map(read).collect()).is_ok()
     }
 
-    /// Start listing the installed fonts on a thread of its own, so the first text does not wait for all of it.
+    /// Start listing the installed fonts on a thread of its own, so the first text in one of them does not wait for all of it.
     pub fn list_ahead(&self) {
         self.installed.scan_in_background();
+    }
+
+    /// Whether the installed fonts have been listed.
+    pub fn listed(&self) -> bool {
+        self.installed.is_ready()
     }
 
     /// The folders to look for SHX fonts in, the first one first: a drawing's own, and the user's. They take the place of

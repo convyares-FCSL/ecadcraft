@@ -451,7 +451,7 @@ impl TableSource for TerminalStripPlanSource {
         self.offered(key).into_iter().map(|(label, _)| MenuItem { label, greyed: None, key: None }).collect()
     }
 
-    fn group_head(&self, group: &str) -> Option<GroupHead> {
+    fn group_head(&self, group: &str, _: usize) -> Option<GroupHead> {
         self.heads.get(group).cloned()
     }
 

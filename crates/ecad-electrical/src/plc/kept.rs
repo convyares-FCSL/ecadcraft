@@ -166,8 +166,9 @@ impl Plc {
             p.by_cpu.insert(cpu, node::nodes_of(doc, cpu));
             p.blocks.extend(address::blocks(doc, cpu));
         }
+        let mut on = draw::PageRuns::default();
         for g in groups {
-            p.set_checks(doc, g, m);
+            p.set_checks(doc, g, &mut on, m);
         }
         p
     }
@@ -261,14 +262,14 @@ impl Plc {
     }
 
     /// Work out group `g`'s Checks rows.
-    fn set_checks(&mut self, doc: &Document, g: Group, m: &dyn Look) {
+    fn set_checks(&mut self, doc: &Document, g: Group, on: &mut draw::PageRuns, m: &dyn Look) {
         if self.nodes.contains_key(&g) {
             let n = self.no_address_of(doc, g);
             if n > 0 {
                 self.no_address.insert(g, n);
             }
         }
-        let rows = self.group_checks(doc, g, m);
+        let rows = self.group_checks(doc, g, on, m);
         if !rows.is_empty() {
             self.checks.insert(g, rows);
         }
@@ -331,14 +332,15 @@ impl Plc {
         (raise || free).then_some(Fix::Plc(slot.id, PlcFix::SlotRange { raise, free }))
     }
 
-    fn group_checks(&self, doc: &Document, g: Group, m: &dyn Look) -> Vec<Check> {
+    fn group_checks(&self, doc: &Document, g: Group, on: &mut draw::PageRuns, m: &dyn Look) -> Vec<Check> {
         let mut out = Vec::new();
         if let Some(slot) = self.slots.get(&g) {
             self.channel_checks(doc, slot, &mut out);
             Self::common_checks(doc, slot, &mut out);
             // The slot on its pages.
-            draw::through_checks(doc, slot.id, &slot.tag, m, &mut out);
-            draw::wide_checks(doc, slot.id, &slot.tag, |i| if slot.is_not_used(i) { None } else { self.address_of(slot.id, i).0 }, m, &mut out);
+            draw::through_checks(doc, slot.id, &slot.tag, on, m, &mut out);
+            let address = |i| if slot.is_not_used(i) { None } else { self.address_of(slot.id, i).0 };
+            draw::wide_checks(doc, slot.id, &slot.tag, address, on, m, &mut out);
         }
         if let Some(slot) = self.slots.get(&g)
             && matches!(slot.node, NodeRef::Missing(_))
@@ -384,6 +386,23 @@ impl Plc {
         }
         if node.cpu == node.id {
             self.address_checks(doc, node, &mut out);
+        }
+        let mut cpus: Vec<&SlotData> =
+            self.naming.get(&g).into_iter().flatten().filter_map(|c| self.slots.get(c)).filter(|s| s.ty == SlotKind::Cpu).collect();
+        cpus.sort_by_key(|s| (s.slot_number.is_none(), s.slot_number, s.id));
+        if let Some(second) = cpus.get(1) {
+            let tags: Vec<&str> = cpus.iter().map(|s| s.tag.as_str()).collect();
+            out.push(Check {
+                kind: Kind::SecondCpu,
+                page: second.page,
+                at: None,
+                object: Object::Device(second.id),
+                said: Sentence::new("{node} has {n} CPUs: {cpus}")
+                    .with("node", Fill::name(About::Device(node.id), node.tag.clone()))
+                    .with("n", cpus.len())
+                    .with("cpus", Fill::names(cpus.iter().map(|s| About::Device(s.id)), tags.join(", "))),
+                fix: None,
+            });
         }
         for (s, mut slots) in by_slot {
             if slots.len() < 2 {

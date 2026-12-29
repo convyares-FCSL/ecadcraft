@@ -33,11 +33,14 @@
 {"command":"place","params":{"symbol":"psu","at":[250,140],"tag":"G01"},"as":"g1"}
 {"command":"wire","params":{"points":[[245,165],[245,150]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[250,165],[250,150]],"potential":"N"}}
-// N and PE run from the incoming terminals to the control supply breaker and the PSU.
+// N and PE run from the incoming terminals to the control supply breaker and the PSU, and PE on to the motor starter page
+// on a line of its own, so the motor is earthed from -X01:5 and not through the PSU.
 {"command":"wire","params":{"points":[[60,260],[60,200],[250,200],[250,180]]},"as":"nbus"}
 {"command":"potential","params":{"wire":"$nbus.wire","value":"N"}}
 {"command":"wire","params":{"points":[[65,260],[65,195],[255,195],[255,150]]},"as":"pebus"}
 {"command":"potential","params":{"wire":"$pebus.wire","value":"PE"}}
+{"command":"wire","params":{"points":[[65,195],[65,190],[380,190]],"potential":"PE"}}
+{"command":"place","params":{"symbol":"continuation","at":[380,190],"rotation":90,"name":"PE"}}
 {"command":"place","params":{"symbol":"continuation","at":[250,110],"name":"24V"}}
 {"command":"place","params":{"symbol":"continuation","at":[255,110],"name":"0V"}}
 {"command":"wire","params":{"points":[[250,135],[250,110]],"potential":"24V"}}
@@ -45,18 +48,22 @@
 {"command":"setprop","params":{"device":"$x1.device","key":"description","value":"Incoming supply 400 V 3~ N PE"}}
 {"command":"setprop","params":{"device":"$q1.device","key":"description","value":"Main isolator"}}
 {"command":"partset","params":{"device":"$q1.device","manufacturer":"Generic","manufacturer_part_no":"ISO-3P-25A"}}
+{"command":"setprop","params":{"device":"$q1.device","key":"rating","value":"Ith 25 A, Ue 400 V"}}
 {"command":"setprop","params":{"device":"$q2.device","key":"description","value":"Control supply breaker"}}
 {"command":"partset","params":{"device":"$q2.device","manufacturer":"Generic","manufacturer_part_no":"MCB-2P-C6"}}
+{"command":"setprop","params":{"device":"$q2.device","key":"rating","value":"C6, 6 kA, 2P"}}
 {"command":"setprop","params":{"device":"$g1.device","key":"description","value":"Power supply 24 V DC"}}
 {"command":"partset","params":{"device":"$g1.device","manufacturer":"Generic","manufacturer_part_no":"PSU-24V-5A"}}
 {"command":"setprop","params":{"device":"$g1.device","key":"rating","value":"230 V AC / 24 V DC, 5 A, 120 W"}}
 
 // ---------------------------------------------------------------- page 2: Motor starter
-// The pump's power circuit: motor circuit breaker, contactor, overload relay, then cable -W01 to the field.
+// The pump's power circuit: motor circuit breaker, contactor, overload relay, then cable -W01 to the field with
+// the motor's earth in its green-yellow core.
 {"command":"newpage","params":{"title":"Motor starter"}}
 {"command":"place","params":{"symbol":"continuation","at":[45,270],"rotation":180,"name":"L1"}}
 {"command":"place","params":{"symbol":"continuation","at":[50,270],"rotation":180,"name":"L2"}}
 {"command":"place","params":{"symbol":"continuation","at":[55,270],"rotation":180,"name":"L3"}}
+{"command":"place","params":{"symbol":"continuation","at":[95,270],"rotation":180,"name":"PE"}}
 {"command":"place","params":{"symbol":"mpcb3","at":[50,240],"tag":"Q11"},"as":"q11"}
 {"command":"wire","params":{"points":[[45,270],[45,250]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,270],[50,250]],"potential":"L2"}}
@@ -72,14 +79,16 @@
 {"command":"wire","params":{"points":[[45,165],[45,105]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[50,165],[50,105]],"potential":"L2"}}
 {"command":"wire","params":{"points":[[55,165],[55,105]],"potential":"L3"}}
-{"command":"cableslash","params":{"from":[38,128],"to":[62,132],"tag":"-W01"},"as":"w1"}
-{"command":"addreference","params":{"cable":"$w1.cable","direction":"to","at":[50,100]}}
+{"command":"wire","params":{"points":[[95,270],[95,150],[60,150],[60,105]],"potential":"PE"}}
+{"command":"cableslash","params":{"from":[38,128],"to":[67,132],"tag":"-W01"},"as":"w1"}
+{"command":"addreference","params":{"cable":"$w1.cable","direction":"to","at":[52.5,100]}}
 {"command":"setprop","params":{"device":"$q11.device","key":"description","value":"Pump motor breaker"}}
 {"command":"partset","params":{"device":"$q11.device","manufacturer":"Generic","manufacturer_part_no":"MPCB-2.5-4A"}}
 {"command":"setprop","params":{"device":"$q11.device","key":"rating","value":"2.5–4 A, 50 kA"}}
 {"command":"setprop","params":{"device":"$k1.device","key":"description","value":"Pump contactor"}}
 {"command":"partset","params":{"device":"$k1.device","manufacturer":"Generic","manufacturer_part_no":"CT-9A-24VDC"}}
 {"command":"setprop","params":{"device":"$k1.device","key":"function","value":"PUMP"}}
+{"command":"setprop","params":{"device":"$k1.device","key":"rating","value":"coil 24 V DC, 3 W, AC-3 9 A, 4 kW"}}
 {"command":"setprop","params":{"device":"$f11.device","key":"description","value":"Pump overload"}}
 {"command":"setprop","params":{"device":"$f11.device","key":"rating","value":"2.5–4 A, class 10"}}
 
@@ -108,31 +117,38 @@
 {"command":"wire","params":{"points":[[45,150],[45,135],[25,135]]}}
 {"command":"wire","params":{"points":[[85,150],[85,135],[45,135]]}}
 {"command":"setprop","params":{"device":"$q3.device","key":"description","value":"Control circuit breaker"}}
+{"command":"setprop","params":{"device":"$q3.device","key":"rating","value":"C4, 6 kA, 1P"}}
 {"command":"setprop","params":{"device":"$s1.device","key":"description","value":"Stop"}}
 {"command":"setprop","params":{"device":"$s2.device","key":"description","value":"Start"}}
 {"command":"setprop","params":{"device":"$h1.device","key":"description","value":"Pump running"}}
+{"command":"setprop","params":{"device":"$h1.device","key":"rating","value":"24 V DC"}}
+{"command":"setprop","params":{"device":"$h1.device","key":"rating.current","value":"20 mA"}}
 
 // ---------------------------------------------------------------- page 4: Field
 // -W01 continues here: its page-2 lines end loose at the reference; `addreference` lands them on named points and
-// draws three stubs from this page's reference, which run on to -X02 in junction box +JB1 and the motor.
+// draws four stubs from this page's reference, which run on to -X02 in junction box +JB1 and the motor.
 // The contactor's NC contact, on this page, shows "pump stopped". -S01 is left without a part, so it has no BOM row
 // and Checks lists it (Device with no part).
 {"command":"newpage","params":{"title":"Field"}}
 {"command":"pageprops","params":{"location":"+FIELD"}}
-{"command":"addreference","params":{"cable":"$w1.cable","direction":"from","link":"auto","at":[50,265],"toward":[50,245]}}
+{"command":"addreference","params":{"cable":"$w1.cable","direction":"from","link":"auto","at":[52.5,265],"toward":[52.5,245]}}
 {"command":"place","params":{"symbol":"terminal_block","at":[45,215],"tag":"X02"},"as":"x2a"}
 {"command":"place","params":{"symbol":"terminal_block","at":[50,215],"tag":"X02"},"as":"x2b"}
 {"command":"place","params":{"symbol":"terminal_block","at":[55,215],"tag":"X02"},"as":"x2c"}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[60,215],"tag":"X02"},"as":"x2d"}
 {"command":"wire","params":{"points":[[45,245],[45,215]]},"as":"c1"}
 {"command":"wire","params":{"points":[[50,245],[50,215]]},"as":"c2"}
 {"command":"wire","params":{"points":[[55,245],[55,215]]},"as":"c3"}
+{"command":"wire","params":{"points":[[60,245],[60,215]]},"as":"c4"}
 {"command":"potential","params":{"wire":"$c1.wire","value":"L1"}}
 {"command":"potential","params":{"wire":"$c2.wire","value":"L2"}}
 {"command":"potential","params":{"wire":"$c3.wire","value":"L3"}}
+{"command":"potential","params":{"wire":"$c4.wire","value":"PE"}}
 {"command":"place","params":{"symbol":"motor3","at":[50,175],"tag":"M01"},"as":"m1"}
 {"command":"wire","params":{"points":[[45,215],[45,185]]}}
 {"command":"wire","params":{"points":[[50,215],[50,185]]}}
 {"command":"wire","params":{"points":[[55,215],[55,185]]}}
+{"command":"wire","params":{"points":[[60,215],[60,185]]}}
 {"command":"locationbox","params":{"location":"+JB1","corners":[[25,205],[70,225]],"proposal":"move"}}
 {"command":"place","params":{"symbol":"continuation","at":[145,270],"rotation":180,"name":"24V"}}
 {"command":"place","params":{"symbol":"nc","at":[145,230],"tag":"K01"}}
@@ -142,13 +158,17 @@
 {"command":"wire","params":{"points":[[145,225],[145,205]],"potential":"24V"}}
 {"command":"wire","params":{"points":[[145,195],[145,170]]}}
 {"command":"setprop","params":{"device":"$x2a.device","key":"description","value":"Motor terminals"}}
-{"command":"setprop","params":{"device":"$m1.device","key":"description","value":"Pump motor 0.75 kW"}}
-{"command":"partset","params":{"device":"$m1.device","manufacturer":"Generic","manufacturer_part_no":"MOT-075-4P"}}
+{"command":"setprop","params":{"device":"$m1.device","key":"description","value":"Pump motor 1.1 kW"}}
+{"command":"partset","params":{"device":"$m1.device","manufacturer":"Generic","manufacturer_part_no":"MOT-110-4P"}}
+{"command":"setprop","params":{"device":"$m1.device","key":"rating","value":"1.1 kW, 400 V, 2.6 A, 50 Hz, 1450 rpm"}}
 {"command":"setprop","params":{"device":"$h2.device","key":"description","value":"Pump stopped"}}
+{"command":"setprop","params":{"device":"$h2.device","key":"rating","value":"24 V DC"}}
+{"command":"setprop","params":{"device":"$h2.device","key":"rating.current","value":"20 mA"}}
 // The sump level sensor -B01 has its own M12 plug: the connector is the sensor's sub-part X01, so it prints -B01 X01.
 // Pins 1, 3 and 4 say what they carry, which the connector plan lists; pin 2 is not used.
 {"command":"place","params":{"symbol":"prox3","at":[220,230],"tag":"B01"},"as":"b1"}
 {"command":"setprop","params":{"device":"$b1.device","key":"description","value":"Sump level"}}
+{"command":"setprop","params":{"device":"$b1.device","key":"rating.supply","value":"24 V DC"}}
 {"command":"connector","params":{"halves":"plug","family":"m12","pins":4,"names":"numbers","descriptions":{"1":"Supply 24 V","3":"Supply 0 V","4":"Level signal"},"layout":"row","at":[220,195]},"as":"xb1"}
 {"command":"subpart","params":{"device":"$xb1.device","of":"-B01","name":"X01"}}
 {"command":"setlocation","params":{"device":"$xb1.device","value":"+FIELD"}}

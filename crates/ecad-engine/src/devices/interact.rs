@@ -9,7 +9,7 @@
 use crate::ProjectError;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
 
@@ -19,11 +19,13 @@ use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, other, safely};
+use crate::wires::in_line::Meets;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::next_symbol::labels_joining;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
+use ecad_electrical::wires::in_line::{Body, stands_in_earth};
 
 /// The answer of a symbol search that found nothing: Place Symbol goes back to asking for a symbol and offers none, so
 /// nothing follows the cursor and a click places nothing until a symbol is chosen.
@@ -242,6 +244,23 @@ impl Place {
         ecad_electrical::plc::node::SlotKind::new_slot(self.symbol(), self.join.is_some())
     }
 
+    /// Where device `c`'s coil is drawn, when the symbol chosen is a coil too: its next click would draw a second one.
+    fn second_coil(&self, s: &Session, c: DeviceId) -> Option<String> {
+        let def = self.definition()?;
+        read(s, |p, _| Ok(ecad_electrical::checks::coils::drawn_already(p.ledger.document(), c, def))).ok().flatten()
+    }
+
+    /// The next symbol joins device `c`: a second coil is asked about first.
+    fn join_or_ask(&mut self, s: &Session, c: DeviceId) {
+        if self.second_coil(s, c).is_some() {
+            let tag = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
+            self.stage = Stage::ConfirmJoin(c, tag);
+        } else {
+            self.join = Some(c);
+            self.go_to_point(s);
+        }
+    }
+
     /// Go on to the insertion point, asking Node and Slot first for a new slot.
     fn go_to_point(&mut self, s: &Session) {
         let needs = self.slot.needs_node(s, self.symbol(), self.join.is_some(), self.tag.is_some());
@@ -272,6 +291,30 @@ impl Place {
         .ok()
         .flatten()
         .unwrap_or(pl)
+    }
+
+    /// What the next click wires in line: the wire a terminal or a pin lands on, or those the symbol stands on.
+    fn meets(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
+        use ecad_electrical::symbols::Kind;
+        let sym = self.symbol();
+        let lands = self.project.is_none() && (sym.kind == Kind::TerminalBlock || ecad_electrical::connectors::is_pin_starter(sym));
+        // A channel and a connector half find their wires by rules of their own.
+        let in_line = self.project.is_some() || matches!(sym.kind, Kind::Contact { .. } | Kind::ChangeOver | Kind::Fixed { .. } | Kind::SlotTerminal);
+        if !matches!(self.stage, Stage::Point | Stage::Symbol) || !in_range(cursor) || !(lands || in_line) {
+            return None;
+        }
+        let pl = self.placement(cursor);
+        let def = self.definition()?;
+        read(s, |p, page| {
+            let doc = p.ledger.document();
+            if lands {
+                return Ok(Meets::landing(doc, page, pl.origin));
+            }
+            let of = self.join.and_then(|c| doc.devices().get(&c)).map_or(&def.device_type, |d| &d.device_type);
+            let body = Body::of_definition(def, &pl, stands_in_earth(of));
+            Ok(Meets::on_page(doc, page, &[body], |_| false))
+        })
+        .ok()
     }
 
     /// What the next click makes: `new device -K03` or `joins -K01 as 13/14`, with the tag and
@@ -404,6 +447,7 @@ impl Place {
             return Err(other(OUT_OF_RANGE));
         }
         let sym = self.symbol();
+        let second_coil = self.join.is_some_and(|c| self.second_coil(s, c).is_some());
         let key = self.project.as_ref().map_or(ecad_model::Word::word(sym.key), |p| p.key.as_str());
         let name = self.project.as_ref().map_or(sym.name, |p| p.name.as_str()).to_string();
         let (node, slot_number) = self.slot.params();
@@ -451,6 +495,10 @@ impl Place {
         self.contacts = None;
         self.contact = None;
         self.last = component;
+        // The device has its coils: the next click makes another.
+        if second_coil {
+            self.join = None;
+        }
         // The next slot goes in the same node's next free slot (the Node keyword changes
         // it), so Enter at the insertion point still ends the command.
         self.slot.slot_number = None;
@@ -508,8 +556,13 @@ impl Place {
                     }
                     Input::Enter => {
                         self.take_default()?;
-                        self.join = device;
-                        self.go_to_point(s);
+                        match device {
+                            Some(c) => self.join_or_ask(s, c),
+                            None => {
+                                self.join = None;
+                                self.go_to_point(s);
+                            }
+                        }
                         Ok(Step::Continue)
                     }
                     Input::Text(t) => {
@@ -550,9 +603,10 @@ impl Place {
                                             .map_err(other)?;
                                     }
                                 }
-                                self.join = Some(c);
+                                self.join_or_ask(s, c);
+                            } else {
+                                self.go_to_point(s);
                             }
-                            self.go_to_point(s);
                         }
                         Ok(Step::Continue)
                     }
@@ -607,8 +661,13 @@ impl Place {
                 // The default device's keyword, clicked or typed: the same as typing its tag.
                 Input::Keyword(k) => self.step(s, Input::Text(k)),
                 Input::Enter => {
-                    self.join = self.default_device(s);
-                    self.go_to_point(s);
+                    match self.default_device(s) {
+                        Some(c) => self.join_or_ask(s, c),
+                        None => {
+                            self.join = None;
+                            self.go_to_point(s);
+                        }
+                    }
                     Ok(Step::Continue)
                 }
                 Input::Text(t) => {
@@ -629,10 +688,7 @@ impl Place {
                     })
                     .map_err(other)?;
                     match holder {
-                        Some(c) => {
-                            self.join = Some(c);
-                            self.go_to_point(s);
-                        }
+                        Some(c) => self.join_or_ask(s, c),
                         None => self.stage = Stage::ConfirmNew(normal),
                     }
                     Ok(Step::Continue)
@@ -691,6 +747,11 @@ impl Place {
                 _ => Ok(Step::Continue),
             },
             Stage::ConfirmJoin(c, _) => match (yes(&i), &i) {
+                // A second coil is not taken by Enter.
+                (None, Input::Enter) if self.second_coil(s, c).is_some() => {
+                    self.stage = Stage::Tag;
+                    Ok(Step::Continue)
+                }
                 (Some(true), _) | (None, Input::Enter) => {
                     read(s, |p, _| {
                         ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
@@ -746,7 +807,7 @@ impl Interactive for Place {
     }
     fn prompt(&self, s: &Session) -> Prompt {
         match &self.stage {
-            Stage::Symbol => prompt("Enter symbol", TEXT_OR_POINT, &["List", "Rotate", "Mirror"], self.offer()),
+            Stage::Symbol => prompt("Enter symbol", TEXT_OR_POINT, &["List", "Rotate", "Mirror"], self.offer()).on_grid(),
             Stage::DeviceSymbol(c) => {
                 let t = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), *c))).unwrap_or_default();
                 prompt(format!("Enter symbol to add to {t}"), Accept::TEXT, &["List"], self.offer())
@@ -764,7 +825,7 @@ impl Interactive for Place {
                 if self.takes_offer() || self.joined_contacts(s).is_some() {
                     keywords.push(CONTACTS);
                 }
-                prompt(format!("Specify insertion point ({what})"), Accept::POINT, &keywords, None)
+                prompt(format!("Specify insertion point ({what})"), Accept::POINT, &keywords, None).on_grid()
             }
             Stage::Device => {
                 let default = self
@@ -785,6 +846,12 @@ impl Interactive for Place {
                 prompt("Enter contacts the device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], own)
             }
             Stage::Contacts => prompt("Enter contacts the new device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], self.contacts.clone()),
+            Stage::ConfirmJoin(c, t) if let Some(at) = self.second_coil(s, *c) => prompt(
+                format!("{t} has a coil already, at {at}. Is this a second coil of {t}?"),
+                Accept::TEXT,
+                &["Yes", "Choose another"],
+                Some("Choose another".into()),
+            ),
             Stage::ConfirmJoin(c, t) => {
                 let holder = read(s, |p, _| Ok(ecad_electrical::devices::tags::holder_words(p.ledger.document(), *c))).unwrap_or_default();
                 let name = self.symbol().name;
@@ -809,7 +876,11 @@ impl Interactive for Place {
         let Some(def) = self.definition() else { return Vec::new() };
         def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &pl)).map(|g| crate::convert::kind_for_primitive(&g)).collect()
     }
-    /// Its terminal rings, tag and terminal labels at their would-be positions.
+    /// The wires it would be wired into, or why it would not be.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        self.meets(s, cursor)?.says()
+    }
+    /// The wires it would cut, its terminal rings, tag and terminal labels at their would-be positions.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         if !matches!(self.stage, Stage::Point | Stage::Symbol) {
             return Vec::new();
@@ -817,11 +888,10 @@ impl Interactive for Place {
         let Some(px) = pixel(s).filter(|_| in_range(cursor)) else { return Vec::new() };
         let pl = self.shown_placement(s, cursor);
         let Some(def) = self.definition() else { return Vec::new() };
-        let mut out: Vec<Entity> = def
-            .connection_points
-            .iter()
-            .map(|t| preview_entity(s, ring_kind(pl.apply(t.at), CONNECTION_POINT_RING_PX, px), CONNECTION_POINT_ACI))
-            .collect();
+        let mut out: Vec<Entity> = self.meets(s, cursor).map(|m| m.shown(s)).unwrap_or_default();
+        let rings =
+            def.connection_points.iter().map(|t| preview_entity(s, ring_kind(pl.apply(t.at), CONNECTION_POINT_RING_PX, px), CONNECTION_POINT_ACI));
+        out.extend(rings);
         if let Some((_, tag, labels)) = self.outcome(s) {
             let at: Vec<(TextOf, String, ecad_model::Pt)> =
                 def.connection_points.iter().zip(labels).map(|(t, l)| (TextOf::Tag, l, pl.apply(t.at))).collect();

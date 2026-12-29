@@ -54,6 +54,21 @@ fn every_tab_has_captioned_groups() {
     }
 }
 
+/// The list of every group, which the other tests read, leaves out no tab of any workspace.
+#[test]
+fn every_tab_is_in_the_list_of_all_groups() {
+    let listed: std::collections::HashSet<String> = ribbon::all().map(|g| format!("{g:?}")).collect();
+    for w in Workspace::ALL {
+        for tab in w.tabs() {
+            for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                for g in ribbon::groups(w, *tab, page) {
+                    assert!(listed.contains(&format!("{g:?}")), "{w:?} {tab:?}: {} is not in the list", g.caption);
+                }
+            }
+        }
+    }
+}
+
 /// A tab's groups with what stands in the row and what in the panel of each.
 fn rows(groups: &'static [ribbon::Group]) -> Vec<(&'static str, String, String)> {
     let of = |g: &'static ribbon::Group, panel: bool| {
@@ -183,15 +198,14 @@ fn the_fixed_row_of_a_panel_layout() {
     assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "In Panels, Delete enclosure"));
 }
 
-/// Split stands on View and nowhere else, and View is one and the same in every workspace.
+/// No tab offers Split: nothing in the half it opened could close it.
 #[test]
-fn split_stands_on_view_alone() {
-    use ecad_app::shell::Tab;
+fn no_tab_offers_split() {
     for w in Workspace::ALL {
         for tab in w.tabs() {
             for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
                 let split = ribbon::groups(w, *tab, page).iter().flat_map(|g| g.buttons).filter(|b| b.label == "Split").count();
-                assert_eq!(split, usize::from(*tab == Tab::View), "{w:?} {tab:?}");
+                assert_eq!(split, 0, "{w:?} {tab:?}");
             }
         }
     }

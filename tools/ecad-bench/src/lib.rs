@@ -38,6 +38,7 @@ pub mod save_as;
 pub mod saves;
 pub(crate) mod strips;
 pub mod styles;
+pub mod supplied;
 pub mod symbols;
 pub mod text;
 pub mod title_blocks;

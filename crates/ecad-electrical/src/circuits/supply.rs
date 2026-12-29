@@ -122,7 +122,7 @@ pub(crate) fn is_line(doc: &Document, n: NetKey) -> bool {
     row_of(doc, n).flatten().is_some_and(|p| match p.kind {
         Some(PotentialKind::Line) => true,
         None => p.supply.is_some(),
-        Some(PotentialKind::Return | PotentialKind::Earth) => false,
+        Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth) => false,
     })
 }
 
@@ -264,7 +264,7 @@ pub(crate) fn one_supply_of(doc: &Paths<'_>, nets: &[NetKey]) -> Option<Supply> 
 /// their return.
 pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
     match row_of(doc, n) {
-        Some(p) => p.and_then(|p| p.kind) == Some(PotentialKind::Return),
+        Some(p) => p.and_then(|p| p.kind).is_some_and(PotentialKind::goes_back),
         None => doc.connectivity().net(n).is_some_and(|net| net.connection_points.iter().any(|t| crate::plc::terminals::return_of(doc, *t))),
     }
 }
@@ -499,13 +499,13 @@ impl Lines {
         }
         let table = &doc.settings().wiring.potentials;
         let rows: Vec<_> = table.iter().filter(|p| names.iter().any(|n| n.eq_ignore_ascii_case(p.name.as_str()))).collect();
-        let neutral = rows.iter().any(|p| p.kind == Some(PotentialKind::Return));
+        let neutral = rows.iter().any(|p| p.kind.is_some_and(PotentialKind::goes_back));
         let lines = rows
             .iter()
             .filter(|p| match p.kind {
                 Some(PotentialKind::Line) => true,
                 None => p.supply.is_some(),
-                Some(PotentialKind::Return | PotentialKind::Earth) => false,
+                Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth) => false,
             })
             .filter_map(|p| p.supply.map(|s| (p.name.to_string(), s)))
             .collect();

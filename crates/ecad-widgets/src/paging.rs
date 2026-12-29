@@ -94,6 +94,11 @@ pub fn rows_that_fit(height: f32, row_h: f32) -> usize {
     (((height - size::ROW_TABLE) / row_h.max(1.0)).floor().max(1.0)) as usize
 }
 
+/// The height a table needs to show `rows` rows on one page: its head, the rows and the page bar's row, which it keeps.
+pub fn table_height(rows: usize) -> f32 {
+    (rows + 2) as f32 * size::ROW_TABLE + space::XS
+}
+
 fn page_id(id: Id) -> Id {
     id.with("page")
 }

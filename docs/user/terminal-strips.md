@@ -13,14 +13,16 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 | Tool | Does |
 | --- | --- |
-| **Terminal** / **Terminals across wires** | Place Terminals: a click on a wire, or a line across several wires, puts one terminal block on each wire crossed |
+| **Terminal** / **Terminals across wires** | Place Terminals: a line across one or more wires, drawn with two clicks, puts one terminal block on each wire it crosses |
 | **Draw a jumper bar** | Jumper bar: click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
 | **Renumber…** | Renumber the positions in drawing order |
 | **Terminal manager** | Opens Terminals ▸ Strips |
 
-Place Terminals asks, in order: the strip (Enter for the last strip, or a new one), the **Type**, the
-**Level** and the **Position** (Enter for the next free one); then click on a wire or draw a line across
-wires. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
+Place Terminals asks, in order: the strip (Enter for the last strip, or a new one; `PE` there is a PE block, with no question
+of its type), the **Type**, the **Level** of a multi-level type, and the **Position** (Enter for the next free one; not asked for
+a feed-through or PE block, which takes the next free one, nor with level **All**). Then click on one side of the wires and again on the other side: the
+line between the two clicks says how many wires it crosses, with a ring and the position it gives on each. For one wire, click on
+each side of it; one click alone places nothing. A terminal block placed on a wire splits it; both halves land on the block and keep one wire
 number.
 
 On a wire that runs across the page the block lies along the wire, clamp 1 on the left and clamp 2 on the right, and its
@@ -43,8 +45,8 @@ A feed-through or PE terminal block has a connection point on each side of its c
 left. A wire stops at the circle on the side it comes from, never inside it, whether it is drawn by clicking,
 typed to the block's centre or split by placing the block. The four points are one net, so the potential and wire
 number pass through as before, and the terminal plan shows the block as one row. Its top and left points are its
-**clamp 1**, its bottom and right points its **clamp 2**. Clicking a wire's end at a device is refused: click along the wire, away from its ends. Each
-click or line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
+**clamp 1**, its bottom and right points its **clamp 2**. A line across a wire's end at a device is refused: cross the wire along its length, away from its ends. Each
+line is one step of undo. A strip with no function or location takes the ones where it is placed (the page's, or a location box's
 there), as a placed device does; a value it already has is kept.
 
 Types: feed-through, PE, two-level, two-level bridged, three-level, three-level bridged, L/N/PE, sensor, two-deck
@@ -328,7 +330,7 @@ Jumper bar tool does it before you finish. A hidden jumper bar still joins its p
 parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
 **1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumperbar {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
 
-1. Choose **Draw a jumper bar** (Terminal group, or search), or **Jumper bar** on a terminal block's wheel,
+1. Choose **Draw a jumper bar** (the panel under Draw ▸ Schematic ▸ **Place**, or search), or **Jumper bar** on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
 2. Hovering the line shows its positions and the bars needed. Selecting it shows its **Positions** in the
    Device panel; type `1-5` to extend it. Erase the line to delete the jumper bar.

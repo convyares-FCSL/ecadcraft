@@ -1,7 +1,9 @@
 pub(crate) mod cores;
 pub(crate) mod draw;
+pub(crate) mod fan_labels;
 pub(crate) mod joint_labels;
 pub(crate) mod manager;
+pub(crate) mod one_short;
 pub(crate) mod records;
 pub(crate) mod shared_shell;
 pub(crate) mod slash;

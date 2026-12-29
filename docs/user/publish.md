@@ -148,7 +148,7 @@ are `setdefault` with `print.draft`, `print.draft_text` and `print.date`, and a 
 
 ## Print on paper
 
-**Print…** in the **File** menu, **Ctrl+P**, the wheel of an empty place on a page (right-click) and **Print** in Publish open one
+**Print…** in the **File** menu or on the wheel of an empty place on a page, **Ctrl+P** and **Print** in Publish open one
 window:
 
 - **Pages**: the page in front (a report's sheet by itself), the pages ticked in Publish, the whole book, or an output set.
@@ -204,7 +204,8 @@ from 0); `format`, `dxf_version`, `explode`, `colour`, `lineweights`, `regular_t
 `printbook {"set":"Customer"}` and `exportdxf {"set":"Customer"}` write its pages with its settings; what you give beside `set`
 wins.
 
-An agent cannot give a `path`: without one, `printbook` returns the PDF as data.
+A file that is there is written over; `"replace": false` refuses instead. Without a `path`, `printbook` returns the PDF as data. An agent's or a
+script's `path` lies in the folder it may write to, and is not written over without `"replace": true` ([The gate](../agents/mcp.md#the-gate)).
 
 `print {}` says what printing would send and where (sheets, papers, scale, the printers, which pages are too large), and prints
 nothing; `"send":true` sends it. `scope` (also `{"page":"<id>","sheet":0}` for one page or sheet), `set`, `colour`, `lineweights` and

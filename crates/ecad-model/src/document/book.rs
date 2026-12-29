@@ -9,10 +9,12 @@
 //! - A page's **shown number** is its [`crate::Page::number`], else its 1-based
 //!   position in book order.
 //!
-//! Building a [`Book`] costs one pass over the pages and folders, never over their items.
+//! Building a [`Book`] costs one pass over the pages and folders, never over their items. A document keeps the one it
+//! built until a page or a folder is added, removed or put elsewhere.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -122,6 +124,39 @@ pub enum Node {
     Page { id: PageId, depth: usize, position: usize },
 }
 
+thread_local! {
+    static BUILT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has worked out the book order of a document ([`Book::of`]): what a test counts to see that
+/// it is worked out only after a change that moves a page.
+pub fn books_built() -> u64 {
+    BUILT.with(std::cell::Cell::get)
+}
+
+/// The book order of a document as last read, until an op changes what it depends on ([`Outline`]). A copy of a document
+/// has none, and works it out when it is first read.
+#[derive(Debug, Default)]
+pub(crate) struct KeptBook(OnceLock<Box<Book>>);
+
+impl Clone for KeptBook {
+    fn clone(&self) -> Self {
+        KeptBook::default()
+    }
+}
+
+impl KeptBook {
+    /// What the order depends on changes: it is worked out again when it is next read.
+    pub(crate) fn forget(&mut self) {
+        self.0.take();
+    }
+
+    /// Whether the order is that of `doc`, or has not been read.
+    pub(crate) fn agrees_with(&self, doc: &Document) -> bool {
+        self.0.get().is_none_or(|b| **b == Outline::of(doc).book())
+    }
+}
+
 /// The book order of a document's pages, with the tree it comes from.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Book {
@@ -201,9 +236,8 @@ impl Outline {
 }
 
 /// The pages whose book position a commit changes, found by comparing the book before with the
-/// book after (a full build each side, O(pages + folders); no update map): the
-/// positions of the state before are kept at the first effect that can move a page
-/// ([`moves_pages_by_one`]), so a commit that moves no page reads no book.
+/// book after: the positions of the state before are kept at the first effect that can move a
+/// page ([`moves_pages_by_one`]), so a commit that moves no page reads no book.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PositionsNoted {
     before: Option<BTreeMap<PageId, usize>>,
@@ -213,14 +247,14 @@ impl PositionsNoted {
     /// Before phase: note one effect, read on `before` (the state before the commit).
     pub fn note_before(&mut self, before: &Document, e: &crate::document::effect::Effect<'_>) {
         if self.before.is_none() && moves_pages_by_one(e) {
-            self.before = Some(Book::of(before).positions);
+            self.before = Some(Book::of(before).positions.clone());
         }
     }
 
     /// After phase: the pages of the state before whose book position differs in `after`.
     pub fn changed(&self, after: &Document) -> BTreeSet<PageId> {
         let Some(before) = &self.before else { return BTreeSet::new() };
-        let now = Book::of(after).positions;
+        let now = &Book::of(after).positions;
         before.iter().filter(|(p, i)| now.get(p) != Some(i)).map(|(p, _)| *p).collect()
     }
 }
@@ -236,9 +270,12 @@ pub fn moves_pages_by_one(e: &crate::document::effect::Effect<'_>) -> bool {
 }
 
 impl Book {
-    /// The book order of `doc`.
-    pub fn of(doc: &Document) -> Book {
-        Outline::of(doc).book()
+    /// The book order of `doc`, kept with it until a page or a folder is added, removed or put elsewhere.
+    pub fn of(doc: &Document) -> &Book {
+        doc.book.0.get_or_init(|| {
+            BUILT.with(|c| c.set(c.get() + 1));
+            Box::new(Outline::of(doc).book())
+        })
     }
 
     fn push_page(&mut self, id: PageId, depth: usize) {
@@ -272,8 +309,7 @@ pub fn stored_number(doc: &Document, page: PageId) -> Option<&str> {
     doc.pages.get(&page).and_then(|p| p.number.as_ref()).map(PageNo::as_str)
 }
 
-/// The number `page` is shown with (see [`Book::number`]). Builds the book order only when the
-/// page has no stored number.
+/// The number `page` is shown with (see [`Book::number`]).
 pub fn page_number(doc: &Document, page: PageId) -> String {
     match stored_number(doc, page) {
         Some(n) => n.to_string(),

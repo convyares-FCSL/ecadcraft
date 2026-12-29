@@ -22,7 +22,9 @@ use ecad_model::{DeviceId, Document, NetKey};
 
 use super::from_supply::{Dropped, FromSupply, Own};
 use super::kept::Kept;
+use super::links::Links;
 use super::load_tree::{LoadTree, SourceKey};
+use super::power_view::PowerView;
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
 
 /// The loads a change reached, each with its rows; and those on no source now, that have none.
@@ -32,26 +34,17 @@ pub(crate) struct Reached {
 
 /// The rows of every load.
 pub(crate) fn all(doc: &Document, tree: &LoadTree, kept: &Kept) -> Reached {
-    let sources = tree.sources.keys().collect();
-    read(doc, tree, kept, &sources, &BTreeSet::new())
+    let sources = tree.every_source().map(|(k, _)| k).collect();
+    read(doc, tree, &Links::of(tree), kept, &sources, &BTreeSet::new())
 }
 
 /// The rows of the loads the nets `changed` reach; `had` are the loads with a row.
-pub(crate) fn reached(doc: &Document, tree: &LoadTree, kept: &Kept, changed: &BTreeSet<NetKey>, had: &BTreeSet<DeviceId>) -> Reached {
+pub(crate) fn reached(doc: &Document, power: &PowerView, kept: &Kept, changed: &BTreeSet<NetKey>, had: &BTreeSet<DeviceId>) -> Reached {
+    let (tree, links) = (power.tree(), power.links());
     let back = kept.power().returns().loads_by(&kept.wires_rated_again(doc));
-    // The smaller of the two is gone through, so all the sources together cost no more than their nets.
-    let touches = |nets: &BTreeSet<NetKey>| {
-        let (few, many) = if nets.len() < changed.len() { (nets, changed) } else { (changed, nets) };
-        few.iter().any(|n| many.contains(n))
-    };
-    let mut left: Vec<&SourceKey> = Vec::new();
-    if !changed.is_empty() {
-        left.extend(tree.sources.iter().filter(|(_, (_, w))| touches(&w.nets)).map(|(k, _)| k));
-        left.extend(tree.incoming.iter().filter(|w| touches(&w.nets)).flat_map(|w| &w.branches));
-    }
-    if !back.is_empty() {
-        left.extend(tree.sources.iter().filter(|(_, (_, w))| loads_of(tree, w).any(|(d, _)| back.contains(&d))).map(|(k, _)| k));
-    }
+    let mut left: Vec<&SourceKey> = changed.iter().flat_map(|n| links.on(*n)).chain(back.iter().flat_map(|d| links.feeding(*d))).collect();
+    let above: BTreeSet<_> = changed.iter().flat_map(|n| links.incoming_on(*n)).collect();
+    left.extend(above.iter().filter_map(|e| tree.incoming.get(e)).flat_map(|w| &w.branches));
     let mut sources: BTreeSet<&SourceKey> = BTreeSet::new();
     while let Some(k) = left.pop() {
         if let Some((_, walk)) = tree.sources.get(k)
@@ -60,7 +53,7 @@ pub(crate) fn reached(doc: &Document, tree: &LoadTree, kept: &Kept, changed: &BT
             left.extend(walk.branches.iter().filter(|b| tree.sources.get(*b).is_some_and(|(ty, _)| ty.passes_through())));
         }
     }
-    read(doc, tree, kept, &sources, had)
+    read(doc, tree, links, kept, &sources, had)
 }
 
 /// The loads of `walk`'s source and the nets each is on, the power supplies and transformers it feeds among them.
@@ -70,7 +63,7 @@ fn loads_of<'a>(tree: &'a LoadTree, walk: &'a super::load_tree::Walk) -> impl It
     walk.loads.iter().map(|(d, on)| (*d, on)).chain(supplies)
 }
 
-fn read(doc: &Document, tree: &LoadTree, kept: &Kept, sources: &BTreeSet<&SourceKey>, had: &BTreeSet<DeviceId>) -> Reached {
+fn read(doc: &Document, tree: &LoadTree, links: &Links, kept: &Kept, sources: &BTreeSet<&SourceKey>, had: &BTreeSet<DeviceId>) -> Reached {
     let mut out = Reached { rows: BTreeMap::new() };
     if sources.is_empty() && had.is_empty() {
         return out;
@@ -79,9 +72,9 @@ fn read(doc: &Document, tree: &LoadTree, kept: &Kept, sources: &BTreeSet<&Source
     let again: BTreeSet<DeviceId> = walks.flat_map(|w| loads_of(tree, w)).map(|(d, _)| d).collect();
     // Every net a load is on, by any source: its worst point may be on another than the one that changed.
     let mut on: BTreeMap<DeviceId, BTreeSet<NetKey>> = BTreeMap::new();
-    for (d, nets) in tree.sources.values().flat_map(|(_, w)| loads_of(tree, w)) {
-        if again.contains(&d) || had.contains(&d) {
-            on.entry(d).or_default().extend(nets);
+    for d in again.union(had) {
+        for (_, walk) in links.feeding(*d).filter_map(|k| tree.sources.get(k)) {
+            loads_of(tree, walk).filter(|(x, _)| x == d).for_each(|(d, nets)| on.entry(d).or_default().extend(nets));
         }
     }
     out.rows.extend(had.iter().filter(|d| !on.contains_key(d)).map(|d| (*d, None)));
@@ -93,7 +86,7 @@ fn read(doc: &Document, tree: &LoadTree, kept: &Kept, sources: &BTreeSet<&Source
     }
     let paths = &Paths::new(doc);
     let to: BTreeSet<NetKey> = on.values().flatten().copied().collect();
-    let sums = FromSupply::new(doc, tree, &to, &mut |s| Own::of(kept.results.get(&s)));
+    let sums = FromSupply::linked(doc, tree, links, &to, &mut |s| Own::of(kept.results.get(&s)));
     let limit = super::circuit::project_number(doc, &crate::defaults::rating::LOAD_VD_LIMIT);
     let power = kept.power();
     // Of a wire, or of the cable it is a core of.

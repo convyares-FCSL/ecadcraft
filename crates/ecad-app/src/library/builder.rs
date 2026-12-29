@@ -28,7 +28,7 @@ const HINT_CARD: egui::Vec2 = egui::vec2(400.0, 80.0);
 const EMPTY_CARD: egui::Vec2 = egui::vec2(420.0, 110.0);
 /// How far above its point a text typed in place starts.
 const ENTRY_RISE: f32 = 10.0;
-/// Where a point's label sits from the point.
+/// Where what is typed in place starts, from its point.
 const LABEL_OFFSET: egui::Vec2 = egui::vec2(10.0, 8.0);
 
 /// The width of a text or label typed in place on the canvas.
@@ -387,7 +387,6 @@ fn dashed_ring(p: &egui::Painter, c: Pos2, r: f32, stroke: Stroke) {
     p.extend(Shape::dashed_line(&pts, stroke, 2.5, 2.0));
 }
 
-/// Draw the builder in `rect` and act on its input; what it asks of the window.
 /// The paper square the symbol is drawn on, centred in the canvas `rect`.
 pub(crate) fn paper_rect(rect: Rect) -> Rect {
     let side = (rect.width().min(rect.height()) - 2.0 * PAPER_MARGIN).max(160.0);
@@ -397,7 +396,11 @@ pub(crate) fn paper_rect(rect: Rect) -> Rect {
 /// The dark canvas round the paper square, px.
 pub(crate) const PAPER_MARGIN: f32 = 110.0;
 
-pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::palette::Sheet, writable: bool) -> Vec<Act> {
+/// Draws the builder in `rect` and acts on its input; what it asks of the window. `labels`: its points' labels as a page
+/// writes them ([`Draft::point_labels`]).
+pub fn show(
+    ui: &mut egui::Ui, rect: Rect, b: &mut Builder, labels: &[draft::PointLabelAt], sheet: &ecad_model::palette::Sheet, writable: bool,
+) -> Vec<Act> {
     let _ = writable;
     let mut acts = Vec::new();
     if !b.fitted {
@@ -465,16 +468,28 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         paint_shape(&p, b.place(rect), g, st, false);
     }
 
-    // Connection points: ring, key above, default label beside in ink.
+    // Connection points: ring and key, then their labels in ink where the page writes them.
     let cp = c32(sheet.connection_point);
     for (i, pt) in b.draft.shape.points.iter().enumerate() {
         let c = b.to_screen(rect, pt.at);
         let chosen = b.draft.is_selected(Picked::Point(i));
         p.circle_stroke(c, RING_PX / 2.0, Stroke::new(if chosen { 2.5 } else { 1.5 }, if chosen { sel } else { cp }));
         p.text(c + vec2(-RING_PX, 0.0), Align2::RIGHT_CENTER, &pt.key, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::CAPTION.size), cp);
-        if let Some(l) = &pt.label {
-            p.text(c + vec2(RING_PX, RING_PX / 2.0), Align2::LEFT_TOP, l, ecad_widgets::style::ui_font((2.5 * b.scale).clamp(8.0, 28.0)), ink);
-        }
+    }
+    for l in labels {
+        let x = match l.h {
+            TextHAlign::Left => egui::Align::Min,
+            TextHAlign::Center => egui::Align::Center,
+            TextHAlign::Right => egui::Align::Max,
+        };
+        let y = match l.v {
+            TextVAlign::Top => egui::Align::Min,
+            TextVAlign::Middle => egui::Align::Center,
+            TextVAlign::Bottom | TextVAlign::Baseline => egui::Align::Max,
+        };
+        let cap = l.height as f32 * b.scale;
+        let font = ecad_widgets::style::ui_font(crate::title_blocks::canvas::font_size(cap));
+        crate::title_blocks::canvas::paint_caps(&p, b.to_screen(rect, l.at), Align2([x, y]), l.text.clone(), font, cap, ink);
     }
 
     // Text slots: the sample in ink_2, a dashed box, the anchor dot (ecad.slot-anchor).

@@ -148,7 +148,7 @@ fn spans(doc: &Document, runs: &Runs) -> BTreeMap<Option<FolderId>, BTreeSet<u64
 /// number they share. Each pair once, the earlier start first.
 pub fn overlaps(doc: &Document, reports: Option<&ReportModels>) -> Vec<(Option<FolderId>, Option<FolderId>, u64)> {
     let book = Book::of(doc);
-    let rs = runs(doc, &book, reports);
+    let rs = runs(doc, book, reports);
     let sp = spans(doc, &rs);
     let mut out = Vec::new();
     let keys: Vec<Option<FolderId>> = sp.keys().copied().collect();
@@ -182,7 +182,7 @@ pub(crate) fn overlap_sentence(doc: &Document, from: Option<FolderId>, into: Opt
 pub fn renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<FolderId>) -> Vec<(PageId, String)> {
     let book = Book::of(doc);
     let step = u64::from(doc.settings().page_number_step().max(1));
-    let rs = runs(doc, &book, reports);
+    let rs = runs(doc, book, reports);
     let sp = spans(doc, &rs);
     let in_scope = |p: PageId| scope.is_none_or(|f| within(doc, p, f));
     // Numbers in use that stay: every sheet of the pages outside the scope.
@@ -190,7 +190,7 @@ pub fn renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<Fo
         .order
         .iter()
         .filter(|p| !in_scope(**p))
-        .flat_map(|p| generated::sheet_numbers(doc, &book, *p, reports))
+        .flat_map(|p| generated::sheet_numbers(doc, book, *p, reports))
         .map(|n| n.to_ascii_lowercase())
         .collect();
     let mut out = Vec::new();

@@ -76,7 +76,7 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
     ok(h, &format!(r#"setdefault {{"key":"rating.table","level":"project","value":"{table}"}}"#));
     ok(h, &format!(r#"setprop {{"cable":"{}","key":"length","value":"12 m"}}"#, w01.hex()));
     ok(h, &format!(r#"setprop {{"cable":"{}","key":"cores","value":"H07RN-F 4G1.5"}}"#, w01.hex()));
-    // The motor's current is not known, so the cable's volt drop rests on -Q11's 4 A, at 400 V on its three lines.
+    // The cable's volt drop rests on the motor's 2.6 A, at 400 V on its three lines.
     super::volt_drop::all_supplies(h);
     ok(h, &format!(r#"rating {{"cable":"{}","basis":"table","method":"E","ambient":35,"grouped":3,"protected_by":"{tag}"}}"#, w01.hex()));
     (wire, w01)
@@ -127,36 +127,39 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     // Cores numbered, so each core's wire columns have a number to swap.
     ok(&mut h, r#"setdefault {"key":"wiring.number_cores","value":"yes"}"#);
     ok(&mut h, r#"renumberwires {}"#);
-    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"NYM-J 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
+    ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"NYM-J 5G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,BU,GNYE"}}"#);
     let d = doc(&mut h);
     let ty = ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::cable::CATALOGUE)
         .into_iter()
-        .find(|r| r.name == "NYM-J 4G1.5")
+        .find(|r| r.name == "NYM-J 5G1.5")
         .unwrap()
         .id
         .text();
-    ok(&mut h, &format!(r#"rating {{"cable":"{}","cable_type":"{ty}"}}"#, w01.hex()));
+    ok(&mut h, &format!(r#"cableedit {{"cable":"{}","set":{{"cable_type":"{ty}","cores":null}}}}"#, w01.hex()));
     show(&mut h, ListsView::Cables);
     let k = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w01).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([k]);
     h.run_steps(8);
     // The Detail panel draws the selected cable end to end.
-    assert!(h.query_by_label_contains("-W01 drawn end to end, 4 cores").is_some(), "the drawing");
+    assert!(h.query_by_label_contains("-W01 drawn end to end, 5 cores").is_some(), "the drawing");
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-list.png"));
     }
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let colours: Vec<Option<String>> = r.cables.cores.rows.keys.iter().map(|i| r.cables.cores.colour(*i)).collect();
-    assert_eq!(colours, ["BN", "BK", "GY", "GNYE"].map(|c| Some(c.to_string())).to_vec());
+    assert_eq!(colours, ["BN", "BK", "GY", "BU", "GNYE"].map(|c| Some(c.to_string())).to_vec());
     let drawing = r.cables.drawing(k);
-    assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "GNYE"]);
-    // The demo's unwired GNYE core is an open end, an error, until ticked Not used.
+    assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "BU", "GNYE"]);
+    // The type's fifth core has no wire: an open end, until ticked Not used.
     let r = h.state().dialogs.reports.as_ref().unwrap();
-    let gnye = r.cables.cores.rows.keys.iter().copied().find(|i| r.cables.cores.rows.text(*i, "Core") == "GNYE").unwrap();
-    assert!(r.cables.cores.is_open(gnye));
+    let fifth = r.cables.cores.rows.keys.iter().copied().find(|i| r.cables.cores.rows.text(*i, "Core") == "4").unwrap();
+    assert!(r.cables.cores.is_open(fifth));
+    let its_row = r.cables.cores.rows.keys.iter().position(|i| *i == fifth).unwrap();
     let open_rows = |h: &mut H| doc_checks(h).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).count();
     assert_eq!(open_rows(&mut h), 1);
-    assert!(h.query_all_by_label_contains("Field end").next().is_some(), "the board's columns");
+    for end in ["From", "To"] {
+        assert!(h.query_all_by_label(end).next().is_some(), "the board's column {end}");
+    }
     // v3: the row's fixes and the panel's buttons, the shared splitter.
     let fix = doc_checks(&mut h).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CoreOpen).and_then(|c| c.fix);
     assert_eq!(fix, Some(ecad_electrical::checks::Fix::CoreOpen(w01, 0)));
@@ -167,13 +170,14 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-open.png"));
     }
-    // The GNYE row is the last of the four.
-    h.get_all_by_label(ecad_app::cables::list::NOT_USED_TOGGLE).last().unwrap().click();
+    // The last switch of its row.
+    let switches = h.get_all_by_label(ecad_app::cables::list::NOT_USED_TOGGLE).count() / 5;
+    h.get_all_by_label(ecad_app::cables::list::NOT_USED_TOGGLE).nth((its_row + 1) * switches - 1).unwrap().click();
     h.run_steps(6);
-    assert!(h.state().dialogs.reports.as_ref().unwrap().cables.cores.is_unused(gnye), "ticked");
+    assert!(h.state().dialogs.reports.as_ref().unwrap().cables.cores.is_unused(fifth), "ticked");
     assert_eq!(open_rows(&mut h), 0, "a ticked core is no error");
     let d = doc(&mut h);
-    assert!(d.cables()[&w01].cores.iter().any(|m| m.label_str() == Some("GNYE") && m.is_spare()), "the core is stored Spare");
+    assert!(d.cables()[&w01].cores.iter().any(|m| m.label_str() == Some("4") && m.is_spare()), "the core is stored Spare");
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-ticked.png"));
     }
@@ -191,7 +195,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     };
     let before = ends(&h);
     assert!(before.0.iter().any(|(f, t)| !f.is_empty() && !t.is_empty() && f != t), "a core drawn end to end: {before:?}");
-    // Each core's wire at the cabinet end and at the field end (the core table's two wire columns): they swap
+    // Each core's wire at the From end and at the To end (the core table's two wire columns): they swap
     // with the ends, as From and To do, and the undo puts them back.
     let wires = |h: &H| {
         let c = &h.state().dialogs.reports.as_ref().unwrap().cables.cores;

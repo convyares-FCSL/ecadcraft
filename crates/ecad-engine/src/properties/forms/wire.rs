@@ -5,11 +5,13 @@ use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, capture_says, line_kind, preview_entity, ring_kind};
+use crate::wires::in_line::Meets;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
+use ecad_electrical::wires::cut_words::through_said;
 use ecad_model::Pt;
 use serde_json::{Value, json};
 
@@ -137,6 +139,8 @@ impl Wire {
             })
             .collect();
         s.echo(format!("Wire {number} drawn; {}.", outcome.join(", ")));
+        let through: ecad_electrical::wires::commands::through::Through = serde_json::from_value(r).unwrap_or_default();
+        through_said(&through).into_iter().for_each(|m| s.echo(m));
         // The tool stays on for the next wire until Esc.
         self.restart();
         Ok(Step::Continue)
@@ -352,6 +356,26 @@ impl Wire {
         }
     }
 
+    /// The line with its next click at `cursor`; `None` where that click starts another wire.
+    fn path(&self, s: &Session, cursor: Vec2) -> Option<Vec<Pt>> {
+        let last = self.points.last().filter(|_| in_range(cursor))?;
+        let captured = capture_at(s, cursor);
+        if self.back_across(s, captured.as_ref().map(|c| c.connection_point)) {
+            return None;
+        }
+        let to = captured.as_ref().map_or(pt(cursor), |c| c.at);
+        let run = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
+        let before = self.points.iter().copied().take(self.points.len() - 1);
+        Some(before.chain([run.start]).chain(run.corners).chain([run.end]).collect())
+    }
+
+    /// The symbols the line runs through with its next click at `cursor`.
+    fn through(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
+        let path = self.path(s, cursor)?;
+        let potential = wire_potential(s);
+        read(s, |p, page| Ok(Meets::drawn(p.ledger.document(), page, vec![(path, potential)]))).ok()
+    }
+
     /// How a line ending at `cursor` meets another wire: where, in a word, and whether it is refused. An end on the other's
     /// open end joins it (`join`), one on its interior or on two or more ends lands on it (a T), and a refused merge says
     /// why; with Join off, nothing.
@@ -430,31 +454,28 @@ impl Interactive for Wire {
     }
     /// The wire so far, and the rubber band to the cursor (or to the connection point it captures), in orthogonal legs.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        let mut out: Vec<EntityKind> = self.points.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))).collect();
-        if let Some(last) = self.points.last()
-            && in_range(cursor)
-        {
-            let captured = capture_at(s, cursor);
-            // The click would start a wire there: no run to it.
-            if self.back_across(s, captured.as_ref().map(|c| c.connection_point)) {
-                return Vec::new();
-            }
-            let to = captured.as_ref().map_or(pt(cursor), |c| c.at);
-            let run = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
-            let path: Vec<Pt> = std::iter::once(run.start).chain(run.corners).chain(std::iter::once(run.end)).collect();
-            out.extend(path.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))));
+        let legs = |path: &[Pt]| path.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))).collect();
+        if self.points.is_empty() || !in_range(cursor) {
+            return legs(&self.points);
         }
-        out
+        // Where the click would start a wire there is no run to it.
+        self.path(s, cursor).map(|path| legs(&path)).unwrap_or_default()
     }
-    /// The name of the connection point, or how the line meets the wire, that a click would land on.
+    /// Why the line can't be wired to a symbol it runs through, else the name of the connection point, or how the line meets the
+    /// wire, that a click would land on, else the symbol it runs through.
     fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
-        capture_says(s, cursor).or_else(|| self.meets(s, cursor).map(|(_, text, refused)| Says { text, refused }))
+        let through = self.through(s, cursor).and_then(|m| m.says());
+        if through.as_ref().is_some_and(|t| t.refused) {
+            return through;
+        }
+        capture_says(s, cursor).or_else(|| self.meets(s, cursor).map(|(_, text, refused)| Says { text, refused })).or(through)
     }
     /// The attach ring of a captured connection point, or of the wire the line meets; a dot on a first point that
     /// attaches.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let captured = capture_at(s, cursor);
         let mut out = captured.as_ref().map(|c| capture_preview(s, c, ATTACHED_ACI)).unwrap_or_default();
+        out.extend(self.through(s, cursor).map(|m| m.shown(s)).unwrap_or_default());
         if captured.is_none()
             && let (Some(px), Some((at, _, refused))) = (pixel(s), self.meets(s, cursor))
         {

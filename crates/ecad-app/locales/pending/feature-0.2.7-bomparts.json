@@ -1,14 +1,11 @@
 {
   "en": {
-    "checks.kind.no_part": "No part chosen",
-    "checks.panel.choose_part": "Choose part…"
+    "checks.kind.no_part": "No part chosen"
   },
   "fr": {
-    "checks.kind.no_part": "Aucune référence choisie",
-    "checks.panel.choose_part": "Choisir la référence…"
+    "checks.kind.no_part": "Aucune référence choisie"
   },
   "de": {
-    "checks.kind.no_part": "Kein Artikel gewählt",
-    "checks.panel.choose_part": "Artikel wählen…"
+    "checks.kind.no_part": "Kein Artikel gewählt"
   }
 }

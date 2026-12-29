@@ -181,17 +181,7 @@ pub fn markers_from(doc: &Document, references: Vec<CableReference>, page: PageI
 /// The derived text one reference end shows, with whether it is an orphan; `None` when
 /// `reference` is no cable reference.
 pub fn marker_text(doc: &Document, reference: RepresentationId) -> Option<(String, bool)> {
-    marker_text_dir(doc, reference).map(|(text, orphan, _)| (text, orphan))
-}
-
-/// [`marker_text`] with the direction away from the wires (u), which the
-/// flag points along.
-///
-/// Derives only the references of that end's cable (all a reference's text depends on), so a page
-/// with reference ends costs in proportion to their cables, not to the document.
-pub(crate) fn marker_text_dir(doc: &Document, reference: RepresentationId) -> Option<(String, bool, Pt)> {
-    let Some(Subject::Cable(cable)) = doc.representations().get(&reference).map(|r| r.subject) else { return None };
-    cable_references_of(doc, &BTreeSet::from([cable])).into_iter().find(|r| r.reference == reference).map(|r| (r.text, r.orphan, r.text_dir))
+    reference_of(doc, reference).map(|r| (r.text, r.orphan))
 }
 
 // The marker of a reference end (flag and text) is drawn by `draw.rs` only, with the

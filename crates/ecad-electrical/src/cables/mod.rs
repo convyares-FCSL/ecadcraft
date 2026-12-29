@@ -36,7 +36,7 @@ pub(crate) fn member_pages(doc: &Document, m: &ecad_model::Core) -> BTreeSet<Pag
     }
 }
 
-/// A cable end: `From` is the cabinet end, `To` the field end.
+/// A cable end, in the order the cable is drawn ([`ends`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Side {
     From,
@@ -44,7 +44,7 @@ pub enum Side {
 }
 
 impl Side {
-    /// Both ends, cabinet first.
+    /// Both ends, From first.
     pub const BOTH: [Side; 2] = [Side::From, Side::To];
 
     /// `from`, `to`: the JSON word and the stored key's part.
@@ -55,11 +55,11 @@ impl Side {
         }
     }
 
-    /// `cabinet end`, `field end`, in words.
+    /// `From end`, `To end`, in words.
     pub fn words(self) -> &'static str {
         match self {
-            Side::From => "cabinet end",
-            Side::To => "field end",
+            Side::From => "From end",
+            Side::To => "To end",
         }
     }
 }
@@ -172,7 +172,7 @@ impl CableField {
         CableField::ALL.into_iter().find(|f| f.key() == key)
     }
 
-    /// The field's name in words (`Length`, `Gland, field end`).
+    /// The field's name in words (`Length`, `Gland, To end`).
     pub fn label(self) -> String {
         match self {
             CableField::Tag => "Tag".into(),
@@ -198,7 +198,7 @@ impl CableField {
         }
     }
 
-    /// The field's name in the middle of a sentence (`length`, `gland, field end`), as a value the catalog
+    /// The field's name in the middle of a sentence (`length`, `gland, To end`), as a value the catalog
     /// translates when shown.
     pub fn phrase(self) -> Fill {
         let side = |s: Side| Fill::Word(s.words());
@@ -663,12 +663,14 @@ pub fn off_plan(doc: &Document, k: CableId) -> Vec<OffPlan> {
 
 /// The value rows of cable `k`: `cable-bad-value`, `cable-drain-unshielded` and `gland-unsuited` always; `cable-end-off-plan` and
 /// `no-gland` once drawn.
-pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check> {
+pub(crate) fn value_checks(places: &mut ecad_model::naming::numbering::Places<'_>, k: CableId, drawn: bool) -> Vec<Check> {
+    let doc = places.doc();
     let mut out = Vec::new();
     if !doc.cables().contains_key(&k) {
         return out;
     }
     let name = crate::cables::cable_title(doc, k);
+    let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Cable(k)).unzip();
     for (field, v) in bad_values(doc, k) {
         let what = match field {
             CableField::Length => Sentence::new("{name}'s length {value} is not a number of metres; it is ignored."),
@@ -676,14 +678,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
         }
         .with("name", Fill::own(name.clone()))
         .with("value", format!("\"{v}\""));
-        out.push(Check {
-            kind: Kind::CableBadValue,
-            page: None,
-            at: None,
-            object: Object::Cable(k),
-            said: what,
-            fix: Some(Fix::ShowCableField(k, field)),
-        });
+        out.push(Check { kind: Kind::CableBadValue, page, at, object: Object::Cable(k), said: what, fix: Some(Fix::ShowCableField(k, field)) });
     }
     let drains: Vec<String> = doc.cables().get(&k).map_or_else(Vec::new, |c| {
         c.cores
@@ -698,8 +693,8 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     if !drains.is_empty() && shield(doc, k).is_none_or(|(s, _)| s == Shield::None) && !unsaid() {
         out.push(Check {
             kind: Kind::CableDrainUnshielded,
-            page: None,
-            at: None,
+            page,
+            at,
             object: Object::Cable(k),
             said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no shield.")
                 .with("name", Fill::own(name.clone()))
@@ -707,8 +702,6 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
         });
     }
-    let anchor = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k));
-    let (page, at) = anchor.map_or((None, None), |(p, a)| (Some(p), Some(a)));
     // A gland picked by hand that does not suit the cable as it is now: glands are ordered from the list, so a cable not
     // drawn yet has its rows too.
     for side in Side::BOTH {
@@ -818,8 +811,10 @@ pub fn core_line(doc: &Document, k: CableId, w: ecad_model::WireId) -> Option<St
     let mut parts: Vec<String> = Vec::new();
     parts.extend(cab.tag_shown());
     let label = core.label_str().unwrap_or_default().trim().to_string();
+    // The same colour written another way (`GNYE` for `GN/YE`) says nothing more.
+    let same = |c: &str| label.eq_ignore_ascii_case(c) || words::colour_code(&label).is_some_and(|l| Some(l) == words::colour_code(c));
     let mark = match colour_of_core(doc, k, i, core) {
-        Some(c) if !label.is_empty() && !label.eq_ignore_ascii_case(&c) => format!("{c}{label}"),
+        Some(c) if !label.is_empty() && !same(&c) => format!("{c}{label}"),
         Some(c) => c,
         None => label,
     };

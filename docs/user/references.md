@@ -76,8 +76,8 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back.
 - **Contact table** (the Symbol panel) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
-  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire or a location
-  box's edge it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
+  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire, a location
+  box's edge or the text of a reference arrow it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
   placed are never moved for the drawing.
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+Space, pick the head, then click the new place). One of its lines or
@@ -192,6 +192,8 @@ A reference arrow joins its net to every arrow with the same name, on any page (
 [Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
 `102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
 An arrow too near the sheet's frame for that shows them beside itself and its wire.
+Its **name** (`24V`, `0V`) follows them in line, on screen, in the PDF and in print: `102/C2, 103/B5  24V`. Where that is
+not free, or too near the frame, the name stands beside the arrow. It keeps clear of the wire's number and the other texts. To hide it, see [Show and hide text](styles.md#show-and-hide-text).
 
 ![Two reference arrows, each with the places its other ends are at](../images/guides/references-arrows.png)
 

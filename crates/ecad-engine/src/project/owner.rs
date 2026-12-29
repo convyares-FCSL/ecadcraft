@@ -2,6 +2,8 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use crate::wires::in_line::Meets;
+use ecad_electrical::wires::in_line::Body;
 use ecad_model::objects::panel::FacePt;
 
 impl DocumentOwner for Project {
@@ -27,12 +29,14 @@ impl DocumentOwner for Project {
         if let Some(clip) = c.clipboard
             && clip.uid == c.uid
         {
+            let symbols = self.symbols_of(page, &clip.handles).into_iter().map(|(_, b)| b).collect();
             self.clips.insert(
                 clip.serial,
                 ClipSnapshot {
                     source: crate::translate::ClipPage::of(self.ledger.document(), page),
                     page,
                     map: self.pages.get(&page).map(|v| v.map.clone()).unwrap_or_default(),
+                    symbols,
                 },
             );
             while self.clips.len() > 8 {
@@ -253,6 +257,23 @@ impl DocumentOwner for Project {
         done
     }
 
+    fn drag_shown(&self, s: &Session, uid: u64, drag: &ecad_canvas::Drag) -> Vec<ecad_canvas::doc::Entity> {
+        self.drag_meets(uid, drag).map(|m| m.shown(s)).unwrap_or_default()
+    }
+
+    fn drag_says(&self, _s: &Session, uid: u64, drag: &ecad_canvas::Drag) -> Option<ecad_canvas::Says> {
+        self.drag_meets(uid, drag)?.says()
+    }
+
+    fn drag_on_grid(&self, uid: u64, drag: &ecad_canvas::Drag) -> Vec<ecad_canvas::geom::Vec2> {
+        let bodies: Vec<Body> = if drag.clipboard {
+            self.clips.last_key_value().map(|(_, c)| c.symbols.clone()).unwrap_or_default()
+        } else {
+            self.page_of(uid).map(|page| self.symbols_of(page, &drag.handles).into_iter().map(|(_, b)| b).collect()).unwrap_or_default()
+        };
+        bodies.iter().filter_map(Body::stands).map(|p| ecad_canvas::geom::Vec2::new(p.x, p.y)).collect()
+    }
+
     fn drag_extra(&self, s: &Session, uid: u64, drag: &ecad_canvas::Drag) -> Vec<ecad_canvas::doc::EntityKind> {
         let Some(page) = self.page_of(uid) else { return Vec::new() };
         let Some(view) = self.pages.get(&page) else { return Vec::new() };
@@ -426,6 +447,52 @@ impl DocumentOwner for Project {
 }
 
 impl Project {
+    /// The devices' symbols on `page` among the shapes `handles`.
+    fn symbols_of(&self, page: PageId, handles: &[Handle]) -> Vec<(ecad_model::RepresentationId, Body)> {
+        let Some(view) = self.pages.get(&page) else { return Vec::new() };
+        let doc = self.ledger.document();
+        let reps: BTreeSet<_> = handles
+            .iter()
+            .filter_map(|h| match view.map.get(*h)? {
+                Mapped::Item(i) => doc.representation_of_item(i).map(|(id, _)| id),
+                Mapped::Marker(id, _) => Some(id),
+                _ => None,
+            })
+            .collect();
+        reps.into_iter().filter_map(|id| Some((id, Body::of(doc, doc.representations().get(&id)?)?.0))).collect()
+    }
+
+    /// What the symbols that follow the cursor would be wired into. The lines that go along with them are left out.
+    fn drag_meets(&self, uid: u64, drag: &ecad_canvas::Drag) -> Option<Meets> {
+        let page = self.page_of(uid)?;
+        let doc = self.ledger.document();
+        let symbols = if drag.clipboard { Vec::new() } else { self.symbols_of(page, &drag.handles) };
+        let mut along: BTreeSet<ecad_model::RouteId> = BTreeSet::new();
+        if !drag.copies {
+            let shown = symbols.iter().filter_map(|(id, _)| doc.representations().get(id));
+            let points = shown.flat_map(|r| ecad_model::connectivity::derive::shown_by(doc, r));
+            along.extend(points.flat_map(|(t, _)| doc.routes_at(t)));
+            let view = self.pages.get(&page)?;
+            along.extend(drag.handles.iter().filter_map(|h| match view.map.get(*h)? {
+                Mapped::Item(i) => match doc.representation_of_item(i)?.1.subject {
+                    Subject::Route(r) => Some(r),
+                    _ => None,
+                },
+                _ => None,
+            }));
+        }
+        let to = |p: Pt| {
+            let q = drag.matrix.apply(ecad_canvas::geom::Vec2::new(p.x, p.y));
+            Pt::new(q.x, q.y)
+        };
+        let bodies: Vec<Body> = if drag.clipboard {
+            self.clips.last_key_value()?.1.symbols.iter().map(|b| b.taken(to)).collect()
+        } else {
+            symbols.iter().map(|(_, b)| b.taken(to)).collect()
+        };
+        (!bodies.is_empty()).then(|| Meets::on_page(doc, page, &bodies, |r| along.contains(&r)))
+    }
+
     /// One undo, as `u` does (used by `undoissue` after its confirmation).
     pub(crate) fn undo_step(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
         self.history(pg, true).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))

@@ -413,9 +413,12 @@ impl Pages<'_> {
         Some(uid)
     }
 
-    /// Whether an interactive command is running (its drawing holds uncommitted work).
-    pub(crate) fn command_running(&self) -> bool {
-        self.0.running.is_some()
+    /// The refusal of an edit while an interactive command is running (its drawing holds uncommitted work): it names the
+    /// command, as its button does.
+    pub(crate) fn running_refusal(&self) -> Option<String> {
+        let id = &self.0.running.as_ref()?.id;
+        let name = self.0.running_title().or_else(|| ecad_canvas::find_command(id).map(|c| c.label)).unwrap_or(id);
+        Some(format!("{name} is still running: finish or cancel it first"))
     }
 
     /// Show a message at the command line.

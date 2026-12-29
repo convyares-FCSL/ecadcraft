@@ -287,6 +287,8 @@ pub fn runs_on_page(doc: &Document, page: PageId) -> Vec<Run> {
 
 /// [`runs_on_page`] of the slots that are `wanted`.
 fn runs(doc: &Document, page: PageId, wanted: impl Fn(DeviceId) -> bool) -> Vec<Run> {
+    #[cfg(feature = "test-counts")]
+    crate::dev::count(crate::dev::Counted::PageForSlots);
     let mut by_slot: BTreeMap<DeviceId, Vec<(Piece, f64)>> = BTreeMap::new();
     for (rid, r) in doc.representations_on(page) {
         let Subject::Device(c) = r.subject else { continue };
@@ -815,6 +817,27 @@ pub fn runs_of_slot(doc: &Document, c: DeviceId, page: PageId) -> Vec<Run> {
     runs_on_page(doc, page).into_iter().filter(|r| r.slot == c).collect()
 }
 
+/// The runs of the slots on each page, worked out once for a page: finding one slot's takes going through all that the
+/// page shows.
+#[derive(Default)]
+pub(crate) struct PageRuns {
+    pages: BTreeMap<PageId, BTreeMap<DeviceId, Vec<Run>>>,
+}
+
+impl PageRuns {
+    /// The runs of slot `c` on `page`, as [`runs_of_slot`] gives them.
+    fn of(&mut self, doc: &Document, c: DeviceId, page: PageId) -> &[Run] {
+        let slots = self.pages.entry(page).or_insert_with(|| {
+            let mut slots: BTreeMap<DeviceId, Vec<Run>> = BTreeMap::new();
+            for run in runs_on_page(doc, page) {
+                slots.entry(run.slot).or_default().push(run);
+            }
+            slots
+        });
+        slots.get(&c).map(Vec::as_slice).unwrap_or_default()
+    }
+}
+
 /// The runs of slot `c` on `page`, its frame drawn or not, each with its frame's rectangle.
 pub(crate) fn runs_with_frames(doc: &Document, c: DeviceId, page: PageId, m: &dyn Look) -> Vec<(Run, FrameRect)> {
     runs(doc, page, |x| x == c)
@@ -852,10 +875,10 @@ fn frame_rect(doc: &Document, run: &Run, m: &dyn Look) -> FrameRect {
 /// `wire-through-slot` rows of slot `c`: a wire attached to one of the slot's
 /// points whose route goes on into the slot's frame and is attached at both ends (kept by the
 /// fence because it reaches something; connectivity is never changed silently).
-pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Look, out: &mut Vec<crate::checks::Check>) {
+pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, on: &mut PageRuns, m: &dyn Look, out: &mut Vec<crate::checks::Check>) {
     let pages = crate::plc::overview::pages_of(doc, c);
     for page in pages {
-        let runs = runs_of_slot(doc, c, page);
+        let runs = on.of(doc, c, page);
         if runs.is_empty() {
             continue;
         }
@@ -919,13 +942,14 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
 /// `plc-text-wide` rows of slot `c`: for each run, one when its addresses are wider than
 /// its cells and one for each text style too high for its band: the point labels' and the addresses'. Nothing is shrunk: the style is the user's.
 pub(crate) fn wide_checks(
-    doc: &Document, c: DeviceId, tag: &str, address: impl Fn(u32) -> Option<String>, m: &dyn Look, out: &mut Vec<crate::checks::Check>,
+    doc: &Document, c: DeviceId, tag: &str, address: impl Fn(u32) -> Option<String>, on: &mut PageRuns, m: &dyn Look,
+    out: &mut Vec<crate::checks::Check>,
 ) {
     let pin = m.text_style(doc, TextKind::PointLabel).height;
     let addr_h = m.text_style(doc, TextKind::Address).height;
     let (pin_high, address_high) = (1.0 + pin + 1.0 + pin > HEADER_BAND, 1.0 + addr_h + 2.0 + 3.0 > MARK_BAND);
     for page in crate::plc::overview::pages_of(doc, c) {
-        for run in runs_of_slot(doc, c, page) {
+        for run in on.of(doc, c, page) {
             let (Some(first), Some(last)) = (run.first, run.last) else { continue };
             let cell_w = if run.right_cell || run.left_cell {
                 let n = last.saturating_sub(first).saturating_add(1);

@@ -6,7 +6,7 @@ use ecad_electrical::checks::Kind;
 use serde_json::json;
 
 fn open_rows(h: &mut H) -> usize {
-    ecad_engine::checks::all(&h.doc(), 1e-6).iter().filter(|c| matches!(c.kind, Kind::LooseWire | Kind::OpenEnd | Kind::NoWireYet)).count()
+    ecad_engine::checks::all(&h.doc(), 1e-6).iter().filter(|c| matches!(c.kind, Kind::LooseWire | Kind::OpenEnd)).count()
 }
 
 /// The two-click form: the potential, the start and the end.

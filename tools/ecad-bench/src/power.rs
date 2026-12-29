@@ -12,6 +12,10 @@
 //!   that source and the sources that walked the point's net walked again, and the rows worked out again.
 //! - **location**: `setprop location` on a load, switching between two of the project's locations (two
 //!   new ones when it has fewer), Checks kept (no source walked again).
+//! - **placed**, **changed**: `place` of a symbol on a free place of the first page, and `setprop heat loss` on the device it
+//!   makes, Checks kept, each with what follows it: a lamp, which draws current, and a push button, which feeds and draws nothing.
+//!
+//! The tiers' own projects have no source; [`crate::supplied`] makes one that has.
 //!
 //! Each full build is the evidence for whether a piece keeps an update map: one is kept only where it
 //! costs more than about 5 ms per edit on the large project.
@@ -39,6 +43,37 @@ pub struct MeasuredPower {
     pub load_current_ms: f64,
     pub net_ms: f64,
     pub location_ms: f64,
+    pub lamp: PlacedAndChanged,
+    pub button: PlacedAndChanged,
+}
+
+/// One device placed, and one of its values changed.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlacedAndChanged {
+    pub place_ms: f64,
+    pub change_ms: f64,
+}
+
+/// Place a device of `symbol` and change it, `runs` times, each taken back after it (not timed).
+fn placed(project: &ProjectHandle, s: &mut Session, symbol: &str, runs: usize) -> Result<PlacedAndChanged, String> {
+    let (mut place, mut change) = (Vec::new(), Vec::new());
+    let follow = |s: &mut Session| project.configure(s, |p| p.catch_up()).map_err(|e| e.to_string());
+    for _ in 0..runs.max(1) {
+        let t = Instant::now();
+        let made = s.execute("place", &json!({"symbol": symbol, "at": [600, 60]})).map_err(|e| format!("place {symbol}: {e}"))?;
+        follow(s)?;
+        place.push(ms(t));
+        let device = made.get("device").and_then(serde_json::Value::as_str).ok_or("place gave no device")?;
+        let t = Instant::now();
+        s.execute("setprop", &json!({"device": device, "key": "heat_loss", "value": "12"})).map_err(|e| format!("setprop: {e}"))?;
+        follow(s)?;
+        change.push(ms(t));
+        for _ in 0..2 {
+            s.execute("undo", &json!({})).map_err(|e| format!("undo: {e}"))?;
+        }
+        follow(s)?;
+    }
+    Ok(PlacedAndChanged { place_ms: median(&mut place), change_ms: median(&mut change) })
 }
 
 fn ms(t: Instant) -> f64 {
@@ -135,6 +170,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
         }
     }
     out.location_ms = median(&mut edits);
+    out.lamp = placed(&project, &mut s, "lamp", runs)?;
+    out.button = placed(&project, &mut s, "pbno", runs)?;
     drop(project);
     crate::measure::release_lock_file(&copy);
     Ok(out)

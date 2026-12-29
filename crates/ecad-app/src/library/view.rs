@@ -24,8 +24,10 @@ impl App {
         self.library_tab_sync();
         let sheet = ecad_widgets::SHELL.page;
         let writable = self.project_open() && self.writable();
-        if let Some(b) = self.library.builder.as_mut() {
-            let acts = crate::shell::in_rect(ui, main, builder::BUILDER, |ui| builder::show(ui, main, b, sheet, writable));
+        if let Some(mut b) = self.library.builder.take() {
+            let labels = self.read_doc(|doc| b.draft.point_labels(doc)).unwrap_or_else(|| b.draft.point_labels(&ecad_model::Document::default()));
+            let acts = crate::shell::in_rect(ui, main, builder::BUILDER, |ui| builder::show(ui, main, &mut b, &labels, sheet, writable));
+            self.library.builder = Some(b);
             for a in acts {
                 match a {
                     BuilderAct::Back => self.set_workspace(Workspace::Draw),

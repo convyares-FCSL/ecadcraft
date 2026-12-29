@@ -28,6 +28,7 @@ use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, LocationId, Net
 use super::RatedSubject;
 use super::circuit::{NoDrop, Rating, RestsOn, fmt_percent};
 use super::graph::Graph;
+use super::links::Links;
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, To, Walk};
 use super::trace::pair;
 use super::wire_loads::{Directions, Node};
@@ -360,33 +361,41 @@ pub struct FromSupply {
 impl FromSupply {
     /// To every point on the way to the nets `to`, with the own figure of each wire and cable from `own`.
     pub fn new(doc: &Document, tree: &LoadTree, to: &BTreeSet<NetKey>, own: &mut dyn FnMut(RatedSubject) -> Own) -> FromSupply {
+        FromSupply::linked(doc, tree, &Links::of(tree), to, own)
+    }
+
+    /// [`FromSupply::new`], by `links` of `tree`.
+    pub(super) fn linked(
+        doc: &Document, tree: &LoadTree, links: &Links, to: &BTreeSet<NetKey>, own: &mut dyn FnMut(RatedSubject) -> Own,
+    ) -> FromSupply {
         let doc = &Paths::new(doc);
-        let mut fed: BTreeMap<&SourceKey, Vec<&SourceKey>> = BTreeMap::new();
-        for (k, (_, walk)) in &tree.sources {
-            walk.branches.iter().for_each(|b| fed.entry(b).or_default().push(k));
-        }
         // The sources on the way, each after those that feed it.
         let mut order: Vec<&SourceKey> = Vec::new();
         let mut seen: BTreeSet<&SourceKey> = BTreeSet::new();
-        for (k, _) in tree.sources.iter().filter(|(_, (_, w))| w.nets.iter().any(|n| to.contains(n))) {
+        for k in to.iter().flat_map(|n| links.on(*n)).collect::<BTreeSet<_>>() {
             let mut way = vec![(k, false)];
             while let Some((k, done)) = way.pop() {
                 if done {
                     order.push(k);
                 } else if seen.insert(k) {
                     way.push((k, true));
-                    way.extend(fed.get(k).into_iter().flatten().map(|p| (*p, false)));
+                    way.extend(links.parents(k).map(|p| (p, false)));
                 }
             }
         }
         let known = Known { wires: BTreeMap::new(), cables: BTreeMap::new(), own };
-        let mut s =
-            Summing { doc, directions: Directions::new(doc, tree), known, out: FromSupply { at: BTreeMap::new(), steps: 0 }, above: BTreeMap::new() };
+        let mut s = Summing {
+            doc,
+            directions: Directions::new(doc, tree, links),
+            known,
+            out: FromSupply { at: BTreeMap::new(), steps: 0 },
+            above: BTreeMap::new(),
+        };
         let mut done: BTreeSet<&SourceKey> = BTreeSet::new();
         for k in order {
             if let Some((ty, walk)) = tree.sources.get(k) {
                 // Fed round in a circle: one that feeds it is not worked out yet.
-                let circle = fed.get(k).into_iter().flatten().any(|p| !done.contains(p));
+                let circle = links.parents(k).any(|p| !done.contains(p));
                 s.source(k, *ty, walk, circle);
             }
             done.insert(k);

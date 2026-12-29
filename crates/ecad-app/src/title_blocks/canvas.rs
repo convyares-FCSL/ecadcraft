@@ -114,12 +114,21 @@ pub(crate) fn field_text(
 /// A caption's height with no sample page to read it from (mm).
 const CAPTION_MM: f64 = 1.8;
 
-/// Paint `text` with its capitals, `cap` px high, hung from or centred on `at`, as the page places them.
-fn paint_caps(p: &egui::Painter, at: Pos2, align: Align2, text: String, font: egui::FontId, cap: f32, ink: Color32) {
+/// The size of the UI's font whose capitals are `cap` px high.
+pub(crate) fn font_size(cap: f32) -> f32 {
+    (cap / 0.72).max(4.0)
+}
+
+/// Paint `text` with its capitals, `cap` px high, hung from, centred on or standing on `at`, as the page places them.
+pub(crate) fn paint_caps(p: &egui::Painter, at: Pos2, align: Align2, text: String, font: egui::FontId, cap: f32, ink: Color32) {
     let galley = p.layout_no_wrap(text, font, ink);
     let base = galley.rows.first().map_or(cap, |r| r.pos.y + r.glyphs.first().map_or(cap, |g| g.pos.y));
     let x = align.x().align_size_within_range(galley.size().x, at.x..=at.x).min;
-    let y = if align.y() == egui::Align::Min { at.y + cap } else { at.y + cap / 2.0 };
+    let y = match align.y() {
+        egui::Align::Min => at.y + cap,
+        egui::Align::Center => at.y + cap / 2.0,
+        egui::Align::Max => at.y,
+    };
     p.galley(pos2(x, y - base), galley, ink);
 }
 
@@ -131,7 +140,7 @@ fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, 
     let room = r.w - 2.0;
     let (shown, wf) = ecad_electrical::pages::frames::fit(value, draw.size, Some(room));
     let cut = shown.ends_with('…') && !value.ends_with('…');
-    let px = (draw.size as f32 * v.k / 0.72).max(4.0);
+    let px = font_size(draw.size as f32 * v.k);
     let y = r.y + (r.h - top_gap).max(0.0) / 2.0;
     let (x, align) = match draw.align {
         Align::Left => (r.x + 1.0, Align2::LEFT_CENTER),

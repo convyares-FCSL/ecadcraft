@@ -42,7 +42,7 @@ fn line(d: &mut Drawn, x: f64, potential: Option<&str>) {
 }
 
 /// A strip with a terminal on a line of each of `potentials`, 1, 2, …
-fn strip(d: &mut Drawn, potentials: &[Option<&str>]) -> Value {
+pub(super) fn strip(d: &mut Drawn, potentials: &[Option<&str>]) -> Value {
     for (i, p) in potentials.iter().enumerate() {
         line(d, 100.0 + 30.0 * i as f64, *p);
     }

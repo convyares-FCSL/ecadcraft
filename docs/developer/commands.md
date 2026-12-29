@@ -69,7 +69,8 @@ that form lives in the feature's `interact` module and commits through the JSON 
 | The registry: `GENERIC`, `specs`, `typed_commands`, `help_of`, `schema_of`, `reply_schema_of`; `call` | `ecad-engine/src/commands/mod.rs` |
 | A session command's trait and its registration (`Command`, `Typed`) | `ecad-engine/src/commands/input.rs` |
 | The agent gate's lists for session commands | `ecad-engine/src/agent/policy.rs` |
-| Where a person finds a command (tool groups, wheel slots, keys, Ctrl+Space words) | `ecad-app/src/commands/actions.rs` |
+| Where a person finds a command (tool groups, wheel slots, keys, Ctrl+Space words) | `ecad-app/src/commands/actions/<subject>.rs`; the types and the joined table in `mod.rs` |
+| A workspace's ribbon tabs, what only its buttons run, and how an agent does the same | `ecad-app/src/commands/ribbon/<workspace>.rs`; the types in `mod.rs`, what every list has in `lists.rs` |
 
 ## The generic runner
 
@@ -192,8 +193,11 @@ impl Request for Potential {
    project. With writes off they must be refused in the gate's words and record nothing; with writes on they
    must record exactly one transaction by `Author::Agent(<client name>)`. A new edit command fails
    `every_generic_edit_command_has_a_row` until its row is there.
-4. **Make it findable.** Add it to an action in `ecad-app/src/commands/actions.rs` (a tool group, a wheel slot,
-   a key or Ctrl+Space words), or list it in `PROGRAMMATIC_ONLY` with the reason.
+4. **Make it findable.** Add it to an action in its subject's file, `ecad-app/src/commands/actions/<subject>.rs` (a tool
+   group, a wheel slot, a key or Ctrl+Space words), or list it in that file's `PROGRAMMATIC_ONLY` with the reason. A row
+   goes in the part of the file that has its like: Ctrl+Space lists the parts in the order `actions/mod.rs` joins them.
+   A new subject is a new file and its line in each list there. A ribbon button goes in its workspace's file,
+   `ecad-app/src/commands/ribbon/<workspace>.rs`.
    `every_ecad_command_is_in_an_action_or_programmatic_only` checks every command is in one or the other.
 5. **Test it.** Rule tests (a `&Document` in, a result out) go in `ecad-electrical/tests/all/<feature>/`; tests
    through the session go in `ecad-engine/tests/all/<feature>/`. A form that only reads, or a refusal in the

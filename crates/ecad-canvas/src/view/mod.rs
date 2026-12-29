@@ -101,6 +101,8 @@ pub struct CadApp {
     secondary_click: Option<egui::Pos2>,
     /// The next double-click on the page is the caller's: it opens no text to edit. Read once, by the next frame.
     pub leave_double_click: bool,
+    /// The page is not on the screen, though its frame still runs: it takes no keys but Escape, which ends a command that asks.
+    pub hidden: bool,
     gpu_faults: Arc<gpu::GpuFaults>,
     framework_host: Arc<craft_host::Host>,
     /// Clipboard commands the interface library caught for the page.
@@ -130,6 +132,7 @@ impl CadApp {
             captures: Captures::default(),
             secondary_click: None,
             leave_double_click: false,
+            hidden: false,
             gpu_faults: Arc::default(),
             framework_host: framework::host(),
             fired_edits: Vec::new(),

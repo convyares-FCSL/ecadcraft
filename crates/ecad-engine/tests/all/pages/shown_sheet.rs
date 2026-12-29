@@ -56,7 +56,7 @@ fn a_report_page_shows_one_sheet_and_openpage_picks_it() {
     // Each sheet is a page of the book: its title is the report's, its number its own.
     let numbers = h.cfg(|p| {
         let d = p.ledger.document();
-        ecad_electrical::pages::generated::sheet_numbers(d, &ecad_model::document::book::Book::of(d), bom, Some(p.reports()))
+        ecad_electrical::pages::generated::sheet_numbers(d, ecad_model::document::book::Book::of(d), bom, Some(p.reports()))
     });
     let (texts, right) = shown(&mut h, bom);
     assert!(has(&texts, "Parts") && !has(&texts, "/3)") && has(&texts, &numbers[0]), "{texts:?}");

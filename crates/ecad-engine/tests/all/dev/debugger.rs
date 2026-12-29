@@ -544,6 +544,32 @@ fn a_symbol_description_reads_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains("Stops the pump"), "the record holds it");
 }
 
+/// The neutral and earth bond, and a neutral, in the debugger: the op's Readable view and the Settings object name them, and
+/// the saved record holds them (Raw).
+#[test]
+fn a_neutral_and_earth_bond_reads_raw_and_readable() {
+    let d = TempDir::new("bond");
+    let (mut h, c1, _c2, _w) = small_project(51);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("bond.ecadproj")})).unwrap();
+    let t = h.doc().connection_points_of(c1).next().unwrap().0.hex();
+    h.run("wiresettings", json!({"neutral_earth_bond": t})).unwrap();
+    h.write().unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    let tx = panel.log.last().unwrap();
+    let after = tx.ops.iter().map(op_view).next().unwrap().after.expect("after").to_string();
+    assert!(after.contains("neutral_earth_bond") && after.contains(&t), "{after}");
+    let rec = read_row(&snap.store_arc().expect("a version 2 file"), tx.seq, Some(tx)).unwrap();
+    assert_eq!(rec.check, Ok(()));
+    assert!(objects::printable(&rec.shown).contains("neutral_earth_bond"), "the record holds it");
+    let settings = objects::object_json(&snap.doc, ObjectId::Settings).unwrap();
+    assert_eq!(settings["wiring"]["neutral_earth_bond"], json!(t), "{settings}");
+    let n = settings["wiring"]["potentials"].as_array().unwrap().iter().find(|p| p["name"] == json!("N")).unwrap();
+    assert_eq!(n["kind"], json!("neutral"), "{n}");
+}
+
 /// Required-field rules in the debugger: the op's Readable view names the level and field, the saved records hold
 /// them (Raw), and the Settings object shows both stored places (the project's and the standard's).
 #[test]

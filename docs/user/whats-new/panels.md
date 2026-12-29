@@ -24,3 +24,4 @@
   pick. It is the same device as in the circuit, so it has one tag, one size and one part, and one row on the BOM.
 - **Note** (Layout ▸ Annotate) puts a note on a rail, trunking run, cut-out, fitted plate or comb busbar: click it and type.
 - An enclosure has an **IP rating**, on the BOM and in the Panels list, and its location's **Description** can be typed in its Properties.
+- Checks says when one comb busbar joins devices on two rails, as the BOM counts the piece on its own rail only. See [Comb busbar on two rails, counted on one](../checks/panel.md#comb-busbar-on-two-rails-counted-on-one).

@@ -114,7 +114,6 @@ impl App {
 pub struct Cx<'a> {
     pub sh: &'a mut crate::settings::sheets::PropsShared,
     pub insp: &'a mut Inspector,
-    pub checks: &'a [crate::checks::panel::Row],
     pub writable: bool,
     /// A check's fix may run (writable, and no old revision shown).
     pub fixes: bool,
@@ -159,17 +158,23 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     } else if let Some(v) = shapes::picked(t) {
         device_summary = tr!("inspector.shapes.count", count = v.shapes.len()).to_string();
     }
+    let beside_list = t.shell.state.right_tab != RightTab::Agent && !t.shell.state.workspace.shows_page(t.shell.state.tab());
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
             Card::Page => (card.name().to_string(), page_summary.as_str()),
             Card::Device if t.shell.state.right_tab == RightTab::Agent => (crate::text::label(crate::agent::panel::TITLE).to_string(), ""),
-            Card::Device if !t.shell.state.workspace.shows_page(t.shell.state.tab()) => (shows_word(t).to_string(), ""),
+            Card::Device if beside_list => (shows_word(t).to_string(), ""),
             Card::Device => (card.name().to_string(), device_summary.as_str()),
             Card::Symbol => (card.name().to_string(), symbol_summary.as_str()),
             _ => (card.name().to_string(), ""),
         };
-        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: None, items: Vec::new() };
+        // Beside a list it is spoken as Properties of what it shows: the word alone is a button's in the ribbon too.
+        let label = (card == Card::Device && beside_list).then(|| match name.as_str() {
+            "" => tr!("commands.actions.properties").to_string(),
+            what => tr!("inspector.properties_of", what = what.to_string()),
+        });
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: label.as_deref(), items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }
@@ -177,7 +182,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
 }
 
 /// A card's fields in `rect`, scrolled when the card is shorter than they are.
-fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
     crate::shell::in_rect(ui, rect, id, |ui| {
         egui::ScrollArea::vertical().id_salt("scroll").auto_shrink([false, false]).show(ui, fields);
     });
@@ -287,6 +292,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
     let background_view = if card == Card::Page { background::current(t) } else { None };
+    let on_selection = if card == Card::Checks { check_card::OnSelection::of(t) } else { Default::default() };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
@@ -298,7 +304,6 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let device = t.settings.inspector.device.as_ref().and_then(|d| d.component);
     // A section opened in this card folds the card's other unpinned sections; the shell keeps the pins.
     t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse, &t.shell.state.pinned_sections);
-    let page = t.panel.active;
     let salt = format!("ecad.shell.right.scroll.{}", card.word());
     let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
         egui::ScrollArea::vertical()
@@ -307,15 +312,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
             .show(ui, |ui| {
                 macro_rules! cx {
                     () => {
-                        Cx {
-                            sh: &mut sh,
-                            insp: &mut t.settings.inspector,
-                            checks: t.panel.checks.rows(),
-                            writable,
-                            fixes,
-                            full,
-                            panel_out: Vec::new(),
-                        }
+                        Cx { sh: &mut sh, insp: &mut t.settings.inspector, writable, fixes, full, panel_out: Vec::new() }
                     };
                 }
                 let mut out = Vec::new();
@@ -377,7 +374,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                     }
                     _ => {
                         let mut cx = cx!();
-                        check_card::selection(ui, &mut cx, page);
+                        check_card::selection(ui, &mut cx, &on_selection);
                         out = cx.panel_out;
                     }
                 }
@@ -417,6 +414,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
 pub const LEVEL_PAGE: &str = "page";
 pub const LEVEL_DEVICE: &str = "device";
 pub const LEVEL_SYMBOL: &str = "symbol";
+pub const LEVEL_OBJECTS: &str = "objects";
 
 /// The Device level's Row button, at its right: the device's row in Project ▸ Devices. Returns whether it was pressed.
 fn row_button(ui: &mut egui::Ui) -> bool {
@@ -471,26 +469,16 @@ fn page_auto_fold(t: &mut App) {
     }
 }
 
-/// The word for what the properties panel shows:
-/// `Page` for a page or a generated page, `Device` for a device, `Wire`, `Cable` and so on for
-/// the other selections.
+/// The word for what the properties panel shows, empty for nothing: `Page` for a page or a generated page, `Device` for a
+/// device, `Wire`, `Cable` and so on for the other selections; beside a list, what its row is.
 pub fn shows_word(t: &mut App) -> &'static str {
-    // In the Project workspace the panel shows the
-    // selected row of the tab shown: `Cable` on Cables, `Wire` on Wires, `Device` on Devices,
-    // else `Properties`.
-    if t.table_shown().is_some() {
-        return match t.shell.lists {
-            crate::shell::ListsView::Cables => tr!("cables.list.cable"),
-            crate::shell::ListsView::Wires => tr!("cables.list.wire"),
-            crate::shell::ListsView::Devices
-            | crate::shell::ListsView::Connectors
-            | crate::shell::ListsView::TerminalList
-            | crate::shell::ListsView::IoList => tr!("commands.actions.device"),
-            _ => tr!("commands.actions.properties"),
-        };
+    if t.shell.state.text_panel {
+        // It has its own tab at its top.
+        return "";
     }
-    if t.shell.state.workspace == crate::shell::Workspace::Library && t.shell.state.tab() == crate::shell::Tab::Images {
-        return tr!("library.images.image");
+    let workspace = t.shell.state.workspace;
+    if !workspace.shows_page(t.shell.state.tab()) {
+        return list_word(t);
     }
     if t.settings.inspector.device.is_some() {
         return tr!("commands.actions.device");
@@ -508,6 +496,45 @@ pub fn shows_word(t: &mut App) -> &'static str {
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
         Some(_) => RightTab::Device.label(),
+    }
+}
+
+/// The word for what the panel beside a list shows: what the list's rows are, or what the picked row is where they are of
+/// several kinds. Nothing where there is no word for it.
+fn list_word(t: &App) -> &'static str {
+    use crate::shell::{ListsView, Tab};
+    use crate::workspace::detail::{Selected, selected_key};
+    use ecad_electrical::locations::designations::Aspect;
+    if t.table_shown().is_some() {
+        return match (t.shell.lists, selected_key(t)) {
+            (ListsView::Cables, _) => tr!("cables.list.cable"),
+            (ListsView::Wires, _) => tr!("cables.list.wire"),
+            (ListsView::Devices | ListsView::Connectors | ListsView::TerminalList | ListsView::IoList, _) => tr!("commands.actions.device"),
+            (ListsView::Checks, _) => tr!("settings.checks.check"),
+            (_, Some(Selected::Strip(_))) => tr!("terminal_strips.detail.strip"),
+            (_, Some(Selected::ConnectionPoint(_))) => tr!("commands.actions.terminal"),
+            (_, Some(Selected::Node(_))) => tr!("shell.ribbon.node"),
+            (_, Some(Selected::Slot(_))) => tr!("plc.slot"),
+            (_, Some(Selected::Source(_))) => tr!("settings.potentials.supply"),
+            (_, Some(Selected::Enclosure(_))) => tr!("shell.ribbon.enclosure"),
+            (ListsView::Reports, Some(_)) => tr!("cables.editor.part"),
+            _ => "",
+        };
+    }
+    match t.shell.state.tab() {
+        Tab::Potentials => tr!("wires.detail.potential"),
+        Tab::PanelsManager => tr!("shell.ribbon.enclosure"),
+        Tab::Structure => match t.shell.structure.picked() {
+            Some((Aspect::Location, _)) => tr!("cables.editor.location"),
+            Some((Aspect::Function, _)) => tr!("cables.editor.function"),
+            None => "",
+        },
+        Tab::Revisions => tr!("publish.revision"),
+        Tab::Symbols => tr!("commands.actions.symbol"),
+        Tab::Parts => tr!("cables.editor.part"),
+        Tab::TitleBlocks => tr!("inspector.page.title_block"),
+        Tab::Images => tr!("library.images.image"),
+        _ => "",
     }
 }
 

@@ -291,10 +291,6 @@
     "en": "Both",
     "status": "draft"
   },
-  "cables.editor.cabinet_end": {
-    "en": "Cabinet end",
-    "status": "draft"
-  },
   "cables.editor.cable_type": {
     "en": "Cable type",
     "status": "draft"
@@ -317,10 +313,6 @@
   },
   "cables.editor.ends": {
     "en": "Ends",
-    "status": "draft"
-  },
-  "cables.editor.field_end": {
-    "en": "Field end",
     "status": "draft"
   },
   "cables.editor.function": {
@@ -3741,10 +3733,6 @@
   },
   "inspector.checks_tab.go_to_it": {
     "en": "Go to it",
-    "status": "draft"
-  },
-  "inspector.checks_tab.go_to_the_check": {
-    "en": "Go to the check",
     "status": "draft"
   },
   "inspector.checks_tab.here_more_in_project_check_list": {

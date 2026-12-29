@@ -199,8 +199,10 @@ pub(crate) fn place_project_key(
         let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let style = plain_style(p);
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
-        let joined = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
-        plan.ops.extend(joined);
+        let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
+        plan.ops.append(&mut on_wires.ops);
+        let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
+        let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
         let label = if plan.additional.is_some() {
             format!("Add main symbol to {}", plan.tag)
@@ -226,6 +228,7 @@ pub(crate) fn place_project_key(
             .collect();
         let joined = device.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, joined, &proposed);
+        on_wires_said.into_iter().for_each(|m| pg.echo(m));
         if let Some(shared) = &plan.additional {
             pg.echo(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
         }
@@ -237,6 +240,8 @@ pub(crate) fn place_project_key(
             joined,
             additional: plan.additional.is_some(),
             connection_points,
+            cut,
+            not_cut: ecad_electrical::wires::cut_words::not_cut(&on_wires),
             proposed,
         }))
     })
