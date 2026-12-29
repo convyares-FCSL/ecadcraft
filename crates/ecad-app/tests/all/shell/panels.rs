@@ -6,8 +6,8 @@ use crate::common::{self, Opts};
 use crate::pages::project_panel::{doc, rev3_app as new_app};
 use ecad_app::pages::project_panel;
 use ecad_app::shell::app::App;
+use ecad_app::shell::layout;
 use ecad_app::shell::state::{LeftTab, ShellState};
-use ecad_app::shell::{layout, left};
 use eframe::egui::{self, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -103,25 +103,32 @@ fn book(h: &mut Harness<'static, App>) -> Vec<ecad_model::PageId> {
 }
 
 #[test]
-fn book_ticks_pages_apart_from_the_open_one_and_moves_them_to_a_group() {
+fn pages_picked_apart_from_the_open_one_move_to_a_folder() {
     let mut h = harness();
     let order = book(&mut h);
     h.state_mut().show_page(order[1]).unwrap();
     h.state_mut().toggle_panel(LeftTab::Pages);
     h.run_steps(4);
     assert!(h.state().panel.thumbnails, "thumbnails by default");
-    assert!(h.query_by_label(&project_panel::add_in_label("PLC")).is_some(), "each group has its +");
-    // Ticking two pages leaves the open page as it was and shows the footer.
-    h.get_by_label(&project_panel::pick_label("4")).click();
-    h.run_steps(2);
-    h.get_by_label(&project_panel::pick_label("5")).click();
+    assert!(h.query_by_label(&project_panel::add_in_label("PLC")).is_some(), "each folder has its +");
+    // Picking two pages with Ctrl leaves the open page as it was, and the footer counts them.
+    let row = |h: &Harness<'static, App>, p| {
+        let rows = h.state().panel.rows();
+        rows.iter().find(|r| r.id == p).map(|r| project_panel::row_label(&r.number, &r.title)).unwrap()
+    };
+    for p in [order[3], order[4]] {
+        let label = row(&h, p);
+        h.get_by_label(&label).click_modifiers(eframe::egui::Modifiers::COMMAND);
+        h.run_steps(3);
+    }
+    assert_eq!(h.state().panel.picked.keys().len(), 2);
+    assert_eq!(h.state().panel.active, Some(order[1]), "picking with Ctrl does not open a page");
+    assert!(h.query_by_label_contains("2 pages selected").is_some());
+    // Move to folder ▸ Reports, in the menu of either, moves both.
+    let label = row(&h, order[4]);
+    h.get_by_label(&label).click_secondary();
     h.run_steps(3);
-    assert_eq!(h.state().panel.picked.len(), 2);
-    assert_eq!(h.state().panel.active, Some(order[1]), "ticking does not open a page");
-    assert!(h.query_by_label_contains("2 pages selected").is_some() || h.query_by_label(project_panel::MOVE_TO_GROUP).is_some());
-    assert!(h.query_by_label(project_panel::MOVE_TO_GROUP).is_some());
-    // Move to group ▸ Reports moves both.
-    h.get_by_label(project_panel::MOVE_TO_GROUP).click();
+    h.get_by_label_contains(project_panel::MOVE_TO_FOLDER).click();
     h.run_steps(3);
     h.get_by_label("Reports").click();
     h.run_steps(4);
@@ -132,12 +139,12 @@ fn book_ticks_pages_apart_from_the_open_one_and_moves_them_to_a_group() {
     for p in [order[3], order[4]] {
         assert_eq!(folder_of(p), reports, "moved into Reports");
     }
-    // Clear empties the ticks; the list view switch works.
-    let n = h.query_all_by_label(project_panel::CLEAR_PICKED).count();
-    h.get_by_label(project_panel::CLEAR_PICKED).click();
-    h.run_steps(2);
-    assert!(h.state().panel.picked.is_empty(), "{n} {:?}", h.get_by_label(project_panel::CLEAR_PICKED).rect());
-    h.get_by_label(left::BOOK_LIST).click();
+    // A click picks that page alone; the list view switch works.
+    let label = row(&h, order[1]);
+    h.get_by_label(&label).click();
+    h.run_steps(3);
+    assert_eq!(h.state().panel.picked.keys().iter().copied().collect::<Vec<_>>(), [order[1]]);
+    h.get_by_label(project_panel::VIEW_LIST).click();
     h.run_steps(2);
     assert!(!h.state().panel.thumbnails);
 }
@@ -293,9 +300,9 @@ fn screenshots_of_the_left_cards_and_the_well_preview() {
         h.run_steps(4);
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
-    // Book, two pages ticked.
+    // The Browser, two pages picked.
     h.state_mut().set_left_tab(LeftTab::Pages);
-    h.state_mut().panel.picked.extend([order[3], order[4]]);
+    h.state_mut().panel.picked.set([order[3], order[4]]);
     h.run_steps(3);
     shot(&mut h, "uiv3-A-1.02-ours.png");
     h.state_mut().panel.picked.clear();

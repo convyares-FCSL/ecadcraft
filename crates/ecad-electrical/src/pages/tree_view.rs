@@ -3,8 +3,8 @@
 //!
 //! # Update map
 //! - A page added, removed, or removed and added again (a rename or move): the tree changes.
-//! - A page changed in place (`ModifyPage`): the tree changes when its title, number or folder
-//!   does; any other field (kind, sheet, display choices) leaves it.
+//! - A page changed in place (`ModifyPage`): the tree changes when its title, number, folder
+//!   or page type does; any other field (kind, sheet, display choices) leaves it.
 //! - Any folder effect: the tree changes.
 //! - Every other effect (the project's own data included: the tree shows none of it), and every property write (the feed reads no area), changes nothing.
 //!
@@ -36,7 +36,7 @@ impl ViewScope for TreeScope {
 
 /// Whether a page change in place shows in the tree.
 fn shown_changed(before: &Page, after: &Page) -> bool {
-    before.title != after.title || before.number != after.number || before.folder != after.folder
+    before.title != after.title || before.number != after.number || before.folder != after.folder || before.page_type != after.page_type
 }
 
 impl<'i> DerivedView<Inputs<'i>> for TreeFeed {

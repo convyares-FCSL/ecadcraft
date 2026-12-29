@@ -44,7 +44,7 @@ pub const HEAT_SOURCES: &str = "ecad.project.power.heat.sources";
 pub const CARD: &str = "ecad.project.power.heat.card";
 
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
-pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a location (+ Page \u{25b8} Panel layout) to make one.";
+pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a location (New page \u{25b8} Panel layout) to make one.";
 /// Heat's table with enclosures but no device losing heat in them.
 pub const EMPTY_HEAT_SOURCES: &str = "No heat sources yet. A device with its heat loss typed in its datasheet values appears here.";
 const DASH: &str = "\u{2014}";

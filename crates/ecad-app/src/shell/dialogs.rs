@@ -219,6 +219,8 @@ impl App {
             self.report_problem_window(ctx);
         } else if self.dialogs.name_box.is_some() {
             self.name_box_dialog(ctx);
+        } else if self.dialogs.new_page.is_some() {
+            self.new_page_window(ctx);
         } else if let Some(msg) = self.dialogs.notice.clone() {
             let shown = Dialog::new(egui::Id::unique("ecad_app_notice"), "ECAD", "ecad.notice").small().show(
                 ctx,

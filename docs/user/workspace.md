@@ -65,8 +65,8 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
 - **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. Properties'
   panels start closed, showing their headers, except the pinned ones.
 
-- **Browser** lists the pages in folders, as thumbnails or a list, with **Find a page**, ticks for
-  several pages, **New page** and **New folder** ([Pages](pages.md)).
+- **Browser** lists the pages in folders, as thumbnails or a list, with **Find a page**, several
+  picked and moved at once, **New page** and **New folder** ([Pages](pages.md)).
 - **Devices** lists the devices with a search and a grouping (**None**, **Location**,
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its

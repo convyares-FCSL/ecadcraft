@@ -28,6 +28,7 @@ use ecad_model::{FolderId, PageId};
 use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
+use crate::pages::new_page::At;
 use crate::shell::app::App;
 use crate::shell::theme::Choice;
 use crate::shell::{Workspace, bar};
@@ -810,7 +811,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     // (group, next)
     let mut step: Option<(bool, bool)> = None;
     let mut open_group = None;
-    let mut add: Option<Rect> = None;
+    let mut add = false;
 
     // The centre: « ‹ [page shown] › », the page text centred on the well.
     let text = Rect::from_center_size(well.center(), vec2(CENTRE_TEXT.min(well.width() / 3.0), BTN));
@@ -881,8 +882,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         x += item_w(i);
     }
     if plus && bar::icon_button(ui, btn(x + space::XS), Icon::Plus, crate::text::label(ADD_PAGE), 12.0, true).clicked() {
-        // The + Page picker, above the +, adding after the open page.
-        add = Some(btn(x + space::XS));
+        add = true;
     }
 
     if let Some((p, k)) = go {
@@ -903,11 +903,9 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         let folder = g.folder;
         t.shell.well.opened.insert(folder);
     }
-    if let Some(r) = add {
-        let (at, above) = crate::shell::new_page::anchor_of(ui.ctx(), r);
-        let at = Some(at);
-        let after = t.new_page_goes_after();
-        t.open_new_page_picker(at, above, after, None);
+    if add {
+        let folder = t.panel.target_folder();
+        t.open_new_page(t.new_page_goes_after().map_or(At::Folder(folder), At::After));
     }
 }
 

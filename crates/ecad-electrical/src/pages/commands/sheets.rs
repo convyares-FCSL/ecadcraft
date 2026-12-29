@@ -278,34 +278,41 @@ pub fn check_number(doc: &Document, book: &Book, page: Option<PageId>, number: &
     Ok(())
 }
 
-/// The ops that move `page` into `folder` (None: the top level) at 1-based `index` among that
-/// folder's pages (default last): a RemovePage + AddPage pair when its place in the page order
-/// changes, else a `ModifyPage` of its folder.
+/// `movepage {page | pages, folder, index}`: `pages` moved into `folder` (`None`: the top level) one after another in the order
+/// given, the first at `index` (1 = first) among the pages of the folder that stay, by default last. A page already there gives no op.
 ///
 /// # Errors
 /// No such folder or page.
-pub(crate) fn move_page_ops(doc: &Document, page: PageId, folder: Option<FolderId>, index: Option<usize>) -> Result<Vec<Op>, CmdError> {
+pub(crate) fn move_pages_ops(doc: &Document, pages: &[PageId], folder: Option<FolderId>, index: Option<usize>) -> Result<Vec<Op>, CmdError> {
     check_folder(doc, folder)?;
-    let old = doc.pages().get(&page).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
+    let moved: BTreeSet<PageId> = pages.iter().copied().collect();
+    // The pages of the folder that stay, and the page the moved ones go before.
+    let stay = |p: &PageId| !moved.contains(p) && book::folder_of(doc, *p).filter(|f| doc.folders().contains_key(f)) == folder;
+    let staying: Vec<PageId> = doc.page_order().iter().copied().filter(stay).collect();
+    let before = index.and_then(|i| i.checked_sub(1)).and_then(|i| staying.get(i)).copied();
+    let mut after = staying.last().copied();
+    let mut order = doc.page_order().to_vec();
     let mut ops = Vec::new();
-    let now = Page { folder, ..old.clone() };
-    let from = doc.page_order().iter().position(|p| *p == page).ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
-    let order: Vec<PageId> = doc.page_order().iter().copied().filter(|p| *p != page).collect();
-    let in_folder: Vec<PageId> =
-        order.iter().copied().filter(|p| book::folder_of(doc, *p).filter(|f| doc.folders().contains_key(f)) == folder).collect();
-    let pos = |p: &PageId| order.iter().position(|x| x == p).unwrap_or(order.len());
-    let to = match index.and_then(|i| i.checked_sub(1)).and_then(|i| in_folder.get(i)) {
-        Some(p) => pos(p),
-        None => match in_folder.last() {
-            Some(p) => pos(p) + 1,
-            None => from.min(order.len()),
-        },
-    };
-    if to != from {
-        ops.push(Op::RemovePage { id: page, page: old, index: from });
-        ops.push(Op::AddPage { id: page, page: now, index: to });
-    } else if now != old {
-        ops.push(Op::ModifyPage { id: page, before: old, after: now });
+    let mut done = BTreeSet::new();
+    for page in pages.iter().filter(|p| done.insert(**p)) {
+        let old = doc.pages().get(page).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
+        let from = order.iter().position(|p| p == page).ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
+        order.remove(from);
+        let pos = |at: PageId| order.iter().position(|x| *x == at);
+        let to = match (before.and_then(pos), after.and_then(pos)) {
+            (Some(at), _) => at,
+            (None, Some(at)) => at + 1,
+            (None, None) => from,
+        };
+        order.insert(to, *page);
+        after = Some(*page);
+        let now = Page { folder, ..old.clone() };
+        if to != from {
+            ops.push(Op::RemovePage { id: *page, page: old, index: from });
+            ops.push(Op::AddPage { id: *page, page: now, index: to });
+        } else if now != old {
+            ops.push(Op::ModifyPage { id: *page, before: old, after: now });
+        }
     }
     Ok(ops)
 }
@@ -371,6 +378,26 @@ pub fn new_page_type(
         _ => None,
     };
     Ok((page_type, title))
+}
+
+/// The title a new page of `kind` gets when none is given: its type's name (`of_type`, as [`new_page_type`] gives it), its one
+/// strip's, its report's (`of_report`), else its kind's, in the drawing's language.
+pub fn new_page_title(doc: &Document, kind: &NewPageKind, of_type: Option<String>, of_report: Option<String>) -> String {
+    use crate::language::Prints;
+    use crate::terminal_strips::pages::{Style, TITLE as STRIPS, title_of_strip};
+    let style = match kind.style {
+        Some(strip_pages::StripPageForm::Graphic) => Style::Graphic,
+        _ => Style::Table,
+    };
+    // A plan of one strip is titled by it, so two read apart in the Book.
+    of_type.or_else(|| title_of_strip(doc, kind.strip?, style)).or(of_report).unwrap_or_else(|| {
+        let words = match kind.generated {
+            Some(GenKind::TerminalBlocks) if style == Style::Graphic => STRIPS,
+            Some(g) => g.title(),
+            None => "new",
+        };
+        crate::language::Language::of(doc).say(words).to_string()
+    })
 }
 
 /// Stamp the new page in `ops` (its `AddPage`) with its type (only when it differs from what the

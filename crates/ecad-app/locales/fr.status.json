@@ -5199,10 +5199,6 @@
     "en": "New page in {name}",
     "status": "draft"
   },
-  "pages.project_panel.new_page_of_a_kind_page": {
-    "en": "New page of a kind: page, cover, contents, revision list, parts list",
-    "status": "draft"
-  },
   "pages.project_panel.new_sub_folder": {
     "en": "New sub-folder",
     "status": "draft"
@@ -6564,7 +6560,7 @@
     "status": "draft"
   },
   "settings.pages.each_page_type_brings_its_own": {
-    "en": "Each page type brings its own sheet. + Page asks which type and adds the page after the one you are on.",
+    "en": "Each page type brings its own sheet. New page asks which type.",
     "status": "draft"
   },
   "settings.pages.frame": {
@@ -7629,10 +7625,6 @@
   },
   "shell.new_page.added_page_number_name_after_n": {
     "en": "Added page {number} ({name}) after {n}.",
-    "status": "draft"
-  },
-  "shell.new_page.in_the_book_in_book": {
-    "en": "in the Book · {in_book}",
     "status": "draft"
   },
   "shell.placing.as_t_iec_built_in": {

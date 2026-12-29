@@ -32,7 +32,7 @@ const ZONES_W: f32 = 48.0;
 pub const TABLE: &str = "ecad.settings.pages.table";
 pub const ADD: &str = "ecad.settings.pages.add";
 /// The header line.
-pub(crate) const ABOUT: &str = "Each page type brings its own sheet. + Page asks which type and adds the page after the one you are on.";
+pub(crate) const ABOUT: &str = "Each page type brings its own sheet. New page asks which type.";
 /// Under the table.
 pub(crate) const LIBRARY_NOTE: &str = "Frames and title blocks are made in Library ▸ Title blocks.";
 /// Under Position in the right panel.

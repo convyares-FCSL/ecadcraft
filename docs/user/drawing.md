@@ -114,7 +114,7 @@ not fit its cell is refused, so the printed table never runs one cell into the n
 The result is plain lines and texts, **not an editable table**: nothing remembers they were a table. To change one,
 edit its lines and texts, or erase it and draw it again. A table pasted or imported from a drawing is refused
 (draw it with `drawtable`). Lists that follow the project (devices, cables, terminals) are generated pages
-(**New page ▸ Generated**), not drawn tables.
+(**New page**, a `Report:` type), not drawn tables.
 
 ## The wheel
 
@@ -159,8 +159,7 @@ table the list is in brackets.
 | Outline of a plate or door on a panel layout page | – | – | – | – | Page properties | Delete enclosure | – | – |
 
 A hidden tag or number comes back with **View ▸ Show hidden text**, whose texts have **Show** where the others have **Hide**, and
-from the Properties of its device or wire. A page button in the bottom bar or
-a page row in the Browser opens the page's wheel. See the guide for each.
+from the Properties of its device or wire. A page button in the bottom bar opens the page's wheel. See the guide for each.
 
 ## Picking and selecting
 
