@@ -4,8 +4,8 @@
 //! - A label takes the first of its usual places that is clear; failing that the clear place nearest the middle of a straight of its
 //!   line, on either side of it, the straight it is on first and then the longest. An inline number that has no such place on the wire
 //!   stands beside it.
-//! - Clear is off every symbol, continuation arrow, cable slash and text of the page, off the labels placed before it and off the
-//!   other wires. With no clear place anywhere it takes the one that covers the least: of texts first, then of symbols.
+//! - Clear is off every symbol, continuation arrow, cable slash and text of the page, off the outlines of its location boxes, off the
+//!   labels placed before it and off the other wires. With no clear place anywhere it takes the one that covers the least: of texts first, then of symbols.
 //! - The free lengths of a straight are found in one look at what lies along it, so the work grows with what is near each wire and
 //!   not with the page.
 
@@ -25,6 +25,8 @@ use crate::references::devices::table::{self, Part};
 /// How far, in millimetres, a wire label keeps from another text of the page (a measured text box is a little narrower than its
 /// printed letters).
 const TEXT_ROOM: f64 = 0.5;
+/// How far, in millimetres, a wire label keeps from the outline of a location box.
+const OUTLINE_ROOM: f64 = 0.5;
 /// How far, in millimetres, a wire label keeps from the box round a symbol or a continuation arrow.
 const SYMBOL_ROOM: f64 = 0.5;
 /// How far, in millimetres, a wire label keeps from a cable slash: room for the core numbers drawn beside it.
@@ -284,6 +286,8 @@ pub(super) struct Near<'a> {
     slashes: Grid<(Pt, Pt)>,
     /// The symbols, continuation arrows among them.
     symbols: Grid<Bbox>,
+    /// The edges of the location boxes.
+    outlines: Grid<(Pt, Pt)>,
 }
 
 /// What a caller that draws a page has worked out of it already, which its wire labels keep clear of; what is `None` is worked out
@@ -307,7 +311,19 @@ impl<'a> Near<'a> {
     pub(super) fn new(
         doc: &Document, lines: &LineWires<'_>, page: PageId, routes: &'a [(RepresentationId, WireId, Vec<Pt>)], drawn: Drawn<'_>, m: &dyn Look,
     ) -> Near<'a> {
-        let mut near = Near { routes, segments: Grid::default(), texts: Grid::default(), slashes: Grid::default(), symbols: Grid::default() };
+        let mut near = Near {
+            routes,
+            segments: Grid::default(),
+            texts: Grid::default(),
+            slashes: Grid::default(),
+            symbols: Grid::default(),
+            outlines: Grid::default(),
+        };
+        for b in crate::locations::boxes_on(doc, page) {
+            for (p, q) in b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).filter(|(p, q)| p.is_finite() && q.is_finite()) {
+                near.outlines.insert(box_of(*p, *q), (*p, *q));
+            }
+        }
         for (k, (_, _, v)) in routes.iter().enumerate() {
             for s in v.windows(2) {
                 if let (Some(p), Some(q)) = (s.first(), s.get(1)) {
@@ -360,13 +376,17 @@ impl<'a> Near<'a> {
         !self.slashes.any_near(&grown(bx, SLASH_ROOM), |(p, q)| segment_meets(bx, *p, *q, SLASH_ROOM))
     }
 
+    fn is_clear_of_outlines(&self, bx: &Bbox) -> bool {
+        !self.outlines.any_near(&grown(bx, OUTLINE_ROOM), |(p, q)| segment_meets(bx, *p, *q, OUTLINE_ROOM))
+    }
+
     fn is_clear_of_symbols(&self, bx: &Bbox) -> bool {
         !self.symbols.any_near(&grown(bx, SYMBOL_ROOM), |q| boxes_meet(bx, q, SYMBOL_ROOM))
     }
 
     /// Clear of all of these but the other wires.
     fn is_clear_but_of_wires(&self, bx: &Bbox, off_symbols: bool) -> bool {
-        self.is_clear_of_texts(bx) && self.is_clear_of_slashes(bx) && (!off_symbols || self.is_clear_of_symbols(bx))
+        self.is_clear_of_texts(bx) && self.is_clear_of_slashes(bx) && self.is_clear_of_outlines(bx) && (!off_symbols || self.is_clear_of_symbols(bx))
     }
 
     /// Clear of all of these, for a label on the line of `rep`.
@@ -385,6 +405,7 @@ impl<'a> Near<'a> {
             false => part_near(strip, *p, *q, LABEL_CLEARANCE / 2.0),
         }));
         out.extend(self.slashes.near(&grown(strip, SLASH_ROOM)).into_iter().filter_map(|(p, q)| part_near(strip, *p, *q, SLASH_ROOM)));
+        out.extend(self.outlines.near(&grown(strip, OUTLINE_ROOM)).into_iter().filter_map(|(p, q)| part_near(strip, *p, *q, OUTLINE_ROOM)));
         out.retain(|q| boxes_meet(strip, q, 0.0));
         out
     }
@@ -499,7 +520,7 @@ impl Placed {
         }
         // Nowhere clear: the place that covers the least.
         let covers = |s: &Spot| self.covered(&s.bx, wanted, near);
-        let less = |x: &Cover, y: &Cover| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.total_cmp(&y.2)).then(x.3.cmp(&y.3));
+        let less = |x: &Cover, y: &Cover| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.total_cmp(&y.2)).then((x.3, x.4).cmp(&(y.3, y.4)));
         tried.into_iter().map(|s| (covers(&s), s)).min_by(|x, y| less(&x.0, &y.0)).map(|(_, s)| alone(s))
     }
 
@@ -555,7 +576,7 @@ impl Placed {
         let room = grown(bx, TEXT_ROOM);
         let texts: f64 = near.texts.near(&room).into_iter().map(|q| overlap_area(&room, q)).sum();
         let symbols: f64 = if wanted.off_symbols { near.symbols.near(bx).into_iter().map(|q| overlap_area(bx, q)).sum() } else { 0.0 };
-        (labels + texts, !near.is_clear_of_slashes(bx), symbols, !near.is_clear_of_wires(bx, wanted.rep))
+        (labels + texts, !near.is_clear_of_slashes(bx), symbols, !near.is_clear_of_wires(bx, wanted.rep), !near.is_clear_of_outlines(bx))
     }
 
     fn near(&self, bx: &Bbox) -> impl Iterator<Item = (usize, &Label)> + '_ {
@@ -622,5 +643,6 @@ impl Placed {
     }
 }
 
-/// What a place covers: of texts, mm²; whether it is on a cable slash; of symbols, mm²; whether it is on another wire.
-type Cover = (f64, bool, f64, bool);
+/// What a place covers: of texts, mm²; whether it is on a cable slash; of symbols, mm²; whether it is on another wire; whether it
+/// is on a location box's outline.
+type Cover = (f64, bool, f64, bool, bool);
