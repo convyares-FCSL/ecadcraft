@@ -541,7 +541,7 @@ pub static FRAME_SHOW: Entry = Entry {
 
 pub static PAGE_TITLE: Entry = Entry {
     key: "plc.page.title",
-    label: "Title of a slot's page (Make its page)",
+    label: "Description of a slot's page (Make its page)",
     group: GROUP,
 
     kind: Kind::Parsed { max_chars: 40, parse: page_title_ok },

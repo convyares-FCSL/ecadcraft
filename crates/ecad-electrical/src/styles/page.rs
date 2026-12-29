@@ -227,6 +227,30 @@ pub fn kinds(holds: Holds) -> &'static [GenKind] {
     }
 }
 
+/// The types `page` can be changed to, with their names, in the catalogue's order: a generated page's hold its kind; a panel layout
+/// page's are Panel layout and the project's own drawn types; a drawn page's are every other drawn type.
+pub fn takes(doc: &Document, page: PageId) -> Vec<(StyleRef, String)> {
+    let Some(kind) = doc.pages().get(&page).map(|p| p.kind) else { return Vec::new() };
+    let fits = |id: &StyleRef| match kind.generated_kind() {
+        Some(k) => draw_of(doc, id).holds == holds_of_kind(k),
+        None if kind.enclosure().is_some() => panel_only(id) || (matches!(id, StyleRef::Own(_)) && draw_of(doc, id).holds == Holds::None),
+        None => !panel_only(id) && draw_of(doc, id).holds == Holds::None,
+    };
+    ordered(doc).into_iter().filter(|r| fits(&r.id)).map(|r| (r.id, r.name)).collect()
+}
+
+/// The value `page.type` takes to make `page` one of type `to`: `None` clears it, where `to` is the type its kind gives.
+pub fn stored_as(doc: &Document, page: PageId, to: &StyleRef) -> Option<String> {
+    let kind = doc.pages().get(&page)?.kind;
+    (StyleRef::Builtin(msheet::derived_page_type(kind).to_string()) != *to).then(|| to.text())
+}
+
+/// Whether changing `page` to type `to` takes devices or wires drawn on it out of the checks, cross-references and numbering.
+pub fn leaves_out(doc: &Document, page: PageId, to: &StyleRef) -> bool {
+    let drawn = || doc.representations_on(page).next().is_some() || doc.routes_on(page).next().is_some();
+    msheet::page_checks(doc, page) && !msheet::type_checks(doc, to) && drawn()
+}
+
 /// The scale a new panel layout page of type `id` takes (its `scale` field; the built-in is 1:4).
 pub fn scale_of(doc: &Document, id: &StyleRef) -> ecad_model::objects::panel::Scale {
     field(doc, id, "scale").and_then(|r| Word::parse(r.word())).unwrap_or_default()

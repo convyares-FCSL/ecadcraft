@@ -1,7 +1,7 @@
 //! The selection cards: what is selected, and only that (`docs/developer/architecture.md`, Panels). They are four
 //! of the floating cards ([`crate::shell::cards`]), in the right column by default, open, in this order; each
 //! header opens and closes its card:
-//! - **Page** (the open page): its own fields, the defaults that apply to it, a generated page's blocks
+//! - **Page** (the open page): its own fields and the defaults that apply to it ([`page_fields`]), a generated page's blocks
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]), and on any page its
 //!   background drawing ([`background`]). It folds itself while something is selected, unless pinned.
 //! - **Device** ([`device`]): what is true of every symbol of the selected device and its Row button (its row in
@@ -35,6 +35,7 @@ pub(crate) mod device;
 pub(crate) mod fields;
 pub mod images;
 pub mod page;
+pub mod page_fields;
 pub mod panel_page;
 pub(crate) mod placing_view;
 pub mod points;
@@ -248,8 +249,11 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     if card == Card::Device && device_other(t, ui, rect) {
         return;
     }
-    // A panel layout page with nothing selected: the Page card shows its enclosure as Panels ▸ Panels shows it, and the
-    // page's background drawing under that.
+    if card == Card::Page {
+        t.sync_page_place();
+    }
+    // A panel layout page with nothing selected: the Page card shows the page's own fields, its enclosure as
+    // Panels ▸ Panels shows it, and the page's background drawing under that.
     if card == Card::Page && t.sync_panel_page_enclosure() {
         t.sync_form_3d();
         let form = background::foot(t, ui, rect);
@@ -276,8 +280,8 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         None => String::new(),
     };
     let nothing = t.settings.inspector.device.is_none();
-    // The Page card: a generated page's blocks and pages, a panel layout page's sections (nothing or one rail, run
-    // or cut-out selected), else the page's own fields; then its background drawing.
+    // The Page card: the page's own fields, then a generated page's blocks and pages; with a rail, run or cut-out of a
+    // panel layout page selected, that item's section alone; then the page's background drawing.
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
     t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
@@ -321,15 +325,14 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                     }
                     Card::Page => {
-                        if let Some(v) = &generated {
-                            page::show(t, ui, v, writable, full);
-                        } else if let Some(v) = &panel_view {
+                        if let Some(v) = &panel_view {
                             panel_page::show(t, ui, v, writable, full);
                         } else {
-                            let mut cx = cx!();
-                            device::page_fields(ui, &mut cx, &mut acts);
-                            device::page_defaults(ui, &mut cx, &mut acts);
-                            out = cx.panel_out;
+                            device::page_fields(ui, &mut cx!(), generated.is_none(), &mut acts);
+                            if let Some(v) = &generated {
+                                page::show(t, ui, v, writable, full);
+                            }
+                            page_fields::groups(ui, &mut cx!(), generated.is_none(), &mut acts);
                         }
                         if let Some(v) = &background_view {
                             background::show(t, ui, v, writable, full);
@@ -397,6 +400,23 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     }
     for a in panel_acts {
         t.panel_action(a);
+    }
+}
+
+/// The page's own fields and its frame, at the head of a panel layout page's form ([`crate::workspace::detail`]).
+pub(crate) fn page_head(
+    ui: &mut egui::Ui, insp: &mut Inspector, props: &crate::settings::sheets::Shared, state: &mut crate::shell::state::ShellState, writable: bool,
+    out: &mut Vec<InspectorAction>,
+) {
+    let Ok(mut sh) = props.lock() else { return };
+    insp.folded.begin(state.card_open.auto_collapse, &state.pinned_sections);
+    let full = ui.max_rect().x_range();
+    let mut cx = Cx { sh: &mut sh, insp, writable, fixes: false, full, panel_out: Vec::new() };
+    device::page_fields(ui, &mut cx, false, out);
+    page_fields::groups(ui, &mut cx, false, out);
+    insp.folded.end();
+    if state.pinned_sections != insp.folded.pinned {
+        state.pinned_sections.clone_from(&insp.folded.pinned);
     }
 }
 
@@ -747,6 +767,12 @@ pub enum InspectorAction {
     SaveConnector { device: ecad_model::DeviceId, name: String, replace: bool },
     /// Run this command line of a part line, or say why what was typed is refused (under the line's fields).
     Part(Result<String, AppError>),
+    /// Change this page's type.
+    PageType(PageId, ecad_model::StyleRef),
+    /// Move this page last into this folder; `None`: into none.
+    PageFolder(PageId, Option<ecad_model::FolderId>),
+    /// Open Settings ▸ Page types at this type.
+    PageTypes(ecad_model::StyleRef),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -797,6 +823,8 @@ pub struct Inspector {
     pub wire_order: Option<wire_order::WireOrder>,
     /// With nothing selected, the page's number and title (the header).
     pub page_words: Option<(String, String)>,
+    /// The type and folder of the page shown, for the Page card.
+    pub page_place: Option<page_fields::PagePlace>,
     /// Which sections and levels are folded and pinned, and Auto-collapse.
     pub folded: widgets::Folds,
     /// A click on Device's Connections link: open the Symbol level's list and scroll to it, next frame.
@@ -1474,6 +1502,12 @@ impl App {
                         i.errors.remove(key);
                     }
                 }
+            }
+            InspectorAction::PageType(page, to) => self.ask_page_type(page, to),
+            InspectorAction::PageFolder(page, folder) => self.set_page_folder(page, folder),
+            InspectorAction::PageTypes(id) => {
+                self.open_settings(crate::settings::Section::PageTypes);
+                self.settings.pages.selected = Some(id);
             }
             InspectorAction::RunLine(line) => {
                 if let Some(e) = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line)) {

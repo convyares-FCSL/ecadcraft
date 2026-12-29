@@ -584,6 +584,8 @@ pub(crate) struct Detail {
     /// The cable editor goes after the head, with the cable's drawn ends.
     pub(crate) cable_editor: Option<(ecad_model::CableId, [String; 2])>,
     pub(crate) sections: Vec<Section>,
+    /// The page shown is this object's layout page: its own fields go first.
+    pub(crate) page_first: bool,
 }
 
 impl Detail {
@@ -641,6 +643,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let mut d =
             crate::panels::enclosure_detail(id, &v.code, (&v.enclosure, &v.described), crate::power::heat_form::section(t, id), Some(on), None);
         d.about = vec![About::Enclosure(id), About::Page(v.page)];
+        d.page_first = true;
         return Some(d);
     }
     match key? {
@@ -1554,7 +1557,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     t.shell.panels.open_views = false;
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
-    let mut out = Vec::new();
+    let (mut out, mut page_acts) = (Vec::new(), Vec::new());
     let mut store = std::mem::take(&mut t.panel.devices.store);
     let devices = &mut t.panel.devices;
     let mut cable_edit = t.dialogs.reports.as_mut().map(|r| &mut r.cables.edit);
@@ -1565,6 +1568,10 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             // Rows are as wide as the card, less the scroll bar's room: a long one is cut, it never
             // widens the card.
             ui.set_max_width(ui.available_width() - space::M);
+            if d.page_first {
+                crate::inspector::page_head(ui, &mut t.settings.inspector, &t.props, &mut t.shell.state, writable, &mut page_acts);
+                ui.add_space(space::M);
+            }
             // The head: the name, where it is, the go-to.
             ui.horizontal(|ui| {
                 let title_ink = if d.provisional { s.provisional } else { s.text };
@@ -1685,6 +1692,9 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         });
     });
     t.panel.devices.store = store;
+    for a in page_acts {
+        t.inspector_action(a);
+    }
     let mut slot_state = slot_edit.map(|(_, st)| st);
     for o in out {
         match o {

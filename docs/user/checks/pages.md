@@ -48,7 +48,7 @@ its own.
 **Fine.** A page of the page type Schematic. **Not fine.** Its type was deleted on another branch: `Page 105: page type "loop" not found; drawn as
 Schematic`.
 
-**To put it right.** **Use its usual type** clears it. Or pick another **Page type** in the page's Properties, or make the type again in
+**To put it right.** **Use its usual type** clears it. Or pick another **Type** in the page's Properties, or make the type again in
 **Settings ▸ Page types**.
 
 **Settings.** None of its own.

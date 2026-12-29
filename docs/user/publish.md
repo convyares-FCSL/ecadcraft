@@ -76,12 +76,12 @@ generated pages), where, and the file's size.
 
 Every PDF has these; there is nothing to switch on.
 
-- **Bookmarks** follow the page tree: the folders, then each page by its number and title. A report's further sheets are
+- **Bookmarks** follow the page tree: the folders, then each page by its number and description. A report's further sheets are
   under its first. The page numbers a PDF reader shows are the project's own.
 - **Click a reference to go to the place it names**: a reference arrow or a place written beside it, a contact's or a
   coil's reference (`2/B1`), a row of a contact table, a cable's or a connector's reference. The page opens at the symbol
   or arrow.
-- **In the reports**: a page number or title in Contents opens that sheet; a place on a terminal plan or strip, in the
+- **In the reports**: a page number or description in Contents opens that sheet; a place on a terminal plan or strip, in the
   I/O list and on the PLC nodes page opens at the symbol.
 - **A device's tag in a parts list opens its Datasheet**, where its part has one, in the browser. Only `http://` and
   `https://` addresses are written.
@@ -91,7 +91,7 @@ Every PDF has these; there is nothing to switch on.
 
 **Export DXF…** writes one DXF file per ticked page into the folder you type (made if it is
 missing), and one per sheet of a report page that runs onto several sheets. A file is named by the
-project, then its page's number and title: `demo 01 Supply.dxf`; a continuation sheet by its own
+project, then its page's number and description: `demo 01 Supply.dxf`; a continuation sheet by its own
 number, `demo 401 Terminal plan.dxf`. Numbers are zero-padded to the same width (`01` … `10`), so
 the files sort in book order. Names keep only letters, digits, spaces, `-`, `_` and `.`: brackets
 are left out and any other character becomes `_` (`demo 05 Panel _CP1 3D.dxf`). A file of

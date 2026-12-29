@@ -320,10 +320,9 @@ and Release ▸ Checks (`checks/`).
 
 The open page: the page on screen, whatever is selected on it.
 
-- **In it:** the page's number, title, folder (read), function, location and sheet, with `(project)` where
-  the project's value applies; with nothing selected, the defaults that apply to the page.
-  A generated page adds its blocks with **Edit…**, its generated pages' toggles and the sheet read from its
-  type; a panel layout page its enclosure, rails, trunking and cut-outs; a page drawn from 3D its source.
+- **In it:** on every page its number, description, location, function, sheet, type and folder, with `(project)` where
+  the project's value applies; with nothing selected, the defaults that apply to the page, in groups that fold.
+  A generated page adds its blocks with **Edit…** and its generated pages' toggles; a panel layout page its enclosure, rails, trunking and cut-outs; a page drawn from 3D its source.
 - **Not in it:** anything about a device or a symbol on the page; the project's values (Settings ▸ Project
   info); checks on other pages.
 - **Folds itself** while a device is selected (its header still reads `03 · Motor starters`), so Device and

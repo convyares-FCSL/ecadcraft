@@ -359,7 +359,7 @@ history** (see [pages.md](pages.md)).
   rather than breaking off. One longer than a sheet runs on, its heading repeated as `+CP1 (cont.)`.
 - The cable list is a ruled table, its header row on every sheet.
 - **Each sheet is a page of the book.** The Browser lists every sheet of a report as a page row of its own, by its own
-  number and the report's title (`401  Terminal plan`); click one to show it. The report's own row (its first
+  number and the report page's description (`401  Terminal plan`); click one to show it. The report's own row (its first
   sheet) carries its tick and menu for the whole report; each later sheet shows the report's tick. The page bar at the
   bottom shows the page's number and its place among the book's pages (`402 · 8 of 14`), with a button for each other
   sheet; the Page card, the title bar and Home's page count count each sheet as a page too. The page remembers its sheet while the project is open. PgUp and PgDn step through the sheets, then to the page before or after. Going to a row from Reports, a
@@ -493,7 +493,7 @@ that changes nothing in the project and no page. When the list is as you want it
   **Where** is the whole project, one location, or, for wires, between cabinets. With nothing chosen there is no box, and the page is
   added at once.
 - **Update page** takes its place once a page shows the list; Add to project stays under its arrow, for another page. The box
-  says what would change on the page. With several pages it asks which, by number and title. The page keeps its place, its own
+  says what would change on the page. With several pages it asks which, by number and description. The page keeps its place, its own
   headings and whether a group starts a sheet. One undo takes it back.
 - A note beside the list, `Page 12 shows a different sort`, says when no page shows the list as you have it, and names the
   nearest. Click it to open the page. It is only a note, and goes once they agree. The grouping the list opens with does not

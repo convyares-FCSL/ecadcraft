@@ -64,6 +64,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
         // Identity and Ends are the cable editor's; Parts (BOM) is the shared section, its one line the
         // cable's own manufacturer, part number and description; then Rating, with a note when the cable
         // has nothing to rate yet.
+        page_first: false,
         sections: vec![
             parts_section(Parts {
                 owner: v.ids.get(k).map_or(PartsOwner::Read, |c| PartsOwner::Cable(*c)),

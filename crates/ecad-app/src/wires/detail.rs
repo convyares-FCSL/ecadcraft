@@ -43,6 +43,7 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
+        page_first: false,
         sections: vec![
             Section {
                 title: tr!("cables.editor.identity"),
