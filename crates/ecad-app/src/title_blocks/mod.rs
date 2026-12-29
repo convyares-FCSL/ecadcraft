@@ -43,6 +43,7 @@ use ecad_model::registry::styles::Layer;
 use ecad_model::{ImageId, PageId, StyleRef};
 use eframe::egui::{self, Rect};
 
+pub use canvas::View;
 pub use draft::{Draft, Drafts, State};
 
 use crate::error::AppError;
@@ -68,7 +69,7 @@ pub use crate::sketch::Tool;
 
 /// The keys of the tools the editor's ribbon shows keys for.
 pub const TOOL_KEYS: [(Tool, egui::Key); 5] =
-    [(Tool::Select, egui::Key::V), (Tool::Line, egui::Key::L), (Tool::Text, egui::Key::T), (Tool::Field, egui::Key::F), (Tool::Logo, egui::Key::G)];
+    [(Tool::Select, egui::Key::V), (Tool::Line, egui::Key::L), (Tool::Text, egui::Key::T), (Tool::Field, egui::Key::D), (Tool::Logo, egui::Key::G)];
 
 /// One row of the list.
 #[derive(Debug, Clone)]
@@ -373,6 +374,7 @@ impl App {
         d.selected.clear();
         ed.draft = Some(d);
         ed.open = Some(id.to_string());
+        ed.canvas.fit();
         ed.meanwhile = false;
         ed.ask_discard = false;
         ed.frame = None;
@@ -513,6 +515,7 @@ impl App {
         }
         let writable = self.project_open() && self.writable();
         let sheet = ecad_widgets::SHELL.page;
+        let animate = self.cad.shows_animations();
         let key = self.drafts_key().unwrap_or_default();
         let acts = crate::shell::in_rect(ui, main, CANVAS, |ui| {
             list::head(ui, main);
@@ -520,7 +523,7 @@ impl App {
             self.library.tb.canvas.frame_button = Some(Rect::from_min_size(egui::pos2(main.right() - 8.0, main.top()), egui::vec2(0.0, 0.0)));
             let mut acts = list::show(ui, main, &mut self.library.tb, &key, writable);
             self.tb_logos(ui.ctx());
-            acts.extend(canvas::show(ui, main, &mut self.library.tb, sheet, writable));
+            acts.extend(canvas::show(ui, main, &mut self.library.tb, sheet, writable, animate));
             frame_popover::show(ui.ctx(), &mut self.library.tb);
             acts
         });

@@ -138,6 +138,9 @@ block has the rest, **Rev** included, and a Revision history page lists the revi
 
 **Library ▸ Title blocks** is the editor:
 
+- The mouse wheel zooms at the pointer and the middle button moves the view, as on a page. F, the middle button pressed twice or
+  **Fit** above the block shows the whole of it; Shift+F shows what is selected; the zoom % beside **Fit** is typed over. Clicks,
+  drags and the snap are the same at any zoom.
 - The built-in block is read only; **Title block** in the ribbon makes your own, from the built-in or
   blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.

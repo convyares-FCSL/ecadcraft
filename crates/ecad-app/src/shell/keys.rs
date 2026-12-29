@@ -146,9 +146,15 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         b.keys(ctx);
         return;
     }
-    if t.shell.state.workspace == Workspace::Library && title_block_shown(t) && t.library.tb.has_pointer(ctx) {
-        t.library.tb.keys(ctx);
-        return;
+    if t.shell.state.workspace == Workspace::Library && title_block_shown(t) {
+        let over = t.library.tb.has_pointer(ctx);
+        if over {
+            t.library.tb.keys(ctx);
+        }
+        t.library.tb.view_keys(ctx);
+        if over {
+            return;
+        }
     }
     let draw = t.shell.state.workspace.shows_page(t.shell.state.tab());
     if draw && keymap::take(ctx, "page_prev") {

@@ -1,8 +1,10 @@
-//! The editor's main view: the block on paper at print size,
-//! zoomed to fit, with 20 mm of the frame around it; fields as dashed boxes; the tools.
+//! The editor's main view: the block on paper at print size, with 20 mm of the frame around it; fields as dashed boxes;
+//! the tools. It opens fitted, and stays fitted as the window changes until it is zoomed or moved; the mouse and the zoom
+//! are the page's own ([`ecad_canvas::view::navigate`], [`crate::shell::status_bar::zoom_pill`]).
 //!
 //! Coordinates: the block's own millimetres, from its bottom-left corner, y up ([`View`]).
 
+use ecad_canvas::view::navigate::{Ask, Mouse};
 use ecad_electrical::title_blocks::bind;
 use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, TextDraw, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
@@ -11,14 +13,17 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 
 use crate::shell::bar;
+use crate::shell::status_bar::{ZOOM_STEPS, ZoomAsk, percent_of, zoom_pill};
 use crate::sketch::{Board, Grid, Inks, Place, paint_shape};
 use crate::title_blocks::draft::{self, Draft};
 use crate::title_blocks::list::{Drops, PALETTE};
 use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool};
 
-/// The zoom box in the footer, and how far above centre the paper sits.
-const ZOOM_W: f32 = 160.0;
+/// The words at the footer's right, and how far above centre the paper sits.
+const USED_BY_W: f32 = 160.0;
 const PAPER_RISE: f32 = 10.0;
+/// The paper shown below the block and at its right, mm.
+const BELOW_MM: f64 = 10.0;
 /// The tag above a chosen field, and the popover that edits it.
 const TAG_H: f32 = 26.0;
 const FIELD_POPOVER: egui::Vec2 = egui::vec2(360.0, 92.0);
@@ -28,6 +33,8 @@ pub(crate) const LOGO_PATH: &str = "library.tb.logo.path";
 pub(crate) const LOGO_GO: &str = "library.tb.logo.go";
 /// The footer's height.
 pub(crate) const FOOTER_H: f32 = 32.0;
+/// The head's height: the block's name, and the zoom.
+pub(crate) const TOP_H: f32 = 40.0;
 /// The frame shown around the block (mm).
 pub(crate) const AROUND_MM: f64 = 20.0;
 
@@ -59,6 +66,39 @@ impl View {
     }
 }
 
+impl View {
+    /// All of a block of `size` in `area`, with the paper round it.
+    fn fitted(area: Rect, size: (f64, f64)) -> View {
+        let span = paper_of(size);
+        let room = area.shrink(24.0);
+        let k = (room.width() / span.0 as f32).min((room.height() - 30.0).max(10.0) / span.1 as f32).max(0.1);
+        let middle = area.center() - vec2(0.0, PAPER_RISE);
+        View { o: middle + vec2(-span.0 as f32 / 2.0 + AROUND_MM as f32, span.1 as f32 / 2.0 - BELOW_MM as f32) * k, k }
+    }
+
+    /// `by` times as large, with what is at `at` staying there.
+    fn zoomed(self, by: f64, at: Pos2) -> View {
+        let steps = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+        let now = percent_of(f64::from(self.k));
+        // A block fitted beyond the steps can still come back to them.
+        let by = ((now * by).clamp(steps.0.min(now), steps.1.max(now)) / now) as f32;
+        if by.is_finite() && by > 0.0 { View { o: at + (self.o - at) * by, k: self.k * by } } else { self }
+    }
+}
+
+/// The paper shown for a block of `size`, mm: the frame round it at the left and above, and a little below and at the right.
+fn paper_of(size: (f64, f64)) -> (f64, f64) {
+    (size.0 + AROUND_MM + BELOW_MM, size.1 + AROUND_MM + BELOW_MM)
+}
+
+/// Where the block was zoomed or moved to.
+#[derive(Debug, Clone, Copy)]
+struct Look {
+    /// The block's point (mm) in the middle of the view.
+    middle: (f64, f64),
+    k: f32,
+}
+
 /// The canvas's state between frames.
 #[derive(Debug, Default)]
 pub struct CanvasState {
@@ -74,12 +114,43 @@ pub struct CanvasState {
     /// The Field tool's box waiting for a binding, and where its menu opens.
     pub field_menu: Option<(BRect, Pos2)>,
     pub view: Option<View>,
+    /// Where it was zoomed or moved to; `None`: fitted.
+    look: Option<Look>,
+    mouse: Mouse,
+    /// The zoom being typed over.
+    zoom_typed: Option<String>,
     /// Where the block is drawn: its keys are taken while the pointer is over it.
     pub area: Option<Rect>,
     /// A key changed the block.
     changed: bool,
     /// A text item whose text the inspector should focus.
     pub edit_text: Option<usize>,
+}
+
+impl CanvasState {
+    /// Show the whole block, and go on doing so.
+    pub fn fit(&mut self) {
+        self.look = None;
+    }
+
+    /// Where the block lies in `area` now.
+    fn view_in(&self, area: Rect, size: (f64, f64)) -> View {
+        match self.look {
+            None => View::fitted(area, size),
+            Some(Look { middle: (x, y), k }) => View { o: area.center() + vec2(-x as f32, y as f32) * k, k },
+        }
+    }
+
+    fn look_at(&mut self, area: Rect, view: View) {
+        self.look = Some(Look { middle: view.mm(area.center()), k: view.k });
+    }
+
+    /// Fill `area` with `r` (block mm), for what is selected.
+    fn show_all_of(&mut self, area: Rect, r: Rect) {
+        let k = ((area.width() * 0.6) / r.width().max(5.0)).min((area.height() * 0.6) / r.height().max(5.0));
+        let k = k.min((ZOOM_STEPS[ZOOM_STEPS.len() - 1] / percent_of(1.0)) as f32);
+        self.look = Some(Look { middle: (f64::from(r.center().x), f64::from(r.center().y)), k });
+    }
 }
 
 /// The next free place in the block's top-left for a box of `size` (its top-left corner).
@@ -362,15 +433,32 @@ impl Editor {
             }
         }
     }
+
+    /// The page's keys for the view, wherever the pointer is.
+    pub(crate) fn view_keys(&mut self, ctx: &egui::Context) {
+        let (Some(d), Some(area)) = (&self.draft, self.canvas.area) else { return };
+        if crate::shell::keymap::take(ctx, "fit") {
+            self.canvas.fit();
+        }
+        if crate::shell::keymap::take(ctx, "zoom_selection") {
+            let picked = d.selected.iter().filter_map(|i| d.now.layout.items.get(*i)?.bounds());
+            let mm = |r: BRect| Rect::from_min_max(pos2(r.x as f32, r.y as f32), pos2(r.right() as f32, r.top() as f32));
+            if let Some(all) = picked.map(mm).reduce(|a, b| a.union(b)) {
+                self.canvas.show_all_of(area, all);
+            }
+        }
+    }
 }
 
 /// Draw the canvas and handle the tools; returns what the window must do.
-pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_model::palette::Sheet, writable: bool) -> Vec<Act> {
+/// `animate`: the window shows animations.
+pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_model::palette::Sheet, writable: bool, animate: bool) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
-    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top() + crate::title_blocks::list::HEAD_H), main.max);
+    let body = Rect::from_min_max(pos2(main.left() + crate::title_blocks::list::LIST_W, main.top()), main.max);
+    let top = Rect::from_min_size(body.min, vec2(body.width(), TOP_H));
     let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - FOOTER_H), body.max);
-    let area = Rect::from_min_max(body.min, pos2(body.right(), footer.top()));
+    let area = Rect::from_min_max(top.left_bottom(), pos2(body.right(), footer.top()));
     ui.painter().rect_filled(footer, 0.0, c32(s.panel));
     ui.painter().hline(footer.x_range(), footer.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)));
     bar::text_at(ui, footer.left() + space::M, footer.center().y, crate::text::label(crate::title_blocks::FOOTER), ui_type::SMALL, c32(s.text_3));
@@ -382,7 +470,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     };
     let f = bar::font(ui, ui_type::SMALL);
     let resp = ui.interact(
-        Rect::from_min_size(footer.right_top() - vec2(ZOOM_W, 0.0), vec2(ZOOM_W, FOOTER_H)),
+        Rect::from_min_size(footer.right_top() - vec2(USED_BY_W, 0.0), vec2(USED_BY_W, FOOTER_H)),
         egui::Id::unique(crate::title_blocks::USED_BY),
         Sense::hover(),
     );
@@ -403,12 +491,34 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     };
     let (w, h) = d.now.layout.size;
     let (w, h) = (if w.is_finite() { w.max(1.0) } else { 180.0 }, if h.is_finite() { h.max(1.0) } else { 40.0 });
-    let span = (w + AROUND_MM + 10.0, h + AROUND_MM + 10.0);
-    let fit = area.shrink(24.0);
-    let k = (fit.width() / span.0 as f32).min((fit.height() - 30.0).max(10.0) / span.1 as f32).max(0.1);
-    let paper_px = vec2(span.0 as f32 * k, span.1 as f32 * k);
-    let paper = Rect::from_center_size(area.center() - vec2(0.0, PAPER_RISE), paper_px);
-    let v = View { o: pos2(paper.left() + (AROUND_MM as f32) * k, paper.bottom() - 10.0 * k), k };
+    // The mouse moves and zooms the block as it does a page.
+    let inside = ui.input(|i| i.pointer.hover_pos()).is_some_and(|q| area.contains(q) && ui.ctx().layer_id_at(q) == Some(ui.layer_id()));
+    for ask in ed.canvas.mouse.asks(ui.ctx(), area.height(), inside, animate) {
+        let v = ed.canvas.view_in(area, (w, h));
+        match ask {
+            Ask::Pan(by) => ed.canvas.look_at(area, View { o: v.o + by, k: v.k }),
+            Ask::Zoom { by, at } => ed.canvas.look_at(area, v.zoomed(by, at)),
+            Ask::All => ed.canvas.fit(),
+        }
+    }
+    let zoom = percent_of(f64::from(ed.canvas.view_in(area, (w, h)).k));
+    let (pill, asked) =
+        zoom_pill(ui, top.right() - space::M, top.center().y, Some(zoom), tr!("title_blocks.canvas.fit_the_title_block"), &mut ed.canvas.zoom_typed);
+    match asked {
+        Some(ZoomAsk::Fit) => ed.canvas.fit(),
+        Some(ZoomAsk::To(z)) if z > 0.0 => {
+            let v = ed.canvas.view_in(area, (w, h)).zoomed(z / zoom, area.center());
+            ed.canvas.look_at(area, v);
+        }
+        _ => {}
+    }
+    let name_room = pill.left() - space::M - (top.left() + space::M);
+    let name = ecad_widgets::table::cells::fitted(ui, &d.now.name, ui_type::OBJECT, c32(s.text), name_room);
+    ui.painter().galley(pos2(top.left() + space::M, top.center().y - name.size().y / 2.0), name, c32(s.text));
+    let v = ed.canvas.view_in(area, (w, h));
+    let k = v.k;
+    let (paper_w, paper_h) = paper_of((w, h));
+    let paper = Rect::from_min_size(v.at(-AROUND_MM, h + AROUND_MM), vec2(paper_w as f32, paper_h as f32) * k);
     ed.canvas.view = Some(v);
     ed.canvas.area = Some(area);
     let p = ui.painter_at(area);
@@ -427,7 +537,10 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         bar::font(ui, ui_type::SMALL),
         c32(s.text_3),
     );
-    paint_items(ui, v, d, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
+    ui.scope(|ui| {
+        ui.set_clip_rect(area.intersect(ui.clip_rect()));
+        paint_items(ui, v, d, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
+    });
     if d.now.layout.items.is_empty() {
         p.text(
             v.at(w / 2.0, h / 2.0),
@@ -598,7 +711,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                 accent,
             );
         }
-        if ui.input(|i| i.pointer.any_released()) {
+        if ui.input(|i| i.pointer.primary_released()) {
             ed.canvas.palette = None;
             if let (Some(q), Some(row)) = (mm, PALETTE.get(i)) {
                 if inside(q) && area.contains(pointer.unwrap_or_default()) {
@@ -626,7 +739,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     }
     let before = d.now.layout.clone();
     let board = &mut ed.canvas.board;
-    if resp.clicked() || resp.drag_started() {
+    if resp.clicked() || resp.drag_started_by(egui::PointerButton::Primary) {
         ed.notice = None;
     }
     board.pointer(ui, &resp, d, &mut ed.tool, v.place(), grid, !read_only);
@@ -664,15 +777,15 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     if resp.clicked() {
         ed.notice = Some(drag_a_box(ed.tool));
     }
-    if resp.drag_started() {
+    if resp.drag_started_by(egui::PointerButton::Primary) {
         // From where it was pressed, not from where it was seen to be a drag.
         let press = ui.input(|i| i.pointer.press_origin()).map(|p| ed.canvas.board.snap(v.place().to_mm(p), grid, false).0);
         ed.canvas.box_from = press.or(Some(at));
     }
     let Some(from) = ed.canvas.box_from else { return acts };
     let r = BRect::new(from.x.min(at.x), from.y.min(at.y), (at.x - from.x).abs().max(0.5), (at.y - from.y).abs().max(0.5));
-    dashed_rect(ui.painter(), v.rect(&r), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
-    if ui.input(|i| i.pointer.any_released()) {
+    dashed_rect(&ui.painter_at(area), v.rect(&r), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
+    if ui.input(|i| i.pointer.primary_released()) {
         ed.canvas.box_from = None;
         if r.w < 2.0 || r.h < 2.0 {
             ed.notice = Some(drag_a_box(ed.tool));
