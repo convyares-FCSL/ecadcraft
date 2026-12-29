@@ -180,8 +180,7 @@ impl Named {
             self.own.insert(n);
             return;
         }
-        let device = |p: &ConnectionPointId| doc.connection_points().get(p).and_then(|x| x.device());
-        if net.connection_points.iter().any(|p| device(p).is_some_and(|c| load_tree::is_load(doc, c))) {
+        if net.connection_points.iter().any(|p| load_tree::draws_at(doc, *p)) {
             self.loads.insert(n);
             return;
         }
@@ -249,6 +248,9 @@ impl Kept {
         self.find_unreached(doc, touched, &unfed, devices.iter().chain(&behind).copied(), &mut out.told);
         out.sources.retain(|k, was| self.tree.sources.get(k) != was.as_ref());
         nets.extend(&touched.nets);
+        // Where the supply comes in goes by the devices that lead on.
+        let points = out.told.iter().flat_map(|c| doc.connection_points_of(*c)).map(|(t, _)| t);
+        nets.extend(points.filter_map(|t| doc.connectivity().net_of_connection_point(t)));
         out.incoming = self.incoming.update(doc, &mut self.tree, &mut self.links, nets, unfed_names);
         out
     }

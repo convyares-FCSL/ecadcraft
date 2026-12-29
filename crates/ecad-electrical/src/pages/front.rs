@@ -14,7 +14,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{DefinitionId, Document, StyleRef};
+use ecad_model::{DefinitionId, Document};
 
 use crate::CmdError;
 use crate::checks::Sentence;
@@ -229,7 +229,7 @@ pub fn colour_words(lang: Language, c: &ecad_model::objects::wire::Colours) -> S
     c.list().iter().map(|x| lang.say(x.shown(ecad_model::geometry::colour::ColourWords::Name)).to_lowercase()).collect::<Vec<_>>().join(" / ")
 }
 
-/// One line of the wire-colour legend: the wire types' names, the cross-section and the colour
+/// One line of the wire-colour legend: the potentials whose wires are so, the cross-section and the colour
 /// tag (both may be empty).
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLine {
@@ -256,7 +256,8 @@ impl WireLine {
 
     /// The generated words in `lang`, whatever the label.
     pub fn generated(&self, lang: Language) -> String {
-        let mut parts = vec![self.names.iter().map(|n| lang.said(n)).collect::<Vec<_>>().join(", ")];
+        let names = self.names.iter().map(|n| lang.said(n)).collect::<Vec<_>>().join(", ");
+        let mut parts: Vec<String> = (!names.is_empty()).then_some(names).into_iter().collect();
         if !self.cross_section.is_empty() {
             parts.push(format!("{} mm²", self.cross_section));
         }
@@ -290,33 +291,28 @@ pub fn wire_rows(doc: &Document) -> Vec<(WireLine, EditedRow)> {
         .collect()
 }
 
-/// The wire-colour legend as generated: one line per wire type in use, in
-/// wire type table order, wire types with equal colour and cross-section sharing a line.
+/// The wire-colour legend as generated: one line for each colour and size its panel wires have, with the potentials they
+/// take them from, in the order of the potentials table. A wire with neither has no line.
 fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
     let draws = crate::styles::wire::WireDraws::new(doc);
-    let mut used: BTreeSet<StyleRef> = BTreeSet::new();
-    for c in doc.wires().keys() {
-        if let (Some(id), _) = draws.wire_type(doc, *c) {
-            used.insert(id);
+    let potentials = &doc.settings().wiring.potentials;
+    let row_of = |w| draws.potential_of(doc, w).and_then(|id| potentials.iter().position(|p| p.id == id)).unwrap_or(potentials.len());
+    let mut used: BTreeSet<(usize, String, String)> = BTreeSet::new();
+    for w in doc.wires().keys().filter(|w| crate::reports::wire_types::is_cut(doc, **w)) {
+        let draw = draws.draw(doc, *w);
+        let (colour, size) = (draw.colour_text().unwrap_or_default(), draw.size_text().unwrap_or_default());
+        if !colour.is_empty() || !size.is_empty() {
+            used.insert((row_of(*w), colour, size));
         }
     }
     let mut out: Vec<WireLine> = Vec::new();
-    for row in ecad_model::registry::styles::rows(doc, &crate::styles::wire::CATALOGUE) {
-        if !used.contains(&row.id) {
-            continue;
-        }
-        let f = |k: &str| {
-            ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, &row.id, k, None)
-                .and_then(|r| crate::styles::wire::filled(&r))
-                .unwrap_or_default()
-        };
-        let (colour, cross_section) = (ecad_model::objects::wire::Colours::parse(&f("colours")), f("size"));
-        match out.iter_mut().find(|l| l.colour == colour && l.cross_section == cross_section) {
-            Some(l) => l.names.push(crate::language::wire_type(&row.id, &row.name)),
-            None => out.push(WireLine { names: vec![crate::language::wire_type(&row.id, &row.name)], cross_section, colour, label: None }),
-        }
-        if out.len() >= MAX_WIRE_LINES {
-            break;
+    for (row, colour, cross_section) in used {
+        let colour = ecad_model::objects::wire::Colours::parse(&colour);
+        let name = potentials.get(row).map(|p| Sentence::subject(p.name.to_string()));
+        if let Some(l) = out.iter_mut().find(|l| l.colour == colour && l.cross_section == cross_section) {
+            l.names.extend(name);
+        } else if out.len() < MAX_WIRE_LINES {
+            out.push(WireLine { names: name.into_iter().collect(), cross_section, colour, label: None });
         }
     }
     out

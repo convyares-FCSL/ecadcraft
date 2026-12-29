@@ -113,7 +113,8 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
    offers the usual pairs as two buttons, one each way round. Switch **Has polarity** on when a device of the symbol works one way round
    only ([Which points are + and -](wires.md#which-points-are--and--)).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
-   manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
+   manufacturer part number, manufacturer, function, location…). A [reference arrow's symbol](references.md#the-arrows-symbol)
+   has its own three: number, place and description. With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
 5. **Origin** (O): the point the cursor holds when placing.
 6. In Details, give a name, a key (`psu1`) and a tag prefix (`G`). Under the prefix, say what its letter

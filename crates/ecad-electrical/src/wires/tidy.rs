@@ -5,9 +5,8 @@
 //!   would ([`super::router`]) where that is better than what is there: clear of symbols and lines, apart from the lines beside
 //!   it, with fewer corners or shorter. A line that is clear and apart, as short and with as few corners, keeps its shape,
 //!   whatever it crosses: wires drawn as a set stay one.
-//! - At a T, at a line it lands on and at a connection point it leaves the way it did, and each T stays nearer
-//!   to the same end. The order of the wires goes by these, so the circuit and the numbers stay what they are
-//!   ([`ecad_model::connectivity`]). A line whose better run would change that is left as it is.
+//! - At a T, at a line it lands on and at a connection point it leaves the way it did. What the lines meet, and in which
+//!   order, stays, so the wires, their order and their numbers stay too ([`ecad_model::connectivity::wire_shape`]).
 //! - A number or a length placed by hand keeps its place on its leg.
 //!
 //! # Cost
@@ -23,24 +22,15 @@ use super::router::{self, Obstacles};
 
 const EPS: f64 = 1e-6;
 
-/// What tidying lines comes to.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Tidied {
-    /// The lines that change, as they are afterwards.
-    pub lines: BTreeMap<RouteId, Route>,
-    /// The lines with a better run that would change the order of their wires.
-    pub kept: usize,
-}
-
 /// `lines` of `page` drawn again where a better run is found, one after the other from the left and the top, each clear of
-/// the ones before it.
-pub fn tidy(doc: &Document, page: PageId, lines: &BTreeSet<RouteId>) -> Tidied {
+/// the ones before it: the lines that change, as they are afterwards.
+pub fn tidy(doc: &Document, page: PageId, lines: &BTreeSet<RouteId>) -> BTreeMap<RouteId, Route> {
     let (mut field, body) = grab::read_page(doc, page, &Carried::default(), &BTreeSet::new());
     let mut order: Vec<(RouteId, &Route)> =
         lines.iter().filter_map(|r| Some((*r, doc.routes().get(r).filter(|x| x.page == page && x.points.len() > 1)?))).collect();
     let from = |r: &Route| r.points.first().copied().unwrap_or_default();
     order.sort_by(|(i, a), (j, b)| from(a).x.total_cmp(&from(b).x).then(from(b).y.total_cmp(&from(a).y)).then(i.cmp(j)));
-    let mut out = Tidied::default();
+    let mut out = BTreeMap::new();
     for (r, route) in order {
         let old = simple(&route.points);
         let tees = grab::tees_on(doc, r, &old);
@@ -48,15 +38,11 @@ pub fn tidy(doc: &Document, page: PageId, lines: &BTreeSet<RouteId>) -> Tidied {
         if path == old {
             continue;
         }
-        if !tees.iter().all(|t| grab::to_first(&old, t.s) == grab::to_first(&path, grab::along(&path, t.at))) {
-            out.kept += 1;
-            continue;
-        }
         let mut now = route.clone();
         now.points = path;
         grab::keep_places(route, &mut now);
         field.file_route(r, &now);
-        out.lines.insert(r, now);
+        out.insert(r, now);
     }
     out
 }

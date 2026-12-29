@@ -17,7 +17,7 @@ use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::styles::commands::text::ShownAt;
 use ecad_electrical::styles::commands::text_places::{PlacedText, Textplace, TextplaceParams};
 use ecad_electrical::wires::labels::{Which, WireLabel};
-use ecad_model::look::TextKind;
+use ecad_model::look::{ShowAs, ShownText, TextKind};
 
 const PICK_A_TEXT: &str = "Pick a tag, a label or a symbol.";
 const FREE_TEXT: &str = "That is free text; erase it to remove it.";
@@ -112,26 +112,34 @@ impl ShowText {
 
     /// Hide wire `wire`'s number, or show it again.
     fn change_number(s: &mut Session, wire: ecad_model::WireId, hide: bool) -> R<Step> {
-        let show = ecad_model::naming::words::flag_word(!hide);
-        let mut params = ShowtextParams::new(TextKind::WireLabel, <ecad_model::look::Shown as Word>::parse(show));
+        let show = if hide { ShowAs::No } else { ShowAs::Yes };
+        let mut params = ShowtextParams::new(ShownText::WireLabel, Some(show));
         params.wire = Some(wire);
         let v = crate::commands::call::<Showtext>(s, params).map_err(|e| other(e.to_string()))?;
-        let words = |doc: &_| ecad_electrical::styles::commands::text::showtext_echo(doc, ShownAt::Wire, v.changed, TextKind::WireLabel, show, None);
+        let words = |doc: &_| ecad_electrical::styles::commands::text::showtext_echo(doc, ShownAt::Wire, v.changed, ShownText::WireLabel, show, None);
         let words = read(s, |p, _| Ok(words(p.ledger.document()))).unwrap_or_default();
         s.echo(words);
         Ok(Step::Continue)
     }
 
     fn change(&self, s: &mut Session, picked: Picked) -> R<Step> {
-        let (rep, component, page, kind, show) = match picked {
+        let (rep, component, page, kinds, show) = match picked {
             Picked::Wire { wire, on_number } => return Self::change_number(s, wire, on_number),
             Picked::Text { rep, of, component, symbol, shown, page } => {
-                (rep, component, page, ecad_electrical::devices::hover::derived_text_kind(of, symbol), ecad_model::naming::words::flag_word(!shown))
+                (rep, component, page, ecad_electrical::devices::hover::texts_of(of, symbol), if shown { ShowAs::No } else { ShowAs::Yes })
             }
             Picked::Symbol { tag_hidden: false, .. } => return Err(other(NOTHING_HIDDEN)),
-            Picked::Symbol { rep, component, page, .. } => (rep, Some(component), page, TextKind::Tag, ecad_model::naming::words::flag_word(true)),
+            Picked::Symbol { rep, component, page, .. } => (rep, Some(component), page, &[ShownText::Tag][..], ShowAs::Yes),
         };
-        let mut params = ShowtextParams::new(kind, <ecad_model::look::Shown as Word>::parse(show));
+        for kind in kinds {
+            self.change_one(s, *kind, show, (rep, component, page))?;
+        }
+        Ok(Step::Continue)
+    }
+
+    fn change_one(&self, s: &mut Session, kind: ShownText, show: ShowAs, of: (RepresentationId, Option<DeviceId>, PageId)) -> R<()> {
+        let (rep, component, page) = of;
+        let mut params = ShowtextParams::new(kind, Some(show));
         match (self.level, component) {
             (Level::Symbol, Some(_)) => params.representation = Some(rep),
             (Level::Device, Some(c)) => params.device = Some(c),
@@ -150,7 +158,7 @@ impl ShowText {
             read(s, |p, _| Ok(ecad_electrical::styles::commands::text::showtext_echo(p.ledger.document(), at, v.changed, kind, show, component)))
                 .unwrap_or_default();
         s.echo(words);
-        Ok(Step::Continue)
+        Ok(())
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {

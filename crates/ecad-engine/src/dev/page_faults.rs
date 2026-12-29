@@ -22,6 +22,8 @@ use crate::project::{Mapped, Project};
 pub const APART_MM: f64 = 2.5;
 /// Boxes that share less than this, millimetres, only touch.
 const HAIR: f64 = 0.1;
+/// The same for a text at a fixed place: from there Checks lists it.
+const FIXED_HAIR: f64 = 0.3;
 const EPS: f64 = 1e-6;
 
 /// What is wrong at one place.
@@ -62,6 +64,18 @@ pub struct Found {
     pub fault: Fault,
     pub at: Pt,
     pub what: String,
+    /// The text whose place it is, and the text it lies on: of a label's faults only.
+    pub texts: Vec<String>,
+    pub whose: Whose,
+}
+
+/// Who says where a label stands: ECAD, which looks for room for it, or its fixed place beside its symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Whose {
+    /// A wire's number, size and colour, a cable's texts, a line.
+    Ecad,
+    /// A symbol's own text, a reference arrow's, a contact table's.
+    Fixed,
 }
 
 /// How many of each fault `found` holds, in the order of [`Fault::ALL`].
@@ -86,6 +100,16 @@ struct Label {
     group: Option<(RepresentationId, u8)>,
 }
 
+impl Label {
+    fn whose(&self) -> Whose {
+        if matches!(self.of, Of::Symbol(..) | Of::Drafted) { Whose::Fixed } else { Whose::Ecad }
+    }
+
+    fn hair(&self) -> f64 {
+        if self.whose() == Whose::Fixed { FIXED_HAIR } else { HAIR }
+    }
+}
+
 fn device(doc: &Document, rep: RepresentationId) -> Option<DeviceId> {
     match doc.representations().get(&rep)?.subject {
         Subject::Device(d) => Some(d),
@@ -97,8 +121,8 @@ fn middle(b: &Bbox) -> Pt {
     Pt::new((b.0.x + b.1.x) / 2.0, (b.0.y + b.1.y) / 2.0)
 }
 
-fn share(a: &Bbox, b: &Bbox) -> bool {
-    a.1.x.min(b.1.x) - a.0.x.max(b.0.x) > HAIR && a.1.y.min(b.1.y) - a.0.y.max(b.0.y) > HAIR
+fn share(a: &Bbox, b: &Bbox, hair: f64) -> bool {
+    a.1.x.min(b.1.x) - a.0.x.max(b.0.x) > hair && a.1.y.min(b.1.y) - a.0.y.max(b.0.y) > hair
 }
 
 fn box_of(a: Pt, b: Pt) -> Bbox {
@@ -106,13 +130,13 @@ fn box_of(a: Pt, b: Pt) -> Bbox {
 }
 
 /// Whether `a`-`b` runs through the inside of box `b0`, more than touching it.
-fn runs_over(b0: &Bbox, a: Pt, b: Pt) -> bool {
-    router::through_box(a, b, grown(b0, -HAIR))
+fn runs_over(b0: &Bbox, a: Pt, b: Pt, hair: f64) -> bool {
+    router::through_box(a, b, grown(b0, -hair))
 }
 
 /// `guess`, the box the canvas takes text `t` to have, which it guesses the width of, with the width it has in `font`: a
 /// level or upright line keeps the place it is written from.
-fn in_its_font(font: &ecad_canvas::fonts::TextFont, t: &ecad_canvas::doc::Text, guess: Bbox) -> Bbox {
+pub fn in_its_font(font: &ecad_canvas::fonts::TextFont, t: &ecad_canvas::doc::Text, guess: Bbox) -> Bbox {
     use ecad_canvas::doc::HAlign;
     let (lo, hi) = guess;
     let upright = t.rotation.sin().abs() > 0.5;
@@ -203,18 +227,26 @@ fn label_faults(doc: &Document, page: PageId, labels: &[Label], symbols: &[(Repr
     let (left, bottom) = (sheet.frame_left(), sheet.frame_bottom());
     let frame = (Pt::new(left, bottom), Pt::new(left + sheet.area_width(), sheet.frame_top()));
     for (i, l) in labels.iter().enumerate() {
-        let mut add = |fault, on: &str| out.push(Found { fault, at: middle(&l.bx), what: format!("{:?}{on}", l.text) });
+        let whose = l.whose();
+        let hair = l.hair();
+        let mut add = |fault, on: &str| {
+            out.push(Found { fault, at: middle(&l.bx), what: format!("{:?}{on}", l.text), texts: vec![l.text.clone()], whose });
+        };
         if l.of != Of::Drafted {
-            let on: BTreeSet<RouteId> =
-                lines.near(&l.bx).into_iter().filter(|(r, a, b)| l.of != Of::Line(*r) && runs_over(&l.bx, *a, *b)).map(|(r, _, _)| *r).collect();
+            let on: BTreeSet<RouteId> = lines
+                .near(&l.bx)
+                .into_iter()
+                .filter(|(r, a, b)| l.of != Of::Line(*r) && runs_over(&l.bx, *a, *b, hair))
+                .map(|(r, _, _)| *r)
+                .collect();
             on.iter().for_each(|_| add(Fault::LabelOnWire, " on a wire"));
             for (rep, b) in boxes.near(&l.bx) {
                 let own = matches!(l.of, Of::Symbol(x, d) if x == *rep || (d.is_some() && d == device(doc, *rep)));
-                if !own && share(&l.bx, b) {
+                if !own && share(&l.bx, b, hair) {
                     add(Fault::LabelOnSymbol, " on a symbol");
                 }
             }
-            let b = grown(&l.bx, -HAIR);
+            let b = grown(&l.bx, -hair);
             if b.0.x < frame.0.x || b.0.y < frame.0.y || b.1.x > frame.1.x || b.1.y > frame.1.y {
                 add(Fault::LabelOutside, " past the frame");
             }
@@ -222,8 +254,15 @@ fn label_faults(doc: &Document, page: PageId, labels: &[Label], symbols: &[(Repr
         for k in texts.near(&l.bx).into_iter().copied().filter(|k| *k > i) {
             let Some(o) = labels.get(k) else { continue };
             let both_drafted = l.of == Of::Drafted && o.of == Of::Drafted;
-            if !both_drafted && (l.group.is_none() || l.group != o.group) && share(&l.bx, &o.bx) {
-                add(Fault::LabelOnLabel, &format!(" on {:?}", o.text));
+            let both_fixed = l.whose() == Whose::Fixed && o.whose() == Whose::Fixed;
+            if !both_drafted && (l.group.is_none() || l.group != o.group) && share(&l.bx, &o.bx, if both_fixed { FIXED_HAIR } else { HAIR }) {
+                out.push(Found {
+                    fault: Fault::LabelOnLabel,
+                    at: middle(&l.bx),
+                    what: format!("{:?} on {:?}", l.text, o.text),
+                    texts: vec![l.text.clone(), o.text.clone()],
+                    whose: if both_fixed { Whose::Fixed } else { Whose::Ecad },
+                });
             }
         }
     }
@@ -247,14 +286,14 @@ fn wire_faults(doc: &Document, page: PageId, symbols: &[(RepresentationId, Bbox)
     for (r, x) in &routes {
         let path = router::simple(&x.points);
         let Some(at) = path.get(path.len() / 2).copied() else { continue };
-        let mut add = |fault, at, what: &str| out.push(Found { fault, at, what: format!("a wire {what}") });
+        let mut add = |fault, at, what: &str| out.push(Found { fault, at, what: format!("a wire {what}"), texts: Vec::new(), whose: Whose::Ecad });
         let ends: Vec<RepresentationId> = x.ends.iter().filter_map(|e| on_rep.get(&e.point()?).copied()).collect();
         let (mut through, mut along, mut beside) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         let mut near = Obstacles::default();
         for w in path.windows(2) {
             let (a, b) = (w[0], w[1]);
             for (rep, s) in boxes.near(&box_of(a, b)) {
-                if !ends.contains(rep) && runs_over(s, a, b) {
+                if !ends.contains(rep) && runs_over(s, a, b, HAIR) {
                     through.insert(*rep, middle(s));
                 }
             }

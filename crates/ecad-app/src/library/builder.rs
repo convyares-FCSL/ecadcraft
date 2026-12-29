@@ -178,9 +178,10 @@ impl Builder {
             self.draft.selected.clear();
         }
         if tool == Tool::Slot {
-            let used = self.draft.used_slot_texts();
-            if used.contains(&self.slot_text.as_str())
-                && let Some((t, _, _)) = draft::SLOT_TEXTS.iter().find(|(t, _, _)| !used.contains(t))
+            let (used, choices) = (self.draft.used_slot_texts(), self.draft.slot_choices());
+            let mut free = choices.iter().filter(|(t, _, _)| !used.contains(t));
+            if !free.clone().any(|(t, _, _)| *t == self.slot_text)
+                && let Some((t, _, _)) = free.next()
             {
                 self.slot_text = (*t).to_string();
             }
@@ -499,7 +500,7 @@ pub fn show(
         let corners = paint_text(
             &p,
             b.to_screen(rect, s.at),
-            &draft::slot_sample(&s.text.word(), &b.draft.prefix),
+            &draft::slot_sample(&s.text.word(), &b.draft.prefix, b.draft.is_arrow()),
             (h as f32) * b.scale * 1.25,
             s.rotation.0,
             s.h,
@@ -655,10 +656,11 @@ pub fn show(
         ui.scope_builder(egui::UiBuilder::new().max_rect(chips), |ui| {
             ui.horizontal(|ui| {
                 let used: Vec<String> = b.draft.used_slot_texts().into_iter().map(str::to_string).collect();
-                for (t, label, _) in draft::SLOT_TEXTS {
+                for &(t, label, _) in b.draft.slot_choices() {
+                    let label = crate::text::label(label);
                     let taken = used.iter().any(|u| u == t);
                     let r = ui.add_enabled_ui(!taken, |ui| ecad_widgets::prim::Chip::new(label).selected(b.slot_text == t).show(ui).response).inner;
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !taken, b.slot_text == t, crate::text::label(label)));
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !taken, b.slot_text == t, label));
                     ecad_widgets::prim::author_id(&r, &format!("library.builder.slot.{t}"));
                     if r.clicked() && !taken {
                         b.slot_text = t.to_string();

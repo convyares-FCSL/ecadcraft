@@ -160,7 +160,7 @@ fn a_tag_too_wide_for_its_footprint_is_written_beside_it() {
         let tag = ecad_electrical::devices::tags::tag_words(&d, f.device);
         let tags: Vec<&ecad_canvas::doc::Text> = cut
             .iter()
-            .filter(|p| p.of == tag_of(f.rep) && p.text == Some(TextKind::Tag))
+            .filter(|p| p.of == tag_of(f.rep) && p.text == Some(TextKind::PanelTag))
             .filter_map(|p| match &p.kind {
                 EntityKind::Text(t) => Some(t),
                 _ => None,

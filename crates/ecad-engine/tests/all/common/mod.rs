@@ -80,6 +80,25 @@ pub(crate) fn id<T: From<u128>>(v: &Value, key: &str) -> T {
 }
 
 impl H {
+    /// `change` made to the row of potential `name` in the potentials table (`wiresettings`); a null takes a value out.
+    pub(crate) fn change_potential(&mut self, name: &str, change: &serde_json::Value) -> Result<serde_json::Value, String> {
+        let mut rows = self.run("wiresettings", serde_json::json!({}))?["potentials"].clone();
+        for r in rows.as_array_mut().into_iter().flatten().filter_map(serde_json::Value::as_object_mut) {
+            if r["name"] == serde_json::json!(name) {
+                r.extend(change.as_object().cloned().unwrap_or_default());
+            }
+            r.retain(|_, v| !v.is_null());
+        }
+        self.run("wiresettings", serde_json::json!({"potentials": rows}))
+    }
+
+    /// The panel wire of `size` given `amps`, continuous at 30 °C in a 70 °C wire: made-up figures.
+    pub(crate) fn rate_panel_wire(&mut self, size: &str, amps: f64) {
+        let fields = serde_json::json!({"amps_are": "continuous", "rated_at": "30", "max_temperature": "70"});
+        self.run("setstyle", serde_json::json!({"catalogue": "wire", "id": "panel", "fields": fields})).unwrap();
+        self.run("wiresize", serde_json::json!({"wire_type": "Panel wire", "size": size, "amps": amps})).unwrap();
+    }
+
     pub(crate) fn new(seed: u64) -> H {
         ecad_engine::install();
         // A test project remembers no cable views: `Project::create` gives it no settings folder.

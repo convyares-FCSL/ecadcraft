@@ -1,7 +1,7 @@
 {
   "en": {
     "shell.reference_card.join_two_ends": "Join two ends",
-    "shell.reference_card.one_end_for_now": "One end for now",
+    "shell.reference_card.one_end": "One end",
     "shell.reference_card.such_as_to_psu": "such as TO PSU",
     "shell.reference_card.no_end_waits_click": "No other end waits: click where it goes, on any page.",
     "shell.reference_card.no_end_waits": "No reference waits for its other end.",
@@ -13,11 +13,17 @@
     "shell.reference_card.cable": "Cable",
     "shell.reference_card.number": "Number",
     "shell.reference_card.first_end": "First end",
-    "prompt.references.interact.add.other_end": "Click the other end, on any page, or pick one that waits"
+    "prompt.references.interact.add.other_end": "Click the other end, on any page, or pick one that waits",
+    "shell.reference_card.enter_puts_it_on_selected": "Enter puts an end on what is selected, or click another place.",
+    "prompt.references.interact.add.selected": "Press Enter to put it on what is selected, or click a wire, a cable or a free place",
+    "symbols.name.continuation_hexagon": "Reference arrow, hexagon",
+    "registry.label.gap_from_a_reference_to_a_text": "Gap from a reference to a text beside it",
+    "shell.reference_card.open_symbol_in_library": "Open this symbol in the Library",
+    "library.browser.back_to_tool": "Back to {tool}"
   },
   "fr": {
     "shell.reference_card.join_two_ends": "Relier deux extrémités",
-    "shell.reference_card.one_end_for_now": "Une seule pour l’instant",
+    "shell.reference_card.one_end": "Une extrémité",
     "shell.reference_card.such_as_to_psu": "par exemple VERS ALIM",
     "shell.reference_card.no_end_waits_click": "Aucune autre extrémité en attente : cliquez son emplacement, sur n’importe quelle page.",
     "shell.reference_card.no_end_waits": "Aucun renvoi n’attend son autre extrémité.",
@@ -29,11 +35,17 @@
     "shell.reference_card.cable": "Câble",
     "shell.reference_card.number": "Numéro",
     "shell.reference_card.first_end": "Première extrémité",
-    "prompt.references.interact.add.other_end": "Cliquer sur l’autre extrémité, sur n’importe quelle page, ou en choisir une en attente"
+    "prompt.references.interact.add.other_end": "Cliquer sur l’autre extrémité, sur n’importe quelle page, ou en choisir une en attente",
+    "shell.reference_card.enter_puts_it_on_selected": "Entrée place une extrémité sur la sélection ; sinon cliquez ailleurs.",
+    "prompt.references.interact.add.selected": "Appuyer sur Entrée pour le placer sur la sélection, ou cliquer sur un fil, un câble ou un endroit libre",
+    "symbols.name.continuation_hexagon": "Flèche de renvoi, hexagone",
+    "registry.label.gap_from_a_reference_to_a_text": "Espace entre un renvoi et un texte placé à côté",
+    "shell.reference_card.open_symbol_in_library": "Ouvrir ce symbole dans la bibliothèque",
+    "library.browser.back_to_tool": "Retour à {tool}"
   },
   "de": {
     "shell.reference_card.join_two_ends": "Zwei Enden verbinden",
-    "shell.reference_card.one_end_for_now": "Vorerst ein Ende",
+    "shell.reference_card.one_end": "Ein Ende",
     "shell.reference_card.such_as_to_psu": "z. B. ZUM NETZTEIL",
     "shell.reference_card.no_end_waits_click": "Kein anderes Ende wartet: Klicken Sie die Stelle an, auf einer beliebigen Seite.",
     "shell.reference_card.no_end_waits": "Kein Verweis wartet auf sein anderes Ende.",
@@ -45,6 +57,12 @@
     "shell.reference_card.cable": "Kabel",
     "shell.reference_card.number": "Nummer",
     "shell.reference_card.first_end": "Erstes Ende",
-    "prompt.references.interact.add.other_end": "Das andere Ende anklicken, auf einer beliebigen Seite, oder ein wartendes wählen"
+    "prompt.references.interact.add.other_end": "Das andere Ende anklicken, auf einer beliebigen Seite, oder ein wartendes wählen",
+    "shell.reference_card.enter_puts_it_on_selected": "Enter setzt ein Ende auf das Gewählte, oder klicken Sie eine andere Stelle an.",
+    "prompt.references.interact.add.selected": "Enter drücken, um ihn auf das Gewählte zu setzen, oder Ader, Kabel oder freie Stelle anklicken",
+    "symbols.name.continuation_hexagon": "Verweispfeil, Sechseck",
+    "registry.label.gap_from_a_reference_to_a_text": "Abstand vom Verweis zu einem Text daneben",
+    "shell.reference_card.open_symbol_in_library": "Dieses Symbol in der Bibliothek öffnen",
+    "library.browser.back_to_tool": "Zurück zu {tool}"
   }
 }

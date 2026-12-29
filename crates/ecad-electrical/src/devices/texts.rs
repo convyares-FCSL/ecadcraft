@@ -79,6 +79,43 @@ pub(crate) fn vertical(pl: &Placement) -> bool {
     q < std::f64::consts::FRAC_PI_4 || q > 3.0 * std::f64::consts::FRAC_PI_4
 }
 
+/// Whether the wires of symbol `r` of device `c`, placed at `pl` as `def`, run level: its points lead out at its left and right.
+/// Of points both ways, as a terminal's, those with a wire say it; one with wires both ways, or none, goes by the way it is
+/// placed.
+pub(crate) fn lies_level(doc: &Document, c: DeviceId, r: &Representation, def: &Definition, pl: &Placement) -> bool {
+    let Some((lo, hi)) = placed_box(def, pl) else { return !vertical(pl) };
+    let points = crate::references::devices::classify::connection_point_points(doc, c, r);
+    // The one way the points lead that `counts` takes.
+    let way = |counts: &dyn Fn(ConnectionPointId) -> bool| {
+        let mut ways = points.iter().filter(|(t, _)| counts(*t)).map(|(_, p)| {
+            let (side, end) = ((p.x - lo.x).min(hi.x - p.x), (p.y - lo.y).min(hi.y - p.y));
+            ((side - end).abs() > 1e-6).then_some(side < end)
+        });
+        ways.next().flatten().filter(|first| ways.all(|w| w == Some(*first)))
+    };
+    way(&|_| true).or_else(|| way(&|t| doc.routes_at(t).next().is_some())).unwrap_or_else(|| !vertical(pl))
+}
+
+/// How far beside its lead the label of a connection point sits.
+const BESIDE: f64 = 1.0;
+
+/// Where the block of texts above a symbol starts, for `r` of device `c` at `pl` as `def` with its top at `top`: over the row its
+/// point labels and a fuse terminal's rating stand in, whether they are shown or not.
+pub(crate) fn above_labels(doc: &Document, c: DeviceId, r: &Representation, top: f64, m: &dyn Look) -> f64 {
+    use ecad_model::look::TextKind;
+    let labelled = |t: ConnectionPointId| doc.connection_points().get(&t).is_some_and(|p| p.label.is_some());
+    let points = crate::references::devices::classify::connection_point_points(doc, c, r);
+    let Some(highest) = points.iter().filter(|(t, _)| labelled(*t)).map(|(_, p)| p.y).reduce(f64::max) else { return top };
+    // A terminal's label stands round its circle.
+    if let Some(s) = rep_starter(doc, r).filter(|s| matches!(s.kind, Kind::TerminalBlock)) {
+        let height = m.text_style(doc, TextKind::TerminalText).height;
+        let rating = crate::symbols::anchors::default_places(s).rating;
+        let rated = rating.map_or(0.0, |_| TagSizes::of(doc, m).gap + m.text_style(doc, TextKind::Description).height);
+        return top + rated.max(label_gap(doc, height) + height);
+    }
+    top.max(highest + BESIDE + m.text_style(doc, TextKind::PointLabel).height)
+}
+
 /// The sizes of a symbol's tag and connection point labels in a project:
 /// heights from the style table, the gap between the box and the tag as `text.tag.gap` × the
 /// tag height.
@@ -140,9 +177,8 @@ pub fn texts_for(
     def: &Definition, pl: &Placement, tag: Option<&str>, labels: &[(TextOf, String, Pt)], sizes: TagSizes, width: &dyn Fn(&str) -> f64,
     on_wire: &dyn Fn((Pt, Pt)) -> bool,
 ) -> Vec<(TextOf, String, Pt, f64, HAlign, VAlign)> {
-    /// How far along its lead from its point a label sits, and how far beside the lead.
+    /// How far along its lead from its point a label sits.
     const ALONG: f64 = 2.5;
-    const BESIDE: f64 = 1.0;
     let Some((lo, hi)) = placed_box(def, pl) else { return Vec::new() };
     let centre = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
     let vert = vertical(pl);
@@ -385,7 +421,7 @@ pub fn texts_beside(
                 Shown::First => firsts.contains(&rid),
             };
             let crate::continuations::Set { at, halign, valign, rotation } =
-                crate::continuations::text_set(&arrow, crate::continuations::TextPlaceOf::Number, crate::continuations::text_gap(doc));
+                crate::continuations::text_set(&arrow, crate::continuations::TextPlaceOf::Number);
             let height = m.text_style(doc, kind).height;
             if shown {
                 let w = m.width(doc, kind, m.text_style(doc, kind), &value);
@@ -712,8 +748,8 @@ fn slot_texts(
             other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location) => {
                 (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&other.word()), None)
             }
-            // A contact table row's texts: only the table fills them.
-            SlotText::ContactLabel(_) | SlotText::ContactPlace => continue,
+            // A contact table row's texts and a reference arrow's: only the table and the arrow fill them.
+            SlotText::ContactLabel(_) | SlotText::ContactPlace | SlotText::WireNumber | SlotText::ReferencePlace => continue,
         };
         let Some(value) = value else { continue };
         let style = m.text_style(doc, kind);

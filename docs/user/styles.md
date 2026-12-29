@@ -55,7 +55,7 @@ limit, starts) are under **All defaults**, area Power. (Page types are in **Sett
 Select a style to see each field's chain (Built-in → Standard → Project), change it at **Project**
 or **Standard** level, and **Reset** a level. **Used by** names what uses the style.
 **New style from this** makes your own copy; your own styles can be renamed and deleted
-(**Delete…** asks for a replacement when the style is in use; the accessories of a part type keep its name instead); **Promote to standard** moves a
+(**Delete…** asks for a replacement when the style is in use, a wire type also when a potential takes it; the accessories of a part type keep its name instead); **Promote to standard** moves a
 project style into the standard.
 
 An object may choose its own style: a device a text style per kind, a location box its box style, a
@@ -78,6 +78,7 @@ style of its kind. Change a style and every text of that kind follows.
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
 | Tag | 2.5 mm | bold |
+| Tag on a panel layout or a PLC sheet (`panel_tag`) | 2 mm | bold |
 | Connection point label | 1.8 mm | regular |
 | Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
@@ -117,8 +118,9 @@ wire label), `textstyle {"kind":"wire_label","height":null}` (back to "not chose
 
 ## The texts beside a symbol
 
-Every symbol has its texts in the same places, on its left with their right edges in one line (above it where it lies
-level), from the top down:
+Every symbol has its texts in the same places, on its left with their right edges in one line, from the top down. Where its
+wires run level (a terminal turned, a coil across) they stand above it and its terminal labels instead, centred, so that no tag
+lies on its own wire. One with wires both ways goes by the way it is placed. The lines:
 
 1. the tag, the largest;
 2. the description;
@@ -131,7 +133,8 @@ level), from the top down:
   point to, as a push button's, prints everything, and so does the coil.
 - A symbol joined to another of its device by the **dotted line** prints its terminal labels alone; the leading symbol has the
   texts.
-- These are start values. What you turn on or off yourself, for a symbol, a page or the project, holds for these symbols too.
+- These are start values. What you turn on or off for a symbol, a page or the project holds for a contact too. A symbol on the dotted line
+  takes only what you turn on for it, or for its device: a page or the project leaves it with its terminal labels.
 - ECAD never moves a text to find room, never changes its side and never leaves a line out. Where one runs over
   something, move the symbol or the text, or make the description shorter; Checks lists it. A text you moved stays where
   you put it.
@@ -139,18 +142,17 @@ level), from the top down:
 
 | Typed with `setdefault` | Values | |
 | --- | --- | --- |
-| `text.manufacturer.show` | `yes`, `no` | the manufacturer |
+| `text.tag.show`, `text.description.show`, `text.reference.show`, `text.manufacturer_part_no.show`, `text.manufacturer.show` | `yes`, `no` | the tag, the description, the place of the coil, the Manufacturer Part No, the manufacturer |
 | `text.device_location.show`, `text.function.show` | `differs`, `yes`, `no` | the location, the function |
 | `text.place.side` | `under`, `across` | the place of the coil: under the description, or on the symbol's other side |
-| `tags.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
+| `text.tag.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
 | `text.line_pitch` | a number | from one line to the next, in heights of the text |
 
 ## Show and hide text
 
-Tags, connection point labels, the wire number behind a reference arrow, descriptions and manufacturer part numbers can be shown or
-hidden on one symbol, one device, one page or the whole project. All
-are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
-cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
+Every text beside a symbol, and the wire number behind a reference arrow, can be shown or hidden on one symbol, one device, one page or
+the whole project. All are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own
+(`channel_number`): hiding it leaves the cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
 block to block, starts a new run);
 a PLC device's once per run of its channels (at most `text.run.gap` apart). A terminal block prints its
@@ -162,20 +164,26 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
-- The properties set the same per kind: **Symbol properties ▸ Texts** for the one symbol (each text's **On**
-  box); **Device properties ▸ Texts shown** for every symbol of the device.
+- The same ticks are in three places: **Symbol properties ▸ Tag and labels** for the one symbol, **Page properties ▸ Texts
+  shown** for every symbol of the page, and **Settings ▸ Text styles ▸ Texts beside a symbol** for the project. **Device properties ▸
+  Texts shown** has them for every symbol of the device. Beside each stands where its value comes from (Built-in, Standard, Project,
+  Page, Object, Symbol); click that to open it in Settings, or **Reset** to take off what is set here.
+- Under the tag choose **Tag** or **Full tag** (with the function and location in it).
+- The location and the function show by themselves only where they are not the page's or the box's. Tick one to show it always.
 
-Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"component"`,
-`"representation"` or `"conductor"` with an ID for narrower), `"show":"first"` (once per run, tags
-only), `"show":null` (inherit); `hiddentext {}` toggles the dimmed view; `pagetexts {}` lists every
+Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"device"`,
+`"representation"` or `"wire"` with an ID for narrower), `"show":"first"` (once per run, tags
+only), `"show":null` (inherit). The kinds beside a symbol are `tag`, `description`, `reference`, `manufacturer`,
+`manufacturer_part_no`, `device_location`, `function` and `point_label`; the location and the function also take `"show":"differs"`. The tag's form at
+one symbol: `setdefault {"key":"text.tag.form","level":"object","representation":"<id>","value":"full"}`.
+`hiddentext {}` toggles the dimmed view; `pagetexts {}` lists every
 derived text on the page, hidden ones too.
 
 ## Where texts sit, and moving them
 
-Tags (with any shown description and part number) are placed beside their symbol where they cross
-no wire, symbol or other text, references and contact tables among them. When the usual places are taken, a tag slides along the
-sides of its symbol to the nearest free one; with none free it goes where it covers least, and is never hidden. A terminal block's tag sits above it and its label to its right; its four sides
-show the label once. Where a wire leaves on the label's side, the label stands off it: below the wire, or at another corner when
+A tag and the texts under it have a [fixed place](#the-texts-beside-a-symbol) beside their symbol, whatever is near it. Where one
+prints over something else, or past the frame, Checks lists it, and you make room or move the text. A terminal block's four sides
+show its label once. Where a wire leaves on the label's side, the label stands off it: below the wire, or at another corner when
 that is taken. A device's connection point label keeps off a wire that bends beside it in the same way. A label you moved stays.
 
 Four ways move a tag or label, and each takes one step to undo:
@@ -231,42 +239,34 @@ many. Tags may overlap: nothing else moves out of the way. An aligned tag counts
 
 ## Wire types
 
-A wire type gives a wire its **potential** (the type is that potential's default), **size**
-(`2.5` mm² or `18 AWG`), **colours** (an ordered list: `GN/YE` is one two-colour wire),
-**insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its drawn line (line
-colour: `wire` for the insulation colour, `ink`, or a colour code; line type `continuous`, `dashed` or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
-**label rule** (`project`, `net`, `each`, `none`) and its BOM fields (manufacturer part number, manufacturer,
-description, **allowance** in metres per wire with no length typed, **pack size** as the reels it is sold in, and **Include in
-BOM**, which wins over the BOM's setup; see [reports.md](reports.md#how-it-is-bought)).
+A wire type is the wire on the reel, as its maker sells it: one insulation, in many sizes, each size in several colours. It
+does not say where it is used; the [potential](wires.md#the-wire-a-potential-takes) says that.
 
-A wire type may name one **ferrule**: its manufacturer, manufacturer part number, supplier, supplier part number, description
-and pack size, in the same list of fields (**Ferrule: Manufacturer Part No** and so on). The BOM then buys one for each end of
-every wire of the type; see [Consumables](reports.md#consumables). Leave it blank and there is no ferrule: nothing asks for one.
-Typed: `setstyle {"catalogue":"wire","name":"24 V DC","fields":{"ferrule_manufacturer_part_no":"FE-05","ferrule_pack_size":100}}`.
+**The type** has its **insulation** (`pvc`, `xlpe`, `epr`, `rubber`, `silicone`, `ptfe`, `lszh`), its **manufacturer**,
+description, web addresses, **rated voltage**, **conductor material** and **class**, and what its amps are for:
 
-A wire type can also hold a list of sizes, each with the colours it is sold in and their part numbers, its current, resistance,
-outside diameter, weight and copper, and the ferrule for it. `14 AWG` and `2.5` are two sizes. For now they are set by
-command and listed by `styles`, and no list or figure reads them yet:
-`wiresize {"wire_type":"24 V DC","size":"0.5","amps":5,"colours":[{"colour":"BU","manufacturer_part_no":"W-05-BU"}],"ferrule":{"manufacturer_part_no":"FE-05"}}`.
+- **Amps are for** `continuous` or `peak`. Peak amps are shown and never used: Checks says there are no continuous amps.
+- **Rated at (°C)** and **Max conductor temperature (°C)**. Left blank, there is no rated current, and Checks names the blank one.
+
+It also has its drawn line (line colour: `wire` for the wire's own colour, `ink`, or a colour code; line type `continuous`, `dashed`
+or `dashdot`, in ECAD's fine patterns that location boxes use too, short enough to read on a short wire; line weight), its
+**label rule** (`project`, `net`, `each`, `none`) and form, and how it is bought: **allowance** in metres per wire with no length typed,
+**pack size** as the reels it is sold in, and **Include in BOM**, which wins over the BOM's setup (see
+[reports.md](reports.md#how-it-is-bought)). A potential's own look comes before its wire type's, each part on its own.
+
+**Each size** has its amps, its resistance in Ω/km at 20 °C, outside diameter, weight and copper, once, whatever the colour; the
+**colours** it is sold in with the manufacturer part number of each; and the **ferrule** for it. `14 AWG` and `2.5` are two sizes, each
+with figures of its own. A wire of a size its type has no line for has no figures and no part number. The BOM buys one ferrule
+for each end of every wire of the size; see [Consumables](reports.md#consumables). A size with none is asked for nothing. For
+now the sizes are set by command and listed by `styles`:
+`wiresize {"wire_type":"Panel wire","size":"0.5","amps":5,"colours":[{"colour":"BU","manufacturer_part_no":"W-05-BU"}],"ferrule":{"manufacturer_part_no":"FE-05"}}`.
 What is left out stays, `null` clears it, and `"remove":true` takes the size out.
 
-Built-in types:
+**Panel wire** is the one built-in type. It has no figures: give it those of the wire you use, or make a type of your own.
 
-| Type | Potential | Colours | Size | Drawn |
-| --- | --- | --- | --- | --- |
-| Power L, L1, L2, L3 | L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.35 mm |
-| Neutral | N | BU | 2.5 | ink, 0.35 mm |
-| Protective earth | PE | GN/YE | 2.5 | insulation colour |
-| 230 V AC L, 230 V AC N | none | BN, BU | 1.5 | insulation colour |
-| 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |
-| Signal, Analogue | none | none | 0.5 | ink |
-
-**A wire's type** is its own (**Wire type** under Draw ▸ **Device** with the wire selected on its page, or `wiretype`; Wiring ▸ Wires
-only shows it), else the type whose
-potential is its net's, else the project's or standard's default type, else none. A wire's own
-colour and size override its type's, and a potential's [minimum size](wires.md#the-smallest-size-of-a-potentials-wires) a type's smaller one; with none of its own it shows the type's, named in grey.
-Choosing a type on a net with no potential also sets the type's potential; a net with another
-potential keeps it.
+**A wire's type** is the one set on it (**Wire type** under Draw ▸ **Device** with the wire selected on its page, or `wiretype`;
+Wiring ▸ Wires only shows it), else its potential's, else none. Its colour and size go the same way, each on its own. Choosing a type
+never sets or changes a potential.
 
 **Custom**, at the end of the **Wire type** list (Draw ▸ **Device**, with a wire selected), is for a wire on no list: its size, colours,
 insulation, part and ratings are typed under it, for that wire alone. What is left blank gives no result where it would be
@@ -281,9 +281,9 @@ Edit the types in **Settings ▸ Standards ▸ Wire types** like any style. **Ca
 same way and can name a core colour scheme (`harmonised`, `numbered`, `din47100`, `icea_k2`); see
 [cables.md](cables.md).
 
-Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}`,
+Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"panel","fields":{"insulation":"pvc"}}`,
 `wiretype {"wire":"<id>","value":"Signal"}`, `wiretype {"net":"<id of a wire on the net>","value":null}`,
-`wire {"points":[[10,150],[60,150]],"wire_type":"24 V DC"}`.
+`wire {"points":[[10,150],[60,150]],"wire_type":"Panel wire"}`.
 
 ## Project defaults on the topic pages
 
@@ -325,7 +325,5 @@ every page prints as it always has.
 - A device's own text style changes the height, weight and colour of its texts; the font stays the
   kind's project style's.
 - An agent cannot run `standard {"from":…}`: it names another file.
-- A change to a wire type that is a potential's default marks every page to redraw; only the page
-  on screen redraws at once.
 - A wire type chosen in the Wire tool lasts for that run of the tool.
 - Named standards other than IEC (US, one from a library file) are not available yet.

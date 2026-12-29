@@ -303,6 +303,37 @@ pub(crate) fn too_many_members() -> String {
 /// `toward` too close to `at`.
 pub(crate) const TOWARD_EQUAL: &str = "`toward` must differ from `at`";
 
+/// How far past the loose ends of its wires a cable's end is put, mm.
+const PAST_ENDS: f64 = 5.0;
+
+/// Where an end of cable `k` goes on `page` when nobody says: past the loose ends of its wires, in their middle, on the side
+/// nearest `near`. `None` when none of its wires ends loose there, or they do on several sides and `near` is not known.
+pub fn past_loose_ends(doc: &Document, page: PageId, k: CableId, near: Option<Pt>) -> Option<Pt> {
+    let loose: Vec<(Pt, Pt)> = doc
+        .routes_on(page)
+        .filter(|r| doc.cables_on_route(*r).contains(&k))
+        .filter_map(|r| doc.routes().get(&r))
+        .flat_map(|x| {
+            // Each end with the point before it.
+            let v = &x.points;
+            let ends = [v.first().zip(v.get(1)), v.last().zip(v.iter().rev().nth(1))];
+            ends.into_iter().zip(x.ends).filter(|(_, e)| *e == ecad_model::RouteEnd::Free).filter_map(|(p, _)| p)
+        })
+        .map(|(at, prev)| (*at, Pt::new(at.x - prev.x, at.y - prev.y)))
+        .collect();
+    let far = |p: &Pt| near.map_or(0.0, |n| p.dist(n));
+    let (_, way) = *loose.iter().min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)))?;
+    let same: Vec<Pt> = loose.iter().filter(|(_, d)| d.x * way.x + d.y * way.y > 0.5).map(|(p, _)| *p).collect();
+    if near.is_none() && same.len() < loose.len() {
+        return None;
+    }
+    let span = |of: fn(&Pt) -> f64| same.iter().map(of).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    let ((x0, x1), (y0, y1)) = (span(|p| p.x), span(|p| p.y));
+    let past = |lo: f64, hi: f64, way: f64| if way > 0.0 { hi + PAST_ENDS } else { lo - PAST_ENDS };
+    let at = if way.x.abs() > way.y.abs() { Pt::new(past(x0, x1, way.x), (y0 + y1) / 2.0) } else { Pt::new((x0 + x1) / 2.0, past(y0, y1, way.y)) };
+    at.is_finite().then_some(at)
+}
+
 /// Whether a `direction` end of `cable` can go on `page`: it leaves only a page it has a wire on.
 ///
 /// # Errors

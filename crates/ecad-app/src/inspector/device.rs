@@ -14,7 +14,8 @@ use ecad_widgets::tokens::{radius, space, ui_type};
 use eframe::egui::{self, Rect, Sense, pos2, vec2};
 
 use crate::inspector::widgets as w;
-use crate::inspector::{Cx, InspectorAction, fields, page_fields};
+use crate::inspector::{Cx, Inspector, InspectorAction, fields, page_fields};
+use crate::shell::arrow_tiles::{self, Asked};
 
 /// A part's card.
 const PART_CARD_H: f32 = 46.0;
@@ -75,11 +76,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     cx.sh.view = view;
 }
 
-/// The page's own section, whatever is selected; `texts`: with the texts it shows, on a page to draw on.
-pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, texts: bool, out: &mut Vec<InspectorAction>) {
+/// The page's own section, whatever is selected; the texts it shows are ticks of their own ([`super::ticks`]).
+pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
     let view = std::mem::take(&mut cx.sh.page_view);
     for s in view.sections.iter().filter(|s| s.kind == SectionKind::Page) {
-        section(ui, cx, s, texts, out);
+        section(ui, cx, s, false, out);
     }
     cx.sh.page_view = view;
 }
@@ -156,7 +157,9 @@ fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, with_texts: bool, ou
     let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().filter(|r| r.place != DevicePlace::User).partition(|r| is_text(r));
     w::section(ui, &mut folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
         for row in rows {
-            if s.kind != SectionKind::Page || !page_fields::choice(ui, insp, &row.key, writable, out) {
+            if s.kind == SectionKind::Continuation && row.key == ecad_electrical::continuations::SYMBOL_KEY {
+                arrow_symbol(ui, insp, sh, s, row, out);
+            } else if s.kind != SectionKind::Page || !page_fields::choice(ui, insp, &row.key, writable, out) {
                 fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
             }
         }
@@ -186,6 +189,19 @@ fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, with_texts: bool, ou
         });
     }
     insp.folded = folded;
+}
+
+/// The symbol a reference arrow is drawn with: its picture among those it can have, as on Add Reference's card.
+fn arrow_symbol(
+    ui: &mut egui::Ui, insp: &Inspector, sh: &mut crate::settings::sheets::PropsShared, s: &Section, row: &Row, out: &mut Vec<InspectorAction>,
+) {
+    let chosen = (!row.varies).then_some(row.value.as_str());
+    let asked = ui.add_enabled_ui(sh.writable, |ui| arrow_tiles::symbol_line(ui, "ecad.props.continuation.symbol", &insp.arrows, chosen)).inner;
+    match (asked, &s.target) {
+        (Some(Asked::Take(key)), Some(target)) => sh.edits.push((target.clone(), row.key.clone(), Some(key))),
+        (Some(Asked::GoTo(tile)), _) => out.push(InspectorAction::ArrowSymbol(tile)),
+        _ => {}
+    }
 }
 
 /// The user fields that have a name, a section of their own; none has one: no section.

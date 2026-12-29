@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::objects::styles::wire::Insulation;
+use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
 use ecad_model::objects::styles::{StyleBody, WireType};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Author, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
@@ -15,7 +16,10 @@ use crate::common::*;
 fn a_wire_type_record_is_shown_raw_and_readable() {
     let dir = TempDir::new("072g-wire-type");
     let mut l = history();
-    let w = WireType { size: WireSize::parse("6"), colours: Colours::parse("GN/YE"), insulation: Some(Insulation::Xlpe), ..WireType::default() };
+    let colours = vec![SizeColour { colours: Colours::parse("GN/YE").unwrap(), manufacturer_part_no: None }];
+    let mut sizes = WireSizes::default();
+    sizes.put(SizeLine { colours, ..SizeLine::new(WireSize::parse("6").unwrap()) }).unwrap();
+    let w = WireType { sizes, insulation: Some(Insulation::Xlpe), ..WireType::default() };
     let op = Op::SetStyle {
         layer: StyleLayer::Project,
         catalogue: StyleCatalogue::Wire,

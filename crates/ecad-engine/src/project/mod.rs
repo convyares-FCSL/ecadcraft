@@ -557,10 +557,10 @@ pub(crate) fn project_page_kept(
     }
     // The project's wire types, read once for every wire of the page.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
+    // Wire routes in their wire type's line type and weight, before the dashes of a second colour, which take the weight.
+    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Wires and cores in their colours, two-colour ones with dashes (wires.rs).
     crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
-    // Wire routes in their wire type's line type and weight.
-    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Cable slashes in the project's line for a cable.
     crate::cables::draw::style_slashes(doc, page, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.
@@ -655,10 +655,7 @@ pub(crate) fn project_page_kept(
     let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
     for part in &references {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        let mut e = device_reference_entity(&draw, part, h);
-        // A continuation's other-end text in the sheet's Ink 2.
-        crate::continuations::draw::colour(doc, part, &mut e, colours);
-        ents.push(e);
+        ents.push(device_reference_entity(&draw, part, h));
         map.insert_device_reference(part.rep, part.index, h);
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             tables.entry(part.rep).or_default().push(h);

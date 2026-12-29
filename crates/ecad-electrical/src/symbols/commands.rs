@@ -264,7 +264,12 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     }
     // A contact table's base symbol (`contact_no`…) is no device's: it needs no prefix.
     let table = c.key().is_some_and(symbols::table_rows::is_table_key);
-    let part = table || c.defaults.join == Some(ecad_model::Join::Part);
+    // A reference arrow is a drawing aid: it has no tag either, and its points are always the same two.
+    let arrow = c.defaults.family == Some(ecad_model::SymbolFamily::References);
+    let part = table || arrow || c.defaults.join == Some(ecad_model::Join::Part);
+    if arrow && let Err(e) = crate::continuations::check_arrow_points(&c.points) {
+        push(ProblemItem::Other, e.to_string());
+    }
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
         Some(px) if crate::devices::valid_prefix(px).is_none() => {
             push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
@@ -452,7 +457,9 @@ pub struct Row {
     pub rep: RepresentationId,
     pub item: ItemId,
     pub page: PageId,
-    pub component: DeviceId,
+    /// The device it is of; `None` for a reference arrow.
+    pub component: Option<DeviceId>,
+    /// The device's tag, or the arrow's name.
     pub tag: String,
     /// The version it shows now.
     pub from: DefinitionId,
@@ -470,7 +477,7 @@ fn copies_of(doc: &Document, defs: &[DefinitionId]) -> Vec<(ItemId, Representati
     for d in defs {
         for item in doc.items_using(*d) {
             let Some((rid, r)) = doc.representation_of_item(item) else { continue };
-            if r.form == Form::Symbol && matches!(r.subject, Subject::Device(_)) {
+            if r.form == Form::Symbol && matches!(r.subject, Subject::Device(_) | Subject::Aid(_)) {
                 out.push((item, rid, r.page));
             }
         }
@@ -507,7 +514,11 @@ fn wire_words(doc: &Document, t: ConnectionPointId) -> String {
 /// The row of one copy (`item` in `rid`) moving from `old` to `new`.
 fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId, old: &Definition, new: &Definition) -> Option<Row> {
     let r = doc.representations().get(&rid)?;
-    let Subject::Device(c) = r.subject else { return None };
+    let c = match r.subject {
+        Subject::Device(c) => c,
+        Subject::Aid(a) => return Some(arrow_row(doc, item, rid, r.page, a, old_id, old, new)),
+        Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) => return None,
+    };
     let placement = match &doc.items().get(&item)?.kind {
         ItemKind::Symbol(s) => s.placement,
         ItemKind::Primitive(_) => return None,
@@ -617,7 +628,34 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
         (true, true) | (false, false) => {}
     }
     let builtin = !symbols::project::is_project_symbol(old);
-    Some(Row { rep: rid, item, page: r.page, component: c, tag: crate::devices::tags::tag_words(doc, c), from: old_id, changes, clash, builtin })
+    Some(Row {
+        rep: rid,
+        item,
+        page: r.page,
+        component: Some(c),
+        tag: crate::devices::tags::tag_words(doc, c),
+        from: old_id,
+        changes,
+        clash,
+        builtin,
+    })
+}
+
+/// The row of reference arrow `a`: its points are always the same two, so only its look changes.
+#[allow(clippy::too_many_arguments)]
+fn arrow_row(
+    doc: &Document, item: ItemId, rep: RepresentationId, page: PageId, a: ecad_model::AidId, from: DefinitionId, old: &Definition, new: &Definition,
+) -> Row {
+    let mut changes = Vec::new();
+    if old.graphics != new.graphics {
+        changes.push("graphics change".into());
+    }
+    if old.texts != new.texts {
+        changes.push("text slots move".into());
+    }
+    let clash = crate::continuations::check_arrow_definition(new).err().map(|e| e.to_string());
+    let tag = crate::continuations::display_name(doc, a);
+    Row { rep, item, page, component: None, tag, from, changes, clash, builtin: !symbols::project::is_project_symbol(old) }
 }
 
 /// Every placed copy of `defs` and what moving it to `new` would do.
@@ -653,7 +691,12 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         let ItemKind::Symbol(inst) = &item.kind else { continue };
         let old = doc.definitions().get(&inst.definition).ok_or(CmdError::refused("A copy's symbol is gone."))?;
         let r = doc.representations().get(&row.rep).ok_or(CmdError::refused(GONE))?;
-        let c = row.component;
+        let Some(c) = row.component else {
+            if let Subject::Aid(a) = r.subject {
+                ops.extend(crate::continuations::redrawn(doc, a, row.rep, row.item, new_id, new));
+            }
+            continue;
+        };
         let comp = doc.devices().get(&c).ok_or(CmdError::refused("A copy's device is gone."))?;
         let mut after = item.clone();
         after.kind = ItemKind::Symbol(SymbolInstance { definition: new_id, placement: inst.placement });
@@ -1523,9 +1566,9 @@ pub struct ImpactRow {
     pub page_number: String,
     /// Its place (page and zone), `?` when it cannot be located.
     pub place: String,
-    /// Its device.
-    pub device: DeviceId,
-    /// The device's tag.
+    /// Its device (null: a reference arrow).
+    pub device: Option<DeviceId>,
+    /// The device's tag, or the arrow's name.
     pub tag: String,
     /// The version it shows now.
     pub from: DefinitionId,

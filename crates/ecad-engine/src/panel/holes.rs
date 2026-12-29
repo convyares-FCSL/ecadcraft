@@ -150,7 +150,7 @@ fn words(doc: &Document, of: PanelObject, face: Face, h: &Hole, rim: Vec<(Pt, Pt
         let short: String = note.chars().take(MOST_LETTERS).collect();
         Some((if short.len() < note.len() { format!("{}\u{2026}", short.trim_end()) } else { short }, TextKind::Description, Tone::Ink))
     };
-    let tag = h.device.map(|(_, d)| (ecad_electrical::devices::tags::tag_words(doc, d), TextKind::Tag, Tone::Ink)).or_else(note);
+    let tag = h.device.map(|(_, d)| (ecad_electrical::devices::tags::tag_words(doc, d), TextKind::PanelTag, Tone::Ink)).or_else(note);
     let (tag, under) = tag.map_or((size.clone(), None), |t| (t, Some(size)));
     Words { of, face, tag, under, whole: true, ring: false, rim }
 }

@@ -308,6 +308,16 @@ impl WireSize {
     }
 }
 
+impl WireSize {
+    /// With its unit: `2.5 mm²`, `18 AWG`.
+    pub fn shown(&self) -> String {
+        match self {
+            WireSize::Mm2(_) => format!("{self} mm\u{b2}"),
+            WireSize::Awg(_) => self.to_string(),
+        }
+    }
+}
+
 impl fmt::Display for WireSize {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

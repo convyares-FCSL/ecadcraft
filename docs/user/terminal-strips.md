@@ -43,8 +43,8 @@ a wire that runs down the page instead: clamp 1 at the top, its levels side by s
 already placed stay as they are; to turn one, select it and use **Rotate** by 90° about its middle: its wires follow.
 
 The strip's tag prints once per row or column of its blocks on a page, to the left of the first one (the leftmost of
-a row, the top one of a column), clear of wires, jumper lines and other text: at mid-height, else a little above or
-below, and reading upwards where a neighbouring wire or the page's edge leaves no room. A fuse strip's tag sits above
+a row, the top one of a column), or above it where its wires run level. It keeps that place whatever is near it:
+Checks lists one that prints over a neighbour's wire or past the frame. A fuse strip's tag sits above
 the first fuse's rating. One wire that passes the strip in two places shows the tag at both. A tag moved by hand
 stays where it was put. Each block prints its position number once (a fuse, disconnect or multi-level block beside
 clamp 2, at its lower right).

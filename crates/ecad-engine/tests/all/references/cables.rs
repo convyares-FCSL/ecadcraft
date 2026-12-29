@@ -546,33 +546,20 @@ fn interactive_forms_record_the_json_forms_transactions() {
         r.h.run("addreference", json!({"cable": r.c1.hex(), "direction": "to", "at": [65, 5]})).unwrap();
         shape(&last_ops(&mut r.h))
     };
-    // One end by hand: click the slash, To, click 65,5.
+    // One end by hand: one click on the slash. Its place is past the wires' loose ends.
     let mut r = before_reference();
     r.h.s.start("addreference").unwrap();
-    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [OneEnd/List]:");
-    r.h.s.cmdline("OneEnd").unwrap();
-    click(&mut r.h, 30.0, 7.5);
-    assert_eq!(prompt(&r.h), "Does it leave here (To) or arrive here (From)? [To/From/Undo] <To>:");
-    r.h.s.cmdline("to").unwrap();
-    assert_eq!(prompt(&r.h), "Specify reference point or [Undo]:", "no end waits, so no link is asked for");
-    click(&mut r.h, 65.0, 5.0);
+    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [TwoEnds/From/List]:");
+    click(&mut r.h, 31.0, 7.5);
     assert!(r.h.s.running.is_none(), "the command ends");
     assert_eq!(shape(&last_ops(&mut r.h)), json_ref);
     // On Field: Enter takes the end of C1 that waits, click 20,5, click 40,5.
     r.h.activate(r.field);
     let _ = r.h.s.zoom_extents();
     r.h.s.start("addreference").unwrap();
-    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [-C01/TwoEnds/List] <-C01>:");
-    // The cable by its tag: it can only arrive on a page it is not drawn on, and its ends that wait are offered.
+    assert_eq!(prompt(&r.h), "Click a wire, a cable or a free place, or type a cable or a name or [-C01/TwoEnds/From/List] <-C01>:");
+    // The cable by its tag: it can only arrive on a page it is not drawn on, so it does whatever the choice says, and its ends that wait are offered.
     r.h.s.cmdline("-C01").unwrap();
-    assert_eq!(prompt(&r.h), "Does it leave here (To) or arrive here (From)? [From/Undo] <From>:", "To is off: the cable is not on this page");
-    let off = r.h.s.current_prompt().unwrap().off;
-    assert!(matches!(off.as_slice(), [(word, why)] if word == "To" && why.contains("has no wires drawn on this page")), "{off:?}");
-    let n = r.h.s.log.len();
-    let _ = r.h.s.input(Input::Keyword("To".into()));
-    assert!(log_since(&r.h, n).contains("has no wires drawn on this page"), "asked for all the same, it is refused with the same words");
-    assert!(prompt(&r.h).starts_with("Does it leave here"), "{}", prompt(&r.h));
-    r.h.s.cmdline("f").unwrap();
     let asked = r.h.s.current_prompt().unwrap();
     assert_eq!(asked.message, "Which end is it linked to?");
     assert_eq!(asked.choices, ["2/F1  page 1 \"Supply\"".replace("2/F1", "1/F2"), "None yet".into()]);
@@ -2253,6 +2240,7 @@ fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
     }
     r.h.activate(r.supply);
     r.h.s.start("addreference").unwrap();
+    r.h.s.cmdline("TwoEnds").unwrap();
     click(&mut r.h, 30.0, 7.5);
     let _ = r.h.s.input(Input::Cancel);
     assert!(r.h.s.running.is_none());

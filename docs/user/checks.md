@@ -220,8 +220,8 @@ right**: each topic says what it does not see.
 | [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
 | [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
 | [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
-| [Two wire types are the default for one potential](checks/nets.md#two-wire-types-are-the-default-for-one-potential) | `wire-type-potential-twice` | Warning |
 | [Wire smaller than the minimum size of its potential](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) | `wire-under-minimum` | Warning |
+| [Wire of a size its terminal or ferrule does not take](checks/nets.md#wire-of-a-size-its-terminal-or-ferrule-does-not-take) | `wire-size-not-taken` | Warning |
 | [Wire length not set (set an allowance in Standards)](checks/nets.md#wire-length-not-set-set-an-allowance-in-standards) | `wire-allowance` | Note |
 
 ### Devices, tags, locations and functions
@@ -390,7 +390,7 @@ calculate is in [circuits.md](circuits.md).
 | [The cover's symbol legend does not show every symbol](checks/pages.md#the-covers-symbol-legend-does-not-show-every-symbol) | `cover-legend-cut` | Note |
 | [The cover's notes are past 40 notes of 400 characters; the rest are not shown](checks/pages.md#the-covers-notes-are-past-40-notes-of-400-characters-the-rest-are-not-shown) | `cover-notes-cut` | Warning |
 | [A value is cut in the title block](checks/pages.md#a-value-is-cut-in-the-title-block) | `title-value-cut` | Note |
-| [Text prints over other text, a wire or an arrow](checks/pages.md#text-prints-over-other-text-a-wire-or-an-arrow) | `text-over` | Warning |
+| [Text prints over something else, or past the frame](checks/pages.md#text-prints-over-something-else-or-past-the-frame) | `text-over` | Warning |
 | [Title block fields this build cannot fill](checks/pages.md#title-block-fields-this-build-cannot-fill) | `title-binding-unknown` | Note |
 | [Page sheet differs from its frame's; the frame wins](checks/pages.md#page-sheet-differs-from-its-frames-the-frame-wins) | `frame-sheet-differs` | Warning |
 | [Style not found; drawn without it](checks/pages.md#style-not-found-drawn-without-it) | `style-unknown` | Note |

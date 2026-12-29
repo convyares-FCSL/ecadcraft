@@ -166,7 +166,11 @@ fn edited(mut line: SizeLine, p: &WiresizeParams) -> Result<SizeLine, CmdError> 
         line.colours = colours;
     }
     if let Some(v) = &p.amps {
+        let most = crate::devices::ratings::parse::MAX_AMPS;
         line.amps = figure("The current", "A", v.as_ref())?.map(Amps);
+        if line.amps.is_some_and(|a| a.0 > most) {
+            return Err(CmdError::refused(format!("The current is at most {most} A.")));
+        }
     }
     if let Some(v) = &p.resistance {
         line.resistance = figure("The resistance", "Ω/km", v.as_ref())?.map(OhmsPerKm);

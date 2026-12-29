@@ -129,21 +129,21 @@ fn a_link_taken_away_parts_the_wires_that_ran_on() {
     assert!(cable_references(&h.doc()).iter().all(|r| !r.orphan));
 }
 
-/// One end by hand on a wire: click it, To; or type the name it is joined by first. The arrow stands on its loose end and points away.
+/// One end by hand is one click: on a wire its arrow stands on the loose end, the way the choice says, and waits; at a free place it
+/// stands there. A name typed first joins it.
 #[test]
-fn a_wire_by_hand_asks_the_same_steps_and_ends_in_an_arrow_with_its_direction() {
+fn one_end_of_a_wire_or_at_a_free_place_is_one_click() {
     let mut h = H::new(SEED + 1);
     h.points_at(&[(0.0, 0.0)]);
     line(&mut h, json!([[0, 0], [60, 0]]));
     let _ = h.s.zoom_extents();
     h.s.start("addreference").unwrap();
-    assert_eq!(prompt(&h), "Click a wire, a cable or a free place, or type a cable or a name or [OneEnd/List]:");
-    h.s.cmdline("OneEnd").unwrap();
-    click(&mut h, 40.0, 0.0);
-    assert_eq!(prompt(&h), "Does it leave here (To) or arrive here (From)? [To/From/Undo] <To>:");
+    assert_eq!(prompt(&h), "Click a wire, a cable or a free place, or type a cable or a name or [TwoEnds/From/List]:");
+    let shown = h.s.preview(ecad_canvas::geom::Vec2::new(40.0, 0.0));
+    assert!(!shown.is_empty(), "the arrow is shown before the click");
     let head = h.head();
-    h.s.cmdline("To").unwrap();
-    assert_eq!(h.head(), head + 1, "the wire's end is its place: nothing more is asked");
+    click(&mut h, 40.0, 0.0);
+    assert_eq!(h.head(), head + 1, "nothing more is asked");
     let made = arrows(&mut h);
     let [(a, name, direction)] = made.as_slice() else { panic!("{made:?}") };
     assert_eq!((name.as_str(), *direction), ("", Some(To)));
@@ -151,16 +151,71 @@ fn a_wire_by_hand_asks_the_same_steps_and_ends_in_an_arrow_with_its_direction() 
     assert!(wired && tail.dist(Pt::new(60.0, 0.0)) < 1e-6, "its tail is on the wire's end: {tail:?}");
     assert!(point(&mut h, *a, "2").0.x > 60.0, "it points away from the wire");
 
-    // The next two are joined by the name typed first, at free places.
-    for (x, way) in [(30.0, "To"), (90.0, "From")] {
-        h.s.cmdline("24V").unwrap();
-        h.s.cmdline(way).unwrap();
-        click(&mut h, x, 40.0);
-    }
+    // The next two are joined by the name typed first, at free places; the second arrives.
+    h.s.cmdline("24V").unwrap();
+    click(&mut h, 30.0, 40.0);
+    h.s.cmdline("From").unwrap();
+    assert!(prompt(&h).ends_with("[TwoEnds/To/List]:"), "{}", prompt(&h));
+    h.s.cmdline("24V").unwrap();
+    click(&mut h, 90.0, 40.0);
+    // And one at a free place, by its click alone.
+    let before = arrows(&mut h).len();
+    click(&mut h, 60.0, 80.0);
+    assert_eq!(arrows(&mut h).len(), before + 1);
+    let free = arrows(&mut h).into_iter().find(|(x, n, _)| n.is_empty() && x != a).unwrap();
+    assert_eq!(free.2, Some(From));
+    assert!(point(&mut h, free.0, "2").0.dist(Pt::new(60.0, 80.0)) < 1e-6, "its tip is where the click was");
+    assert!(ecad_electrical::continuations::waits(&h.doc(), free.0));
     assert_eq!(arrows(&mut h).iter().filter(|(_, n, d)| n == "24V" && *d == Some(From)).count(), 1);
     h.s.input(Input::Enter).unwrap();
     assert!(h.s.running.is_none(), "Enter ends");
     assert_eq!(h.doc().continuation_names().count(), 2);
+}
+
+/// One end of a cable is one click on it: past the loose ends of its wires, on the side of the click, and it waits.
+#[test]
+fn one_end_of_a_cable_is_one_click() {
+    let (mut h, [first, _], k) = cable();
+    h.activate(first);
+    let _ = h.s.zoom_extents();
+    let ends: Vec<Pt> = {
+        let doc = h.doc();
+        let routes = doc.routes_on(first).filter(|r| doc.cables_on_route(*r).contains(&k)).collect::<Vec<_>>();
+        routes
+            .iter()
+            .flat_map(|r| doc.routes()[r].end_points().unwrap().into_iter().zip(doc.routes()[r].ends))
+            .filter(|(_, e)| *e == RouteEnd::Free)
+            .map(|(p, _)| p)
+            .collect()
+    };
+    let right = ends.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+    h.s.start("addreference").unwrap();
+    let head = h.head();
+    click(&mut h, right - 5.0, ends.iter().find(|p| p.x == right).unwrap().y);
+    assert_eq!(h.head(), head + 1, "nothing more is asked");
+    let made = cable_references(&h.doc());
+    let [end] = made.as_slice() else { panic!("{made:?}") };
+    assert!(end.direction == To && end.orphan, "{end:?}");
+    let at = ecad_electrical::references::cables::markers_on_page(&h.doc(), first, &ecad_engine::styles::draw::LOOK)[0].at;
+    assert!(at.x > right, "past the loose ends: {at:?}");
+}
+
+/// What was selected waits for Enter, so that the way it goes can be changed first; then each wire gets its end.
+#[test]
+fn one_end_on_each_selected_wire_at_enter() {
+    let mut h = H::new(SEED + 9);
+    let page = h.first_page();
+    h.points_at(&[(0.0, 0.0), (0.0, 10.0)]);
+    let lines = [line(&mut h, json!([[0, 0], [60, 0]])), line(&mut h, json!([[0, 10], [60, 10]]))];
+    let handles = lines.map(|r| h.line_handle(page, r));
+    h.s.set_selection(handles.to_vec());
+    h.s.start("addreference").unwrap();
+    assert!(prompt(&h).starts_with("Press Enter to put it on what is selected"), "{}", prompt(&h));
+    assert!(arrows(&mut h).is_empty());
+    h.s.cmdline("From").unwrap();
+    h.s.input(Input::Enter).unwrap();
+    assert_eq!(arrows(&mut h).iter().map(|(_, _, d)| *d).collect::<Vec<_>>(), [Some(From), Some(From)]);
+    assert!(prompt(&h).starts_with("Click a wire"), "{}", prompt(&h));
 }
 
 /// Several selected wires are taken one after the other.
@@ -173,6 +228,8 @@ fn several_selected_wires_are_taken_in_turn() {
     let handles = lines.map(|r| h.line_handle(page, r));
     h.s.set_selection(handles.to_vec());
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
+    h.s.input(Input::Enter).unwrap();
     // The first one's end, joined with a free place; the next is taken by itself.
     for y in [40.0, 80.0] {
         assert!(prompt(&h).starts_with("Click the other end"), "{}", prompt(&h));

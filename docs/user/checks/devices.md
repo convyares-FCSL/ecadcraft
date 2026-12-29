@@ -370,16 +370,16 @@ symbol draws 4`.
 
 **What it means.** The table that lists a relay's contacts prints over the title block, and neither can be read there.
 
-**The rule.** A contact table you placed by hand enters the title block's strip at the foot of the page.
+**The rule.** A contact table reaches into the title block's strip at the foot of the page, whether you placed it by hand or it stands under its coil.
 
-**What it leaves out.** A table ECAD places: it always keeps clear of the title block. Tables that run over a symbol or a wire.
+**What it leaves out.** Tables that run over a symbol or a wire.
 
-**Fine.** The table under coil -K01, 30 mm above the title block. **Not fine.** Dragged down onto it: `The contact table of -K01 overlaps
+**Fine.** The table under coil -K01, 30 mm above the title block. **Not fine.** The same table under a coil 20 mm above the title block: `The contact table of -K01 overlaps
 the title block on page 105.`
 
-**To put it right.** Press **Move table…** and click a free place.
+**To put it right.** Press **Move table…** and click a free place, or move the coil up.
 
-**Settings.** None of its own.
+**Settings.** [Contact table below its coil](../references.md#contacts-and-coils), the distance for the whole project.
 
 ## Network address given twice
 

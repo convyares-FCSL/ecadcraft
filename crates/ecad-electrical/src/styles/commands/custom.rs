@@ -45,11 +45,12 @@ pub struct CustomtypeParams {
     /// With `device`: the accessory's line number (from 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u8>,
-    /// The values to set, by the keys `styles` lists for a cable type, wire type or gland type; null clears one.
+    /// The values to set, by the keys `styles` lists for a cable type, wire type or gland type; null clears one. For a wire also
+    /// `size` and `colours` (on the wire itself), and `amps`, `resistance` (Ω/km) and `manufacturer_part_no` of that size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<BTreeMap<String, Option<FieldParam>>>,
-    /// **Save as type**: the name the values are kept under on the list. A size, colour, core count, shield or part
-    /// typed on the cable or wire itself goes with them.
+    /// **Save as type**: the name the values are kept under on the list. A core count, shield or part
+    /// typed on the cable itself goes with them; a wire keeps its size and colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_as: Option<String>,
 }
@@ -190,10 +191,8 @@ fn own_values(doc: &Document, on: On) -> Vec<(String, Option<String>)> {
     let own: Vec<(&str, Option<String>)> = match on {
         On::Cable(k) => CABLE_OWN.into_iter().map(|(f, key)| (key, crate::cables::read(doc, k, f))).collect(),
         On::Gland(..) => Vec::new(),
-        On::Wire(w) => doc
-            .wires()
-            .get(&w)
-            .map_or_else(Vec::new, |w| vec![("size", w.size.map(|s| s.to_string())), ("colours", w.colours.as_ref().map(ToString::to_string))]),
+        // A wire's size and colours are its own; its type has a line for each size.
+        On::Wire(_) => Vec::new(),
     };
     own.into_iter().filter(|(_, v)| v.is_some()).map(|(k, v)| (k.to_string(), v)).collect()
 }
@@ -271,10 +270,21 @@ impl Generic for Customtype {
         cx.tag_high.catch_up(cx.ledger);
         let on = named(cx.doc, &p)?;
         let cat = on.catalogue();
-        let given = fields(cx.doc, cat, field_inputs(p.fields))?;
-        if cat.catalogue == ecad_model::StyleCatalogue::Wire && given.iter().any(|(k, _)| k == "potential") {
-            return Err(CmdError::refused("A wire's own values are no potential's default; save them as a type first."));
+        let mut inputs = field_inputs(p.fields);
+        // What is typed of a wire's size is on the wire and in the line of that size, not among its type's fields.
+        let mut of_line = Vec::new();
+        if let On::Wire(_) = on {
+            let (line, rest): (Vec<_>, Vec<_>) = inputs.into_iter().partition(|(k, _)| custom::WIRE_LINE.iter().any(|(key, _)| k == key));
+            inputs = rest;
+            of_line = line
+                .into_iter()
+                .map(|(k, v)| match v {
+                    super::styles::FieldInput::Value(t) => (k, Some(t)),
+                    super::styles::FieldInput::Clear => (k, None),
+                })
+                .collect();
         }
+        let given = fields(cx.doc, cat, inputs)?;
         let mut steps = Steps { doc: cx.doc.clone(), ops: Vec::new() };
         // Its own record: a new one, or a copy of the one another object uses as well.
         let id = match on.values(cx.doc) {
@@ -300,6 +310,16 @@ impl Generic for Customtype {
             // The cable's cores follow the ones typed here.
             steps.give(cx, on, &id)?;
         }
+        if let On::Wire(w) = on
+            && !of_line.is_empty()
+        {
+            let mut after = record(&steps.doc);
+            if let StyleBody::Wire(body) = &mut after.body {
+                let wire = custom::set_wire_line(&steps.doc, w, &of_line, body)?;
+                steps.write(on, &id, after)?;
+                steps.edit(cx, on, &CableInput::default(), |x| x.clone_from(&wire))?;
+            }
+        }
         let mut label = format!("Custom {}", cat.one.to_lowercase());
         if let Some(name) = p.save_as.as_deref().map(str::trim) {
             free_name(cx.doc, cat, name)?;
@@ -313,7 +333,7 @@ impl Generic for Customtype {
                     *cable.slot(f) = Some(None);
                 }
             }
-            steps.edit(cx, on, &cable, |w| (w.size, w.colours) = (None, None))?;
+            steps.edit(cx, on, &cable, |_| ())?;
             label = format!("New {} {name}", cat.one.to_lowercase());
         }
         let changed = !steps.ops.is_empty();

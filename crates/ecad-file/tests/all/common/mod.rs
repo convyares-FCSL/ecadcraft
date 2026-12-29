@@ -424,6 +424,20 @@ pub(crate) fn fixture() -> Fixture {
     let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
     let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
     use ecad_model::objects::aid::ReferenceDirection::{From, To};
+    // The symbol of one, with a slot for each of its three texts.
+    let head: DefinitionId = f.ids.fresh();
+    let slots = ecad_model::SlotText::ARROW.map(|text| ecad_model::TextSlot {
+        text,
+        at: Pt::new(-0.75, 0.0),
+        h: Default::default(),
+        v: Default::default(),
+        rotation: Default::default(),
+    });
+    let symbol = ecad_model::Definition {
+        texts: slots.to_vec(),
+        defaults: ecad_model::SymbolDefaults { family: Some(ecad_model::SymbolFamily::References), ..Default::default() },
+        ..ecad_model::Definition::new("Our arrow".parse().unwrap())
+    };
     f.commit(
         "Device outline, node overview and linked references",
         vec![
@@ -433,6 +447,7 @@ pub(crate) fn fixture() -> Fixture {
             Op::LinkRepresentation { id: overview, rep: drawn },
             Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
             Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
+            Op::EmbedDefinition { id: head, definition: symbol },
         ],
     );
     // A sub-part: a device named by its parent, with no tag of its own.
@@ -516,13 +531,6 @@ pub(crate) fn fixture() -> Fixture {
             // On the BOM, and sold in reels.
             pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
-            ferrule: Some(ecad_model::objects::parts::PartLine {
-                manufacturer: Some("Crimp Works".parse().unwrap()),
-                manufacturer_part_no: Some("FE-05".parse().unwrap()),
-                wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.5-1, 20-18 AWG"),
-                pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
-                ..Default::default()
-            }),
             ..Default::default()
         }),
     );
@@ -2143,6 +2151,8 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
         ferrule: Some(ecad_model::objects::parts::PartLine {
             manufacturer: Some("Crimp Works".parse().unwrap()),
             manufacturer_part_no: Some("FE-05".parse().unwrap()),
+            wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.5-1, 20-18 AWG"),
+            pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
             ..Default::default()
         }),
         ..SizeLine::new(WireSize::parse("0.5").unwrap())

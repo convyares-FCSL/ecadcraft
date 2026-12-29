@@ -309,6 +309,10 @@ pub struct AddReferenceParams {
     /// Of a wire: the arrow's rotation in degrees (default: along the loose wire that ends at `at`, else down).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Degrees>,
+    /// Of a wire: the symbol its arrow is drawn with, and its other end's too: `continuation_open`, `continuation_filled`,
+    /// `continuation_hexagon` or the key of a project symbol of the type References (default: the project's choice).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
 }
 
 impl AddReferenceParams {
@@ -327,6 +331,7 @@ impl AddReferenceParams {
             members: None,
             caption: None,
             rotation: None,
+            symbol: None,
         }
     }
 }
@@ -385,8 +390,8 @@ impl Generic for Addreference {
         if let Some(o) = &p.other {
             o.at.within(MAX_COORD, "other.at")?;
         }
-        if p.cable.is_some() && (p.name.is_some() || p.caption.is_some() || p.rotation.is_some()) {
-            return Err(CmdError::input("`name`, `caption` and `rotation` are of a wire's reference, not a cable's"));
+        if p.cable.is_some() && (p.name.is_some() || p.caption.is_some() || p.rotation.is_some() || p.symbol.is_some()) {
+            return Err(CmdError::input("`name`, `caption`, `rotation` and `symbol` are of a wire's reference, not a cable's"));
         }
         if p.cable.is_none() && (p.toward.is_some() || p.members.is_some() || matches!(p.link, Some(ReferenceLink::Auto(_)))) {
             return Err(CmdError::input("`toward`, `members` and the link `auto` are of a cable's reference"));
@@ -538,7 +543,7 @@ fn arrow(
     if let Aid::Continuation { direction, .. } = &mut aid {
         *direction = Some(p.direction);
     }
-    let symbol = crate::continuations::arrow_symbol(cx.doc, crate::continuations::PROJECT_CHOICE)?;
+    let symbol = crate::continuations::arrow_symbol(cx.doc, p.symbol.as_deref().unwrap_or(crate::continuations::PROJECT_CHOICE))?;
     let placement = arrow_place(cx.doc, page, symbol, p.direction, at, p.rotation)?;
     let mut t = crate::wires::placing::plan_tagless(cx.doc, cx.ids, page, cx.plain.clone(), symbol, placement, aid)?;
     describe(&mut t.ops, description.as_ref());

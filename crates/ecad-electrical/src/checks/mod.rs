@@ -31,7 +31,7 @@
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
 //! | a device link made or removed; a symbol of a device | also the devices linked to it and its sub-parts, whose contacts its coil may work |
-//! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table), or the default `wiring.minimum_sizes` | every net (rare and explicit) |
+//! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table) | every net (rare and explicit) |
 //! | `SetProjectSettings` marking the neutral and earth bond, or that point made or deleted | the nets with neutral on earth, and those of the marked points |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
@@ -39,6 +39,7 @@
 //! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
+//! | the parts of a strip's terminals, or the project's for every strip | the wires on that strip, or on every strip ([`wire_fits`]) |
 //! | the wire label settings, a text style, a wire type | every page's own rows |
 //! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
@@ -88,6 +89,7 @@ pub(crate) mod places;
 pub mod stored;
 mod text_over;
 pub(crate) mod view;
+mod wire_fits;
 pub mod words_check;
 
 /// The grid cell size of the geometric checks, in millimetres.
@@ -225,7 +227,7 @@ pub enum Fix {
     /// **Show rating**: select the subject in Project ▸ Wires or Cables, Rating unfolded.
     ShowRating(crate::circuits::RatedSubject),
     /// **Use 2.5 mm²**: the conductor's own `cross_section`.
-    UseSize(WireId, f64),
+    UseSize(WireId, ecad_model::objects::wire::WireSize),
     /// **Change cable type…** filtered to this size (mm²).
     PickCableType(CableId, f64),
     /// **Use Datasheet** (`rating {basis}`).
@@ -338,8 +340,8 @@ impl Check {
             | Kind::ConnectorOver
             | Kind::StyleUnknown
             | Kind::StyleLimits
-            | Kind::WireTypePotentialTwice
             | Kind::WireUnderMinimum
+            | Kind::WireSizeNotTaken
             | Kind::WireAllowance
             | Kind::PageTypeUnknown
             | Kind::FolderStartUnknown
@@ -698,7 +700,7 @@ pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
 fn changes_every_label(effect: &Effect<'_>) -> bool {
     use ecad_model::naming::keys::Area;
     matches!(effect, Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if matches!(key.area, Area::Wiring | Area::Text))
-        || matches!(effect, Effect::Settings { before, after } if before.wiring != after.wiring)
+        || matches!(effect, Effect::Settings { before, after } if before.wiring != after.wiring && before.rewired(after).is_none())
         || matches!(effect, Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire | ecad_model::StyleCatalogue::Text, .. })
         || matches!(effect, Effect::Standard { .. })
 }
@@ -708,7 +710,9 @@ fn changes_every_text(effect: &Effect<'_>) -> bool {
     use ecad_model::naming::keys::Area;
     // A default of the connectors is drawn on no page, or on those of its connectors.
     matches!(effect, Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.area != Area::Connector)
-        || matches!(effect, Effect::Settings { .. } | Effect::Style { .. } | Effect::Standard { .. })
+        || matches!(effect, Effect::Style { .. } | Effect::Standard { .. })
+        // The wire of a potential is on the pages of its own wires only ([`Scope::note_rewired`]).
+        || matches!(effect, Effect::Settings { before, after } if before.rewired(after).is_none())
         // An arrow and the rows of a contact table are drawn from a definition too, not only a device.
         || matches!(effect, Effect::Definition { before: Some(_), .. })
 }
@@ -938,6 +942,15 @@ impl Scope {
         }
     }
 
+    /// The wires that take their type, colour or size from another potential, or from one whose wire changed: their own rows,
+    /// those of their nets, and what is bought for them.
+    pub(crate) fn note_rewired(&mut self, doc: &Document, rewired: &crate::wires::given::Rewired) {
+        self.wires.extend(&rewired.wires);
+        self.old_nets.extend(rewired.wires.iter().filter_map(|w| doc.connectivity().net_of_conductor(*w)));
+        self.bought.wires.extend(&rewired.wires);
+        self.text_pages.extend(&rewired.pages);
+    }
+
     /// The pages whose references read otherwise.
     pub(crate) fn note_references(&mut self, pages: &ecad_model::document::view::PageSet) {
         match pages.as_option() {
@@ -1054,6 +1067,9 @@ impl Scope {
                     let placed = std::iter::once(*id).chain(doc.all_sub_parts_of(*id));
                     self.wires.extend(placed.flat_map(|c| between_enclosures::wires_at(doc, c)));
                 }
+                if before.zip(*after).is_some_and(|(b, a)| wire_fits::terminals_differ(b, a)) {
+                    self.wires.extend(between_enclosures::wires_at(doc, *id));
+                }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
                     self.node(doc, Node::ConnectionPoint(t));
@@ -1124,8 +1140,8 @@ impl Scope {
                     self.wires.extend(cable.cores.iter().filter_map(|m| m.wire()));
                 }
                 let cores: Vec<_> = before.iter().chain(after.iter()).flat_map(|c| c.cores.iter()).filter_map(|m| m.wire()).collect();
-                // A wire that becomes a core, or is one no more, has a minimum size or none: only a typed size has a row.
-                for w in cores.iter().filter(|w| crate::wires::minimum::typed(doc, **w).is_some()) {
+                // A wire that becomes a core, or is one no more, has a smallest size or none: only a typed size has a row.
+                for w in cores.iter().filter(|w| doc.wires().get(*w).is_some_and(|x| x.size.is_some())) {
                     self.node(doc, Node::Wire(*w));
                 }
                 self.wires.extend(cores);
@@ -1176,14 +1192,18 @@ impl Scope {
                     }
                 }
             }
+            // Another wire for a potential: its wires are named apart ([`Scope::note_rewired`]).
+            Effect::Settings { before, after } if before.rewired(after).is_some() => {}
             // Only the numbering and potential settings change what checks find; sheet, page
             // numbering and reference style change where rows say they are; label looks
             // (colour style, height), tag settings and units change nothing here.
             Effect::Settings { before, after } => {
-                // A table the user placed may enter or leave the
-                // title block when the project's sheet changes.
-                if before.sheet != after.sheet {
-                    self.devices.extend(crate::references::devices::read::placed_tables(doc));
+                // A contact table may enter or leave the title block when the project's sheet, or where its tables go, changes.
+                if before.sheet != after.sheet || before.contact_mirror != after.contact_mirror {
+                    self.devices.extend(crate::references::devices::read::with_tables(doc));
+                }
+                if before.strips.terminal_parts != after.strips.terminal_parts {
+                    self.wires.extend(wire_fits::on_strips(doc));
                 }
                 let (b, a) = (&before.wiring, &after.wiring);
                 if b.neutral_earth_bond != a.neutral_earth_bond {
@@ -1247,14 +1267,17 @@ impl Scope {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| crate::devices::supply::is_compared(&d.device_type)).map(|(c, _)| *c));
             }
+            // What every contact table prints, and how far down it stands: whether it reaches the title block.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+                if crate::references::devices::read::every_table_key(key.raw) || crate::references::devices::read::table_text_key(key.raw) =>
+            {
+                self.relocate = true;
+                self.devices.extend(crate::references::devices::read::with_tables(doc));
+            }
             // How cables are drawn: a cable drawn as text has no slash to check.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());
-            }
-            // The minimum sizes of the potentials' wires.
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::MINIMUM_SIZES.key => {
-                self.all = true;
             }
             // How a sub-part and a slot in a node are named.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if crate::devices::tags::names_by_device(key.raw) => {
@@ -1350,14 +1373,11 @@ impl Scope {
                     }
                 }
             }
-            // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
-            | Effect::CheckChoice
-            | Effect::BomOrder
-            | Effect::OutputSet
-            | Effect::Report => {}
+            // What the ferrule of each size takes.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, id, .. } => self.wires.extend(wire_fits::of_type(doc, id)),
+            Effect::Standard { .. } => self.wires.extend(doc.wires().keys().copied()),
+            // Other style records reach only the style rows (above).
+            Effect::Style { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet | Effect::Report => {}
         }
     }
 

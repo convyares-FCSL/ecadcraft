@@ -50,6 +50,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("do", 0x0000_ecad_0018_5ea1_0000_0000_0001_0012),
     ("continuation", 0x0000_ecad_0018_5ea1_0000_0000_0001_0014),
     ("continuation_filled", 0x0000_ecad_0018_5ea1_0000_0000_0001_0016),
+    ("continuation_hexagon", 0x0000_ecad_0018_5ea1_0000_0000_0001_0018),
     ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
     ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
     ("power1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0113),
@@ -225,10 +226,10 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // The 22 basic symbols (with the two continuations and the PE terminal block), the families'
+    // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3), channel cells (7) and a slot's terminal (1).
-    assert_eq!(STARTERS.len(), 22 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1);
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS {
         let n = s.id.0 - DEF_BASE;
@@ -393,8 +394,9 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "182d8b933e07e2e673e1e537cd76e15b601cfc6154f2d2a2d1510363b4590539"),
         ("do", "91a035785d36de6713a2f83ed3ea3b8b74451df61c5bd56d53d3a31d92cd08fb"),
-        ("continuation", "6fa72311c7b910c04fc8118464a34d0645c749ec7527de7d82ccbd2112cd7153"),
-        ("continuation_filled", "2f950b2e929fc32ccae5198e2036b4d65d1294efceb0b05664c0b028536eee50"),
+        ("continuation", "12effdd99dc4889b8f1d65a14743fd75e6ca80a5269e586297df9c647c723be5"),
+        ("continuation_filled", "9ed210d4b6b489989b28b09a9276b0109f1645c4e6c3d273c719be288a15ffa4"),
+        ("continuation_hexagon", "483ee3d97420ea170be75d8ca50c5c1414b4342158f7fce34a2e604f347303e4"),
     ];
     // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS.iter().filter(|s| (s.id.0 - DEF_BASE) >> 8 == 0).collect();

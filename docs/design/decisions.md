@@ -201,7 +201,8 @@ As in [`layout.md`](layout.md), and:
   electrically sensible.
 - A join that would short two potentials, or bring two different fixed wire numbers together, is refused with a
   way out.
-- A wire type names the potential it is the default for; two wire types naming one potential is refused.
+- A potential names its wire: type, colour, smallest size and look. A wire type names no potential, and a wire stores only what
+  was set by hand ([Wires](wires.md)).
 - Wire colours are IEC 60757 codes by default, with a three-letter style and free text allowed.
 
 ## 13. Pages, sheets and references

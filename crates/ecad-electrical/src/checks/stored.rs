@@ -47,6 +47,8 @@ pub(super) struct Touched {
 /// Add what `effect` reaches.
 pub(super) fn note(touched: &mut Touched, effect: &Effect<'_>) {
     let holder = match effect {
+        // No stored value is read against what wire a potential takes.
+        Effect::Settings { before, after } if before.rewired(after).is_some() => return,
         // A row names its object, and a name has its location and function in it.
         Effect::Settings { .. } | Effect::Project { .. } | Effect::Designation { .. } | Effect::Standard { .. } | Effect::Style { .. } => {
             touched.all = true;

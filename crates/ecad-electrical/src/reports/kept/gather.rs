@@ -3,6 +3,7 @@
 use rayon::prelude::*;
 
 use super::*;
+use crate::styles::wire::WireFrom;
 
 impl ReportModels {
     pub(super) fn add_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
@@ -139,17 +140,16 @@ impl ReportModels {
         let pot = net.map(|n| ecad_model::connectivity::wiring::net_potential(doc, n));
         // The wire's type gives what the wire has none of its own.
         let draw = cx.draws.draw(doc, w);
-        let cross_section = draw.cross_section.as_ref().map(|v| v.0.clone());
-        let colour = draw.colour.as_ref().map(|v| v.0.to_string());
-        let colour_own = draw.colour.as_ref().is_some_and(|v| v.1 == ecad_model::registry::Source::Object);
-        let cross_section_own = draw.cross_section.as_ref().is_some_and(|v| v.1 == ecad_model::registry::Source::Object);
+        let cross_section = draw.size_text();
+        let colour = draw.colour_text();
+        let colour_own = draw.colour.as_ref().is_some_and(|v| v.1 == WireFrom::Hand);
+        let cross_section_own = draw.cross_section.as_ref().is_some_and(|v| v.1 == WireFrom::Hand);
         let wire_type = draw.wire_type.clone().map(|id| {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
         });
         let cut = crate::reports::wire_types::is_cut(doc, w);
-        let part = if cut { crate::reports::supply::WirePart::of_wire(doc, &cx.draws, &draw) } else { None };
-        let bought_as = if cut { cx.draws.bought_as(doc, &draw) } else { None };
+        let part = if cut { crate::reports::supply::WirePart::of_wire(doc, &draw) } else { None };
         let cores = crate::reports::cores_of_wire(doc, w);
         let joined = |of: fn(&(ecad_model::CableId, String, String)) -> &str| cores.iter().map(of).collect::<Vec<_>>().join(", ");
         let cable = joined(|c| c.1.as_str());
@@ -181,7 +181,6 @@ impl ReportModels {
             colour_own,
             cross_section_own,
             part,
-            bought_as,
             length: cond.length.map(|l| Qty(l.0)),
             ferrule: None,
             cable,
@@ -193,60 +192,32 @@ impl ReportModels {
     }
 
     /// The ferrules on the wires, once every wire is added: one for each end of a wire that lands on a point of a device. It is
-    /// the ferrule of the wire type the wire is bought by, else its own type's while the wire is of that type's size. A wire of
-    /// another size whose own type names a ferrule takes one of its size, with no part. A cable's core and a busbar's run have
+    /// the ferrule its wire type gives its size; a size the type gives none has none. A cable's core and a busbar's run have
     /// none.
     pub(super) fn add_ferrules(&mut self, doc: &Document) {
-        /// What one wire type says: its ferrule, when it names one, and its size.
-        struct OfType {
-            part: Option<ecad_model::objects::parts::PartLine>,
-            size: String,
-        }
-        #[derive(PartialEq, Eq, PartialOrd, Ord)]
-        enum By {
-            Type(ecad_model::StyleRef),
-            Size(String),
-        }
-        let mut types: BTreeMap<ecad_model::StyleRef, OfType> = BTreeMap::new();
+        type Of = (ecad_model::StyleRef, String);
+        let mut parts: BTreeMap<Of, Option<ecad_model::objects::parts::PartLine>> = BTreeMap::new();
         // The first wire of each ferrule, and how many ends it is on.
-        let mut counted: BTreeMap<By, (WireId, usize)> = BTreeMap::new();
+        let mut counted: BTreeMap<Of, (WireId, usize)> = BTreeMap::new();
         for (w, row) in &mut self.wires {
-            let Some((own, _)) = &row.wire_type else { continue };
-            for id in [Some(own), row.bought_as.as_ref()].into_iter().flatten() {
-                if !types.contains_key(id) {
-                    let part = Some(crate::styles::wire::ferrule(doc, id)).filter(ecad_model::objects::parts::PartLine::is_bought);
-                    let size = crate::styles::wire::size_of_type(doc, id).map(|s| crate::styles::wire::size_as_stored(&s)).unwrap_or_default();
-                    types.insert(id.clone(), OfType { part, size });
-                }
+            let (Some((id, _)), Some(size)) = (&row.wire_type, &row.cross_section) else { continue };
+            if !crate::reports::wire_types::is_cut(doc, *w) {
+                continue;
             }
-            let named = |id: &ecad_model::StyleRef| types.get(id).filter(|t| t.part.is_some());
-            let by = if let Some(id) = row.bought_as.as_ref().filter(|id| named(id).is_some()) {
-                By::Type(id.clone())
-            } else {
-                let Some(of_own) = named(own).filter(|_| crate::reports::wire_types::is_cut(doc, *w)) else { continue };
-                let size = row.cross_section.as_deref().map(crate::styles::wire::size_as_stored).unwrap_or_default();
-                if size == of_own.size {
-                    By::Type(own.clone())
-                } else if size.is_empty() {
-                    continue;
-                } else {
-                    By::Size(size)
-                }
-            };
-            if let By::Type(id) = &by {
-                row.ferrule = named(id).and_then(|t| t.part.as_ref()).and_then(|part| {
-                    let words = part.description.as_ref().map(|t| t.as_str());
-                    part.manufacturer_part_no().or(part.supplier_part_no()).or(words).or(part.manufacturer()).or(part.supplier()).map(str::to_string)
-                });
-            }
-            counted.entry(by).or_insert((*w, 0)).1 += [&row.from, &row.to].into_iter().filter(|e| e.device.is_some()).count();
+            let of = (id.clone(), size.clone());
+            let part = parts.entry(of.clone()).or_insert_with(|| {
+                let line = crate::styles::wire::size_line(doc, id, ecad_model::objects::wire::WireSize::parse(size)?)?;
+                line.ferrule.filter(ecad_model::objects::parts::PartLine::is_bought)
+            });
+            let Some(part) = part else { continue };
+            let words = part.description.as_ref().map(|t| t.as_str());
+            row.ferrule =
+                part.manufacturer_part_no().or(part.supplier_part_no()).or(words).or(part.manufacturer()).or(part.supplier()).map(str::to_string);
+            counted.entry(of).or_insert((*w, 0)).1 += [&row.from, &row.to].into_iter().filter(|e| e.device.is_some()).count();
         }
-        for (by, (first, ends)) in counted.into_iter().filter(|(_, (_, ends))| *ends > 0) {
-            let (words, part) = match by {
-                By::Type(id) => (Sentence::new("Ferrule"), types.get_mut(&id).and_then(|t| t.part.take()).unwrap_or_default()),
-                By::Size(size) => (Sentence::new("Ferrule {size}").with("size", size), Default::default()),
-            };
-            if let Some(e) = read::panel_entry(Owner::Ferrules(first), None, words, &part, Qty::count(ends), false) {
+        for (of, (first, ends)) in counted.into_iter().filter(|(_, (_, ends))| *ends > 0) {
+            let Some(part) = parts.remove(&of).flatten() else { continue };
+            if let Some(e) = read::panel_entry(Owner::Ferrules(first), None, Sentence::new("Ferrule"), &part, Qty::count(ends), false) {
                 self.add_entry(e);
             }
         }

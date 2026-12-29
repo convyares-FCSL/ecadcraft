@@ -854,9 +854,9 @@ fn showtext_refusals() {
     let mut f = fixture_c(0x7031_0503);
     refused(&mut f.h, "showtext", json!({"kind": "x", "show": "off"}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "point_label", "show": "first"}), "first");
-    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", or null");
+    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", \"differs\", or null");
     // `reference` and `location` are page and project kinds only.
-    refused(&mut f.h, "showtext", json!({"kind": "reference", "show": "off", "device": f.k1.hex()}), "tag");
+    refused(&mut f.h, "showtext", json!({"kind": "wire_label", "show": "off", "device": f.k1.hex()}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "location", "show": "off", "representation": f.r1[0].hex()}), "tag");
     let ghost = "0123456789abcdef0123456789abcdef";
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "representation": ghost}), &format!("No representation {ghost}."));
@@ -1546,8 +1546,11 @@ fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
         for f in ["label", "group", "kind", "builtin", "levels", "value", "from"] {
             assert!(r.get(f).is_some(), "{key} has {f}: {r}");
         }
-        // `page.type` is page level only.
-        assert!(key == "page.type" || r["levels"].to_string().to_lowercase().contains("project"), "every entry allows Project: {r}");
+        // `page.type` is page level only, and `wire.type` is a wire's own.
+        assert!(
+            ["page.type", "wire.type"].contains(&key) || r["levels"].to_string().to_lowercase().contains("project"),
+            "every entry allows Project: {r}"
+        );
         assert_eq!(r["value"], r["builtin"], "a new project resolves to the built-in: {r}");
         // The wire label height's project level is the wiring settings, which a new project has.
         if key.starts_with("text.") {

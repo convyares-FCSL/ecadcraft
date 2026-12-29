@@ -2,8 +2,8 @@
 //! part number, then the location and function.
 //!
 //! # Semantics
-//! - The places are fixed: left of an upright symbol, from its top down; above a level one; where a person moved them. They
-//!   never move, change side or drop a line to make room. A text that prints over another is a row in Checks.
+//! - The places are fixed: left of a symbol whose wires run up and down, from its top down; above one whose wires run level, so
+//!   that no text lies on its own wire; where a person moved them. They never move, change side or drop a line to make room. A text that prints over another is a row in Checks.
 //! - What a symbol starts with is its [`TextSet`]; a tick on the symbol, its device, its page or the project comes first.
 //! - The line of the coil's place is drawn as a reference ([`crate::references::devices::table::contact_text`]); here it
 //!   only takes its room.
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::devices::text_place::{self, BlockPlace};
 use crate::locations::{BoxCache, full_tag, places_beside};
-use ecad_model::look::{Look, OwnStyle, PlaceSide, RunRule, Shown, ShownPlace, TextKind, TextSet, TextStyle, TextTarget};
+use ecad_model::look::{Look, OwnStyle, PlaceSide, RunRule, Shown, ShownPlace, ShownText, TextKind, TextSet, TextStyle, TextTarget};
 use ecad_model::registry::{Scope, resolve};
 
 /// What the texts of a page's symbols read once: its location boxes, and each device's head.
@@ -64,6 +64,42 @@ pub(crate) fn target(doc: &Document, c: DeviceId, rid: RepresentationId, r: &Rep
     }
 }
 
+/// Which of its texts symbol `rep` shows, whatever says so, for the ticks of the Symbol card. The place of its coil is left out
+/// where it has none to give. Turning one on or off is the narrowest level of its default, so the drawing answers alike.
+pub fn shown_at(doc: &Document, rep: RepresentationId, m: &dyn Look) -> BTreeMap<ShownText, bool> {
+    let mut out = BTreeMap::new();
+    let Some(r) = doc.representations().get(&rep) else { return out };
+    let Subject::Device(c) = r.subject else { return out };
+    let mut read = Read::default();
+    let target = target(doc, c, rep, r, &mut read);
+    let first = target.run == RunRule::None || text_place::run_firsts(doc, r.page).contains(&rep);
+    let small = m.small_lines(doc, target, first);
+    let places = places_beside(doc, c, r, [small.function, small.location], &mut read.boxes);
+    let place = |shown: ShownPlace, said: &Option<(String, bool)>| match shown {
+        ShownPlace::Yes => true,
+        ShownPlace::No => false,
+        ShownPlace::Differs => said.as_ref().is_some_and(|(_, on)| *on),
+    };
+    let [function, location] = &places;
+    for text in ShownText::AT_SYMBOL {
+        let on = match text {
+            ShownText::Manufacturer => small.manufacturer,
+            ShownText::ManufacturerPartNo => small.part_number,
+            ShownText::DeviceLocation => place(small.location, location),
+            ShownText::Function => place(small.function, function),
+            _ => match m.shown(doc, target, text.kind()) {
+                Shown::On => true,
+                Shown::Off => false,
+                Shown::First => first,
+            },
+        };
+        if text != ShownText::Reference || crate::references::devices::classify::device(doc, c).shown_by(doc, rep).is_some() {
+            out.insert(text, on);
+        }
+    }
+    out
+}
+
 /// Whether the place of symbol `r`'s coil stands in the block under its description: nobody moved it, and the project does
 /// not put it at the other side.
 pub(crate) fn place_in_block(doc: &Document, r: &Representation, m: &dyn Look) -> bool {
@@ -91,7 +127,7 @@ pub(crate) fn lines(
         None => device.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
     };
     let small = m.small_lines(doc, target, first);
-    let full = crate::defaults::print::tag_form(doc) == crate::defaults::print::TagForm::Full;
+    let full = crate::defaults::print::tag_form(doc, target.scope()) == crate::defaults::print::TagForm::Full;
     let mut out = Vec::new();
     let tag = match half {
         Some(side) => Some(crate::connectors::half_tag(doc, c, side)),
@@ -143,16 +179,20 @@ pub(crate) fn stand(
     let sized: Vec<&Line> = lines.iter().filter(|l| l.shown || !any).collect();
     let pitch = pitch(doc);
     let h = sized.iter().map(|l| pitch * l.height).sum::<f64>() - sized.last().map_or(0.0, |l| (pitch - 1.0) * l.height);
+    let (level, top) = match r.subject {
+        Subject::Device(c) => (lies_level(doc, c, r, def, pl), above_labels(doc, c, r, hi.y, m)),
+        _ => (!vertical(pl), hi.y),
+    };
     let (at, halign, valign) = match mine.place {
         Some(place) if mine.stored => text_place::placed(place, pl, lo, hi, gap)?,
         // A strip's: the tag is level with its terminal, and the other lines hang from it.
-        Some(ecad_model::Place::Anchor(side)) => {
+        Some(ecad_model::Place::Anchor(side)) if !level => {
             let (at, ha, va) = text_place::beside(lo, hi, side, gap);
             let first = sized.first().map_or(0.0, |l| l.height);
             if va == VAlign::Middle && mine.rotation.is_upright() { (Pt::new(at.x, at.y + first / 2.0), ha, VAlign::Top) } else { (at, ha, va) }
         }
-        _ if vertical(pl) => (Pt::new(lo.x - gap, hi.y), HAlign::Right, VAlign::Top),
-        _ => (Pt::new((lo.x + hi.x) / 2.0, hi.y + gap), HAlign::Center, VAlign::Bottom),
+        _ if !level => (Pt::new(lo.x - gap, hi.y), HAlign::Right, VAlign::Top),
+        _ => (Pt::new((lo.x + hi.x) / 2.0, top + gap), HAlign::Center, VAlign::Bottom),
     };
     let turn = mine.rotation;
     // A turned block's box on the page: its lines side by side, as tall as its longest line.

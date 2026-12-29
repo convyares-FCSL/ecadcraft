@@ -37,15 +37,21 @@ impl App {
                 return Some(e);
             }
         }
-        let r = self.run_line(text);
+        let r = self.run_command_line(text);
         if r.is_none() {
             self.command.hint = None;
         }
         r
     }
 
-    /// Run one command line through the command path, as the command field does.
+    /// Run the command line of what a person did on a screen. One that gives a potential another wire, and so changes the
+    /// wires that take it, is asked about first ([`crate::shell::sure`]) and refuses nothing here: a screen asks nothing itself.
     pub(crate) fn run_line(&mut self, text: &str) -> Option<String> {
+        if self.asks_rewiring(text) { None } else { self.run_command_line(text) }
+    }
+
+    /// Run one command line through the command path at once, as the command field does.
+    pub(crate) fn run_command_line(&mut self, text: &str) -> Option<String> {
         self.cad.session.echo(tr!("commands.run.command_text", text = text.to_string()));
         let r = self.cad.cmdline(text);
         if let Some(e) = &r {
@@ -239,11 +245,15 @@ impl App {
             return r.map_err(AppError::refused);
         }
         // A reference arrow needs its To or From and its link, which Add reference asks for.
-        if let crate::library::search::Pick::Symbol(k) = &pick
-            && k.is_continuation()
-        {
-            self.command.focus_drawing = true;
-            return self.start_command("addreference");
+        let arrow = match &pick {
+            crate::library::search::Pick::Symbol(k) if k.is_continuation() => {
+                ecad_electrical::continuations::built_in_arrows().find(|(_, a)| a == k).map(|(word, _)| word.to_string())
+            }
+            crate::library::search::Pick::Project(k) => self.arrow_symbols().iter().find(|a| a.key.eq_ignore_ascii_case(k)).map(|a| a.key.clone()),
+            _ => None,
+        };
+        if let Some(key) = arrow {
+            return self.start_reference_with(key);
         }
         let text = match pick {
             crate::library::search::Pick::Symbol(k) => k.to_string(),

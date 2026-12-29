@@ -26,26 +26,18 @@ fn coil_with_contacts(c: &mut Client, at: [f64; 2]) -> String {
 }
 
 #[test]
-fn an_automatic_table_clears_the_title_block() {
+fn a_table_below_its_coil_stays_and_one_over_the_title_block_is_a_check() {
     let mut c = writer(WRITER_SEED);
-    // Low on the page: the table below the coil would cross the title block (top line 50 mm).
-    let k = coil_with_contacts(&mut c, [75.0, 70.0]);
-    let t = c.exec("contacts", json!({"device": k}));
-    assert_eq!(t["table"]["shown"], json!("right"), "{t}");
-    assert_eq!(t["table"]["placement"], json!("auto"), "{t}");
-    assert!(t["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-6, "{t}");
-    // At the right edge there is no room to its right either: lifted.
-    let k2 = coil_with_contacts(&mut c, [400.0, 62.0]);
-    let t = c.exec("contacts", json!({"device": k2}));
-    assert_eq!(t["table"]["shown"], json!("lifted"), "{t}");
-    assert!(t["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-6, "{t}");
-    // High on the page nothing moves.
-    let k3 = coil_with_contacts(&mut c, [75.0, 220.0]);
-    let t = c.exec("contacts", json!({"device": k3}));
-    assert_eq!(t["table"]["shown"], json!("as placed"), "{t}");
-    // No checks row for an automatic table.
+    // Low on the page the table below the coil crosses the title block (top line 50 mm); high on the page it does not.
+    let low = coil_with_contacts(&mut c, [75.0, 70.0]);
+    let high = coil_with_contacts(&mut c, [75.0, 220.0]);
+    let table = |c: &mut Client, k: &str| c.exec("contacts", json!({"device": k}))["table"].clone();
+    let (l, h) = (table(&mut c, &low), table(&mut c, &high));
+    assert_eq!((&l["placement"], &h["placement"]), (&json!("below"), &json!("below")), "{l} {h}");
+    let top = |t: &Value| t["top"][1].as_f64().unwrap();
+    assert!((top(&h) - top(&l) - 150.0).abs() < 1e-6, "as far under the one coil as under the other: {l} {h}");
     let checks = c.exec("checks", json!({"kinds": ["table-over-title"]}));
-    assert_eq!(checks["checks"].as_array().map_or(0, Vec::len), 0, "{checks}");
+    assert_eq!(checks["checks"].as_array().map_or(0, Vec::len), 1, "{checks}");
 }
 
 #[test]
@@ -58,7 +50,6 @@ fn a_table_the_user_placed_stays_and_is_a_check() {
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     assert!(matches!(&last.ops[..], [Op::ModifyDevice { .. }]), "{:?}", last.ops);
     let t = c.exec("contacts", json!({"device": k}));
-    assert_eq!(t["table"]["shown"], json!("as placed"), "{t}");
     assert_eq!(t["table"]["top"], json!([75.0, 45.0]), "{t}");
     let checks = c.exec("checks", json!({"kinds": ["table-over-title"]}));
     let rows = checks["checks"].as_array().cloned().unwrap_or_default();

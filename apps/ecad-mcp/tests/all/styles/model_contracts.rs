@@ -322,18 +322,19 @@ fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
     let (w, before) = {
         let mut c = create(&path);
         let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
-        assert_eq!(styles(&mut c, "wire").len(), 12);
+        assert_eq!(styles(&mut c, "wire").len(), 1);
+        for name in ["signal", "analogue"] {
+            c.exec("setstyle", json!({"catalogue": "wire", "new": true, "name": name}));
+        }
         let (_, ops) = one_by_agent_then_undo(&mut c, "wiretype", json!({"wire": w, "value": "signal"}));
         assert!(matches!(ops.as_slice(), [Op::ModifyWire { after, .. }] if after.wire_type.is_some()), "{ops:?}");
-        one_by_agent_then_undo(&mut c, "wire", json!({"points": [[0, 60], [60, 60]], "wire_type": "dc24"}));
-        one_by_agent_then_undo(
-            &mut c,
-            "setstyle",
-            json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "manufacturer_part_no": "W-05", "allowance": 1.5}}),
-        );
+        one_by_agent_then_undo(&mut c, "wire", json!({"points": [[0, 60], [60, 60]], "wire_type": "panel"}));
+        one_by_agent_then_undo(&mut c, "setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_colour": "RD", "allowance": 1.5}}));
+        let colours = json!([{"colour": "BU", "manufacturer_part_no": "W-05"}]);
+        one_by_agent_then_undo(&mut c, "wiresize", json!({"wire_type": "Panel wire", "size": "0.5", "colours": colours}));
         one_by_agent_then_undo(&mut c, "wiretype", json!({"net": w, "value": "analogue"}));
         let n = c.log().len();
-        for params in [json!({"wire": w, "value": "nope"}), json!({"wire": w, "value": "x".repeat(10_000)}), json!({"value": "dc24"})] {
+        for params in [json!({"wire": w, "value": "nope"}), json!({"wire": w, "value": "x".repeat(10_000)}), json!({"value": "panel"})] {
             c.refused("execute", json!({"command": "wiretype", "params": params}));
         }
         let m = c.refused(
@@ -357,8 +358,8 @@ fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
     let log = c.log();
     for (cmd, params) in [
         ("wiretype", json!({"wire": w, "value": "signal"})),
-        ("wire", json!({"points": [[0, 90], [60, 90]], "wire_type": "dc24"})),
-        ("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}})),
+        ("wire", json!({"points": [[0, 90], [60, 90]], "wire_type": "panel"})),
+        ("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_weight": 0.5}})),
     ] {
         assert_eq!(c.refused("execute", json!({"command": cmd, "params": params})), policy::WRITES_OFF, "{cmd}");
     }
@@ -374,32 +375,33 @@ fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
 
 /// Merge across `wire.type` and wire type records: a wire type record changed differently on both
 /// branches is one conflict named by the wire type; a conductor's wire type on one branch and the
-/// wire type's colour on the other merge cleanly.
+/// wire type's line on the other merge cleanly.
 #[test]
 fn wire_type_merges() {
     let dir = TempDir::new("t050b-merge");
     let path = dir.file("cat.ecadproj");
     let mut c = create(&path);
     let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
+    let signal = s(&c.exec("setstyle", json!({"catalogue": "wire", "new": true, "name": "signal"}))["id"]);
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option B"}));
     c.exec("wiretype", json!({"wire": w, "value": "signal"}));
-    c.exec("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "VT"}}));
+    c.exec("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_colour": "VT"}}));
     to_main(&mut c);
-    c.exec("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}}));
-    c.exec("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}}));
+    c.exec("setstyle", json!({"catalogue": "wire", "id": signal.as_str(), "fields": {"line_weight": 0.5}}));
+    c.exec("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_colour": "RD"}}));
     let pv = merge_preview(&mut c, "Option B");
     let ks = pv["conflicts"].as_array().cloned().unwrap_or_default();
     assert_eq!(ks.len(), 1, "{pv}");
-    assert!(ks[0].to_string().contains("24 V DC"), "{}", ks[0]);
+    assert!(ks[0].to_string().contains("Panel wire"), "{}", ks[0]);
     let id = s(&ks[0]["id"]);
     let r = c.exec("merge", json!({"from": "Option B", "choices": {id: "main"}}));
     assert_eq!(r["merged"], json!(true), "{r}");
     let d = c.doc();
     let cond = d.wires().iter().find(|(k, _)| k.hex() == w).map(|(_, x)| x.clone()).unwrap();
-    assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("signal"), "the branch's wire type came");
-    assert!(field(&mut c, "wire", "dc24", "colours").contains("RD"));
-    assert!(field(&mut c, "wire", "pe", "line_weight").starts_with("0.5"));
+    assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_ref(), Some(&signal), "the branch's wire type came");
+    assert!(field(&mut c, "wire", "panel", "line_colour").contains("RD"));
+    assert!(field(&mut c, "wire", &signal, "line_weight").starts_with("0.5"));
     c.ok("save", json!({}));
     verify(&path);
 }

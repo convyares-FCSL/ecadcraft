@@ -47,7 +47,7 @@ type's cores).
 
 ## Style IDs are stable; names are labels
 
-- A built-in style has a word ID, unique in its catalogue (`tag`, `box`, `pe`, `dc24`). A built-in
+- A built-in style has a word ID, unique in its catalogue (`tag`, `box`, `panel`). A built-in
   word is never renamed or reused.
 - An own style has `#` followed by 32 hex digits, allocated like every other ID, and keeps that ID in
   the standard and in every project that copies it.

@@ -147,7 +147,7 @@ pub(crate) fn connection_point_at(doc: &Document, page: PageId, at: Pt, tol: f64
 /// whose shown position changed, one of its ends moved or is fresh, or it lands on a
 /// route the ops changed (a T whose route moved away). So:
 /// - `connection_points`: every connection point whose position on the page the ops could change: those
-///   of every component whose representation on the page the ops link, unlink or change (as
+///   of every device and reference arrow whose representation on the page the ops link, unlink or change (as
 ///   recorded in the ops, before and after), or whose page item they change or remove. Points the
 ///   ops create have no earlier position, so never count as moved.
 /// - `routes`: every route the ops could change (its representation or its item changed, or the
@@ -180,8 +180,8 @@ impl Scope {
                 Subject::Route(x) => {
                     s.routes.insert(x);
                 }
-                // A continuation's point moves with its arrow.
-                Subject::Aid(_) => s.connection_points.extend(r.connection_points.keys().copied()),
+                // A reference arrow's point moves with it, as a device's do.
+                Subject::Aid(a) => s.connection_points.extend(doc.connection_points_of(a).map(|(t, _)| t)),
                 // A cable reference places its cores' named points.
                 Subject::Cable(_) => s.connection_points.extend(r.connection_points.keys().copied()),
                 Subject::Wire(_) => {}

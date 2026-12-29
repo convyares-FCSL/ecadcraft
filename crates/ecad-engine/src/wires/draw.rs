@@ -102,13 +102,14 @@ pub(crate) fn style_routes(
 }
 
 /// The dash entities of a two-colour route (handles unset): the second colour's 2 mm on / 2 mm
-/// off lines on [`DASH_LAYER`], with the route entity's `common` otherwise (its lineweight).
+/// off lines on [`DASH_LAYER`], continuous, with the route entity's `common` otherwise (its lineweight).
 /// None for a one-colour route. Also what the page check expects ([`crate::dev::verify`]).
 pub(crate) fn route_dashes(r: &crate::cables::draw::ColouredRoute, route: &Common) -> Vec<Entity> {
     use ecad_canvas::doc::color::Color;
     let Some(second) = r.colours.dashes else { return Vec::new() };
     let (on, off) = (f64::from(ecad_model::palette::wire::DASH_ON_MM), f64::from(ecad_model::palette::wire::DASH_OFF_MM));
-    let common = Common { layer: DASH_LAYER.into(), color: Color::True(crate::cables::draw::rgb(second)), ..route.clone() };
+    let color = Color::True(crate::cables::draw::rgb(second));
+    let common = Common { layer: DASH_LAYER.into(), color, linetype: Common::default().linetype, ..route.clone() };
     ecad_electrical::cables::words::dash_segments(&r.points, on, off)
         .into_iter()
         .map(|(a, b)| Entity {

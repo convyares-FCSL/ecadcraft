@@ -593,9 +593,9 @@ breaks a rule here is a read error, naming the field.
   built-in `WB`. `letter_words` is what a type letter stands for, by the letter (`{"K": "Contactors and relays"}`, 1 to 60
   characters on one line each), left out while empty. The project's own description or rating of a symbol is the project property
   `symbol.<library>/<definition>.description` (or `.rating`).
-- A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
+- A **potential** (a row of `wiring.potentials`) has an `id`, which a wire and a route name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
+  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
   potential's, `from` left out when not said) and `description`, what a person says of it (1 to 255 characters on one line).
   `look` is the parts of a wire type's `look` it has of its own. The rows are in phase order, `L1` before `L2`: a list
   sorted on screen never changes it. `follows_incoming` is `true`
@@ -628,7 +628,7 @@ breaks a rule here is a read error, naming the field.
 ### Parts and what the BOM buys
 
 - A **part line** is one thing to buy: a device's `main` part and its `accessories`, a connector half's, a loose item's, a cable's, a cable
-  type's, a gland type's, a wire type's ferrule, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
+  type's, a gland type's, the ferrule of a wire type's size, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `qty`, `unit`, `pack_size` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
@@ -647,7 +647,7 @@ breaks a rule here is a read error, naming the field.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
   or a `stock_length` there is refused. The `qty` of a strip's part is what each terminal, accessory, card or bar takes.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `pack_size` and `on_bom` (`true` or
-  `false`), and `ferrule`, a part line (its `made_by`, `bought_from`, `description` and `pack_size`), left out when it names none.
+  `false`).
 
 ### Devices
 
@@ -849,7 +849,8 @@ Each field is left out while empty.
   the aid as its subject, and one point: the top left corner of its first slot. The slots shown are read from the node, and none is stored with
   it. It has no connection points. The node may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
-  common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
+  common, NC side and NO side) or `contact_place` (where that contact is drawn). A reference arrow's symbol has `wire_number`
+  (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)
   is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`
   or `other`.
 - A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at

@@ -31,6 +31,8 @@ use crate::panel::heat::{EnclosureBudget, Temperatures};
 /// Whether `effect` may change every Power and Heat row (the slot's update map): what they are worded, placed or limited by.
 pub(crate) fn touches(effect: &Effect<'_>) -> bool {
     match effect {
+        // No source and no load is worked out from what wire a potential takes.
+        Effect::Settings { before, after } if before.rewired(after).is_some() => false,
         Effect::Page { .. }
         | Effect::Settings { .. }
         | Effect::Standard { .. }
@@ -457,7 +459,18 @@ impl Rows<'_> {
             out.push(Check { kind: Kind::PowerNoLoadData, page: None, at: None, object: Object::None, said, fix: None });
         }
         let checked = |name: &str| doc.settings().wiring.potential(name).is_none_or(|p| p.checked);
-        for (name, nets) in self.tree.unfed.iter().filter(|(name, _)| checked(name)) {
+        let mut unfed = self.tree.unfed.clone();
+        // The nets with a load are counted there; these have only breakers and supplies.
+        let conn = doc.connectivity();
+        let with_load = |n: ecad_model::NetKey| conn.net(n).is_some_and(|net| net.connection_points.iter().any(|t| load_tree::draws_at(doc, *t)));
+        for ((_, start), why) in &self.tree.not_given {
+            if let Unreached::Potential(name) = why
+                && !with_load(*start)
+            {
+                *unfed.entry(name.clone()).or_default() += 1;
+            }
+        }
+        for (name, nets) in unfed.iter().filter(|(name, _)| checked(name)) {
             // Fed by a device that is there but feeds nothing: name it rather than ask for one.
             let not_source = doc
                 .settings()

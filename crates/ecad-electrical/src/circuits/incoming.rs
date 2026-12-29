@@ -10,6 +10,8 @@
 //!   it does by any of them. With no end drawn (an arrow alone) each net of the group is.
 //! - A potential on more than one group is joined by its name only: how much of it comes by the wires of either is not known
 //!   ([`Walk::elsewhere`]).
+//! - It does not come in where something drawn leads ([`LoadTree::leads_to`]). The wires there carry what is past them all
+//!   the same, but the way to the supply is not known.
 //! - Current that goes on past a device which is not followed, to breakers that no other way feeds, is left out and said
 //!   ([`Walk::left_out`]).
 //!
@@ -23,14 +25,14 @@ use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node
 
 use super::attached::{put, take};
 use super::links::Links;
-use super::load_tree::{self, LoadTree, Walk};
+use super::load_tree::{self, LoadTree, Unreached, Walk};
 use super::trace::{Step, step};
 
 /// The most nets of one group that are each walked from.
 const MOST_STARTS: usize = 16;
 
 /// The points a device joins point `t` to, by the way the supply comes.
-pub(super) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub(crate) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     match step(doc, t) {
         Step::Cross(to) => to,
         Step::Found(..) | Step::Stop => Vec::new(),
@@ -55,7 +57,7 @@ pub(super) fn is_end(
 fn supply_can_come_in(doc: &Document, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|p| p.device()) else { return true };
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
-    !(protects || load_tree::is_load(doc, c) || load_tree::is_supplied(doc, t))
+    !(protects || load_tree::draws_at(doc, t) || load_tree::is_supplied(doc, t))
 }
 
 /// The first net of what is joined, and the net the supply comes in at.
@@ -131,6 +133,14 @@ fn is_not_fed(doc: &Paths<'_>, links: &Links, n: NetKey) -> bool {
         }
     };
     links.count_on(n) == 0 && doc.connectivity().net(n).is_some_and(|net| net.connection_points.iter().any(feeds_a_source)) && !doc.not_walked(n)
+}
+
+/// Why the incoming supply does not come in at net `start`, walked by `walk`: something drawn leads to it. Its potential, else
+/// the device that leads there.
+fn why_not_given(doc: &Document, start: NetKey, walk: &Walk) -> Option<Unreached> {
+    let device = walk.led_to.iter().find_map(|t| doc.connection_points().get(t)?.device())?;
+    let name = doc.connectivity().net(start).and_then(|net| wiring::net_potential(doc, net).name);
+    Some(name.map_or(Unreached::Past(device), |n| Unreached::Potential(doc.settings().wiring.potential(&n).map_or(n, |p| p.name.to_string()))))
 }
 
 /// What the incoming supply feeds, by the groups it comes to.
@@ -223,9 +233,16 @@ impl Incoming {
         }
         for g in to_walk {
             self.unwalk(g, tree, links, &mut was);
-            let (walks, walked_from) = self.walks(doc, links, g);
+            let (mut walks, walked_from) = self.walks(doc, links, g);
+            for (start, walk) in &mut walks {
+                let points = doc.connectivity().net(*start).into_iter().flat_map(|net| net.connection_points.iter().copied());
+                walk.led_to = points.filter(|t| tree.leads_to(doc, *t)).collect();
+            }
             for (start, walk) in walks {
                 let entry = (g, start);
+                if let Some(why) = why_not_given(doc, start, &walk) {
+                    tree.not_given.insert(entry, why);
+                }
                 links.put_incoming(entry, &walk);
                 was.entry(entry).or_insert(None);
                 tree.incoming.insert(entry, walk);
@@ -246,6 +263,7 @@ impl Incoming {
     fn unwalk(&mut self, g: NetKey, tree: &mut LoadTree, links: &mut Links, was: &mut BTreeMap<Entry, Option<Walk>>) {
         let Some(group) = self.groups.get_mut(&g) else { return };
         for e in std::mem::take(&mut group.entries) {
+            tree.not_given.remove(&e);
             if let Some(walk) = tree.incoming.remove(&e) {
                 links.take_incoming(e, &walk);
                 was.entry(e).or_insert(Some(walk));

@@ -1,6 +1,6 @@
 //! What is hard to read on the drawn pages of the demo and on pages of PLC slots, counted ([`ecad_engine::dev::page_faults`]).
 
-use ecad_engine::dev::page_faults::{Fault, Found, counts, faults_on};
+use ecad_engine::dev::page_faults::{Fault, Found, Whose, counts, faults_on};
 use ecad_model::PageId;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
@@ -168,8 +168,35 @@ pub(crate) fn sample_pages(h: &mut H) -> Vec<PageId> {
     pages
 }
 
+/// What is written at a fixed place and cannot be read on `pages` is what the Checks list says, no more and no fewer, by its
+/// words; the rest, what ECAD places itself, is what is left.
+pub(crate) fn but_what_checks_lists(h: &mut H, pages: &[PageId]) -> Vec<Found> {
+    let rows = crate::checks::text_over::rows(h);
+    let mut placed = Vec::new();
+    for page in pages {
+        let (fixed, mine): (Vec<_>, Vec<_>) = faults(h, *page).into_iter().partition(|f| f.whose == Whose::Fixed);
+        let said: Vec<String> = rows.iter().filter(|r| r.page == Some(*page)).map(|r| r.which()).collect();
+        for f in &fixed {
+            let listed = said.iter().any(|s| {
+                f.texts.iter().any(|t| s.starts_with(t.as_str())) && (s.ends_with("more") || f.texts.iter().all(|t| s.contains(t.as_str())))
+            });
+            assert!(listed, "Checks leaves out {f:?} of {said:#?}");
+        }
+        for s in &said {
+            assert!(
+                fixed.iter().chain(&mine).any(|f| f.texts.iter().any(|t| s.starts_with(t.as_str()))),
+                "Checks lists {s:?}, which is none of {fixed:#?}"
+            );
+        }
+        placed.extend(mine);
+    }
+    assert!(rows.iter().all(|r| r.page.is_some_and(|p| pages.contains(&p))), "{:#?}", crate::checks::text_over::said(&rows));
+    placed
+}
+
 /// No label ECAD places lies on another, on a symbol, on a wire not its own or past the frame, and no wire it draws goes through a
-/// symbol, along or close beside another wire, or with a bend or jog it needs not have.
+/// symbol, along or close beside another wire, or with a bend or jog it needs not have. A text at a fixed place that lies on
+/// something is a row in Checks (docs/user/checks/pages.md, "Text prints over something else, or past the frame").
 #[test]
 fn faults_of_the_sample_pages() {
     let (_t, mut h, _) = demo("faults");
@@ -179,15 +206,15 @@ fn faults_of_the_sample_pages() {
             run(&mut h, "setdefault", json!({"key": key, "value": value}));
         }
         println!("-- {name}");
-        let all = table(&mut h, &pages, true);
-        let of = |want: &dyn Fn(Fault) -> bool| Fault::ALL.iter().zip(all).filter(|(f, _)| want(**f)).map(|(_, n)| n).sum::<usize>();
-        assert_eq!(of(&|f| !f.is_label() || f == Fault::LabelOutside), 0, "{name}: {all:?}");
-        // With every text shown there is more to write on the relay page than there is room for.
-        let most = if name == "all shown" { 55 } else { 0 };
-        assert!(of(&|f| f.is_label()) <= most, "{name}: {all:?}");
-        // The Checks list says the same: nothing prints over anything until the page is too full.
-        let rows = crate::checks::text_over::rows(&mut h);
-        assert_eq!(rows.is_empty(), name != "all shown", "{name}: {:#?}", crate::checks::text_over::said(&rows));
+        table(&mut h, &pages, true);
+        let placed = but_what_checks_lists(&mut h, &pages);
+        // With the far end of every wire written too, one of the demo's names two devices on a wire that three rows cross: no
+        // stretch between them is as long as the text.
+        let long = |f: &&Found| name == "all shown" && f.fault == Fault::LabelOnWire && f.texts == ["-Q01:2, -Q11:1"];
+        let (no_room, placed): (Vec<_>, Vec<_>) = placed.iter().partition(long);
+        assert!(placed.is_empty(), "{name}: {} {placed:#?}", placed.len());
+        let said = crate::checks::text_over::said(&crate::checks::text_over::rows(&mut h));
+        assert_eq!(!no_room.is_empty(), said.iter().any(|s| s.starts_with("-Q01:2, -Q11:1 ")), "{name}: {no_room:#?} {said:#?}");
         if let Some(dir) = crate::pages::project_panel::shots() {
             let path = dir.join(format!("{name}.pdf"));
             run(&mut h, "printbook", json!({"path": path.to_string_lossy()}));
@@ -218,7 +245,7 @@ fn untidy_page(h: &mut H) -> PageId {
     run(h, "wire", json!({"points": [[60, 200], [200, 200]]}));
     run(h, "wire", json!({"points": [[80, 200], [80, 180], [90, 180], [90, 170]]}));
     // Three wires round a corner for nothing, each with a third coil's wire on it: on the way round, where it holds the wire; before
-    // it, where it doesn't; and after it, nearer to the far end only while the wire goes round.
+    // it; and after it, past the middle of the wire only once that runs straight.
     for (at, points, branch) in [
         ([300, 340], json!([[300, 145], [300, 130], [320, 130], [320, 90], [300, 90], [300, 65]]), json!([[320, 110], [340, 110], [340, 65]])),
         ([360, 385], json!([[360, 145], [360, 125], [375, 125], [375, 105], [360, 105], [360, 65]]), json!([[360, 140], [385, 140], [385, 65]])),
@@ -270,7 +297,7 @@ fn tidying_every_wire_of_a_page_leaves_its_circuit_as_it_was() {
         // What a person laid well, such as five wires in their order, is not laid again.
         assert!(page == untidy || v["changed"] == 0, "{title:?}: {v}");
         if page == untidy {
-            assert_eq!(v["message"], "Tidied 5 wires; 7 were tidy already. Left 1 wire as drawn: a better run would change the wire order.");
+            assert_eq!(v["message"], "Tidied 6 wires; 7 were tidy already.");
             assert!(n[4..].iter().all(|n| *n == 0), "{n:?}");
         }
         if let Some(dir) = crate::pages::project_panel::shots().filter(|_| v["changed"] != 0) {
@@ -312,6 +339,6 @@ fn the_wire_tab_tidies_the_selected_wires() {
     let _ = crate::pages::project_panel::take(&h, &deltas, "tidy-2-done.png");
     assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
     let said = &h.state().shell.tools.intent.note;
-    assert!(said.as_ref().is_some_and(|l| l.starts_with("Tidied 5 wires;")), "the line over the page says it: {said:?}");
+    assert!(said.as_ref().is_some_and(|l| l == "Tidied 6 wires; 7 were tidy already."), "the line over the page says it: {said:?}");
     assert!(h.state().cad.session.running.is_none(), "with wires selected it asks nothing");
 }

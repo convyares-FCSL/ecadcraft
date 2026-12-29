@@ -57,9 +57,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **net** | Everything electrically joined: connection points linked by conductors, reference arrows with the same name, and bridges inside a device. Derived from the attachments, never stored; crossings never join; a line that ends on another line (a T) joins it. |
 | **junction** | The dot drawn where a line ends on another line (a T). Drawn from the lines, never stored, and not a connection point. |
 | **reference arrow** | An arrow where a net leaves a page. It is one net with the arrow it is linked with, or else with every arrow of its name (`24V`). Files and commands call it `continuation`. |
-| **potential** | What a wire carries for numbering and defaults: `L`, `L1`…`L3`, `N`, `PE`, `24V`, `0V`. It sets the number prefix, colour and cross-section. Several nets share one potential (`24V-01`, `24V-02`). |
+| **potential** | What a wire carries for numbering and defaults: `L`, `L1`…`L3`, `N`, `PE`, `24V`, `0V`. It sets the number prefix and the wire: its type, colour and smallest size. Several nets share one potential (`24V-01`, `24V-02`). |
 | **wire number** | The number a net carries and every one of its conductors shows (`24V-07`). Automatic, or **fixed** by hand. Stored on the conductors once issued, so adding a wire never renumbers others. |
-| **wire type** | A library entry a wire refers to: its potential, size, colours, insulation, part, rating and drawn line. Built-in types (L, L1–L3, N, PE, 230 V AC L/N, 24 V, 0 V, signal, analogue) can be edited; standards and projects add their own. How its line and its label look is part of it: there is no separate wire style. In code the record is a `WireType`; a wire's choice is `wire.type`. |
+| **wire type** | The wire as its maker sells it: one insulation, in many sizes, each size with its figures and the colours it is sold in. A potential names the one its wires take; a wire can be given another. One is built in, **Panel wire**, with no figures; standards and projects add their own. How its line and its label look is part of it: there is no separate wire style. In code the record is a `WireType`; a wire's choice is `wire.type`. |
 | **cable** | A group of conductors that run together (`-W01`), made with a slash across their wires. Its members are its **cores**. Cable and device tags share one namespace. |
 | **core** | One conductor of a cable, with its core number or colour (`1`, `BK`). |
 | **not drawn** | A cable built in Project ▸ Cables that has no wires and no slash yet. It is shown as `not drawn`, never as an error. |
@@ -148,7 +148,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, handle, the opening behind a gland plate) or from a door device's datasheet (a 22.5 mm push-button hole). |
 | **fitted plate** | `PanelItemKind::FittedPlate`, `PlateUse` | A loose plate screwed to a face: a **gland plate**, a **connector plate** or a **side mounting plate**. What is put on it names it and moves with it. |
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
-| **consumable** | `OnBom::Consumables` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run, busbar and a wire type's ferrule by what they are, anything else by its tick (labels, cable ties). |
+| **consumable** | `OnBom::Consumables` | What is cut or used up and bought for the job, listed in the BOM's own group: a rail, trunking run, busbar and the ferrule of a wire's size by what they are, anything else by its tick (labels, cable ties). |
 | **stock length** | `PartLine::stock_length` | The length one piece of a part is sold in, when it is cut to length: a 2 m DIN rail. The lengths made from it are its **cuts**. |
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), and the trunking sizes (width × depth, 25 to 120 mm). |
@@ -260,7 +260,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **project symbol** | A symbol made or edited in this project. Its source reads "Project". |
 | **version** | One saved content of a symbol. Versions of one symbol share a **lineage**; the newest is what Place uses. |
 | **placed copy** | One symbol representation showing a version of a symbol. |
-| **text slot** | Where a device text (tag, description, rating…) of a placed copy goes, in the symbol's frame. |
+| **text slot** | Where a device text (tag, description, rating…) of a placed copy goes, in the symbol's frame. A reference arrow's symbol has slots for its number, place and description. |
 | **origin** (tool) | The symbol's base point, (0, 0) of its frame: the point the cursor holds when placing. Where provenance is shown it is called **source**, never origin. |
 | **update available** | A placed copy whose symbol has a newer version in the project. |
 | **clash** | A change an update cannot make to a placed copy without losing a connection. |
@@ -270,7 +270,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | Word | Means |
 | --- | --- |
 | **reference arrow** | The tagless arrow (`kind = continuation`) that joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
-| **other end** | Another arrow with the same name. An arrow shows its other ends' places past its tip (`102/C2, 103/B5`), derived, never typed. |
+| **other end** | Another arrow with the same name. An arrow shows its other ends' places (`102/C2, 103/B5`) where its symbol has the slot for them, derived, never typed. |
 | **caption** | A short text on an arrow (`TO CONTROL SUPPLY`) saying where it goes. Display only: it joins nothing. |
 | **caption run** | The arrows on one page with the same caption and direction, next to each other, drawn under one bracket with the caption. |
 

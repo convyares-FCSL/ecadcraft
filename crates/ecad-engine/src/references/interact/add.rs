@@ -1,5 +1,5 @@
 //! The interactive form of Add Reference, the same for a wire and a cable. Two ends are joined: one is clicked, then the
-//! other, on any page. Or one end is made for now: what it is of, To or From, the link, the place.
+//! other, on any page. Or one end is made alone, by one click.
 //! Like every ECAD form it only collects and resolves values; each commit runs `addreference`, or `setprop` where both ends
 //! are drawn already.
 //!
@@ -11,8 +11,12 @@
 //!   ([`ecad_electrical::references::waiting`]). The first leaves its page (To) and the other arrives (From), unless one of
 //!   them waits and says so itself. The first end is kept with the session's choice ([`crate::references::next`]).
 //! - Two wires of different potentials are joined after the person was told and said yes.
-//! - One end for now: a cable's link is one of its ends that wait on another page, or none yet. A wire's is joined later,
-//!   or by the name typed at the start.
+//! - One end alone goes the way the choice says, or the only way it can, and waits: it is not asked again. An arrow goes on the
+//!   loose end of the wire clicked, a cable's end past the loose ends of its wires on the side clicked. Its place is asked only
+//!   where nothing ends loose. A wire's may be joined by the name typed at the start.
+//! - What was selected is taken at Enter, so that the choice can be changed first; joining two ends, it is the first end at once.
+//! - A cable typed by its tag may go on from one of its ends that wait, which are offered. A name typed while two ends are joined
+//!   is one end's too, and the way it goes is asked.
 //! - A From end of a cable that is not drawn on this page yet draws its wires: the place, then their direction and length.
 //! - Of several selected wires each is asked for its link in turn. A wire added by hand asks for the next one; Enter ends.
 
@@ -50,7 +54,7 @@ const MAX_OFFERED: usize = 6;
 /// Linked to no end yet.
 const NONE_YET: &str = "None yet";
 /// What the two ways are called where a person reads them.
-const ENDS: &[(&str, &str)] = &[("OneEnd", "One end for now"), ("TwoEnds", "Join two ends")];
+const ENDS: &[(&str, &str)] = &[("OneEnd", "One end"), ("TwoEnds", "Join two ends")];
 const NOTHING_OF: &str = "That has no reference: click a wire, a cable or a free place.";
 
 /// `addreference`: step by step, from what is selected or clicked.
@@ -98,6 +102,14 @@ fn choice(s: &Session) -> Choice {
 
 fn choose_next<T>(s: &mut Session, f: impl FnOnce(&mut Choice) -> T) -> R<T> {
     crate::commands::on_any_page(s, |p, _| Ok(f(&mut p.defaults.reference)))
+}
+
+/// The symbol chosen for a wire's arrow, as `addreference` takes it; a cable's end has none.
+fn symbol(s: &Session, cable: Option<CableId>) -> Option<String> {
+    if cable.is_some() {
+        return None;
+    }
+    read(s, |p, _| Ok(p.defaults.reference.symbol_in(p.ledger.document()))).ok()
 }
 
 /// The arrow or cable end that waits and was clicked.
@@ -193,6 +205,18 @@ fn wire(doc: &Document, r: RouteId, near: Option<Pt>) -> What {
     What::Wire { at, potential: own.or_else(of_net) }
 }
 
+/// What a click at `p` takes: a waiting end, a wire or a cable, else the free place itself.
+fn under(s: &Session, p: Vec2) -> Option<What> {
+    let Some(h) = pick(s, p) else { return Some(What::Wire { at: Some(pt(p)), potential: None }) };
+    read(s, |proj, page| {
+        let m = proj.pages.get(&page).and_then(|v| v.map.get(h));
+        let doc = proj.ledger.document();
+        Ok(m.and_then(|m| waits_at(doc, m).map(What::Waits).or_else(|| what_of(doc, page, m, Some(pt(p))))))
+    })
+    .ok()
+    .flatten()
+}
+
 /// The first few, and whether there are more.
 fn offered(all: &[String]) -> (Vec<String>, bool) {
     (all.iter().take(MAX_OFFERED).cloned().collect(), all.len() > MAX_OFFERED)
@@ -229,7 +253,8 @@ impl Add {
         read(s, |p, page| Ok(plan(p.ledger.document(), page, *k, *from, Pt::new(0.0, 0.0), Pt::new(1.0, 0.0), 0.0).is_some())).unwrap_or(false)
     }
 
-    fn choose(&mut self, s: &mut Session, what: What) -> R<Step> {
+    /// The reference is of `what`, clicked at `near`.
+    fn choose(&mut self, s: &mut Session, what: What, near: Option<Pt>) -> R<Step> {
         if let What::Waits(r) = what {
             return self.go_on_from(s, r);
         }
@@ -246,9 +271,30 @@ impl Add {
             }
             self.what = Some(what);
         }
-        match self.at {
-            Some(at) if self.two(s) => self.start_at(s, at),
-            _ => Ok(Step::Continue),
+        if !choice(s).one {
+            return match self.at {
+                Some(at) if self.two(s) => self.start_at(s, at),
+                _ => Ok(Step::Continue),
+            };
+        }
+        self.direction = Some(self.way(s));
+        match &self.what {
+            Some(What::Cable(k)) => {
+                let k = *k;
+                // One typed or selected may go on from an end that waits; one clicked waits itself.
+                if near.is_none() && !self.ends(s, k, self.way(s)).is_empty() {
+                    return Ok(Step::Continue);
+                }
+                self.link = Some(Link::End(None));
+                match read(s, |p, page| Ok(rules::past_loose_ends(p.ledger.document(), page, k, near))).ok().flatten() {
+                    Some(at) => self.finish(s, at, None),
+                    None => Ok(Step::Continue),
+                }
+            }
+            _ => {
+                self.link.get_or_insert(Link::Later);
+                self.ready(s)
+            }
         }
     }
 
@@ -427,6 +473,7 @@ impl Add {
         let made = |at: Pt, page: Option<PageId>, direction, description| AddReferenceParams {
             page,
             description,
+            symbol: symbol(s, first.cable),
             ..AddReferenceParams::new(first.cable, direction, at)
         };
         let lines = match (first.end, second) {
@@ -466,7 +513,7 @@ impl Add {
             s.echo(l);
         }
         choose_next(s, |c| (c.first, c.description) = (None, String::new()))?;
-        self.next_one(s, None)
+        self.next_one(s)
     }
 
     /// The first end made alone after all: it waits.
@@ -475,42 +522,29 @@ impl Add {
         let params = AddReferenceParams {
             page: Some(first.page),
             description: text_of(first.description.clone()),
+            symbol: symbol(s, first.cable),
             ..AddReferenceParams::new(first.cable, first.direction, at)
         };
         for l in commit_of::<Addreference>(s, &params)?.messages {
             s.echo(l);
         }
         choose_next(s, |c| c.first = None)?;
-        self.next_one(s, None)
+        self.next_one(s)
+    }
+
+    /// Something else is chosen than what was selected.
+    fn leave_selected(&mut self, s: &mut Session) -> R<()> {
+        self.next.clear();
+        choose_next(s, |c| c.selected = false)
     }
 
     /// After a reference: the next selected wire, asked the same way, else the next one by hand.
-    fn next_one(&mut self, s: &mut Session, direction: Option<ReferenceDirection>) -> R<Step> {
+    fn next_one(&mut self, s: &mut Session) -> R<Step> {
         *self = Add { next: std::mem::take(&mut self.next), placed: true, ..Add::default() };
         match self.next.pop_front() {
-            Some(w) => {
-                self.direction = direction;
-                self.choose(s, w)?;
-                self.ready(s)
-            }
+            Some(w) => self.choose(s, w, None),
             None => Ok(Step::Continue),
         }
-    }
-
-    fn turn(&mut self, s: &mut Session, d: ReferenceDirection) -> R<Step> {
-        if let Some(why) = self.off(s, d) {
-            return Err(other(why));
-        }
-        self.direction = Some(d);
-        if let Some(What::Cable(k)) = &self.what
-            && self.ends(s, *k, d).is_empty()
-        {
-            self.link = Some(Link::End(None));
-        }
-        if matches!(self.what, Some(What::Wire { .. })) && self.link.is_none() {
-            self.link = Some(Link::Later);
-        }
-        self.ready(s)
     }
 
     /// Commit when nothing more is asked: the place of a wire's end is known from the wire.
@@ -543,13 +577,13 @@ impl Add {
         })
         .map_err(other)?;
         match known {
-            (Ok(k), _) => self.choose(s, What::Cable(k)),
+            (Ok(k), _) => self.choose(s, What::Cable(k), None),
             // Several cables of that tag, or a tag no cable has: not a name.
             (Err(why), n) if n > 0 || t.trim().starts_with('-') => Err(other(why)),
             (Err(_), _) => {
                 let name = ecad_electrical::wires::valid_name(t).map_err(other)?;
                 self.link = Some(Link::Name(name));
-                self.choose(s, What::Wire { at: None, potential: None })
+                self.choose(s, What::Wire { at: None, potential: None }, None)
             }
         }
     }
@@ -566,7 +600,7 @@ impl Add {
                 return Ok(Step::Continue);
             }
             (_, Input::Keyword(k)) if k == "Undo" => {
-                self.direction = None;
+                (self.what, self.direction) = (None, None);
                 return Ok(Step::Continue);
             }
             (Some(What::Cable(k)), i) => {
@@ -602,7 +636,8 @@ impl Add {
             _ => return Ok(Step::Continue),
         };
         let description = text_of(choice(s).description);
-        let params = AddReferenceParams { name, link, toward: toward.map(Point), description, ..AddReferenceParams::new(cable, direction, at) };
+        let (toward, symbol) = (toward.map(Point), symbol(s, cable));
+        let params = AddReferenceParams { name, link, toward, description, symbol, ..AddReferenceParams::new(cable, direction, at) };
         // The place is asked again when this one is refused.
         self.at = None;
         let r = commit_of::<Addreference>(s, &params)?;
@@ -613,7 +648,7 @@ impl Add {
         if cable.is_some() {
             return Ok(Step::Done);
         }
-        self.next_one(s, Some(direction))
+        self.next_one(s)
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -631,18 +666,19 @@ impl Add {
                     choose_next(s, |c| c.one = k == "OneEnd")?;
                     Ok(Step::Continue)
                 }
+                Input::Keyword(k) if k == "To" || k == "From" => {
+                    choose_next(s, |c| c.direction = if k == "To" { ReferenceDirection::To } else { ReferenceDirection::From })?;
+                    Ok(Step::Continue)
+                }
+                // What was selected, now that the choice is as it should be.
+                Input::Enter if !self.next.is_empty() => {
+                    choose_next(s, |c| c.selected = false)?;
+                    self.next_one(s)
+                }
                 Input::Point(p) => {
-                    let what = match pick(s, p) {
-                        None => Some(What::Wire { at: Some(pt(p)), potential: None }),
-                        Some(h) => read(s, |proj, page| {
-                            let m = proj.pages.get(&page).and_then(|v| v.map.get(h));
-                            let doc = proj.ledger.document();
-                            Ok(m.and_then(|m| waits_at(doc, m).map(What::Waits).or_else(|| what_of(doc, page, m, Some(pt(p))))))
-                        })
-                        .map_err(other)?,
-                    };
-                    let what = what.ok_or_else(|| other(NOTHING_OF))?;
-                    self.choose(s, what)
+                    self.leave_selected(s)?;
+                    let what = under(s, p).ok_or_else(|| other(NOTHING_OF))?;
+                    self.choose(s, what, Some(pt(p)))
                 }
                 Input::Enter => match self.waiting.take() {
                     Some((r, _)) => self.go_on_from(s, r),
@@ -657,7 +693,10 @@ impl Add {
                     self.list(s);
                     Ok(Step::Continue)
                 }
-                Input::Text(t) | Input::Keyword(t) => self.typed(s, &t),
+                Input::Text(t) | Input::Keyword(t) => {
+                    self.leave_selected(s)?;
+                    self.typed(s, &t)
+                }
                 _ => Ok(Step::Continue),
             };
         }
@@ -682,11 +721,12 @@ impl Add {
                 Input::Enter => ecad_electrical::continuations::direction_word(self.way(s)).to_ascii_lowercase(),
                 _ => return Ok(Step::Continue),
             };
-            return match word.as_str() {
-                "t" | "to" => self.turn(s, ReferenceDirection::To),
-                "f" | "from" => self.turn(s, ReferenceDirection::From),
-                _ => Err(other("Say To (it leaves here) or From (it arrives here).")),
-            };
+            self.direction = Some(match word.as_str() {
+                "t" | "to" => ReferenceDirection::To,
+                "f" | "from" => ReferenceDirection::From,
+                _ => return Err(other("Say To (it leaves here) or From (it arrives here).")),
+            });
+            return self.ready(s);
         }
         if self.link.is_none() {
             return self.link_step(s, i);
@@ -695,6 +735,8 @@ impl Add {
             (_, Input::Keyword(k)) if k == "Undo" => {
                 match self.at.take() {
                     Some(_) => {}
+                    // One end alone was asked nothing else.
+                    None if choice(s).one => (self.what, self.link, self.direction) = (None, None, None),
                     None => (self.link, self.direction) = (None, None),
                 }
                 Ok(Step::Continue)
@@ -758,7 +800,7 @@ fn say_list(s: &mut Session, lines: Vec<String>) {
 fn arrow_at(s: &Session, direction: ReferenceDirection, at: Pt) -> Vec<EntityKind> {
     read(s, |p, page| {
         let doc = p.ledger.document();
-        let symbol = ecad_electrical::continuations::arrow_symbol(doc, ecad_electrical::continuations::PROJECT_CHOICE)?;
+        let symbol = ecad_electrical::continuations::arrow_symbol(doc, &p.defaults.reference.symbol_in(doc))?;
         let place = arrow_place(doc, page, symbol, direction, at, None)?;
         let def = ecad_electrical::continuations::arrow_definition(doc, symbol)?;
         let shapes = def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &place));
@@ -800,8 +842,12 @@ impl Interactive for Add {
                 return Ok(Step::Continue);
             }
             self.next = found.into();
+            if choice(s).one && matches!(self.next.front(), Some(What::Wire { .. } | What::Cable(_))) {
+                choose_next(s, |c| c.selected = true)?;
+                return Ok(Step::Continue);
+            }
             let Some(first) = self.next.pop_front() else { return Ok(Step::Continue) };
-            if let Err(e) = self.choose(s, first) {
+            if let Err(e) = self.choose(s, first, None) {
                 s.echo(e.to_string());
             }
             Ok(Step::Continue)
@@ -833,9 +879,15 @@ impl Interactive for Add {
                 .offer(shown);
         }
         let Some(what) = &self.what else {
-            let p = Prompt::new("Click a wire, a cable or a free place, or type a cable or a name", Accept { text: true, ..Accept::POINT })
-                .kw(&[if choice(s).one { "TwoEnds" } else { "OneEnd" }, "List"])
-                .named(ENDS);
+            let choice = choice(s);
+            let accept = Accept { text: true, ..Accept::POINT };
+            let turn = ecad_electrical::continuations::direction_word(choice.direction.other());
+            let keys: &[&str] = if choice.one { &["TwoEnds", turn, "List"] } else { &["OneEnd", "List"] };
+            if !self.next.is_empty() {
+                let words = "Press Enter to put it on what is selected, or click a wire, a cable or a free place";
+                return Prompt::new(words, accept).kw(keys).named(ENDS);
+            }
+            let p = Prompt::new("Click a wire, a cable or a free place, or type a cable or a name", accept).kw(keys).named(ENDS);
             return match &self.waiting {
                 Some((_, tag)) => p.default(tag.clone()).offer(vec![tag.clone()]),
                 None => p,
@@ -845,11 +897,8 @@ impl Interactive for Add {
             return Prompt::new("Specify reference point", Accept::POINT).kw(&["Undo"]);
         }
         let Some(direction) = self.direction else {
-            let off = [("To", ReferenceDirection::To), ("From", ReferenceDirection::From)];
-            let off = off.into_iter().filter_map(|(w, d)| Some((w.to_string(), self.off(s, d)?)));
             return Prompt::new("Does it leave here (To) or arrive here (From)?", Accept::TEXT)
                 .kw(&["To", "From", "Undo"])
-                .off(off.collect())
                 .default(ecad_electrical::continuations::direction_word(self.way(s)).to_string());
         };
         match (what, &self.link) {
@@ -887,6 +936,13 @@ impl Interactive for Add {
             }
             return out;
         }
+        if self.what.is_none() {
+            let choice = choice(s);
+            return match under(s, cursor).filter(|_| choice.one) {
+                Some(What::Wire { at, .. }) => arrow_at(s, choice.direction, at.unwrap_or(pt(cursor))),
+                _ => Vec::new(),
+            };
+        }
         let (Some(direction), Some(link)) = (self.direction, &self.link) else { return Vec::new() };
         if let Link::Name(_) | Link::Later = link {
             return arrow_at(s, direction, pt(cursor));
@@ -915,6 +971,12 @@ impl Interactive for Add {
         }
         if let Some(first) = self.first.as_ref().filter(|f| f.cable.is_some()) {
             return ring_and_text(s, pt(cursor), &first.place, false, false);
+        }
+        if self.what.is_none() && choice(s).one {
+            let Some(What::Cable(k)) = under(s, cursor) else { return Vec::new() };
+            let at = read(s, |p, page| Ok(rules::past_loose_ends(p.ledger.document(), page, k, Some(pt(cursor))))).ok().flatten();
+            let Ok((text, orphan)) = read(s, |p, _| Ok(rules::next_text(p.ledger.document(), None))) else { return Vec::new() };
+            return at.map(|at| ring_and_text(s, at, &text, orphan, false)).unwrap_or_default();
         }
         let Some(Link::End(link)) = &self.link else { return Vec::new() };
         let Ok((text, orphan)) = read(s, |p, _| Ok(rules::next_text(p.ledger.document(), *link))) else { return Vec::new() };
