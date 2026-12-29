@@ -52,8 +52,6 @@ pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 pub const NOTHING: &str = "Select a row to see it here.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
-/// A cross-section's unit.
-pub(crate) const MM2: &str = "mm\u{b2}";
 
 fn first<K: Copy + Ord>(t: &ecad_widgets::table::Table<K>) -> Option<K> {
     t.selection.cursor().or_else(|| t.selection.keys().iter().next().copied())
@@ -117,17 +115,12 @@ pub(crate) struct Prop {
     pub(crate) value: String,
     /// Where it comes from (`from page`, `auto`), at the right.
     pub(crate) hint: String,
-    /// Its unit (`mm²`), whether it is the key identity value (bold) and its colour swatch.
-    pub(crate) unit: &'static str,
+    /// Whether it is the key identity value (bold) and its colour swatch.
     pub(crate) bold: bool,
     pub(crate) swatch: Option<(ecad_model::palette::Color, Option<ecad_model::palette::Color>)>,
 }
 
 impl Prop {
-    pub(crate) fn unit(mut self, unit: &'static str) -> Self {
-        self.unit = unit;
-        self
-    }
     pub(crate) fn bold(mut self) -> Self {
         self.bold = true;
         self
@@ -150,7 +143,7 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: String::new(), unit: "", bold: false, swatch: None }
+    Prop { label: label.into(), value: value.into(), hint: String::new(), bold: false, swatch: None }
 }
 
 /// What a section's last button did, in words.
@@ -726,7 +719,7 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
 
 /// One value row: the label, the value with no box, its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
-    let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
+    let decor = ecad_widgets::control::Decor { hint: &p.hint, bold: p.bold, swatch: p.swatch, ..Default::default() };
     panel::value_row(ui, &p.label, &p.value, decor);
 }
 

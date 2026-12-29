@@ -367,7 +367,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
 pub enum WireFrom {
     /// Set by hand on the wire.
     Hand,
-    /// Its net's potential's (`From potential 24V`).
+    /// Its net's potential's (`from 24V`).
     Potential(PotentialId),
     /// That of the one potential that feeds its net, which has none of its own (`from L1, which feeds it`).
     FedBy(PotentialId),
@@ -517,7 +517,7 @@ impl WireFrom {
         use crate::checks::Sentence;
         let said = match self {
             WireFrom::Hand => return Sentence::new("{value}").with("value", value),
-            WireFrom::Potential(_) => Sentence::new("{value} (from potential {potential})"),
+            WireFrom::Potential(_) => Sentence::new("{value} (from {potential})"),
             WireFrom::FedBy(_) => Sentence::new("{value} (from {potential}, which feeds it)"),
         };
         said.with("value", value).with("potential", self.row(doc).map(|p| p.name.to_string()).unwrap_or_default())

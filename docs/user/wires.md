@@ -385,7 +385,11 @@ lines are drawn. Each wire of the potential takes them.
 
 - **Type, colour and size are each on their own.** One you set on a wire by hand stays; the others still come from the
   potential. Blank at both is blank: nothing is assumed.
-- Properties says where a value comes from: `Panel wire (from potential 24V)`.
+- Properties and Wiring ▸ Wires say for each where it comes from: `Panel wire (from 24V)`, or `1 mm² (by hand)` for one of the
+  wire's own.
+- **To give one back to the potential:** in Properties, **Take its potential's** under the value; in Wiring ▸ Wires, open the cell
+  (Enter, F2 or a double-click) and pick it at the top of the list. The same lists set another by hand. From the command line:
+  `setprop` with `"value": null` for `size` and `colours`, and `wiretype` with `"value": null`.
 - **A wire past a contact, a fuse or a breaker**, with no potential of its own, takes those of the potential that feeds it:
   `Panel wire (from L1, which feeds it)`. Fed by two potentials it takes none.
 - Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand. ECAD asks first and says how
@@ -424,7 +428,7 @@ colour and the line are picked in the table's own cells too.
 | **Line pattern** | Continuous, dashed or dash-dot |
 | **Line thickness** | From 0.13 to 2 mm, or any you type |
 | **Line colour** | Black, the wire's own colour, or one colour |
-| **Labels**, **Label place** | One per net per page, every wire or none; above the line or in it |
+| **Labels**, **Label place** | One per net, every wire or none; above the line or in it |
 
 A part of the line left blank is as the wire type has it, and the row says so: `from Panel wire`, `from the project`, or `built-in`
 where neither says one. The first item of each list makes it blank again.
@@ -680,8 +684,8 @@ nets**.
   `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
 - **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
   count then reads `15 of 37 wires`.
-- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
-  Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
+- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size and
+  Wire type (each with [where it comes from](#the-wire-a-potential-takes), and picked here), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
   [wire type](styles.md#wire-types), by its part number, a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its

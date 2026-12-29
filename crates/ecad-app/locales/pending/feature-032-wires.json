@@ -28,7 +28,7 @@
     "checks.which.who_no_highest_conductor_temperature": "{who}: its wire type has no highest conductor temperature to look up",
     "checks.which.wires_no_volt_drop_no_resistance_in_type": "Wires with no volt drop, their wire type gives no resistance for the size: {n}",
     "checks.which.wires_no_volt_drop_no_temperature_in_type": "Wires with no volt drop, their wire type does not say its highest conductor temperature: {n}",
-    "checks.which.value_from_potential": "{value} (from potential {potential})",
+    "checks.which.value_from_potential": "{value} (from {potential})",
     "checks.which.value_from_potential_which_feeds_it": "{value} (from {potential}, which feeds it)",
     "inspector.n_from_p_which_feeds_it": "{n} (from {p}, which feeds it)",
     "wires.rating.no_drop.wire_resistance": "no resistance in the wire type",
@@ -54,7 +54,7 @@
     "settings.potential_wire.other_colours": "Other colours",
     "settings.potential_wire.made_in": "{wire_type}, {size}",
     "settings.potential_wire.black": "Black",
-    "settings.potential_wire.the_wires_colour": "The wire's colour",
+    "settings.potential_wire.the_wires_colour": "The wire's",
     "settings.potential_wire.thickness": "Line thickness",
     "settings.potential_wire.label_place": "Label place",
     "settings.potential_wire.not_a_thickness": "{text} is not a thickness in mm",
@@ -62,7 +62,10 @@
     "settings.potential_wire.pulse_of": "{name} of {device}",
     "settings.potential_wire.not_read": "not read: drawn",
     "settings.potential_wire.from_type": "from {wire_type}",
-    "settings.potential_wire.from_the_project": "from the project"
+    "settings.potential_wire.from_the_project": "from the project",
+    "wires.taken.by_hand": "by hand",
+    "wires.taken.value_by_hand": "{n} (by hand)",
+    "wires.taken.give_back": "Take its potential's"
   },
   "de": {
     "settings.potentials.phase": "Phase",
@@ -93,7 +96,7 @@
     "checks.which.who_no_highest_conductor_temperature": "{who}: Der Drahttyp nennt keine höchste Leitertemperatur zum Nachschlagen",
     "checks.which.wires_no_volt_drop_no_resistance_in_type": "Drähte ohne Spannungsfall, ihr Drahttyp nennt keinen Widerstand für den Querschnitt: {n}",
     "checks.which.wires_no_volt_drop_no_temperature_in_type": "Drähte ohne Spannungsfall, ihr Drahttyp nennt die höchste Leitertemperatur nicht: {n}",
-    "checks.which.value_from_potential": "{value} (aus Potenzial {potential})",
+    "checks.which.value_from_potential": "{value} (von {potential})",
     "checks.which.value_from_potential_which_feeds_it": "{value} (von {potential}, das ihn speist)",
     "inspector.n_from_p_which_feeds_it": "{n} (von {p}, das ihn speist)",
     "wires.rating.no_drop.wire_resistance": "kein Widerstand im Drahttyp",
@@ -119,7 +122,7 @@
     "settings.potential_wire.other_colours": "Andere Farben",
     "settings.potential_wire.made_in": "{wire_type}, {size}",
     "settings.potential_wire.black": "Schwarz",
-    "settings.potential_wire.the_wires_colour": "Farbe des Drahts",
+    "settings.potential_wire.the_wires_colour": "Die des Drahts",
     "settings.potential_wire.thickness": "Linienstärke",
     "settings.potential_wire.label_place": "Lage der Beschriftung",
     "settings.potential_wire.not_a_thickness": "{text} ist keine Dicke in mm",
@@ -127,7 +130,10 @@
     "settings.potential_wire.pulse_of": "{name} von {device}",
     "settings.potential_wire.not_read": "nicht gelesen: gezeichnet",
     "settings.potential_wire.from_type": "von {wire_type}",
-    "settings.potential_wire.from_the_project": "vom Projekt"
+    "settings.potential_wire.from_the_project": "vom Projekt",
+    "wires.taken.by_hand": "von Hand",
+    "wires.taken.value_by_hand": "{n} (von Hand)",
+    "wires.taken.give_back": "Wert des Potenzials nehmen"
   },
   "fr": {
     "settings.potentials.phase": "Phase",
@@ -158,7 +164,7 @@
     "checks.which.who_no_highest_conductor_temperature": "{who} : son type de fil ne donne pas la température maximale du conducteur",
     "checks.which.wires_no_volt_drop_no_resistance_in_type": "Fils sans chute de tension, leur type de fil ne donne pas de résistance pour la section : {n}",
     "checks.which.wires_no_volt_drop_no_temperature_in_type": "Fils sans chute de tension, leur type de fil ne dit pas la température maximale du conducteur : {n}",
-    "checks.which.value_from_potential": "{value} (du potentiel {potential})",
+    "checks.which.value_from_potential": "{value} (de {potential})",
     "checks.which.value_from_potential_which_feeds_it": "{value} (de {potential}, qui l'alimente)",
     "inspector.n_from_p_which_feeds_it": "{n} (de {p}, qui l'alimente)",
     "wires.rating.no_drop.wire_resistance": "pas de résistance dans le type de fil",
@@ -184,7 +190,7 @@
     "settings.potential_wire.other_colours": "Autres couleurs",
     "settings.potential_wire.made_in": "{wire_type}, {size}",
     "settings.potential_wire.black": "Noir",
-    "settings.potential_wire.the_wires_colour": "Couleur du fil",
+    "settings.potential_wire.the_wires_colour": "Celle du fil",
     "settings.potential_wire.thickness": "Épaisseur du trait",
     "settings.potential_wire.label_place": "Place du repère",
     "settings.potential_wire.not_a_thickness": "{text} n'est pas une épaisseur en mm",
@@ -192,6 +198,9 @@
     "settings.potential_wire.pulse_of": "{name} de {device}",
     "settings.potential_wire.not_read": "non lu : dessiné",
     "settings.potential_wire.from_type": "de {wire_type}",
-    "settings.potential_wire.from_the_project": "du projet"
+    "settings.potential_wire.from_the_project": "du projet",
+    "wires.taken.by_hand": "à la main",
+    "wires.taken.value_by_hand": "{n} (à la main)",
+    "wires.taken.give_back": "Prendre celle du potentiel"
   }
 }

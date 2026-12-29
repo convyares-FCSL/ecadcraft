@@ -94,14 +94,13 @@ impl Offers {
         Offers { types, words: doc.settings().wiring.colour_style() }
     }
 
-    fn type_of(&self, r: &PotentialSetting) -> Option<&TypeOffer> {
-        let id = r.wire_type.as_ref()?;
-        self.types.iter().find(|t| t.id == *id)
+    fn with_id(&self, id: Option<&str>) -> Option<&TypeOffer> {
+        self.types.iter().find(|t| Some(t.id.as_str()) == id)
     }
 
     /// The name of `r`'s wire type; its ID when the project has it no more, empty for none.
     pub(crate) fn type_name(&self, r: &PotentialSetting) -> String {
-        self.type_of(r).map(|t| crate::text::label(&t.name).to_string()).or_else(|| r.wire_type.clone()).unwrap_or_default()
+        self.with_id(r.wire_type.as_deref()).map(|t| crate::text::label(&t.name).to_string()).or_else(|| r.wire_type.clone()).unwrap_or_default()
     }
 
     /// `r`'s colour as the project writes it; empty for none.
@@ -114,19 +113,9 @@ impl Offers {
         let none = item(tr!("cables.editor.none"), "");
         let as_type = item(tr!("settings.potential_wire.as_the_wire_type"), "");
         match col {
-            WIRE_TYPE => {
-                let types = self.types.iter().map(|t| item(crate::text::label(&t.name), &t.id));
-                PickList {
-                    items: std::iter::once(none).chain(types).collect(),
-                    find: tr!("settings.potential_wire.find_a_wire_type").into(),
-                    ..PickList::default()
-                }
-            }
-            COLOUR => self.colours(r, none),
-            SMALLEST_SIZE => {
-                let sizes = self.type_of(r).into_iter().flat_map(|t| t.sizes.iter()).map(|(s, _)| item(s.shown(), s.shown()));
-                typed(std::iter::once(none).chain(sizes).collect(), tr!("settings.potential_wire.type_a_size"), size_text(r))
-            }
+            WIRE_TYPE => self.wire_types(none),
+            COLOUR => self.colours(r.wire_type.as_deref(), r.smallest_size, none),
+            SMALLEST_SIZE => self.sizes(r.wire_type.as_deref(), size_text(r), none),
             LINE => {
                 let all = [LineType::Continuous, LineType::Dashed, LineType::Dashdot].map(|l| item(line_words(l.word()), l.word()));
                 PickList { items: std::iter::once(as_type).chain(all).collect(), find: find(), ..PickList::default() }
@@ -153,20 +142,47 @@ impl Offers {
         }
     }
 
+    /// The project's wire types, after `first`.
+    fn wire_types(&self, first: PickItem) -> PickList {
+        let types = self.types.iter().map(|t| item(crate::text::label(&t.name), &t.id));
+        PickList {
+            items: std::iter::once(first).chain(types).collect(),
+            find: tr!("settings.potential_wire.find_a_wire_type").into(),
+            ..PickList::default()
+        }
+    }
+
+    /// The sizes wire type `of` is made in, after `first`, and any typed; `now` is the one held.
+    fn sizes(&self, of: Option<&str>, now: String, first: PickItem) -> PickList {
+        let sizes = self.with_id(of).into_iter().flat_map(|t| t.sizes.iter()).map(|(s, _)| item(s.shown(), s.shown()));
+        typed(std::iter::once(first).chain(sizes).collect(), tr!("settings.potential_wire.type_a_size"), now)
+    }
+
+    /// What a wire of type `of` and size `size` can be in part `col` ([`WIRE_TYPE`], [`COLOUR`] or [`SMALLEST_SIZE`]), its
+    /// potential's first; `now` is its own size.
+    pub(crate) fn of_wire(&self, col: ColumnId, of: Option<&str>, size: Option<WireSize>, now: String) -> PickList {
+        let given = item(tr!("wires.taken.give_back"), "");
+        match col {
+            WIRE_TYPE => self.wire_types(given),
+            COLOUR => self.colours(of, size, given),
+            _ => self.sizes(of, now, given),
+        }
+    }
+
     fn colour_item(&self, c: &Colours, group: &str) -> PickItem {
         PickItem { group: group.into(), swatch: swatch(&c.to_string()), ..item(c.shown(self.words), c.to_string()) }
     }
 
-    /// The colours of `r`'s wire type in its size, then every other one, then any mix typed.
-    fn colours(&self, r: &PotentialSetting, none: PickItem) -> PickList {
-        let line = self.type_of(r).zip(r.smallest_size).and_then(|(t, size)| Some((t, size, &t.sizes.iter().find(|(s, _)| *s == size)?.1)));
+    /// The colours wire type `of` has in `size`, after `first`, then every other one, then any mix typed.
+    fn colours(&self, of: Option<&str>, size: Option<WireSize>, first: PickItem) -> PickList {
+        let line = self.with_id(of).zip(size).and_then(|(t, size)| Some((t, size, &t.sizes.iter().find(|(s, _)| *s == size)?.1)));
         let made: &[Colours] = line.map_or(&[], |(_, _, colours)| colours);
         let group = line.map(|(t, size, _)| tr!("settings.potential_wire.made_in", wire_type = t.name.clone(), size = size.shown()));
         let others = if made.is_empty() { "" } else { tr!("settings.potential_wire.other_colours") };
         let rest = Colours::parse("GN/YE").into_iter().chain(singles()).filter(|c| !made.contains(c));
         let items = made.iter().map(|c| self.colour_item(c, group.as_deref().unwrap_or_default()));
         PickList {
-            items: std::iter::once(none).chain(items).chain(rest.map(|c| self.colour_item(&c, others))).collect(),
+            items: std::iter::once(first).chain(items).chain(rest.map(|c| self.colour_item(&c, others))).collect(),
             own: own(tr!("settings.potential_wire.type_a_colour")),
             find: tr!("settings.potential_wire.find_a_colour").into(),
             typed: None,
@@ -220,7 +236,7 @@ fn thickness(mm: f64) -> String {
 
 fn label_words(l: RouteLabels) -> &'static str {
     match l {
-        RouteLabels::Net => tr!("settings.sheets.one_per_net_per_page"),
+        RouteLabels::Net => tr!("settings.sheets.one_per_net"),
         RouteLabels::Each => tr!("settings.sheets.every_wire"),
         RouteLabels::None => tr!("cables.editor.none"),
         RouteLabels::Project => tr!("settings.potential_wire.as_the_project"),
@@ -292,7 +308,7 @@ impl Pulses {
     /// The pulses of the project and of potential `id`: one pass over the points and channels.
     pub(crate) fn read(doc: &Document, id: PotentialId) -> Pulses {
         let of = |all: std::collections::BTreeSet<ecad_model::objects::test_pulse::TestPulse>| {
-            let from = |d| Some(ecad_electrical::devices::tags::tag_words(doc, d)).filter(|_| doc.devices().contains_key(&d));
+            let from = |d| doc.devices().contains_key(&d).then(|| ecad_electrical::devices::tags::tag_words(doc, d));
             all.into_iter().map(|p| PulseParam { name: p.name.to_string(), from: p.from.and_then(from) }).collect::<Vec<_>>()
         };
         Pulses { known: of(pulses::known(doc)), drawn: of(pulses::drawn_on(doc, id)) }

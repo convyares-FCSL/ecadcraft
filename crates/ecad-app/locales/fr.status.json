@@ -4040,7 +4040,7 @@
     "status": "draft"
   },
   "inspector.n_from_potential_p": {
-    "en": "{n} (from potential {p})",
+    "en": "{n} (from {p})",
     "status": "draft"
   },
   "inspector.n_project_default": {
@@ -8489,14 +8489,6 @@
   },
   "wires.detail.ferrules": {
     "en": "Ferrules",
-    "status": "draft"
-  },
-  "wires.detail.from_wire_type": {
-    "en": "from wire type",
-    "status": "draft"
-  },
-  "wires.detail.from_the_wire_type": {
-    "en": "from the wire type",
     "status": "draft"
   },
   "wires.detail.from_the_drawing": {

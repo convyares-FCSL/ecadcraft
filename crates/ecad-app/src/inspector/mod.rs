@@ -48,7 +48,7 @@ pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails, PointRow};
-pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED};
+pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED, give_back_id};
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
 use std::collections::{BTreeMap, BTreeSet};
@@ -879,6 +879,16 @@ const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKi
 
 /// Where a row's value comes from (a click opens Settings there), and Reset where it is set here.
 fn origin(ui: &mut egui::Ui, row: &Row, writable: bool, out: &mut Vec<InspectorAction>) {
+    // A wire's type says in its value where it is from; one of its own is given back to the potential.
+    if let Some((_, Target::Wire(c))) = row.here
+        && row.key == ecad_model::connectivity::wiring::WIRE_TYPE
+    {
+        if row.overridden_here() && writable && device::give_back(ui, row.key) {
+            let line = crate::wires::taken::type_line(c, None);
+            out.push(InspectorAction::Run(row.key, line));
+        }
+        return;
+    }
     if writable
         && row.overridden_here()
         && let Some((level, target)) = row.here
@@ -930,12 +940,9 @@ fn style_row(
         let (id, from) = draws.wire_type(doc, c);
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
-        let potential = |p| doc.settings().wiring.potential_name(p);
-        let value = match (name, from) {
-            (Some(n), Some(styles::wire::WireFrom::Potential(p))) => tr!("inspector.n_from_potential_p", n = n, p = potential(p)),
-            (Some(n), Some(styles::wire::WireFrom::FedBy(p))) => tr!("inspector.n_from_p_which_feeds_it", n = n, p = potential(p)),
-            (Some(n), Some(styles::wire::WireFrom::Hand) | None) => n,
-            (None, _) => tr!("cables.editor.none").into(),
+        let value = match name {
+            Some(n) => crate::wires::taken::said(&n, from.or(Some(styles::wire::WireFrom::Hand)), |p| doc.settings().wiring.potential_name(p)),
+            None => tr!("cables.editor.none").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
         let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| tr!("inspector.not_found_drawn_without_a_wire_type").to_string());
@@ -1355,12 +1362,7 @@ impl Inspector {
                         // A wire's type runs `wiretype`.
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
-                                let p = ecad_electrical::wires::commands::nets::WiretypeParams {
-                                    wire: Some(c),
-                                    value: Some(Some(id.clone())),
-                                    ..Default::default()
-                                };
-                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Wiretype>(&p).map_err(AppError::from)
+                                crate::wires::taken::type_line(c, Some(id.clone()))
                             }
                             _ => setdefault_line(row.key, level, target, Some(&id)),
                         };

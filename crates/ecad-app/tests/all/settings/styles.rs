@@ -241,7 +241,7 @@ fn assert_wire_type_from_potential(h: &mut H, pot: &str, wire_type: &str) {
         .iter()
         .find(|r| r.key == "wire.type")
         .unwrap_or_else(|| panic!("a Wire type row in {:?}", rows.iter().map(|r| &r.key).collect::<Vec<_>>()));
-    assert!(cat.value.contains(wire_type) && cat.value.contains("from potential"), "{}", cat.value);
+    assert!(cat.value.contains(wire_type) && cat.value.contains("(from "), "{}", cat.value);
 }
 
 /// A selected line shows the wire it carries in the inspector (its wire type, and where that

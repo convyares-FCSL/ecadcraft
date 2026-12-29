@@ -1948,8 +1948,6 @@
   "from the project": "power.detail.from_the_project",
   "from the project root": "developer.debugger.from_the_project_root",
   "from the symbol": "inspector.layout_tab.from_the_symbol",
-  "from the wire type": "wires.detail.from_the_wire_type",
-  "from wire type": "wires.detail.from_wire_type",
   "from {name} (built-in v1)": "library.browser.from_name_built_in_v1",
   "from {standard}": "inspector.layout_tab.from_standard",
   "fuse terminal": "commands.actions.fuse_terminal",

@@ -278,6 +278,9 @@ impl TableSource for PotentialsSource {
             _ => Cell::Empty,
         }
     }
+    fn is_picked_here(&self, _: usize, _: ColumnId) -> bool {
+        self.writable
+    }
     fn picks(&self, k: usize, col: ColumnId) -> ecad_widgets::pick::PickList {
         self.rows.get(k).map(|r| self.offers.picks(r, col)).unwrap_or_default()
     }
@@ -353,17 +356,17 @@ impl Default for Potentials {
 fn columns() -> Vec<Column> {
     vec![
         Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
-        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(150.0)),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(130.0)),
         Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(110.0), KIND_NAMES),
         Column::set(SUPPLY.0, en!("settings.potentials.supply"), Width::Initial(150.0)).retyped(),
         Column::choice(FROM.0, en!("settings.potentials.supply_from"), Width::Initial(120.0), FROMS),
-        Column::set(PROTECTED_AT.0, en!("settings.potentials.protected_at"), Width::Initial(100.0)).retyped(),
-        Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(70.0)),
-        Column::read(LOAD.0, en!("devices.list.current_drawn"), Width::Initial(160.0)),
+        Column::set(PROTECTED_AT.0, en!("settings.potentials.protected_at"), Width::Initial(90.0)).retyped(),
+        Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(60.0)),
+        Column::read(LOAD.0, en!("devices.list.current_drawn"), Width::Initial(140.0)),
         Column::pick(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(120.0)),
         Column::pick(COLOUR.0, en!("cables.list.colour"), Width::Initial(110.0)),
         Column::set(SMALLEST_SIZE.0, en!("settings.potentials.smallest_size"), Width::Initial(100.0)).retyped(),
-        Column::pick(LINE.0, en!("settings.potentials.line_drawn"), Width::Initial(145.0)),
+        Column::pick(LINE.0, en!("settings.potentials.line_drawn"), Width::Initial(205.0)),
         Column::read(END_NAMES.0, en!("settings.potentials.name_at_open_ends"), Width::Initial(130.0)),
         Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(120.0)),
         Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(70.0)),

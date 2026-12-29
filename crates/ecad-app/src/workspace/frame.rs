@@ -333,12 +333,13 @@ impl App {
             ListsView::Wires => {
                 let Some(r) = self.dialogs.reports.as_mut() else { return };
                 let (go, typed) = in_rect(ui, body_in, "ecad.project.wires", |ui| r.wires.show(ui));
-                if let Some(crate::wires::list::TypedLength { row, wire, value }) = typed {
-                    use ecad_electrical::properties::commands::{Setprop, SetpropParams};
-                    let value = Some(value.trim().to_string()).filter(|v| !v.is_empty());
-                    let refused = self.call::<Setprop>(SetpropParams::wire(wire, "length", value)).err();
+                if let Some(set) = typed {
+                    let refused = match set.line() {
+                        Ok(line) => self.run_line(&line),
+                        Err(e) => Some(e.to_string()),
+                    };
                     if let (Some(e), Some(r)) = (refused, self.dialogs.reports.as_mut()) {
-                        r.wires.table.refuse(row, crate::wires::list::LENGTH, e.to_string());
+                        r.wires.table.refuse(set.row, set.col, e);
                     }
                 }
                 if let Some((pg, at)) = go {
