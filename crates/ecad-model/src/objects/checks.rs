@@ -193,6 +193,8 @@ check_kinds! {
     /// A drawn line with a free end carries no wire until both ends land.
     NoWireYet = "no-wire-yet", Wires, Note, "Line not connected at both ends: no wire yet";
     LooksConnected = "looks-connected", Wires, Warning, "Looks connected";
+    /// A wire over a connection point of a symbol that it is not joined to.
+    PassesPoint = "passes-point", Wires, Warning, "Wire runs through a symbol without connecting to it";
     DrawnAway = "drawn-away", Wires, Warning, "End drawn away from its connection point";
     SinglePoint = "single-point", Wires, Warning, "Net with a single connection point";
     Unconnected = "unconnected", Wires, Note, "Connection point not connected";

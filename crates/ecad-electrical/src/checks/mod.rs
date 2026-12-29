@@ -35,6 +35,7 @@
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
 //! | the wire label settings, a text style, a wire type | every page's own rows |
+//! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
@@ -67,6 +68,7 @@ pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
 pub mod open_ends;
+mod passes_point;
 mod reversed;
 mod sentence;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
@@ -323,6 +325,7 @@ impl Check {
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
             | Kind::WireBetweenEnclosures
+            | Kind::PassesPoint
             | Kind::NoGland
             | Kind::GlandUnsuited
             | Kind::CableBadValue
@@ -680,6 +683,8 @@ pub struct Scope {
     cables: BTreeSet<ecad_model::CableId>,
     /// Pages with a line changed, their slashes' cables already in `cables`.
     slash_pages: BTreeSet<PageId>,
+    /// Pages with a device's symbol changed.
+    symbol_pages: BTreeSet<PageId>,
     /// What every wire label of the project looks like: the pages' own rows measure them.
     labels: bool,
     /// Wires with another number, which the whole of their nets shows.
@@ -729,6 +734,7 @@ impl Scope {
         self.cable_references.extend(other.cable_references);
         self.cables.extend(other.cables);
         self.slash_pages.extend(other.slash_pages);
+        self.symbol_pages.extend(other.symbol_pages);
         self.labels |= other.labels;
         self.renumbered.extend(other.renumbered);
         self.styles |= other.styles;
@@ -1272,6 +1278,8 @@ impl Scope {
                 }
             }
             Subject::Device(c) => {
+                // The page's lines may pass its points.
+                self.symbol_pages.insert(r.page);
                 // Its points moved: the routes landing on them may now be drawn away.
                 self.component(doc, c);
                 // Inside the device, the symbol may join a point it shows to those with its label: their nets may be others.

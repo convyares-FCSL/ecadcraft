@@ -292,6 +292,15 @@ pub struct Split {
     pub new: RouteId,
 }
 
+/// A wire cut where a symbol was put on it: each part ends on a connection point of the symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CutWire {
+    /// Its line, which keeps its first end.
+    pub route: RouteId,
+    /// The wire as it was, by its number or its ends.
+    pub wire: String,
+}
+
 /// `place` of a starter symbol.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedSymbol {
@@ -327,6 +336,12 @@ pub struct PlacedSymbol {
     /// A terminal block that landed on a wire: the wire split.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,
+    /// The wires cut where the symbol stands on them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutWire>,
+    /// Why the symbol is not wired into a wire it stands on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_cut: Option<String>,
     /// What to tell the person, for a slot in a node or a terminal block on a wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -497,6 +512,12 @@ pub struct PlacedProjectSymbol {
     pub additional: bool,
     /// Its connection points, in definition order.
     pub connection_points: Vec<PlacedPoint>,
+    /// The wires cut where the symbol stands on them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutWire>,
+    /// Why the symbol is not wired into a wire it stands on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_cut: Option<String>,
     /// What the place proposed for function and location.
     #[serde(flatten)]
     pub proposed: Proposed,
@@ -513,4 +534,10 @@ pub struct PlacedDefinition {
     pub definition: DefinitionId,
     /// Its connection points.
     pub connection_points: Vec<PlacedPoint>,
+    /// The wires cut where the symbol stands on them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutWire>,
+    /// Why the symbol is not wired into a wire it stands on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_cut: Option<String>,
 }

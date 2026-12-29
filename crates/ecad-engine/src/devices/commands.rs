@@ -355,6 +355,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         if let Some(text) = contacts.as_deref() {
             ecad_electrical::devices::placing::with_offer(starter, &mut plan, text)?;
         }
+        let mut on_wires = ecad_electrical::wires::dropped::Joined::default();
         let land = match (landing, plan.connection_points.first()) {
             (Some(on), Some((_, _, t))) => {
                 // Each placed point with where its definition draws it: a terminal with a point on each side of its
@@ -371,8 +372,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
                 Some((*t, land))
             }
             _ => {
-                let joined = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
-                plan.ops.extend(joined);
+                on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
+                plan.ops.append(&mut on_wires.ops);
                 ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
                 None
             }
@@ -409,6 +410,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             }
             _ => in_node,
         };
+        let cut = crate::wires::in_line::cut_wires(p.ledger.document(), &on_wires);
+        let on_wires_said = crate::wires::in_line::said(p.ledger.document(), &on_wires);
         let label = if land.is_some() { "Place terminal block".to_string() } else { plan.label.clone() };
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
@@ -442,6 +445,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             node: None,
             slot_number: None,
             split: None,
+            cut,
+            not_cut: crate::wires::in_line::not_cut(&on_wires),
             message: None,
             proposed,
         };
@@ -464,6 +469,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         {
             placed.message = Some(format!("Placed {}. {}", placed.tag, ecad_electrical::plc::sheets::ADD_NODES_PAGE));
         }
+        on_wires_said.into_iter().for_each(|m| pg.echo(m));
         if let Some((t, l)) = land {
             placed.split = Some(Split { route: l.route, new: l.new });
             placed.message = Some(ecad_electrical::connectors::land_words(doc, t, &l));
@@ -536,8 +542,15 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                 locked: false,
             },
         });
+        let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &ops)?;
+        ops.append(&mut on_wires.ops);
+        ecad_electrical::pages::erase::merge_route_edits(&mut ops);
+        let cut = crate::wires::in_line::cut_wires(p.ledger.document(), &on_wires);
+        let on_wires_said = crate::wires::in_line::said(p.ledger.document(), &on_wires);
         p.apply_edit(pg, "place", "Place symbol", ops)?;
-        Ok(PlaceReply::Definition(Box::new(PlacedDefinition { device: c, item, definition: def_id, connection_points })))
+        on_wires_said.into_iter().for_each(|m| pg.echo(m));
+        let not_cut = crate::wires::in_line::not_cut(&on_wires);
+        Ok(PlaceReply::Definition(Box::new(PlacedDefinition { device: c, item, definition: def_id, connection_points, cut, not_cut })))
     })
 }
 

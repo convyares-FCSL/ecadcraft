@@ -11,6 +11,7 @@ use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::wires::commands::connect::EndParam;
+use ecad_electrical::wires::commands::through::Through;
 use ecad_electrical::wires::commands::wires::{self as rules};
 use ecad_electrical::wires::joining::JoinHow;
 use ecad_electrical::wires::kept_number::{KeptNumber, NumbersBefore};
@@ -184,6 +185,9 @@ pub struct WireReply {
     /// The number the net keeps and the ones dropped, when it joined nets with different numbers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_number: Option<KeptNumber>,
+    /// The symbols it runs through.
+    #[serde(flatten)]
+    pub through: Through,
 }
 impl Reply for WireReply {}
 
@@ -219,6 +223,9 @@ impl Command for Wire {
                 max_points: MAX_WIRE_POINTS,
             };
             let mut plan = rules::wire(&mut p.ledger, &mut p.ids, input, wire_type.as_deref())?;
+            let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
+            plan.ops.extend(through.ops.iter().cloned());
+            stop_at(&mut plan.attached, &through);
             let numbers = NumbersBefore::of(p.ledger.document(), &plan.ops);
             p.apply_edit(pg, "wire", "Wire", std::mem::take(&mut plan.ops))?;
             let doc = p.ledger.document();
@@ -236,8 +243,18 @@ impl Command for Wire {
                 removed: plan.removed.clone(),
                 tees: plan.tees.iter().map(|(at, x)| Tee { at: Point(*at), route: *x }).collect(),
                 kept_number: numbers.kept(doc),
+                through: crate::wires::in_line::through(doc, &through),
             })
         })
+    }
+}
+
+/// The ends in `attached` that stop at the near side of a symbol are on the point there.
+pub(crate) fn stop_at(attached: &mut [(ecad_model::End, ConnectionPointId)], joined: &ecad_electrical::wires::dropped::Joined) {
+    for (_, t) in attached {
+        if let Some((_, now)) = joined.ends.iter().find(|(was, _)| was == t) {
+            *t = *now;
+        }
     }
 }
 

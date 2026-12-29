@@ -382,4 +382,6 @@ pub struct Drag {
     pub clipboard: bool,
     /// What is joined to the shapes is drawn again to fit, not only taken along at its end.
     pub joined: bool,
+    /// The shapes stay where they are too: the click makes copies.
+    pub copies: bool,
 }

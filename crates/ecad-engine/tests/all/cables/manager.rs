@@ -1537,8 +1537,8 @@ fn a_gland_on_a_cable_is_a_gland_type_and_hostile_text_is_refused_in_bounds() {
 #[test]
 fn a_cable_has_two_ends_though_its_cores_are_drawn_in_opposite_directions() {
     let mut h = H::new(59_601);
-    let a = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, 100], "tag": "K51"})).unwrap(), "device");
-    let b = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, -100], "tag": "K52"})).unwrap(), "device");
+    let a = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, 100], "rotation": 90, "tag": "K51"})).unwrap(), "device");
+    let b = id::<DeviceId>(&h.run("place", json!({"symbol": "lamp", "at": [0, -100], "rotation": 90, "tag": "K52"})).unwrap(), "device");
     for d in [a, b] {
         h.run("setlocation", json!({"device": d.hex(), "value": "+CAB1"})).unwrap();
     }

@@ -9,7 +9,7 @@
 use crate::ProjectError;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
 
@@ -19,11 +19,13 @@ use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, other, safely};
+use crate::wires::in_line::Meets;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::next_symbol::labels_joining;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
+use ecad_electrical::wires::in_line::{Body, stands_in_earth};
 
 /// The answer of a symbol search that found nothing: Place Symbol goes back to asking for a symbol and offers none, so
 /// nothing follows the cursor and a click places nothing until a symbol is chosen.
@@ -272,6 +274,30 @@ impl Place {
         .ok()
         .flatten()
         .unwrap_or(pl)
+    }
+
+    /// What the next click wires in line: the wire a terminal or a pin lands on, or those the symbol stands on.
+    fn meets(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
+        use ecad_electrical::symbols::Kind;
+        let sym = self.symbol();
+        let lands = self.project.is_none() && (sym.kind == Kind::TerminalBlock || ecad_electrical::connectors::is_pin_starter(sym));
+        // A channel and a connector half find their wires by rules of their own.
+        let in_line = self.project.is_some() || matches!(sym.kind, Kind::Contact { .. } | Kind::ChangeOver | Kind::Fixed { .. } | Kind::SlotTerminal);
+        if !matches!(self.stage, Stage::Point | Stage::Symbol) || !in_range(cursor) || !(lands || in_line) {
+            return None;
+        }
+        let pl = self.placement(cursor);
+        let def = self.definition()?;
+        read(s, |p, page| {
+            let doc = p.ledger.document();
+            if lands {
+                return Ok(Meets::landing(doc, page, pl.origin));
+            }
+            let of = self.join.and_then(|c| doc.devices().get(&c)).map_or(&def.device_type, |d| &d.device_type);
+            let body = Body::of_definition(def, &pl, stands_in_earth(of));
+            Ok(Meets::on_page(doc, page, &[body], |_| false))
+        })
+        .ok()
     }
 
     /// What the next click makes: `new device -K03` or `joins -K01 as 13/14`, with the tag and
@@ -809,7 +835,11 @@ impl Interactive for Place {
         let Some(def) = self.definition() else { return Vec::new() };
         def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &pl)).map(|g| crate::convert::kind_for_primitive(&g)).collect()
     }
-    /// Its terminal rings, tag and terminal labels at their would-be positions.
+    /// The wires it would be wired into, or why it would not be.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        self.meets(s, cursor)?.says()
+    }
+    /// The wires it would cut, its terminal rings, tag and terminal labels at their would-be positions.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         if !matches!(self.stage, Stage::Point | Stage::Symbol) {
             return Vec::new();
@@ -817,11 +847,10 @@ impl Interactive for Place {
         let Some(px) = pixel(s).filter(|_| in_range(cursor)) else { return Vec::new() };
         let pl = self.shown_placement(s, cursor);
         let Some(def) = self.definition() else { return Vec::new() };
-        let mut out: Vec<Entity> = def
-            .connection_points
-            .iter()
-            .map(|t| preview_entity(s, ring_kind(pl.apply(t.at), CONNECTION_POINT_RING_PX, px), CONNECTION_POINT_ACI))
-            .collect();
+        let mut out: Vec<Entity> = self.meets(s, cursor).map(|m| m.shown(s)).unwrap_or_default();
+        let rings =
+            def.connection_points.iter().map(|t| preview_entity(s, ring_kind(pl.apply(t.at), CONNECTION_POINT_RING_PX, px), CONNECTION_POINT_ACI));
+        out.extend(rings);
         if let Some((_, tag, labels)) = self.outcome(s) {
             let at: Vec<(TextOf, String, ecad_model::Pt)> =
                 def.connection_points.iter().zip(labels).map(|(t, l)| (TextOf::Tag, l, pl.apply(t.at))).collect();

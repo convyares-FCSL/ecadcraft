@@ -19,10 +19,10 @@ use std::sync::{Arc as Shared, Mutex, MutexGuard, TryLockError};
 
 use serde_json::Value;
 
-use super::prompt::{Drag, Prompt, ReadIn, TypedFrom};
+use super::prompt::{Drag, Prompt, ReadIn, Says, TypedFrom};
 use super::{EngineError, Result, Session};
 use crate::own::doc::color::Rgb;
-use crate::own::doc::{Drawing, EntityKind, Handle};
+use crate::own::doc::{Drawing, Entity, EntityKind, Handle};
 use crate::own::geom::Vec2;
 
 /// Where a new shape came from.
@@ -151,6 +151,14 @@ pub trait DocumentOwner: Send {
     /// More to draw while shapes of drawing `uid` follow the cursor.
     fn drag_extra(&self, _s: &Session, _uid: u64, _drag: &Drag) -> Vec<EntityKind> {
         Vec::new()
+    }
+    /// The same, each with a look of its own.
+    fn drag_shown(&self, _s: &Session, _uid: u64, _drag: &Drag) -> Vec<Entity> {
+        Vec::new()
+    }
+    /// What a click would do with the shapes of drawing `uid` that follow the cursor, beyond putting them there.
+    fn drag_says(&self, _s: &Session, _uid: u64, _drag: &Drag) -> Option<Says> {
+        None
     }
     /// The marks over drawing `uid`. Asked for every frame, so it must be quick and only look.
     fn overlay(&self, _s: &Session, _uid: u64) -> Vec<Mark> {
@@ -376,6 +384,16 @@ impl Session {
     /// What the owner adds to `drag`.
     pub(super) fn owner_drag(&self, drag: &Drag) -> Vec<EntityKind> {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_extra(self, uid, drag))).unwrap_or_default()
+    }
+
+    /// What the owner shows with `drag`, with a look of its own.
+    pub(super) fn owner_drag_shown(&self, drag: &Drag) -> Vec<Entity> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_shown(self, uid, drag))).unwrap_or_default()
+    }
+
+    /// What the owner says of a click that puts `drag` down.
+    pub(super) fn owner_drag_says(&self, drag: &Drag) -> Option<Says> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_says(self, uid, drag))).flatten()
     }
 
     /// What lengths measured on the drawing in front are read in.

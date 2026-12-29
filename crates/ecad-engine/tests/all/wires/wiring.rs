@@ -1807,8 +1807,10 @@ fn an_open_line_is_named_by_the_wire_landed_where_it_starts() {
     let mut h = H::new(0x22_12);
     let coil = |h: &mut H, x: f64| -> (DeviceId, Pt) {
         let d: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [x, 0]})).unwrap(), "device");
-        let (page, t) = (h.first_page(), h.doc().connection_points_of(d).next().unwrap().0);
-        (d, h.connection_point_pos(page, t))
+        // The upper point: a line up from the lower one would run through the coil.
+        let page = h.first_page();
+        let points: Vec<_> = h.doc().connection_points_of(d).map(|(t, _)| t).collect();
+        (d, points.into_iter().map(|t| h.connection_point_pos(page, t)).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap())
     };
     let ((first, a), (_, b)) = (coil(&mut h, 0.0), coil(&mut h, 60.0));
     line(&mut h, &[(a.x, a.y), (a.x, a.y + 40.0)], json!({}));
