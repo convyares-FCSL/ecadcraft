@@ -196,7 +196,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-64 | A box that looks as if it can be typed in can be. What is only read is drawn as read, and a test keeps it so | In Terminals, Wires and Potentials the panel draws boxes for position, level, type, colour, size and more that nothing can be typed in; 0.3.3 makes them real | Owner |
 | DRW-54 W | A command left running on a page never blocks another workspace: going to another tab or back ends it, the page takes no keys while it is hidden, and a refusal names the command that is running | Built ([how](user/workspace.md#the-workspaces)) | Owner |
 | UI-53 W | **Split** is taken off until it is built properly (UI-4) | Built ([how](user/workspace.md#the-lists)) | Owner |
-| UI-52 | The small menus of the ribbon are as wide as what is in them | Grid's last choice sticks out of its menu | Owner |
+| UI-52 W | The small menus of the ribbon are as wide as what is in them | Built ([how](user/drawing.md#the-ribbons-tools)) | Owner |
 | UI-61 W | The right panel is headed by what it shows, or by nothing | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | One press renumbers every page; Delete takes the picked pages at once, though one undo brings them back | Owner |
 | UI-62 | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | It counts them, opens only the newest and stays | Owner |

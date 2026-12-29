@@ -658,6 +658,8 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
     let resp = match &can {
+        // Its menu opens under the pointer and says what it is: a tip would stand over the menu.
+        Ok(()) if matches!(b.run, Run::Shell(ShellRun::Mode(m)) if crate::shell::toggles::has_popout(m)) => resp,
         Ok(()) => {
             // What a delete takes with it is worked out only while it is asked about.
             let more = if resp.hovered() || resp.has_focus() { t.row_goes_with(b.run) } else { None };
