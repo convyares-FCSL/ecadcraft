@@ -332,7 +332,7 @@ fn the_fixed_row_of_draws_home() {
     let row = |g: &ribbon::Group| g.buttons.iter().filter(|b| b.stand != Stand::Panel).map(|b| b.label).collect::<Vec<_>>();
     let rows: Vec<(&str, Vec<&str>)> = groups.iter().map(|g| (g.caption, row(g))).collect();
     let want: [(&str, &[&str]); 6] = [
-        ("Place", &["Device", "Terminal", "PLC slot", "Connector"]),
+        ("Place", &["Device", "Terminal", "PLC", "Connector"]),
         ("Wire", &["Wire", "Multi-wire", "Add reference"]),
         ("Cable", &["Cable", "Cable view"]),
         ("Number", &["Number wires", "Align"]),

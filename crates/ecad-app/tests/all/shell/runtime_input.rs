@@ -345,7 +345,7 @@ fn esc_in_a_device_tag_field_cancels_the_edit_and_not_the_running_command() {
     let coil_at = to_screen(&h, at);
     // The inspector's Device tab, beside the page.
     click_at(&mut h, coil_at, PointerButton::Primary);
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(3);
     over_main(&mut h);
     keys(&mut h, Modifiers::NONE, Key::W);

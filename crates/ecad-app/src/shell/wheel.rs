@@ -35,9 +35,6 @@ use crate::shell::{LeftTab, ListsView, Workspace};
 /// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
 
-/// What the Symbol library is searched for to place a PLC slot.
-const PLC_WORD: &str = "plc";
-
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -915,10 +912,6 @@ impl crate::shell::app::App {
                 }
             }
             App::PlcNodes => self.show_list(ListsView::Plc),
-            App::PlcSlot => {
-                self.start_command(a.command)?;
-                self.choose_among(PLC_WORD);
-            }
             App::SwapTerminal => {
                 let found = target
                     .zip(self.project.clone())
@@ -1083,11 +1076,9 @@ impl crate::shell::app::App {
         Ok(())
     }
 
-    /// Open the Device card on the section of what is picked: turned on when it is off, unfolded, and in front of its other
-    /// tabs.
+    /// Open the Device card on what is picked, turned on when it is off.
     fn open_properties(&mut self) {
         self.open_card(crate::shell::cards::Card::Device);
-        self.open_inspector(crate::shell::RightTab::Device);
     }
 
     /// Pick what `target`'s Properties are of: a tag's symbol, a wire number's wire, else the object itself.

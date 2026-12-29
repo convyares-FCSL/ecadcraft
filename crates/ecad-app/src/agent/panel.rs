@@ -1,4 +1,4 @@
-//! The Agent panel: the right rail's Agent tab (drawn over the right column in Library and
+//! The Agent panel: a card of its own (drawn over the right column in the symbol builder and
 //! Publish), showing the agent session at a glance and each of its changes.
 //!
 //! # Semantics
@@ -36,6 +36,7 @@ use crate::agent::controls;
 use crate::agent::status::{self, AgentState, Change, Row};
 use crate::agent::{AgentView, RefusalKind, SessionDo};
 use crate::shell::app::App;
+use crate::shell::cards::Card;
 
 /// The `ui.agentpanel` refusal when its JSON form has no `show` number.
 const AGENT_PANEL_USAGE: &str = "ui.agentpanel takes on, off, or {\"show\": a change's number}.";
@@ -411,36 +412,25 @@ pub(crate) fn is_agent_panel(line: &str) -> bool {
 }
 
 impl App {
-    /// Whether the Agent panel is open: the right rail's Agent tab in Draw and Lists, drawn over the
-    /// right column in Library and Publish.
+    /// Whether the Agent panel is open: a card of its own, or drawn over the right column where the view has its own
+    /// (the symbol builder, Publish).
     pub fn agent_panel_open(&self) -> bool {
-        use crate::shell::RightTab;
-        if self.shell.state.own_right() {
-            self.shell.state.agent_over
-        } else {
-            self.card_is_open(crate::shell::cards::Card::Device) && self.shell.state.right_tab == RightTab::Agent
-        }
+        if self.shell.state.own_right() { self.shell.state.agent_over } else { self.card_is_open(Card::Agent) }
     }
 
     /// Open or close the Agent panel (`ui.agentpanel on|off`).
     pub fn set_agent_panel(&mut self, on: bool) {
-        use crate::shell::RightTab;
         if on {
             if self.shell.state.own_right() {
                 self.shell.state.agent_over = true;
+                self.shell.state.text_panel = false;
             } else {
-                // Opening the Agent panel is opening a panel: with Auto-collapse on, the Device card it opens in
-                // folds its unpinned neighbours, so the panel has the column's room.
-                self.shell.state.right_tab = RightTab::Agent;
-                self.open_card(crate::shell::cards::Card::Device);
+                self.open_card(Card::Agent);
             }
-            self.shell.state.text_panel = false;
             self.developer.open = false;
         } else {
             self.shell.state.agent_over = false;
-            if self.shell.state.right_tab == RightTab::Agent {
-                self.close_card(crate::shell::cards::Card::Device);
-            }
+            self.close_card(Card::Agent);
         }
     }
 

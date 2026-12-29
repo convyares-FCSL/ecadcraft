@@ -89,7 +89,7 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
 
     // The Devices tab: a taken tag offers Swap first; Swap is one step.
     ok(&mut h, r#"place {"symbol":"coil","at":[400,60],"tag":"-K02"}"#);
-    click(&mut h, project_panel::DEVICES_TAB);
+    crate::pages::project_panel::open_panel(&mut h, ecad_app::shell::LeftTab::Devices);
     let (k1, k2) = (tagged(&mut h, "-K01"), tagged(&mut h, "-K02"));
     h.state_mut().panel.devices.selected = Some(k2);
     h.state_mut().panel_action(project_panel::Action::SetDeviceProperty { component: k2, key: "tag", value: "-K01".into(), conflict: None });

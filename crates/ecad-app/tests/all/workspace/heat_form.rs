@@ -214,7 +214,7 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     // On the device: its group, how many of it are on at once, and what it is of a heater and a fan.
     let rep = ecad_electrical::symbols::reps::head(&doc(&mut h), k).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
     let sheet = ecad_app::inspector::section_name("datasheet");
     press(&mut h, &sheet);
@@ -236,7 +236,7 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
 fn on_device(h: &mut H, c: ecad_model::DeviceId) {
     let rep = ecad_electrical::symbols::reps::head(&doc(h), c).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     crate::inspector::tabs::only(h, ecad_app::shell::cards::Card::Device);
     h.run_steps(4);
     if !has_key(h, "ecad.props.device.climate") {

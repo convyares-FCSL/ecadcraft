@@ -1,6 +1,7 @@
 //! Draw's tabs, on the demo: what stands in each row, in each language and on a narrow window, the keys of buttons on another
 //! tab, the tabs of a report page, and that PLC slot starts placing one. `ECAD_TESTER_SHOTS` takes the pictures.
 
+use crate::common::ById;
 use ecad_app::commands::ribbon::{self, PageType, Stand};
 use ecad_app::languages::Language;
 use ecad_app::shell::{Tab, Workspace};
@@ -185,12 +186,11 @@ fn the_project_s_details_open_from_pages() {
 }
 
 #[test]
-fn plc_slot_places_a_plc_slot() {
+fn plc_opens_its_card_on_the_slots() {
     let (_dir, mut h) = schematic(&Deltas::default());
-    crate::shell::on_the_demo::ribbon(&mut h, "PLC slot");
-    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("place"));
-    assert_eq!(h.state().shell.tools.symbol_library.query, "plc", "the Symbol library shows the PLC slots");
-    assert!(on_screen(&h).iter().any(|b| b.starts_with("PLC digital input slot")), "{:?}", on_screen(&h));
+    crate::shell::on_the_demo::ribbon(&mut h, "PLC");
+    assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("plcplace"));
+    assert!(h.query_by_id(&format!("{}.CPU", ecad_app::shell::plc_card::NEW_NODE)).is_some(), "{:?}", on_screen(&h));
 }
 
 #[test]

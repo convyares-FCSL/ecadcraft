@@ -59,7 +59,7 @@ or **Standard** level, and **Reset** a level. **Used by** names what uses the st
 project style into the standard.
 
 An object may choose its own style: a device a text style per kind, a location box its box style, a
-page its frame style. The Properties panel shows the choice (see
+page its frame style. Its properties show the choice (see
 [properties.md](properties.md)). A choice that names a style that no longer exists is drawn with
 the next level's style and listed in Checks.
 
@@ -136,8 +136,8 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
-- The Properties panel sets the same per kind: under **Symbol**, **Texts** for the one symbol (each text's **On**
-  box); under **Device**, **Texts shown** for every symbol of the device.
+- The properties set the same per kind: **Symbol properties ▸ Texts** for the one symbol (each text's **On**
+  box); **Device properties ▸ Texts shown** for every symbol of the device.
 
 Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"component"`,
 `"representation"` or `"conductor"` with an ID for narrower), `"show":"first"` (once per run, tags
@@ -163,7 +163,7 @@ Four ways move a tag or label, and each takes one step to undo:
 - **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
-- **Properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+- **Symbol properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
   **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
 
 The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.

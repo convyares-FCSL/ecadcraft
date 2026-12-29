@@ -230,7 +230,6 @@ fn a_bar_that_joins_two_potentials_names_both() {
 #[test]
 fn a_picked_terminal_is_given_a_number_of_its_own_in_the_inspector() {
     use crate::common::ById;
-    use ecad_app::shell::state::RightTab;
     use eframe::egui::{Key, Modifiers};
     let (_tmp, mut h, s) = feed_through("own-number", &["L1", "L1"]);
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
@@ -238,7 +237,7 @@ fn a_picked_terminal_is_given_a_number_of_its_own_in_the_inspector() {
     let first = ecad_electrical::terminal_strips::terminal_blocks::positions(&d, s)[0].levels[&1][0];
     let rep = d.representations().iter().find(|(_, r)| r.connection_points.contains_key(&first)).map(|(r, _)| *r).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     // The Device card alone, so its sections have the column's room.
     for c in ecad_app::shell::cards::Card::SELECTION {

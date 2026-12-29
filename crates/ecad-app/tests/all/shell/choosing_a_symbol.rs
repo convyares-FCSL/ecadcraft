@@ -280,6 +280,32 @@ fn one_more_symbol_of_a_device_is_chosen_in_the_device_card() {
     assert_eq!((d.devices().len(), d.representations_of(ecad_model::Subject::Device(k)).count()), (devices, 2));
 }
 
+/// **Place as** offers a coil and a contact to devices that can have one, never to a push button or a terminal strip that
+/// only has free labels; the tag of any device still reaches it.
+#[test]
+fn a_symbol_is_offered_only_to_devices_it_can_belong_to() {
+    let (_tmp, mut h) = window(SIZES[0], Deltas::default());
+    free_page(&mut h);
+    ok(&mut h, r#"place {"symbol":"no","at":[100,150],"tag":"K82"}"#);
+    ok(&mut h, r#"place {"symbol":"pbno","at":[130,150],"tag":"S82"}"#);
+    let offered = |h: &mut H| -> Vec<String> {
+        (1..10).filter_map(|i| Some(h.query_by_id(&format!("{PLACE_AS}.{i}"))?.accesskit_node().label().unwrap_or_default())).collect()
+    };
+    choose(&mut h, "coil");
+    let coil = offered(&mut h);
+    assert!(coil.iter().any(|t| t.contains("-K82")), "a relay drawn without its coil has one: {coil:?}");
+    assert!(coil.iter().all(|t| t.starts_with("-K")), "{coil:?}");
+    assert!(h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Device".into())).is_ok());
+    h.state_mut().cad.session.input(ecad_canvas::Input::Text("-S82".into())).unwrap();
+    h.run_steps(4);
+    assert_eq!(says(&h, HEAD_TITLE), "-S82", "by its tag");
+    stop(&mut h);
+    choose(&mut h, "no");
+    let contact = offered(&mut h);
+    assert!(contact.iter().any(|t| t.contains("-K82")), "{contact:?}");
+    assert!(contact.iter().all(|t| !t.starts_with("-X") && !t.starts_with("-M")), "{contact:?}");
+}
+
 /// What is selected on the page does not take the Device card from the device being placed.
 #[test]
 fn a_selected_text_leaves_the_device_card_to_placing() {

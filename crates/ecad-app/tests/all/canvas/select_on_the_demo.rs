@@ -152,7 +152,7 @@ pub(crate) fn tag_of(
 fn hiding_a_tag_keeps_its_device_selected() {
     let (_tmp, mut h, rep) = on_k01_contacts("hide");
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     // The other cards closed: the Symbol card's texts in view.
     for c in [ecad_app::shell::cards::Card::Page, ecad_app::shell::cards::Card::Device, ecad_app::shell::cards::Card::Checks] {
@@ -210,7 +210,7 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
     };
     assert_eq!(h.state().cad.session.selection(), symbol, "-K01's symbol is selected after the drag");
     assert_eq!(h.state().settings.inspector.device.as_ref().and_then(|x| x.component), Some(k01));
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     // The other cards closed: the Symbol card's texts in view.
     for c in [ecad_app::shell::cards::Card::Page, ecad_app::shell::cards::Card::Device, ecad_app::shell::cards::Card::Checks] {
@@ -390,7 +390,7 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     assert!(now.x > hi.x, "it is drawn right of the symbol: {now:?}");
     assert_eq!(row(&h).map(|r| r.anchor), Some(Some(ecad_model::Compass8::E)), "its position reads E");
     // Show Tag off and on again keeps the side it is on.
-    h.state_mut().open_inspector(ecad_app::shell::state::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     // The other cards closed: the Symbol card's texts in view.
     for c in [ecad_app::shell::cards::Card::Page, ecad_app::shell::cards::Card::Device, ecad_app::shell::cards::Card::Checks] {

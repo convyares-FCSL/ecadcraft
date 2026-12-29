@@ -30,8 +30,8 @@ fn the_fit_key_fits_the_sheet_wherever_the_pointer_is() {
     for (x, y) in [(0.0, 0.0), (f64::from(sheet.width), f64::from(sheet.height))] {
         assert!(clear.contains(screen(&h, x, y)), "the sheet corner {x},{y} is clear of the panels: {clear:?}");
     }
-    let browser = h.query_all_by_label_contains("Browser").map(|n| n.rect().right()).fold(0.0_f32, f32::max);
-    assert!(screen(&h, 0.0, 0.0).x > browser, "the sheet starts right of the open Browser card");
+    let browser = h.query_all_by_label_contains("Page browser").map(|n| n.rect().right()).fold(0.0_f32, f32::max);
+    assert!(screen(&h, 0.0, 0.0).x > browser, "the sheet starts right of the open Page browser");
     let right = h.state().shell.slots.unwrap().right.center();
     let page = h.state().shell.slots.unwrap().main.center();
     for (name, at) in [("over the page", page), ("over Properties", right)] {

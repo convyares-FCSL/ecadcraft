@@ -119,7 +119,7 @@ impl App {
         if !self.dialogs.reports.as_mut().is_some_and(|r| r.io.show_slot(device)) {
             self.show_device_row(device);
         }
-        self.open_inspector(crate::shell::RightTab::Device);
+        self.open_inspector();
     }
 }
 

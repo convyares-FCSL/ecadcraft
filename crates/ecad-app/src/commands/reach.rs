@@ -96,6 +96,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
+    ("shell/plc_card.rs", "the choices PLC places with, each a parameter of its command: which slot, its channels and the edge"),
     (
         "shell/reference_card.rs",
         "one end or two, the description and the direction of the next reference, each a parameter of its command; reads the ends that wait",
@@ -189,7 +190,6 @@ pub const fn of_app(app: App) -> Reach {
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
         App::DeleteEnclosure => Command("deleteenclosure"),
-        App::PlcSlot => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
     }
 }

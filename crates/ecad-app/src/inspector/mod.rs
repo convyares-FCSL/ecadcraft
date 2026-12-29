@@ -74,7 +74,6 @@ use eframe::egui::{self, Rect, RichText, pos2, vec2};
 use crate::shell::Slots;
 use crate::shell::app::App;
 use crate::shell::cards::Card;
-use crate::shell::state::RightTab;
 
 /// The widest a value box in the Properties panel grows.
 const VALUE_WIDTH: f32 = 240.0;
@@ -87,20 +86,19 @@ pub const HEAD_TITLE: &str = "ecad.inspector.head.title";
 pub const HEAD_SUB: &str = "ecad.inspector.head.sub";
 
 impl App {
-    /// Open the Device card on `tab` (what is selected, or the Agent panel). Showing what is selected folds no other
-    /// card: only a person opening a card by its header folds its neighbours.
-    pub fn open_inspector(&mut self, tab: RightTab) {
-        self.shell.state.right_tab = tab;
+    /// Open the Device card. Showing what is selected folds no other card: only a person opening a card by its header folds
+    /// its neighbours.
+    pub fn open_inspector(&mut self) {
         self.shell.state.card_open.set_on(Card::Device, true);
         self.shell.state.card_open.open[Card::Device.index()] = true;
     }
 
-    /// Open the Device card on `tab`, or close it when it is already open there.
-    pub fn toggle_inspector(&mut self, tab: RightTab) {
-        if self.card_is_open(Card::Device) && self.shell.state.right_tab == tab {
+    /// Open the Device card, or close it when it is open.
+    pub fn toggle_inspector(&mut self) {
+        if self.card_is_open(Card::Device) {
             self.close_card(Card::Device);
         } else {
-            self.open_inspector(tab);
+            self.open_inspector();
         }
     }
 
@@ -135,8 +133,8 @@ fn placing_head(ui: &mut egui::Ui, title: &str, sub: &str) {
     }
 }
 
-/// Draw the four selection cards wherever each sits ([`crate::shell::cards`]): Page, Device, Symbol and Checks, each
-/// with its own header (the page, device and symbol in words) and, while open, its content.
+/// Draw the cards about what is selected, and Agent, wherever each sits ([`crate::shell::cards`]): each with its own header
+/// (the page, device and symbol in words) and, while open, its content.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     // The inspector follows the page's selection; the Library has no page.
     if t.project_open() && t.shell.state.workspace != crate::shell::Workspace::Library {
@@ -159,12 +157,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     } else if let Some(v) = shapes::picked(t) {
         device_summary = tr!("inspector.shapes.count", count = v.shapes.len()).to_string();
     }
-    let beside_list = t.shell.state.right_tab != RightTab::Agent && !t.shell.state.workspace.shows_page(t.shell.state.tab());
-    for card in Card::SELECTION {
+    let beside_list = !t.shell.state.workspace.shows_page(t.shell.state.tab());
+    for card in Card::ALL.into_iter().filter(|c| !c.is_navigation()) {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
             Card::Page => (card.name().to_string(), page_summary.as_str()),
-            Card::Device if t.shell.state.right_tab == RightTab::Agent => (crate::text::label(crate::agent::panel::TITLE).to_string(), ""),
             Card::Device if beside_list => (shows_word(t).to_string(), ""),
             Card::Device => (card.name().to_string(), device_summary.as_str()),
             Card::Symbol => (card.name().to_string(), symbol_summary.as_str()),
@@ -189,16 +186,11 @@ pub(crate) fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl Fn
     });
 }
 
-/// The Device card's body when it shows something else: the Text panel, the Agent panel, the Library's details or
+/// The Device card's body when it shows something else: the Text panel, the Library's details or
 /// a table's selected row. Returns whether it drew one.
 fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     if t.shell.state.text_panel {
         crate::shell::text_panel::show(t, ui, rect);
-        return true;
-    }
-    // The Agent tab: the Agent panel, in every state of agent access.
-    if t.shell.state.right_tab == RightTab::Agent {
-        crate::agent::panel::show(t, ui, rect);
         return true;
     }
     // The Library's right panel holds a symbol's details.
@@ -241,11 +233,15 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     false
 }
 
-/// An open selection card's body.
+/// The body of an open card that [`show`] draws.
 fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // What the open card's content asks for; views that do not say take the room there is.
     t.shell.state.card_want[card.index()] = 0.0;
     let rect = rect.shrink2(vec2(ecad_widgets::tokens::line::HAIRLINE_PX, 0.0));
+    if card == Card::Agent {
+        crate::agent::panel::show(t, ui, rect);
+        return;
+    }
     // The device about to be placed: the Device card's, whatever is selected.
     let placing = if card == Card::Device && !t.shell.state.text_panel { placing_view::of(t) } else { None };
     if card == Card::Device && placing.is_none() && device_other(t, ui, rect) {
@@ -303,11 +299,14 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // A section opened in this card folds the card's other unpinned sections; the shell keeps the pins.
     t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse, &t.shell.state.pinned_sections);
     let salt = format!("ecad.shell.right.scroll.{}", card.word());
-    let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
+    // The scroll bar stands in the card's margin, clear of the values.
+    let scrolled = Rect::from_min_max(body.min, pos2(rect.right() - space::XXS, body.bottom()));
+    let content_h = Some(crate::shell::in_rect(ui, scrolled, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
         egui::ScrollArea::vertical()
             .id_salt(salt)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.set_max_width(body.width());
                 macro_rules! cx {
                     () => {
                         Cx { sh: &mut sh, insp: &mut t.settings.inspector, writable, fixes, full, panel_out: Vec::new() }
@@ -505,7 +504,7 @@ pub fn shows_word(t: &mut App) -> &'static str {
         Some(SectionKind::Box | SectionKind::Outline) => tr!("inspector.box"),
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
-        Some(_) => RightTab::Device.label(),
+        Some(_) => tr!("commands.actions.device"),
     }
 }
 

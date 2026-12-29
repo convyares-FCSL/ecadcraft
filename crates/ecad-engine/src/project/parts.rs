@@ -229,6 +229,8 @@ pub struct Defaults {
     pub multi_taken: Option<f64>,
     /// What the connector builder's table and ticks say of the connector being placed; taken by the first placement.
     pub connector: ConnectorChoice,
+    /// What the PLC tool puts down next.
+    pub plc: crate::plc::next::Choice,
     /// What Terminal places next.
     pub terminals: crate::terminal_strips::next::Choice,
     /// What Add Reference makes next, and its first end while the other is chosen.

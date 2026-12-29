@@ -49,7 +49,7 @@ Typed: `checkpoint {"name":"Before change"}`,
 Select a change or a checkpoint. Its details show what it is, on which branch, when and by whom, and
 (for a checkpoint) the devices it changed. Then:
 
-- **Show** opens that state read-only. A bar names it with **Back to current**; the Browser lists that
+- **Show** opens that state read-only. A bar names it with **Back to current**; the Page browser lists that
   state's pages, and clicking one opens a read-only preview. While it is shown nothing can be changed, by you
   or by an agent: an edit, a drawing, an undo or redo is refused in words (`… is open read-only, so nothing
   was changed`) until **Back to current**. **Restore…** is the one change it takes: it closes the view and

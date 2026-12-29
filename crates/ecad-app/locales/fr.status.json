@@ -3003,20 +3003,12 @@
     "en": "Filter Devices",
     "status": "draft"
   },
-  "devices.panel.find_a_device_or_tag": {
-    "en": "Find a device or tag",
-    "status": "draft"
-  },
   "devices.panel.from_box": {
     "en": "from box",
     "status": "draft"
   },
   "devices.panel.function_not_set_on_the_device": {
     "en": "Function not set on the device",
-    "status": "draft"
-  },
-  "devices.panel.group_by_grouping": {
-    "en": "Group by {grouping}",
     "status": "draft"
   },
   "devices.panel.group_name_count": {
@@ -4196,7 +4188,7 @@
     "status": "draft"
   },
   "inspector.placing_view.type_one_in_the_device_tab": {
-    "en": "Type one in the Device tab after the click",
+    "en": "Type one in Device properties after the click",
     "status": "draft"
   },
   "inspector.placing_view.what_this_click_changes": {
@@ -8501,10 +8493,6 @@
   },
   "widgets.tokens.icon.device_tools": {
     "en": "Device tools",
-    "status": "draft"
-  },
-  "widgets.tokens.icon.devices_panel": {
-    "en": "Devices panel",
     "status": "draft"
   },
   "widgets.tokens.icon.draw_tools": {

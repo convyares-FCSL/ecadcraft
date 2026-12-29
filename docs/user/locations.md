@@ -9,7 +9,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Set a device's location and function
 
-Select a device. In the Device panel, type in **Location** (`+CP1`) or **Function** (`=F1`).
+Select a device. In Device properties, type in **Location** (`+CP1`) or **Function** (`=F1`).
 A new tag is added to the project's list in the same step (`New location +CP1 added to the project's
 list.`); one undo removes both. The chevron at the box's right opens the project's list (see
 [Pick from the list](#pick-from-the-list)). A device with none shows `?`. When the selected symbol sits inside a box,
@@ -82,7 +82,7 @@ All of it is done in Devices ▸ Structure (below), or typed (see [Command windo
 - **Panels:** an [enclosure](panel-layout.md) holds the devices in its location and in the locations under it, so a device in
   `+CP1+DOOR` is placed on `+CP1`'s panel and counts in its heat. A location under it with an enclosure of its own,
   `+CP1+JB1`, keeps its own devices.
-- **The Devices panel**, grouped by location or function, lists each one in the one above it, in the order of the tree, with how many
+- **The Device browser**, grouped by location or function, lists each one in the one above it, in the order of the tree, with how many
   devices are in it and under it. Folding one folds what is under it. The Devices and Terminal strips tables, grouped by either, do the
   same.
 - **A search** for a whole location or function (`+SITE+ROOM`) finds the devices that have it and those under it. **Show devices** on
@@ -208,7 +208,7 @@ is inside stays where it is unless you pick it too.
 its first connection point. A point on the outline counts as inside. So a symbol lying across the edge belongs to the box
 that holds that point, however much of it sticks out.
 
-Selecting a box's outline or label shows its section in the Device panel: **Function**, **Location**,
+Selecting a box's outline or label shows its section in Device properties: **Function**, **Location**,
 **Shows**, the three choices of where the name goes, **Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says
 when the temperature worked out is used instead), **Style**, **Vertices** and
 **Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in

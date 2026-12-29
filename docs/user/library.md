@@ -168,7 +168,7 @@ placed copy, by page and then by tag, and what changes there. A copy where the c
 removed) is a **clash**: its row is red, names the wire, and is unticked. Choose which copies to
 update and **Save**: the new version and the updates are one undo step.
 
-A copy left on the older version shows **update available** in the Symbol panel, with **Update** and
+A copy left on the older version shows **update available** in Symbol properties, with **Update** and
 **Compare**. An update keeps every device, connection point and wire ID; a wire end on a moved
 point follows it. A connection point label or a number of wires that was the old default takes the new one; one set
 by hand on the device stays. Which points are + and - is always the symbol's.
@@ -184,7 +184,7 @@ library**).
 The update moves every copy of those symbols to the library's version in one step; undo puts the older drawing back.
 Each copy keeps its place, its texts and its connection points, matched by key, so wires stay on. A symbol whose new
 version no longer has a point a copy uses is refused, naming the copy, as editing a project symbol is. Project symbols,
-and built-ins you edited into project symbols, are not touched: update those with **Update** in the Symbol panel.
+and built-ins you edited into project symbols, are not touched: update those with **Update** in Symbol properties.
 
 ## Typed forms
 
