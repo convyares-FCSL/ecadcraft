@@ -833,7 +833,7 @@ fn a_symbol_is_locked_in_place_from_its_wheel_and_its_card() {
     // Its card unlocks it.
     let rep = doc(&mut h).representations_of(ecad_model::Subject::Device(k1)).next().unwrap().0;
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Symbol);
     h.run_steps(6);
     h.get_by_id("ecad.inspector.layout.lock").click();

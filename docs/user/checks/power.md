@@ -248,7 +248,7 @@ set them all.
 
 **Fine.** -G01 with L and N as supply side, + and - as outputs. **Not fine.** -G01 with a symbol of your own whose points have none.
 
-**To put it right.** Set **Side** in **Properties ▸ Symbol ▸ Connection points**, or in the symbol itself, so that every copy starts
+**To put it right.** Set **Side** in **Symbol properties ▸ Connection points**, or in the symbol itself, so that every copy starts
 with it ([Draw a new symbol](../library.md#draw-a-new-symbol)).
 
 **Settings.** None.

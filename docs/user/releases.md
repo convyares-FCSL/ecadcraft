@@ -31,7 +31,7 @@ buttons say `Fill in Rev and Description first.`
   revision list gains a row.
 - **Release Rev B…** checks, issues and writes the release folder (below).
 - **Reopen** on an issued row opens that revision read-only and shows its pages in Draw: the bottom bar
-  names it, in every workspace, with **Back to current**, and the Browser shows its pages as previews.
+  names it, in every workspace, with **Back to current**, and the Page browser shows its pages as previews.
 - An issued row's **Folder** cell has **Open** (the folder in the file manager) or **Write…** (write
   its folder again, below).
 

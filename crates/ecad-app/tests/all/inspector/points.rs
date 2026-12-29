@@ -4,7 +4,6 @@
 
 use ecad_app::inspector;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::RightTab;
 use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::{ConnectionPoint, ConnectionPointId, DeviceId, PointRole, Polarity, Subject};
 use eframe::egui::{Key, Modifiers, vec2};
@@ -27,7 +26,7 @@ fn points_of(h: &mut H, tag: &str, label: &str) -> DeviceId {
     let shows = |page| connection_point_positions(&d, page).into_iter().find(|(p, _, _)| *p == t);
     let rep = d.representations_of(Subject::Device(c)).find_map(|(_, r)| shows(r.page)).unwrap().1;
     h.state_mut().goto_symbols(&[rep]).unwrap();
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     for x in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[x.index()] = x == Card::Symbol;
     }

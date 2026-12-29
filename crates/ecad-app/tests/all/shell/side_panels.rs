@@ -74,8 +74,7 @@ fn the_list_turns_each_panel_off_and_on_as_it_was_and_stays_open() {
     open_only(&mut h, &[Card::Browser, Card::Device]);
     move_to(&mut h, Card::History, Drop::Column(Column::Right, 0));
     open_list(&mut h);
-    let order = [Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks];
-    assert_eq!(rows(&h), order.map(|c| (c.name().to_string(), true)), "all on, left ones first, as they stand");
+    assert_eq!(rows(&h), Card::ALL.map(|c| (c.name().to_string(), true)), "all on, in the one order, wherever they stand");
     let places = h.state().shell_state().cards.clone();
     let devices_top = |h: &H| h.state().shell.slots.unwrap().card_heads[Card::Devices.index()].top();
     let was = devices_top(&h);

@@ -1,10 +1,10 @@
-//! The left cards on a page: Browser, Devices, Symbol library and History, opened and closed from their header or the
+//! The left cards on a page (the page browser, the device browser, the symbol library and History), opened and closed from their header or the
 //! card's "…" menu, and turned off and on from View ▸ Panels. They host the Project panel's tabs
 //! ([`crate::pages::project_panel`]) and float over the drawing, which never moves for them; a card stays
 //! open while drawing until it is closed.
 
-use ecad_widgets::prim::Checkbox;
-use ecad_widgets::tokens::{Icon, space};
+use ecad_widgets::prim::{Checkbox, Segmented};
+use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
 use crate::pages::project_panel::Tab;
@@ -110,33 +110,61 @@ impl App {
         self.change_cards(|c, places| c.toggle_side(col, places));
     }
 
-    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order it stands, ticked
-    /// when it is on. It stays open while cards are ticked.
+    /// Put `card` in the column at `side`, where its place in the order of the panels is.
+    pub fn put_card(&mut self, card: Card, side: Column) {
+        let cards = &mut self.shell.state.cards;
+        *cards = cards.normalized();
+        cards.put(card, side);
+    }
+
+    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order of
+    /// [`crate::shell::cards::PANELS`], ticked when it is on, with the side it stands at (neither for a free card). It
+    /// stays open while cards are ticked and moved.
     pub(crate) fn panels_popup(&mut self, ui: &egui::Ui, under: Rect) {
         if !self.ribbon.panels {
             return;
         }
-        let places = self.shell.state.cards.in_order();
+        let places = self.shell.state.cards.normalized();
         let now = self.shell.state.card_open;
         let mut set = Vec::new();
+        let mut put = None;
         let mut reset = false;
         egui::Popup::new(egui::Id::unique("ecad.ribbon.panels"), ui.ctx().clone(), under, ui.layer_id())
             .kind(egui::PopupKind::Menu)
             .open_bool(&mut self.ribbon.panels)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                for card in &places {
-                    let mut on = now.is_on(*card);
-                    if Checkbox::new(&mut on, card.name()).show(ui).changed() {
-                        set.push((*card, on));
+                let sides = [tr!("inspector.texts.left"), tr!("inspector.texts.right")];
+                let widest = Card::ALL.map(|c| crate::shell::bar::text_width(ui, c.name(), ui_type::BODY)).into_iter().fold(0.0, f32::max);
+                let names = widest.ceil() + NAME_ROOM;
+                for (i, card) in Card::ALL.into_iter().enumerate() {
+                    if i > 0 && card.home() != Card::ALL[i - 1].home() {
+                        ui.separator();
                     }
+                    ui.horizontal(|ui| {
+                        let from = ui.cursor().left();
+                        let mut on = now.is_on(card);
+                        if Checkbox::new(&mut on, card.name()).show(ui).changed() {
+                            set.push((card, on));
+                        }
+                        ui.add_space((from + names - ui.cursor().left()).max(0.0));
+                        let mut side = places.column_of(card).map_or(usize::MAX, |c| c as usize);
+                        let name = format!("ecad.panels.{}", card.word());
+                        match Segmented::new(&mut side, &sides).name(&name).show(ui).clicked {
+                            Some(0) => put = Some((card, Column::Left)),
+                            Some(_) => put = Some((card, Column::Right)),
+                            None => {}
+                        }
+                    });
                 }
                 ui.separator();
-                let any_off = places.iter().any(|c| !now.is_on(*c));
-                if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
-                    set.extend(places.iter().map(|c| (*c, true)));
-                }
-                reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
+                let any_off = Card::ALL.iter().any(|c| !now.is_on(*c));
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
+                        set.extend(Card::ALL.map(|c| (c, true)));
+                    }
+                    reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
+                });
             });
         if reset {
             self.shell.state.reset_layout();
@@ -146,6 +174,9 @@ impl App {
         }
         for (card, on) in set {
             self.set_card_on(card, on);
+        }
+        if let Some((card, side)) = put {
+            self.put_card(card, side);
         }
     }
 
@@ -164,6 +195,8 @@ impl App {
     }
 }
 
+/// Beside a panel's name in View ▸ Panels: its box, and the space before Left and Right.
+const NAME_ROOM: f32 = 48.0;
 /// View ▸ Panels' **Reset layout**.
 pub const RESET_LAYOUT: &str = "Reset layout";
 /// The area `card` is drawn in.
@@ -251,7 +284,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         } else {
             Vec::new()
         };
-        if card_layer(t, ui, slots, SlotHead { card, name: tab.label(), summary: &summary, label: None, items }, body, |t, ui, b| {
+        if card_layer(t, ui, slots, SlotHead { card, name: card.name(), summary: &summary, label: None, items }, body, |t, ui, b| {
             panel(t, ui, b, card)
         }) {
             toggle = Some(tab);
@@ -319,7 +352,7 @@ pub(crate) fn card_layer(
             let cards = &mut t.shell.state.cards;
             *cards = cards.normalized();
             match p {
-                MenuPick::To(col) => cards.place(card, Drop::Column(col, usize::MAX), slots.title_bar.min),
+                MenuPick::To(col) => cards.put(card, col),
                 // Free: over the middle of the page, clear of the columns.
                 MenuPick::Free => {
                     let at = slots.clear().center() - vec2(head.width() / 2.0, 0.0);

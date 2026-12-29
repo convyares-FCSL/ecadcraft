@@ -79,7 +79,7 @@ fn look_check_cards() {
     let tmp = tempfile::Builder::new().prefix("ecad-look-cards-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     use ecad_app::shell::cards::{Card, CardDrag, Column, Drop};
-    use ecad_app::shell::state::{LeftTab, RightTab};
+    use ecad_app::shell::state::LeftTab;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
@@ -101,7 +101,7 @@ fn look_check_cards() {
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-cards-0-history.png"));
     h.state_mut().set_left_tab(LeftTab::Pages);
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     h.state_mut().fit_sheet();
     h.run_steps(4);
@@ -127,7 +127,7 @@ fn look_check_cards() {
         c.place(Card::Device, Drop::Column(Column::Left, 3), origin);
         c.place(Card::History, Drop::Free(eframe::egui::pos2(760.0, 420.0)), origin);
     }
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-cards-2-moved.png"));
     h.state_mut().shell.state.card_drag =
@@ -187,7 +187,7 @@ fn look_check_history_card() {
 fn look_check_table_workspace() {
     let tmp = tempfile::Builder::new().prefix("ecad-look-table-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    use ecad_app::shell::state::{RightTab, Workspace};
+    use ecad_app::shell::state::Workspace;
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
@@ -203,7 +203,7 @@ fn look_check_table_workspace() {
     if let Some(k) = k01 {
         h.state_mut().show_device_row(k);
     }
-    h.state_mut().open_inspector(RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-table-devices.png"));
     // Its grip dragged past the middle (the other side outlined), then the table at the right.
@@ -677,7 +677,7 @@ fn look_check_panels() {
         h.state_mut().shell.state.set_tab(tab);
         if tab == Tab::Layout {
             h.state_mut().set_left_tab(ecad_app::shell::LeftTab::Devices);
-            h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+            h.state_mut().open_inspector();
         }
         h.run_steps(10);
         let _ = shot(&h, &deltas, &out.join(format!("look-panels-{name}.png")));

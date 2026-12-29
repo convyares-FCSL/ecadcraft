@@ -357,7 +357,10 @@ const CHECK: &[Group] = &[
     g(
         "Checks",
         4,
-        &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::PageChecks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
+        &[
+            b("This page", Icon::Checks, None, Run::Shell(ShellRun::PageChecks)),
+            b("Project", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
+        ],
         &[],
     ),
     STEP,

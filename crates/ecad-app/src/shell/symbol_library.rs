@@ -674,7 +674,7 @@ impl App {
         b.category = group.map_or(Category::All, Category::Group);
         b.selected = Some(tile);
         if self.device_card_on() {
-            self.open_inspector(crate::shell::RightTab::Device);
+            self.open_inspector();
         }
     }
 

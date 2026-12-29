@@ -36,7 +36,7 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 
-ECAD never changes workspace by itself, and a page opens where you are. Pick a panel layout page in the Browser or the bottom bar while
+ECAD never changes workspace by itself, and a page opens where you are. Pick a panel layout page in the Page browser or the bottom bar while
 you are in Draw and it opens in Draw; Draw's tools that do not apply to it are greyed, and their hover says where its own are
 (`This is a panel layout page. Its tools are in Panels (Ctrl+6).`). A drawn page opens in Panels the same way. The next and the previous
 check (F4 and F3), a page you add, undo and an agent stay where you are too.
@@ -52,22 +52,22 @@ no keys, so Ctrl+C and Ctrl+V in a list are the list's own. An edit refused beca
 Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
-## The panels: Browser, Devices, Symbol library, History and Properties
+## The panels
 
-Eight panels float over the page as cards. **Browser**, **Devices**, **Symbol library** and **History** start in the left
-column; the four of [Properties](#properties) (**Page**, **Device**, **Symbol** and **Checks**) in the right one. Open one from its
-header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on. Drag a card by the grip in its header to the
+Nine panels float over the page as cards. **Page browser**, **Device browser**, **Symbol library** and **History** start in the left
+column; the four of [Properties](#properties) and **Agent** in the right one. Open one from its
+header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on and puts each at the left or the right. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
 remembered. Drag the inner edge of a side's cards to make them wider or narrower. See [The panels](panels.md).
 
 - **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
   column, whichever cards you put there. A card floating over the page folds nothing.
-- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. Properties'
-  panels start closed, showing their headers, except the pinned ones.
+- **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. The
+  panels at the right start closed, showing their headers, except the pinned ones.
 
-- **Browser** lists the pages in folders, as thumbnails or a list, with **Find a page**, several
+- **Page browser** lists the pages in folders, as thumbnails or a list, with **Find a page**, several
   picked and moved at once, **New page** and **New folder** ([Pages](pages.md)).
-- **Devices** lists the devices with a search and a grouping (**None**, **Location**,
+- **Device browser** lists the devices with a search and a grouping (**None**, **Location**,
   **Function**, **Type**; Location by default). **Not on a page yet** comes first. A group shows
   eight devices, then "n more". A location or function group follows its entry: renamed, it keeps its
   place and its fold under the new tag. A click goes to the device's first symbol and selects its symbols
@@ -87,23 +87,23 @@ at (`v0.3.0 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 Four panels show what is selected, top to bottom ([The panels](panels.md)). A value in a box can be typed or picked there; a value
 with no box is only read there, and what stands at its right says where it comes from, such as `from the drawing`:
 
-- **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
-- **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
+- **Page properties**: the open page, its fields and defaults. Open, it folds itself while something is selected.
+- **Device properties**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
   many of its connections are wired and its **Symbols** (a click goes to that symbol), with a **Row** button
   that opens its row in Devices ▸ Devices. Wires and cables show their own fields here
   ([Wires](wires.md), [Cables](cables.md)).
-- **Symbol**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
+- **Symbol properties**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
   style), **Connections**, the **Contact table** and **Line and colour**.
-- **Checks**: the checks about the page, the device and the symbol, each once.
+- **Check**: the checks about the page, the device and the symbol, each once.
 
-The pages and the lists each keep which of these panels are open. Picking a row in a list opens **Device** beside the list; back
+The pages and the lists each keep which of these panels are open. Picking a row in a list opens **Device properties** beside the list; back
 in Draw or Panels the four are as they were left there.
 
 With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
-[Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
-panels on its side fold, so it has their room)
+[Properties](properties.md). **Agent** is a panel of its own under these four
 ([Agent access](agent-access.md#the-agent-panel)). `]` folds the panels on the right and `[` those on the left; pressed again,
-each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)). Beside a list **Device** is always open, in a narrow window too.
+each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)). Beside a list **Device properties** is always open, in a narrow window too, and
+**Agent** stands under it while it is open.
 
 The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 
@@ -193,7 +193,7 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 ## Limits
 
 - Accounts are not built yet.
-- The Browser's **Delete** takes any page with everything drawn on it, without asking, except a panel layout page, which
+- The Page browser's **Delete** takes any page with everything drawn on it, without asking, except a panel layout page, which
   asks about its enclosure ([Pages](pages.md#add-rename-number-and-move-pages)). Undo brings the page back.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already

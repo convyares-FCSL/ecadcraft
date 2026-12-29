@@ -283,7 +283,7 @@ Each line is a wire, so the point has 3 and takes 2: `-K03:A1 takes 2 conductors
 **To put it right.** Draw one of the lines from another point of the net, or let it end on another line (a T) instead of
 on the point. Where the point really takes more, select it and set how many it takes.
 
-**Settings.** **Takes**, for each point, in **Properties ▸ Symbol ▸ Connection points**.
+**Settings.** **Takes**, for each point, in **Symbol properties ▸ Connection points**.
 
 ## Reference without partner
 

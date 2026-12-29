@@ -418,7 +418,7 @@ fn an_additional_symbol_is_made_the_main_one() {
     h.run_steps(3);
 
     h.state_mut().goto_symbols(&[first]).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     h.get(crate::common::by_id("ecad.inspector.symbol.main")).click();
     h.run_steps(4);

@@ -54,7 +54,7 @@ pub const HALF_MIN: f32 = 360.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
     pub title_bar: Rect,
-    /// The eight floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
+    /// The floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
     /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; the Device card's
     /// is also [`Slots::right`].
     pub card_heads: [Rect; Card::N],
@@ -224,9 +224,10 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // A table workspace: the table is a card, the Device card beside it (at the left when swapped).
     let table = !draw && !own_right;
     let swapped = table && state.table_swapped;
-    // Beside a table the Device card is always open (it says to select a row when none is).
-    // Turned off, it leaves its column to the table.
-    let beside = table && state.card_open.is_on(Card::Device);
+    // Beside a table the Device card is always open (it says to select a row when none is), and Agent stands under it while
+    // it is open. With neither, the table has their column too.
+    let agent = state.card_open.is_open(Card::Agent);
+    let beside = table && (state.card_open.is_on(Card::Device) || agent);
     // The window is too narrow for the cards about what is selected: on a page they fold to their headers. Beside a table
     // the Device card keeps its column, so it stays open there.
     let mut narrow = false;
@@ -310,8 +311,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         x
     };
-    // The eight cards: Browser, Devices, Symbol library and History on a page only, the selection cards wherever the
-    // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
+    // The cards: those that find things on a page only, the selection cards wherever the inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
         Rect::from_min_max(pos2(x0, top0), pos2((x0 + left_w).min(view_right).max(x0), bottom))
@@ -328,7 +328,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             false
         } else if table {
             // Beside a table the Device card (the selected row) is always open.
-            c == Card::Device
+            c == Card::Device || c == Card::Agent && agent
         } else {
             // The Text panel opens over the Device card.
             state.card_open.is_open(c) || (state.text_panel && c == Card::Device)
@@ -345,8 +345,10 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
             if asked > 0.0 { asked.max(MIN_BODY) } else { f32::INFINITY }
         }
     };
-    // A table shows only the Device card (its selected row) beside it, as tall as there is room.
-    let shown = |c: Card| state.card_open.is_on(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
+    // A table shows only the Device card (its selected row) and an open Agent beside it, as tall as there is room.
+    let shown = |c: Card| {
+        state.card_open.is_on(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device || c == Card::Agent && agent) }
+    };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
     if let Some(d) = drag {

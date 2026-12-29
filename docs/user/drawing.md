@@ -80,7 +80,7 @@ There is one card for every tool, always in the same place.
 new line, Ctrl+Enter or a click beside the words finishes, and Esc leaves them out. A double click on a text opens its
 words again the same way. A text left with no words is taken away.
 
-With one text selected, the Device card has its words, **Height**, **Width** and **Align**. With a width the lines wrap
+With one text selected, Device properties has its words, **Height**, **Width** and **Align**. With a width the lines wrap
 between words so that none is wider; without one they are as long as they were typed. Aligned left, centre or right, the
 text stays in the room it had. A print, a PDF and a DXF (one MTEXT for each text) break the lines where the page does.
 
@@ -242,7 +242,7 @@ card, under Placement. Move, Grab, Align and Array leave it there and say so. It
 
 ## Fills, and what lies on top
 
-Select a closed polyline, a rectangle or a circle, or several, and open the **Device** card. **Fill** gives them one colour
+Select a closed polyline, a rectangle or a circle, or several, and open **Device properties**. **Fill** gives them one colour
 (**Solid**), **Lines** at 45 degrees or **Dots**, with a colour and, for lines and dots, their spacing in mm on the page.
 
 A fill lies under the whole drawing, so it hides nothing: a grey area behind part of a circuit stays readable. **Bring to front**

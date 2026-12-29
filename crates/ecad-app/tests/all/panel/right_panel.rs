@@ -329,13 +329,11 @@ fn the_enclosure_size_boxes_show_their_whole_values() {
 #[test]
 fn the_enclosure_has_one_form_whichever_card_is_open() {
     let (mut h, _) = panel_page();
-    for tab in [ecad_app::shell::RightTab::Device, ecad_app::shell::RightTab::Device] {
-        h.state_mut().open_inspector(tab);
-        h.run_steps(4);
-        assert!(h.query_by_label(SIZE).is_some(), "{tab:?}: the standard form");
-        assert!(h.query_by_id("ecad.panel.enclosure.size.0").is_none(), "{tab:?}: no old form");
-        assert!(h.query_by_id("ecad.panel.export3d.go").is_none(), "{tab:?}: export is Panels ▸ 3D's");
-    }
+    h.state_mut().open_inspector();
+    h.run_steps(4);
+    assert!(h.query_by_label(SIZE).is_some(), "the standard form");
+    assert!(h.query_by_id("ecad.panel.enclosure.size.0").is_none(), "no old form");
+    assert!(h.query_by_id("ecad.panel.export3d.go").is_none(), "export is Panels ▸ 3D's");
 }
 
 /// A size that no longer fits the layout page at its scale steps the page down to the first scale at which it

@@ -261,7 +261,7 @@ fn screenshots_of_section_f() {
     h.state_mut().set_workspace(Workspace::Library);
     h.run_steps(3);
     h.state_mut().library.browser.selected = Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil));
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(4);
     shot(&h, "3.01");
 
@@ -380,7 +380,6 @@ fn browse_opens_the_symbols_and_a_picked_symbol_shows_in_properties() {
     h.run_steps(4);
     assert_eq!(h.state().library.browser.selected, Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil)));
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "Properties opens on the picked symbol");
-    assert_eq!(h.state().shell.state.right_tab, ecad_app::shell::RightTab::Device);
     let details = h.state().shell.slots.expect("the window's slots").right;
     assert!(h.query_all_by_label(name).any(|n| details.contains(n.rect().center())), "Properties names the coil");
 }

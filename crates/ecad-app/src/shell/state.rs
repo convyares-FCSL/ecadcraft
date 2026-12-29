@@ -297,21 +297,7 @@ impl LeftTab {
             LeftTab::SymbolLibrary => 3,
         }
     }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            LeftTab::Pages => crate::text::label(BOOK),
-            LeftTab::Devices => crate::text::label(crate::pages::project_panel::DEVICES_TAB),
-            LeftTab::History => crate::text::label(crate::history::panel::HISTORY_TAB),
-            LeftTab::SymbolLibrary => crate::text::label(SYMBOL_LIBRARY),
-        }
-    }
 }
-
-/// The Browser panel's name (the Project panel's Pages tab).
-pub(crate) const BOOK: &str = "Browser";
-/// The Symbol library card's name.
-pub(crate) const SYMBOL_LIBRARY: &str = "Symbol library";
 
 /// How the Book panel shows its pages: a thumbnail beside each row, or
 /// plain rows.
@@ -350,32 +336,15 @@ impl Default for Companion {
     }
 }
 
-/// What the Properties card shows: what is selected, or the Agent panel.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RightTab {
-    #[default]
-    Device,
-    /// The Agent panel: on the rail while agent access is on, a finished session's record is
-    /// kept, or the panel is open; never open at the start.
-    Agent,
-}
-
-impl RightTab {
-    /// What is selected (the Agent panel takes the card only while it is open).
-    pub const ALL: [RightTab; 1] = [RightTab::Device];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            RightTab::Device => tr!("commands.actions.device"),
-            RightTab::Agent => tr!("widgets.tokens.icon.agent"),
-        }
-    }
-}
-
 /// The stored tabs whose names are tabs of the ribbon.
 fn known_tabs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<Workspace, Tab>, D::Error> {
     let stored = BTreeMap::<Workspace, serde_json::Value>::deserialize(d)?;
     Ok(stored.into_iter().filter_map(|(w, t)| Some((w, serde_json::from_value(t).ok()?))).collect())
+}
+
+/// What is kept for each card, or the default when it was stored for another number of cards.
+fn known_cards<'de, D: serde::Deserializer<'de>, T: Default + serde::de::DeserializeOwned>(d: D) -> Result<T, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
 /// The shell's remembered state.
@@ -426,6 +395,7 @@ pub struct ShellState {
     #[serde(skip)]
     pub bar_drag: Option<crate::shell::cards::BarDrag>,
     /// How tall each open card is (its "…" menu and its resize bar).
+    #[serde(deserialize_with = "known_cards")]
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
     /// How wide the cards of each side are, by dragging their inner edge, in [`crate::shell::cards::Column`]'s order;
     /// `None`: as each workspace has them.
@@ -433,6 +403,7 @@ pub struct ShellState {
     /// The release whose What's new was read or closed here; empty: none yet.
     pub news_seen: String,
     /// Which cards are on, open and pinned, and Auto-collapse.
+    #[serde(deserialize_with = "known_cards")]
     pub card_open: crate::shell::cards::Cards,
     /// Which of [`crate::shell::cards::Card::SELECTION`] were open on the pages when a table is shown, and beside the
     /// tables when a page is ([`ShellState::set_workspace`]). View state, never stored.
@@ -440,8 +411,6 @@ pub struct ShellState {
     pub other_side_open: Option<[bool; crate::shell::cards::Card::SELECTION.len()]>,
     /// The pinned sections of the selection cards, by section id ([`crate::inspector`]).
     pub pinned_sections: std::collections::BTreeSet<String>,
-    /// What the Properties card shows.
-    pub right_tab: RightTab,
     /// A list and the page side by side. No button opens it, so it is never kept from an earlier session.
     #[serde(skip)]
     pub companion: Option<Companion>,
@@ -532,7 +501,6 @@ impl Default for ShellState {
             tool_card: Default::default(),
             favourites: Vec::new(),
             bar_drag: None,
-            right_tab: RightTab::Device,
             companion: None,
             text_panel: false,
             print_regular_text: false,

@@ -46,7 +46,7 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
     let rep: RepresentationId = doc(&mut h).representations_of(Subject::Device(drive)).next().unwrap().0;
     h.state_mut().choose_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().goto_symbol(rep).unwrap();
-    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    h.state_mut().open_inspector();
     h.run_steps(5);
     press(&mut h, &ecad_app::inspector::section_name("network"));
     press(&mut h, &format!("{ID}.add"));

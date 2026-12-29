@@ -24,8 +24,8 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
   tabs, and the buttons of the open tab in named groups. In Draw **Home** has what you use all day, and **Place**, **Wire**,
   **Cable**, **Number**, **Modify** and **Annotate** have everything of their kind; then **Pages**, **Check** and **View**.
   A group name with a small arrow opens a panel with the rest of the group.
-- **Left of the page:** the **Browser** (the pages), **Devices**, **Symbol library** and **History** panels.
-- **Right of the page:** the **Page**, **Device**, **Symbol** and **Checks** panels, about what is selected. A click on a
+- **Left of the page:** the **Page browser**, **Device browser**, **Symbol library** and **History** panels.
+- **Right of the page:** **Page properties**, **Device properties**, **Symbol properties** and **Check**, about what is selected, and **Agent**. A click on a
   panel's header opens or closes it. `]` folds the panels on the right, `[` those on the left.
 - **Bottom bar:** the save state, the revision and the checks, the pages (‹ ›, **+**), the **Filters**, **Grid**, **Snap**,
   **Ortho** and **Points** switches, and the sheet view (standard, sheet size, theme, Fit and zoom).

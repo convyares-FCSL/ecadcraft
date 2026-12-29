@@ -10,7 +10,6 @@ use crate::canvas::mouse::{Deltas, doc};
 use crate::common::ById;
 use crate::pages::project_panel::take;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::state::RightTab;
 use ecad_model::{DeviceId, Subject};
 use ecad_widgets::table::{ColumnId, TableSource};
 use eframe::egui;
@@ -210,7 +209,7 @@ fn a_drawn_channels_properties_set_its_range_and_its_safety() {
         };
         let rep = d.representations_of(Subject::Device(c)).find(|(_, r)| first(r)).unwrap().0;
         h.state_mut().goto_symbols(&[rep]).unwrap();
-        h.state_mut().open_inspector(RightTab::Device);
+        h.state_mut().open_inspector();
         h.run_steps(5);
         crate::inspector::tabs::only(h, Card::Device);
     };

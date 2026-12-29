@@ -4196,7 +4196,7 @@
     "status": "draft"
   },
   "inspector.placing_view.type_one_in_the_device_tab": {
-    "en": "Type one in the Device tab after the click",
+    "en": "Type one in Device properties after the click",
     "status": "draft"
   },
   "inspector.placing_view.what_this_click_changes": {
@@ -8541,10 +8541,6 @@
   },
   "widgets.tokens.icon.device_tools": {
     "en": "Device tools",
-    "status": "draft"
-  },
-  "widgets.tokens.icon.devices_panel": {
-    "en": "Devices panel",
     "status": "draft"
   },
   "widgets.tokens.icon.draw_tools": {

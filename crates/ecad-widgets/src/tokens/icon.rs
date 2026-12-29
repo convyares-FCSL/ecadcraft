@@ -156,7 +156,7 @@ pub enum Icon {
     CableBundle,
     /// Location tools: a dashed box with a marked corner (the Location group).
     LocationBox,
-    /// Devices panel: three squares and a plus (the Devices panel).
+    /// Device browser: three squares and a plus.
     DeviceGrid,
     /// Share: an arrow rising out of a tray (the top bar).
     Share,
@@ -363,7 +363,7 @@ impl Icon {
             Icon::WireSet => "Several wires",
             Icon::CableBundle => "Cable tools",
             Icon::LocationBox => "Location tools",
-            Icon::DeviceGrid => "Devices panel",
+            Icon::DeviceGrid => "Device browser",
             Icon::Share => "Share",
             Icon::Home => "Home",
             Icon::Save => "Save",

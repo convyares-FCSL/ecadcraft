@@ -255,7 +255,7 @@ pub enum Action {
     EditPlcVariable(ecad_model::DeviceId, u32),
     /// Place ▸ Connector on this connector's lacking side, pin by pin.
     PlaceMates(ecad_model::DeviceId, ecad_electrical::symbols::Side),
-    /// The Devices panel's Project →, Project ▸ Device list.
+    /// The device browser's Project →, Project ▸ Device list.
     ProjectDevices,
     /// **Show in Power**: Project ▸ Power ▸ Current with this device's source row selected.
     ShowPower(ecad_model::DeviceId),
@@ -311,10 +311,6 @@ pub enum Tab {
     /// The History tab.
     History,
 }
-
-/// Accessible labels of the tabs.
-pub const PAGES_TAB: &str = "Pages";
-pub const DEVICES_TAB: &str = "Devices";
 
 /// A rename in place.
 #[derive(Debug, Clone, PartialEq, Eq)]

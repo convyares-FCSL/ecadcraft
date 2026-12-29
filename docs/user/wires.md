@@ -96,7 +96,7 @@ length and what you typed.
 three or more in the order it is wired in, as in the picture; `1>3` is the third, wired from the first. It is a view: nothing is
 recorded, and the numbers print and go into a DXF only while it is on (never into a release).
 
-Click a wire and **Properties ▸ Wire order** lists the same run. To wire it another way:
+Click a wire and **Device properties ▸ Wire order** lists the same run. To wire it another way:
 
 - drag a device up or down the list by its grip, or click the grip and use the up and down arrow keys. It is cut out, its
   neighbours are joined, and it is wired after the device it now stands under;
@@ -123,13 +123,13 @@ the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and
 partner carries no wire. See [References](references.md).
 
 **How many wires a point takes.** A connection point takes two wires unless it is set otherwise. Set one device's point
-in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64); set every new copy of a symbol of your own in the
+in **Symbol properties ▸ Connection points**, under **Takes** (1 to 64); set every new copy of a symbol of your own in the
 [symbol builder](library.md). The wires already on the point stay. A point with more wires than it takes is an error in
 Checks: **Connection point has more wires than it accepts**.
 
 **A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Not
 used** (Draw ▸ Number), then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
-**Properties ▸ Symbol ▸ Connection points**, and untick it to take the mark off. The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
+**Symbol properties ▸ Connection points**, and untick it to take the mark off. The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
 lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
 comes back when the wire goes.
 
@@ -168,7 +168,7 @@ Some devices work one way round only: a power supply, a sensor, a coil with a di
 - **Which point is + and which is -** belongs to the symbol. Set it beside each point in the
   [symbol builder](library.md#draw-a-new-symbol); Properties shows the sign beside the point's name: `A1 (+)`.
 - **Has polarity** says whether it matters. The symbol has it, switched on in the symbol builder, and a device may
-  say otherwise for itself: switch **Has polarity** in **Properties ▸ Symbol ▸ Connection points**; **Use the symbol's**
+  say otherwise for itself: switch **Has polarity** in **Symbol properties ▸ Connection points**; **Use the symbol's**
   goes back.
 
 Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
@@ -481,7 +481,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
   of reference arrows when that is electrically sensible, and says why not otherwise.
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
-- **Size** (the cross-section, in mm²) and **Colour** are set per wire in the Device panel; empty returns to the potential's
+- **Size** (the cross-section, in mm²) and **Colour** are set per wire in Device properties; empty returns to the potential's
   default, shown faint. A colour may also be free text.
 - **Length** (the run's, in metres) is typed in the wire's Rating section, and is used for its [volt drop](circuits.md#volt-drop).
 

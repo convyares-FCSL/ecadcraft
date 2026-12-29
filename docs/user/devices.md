@@ -53,7 +53,7 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
 
 ### Place a contact from the device's own list
 
-Select a symbol of the device: the Device panel's **Symbols** section lists every contact its part offers, drawn or not.
+Select a symbol of the device: Device properties' **Symbols** section lists every contact its part offers, drawn or not.
 
 - Click a contact marked **not used yet**, then the page, or drag its row onto the page. With the keyboard: Tab to the row,
   Enter, then type the point. The contact you pick is the one drawn, with its own numbers: 21/22 stays 21/22, whatever is
@@ -67,9 +67,9 @@ Select a symbol of the device: the Device panel's **Symbols** section lists ever
 
 At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/22`).
 
-### What the Device panel shows while placing
+### What Device properties shows while placing
 
-While a symbol is placed, the Device panel is about the device the click makes or adds to, whatever is selected: its tag is
+While a symbol is placed, Device properties is about the device the click makes or adds to, whatever is selected: its tag is
 in the panel's header, and its **Function** and **Location** are the ones it has after the click.
 
 - A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's are its
@@ -78,7 +78,7 @@ in the panel's header, and its **Function** and **Location** are the ones it has
 
 ### Set the contacts while placing
 
-While a relay, a contactor, a switch, a sensor or a breaker is placed, the Device panel shows **Contacts offered**, the
+While a relay, a contactor, a switch, a sensor or a breaker is placed, Device properties shows **Contacts offered**, the
 same field as afterwards. Type what the device has (`3P+1NO+1NC`, or `13/14 NO, 21/22 NC`) before you click the page:
 
 - A new device gets them with its first symbol, in one step, and a first contact takes its numbers from them.
@@ -161,7 +161,7 @@ page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Tags and numbering has a cho
 level alone, or none ([How a tag shows it](locations.md#how-a-tag-shows-it)).
 
 **Change a tag** with F2 (the selected device), the device wheel's **Edit tag**, or the Tag field
-in the Device panel or in Devices ▸ Devices. Every symbol on every page follows; one undo puts it
+in Device properties or in Devices ▸ Devices. Every symbol on every page follows; one undo puts it
 back.
 
 **A tag another device has** is never a dead end. Under the field ECAD says who holds it and
@@ -205,7 +205,7 @@ a cable-end device. Sensor `-B07`'s connector `X01` prints as `-B07 X01`, its pl
 3 as `-B07 X01.P:3`, on the drawing, in the hover, the BOM, the strip plan and every answer. Two sensors can each
 have an `X01`.
 
-- **Make one**: in the Device panel's Identity, type the device it belongs to in **Part of**. It keeps its name
+- **Make one**: in Device properties' Identity, type the device it belongs to in **Part of**. It keeps its name
   there, or is named by its own tag (`-X03` becomes `X03`); change it in **Name there**. Typed:
   `subpart {"device": "-X03", "of": "-B07", "name": "X01"}`.
 - A sub-part has **no tag of its own**: a tag it had is dropped, its Tag field shows the full name and cannot be
@@ -217,7 +217,7 @@ have an `X01`.
   until one is given; its parts stay on the BOM, under no tag.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
 - Commands take a sub-part by its printed name (`"device": "-B07 X01"`) or its ID ([Tags](#tags)).
-- In the BOM, in Draw's **Devices** panel and in **Devices ▸ Devices** a sub-part follows its device, under its full name;
+- In the BOM, in Draw's **Device browser** and in **Devices ▸ Devices** a sub-part follows its device, under its full name;
   either list finds it by that name. The table's Tag cell is read, not typed. One on no page yet, such as the plug
   **Duplicate** copies with a sensor, waits under **Not on a page yet** and is
   [placed from there](#place-a-device-from-the-devices-list).
@@ -237,7 +237,7 @@ sub-parts.
 
 ## Properties
 
-The **Device** panel shows the selected device: **Identity** (tag, description,
+**Device properties** shows the selected device: **Identity** (tag, description,
 function, location…), **Parts**, **Where it is drawn** (a click goes to that symbol),
 **Connections**, and **Notes and attributes**. The device wheel's **Properties** opens it;
 **Show row** opens its row in Devices ▸ Devices. Fields are in [Properties](properties.md);
@@ -268,7 +268,7 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
 ### A sensor's signal and range
 
 The library's sensors are proximity, float, position, interlock, pressure and flow switches, a photoelectric sensor,
-pressure, flow and level transmitters, a gas detector, a thermocouple and a resistance thermometer. The Device panel's
+pressure, flow and level transmitters, a gas detector, a thermocouple and a resistance thermometer. Device properties'
 **Notes and attributes** has what the sensor is and gives:
 
 - **Senses**: pressure sensor, flow sensor, level sensor, light sensor, gas sensor and the rest, first as its symbol says.
@@ -358,7 +358,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
 
 ## Find and list devices
 
-- The **Devices** panel, left of the page: search, grouping by **None**, **Location**, **Function** or
+- The **Device browser**, left of the page: search, grouping by **None**, **Location**, **Function** or
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
@@ -521,6 +521,6 @@ which turns the drawing into a project symbol you can place again ([Library](lib
 - Tag texts and connection point labels are placed automatically; move a text with
   **Scoot** or **Move text** on its wheel. A tag text cannot be edited on its own: change the tag.
 - Links between devices are set by command only (`linkdevices`, `unlinkdevices`); no panel shows them yet.
-- On a panel layout page, the Devices panel's
+- On a panel layout page, the Device browser's
   **Not in panel yet** rows place footprints; see [Panel layout](panel-layout.md#place-devices).
 - A strip's undrawn terminals and a PLC slot's undrawn channels are not offered by the Devices list.
