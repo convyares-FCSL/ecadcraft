@@ -276,7 +276,7 @@ impl App {
     }
 
     /// Enter in a box of the card is that box's: the page has the keyboard again, and the tool asks what it asked.
-    fn gives_the_keyboard_back(&mut self, ui: &egui::Ui, r: &egui::Response) {
+    pub(crate) fn gives_the_keyboard_back(&mut self, ui: &egui::Ui, r: &egui::Response) {
         if r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
             self.command.focus_drawing = true;
         }

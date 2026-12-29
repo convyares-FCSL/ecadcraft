@@ -431,9 +431,24 @@ pub fn cpus(doc: &Document) -> Vec<DeviceId> {
     nodes(doc).into_iter().filter(|r| has_cpu(doc, *r)).collect()
 }
 
+/// The slots of `node` in their order; without one, those in no node, by tag.
+pub fn slots_of(doc: &Document, node: Option<DeviceId>) -> Vec<DeviceId> {
+    let Some(node) = node else {
+        let loose =
+            doc.tagged().map(|(_, c)| c).filter(|c| crate::plc::slot_kind_of(doc, *c).is_some() && !matches!(node_ref(doc, *c), NodeRef::Node(_)));
+        let mut v: Vec<(String, DeviceId)> = loose.map(|c| (crate::devices::tags::tag_words(doc, c), c)).collect();
+        v.sort();
+        return v.into_iter().map(|(_, c)| c).collect();
+    };
+    let mut v = slots_naming(doc, node);
+    // One without a number after the others.
+    v.sort_by_key(|(_, n)| (n.is_none(), *n));
+    v.into_iter().map(|(c, _)| c).collect()
+}
+
 /// The slots that name `node` (a node or not), with their numbers, by slot number, then tag:
 /// the index's node → slots map (`PlcNode::slots`).
-pub(crate) fn slots_naming(doc: &Document, node: DeviceId) -> Vec<(DeviceId, Option<u32>)> {
+pub fn slots_naming(doc: &Document, node: DeviceId) -> Vec<(DeviceId, Option<u32>)> {
     let mut v: Vec<(DeviceId, Option<u32>)> = doc.plc_slots(node).map(|c| (c, slot_number_of(doc, c))).collect();
     v.sort_by_key(|(c, s)| (*s, crate::devices::tags::tag_words(doc, *c)));
     v

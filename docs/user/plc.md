@@ -28,6 +28,30 @@ Words used here are in the [glossary](../reference/glossary.md).
    (`setdefault {"key": "plc.slot.first.show", "value": "no"}`). It changes the pages only: lists, files and commands always
    have the full tag.
 
+### Place a slot
+
+**PLC** in Draw ▸ Home (or Draw ▸ Place) puts a slot on the open page with its channels, each terminal one step of the grid from
+the next. Its card has:
+
+| Line | What it does |
+|---|---|
+| **Node** | The node whose slots are listed. **No node** lists the slots in none |
+| **New node** | **CPU** or **Bus coupler**: makes the node with its first slot |
+| The slots | Each with what it is, and at the right the pages it is drawn on, `Not drawn`, or the channels still to place. Click the one to put down |
+| **New slot** | The list of types the PLC workspace has. The new slot is the one on the pointer |
+| **Points** | The first and the last channel that go down. At first, those one sheet takes. The line under it says which stay to be placed |
+| **Terminals** | **At the top** or **At the bottom**: turns the slot over before it is placed |
+
+The slot follows the pointer as it will stand; the click is where its first terminal goes. While channels are left, they are on the
+pointer next: click again, or press Esc and place them later, on this page or another. Each click is one step to undo, and a new
+node or slot is a step of its own.
+
+At the prompt: `N` for the node, `S` for the slot by its tag, `P` for the points (`4-11`, or `All`), `F` to flip, `A` for a new slot
+and `NewNode` for a new node.
+
+A new slot has the usual number of channels for its type; change **Channels** in Properties for a card of 32. A node has no picture
+of its own to place on a drawn page yet: its overview is on the **PLC nodes** page.
+
 The tag is the same everywhere: on the drawing, in every list and in what a command answers, and a command takes it too.
 It is the node's tag and then the **Slot name in its node** (`plc.slot.name`, `S{slot_number:02}`), so it follows when the
 slot moves or its node is retagged. A slot in no node has a tag of its own (`-A03`). To tag every slot by its own tag,
@@ -554,6 +578,8 @@ plcchannel {"slot": "-N01S01", "channels": [4, 5], "not_used": true}
 plcmakevariables {"slot": "<id>"}
 plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
+plcplace {"slot": "-N01S01", "at": [40, 200]}
+plcplace {"slot": "-N01S01", "at": [40, 200], "from": 0, "to": 15, "terminals": "bottom"}
 plcpage {"slot": "<id>"}
 plcpage {"slot": "-N01"}
 plcflip {"slot": "-N01S01"}

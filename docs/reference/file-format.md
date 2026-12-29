@@ -836,7 +836,8 @@ Each field is left out while empty.
 - A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
   that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is
-  `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
+  `{"anchor": "e", "outside": true, "rotation": 90}`: the side or corner of the box the label sits at, `outside` where it stands
+  outside the box there (left out: inside it), and its turn (left out: upright).
 - A location box's `shows` is what its label shows of its location and its function: `tag`, `description` or `both`. Left
   out, it is as the project's `tags.box_shows` says. A box with neither `location` nor `function` says neither yet.
 - A device's outline is the aid `{"outline": {"device": id}}`, with a `label` as a location box's. Its representation has the

@@ -26,7 +26,7 @@ What you can set in Device properties before the click:
 | **Turned** | **Rotate** turns the symbol by 90°, **Mirror** flips it |
 | **Tag** | The next free one, or the one you type. Emptied, it is the next free one again. The tag of a device there is: ECAD asks whether the symbol joins it |
 | **Contacts offered** | The contacts of the device, where it can have some |
-| **Place as** | **New device (-K02)** first, then the devices that can take the symbol: a contact lists the devices with a coil first, and only devices that carry contacts (switching gear, protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp). **Another device…** asks for the tag of one not in the list. **Node and slot…** asks where a new PLC slot goes |
+| **Place as** | **New device (-K02)** first, then the devices that can take the symbol: a contact lists the devices with a coil first, and only devices that carry contacts (switching gear, protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp), a coil or a lamp only devices with its letter, or whose type has that symbol. **Another device…** asks for the tag of any other. **Node and slot…** asks where a new PLC slot goes |
 
 What ECAD has to ask beyond that comes in the tool's [card](drawing.md#the-tool-card). When the tool ends, the panels it opened, and the
 search, are as they were before; a panel you opened or closed meanwhile stays as you left it.

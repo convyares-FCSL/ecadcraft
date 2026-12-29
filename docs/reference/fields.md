@@ -771,7 +771,7 @@ Stored as `LocationBox`.
 | Location, function | `location`, `function` | typed | no |
 | Temperature inside the panel it marks | `panel_temperature` | typed | no |
 | Its look: a location style | `style` | typed (blank: the project's) | no |
-| Label: where it sits, and whether it shows the tag, the description or both | `label`, `shows` | typed | no |
+| Label: its corner or side, inside or outside, its turn, and whether it shows the tag, the description or both | `label`, `shows` | typed | no |
 
 ## Continuation arrow, device outline and revision cloud
 
@@ -1031,7 +1031,7 @@ What a field above holds, where that is more than one word or number.
 | Where one text goes | `TextPlace` | `place`, `rotation`, `shown` |
 | A text's place that is a point | `Place::at` | `at`, `justify` |
 | A text a symbol prints | `TextSlot` | `text`, `at`, `h`, `v`, `rotation` |
-| Where a box's label sits | `BoxLabel` | `anchor`, `rotation` |
+| Where a box's label sits | `BoxLabel` | `anchor`, `rotation`, `outside` |
 | A cable's slash | `Form::Slash` | `cores` |
 | A cable's reference | `Form::CableEnd` | `direction`, `link` |
 | A sheet | `SheetSpec` | `width`, `height`, `columns`, `rows`, `column_labels`, `row_labels` |

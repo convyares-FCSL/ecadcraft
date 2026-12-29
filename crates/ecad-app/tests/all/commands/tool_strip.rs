@@ -109,8 +109,8 @@ fn every_group_has_a_flyout_with_its_items_and_none_is_greyed() {
         ["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"]
     );
     assert_eq!(ToolGroup::TerminalBlock.link().map(|a| a.label), Some("Terminal manager"));
-    assert_eq!(labels(ToolGroup::Plc), ["PLC slot", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
-    assert_eq!(labels(ToolGroup::Location), ["Function and location box", "Device or PLC outline"]);
+    assert_eq!(labels(ToolGroup::Plc), ["PLC", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"]);
+    assert_eq!(labels(ToolGroup::Location), ["Location box", "Function box", "Device or PLC outline"]);
     assert_eq!(labels(ToolGroup::Wire), ["Wire", "Multi-wire", "Bridge", "Add reference", "Potential", "Turn"]);
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };
     let greyed: Vec<&str> =

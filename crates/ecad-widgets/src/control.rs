@@ -961,6 +961,7 @@ impl TreeItem {
 
 /// The most of a tree's list seen at once, and the narrowest and widest it is drawn.
 const TREE_HEIGHT: f32 = 340.0;
+const TREE_WITHIN: f32 = 168.0;
 const TREE_WIDTH: std::ops::RangeInclusive<f32> = 260.0..=520.0;
 
 /// A tree of tags to pick from, drawn inside a drop-down: a search field on top, then the rows, indented by depth, each
@@ -977,6 +978,7 @@ pub struct TreePick<'a> {
     placeholder: &'a str,
     none: Option<&'a str>,
     add: Option<(char, &'a str)>,
+    within: bool,
 }
 
 /// The list's own state while it is open.
@@ -1000,7 +1002,7 @@ enum TreeRow {
 impl<'a> TreePick<'a> {
     /// The tree `items` in order (each row after the one it sits under), `current` (a full tag) ticked.
     pub fn new(items: &'a [TreeItem], current: &'a str, name: &'a str) -> Self {
-        Self { items, current, name, placeholder: "", none: None, add: None }
+        Self { items, current, name, placeholder: "", none: None, add: None, within: false }
     }
     pub fn placeholder(mut self, placeholder: &'a str) -> Self {
         self.placeholder = placeholder;
@@ -1014,6 +1016,12 @@ impl<'a> TreePick<'a> {
     /// A tag typed whole (it starts with `sign`) that no row has is offered last, after `words`, and picked as typed.
     pub fn add(mut self, sign: char, words: &'a str) -> Self {
         self.add = Some((sign, words));
+        self
+    }
+    /// It stands in a card or panel and stays there: as wide as its room, a few rows high, and the keyboard is its only while
+    /// its search has it.
+    pub fn within(mut self) -> Self {
+        self.within = true;
         self
     }
 
@@ -1067,22 +1075,22 @@ impl<'a> TreePick<'a> {
         let opened = kept.is_none();
         let mut st = kept.unwrap_or_default();
         st.seen = pass;
-        let width = self.width(ui);
+        let (width, height) = if self.within { (ui.available_width(), TREE_WITHIN) } else { (self.width(ui), TREE_HEIGHT) };
         ui.set_width(width);
+        let find = id.with("find");
+        let keys = !self.within || ui.memory(|m| m.has_focus(find));
         let (up, down, enter) = ui.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-            )
+            let mut pressed = |key| keys && i.consume_key(egui::Modifiers::NONE, key);
+            (pressed(egui::Key::ArrowUp), pressed(egui::Key::ArrowDown), pressed(egui::Key::Enter))
         });
         // Named by its words (`Find a location`); its stable id is the list's with `.find`.
         let r = crate::prim::Field::new(&mut st.query, crate::prim::FieldKind::Search, self.placeholder)
             .placeholder(self.placeholder)
+            .id(find)
             .width(width)
             .show(ui);
         author_id(&r, &format!("{}.find", self.name));
-        if opened {
+        if opened && !self.within {
             r.request_focus();
         }
         if r.changed() {
@@ -1098,14 +1106,14 @@ impl<'a> TreePick<'a> {
         ui.add_space(space::XS);
         ui.spacing_mut().item_spacing.y = 0.0;
         let row_h = size::CONTROL_SMALL + space::XS;
-        let mut area = egui::ScrollArea::vertical().id_salt(id.with("rows")).max_height(TREE_HEIGHT);
+        let mut area = egui::ScrollArea::vertical().id_salt(id.with("rows")).max_height(height);
         if opened || up || down || r.changed() {
-            area = area.vertical_scroll_offset((at as f32 * row_h - TREE_HEIGHT / 2.0).max(0.0));
+            area = area.vertical_scroll_offset((at as f32 * row_h - height / 2.0).max(0.0));
         }
         area.show_rows(ui, row_h, rows.len(), |ui, shown| {
             for n in shown {
                 let Some(row) = rows.get(n).copied() else { continue };
-                if self.row(ui, row, &st.query, row_h, n == at) {
+                if self.row(ui, row, &st.query, row_h, keys && n == at) {
                     chosen = Some(row);
                 }
             }
@@ -1136,7 +1144,8 @@ impl<'a> TreePick<'a> {
         };
         accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, true, ticked, &words), None);
         let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-        if at {
+        // In a card the one chosen stays lit; else the row Enter would take is.
+        if at || self.within && ticked {
             crate::prim::picked(&p, rect, radius::FIELD);
         } else if r.hovered() {
             p.rect_filled(rect, corner(radius::FIELD), color(s.hover));

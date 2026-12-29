@@ -482,12 +482,6 @@ impl App {
         true
     }
 
-    /// The Symbol library with the search `query`, for the Place Symbol just started.
-    pub(crate) fn choose_among(&mut self, query: &str) {
-        self.open_for_placing(self.placing_step());
-        self.shell.tools.symbol_library.query = query.to_string();
-    }
-
     /// Put the cards and the search back as they were before the tool opened some. Whether it had.
     pub(crate) fn put_cards_back(&mut self) -> bool {
         let Some(before) = self.shell.tools.placing.lent.take() else { return false };

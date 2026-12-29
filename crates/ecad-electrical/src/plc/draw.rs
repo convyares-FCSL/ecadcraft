@@ -865,9 +865,14 @@ pub(crate) fn crosses(points: &[Pt], frames: &[FrameRect]) -> bool {
     })
 }
 
+/// How deep the frame of slot `c` is, from its terminals' edge.
+pub fn frame_depth(doc: &Document, c: DeviceId, m: &dyn Look) -> f64 {
+    band_depth(doc, &name_block(doc, c, m), 1 + crate::plc::rail::feeds(doc, c).len(), m)
+}
+
 /// The frame's rectangle of `run`, at the project's text styles.
 fn frame_rect(doc: &Document, run: &Run, m: &dyn Look) -> FrameRect {
-    let depth = band_depth(doc, &name_block(doc, run.slot, m), 1 + crate::plc::rail::feeds(doc, run.slot).len(), m);
+    let depth = frame_depth(doc, run.slot, m);
     let bottom = run.top + run.dir * depth;
     (run.left, run.right, run.top.min(bottom), run.top.max(bottom))
 }

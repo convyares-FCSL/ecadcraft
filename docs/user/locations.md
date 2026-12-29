@@ -174,19 +174,34 @@ nest, the innermost wins.
 
 A box's label shows the tag, the description from the project's list, or both (`+CP1 - Control panel`, as built in).
 **Location boxes show** in Settings ▸ Tags and numbering sets it for the project, and **Shows** in Properties for one
-box. An entry with no description shows its tag. The label sits inside the box's top-left corner. It can sit inside any side or corner of the box instead, and be turned to read upwards: an
-assembly box's label usually runs up its right edge. Typed:
-`textplace {"representation":"<box>","kind":"box_label","anchor":"e","rotation":90}`; `"reset":true` puts it back in
-the corner (with `"rotation":0`, upright).
+box. An entry with no description shows its tag.
 
-Draw one with **Location** (Draw ▸ Home, or **L**): press at one corner, drag to the other and let go
-(or click the two corners). The box stays selected, and in Properties you pick its **Location**, its **Function** or
-both from the project's list. One that is not there yet is added from the same list: type it whole and pick **Add**
-([Pick from the list](#pick-from-the-list)). Until it says either, a box is labelled `?` and proposes nothing.
+Draw one with **Location** or **Function** (Draw ▸ Home or Annotate; **L** for Location): press at one corner, drag to the
+other and let go, or click the two corners. The [tool card](drawing.md#the-tool-card) then asks what the box is:
 
-At the first prompt you can also type what the box is before drawing it (`+CP1`, `=PUMP`, or `=PUMP+CP1`). `P` switches
-to a polyline outline (click the points, then `C` to close) and `S` takes an existing closed polyline. A box smaller than
-10 × 10 mm is refused and the prompt stays open.
+1. **Box for**: **Location** or **Function**.
+2. Click one in the project's list, or type a new one with its sign (`+CP3`, `=PUMP`) in the field above it and press
+   Enter. A new one can be given its **Description** there. It is added to the project's list with the box.
+3. **Where the name goes**: one of the four corners, **Inside** or **Outside** the box, **Horizontal** or **Vertical**. The
+   page shows the name there at once.
+4. **Enter** makes the box, its name and a new location or function in one step of undo. **Cancel** makes nothing. Esc goes back
+   to the last corner, to draw the box otherwise.
+
+The next box starts with the name in the same place; what the box is for is asked each time. You can also type the location or function over
+the page and press Enter: that makes the box straight away. Typed without a sign, it is of the kind chosen in **Box for**.
+The box stays selected.
+
+A box can have a location and a function together: type both (`=PUMP+CP1`), or give the other one in Properties. An agent can
+draw a box that says neither: it is labelled `?` and proposes nothing until Properties gives it one.
+
+**Move the name later.** **Name corner**, **Name side** and **Name direction** in Properties are the same choices for a box
+that is there. A typed command can also put the name in the middle of a side:
+`textplace {"representation":"<box>","kind":"box_label","anchor":"e","rotation":90}`, with `"outside":true` for outside the
+box; `"reset":true` puts it back inside the top-left corner (with `"rotation":0`, upright).
+
+At the first prompt you can also type what the box is before drawing it (`+CP1`, `=PUMP`, or `=PUMP+CP1`): nothing is asked
+then, and the name goes inside the top-left corner. `P` switches to a polyline outline (click the points, then `C` to close)
+and `S` takes an existing closed polyline. A box smaller than 10 × 10 mm is refused and the prompt stays open.
 
 **Size and place.** A selected box has a grip at each corner and in the middle of each side. Drag a corner and its two
 sides follow; drag a side and it moves alone; the box stays a rectangle. **Move** (**M**) moves the box alone: what
@@ -197,7 +212,7 @@ its first connection point. A point on the outline counts as inside. So a symbol
 that holds that point, however much of it sticks out.
 
 Selecting a box's outline or label shows its section in Device properties: **Function**, **Location**,
-**Shows**, **Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says
+**Shows**, the three choices of where the name goes, **Panel temperature (°C)** (used by the [rating checks](circuits.md); [Heat](power.md#heat-of-an-enclosure) says
 when the temperature worked out is used instead), **Style**, **Vertices** and
 **Devices inside**. An unset Shows, panel temperature or style shows the project's, faint. Box styles are in
 Settings ▸ Standards ▸ **Location boxes**.
@@ -256,9 +271,13 @@ setlocation {"device": "<device id>", "value": "+CP1"}
 setlocation {"device": "-X10.P", "value": "+FIELD"}
 setfunction {"device": "<device id>", "value": "=F1"}
 locationbox {"location": "+JB2", "corners": [[110, 60], [150, 90]]}
+locationbox {"location": "+CP3", "description": "Pump yard", "label": {"anchor": "ne", "outside": true, "rotation": 90}, "corners": [[20, 40], [90, 90]]}
 locationbox {"function": "=F1", "points": [[x, y], ...]}
 setprop {"aids": ["<aid>"], "key": "location", "value": "+CP2"}
 setprop {"aids": ["<aid>"], "key": "shows", "value": "description"}
+setprop {"aids": ["<aid>"], "key": "name_corner", "value": "bottom right"}
+setprop {"aids": ["<aid>"], "key": "name_side", "value": "outside"}
+setprop {"aids": ["<aid>"], "key": "name_direction", "value": "vertical"}
 setdefault {"key": "tags.box_shows", "value": "tag"}
 deviceoutline {"tag": "-A01", "corners": [[60, 40], [180, 160]]}
 setprop {"aids": ["<aid>"], "key": "device", "value": "-A02"}
@@ -278,8 +297,9 @@ designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}
 designationremove {"aspect": "location", "tag": "+R1", "children": true}
 ```
 
-`locationbox` takes a `location`, a `function`, both or neither. It also takes `item` (a closed polyline to take the
-outline from), `page` and `proposal` (`propose`, the default, `move` or `keep`). `deviceoutline` takes the device by
+`locationbox` takes a `location`, a `function`, both or neither. `description` is for a new one of them, and `label` says where
+the name goes: `anchor` (`nw`, `ne`, `sw`, `se`, or `n`, `e`, `s`, `w` for the middle of a side), `outside` and `rotation` (0 or
+90). It also takes `item` (a closed polyline to take the outline from), `page` and `proposal` (`propose`, the default, `move` or `keep`). `deviceoutline` takes the device by
 `tag` or `device` (its id), and `corners`, `points` or `item`. `place`, `pageprops` and `projectprops` take
 `location` and `function` too. JSON calls never prompt: `conflicts {}` lists what waits.
 

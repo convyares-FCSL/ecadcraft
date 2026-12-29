@@ -50,6 +50,9 @@ pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
     PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), typed: None }
 }
 
+/// What a new node can start with.
+pub(crate) const NODE_STARTS: [SlotKind; 2] = [SlotKind::Cpu, SlotKind::Im];
+
 /// The slot type `picked`, as a command names it.
 pub(crate) fn picked_type(picked: Picked) -> String {
     match picked {

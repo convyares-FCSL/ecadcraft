@@ -35,9 +35,6 @@ use crate::shell::{LeftTab, ListsView, Workspace};
 /// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
 
-/// What the Symbol library is searched for to place a PLC slot.
-const PLC_WORD: &str = "plc";
-
 /// The open wheel: its widget state, the object and its eight slots.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -649,7 +646,10 @@ impl crate::shell::app::App {
             }
         }
         let r = match a.params {
-            Params::Start => self.start_command(a.command).inspect(|()| self.terminal_started(a.id)),
+            Params::Start => self.start_command(a.command).inspect(|()| {
+                self.terminal_started(a.id);
+                self.box_started(a.id);
+            }),
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
                 answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
@@ -913,10 +913,6 @@ impl crate::shell::app::App {
                 }
             }
             App::PlcNodes => self.show_list(ListsView::Plc),
-            App::PlcSlot => {
-                self.start_command(a.command)?;
-                self.choose_among(PLC_WORD);
-            }
             App::SwapTerminal => {
                 let found = target
                     .zip(self.project.clone())

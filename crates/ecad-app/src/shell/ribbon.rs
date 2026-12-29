@@ -650,7 +650,10 @@ fn lit(t: &mut App, b: &Button) -> bool {
     let running = t.cad.session.running.as_ref().map(|r| r.id.to_ascii_lowercase());
     let runs = |c: &str| !c.is_empty() && running.as_deref() == Some(c.to_ascii_lowercase().as_str());
     match b.run {
-        Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
+        Run::Action(id) => {
+            // Location and Function start one tool: the one the box is for is lit.
+            actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)) && t.box_action().is_none_or(|of| of == id)
+        }
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
         Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),

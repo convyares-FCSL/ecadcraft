@@ -643,6 +643,7 @@ fn place_line(
         shown,
         reset,
         rotation: None,
+        outside: None,
     };
     InspectorAction::RunLine(ecad_engine::commands::line::<Textplace>(&p).map_err(crate::AppError::from))
 }

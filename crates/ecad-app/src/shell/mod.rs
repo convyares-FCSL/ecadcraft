@@ -27,6 +27,7 @@
 
 pub mod app;
 pub(crate) mod bar;
+pub mod box_card;
 pub mod cards;
 pub(crate) mod clicks;
 pub mod compare;
@@ -51,6 +52,7 @@ pub mod left;
 pub(crate) mod name_box;
 pub mod pick;
 pub mod placing;
+pub mod plc_card;
 pub mod recents;
 pub mod report_problem;
 pub mod ribbon;
