@@ -1,4 +1,5 @@
-//! Trying a circuit: the engine on circuits built by hand, and the reading of drawings.
+//! Trying a circuit: the engine on circuits built by hand, the reading of drawings, and drawings tried.
 
 mod engine;
+mod first_circuit;
 mod reader;

@@ -136,7 +136,7 @@ impl Board {
     }
 
     /// An arrow named `name` on `page`, and the point its line lands on.
-    fn arrow(&mut self, page: u128, name: &str) -> ConnectionPointId {
+    pub(super) fn arrow(&mut self, page: u128, name: &str) -> ConnectionPointId {
         let at = self.placement();
         let aid = Aid::Continuation { name: Some(name.parse().unwrap()), caption: None, direction: None };
         let symbol = ArrowSymbol::Starter(starter(K::Continuation));
@@ -147,7 +147,7 @@ impl Board {
     }
 
     /// A line drawn between two points on `page`.
-    fn line(&mut self, page: u128, a: ConnectionPointId, b: ConnectionPointId) {
+    pub(super) fn line(&mut self, page: u128, a: ConnectionPointId, b: ConnectionPointId) {
         let at = |t| ecad_model::connectivity::derive::connection_point_position(self.doc(), PageId(page), t).expect("drawn on the page");
         let route = Route {
             page: PageId(page),
@@ -293,7 +293,7 @@ fn way(ends: &str, closed_at_rest: bool, moves: Moves, power: bool) -> (String, 
     (ends.to_string(), closed_at_rest, moves, power)
 }
 
-fn volts(v: f64, current: Current) -> Option<RatedVoltage> {
+pub(super) fn volts(v: f64, current: Current) -> Option<RatedVoltage> {
     Some(RatedVoltage { volts: V(v), current })
 }
 
