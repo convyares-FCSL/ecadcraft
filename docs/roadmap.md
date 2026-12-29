@@ -300,6 +300,7 @@ share is changed once, first; then the workspaces one by one.
 | UI-55 | Filter chips joined by **and** or by **or**, with a switch that reads **All of these** or **Any of these**. The box over a list says **Search**, and shows the rows that match | Chips are **and** only, and the box says **Filter** | Owner |
 | UI-56 | `- - -` in a cell that does not apply, blank only in one that is still to be filled, in every list and on its report page | Both are blank, so a finished row looks unfinished | Owner |
 | CHK-43 | A **Checks** column in every list, with the worst mark of the row and a click to its checks | Only some lists have marks. Two shorted terminals are an error in Checks, while the strip's list has no column for it | Owner |
+| CHK-62 | **Test pulses that meet or come back wrong:** two different pulses of a safety relay or safety card joined anywhere, and a pulse back at an input that expects another, such as two channels crossed in a remote emergency stop. It names both ends and the contact block between them | Not built; the pulse itself is stored with WIR-106 | Owner |
 | UI-57 | The columns of each list start in one order: tag or item, description, manufacturer, part number, location, function, quantity, then what is special to the list, then its checks and the page with its go-to. Terminals keeps an order of its own (TER-46) | Each list has an order of its own | Owner |
 
 **Devices and parts**
@@ -433,6 +434,7 @@ its behaviour settled together.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-4 | **The library file.** Symbols, terminal types, cables, parts, reports, title blocks and styles come from `.ecadlib` files to open, share and update from, with a notice when one has a newer version; the program ships none of its own. Stores | In the code | Owner |
+| SYM-61 | **Every symbol can be changed:** terminals, PLC slots, reference arrows and cable marks too are edited, copied and drawn from new in the symbol builder, as a contact is. A test goes through every symbol there is, and none is left that can't | Most terminals, the PLC slot terminal, reference arrows and cable marks can't be copied into a project; the program says why | Owner |
 | TER-14 | The terminal types a project offers, picked from its libraries, as a list in the project. Stores | Not built | Use |
 | TER-42 | A fuse, disconnect or multi-level terminal symbol that is edited keeps its terminal type on the strip | Read as a feedthrough terminal once edited | Use |
 | SYM-31 | **Library ▸ Libraries**, a tab to look after library files: open, turn on or off, make a new one, bring in and send out, the version of each and what of it the project uses; an update taken as a whole, once it has shown what changes and which devices it reaches; and **Save to library** on a project's own symbol, title block, cable type or part. Design first | Not built: a project's own things stay in that project | Owner |
