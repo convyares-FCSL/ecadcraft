@@ -239,6 +239,12 @@ impl CadApp {
         typing::submit(self);
     }
 
+    /// Ends the command, whatever it has taken so far; what was typed goes too.
+    pub fn end_command(&mut self) {
+        self.cmd.clear();
+        self.session.cancel();
+    }
+
     /// Escape, as pressed on the page: what was typed goes, and the command takes back its last step or ends.
     pub fn escape(&mut self) {
         self.cmd.clear();

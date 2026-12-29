@@ -247,8 +247,7 @@ impl App {
 
     /// The tool ends, whatever it has taken so far.
     fn end_tool(&mut self) {
-        self.cad.cmd.clear();
-        self.cad.session.cancel();
+        self.cad.end_command();
         self.command.focus_drawing = true;
         self.after_logic();
     }
