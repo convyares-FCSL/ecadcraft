@@ -10,10 +10,12 @@
 //!   minus: the common is its positive side.
 //! - A slot with one supply terminal, and no group that names it, feeds its channels from there, as Calculations has it
 //!   ([`crate::circuits::load_tree`]). In the same way the one return of a slot is that of its inputs when no common lists a channel.
-//!   With more than one it is not known which: the channel is left out, and said ([`Unknown::Contact`]).
-//! - **What a supply out gives** is the supply of the channels it lists, a test pulse too.
+//!   With more than one it is not known which: the channel is left out, and said ([`Unknown::Channel`]).
+//! - **What a supply out gives** is the supply of the channels it lists, a test pulse too. One that lists none gives nothing
+//!   ([`Unknown::Output`]).
 //! - **A card is fed** between its supply and its return when it has one of each. With several supplies nothing says which of them its
-//!   electronics are on, and it counts as fed.
+//!   electronics are on, and it counts as fed. The same is so when its return is on a line, as the common of inputs worked by the minus
+//!   is; but with its supply on a return it is connected the wrong way round.
 //! - **A CPU or a coupler** with no digital channels is a load. **The PLC's own power supply** is a supply: what is marked + and - is
 //!   its output. Any other slot is [`Unknown::Kind`].
 
@@ -162,14 +164,16 @@ impl Drawn<'_, '_> {
             found.inside.extend(points.windows(2).filter_map(|w| <[Point; 2]>::try_from(w).ok()).flat_map(|[a, b]| [[a, b], [b, a]]));
         }
         let mut unknown = Vec::new();
+        let first = channels::first_number(&self.source.doc, self.id);
         for out in &edge.outs {
-            let from = terminals::serving(&self.source.doc, self.id, *out).and_then(<[u16]>::first).and_then(|i| edge.supply_of(u32::from(*i)));
+            let serves = terminals::serving(&self.source.doc, self.id, *out).and_then(<[u16]>::first).map(|i| u32::from(*i));
+            let from = serves.and_then(|i| edge.supply_of(i));
             match from.and_then(|from| self.source.both([from, *out])) {
                 Some([from, to]) => {
                     joins.join(from, to);
                     found.inside.push([from, to]);
                 }
-                None => unknown.push(Unknown::Contact),
+                None => unknown.push(serves.map_or(Unknown::Output, |i| Unknown::Channel(i.saturating_add(first)))),
             }
         }
         let is_digital = |i: u32| matches!(m.signal_of(i), Some(Signal::DigitalIn(_) | Signal::DigitalOut(_)));
@@ -209,7 +213,8 @@ impl Drawn<'_, '_> {
     fn slot_feed(&self, m: &PlcSlot, edge: &Edge<'_, '_>, unknown: &mut Vec<Unknown>) -> Option<Feed> {
         let one_group = edge.groups.iter().any(|(_, at)| edge.supplies.iter().all(|t| at.contains(t)));
         let plus = edge.one(&edge.supplies).or_else(|| edge.supplies.first().copied().filter(|_| one_group))?;
-        let minus = edge.one(&edge.returns()).filter(|t| !self.is_positive(*t))?;
+        let reversed = self.potential(plus).is_some_and(|p| p.kind == Some(PotentialKind::Return));
+        let minus = edge.one(&edge.returns()).filter(|t| reversed || self.polarity(*t) == Some(Polarity::Minus) || !self.is_positive(*t))?;
         let ends = self.source.both([plus, minus])?;
         let volts = Volts::rated(m.supply);
         // On the net of its supply: with none it would be what it draws from its neighbours.
@@ -256,13 +261,13 @@ impl Drawn<'_, '_> {
                     };
                     match from.and_then(|from| self.source.both([from, at])) {
                         Some(ends) => ways.push(Way { ends, closed_at_rest: false, moves: Moves::Channel(channel), power: false }),
-                        None => unknown.push(Unknown::Contact),
+                        None => unknown.push(Unknown::Channel(channel)),
                     }
                 }
                 (Some(Signal::DigitalIn(signal)), ChannelRole::In) => {
                     let of = edge.commons_of(i);
                     let Some((common, ends)) = of.first().and_then(|common| Some((*common, self.source.both([at, *common])?))) else {
-                        unknown.push(Unknown::Contact);
+                        unknown.push(Unknown::Channel(channel));
                         continue;
                     };
                     let [signal_at, common_at] = ends;
@@ -273,7 +278,7 @@ impl Drawn<'_, '_> {
                     inputs.push(Input { channel, ends, rated: Rated { volts: volts.size, dc: volts.dc, amps: None } });
                 }
                 // Drawn for another signal than the one it carries now.
-                (Some(Signal::DigitalOut(_) | Signal::DigitalIn(_)), _) => unknown.push(Unknown::Contact),
+                (Some(Signal::DigitalOut(_) | Signal::DigitalIn(_)), _) => unknown.push(Unknown::Channel(channel)),
                 (Some(Signal::AnalogIn(_) | Signal::AnalogOut(_) | Signal::IoLink | Signal::Position(_) | Signal::Measurement(_)) | None, _) => {}
             }
         }

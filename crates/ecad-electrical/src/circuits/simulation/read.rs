@@ -10,6 +10,8 @@
 //! - **Devices** ([`devices`]) have the kind their stored type gives. One device can be several of a circuit's: each fuse or
 //!   disconnect terminal of a strip, each output of a fuse bank or a protector and each coil of a valve is one, all with the
 //!   device's id; [`Read::part_of`] tells which part each is.
+//! - **Which way round** a device is to be connected is told for those that have a polarity only ([`Circuit::polarised`]), by the rule
+//!   Checks has for one that is reversed.
 //! - **Potentials** ([`potentials`]): the mains, and a potential drawn again fed from where it is made.
 //! - **What nothing feeds** is told ([`Read::unfed`]). A supply can be assumed for a trial ([`read_with`]); it is never assumed by
 //!   itself, and never kept in the project.
@@ -236,6 +238,9 @@ pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
     }
     let mut by_device: BTreeMap<DeviceId, Vec<usize>> = BTreeMap::new();
     let mut parts = Vec::new();
+    for (d, _) in &found.devices {
+        circuit.polarised.extend(devices::polarised(&source, d, &points));
+    }
     for (i, (d, part)) in found.devices.into_iter().enumerate() {
         by_device.entry(d.id).or_default().push(i);
         circuit.devices.push(d);

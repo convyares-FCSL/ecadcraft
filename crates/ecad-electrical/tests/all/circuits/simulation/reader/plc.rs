@@ -81,7 +81,7 @@ fn a_relay_output_goes_from_the_common_of_its_contact() {
     let t = Tested::of(b);
     assert_eq!(t.ways(t.one(known)), [output("C-1", 0), output("C-2", 1)]);
     assert_eq!(as_card(t.one(known)).feed, None, "its common feeds its contacts and is no return");
-    assert_eq!((t.one(unknown).ways.len(), t.one(unknown).unknown.as_slice()), (0, [Unknown::Contact].as_slice()));
+    assert_eq!((t.one(unknown).ways.len(), t.one(unknown).unknown.as_slice()), (0, [Unknown::Channel(0)].as_slice()));
 }
 
 #[test]
@@ -101,7 +101,36 @@ fn one_supply_and_one_return_need_no_groups_and_two_supplies_do() {
     assert_eq!(t.ways(t.one(dq)), [output("L+-1", 0)]);
     assert_eq!(as_card(t.one(di)).inputs[0].ends, ["1", "M"].map(|l| t.at((di, l))));
     let d = t.one(two);
-    assert_eq!((d.ways.len(), as_card(d).inputs.len(), d.unknown.as_slice()), (0, 0, [Unknown::Contact].as_slice()));
+    assert_eq!((d.ways.len(), as_card(d).inputs.len(), d.unknown.as_slice()), (0, 0, [Unknown::Channel(0), Unknown::Channel(1)].as_slice()));
+}
+
+#[test]
+fn a_supply_out_that_is_not_fed_says_which_channel_it_is_for() {
+    let first = Some(ecad_model::objects::plc::FirstNumber::One);
+    let rows = "1;signal;0\n2;supply out;0\nM;common;0\nA+;supply in\nB+;supply in";
+    let mut b = Board::new();
+    let a = b.slot("-A1", PlcSlot { first_channel: first, ..card(&[(IN, 1)]) }, rows);
+    b.channels(1, a);
+    let t = Tested::of(b);
+    assert_eq!((as_card(t.one(a)).inputs.len(), t.one(a).unknown.as_slice()), (1, [Unknown::Channel(1)].as_slice()));
+}
+
+#[test]
+fn what_is_not_known_is_said_with_what_follows_and_where_to_say_it() {
+    use Unknown::*;
+    for (unknown, parts) in [
+        (Kind, ["what it does in a circuit", "lets nothing through", "built-in symbol"]),
+        (Contact, ["open and which closed at rest", "let nothing through", "built-in contact symbols"]),
+        (Channel(7), ["channel 7", "does nothing", "Set terminals"]),
+        (Rating, ["most current", "never trips", "rated current"]),
+        (Volts, ["rated voltage", "works at any voltage", "Type the voltage"]),
+        (Amps, ["current it draws", "too low", "its power"]),
+        (Output, ["what voltage it gives", "gives none", "output voltage"]),
+        (Time, ["Its time", "1 s", "Type its time"]),
+    ] {
+        let said = unknown.to_string();
+        assert!(parts.iter().all(|part| said.contains(part)) && said.contains("not known") && !said.contains("  "), "{said}");
+    }
 }
 
 #[test]

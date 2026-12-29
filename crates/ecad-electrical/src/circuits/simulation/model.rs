@@ -10,6 +10,7 @@
 //! - Every figure is as the drawing or the part gives it. One it does not give is `None`, never a made-up value.
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use ecad_model::{DeviceId, PotentialId, WireId};
 
@@ -333,16 +334,54 @@ pub enum Unknown {
     Kind,
     /// Whether a contact of it is open or closed at rest: that contact lets nothing through.
     Contact,
+    /// Where this channel of a PLC card is fed, or where its current goes back: nothing comes out of it or is read there.
+    Channel(u32),
     /// Its rated current: it never trips by itself.
     Rating,
     /// Its voltage: a coil pulls in at any, a load is never broken by too much.
     Volts,
     /// Its current: the amps that pass through what feeds it are too low.
     Amps,
-    /// The voltage a supply gives: it gives none.
+    /// The voltage a supply gives, or a supply out of a PLC card: it gives none.
     Output,
     /// Its time: it has [`Figures::timer_ms`].
     Time,
+}
+
+/// What is not known, what follows from it, and where to say it.
+impl fmt::Display for Unknown {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unknown::Kind => f.write_str(
+                "It is not known what it does in a circuit, so it lets nothing through. Draw it with the built-in symbol of what it is; one that \
+                 needs a supply has its points marked + and -",
+            ),
+            Unknown::Contact => f.write_str(
+                "It is not known which of its contacts are open and which closed at rest, so those let nothing through. Draw them with the \
+                 built-in contact symbols",
+            ),
+            Unknown::Channel(channel) => write!(
+                f,
+                "It is not known where channel {channel} is fed or where its current goes back, so it does nothing. Give the slot its supply \
+                 groups and commons, with Set terminals in its Properties",
+            ),
+            Unknown::Rating => f.write_str(
+                "The most current it carries or gives is not known, so it never trips by itself. Type its rated current in its Properties",
+            ),
+            Unknown::Volts => f.write_str(
+                "Its rated voltage is not known, so it works at any voltage and too much never breaks it. Type the voltage it is made for in \
+                 its Properties",
+            ),
+            Unknown::Amps => f.write_str(
+                "The current it draws is not known, so the amps of all that feeds it are too low. Type its current or its power in its Properties",
+            ),
+            Unknown::Output => f.write_str(
+                "It is not known what voltage it gives, so it gives none. Type its output voltage in its Properties, or a supply for the potential \
+                 it feeds in the potentials table",
+            ),
+            Unknown::Time => f.write_str("Its time is not known, so it takes 1 s. Type its time in its Properties"),
+        }
+    }
 }
 
 /// The round figures a simulation starts with.

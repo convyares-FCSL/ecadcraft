@@ -12,7 +12,7 @@
 //! - **A contact** is open or closed at rest as its built-in symbol draws it. One of another symbol, an edited copy too, is
 //!   left out and said ([`Unknown::Contact`]). It moves with its device; an overload relay's when it trips.
 //! - **A coil, a load** and what is fed are found by the points of its main symbol: two of them, or of more the one marked + and
-//!   the one marked -.
+//!   the one marked -. Of two that are marked, the one marked + comes first, and what is wired to them changes nothing in that.
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
 
 mod plc;
@@ -30,7 +30,7 @@ use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointR
 
 use super::super::kinds::{self, Worked};
 use super::super::model::{Breaker, Coil, Device, Feed, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way};
-use super::{Joins, Source};
+use super::{Is, Joins, Source};
 use crate::circuits::{budget, trace};
 use crate::symbols::Starter;
 use crate::terminal_strips::terminal_blocks;
@@ -189,7 +189,12 @@ impl<'s, 'd> Drawn<'s, 'd> {
 
     /// The two of `points` something is connected between: they are two, or one of them is marked + and one -.
     fn two_of(&self, points: &[ConnectionPointId]) -> Option<[ConnectionPointId; 2]> {
-        if let [a, b] = points { Some([*a, *b]) } else { self.marked(points) }
+        if let [a, b] = points { Some(self.plus_first([*a, *b])) } else { self.marked(points) }
+    }
+
+    /// The two points with the one that is marked + first, or the other one marked -.
+    fn plus_first(&self, [a, b]: [ConnectionPointId; 2]) -> [ConnectionPointId; 2] {
+        if is_marked([self.polarity(b), self.polarity(a)]) { [b, a] } else { [a, b] }
     }
 
     /// The one of `points` that is marked +, and the one marked -.
@@ -469,19 +474,22 @@ impl<'s, 'd> Drawn<'s, 'd> {
     ) -> (Device, Option<String>) {
         let mut unknown = Vec::new();
         if let [a, b] = outputs.as_slice()
+            && !is_marked([self.polarity(*a), self.polarity(*b)])
             && self.potential(*a).is_some_and(|p| p.kind == Some(PotentialKind::Return))
             && !self.potential(*b).is_some_and(|p| p.kind == Some(PotentialKind::Return))
         {
             outputs.reverse();
         }
-        let (Some(input), [a, b]) = (inputs.first().zip(inputs.get(1)).and_then(|(a, b)| self.source.both([*a, *b])), outputs.as_slice()) else {
+        let (Some(input), [a, b]) =
+            (inputs.first().zip(inputs.get(1)).and_then(|(a, b)| self.source.both(self.plus_first([*a, *b]))), outputs.as_slice())
+        else {
             return self.moving(None, unknown, Moves::WithDevice);
         };
         let Some(output_ends) = self.source.both([*a, *b]) else { return self.moving(None, unknown, Moves::WithDevice) };
         // What it gives, else what the potential it feeds is typed as.
         let fed = || {
-            let to_return = self.potential(*b).is_some_and(|p| p.kind == Some(PotentialKind::Return));
-            Some(match self.potential(*a)?.supply? {
+            let to_return = [a, b].iter().any(|t| self.potential(**t).is_some_and(|p| p.kind == Some(PotentialKind::Return)));
+            Some(match [a, b].iter().find_map(|t| self.potential(**t)?.supply)? {
                 Fed::Dc { nominal } => (nominal.0.abs(), true),
                 Fed::Ac1 { line_to_neutral, line_to_line, .. } if !to_return => (line_to_line.unwrap_or(line_to_neutral).0, false),
                 Fed::Ac1 { line_to_neutral, .. } => (line_to_neutral.0, false),
@@ -509,7 +517,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let coils = self.pairs();
         if coils.len() > 1 {
             let label = |t: ConnectionPointId| crate::devices::merge::label_of(&self.source.doc, t);
-            for pair in coils {
+            for pair in coils.into_iter().map(|pair| self.plus_first(pair)) {
                 let mut unknown = unknown.clone();
                 let rated = self.rated(volts, &mut unknown);
                 let kind = Kind::Load(Load { shows, ends: self.source.all(&pair).collect(), rated });
@@ -529,6 +537,37 @@ impl<'s, 'd> Drawn<'s, 'd> {
             None => self.whole(None, Vec::new(), unknown),
         });
     }
+}
+
+/// Whether two points say which of them is + and which is -, the first being the +. One of them is enough.
+fn is_marked([a, b]: [Option<Polarity>; 2]) -> bool {
+    a != b && (a == Some(Polarity::Plus) || b == Some(Polarity::Minus)) && a != Some(Polarity::Minus) && b != Some(Polarity::Plus)
+}
+
+/// The points that device `d` takes its supply between, if it works with DC one way round only: the pairs of them that are marked.
+/// Whether it does is what Checks goes by for a device connected the wrong way round
+/// ([`has_polarity`](crate::devices::polarity::has_polarity)), so a plain coil or lamp works either way.
+pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[Point; 2]> {
+    if !crate::devices::polarity::has_polarity(&source.doc, d.id) {
+        return Vec::new();
+    }
+    let mark = |p: Point| match points.get(p)? {
+        Is::Point(t) => source.doc.connection_points().get(t)?.polarity,
+        Is::Potential(_) => None,
+    };
+    let mut pairs = match &d.kind {
+        Some(Kind::Coil(coil) | Kind::Impulse(coil)) => vec![coil.ends],
+        Some(Kind::Latching(latching)) => vec![latching.set.ends, latching.reset.ends],
+        Some(Kind::Timer(timer)) => vec![timer.coil.ends],
+        Some(Kind::FedSensor(feed)) => vec![feed.ends],
+        Some(Kind::SafetyRelay(relay)) => vec![relay.feed.ends],
+        Some(Kind::Card(card)) => card.feed.iter().map(|feed| feed.ends).collect(),
+        Some(Kind::Supply(supply)) => vec![supply.input],
+        Some(Kind::Load(load)) => <[Point; 2]>::try_from(load.ends.as_slice()).into_iter().collect(),
+        Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor) | None => Vec::new(),
+    };
+    pairs.retain(|pair| is_marked(pair.map(mark)));
+    pairs
 }
 
 /// A breaker rated `rated`, and what is not known of it.

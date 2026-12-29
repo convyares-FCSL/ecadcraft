@@ -115,6 +115,57 @@ copied, turned (in quarters), scaled and erased by its handle like any object. I
 With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
 it is not a step and cannot be undone.
 
+## Trying the circuit
+
+`simulate` tries the project's circuit before anyone builds it, to find faults in its logic and in its drawing. It only reads: it works
+with writes off, and nothing that is assumed, pressed, cut or broken is stored. It is no exact picture of the electricity: a load is a
+resistance, times are round figures, and starting currents, leakage to earth and the program of a PLC are left out.
+
+1. Run `simulate {}`. The circuit runs as drawn for a second (`run_ms`), breakers on and nothing pressed, and `devices` has each
+   device with its `state` in words, its `volts` and its `amps` (`at_least` when something it feeds does not say what it draws).
+2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with `supply`
+   (`"400/230 V 3~ 50 Hz"`, `"24 V DC"`), for this trial only, or give the project its incoming supply.
+3. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it.
+4. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
+   too low, a phase missing, plus and minus the wrong way round, a relay that chatters.
+5. Write a test, with the names `devices` answers.
+
+Each list has at most 200 rows; `total` says how many there are, and `next` goes into `after` for the rest. The same call gives the same
+answer each time.
+
+### Tests
+
+A test is a JSON object: `format` (`"ecad-test/1"`), `test` (its name), `steps`, and if wanted `notes` and `repeat` (1 to 1000 times). It begins
+with the circuit as drawn and stops at the first step that fails. `describe_command` has its schema, with every step and word.
+
+| Step | Does |
+| --- | --- |
+| `{"do": "press", "what": "-S1"}` | holds a button until `let_go`; a switch that stays goes over to its other position |
+| `{"do": "on", "what": "-Q1"}`, `off` | switches a breaker, a disconnect or a switch that stays; an output of a PLC to 1 or 0; what a sensor senses |
+| `{"do": "trip", "what": "-F1"}`, `reset` | a breaker, a fuse or an overload relay |
+| `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0 |
+| `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
+| `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
+| `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out` |
+| `{"do": "force", "what": "%I0.0", "to": 1}` | has an input of a PLC read 1 or 0; `null`: its voltage again |
+| `{"wait_ms": 500}` | lets time pass |
+| `{"check": "-K1", "is": "on", "within_ms": 200}` | how a thing stands: `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward`, `no_notice` |
+| `{"check": "-M1", "above": 3.5, "of": "amps"}` | a figure `above` or `below` a value: `amps`, `volts` or `speed` (percent) |
+
+- **Times** are the circuit's own, not the clock's. A check looks at once; `within_ms` gives it so long to come true, and `for_ms` has it stay
+  true for so long. A contactor takes 20 ms to pull in and a motor 1 s to run up, so a check after a press needs `within_ms`. A test takes
+  at most ten minutes and goes through at most 100,000 steps.
+- **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`), a channel of a PLC by its address or its card (`%I0.0`,
+  `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
+  tells them apart, as `devices` shows.
+- **The outcome** has `passed`, each step as a sentence with when it was over, and in `failed` the step that failed with what was found
+  instead. A notice does not fail a test by itself: check for `no_notice`.
+- **A test with something wrong in it does not run.** The refusal lists every step at fault. It is `not_found` when only names are wrong,
+  else `needs_value`.
+
+[`examples/demo/test-pump.json`](../../examples/demo/test-pump.json) is a whole test, of the pump of the demo project. Its supply is
+`400/230 V 3~ 50 Hz`.
+
 ## Report rows
 
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more

@@ -1,6 +1,7 @@
 //! Drawings read into circuits: symbols placed and wired as the program does it, and what each becomes.
 
 pub(super) mod plc;
+mod polarity;
 mod unfed;
 
 use std::collections::BTreeMap;
