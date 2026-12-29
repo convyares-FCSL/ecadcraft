@@ -133,7 +133,7 @@ pub struct ProjectSettings {
     pub reference_style: Option<ReferenceStyle>,
     /// Where a device's contact mirror table goes unless the device says otherwise:
     /// `auto` by default, and then left out of every file.
-    #[serde(skip_serializing_if = "ContactMirror::is_auto")]
+    #[serde(skip_serializing_if = "ContactMirror::is_below")]
     pub contact_mirror: ContactMirror,
     /// The project's diversity groups; left out of the file while empty.
     #[serde(skip_serializing_if = "crate::objects::power::PowerSettings::is_empty")]
@@ -157,11 +157,8 @@ crate::word_enum! {
     /// `mirror` property overrides it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum ContactMirror {
-        /// Under the rail the coil's lower wire meets; beside the coil when that wire runs on without meeting one;
-        /// else under the coil.
+        /// Under the coil, at the project's distance (`print.contact_table_gap`).
         #[default]
-        Auto,
-        /// Under the coil.
         Below,
         /// Right of the coil.
         Right,
@@ -171,9 +168,9 @@ crate::word_enum! {
 }
 
 impl ContactMirror {
-    /// Whether it is the default (`auto`), which files leave out.
-    pub fn is_auto(&self) -> bool {
-        *self == ContactMirror::Auto
+    /// Whether it is the default (`below`), which files leave out.
+    pub fn is_below(&self) -> bool {
+        *self == ContactMirror::Below
     }
 }
 
@@ -212,6 +209,24 @@ impl ReferenceStyle {
 }
 
 impl ProjectSettings {
+    /// The potentials whose wire (its type, colour, size and look) is all that `after` has otherwise; `None` when anything
+    /// else differs too.
+    pub fn rewired(&self, after: &ProjectSettings) -> Option<std::collections::BTreeSet<crate::PotentialId>> {
+        let (was, now) = (&self.wiring.potentials, &after.wiring.potentials);
+        if was.len() != now.len() || was.iter().zip(now).any(|(b, a)| b.id != a.id) {
+            return None;
+        }
+        let mut rest = after.clone();
+        let mut out = std::collections::BTreeSet::new();
+        for (b, a) in was.iter().zip(&mut rest.wiring.potentials) {
+            if (&b.wire_type, &b.colours, &b.smallest_size, &b.look) != (&a.wire_type, &a.colours, &a.smallest_size, &a.look) {
+                out.insert(a.id);
+                (a.wire_type, a.colours, a.smallest_size, a.look) = (b.wire_type.clone(), b.colours.clone(), b.smallest_size, b.look.clone());
+            }
+        }
+        (rest == *self).then_some(out)
+    }
+
     /// The project's own prefix for `symbol`.
     pub fn prefix_of(&self, symbol: crate::naming::prefix::SymbolId) -> Option<&crate::naming::prefix::TagPrefix> {
         self.tag_prefixes.get(&symbol)

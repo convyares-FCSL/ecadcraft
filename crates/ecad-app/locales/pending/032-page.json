@@ -1,0 +1,50 @@
+{
+  "en": {
+    "settings.defaults.contact_table_gap": "Contact table below its coil",
+    "inspector.texts.reference": "Reference",
+    "inspector.texts.reference_name": "Reference name",
+    "inspector.texts.full_tag": "Full tag",
+    "inspector.texts.all_on": "All on",
+    "inspector.texts.some_on": "{on} on",
+    "registry.value.where_it_differs": "Where it differs",
+    "registry.value.full": "full",
+    "checks.which.the_symbol": "the symbol {tag}",
+    "checks.which.a_symbol": "a symbol",
+    "checks.which.the_frame_edge": "the edge of the frame",
+    "settings.text_styles.panel_tag": "Tag on a panel or PLC sheet",
+    "defaults.text.panel_tag.style": "Style of tags on panels and PLC sheets",
+    "settings.topic.beside_a_symbol": "Texts beside a symbol"
+  },
+  "fr": {
+    "settings.defaults.contact_table_gap": "Tableau des contacts sous sa bobine",
+    "inspector.texts.reference": "Renvoi",
+    "inspector.texts.reference_name": "Nom du renvoi",
+    "inspector.texts.full_tag": "Repère complet",
+    "inspector.texts.all_on": "Tous affichés",
+    "inspector.texts.some_on": "{on} affichés",
+    "registry.value.where_it_differs": "S'il diffère",
+    "registry.value.full": "complet",
+    "checks.which.the_symbol": "le symbole {tag}",
+    "checks.which.a_symbol": "un symbole",
+    "checks.which.the_frame_edge": "le bord du cadre",
+    "settings.text_styles.panel_tag": "Repère sur une platine ou une feuille API",
+    "defaults.text.panel_tag.style": "Style des repères sur platines et feuilles API",
+    "settings.topic.beside_a_symbol": "Textes à côté d'un symbole"
+  },
+  "de": {
+    "settings.defaults.contact_table_gap": "Kontaktspiegel unter seiner Spule",
+    "inspector.texts.reference": "Querverweis",
+    "inspector.texts.reference_name": "Name des Querverweises",
+    "inspector.texts.full_tag": "Volles Kennzeichen",
+    "inspector.texts.all_on": "Alle ein",
+    "inspector.texts.some_on": "{on} ein",
+    "registry.value.where_it_differs": "Wo abweichend",
+    "registry.value.full": "vollständig",
+    "checks.which.the_symbol": "das Symbol {tag}",
+    "checks.which.a_symbol": "ein Symbol",
+    "checks.which.the_frame_edge": "den Rand des Rahmens",
+    "settings.text_styles.panel_tag": "Kennzeichen auf Schaltschrank- oder SPS-Blatt",
+    "defaults.text.panel_tag.style": "Stil der Kennzeichen auf Schaltschrank- und SPS-Blättern",
+    "settings.topic.beside_a_symbol": "Texte neben einem Symbol"
+  }
+}

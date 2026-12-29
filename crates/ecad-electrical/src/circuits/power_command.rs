@@ -99,7 +99,7 @@ pub struct GroupRow {
     pub saves: f64,
 }
 
-/// A load no source reaches.
+/// A load no source reaches, or a breaker or supply on a potential that is no source as something drawn leads to it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct UnreachedRow {
     pub device: String,
@@ -209,7 +209,8 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
     }
 }
 
-/// The loads of `t` that no source reaches, in tag order.
+/// The loads of `t` that no source reaches, and the breakers and supplies that are on no supply though something leads to
+/// them, in tag order.
 pub fn unreached_rows(doc: &Document, t: &LoadTree) -> Vec<UnreachedRow> {
     let tag = |d| crate::devices::tags::tag_words(doc, d);
     let why = |w: &Unreached| match w {
@@ -218,6 +219,8 @@ pub fn unreached_rows(doc: &Document, t: &LoadTree) -> Vec<UnreachedRow> {
         Unreached::Potential(p) => Some(format!("on {p}, which no one supply gives")),
     };
     let mut out: Vec<UnreachedRow> = t.unreached.iter().map(|(d, w)| UnreachedRow { device: tag(*d), why: why(w) }).collect();
+    let not_fed: std::collections::BTreeSet<_> = t.sources_not_fed().map(|(k, w)| (k.device, why(w))).collect();
+    out.extend(not_fed.into_iter().map(|(d, why)| UnreachedRow { device: tag(d), why }));
     out.sort_by(|a, b| a.device.cmp(&b.device));
     out
 }

@@ -146,6 +146,8 @@ const CHECKS: &[&str] = &[
     "required-blank 4 wires have no Size",
     "required-blank 6 parts have no Qty",
     "required-blank 6 parts have no Unit",
+    "text-over Incoming supply 400 V 3~ N PE prints over the edge of the frame",
+    "text-over Pump contactor prints over the symbol -S02",
     "unconnected -B01:1",
     "unconnected -B01:3",
     "unconnected -B01:4",

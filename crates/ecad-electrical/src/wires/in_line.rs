@@ -250,7 +250,7 @@ const MAX_JOINED: usize = 16;
 
 /// Whether the potential named `name` is an earth.
 fn earth_potential(doc: &Document, name: &str) -> bool {
-    doc.settings().wiring.potential(name).is_some_and(ecad_model::connectivity::wiring::PotentialDef::is_earth_only)
+    doc.settings().wiring.potential(name).is_some_and(|p| p.kind == Some(ecad_model::connectivity::wiring::PotentialKind::Earth))
 }
 
 /// Whether line `r` is an earth wire: by its potential, or as it reaches a connection point for protective earth. One with a

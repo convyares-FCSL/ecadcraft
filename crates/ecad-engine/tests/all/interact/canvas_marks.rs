@@ -243,8 +243,8 @@ fn an_unknown_code_draws_in_ink_and_raises_one_information_check() {
     h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": null})).unwrap();
     // A wire type's colours are typed too, so an unknown one is refused there as well, and no wire
     // can hold an unknown colour.
-    let e = h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "PURPLISH"}})).unwrap_err();
-    assert!(e.contains("colours"), "{e}");
+    let e = h.run("wiresize", json!({"wire_type": "Panel wire", "size": "1", "colours": [{"colour": "PURPLISH"}]})).unwrap_err();
+    assert!(e.contains("PURPLISH"), "{e}");
     let doc = h.doc();
     assert!(ecad_engine::checks::all(&doc, 0.01).iter().all(|c| c.kind != Kind::UnknownColour));
 }
@@ -302,7 +302,7 @@ fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     assert_eq!((v["font"].as_str(), v["height_is"].as_str()), (Some("Barlow Semi Condensed"), Some("cap height")));
     assert_eq!(v["drawn_with"], "Barlow Semi Condensed", "{v}");
     let tag = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "tag").unwrap().clone();
-    assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.0), Some("bold")));
+    assert_eq!((tag["height"].as_f64(), tag["weight"].as_str()), (Some(2.5), Some("bold")));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     assert_eq!(fonts.bold, "Barlow Semi Condensed SemiBold", "bold is the SemiBold face");
     // The plotted geometry of `K` at the tag height: its outline, baseline at y = 0.

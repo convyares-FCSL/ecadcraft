@@ -392,11 +392,11 @@ impl Pen<'_> {
         match (words.inside(span, self.l, self.draw), words.under) {
             (0, _) => {}
             (2, Some(under)) => {
-                let (first, second) = (self.text_height(TextKind::Tag), self.text_height(TextKind::Description));
-                self.text(up(0.75 * second), &words.first, TextKind::Tag, HAlign::Center, VAlign::Middle, rotation, tone, room);
+                let (first, second) = (self.text_height(TextKind::PanelTag), self.text_height(TextKind::Description));
+                self.text(up(0.75 * second), &words.first, TextKind::PanelTag, HAlign::Center, VAlign::Middle, rotation, tone, room);
                 self.text(up(-0.85 * first), under, TextKind::Description, HAlign::Center, VAlign::Middle, rotation, tone, room);
             }
-            _ => self.text(c, &words.first, TextKind::Tag, HAlign::Center, VAlign::Middle, rotation, tone, room),
+            _ => self.text(c, &words.first, TextKind::PanelTag, HAlign::Center, VAlign::Middle, rotation, tone, room),
         }
     }
 }
@@ -425,7 +425,7 @@ impl BarWords {
             Axis::Horizontal => span.bar.height(),
             Axis::Vertical => span.bar.width(),
         });
-        let (first, second) = (draw.style(TextKind::Tag).height, draw.style(TextKind::Description).height);
+        let (first, second) = (draw.style(TextKind::PanelTag).height, draw.style(TextKind::Description).height);
         match () {
             () if across < 1.2 * first => 0,
             () if self.under.is_some() && across >= 1.6 * (first + second) => 2,
@@ -606,7 +606,7 @@ pub(crate) fn drawn_on_page(
             let (text, under) = match shows {
                 LabelShows::Tag => {
                     let under = d.placeholder.then(|| (lang.say("size?").to_string(), TextKind::ManufacturerPartNo, Tone::Missing));
-                    ((ecad_electrical::devices::tags::tag_words(doc, f.device), TextKind::Tag, tone), under)
+                    ((ecad_electrical::devices::tags::tag_words(doc, f.device), TextKind::PanelTag, tone), under)
                 }
                 // Kept off the BOM on purpose: nothing is missing, so there is nothing to say.
                 LabelShows::BomRef if ecad_electrical::reports::left_out(doc, Owner::Device(f.device)) => continue,
@@ -676,7 +676,7 @@ pub(crate) fn drawn_on_page(
         let words = Words {
             of: PanelObject::Footprint(h.rep),
             face: h.face,
-            tag: (ecad_electrical::devices::tags::tag_words(doc, h.device), TextKind::Tag, Tone::Ink),
+            tag: (ecad_electrical::devices::tags::tag_words(doc, h.device), TextKind::PanelTag, Tone::Ink),
             under: None,
             whole: false,
             ring: false,
@@ -705,7 +705,8 @@ pub(crate) fn drawn_on_page(
         let tone = if span.unsized_bar { Tone::Missing } else { Tone::Ink };
         let under = words.under.map(|u| (u.to_string(), TextKind::Description, tone));
         let of = PanelObject::Item(*id);
-        outside.push((Words { of, face: it.face, tag: (words.first, TextKind::Tag, tone), under, whole: false, ring: false, rim: Vec::new() }, to));
+        outside
+            .push((Words { of, face: it.face, tag: (words.first, TextKind::PanelTag, tone), under, whole: false, ring: false, rim: Vec::new() }, to));
     }
     // The BOM refs beside a busbar, rail or trunking run, and the enclosure's.
     let mut on_enclosure: Option<Words> = None;
@@ -1136,7 +1137,7 @@ pub(super) fn beside(
     doc: &Document, enc: &Enclosure, l: &FaceLayout, draw: &DrawStyles, devices: &[Box2], drafted: &[Box2], drawn: &[Seen],
     wanted: Vec<(Words, Box2)>, leaders: &mut Vec<(Pt, Pt)>, out: &mut Vec<PanelPart>,
 ) {
-    let height = draw.style(TextKind::Tag).height;
+    let height = draw.style(TextKind::PanelTag).height;
     let gap = 0.3 * height;
     let size = |(value, kind, _): &(String, TextKind, Tone)| (width_in(draw.fonts_for(*kind), draw.style(*kind), value), draw.style(*kind).height);
     for face in l.faces() {
@@ -1361,8 +1362,8 @@ impl<'a> BomRefs<'a> {
     /// What a label for `owner` says: its Item number, or `?` with no part, so no row.
     fn text(&self, owner: Owner) -> (String, TextKind, Tone) {
         match self.refs.get(&owner) {
-            Some(n) => (n.clone(), TextKind::Tag, Tone::Ink),
-            None => ("?".to_string(), TextKind::Tag, Tone::Missing),
+            Some(n) => (n.clone(), TextKind::PanelTag, Tone::Ink),
+            None => ("?".to_string(), TextKind::PanelTag, Tone::Missing),
         }
     }
 

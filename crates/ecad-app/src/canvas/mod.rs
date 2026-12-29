@@ -176,6 +176,13 @@ fn apply_preferences(t: &mut App) {
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.join_in_line = join);
     }
+    // Whether a cable drawn is asked about is this person's own setting.
+    let ask = t.shell.state.ask_cable;
+    if let Some(p) = t.project.clone()
+        && p.read(&mut t.cad.session, |p, _| p.defaults.cable.ask != ask).unwrap_or(false)
+    {
+        let _ = p.configure(&mut t.cad.session, |p| p.defaults.cable.ask = ask);
+    }
     // Wire order and hidden text are the project's own view, and how its T's are drawn its own setting: a command changes them, whoever runs
     // it.
     let project = t.project.clone();

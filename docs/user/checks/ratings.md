@@ -444,12 +444,19 @@ that gives it a current to be sized for: a protective device, a DC power supply,
 **What it leaves out.** A project that rates no wire or cable has no row. Nor is a wire counted that comes from none of these, a
 custom wire, or a cable with no rating.
 
-**Fine.** A wire from the 10 A transformer `-T01` of a type with **Rated current** 16 A: it is compared, 16 A with 10 A. **Not
-fine.** The same wire of a type with no rated current, in a project that rates its other wires: `1 wire or cable has no rating
+**Fine.** A wire from the 10 A transformer `-T01` of a size with 16 A in its wire type: it is compared, 16 A with 10 A. **Not
+fine.** The same wire of a type with no sizes, in a project that rates its other wires: `1 wire or cable has no rating
 data`.
 
-**To put it right.** Type the **Rated current** of the wire type, choose a rating table that has the size, or rate the wire by
-hand.
+A wire whose type lacks what its amps rest on is in a row of its own, one for each wire type and size, that names the blank:
+
+- no amps for the size: `Panel wire gives no amps for 2.5 mm²: wires with no rated current 4`;
+- peak amps only, or whether they are continuous not said. A motor lead's 20 A peak says nothing of the 9 A it carries all day;
+- the temperature the amps are for, or the highest the conductor may reach. Both are in the factor for the panel's temperature: 27 A
+  at 30 °C in a 70 °C wire is 27 × √((70 − 40) / (70 − 30)) = 27 × 0.87 = 23.5 A in a panel at 40 °C, and with either blank no figure can be had.
+
+**To put it right.** Give the size its amps and the wire type what they are for ([Wire types](../styles.md#wire-types)), choose a rating
+table that has the size, or rate the wire by hand.
 
 **Settings.** The wire types and the rating table, in **Settings ▸ Standards**.
 
@@ -545,7 +552,8 @@ too.
 **What it means.** The volt drop of these is not known, so a run that is too long stays unseen.
 
 **The rule.** One row for each thing that is missing, with the number of wires, and another with the number of cables: the length,
-the load's current, the size, a rating table or its resistance, a potential or its supply. Sizes above 16 mm² are counted here,
+the load's current, the size, a cable's rating table or its resistance, a wire's resistance or highest temperature in its wire type, a potential or its
+supply. Sizes above 16 mm² are counted here,
 as they are not worked out. The whole list, with what to do, is under [Volt drop](../circuits.md#volt-drop).
 
 **What it leaves out.** Wires and cables with no rating data and no length. Returns and earths, which are counted with their line. A
@@ -554,7 +562,7 @@ cable that has a row of its own for what it lacks.
 **Fine.** -W01 with a length, a size the table has a resistance for, a load and a supply. **Not fine.** Three with no length: `Cables
 with no volt drop, no length: 3`.
 
-**To put it right.** Fill in what the row names. If you do not check the volt drop of panel wires, ignore the row.
+**To put it right.** Fill in what the row names; a wire's resistance is in the size of its [wire type](../styles.md#wire-types). If you do not check the volt drop of panel wires, ignore the row.
 
 **Settings.** **Rating table** in **Defaults ▸ Rating**.
 

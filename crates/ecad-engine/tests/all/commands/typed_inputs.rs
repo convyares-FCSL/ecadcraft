@@ -95,13 +95,13 @@ fn closed_word_sets_are_listed() {
         ("textstyle", r#"weight?: "regular"|"bold""#),
         ("textstyle", r#"show?: "yes"|"no"|"first""#),
         ("textstyle", r#"kind?: "tag"|"point_label""#),
-        ("showtext", r#"kind: "tag"|"point_label""#),
-        ("showtext", r#"show: "yes"|"no"|"first" | null"#),
+        ("showtext", r#"kind: "tag"|"description"|"reference"|"manufacturer""#),
+        ("showtext", r#"show: "yes"|"no"|"first"|"differs" | null"#),
         ("textplace", r#"kind?: "tag"|"point_label""#),
         ("textplace", r#"anchor?: "n"|"ne"|"e"|"se"|"s"|"sw"|"w"|"nw""#),
         ("textplace", r#"justify?: "lt"|"ct"|"rt"|"lm"|"cm"|"rm"|"lb"|"cb"|"rb""#),
-        ("mirrormove", r#"placement?: "auto"|"below"|"right"|"off""#),
-        ("projectprops", r#"contact_mirror?: "auto"|"below"|"right"|"off""#),
+        ("mirrormove", r#"placement?: "below"|"right"|"off""#),
+        ("projectprops", r#"contact_mirror?: "below"|"right"|"off""#),
         ("projectprops", r#"colour_style?: "code2"|"code3"|"name""#),
         ("projectprops", r#"tag_case?: "upper"|"typed""#),
         ("projectprops", r#"revision_pending?: "star"|"draft"|"off""#),
@@ -418,9 +418,9 @@ fn the_text_commands_refuse_input_uniformly() {
         (
             "showtext",
             json!({"show": "on"}),
-            r#"`kind` (one of "tag", "point_label", "description", "manufacturer_part_no", "continuation_name", "reference", "continuation_caption", "wire_label", "cable_text", "location", "title_value", "title_caption", "title_main", "grid", "table", "table_header", "free", "title_page", "title_rev", "table_heading", "cover", "channel_text", "address", "channel_number", "terminal_text", "cable_length") is required"#,
+            r#"`kind` (one of "tag", "description", "reference", "manufacturer", "manufacturer_part_no", "device_location", "function", "point_label", "continuation_name", "location", "wire_label", "table_header", "channel_number", "cable_length") is required"#,
         ),
-        ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", or null) is required"#),
+        ("showtext", json!({"kind": "tag"}), r#"`show` (one of "yes", "no", "first", "differs", or null) is required"#),
         ("textplace", json!({"at": [1, 2]}), "`representation` (hex id) is required"),
         ("textplace", json!({"representation": "00000000000000000000000000000001", "at": [1]}), "`at` must be a point [x, y], or null"),
         ("hiddentext", json!({"on": "yes"}), "`on` must be true or false, or null"),
@@ -441,7 +441,7 @@ fn the_text_commands_keep_their_rule_words() {
         ("textstyle", json!({"height": 3}), ecad_drawing_style::text::commands::NEEDS_KIND),
         ("textstyle", json!({"kinds": [{"height": 3}]}), ecad_drawing_style::text::commands::NEEDS_KIND),
         ("textstyle", json!({"font": ""}), ecad_drawing_style::text::commands::BAD_FONT),
-        ("showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", or null"),
+        ("showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", \"differs\", or null"),
         (
             "showtext",
             json!({"kind": "tag", "show": "on", "page": "00000000000000000000000000000001", "device": "00000000000000000000000000000002"}),
@@ -467,7 +467,7 @@ fn the_text_commands_keep_their_rule_words() {
         assert_eq!(h.run(cmd, params.clone()).err().as_deref(), Some(*says), "{cmd} {params}");
     }
     let e = h.run("showtext", json!({"kind": "nope", "show": "on"})).err().unwrap_or_default();
-    assert!(e.starts_with("`kind` must be one of \"tag\", \"point_label\""), "{e}");
+    assert!(e.starts_with("`kind` must be one of \"tag\", \"description\""), "{e}");
 }
 
 /// The typed text commands still work, and answer as before.
@@ -756,7 +756,7 @@ fn the_reference_commands_refuse_input_uniformly() {
         (
             "mirrormove",
             json!({"device": "00000000000000000000000000000001", "placement": 5}),
-            r#"`placement` must be one of "auto", "below", "right", "off", or null"#,
+            r#"`placement` must be one of "below", "right", "off", or null"#,
         ),
         (
             "mirrormove",
@@ -780,7 +780,7 @@ fn the_reference_commands_keep_their_rule_words() {
         ("refgoto", json!({"source": "00000000000000000000000000000001"}), "No such reference."),
         ("mirrormove", json!({"device": "00000000000000000000000000000001", "placement": "below"}), "No such device."),
         ("mirrormove", json!({"device": c, "at": [1, 1], "placement": "below"}), "give `at` or `placement`, not both"),
-        ("mirrormove", json!({"device": c}), "`at` ([x, y]) or `placement` (auto, below, right, off) is required"),
+        ("mirrormove", json!({"device": c}), "`at` ([x, y]) or `placement` (below, right, off) is required"),
         ("mirrormove", json!({"device": c, "at": [99999, 0]}), "Put the table within 2000 mm of its coil."),
     ];
     for (cmd, params, says) in rows {

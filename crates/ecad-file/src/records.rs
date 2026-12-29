@@ -750,8 +750,8 @@ pub struct ProjectSettings {
     /// `page_zone` included; absent follows the built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_style: Option<ReferenceStyle>,
-    /// Left out at the default `auto`.
-    #[serde(default, skip_serializing_if = "ContactMirror::is_auto")]
+    /// Left out at the default `below`.
+    #[serde(default, skip_serializing_if = "ContactMirror::is_below")]
     pub contact_mirror: ContactMirror,
     /// The diversity groups, the model's strict record; left out while empty.
     #[serde(default, skip_serializing_if = "m::objects::power::PowerSettings::is_empty")]
@@ -776,15 +776,14 @@ pub struct ProjectSettings {
 #[serde(rename_all = "snake_case")]
 pub enum ContactMirror {
     #[default]
-    Auto,
     Below,
     Right,
     Off,
 }
 
 impl ContactMirror {
-    fn is_auto(&self) -> bool {
-        *self == ContactMirror::Auto
+    fn is_below(&self) -> bool {
+        *self == ContactMirror::Below
     }
 }
 
@@ -1841,7 +1840,6 @@ impl From<&m::ProjectSettings> for ProjectSettings {
                 m::ReferenceStyle::PageZone => ReferenceStyle::PageZone,
             }),
             contact_mirror: match s.contact_mirror {
-                m::ContactMirror::Auto => ContactMirror::Auto,
                 m::ContactMirror::Below => ContactMirror::Below,
                 m::ContactMirror::Right => ContactMirror::Right,
                 m::ContactMirror::Off => ContactMirror::Off,
@@ -2229,7 +2227,6 @@ impl From<ProjectSettings> for m::ProjectSettings {
                 ReferenceStyle::PageZone => m::ReferenceStyle::PageZone,
             }),
             contact_mirror: match s.contact_mirror {
-                ContactMirror::Auto => m::ContactMirror::Auto,
                 ContactMirror::Below => m::ContactMirror::Below,
                 ContactMirror::Right => m::ContactMirror::Right,
                 ContactMirror::Off => m::ContactMirror::Off,

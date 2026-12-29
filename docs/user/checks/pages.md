@@ -130,18 +130,21 @@ field, with the number of pages.
 
 **Settings.** None of its own.
 
-## Text prints over other text, a wire or an arrow
+## Text prints over something else, or past the frame
 
-**What it means.** Two texts are printed on top of each other, or a text is printed on a wire or on a reference arrow. The person at the
-cabinet cannot read one of them, or reads it wrong.
+**What it means.** Two texts are printed on top of each other, a text is printed on a wire, on a reference arrow or on another
+device's symbol, or it runs past the frame. The person at the cabinet cannot read one of them, or reads it wrong. The texts beside a symbol
+and a contact table keep their places whatever is drawn near them, so this is where you see that one needs more room.
 
 **The rule.** Every text of a drawn page is measured as it prints and as it is in the PDF: tags, connection point labels, values,
 references, contact tables, cable marks, wire numbers, the labels of location boxes, and the text you typed on the page. One that reaches
-more than 0.3 mm into another, or more than 0.3 mm over the line of a wire or an arrow, is a row for the text that has to move. The
+more than 0.3 mm into another or into another device's symbol, over the line of a wire or an arrow, or past the frame, is a row for the
+text that has to move. The
 row names up to three things it is over and counts the rest, and takes you to the place.
 
 **What it leaves out.** Letters that only touch. A number on its own wire, as **Inline** puts it. The lines of one contact table, of one
-cable's marks or of one text, which are laid out together. Text over a symbol, a location box's outline or a line you drew. Report pages and
+cable's marks or of one text, which are laid out together. A text on its own device's symbols. Text you typed
+over a symbol or past the frame. Text over a location box's outline or a line you drew. Report pages and
 panel layouts. A cable is read as it is drawn with slashes, whichever way you show it on your screen.
 
 **Fine.** The note `Spare` 2.5 mm under a wire. **Not fine.** The same note typed across it: `Spare prints over the wire 24V-12`.

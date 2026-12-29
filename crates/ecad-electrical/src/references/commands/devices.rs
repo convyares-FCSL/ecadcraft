@@ -99,16 +99,15 @@ pub fn goto(
 }
 
 /// The `mirror` value `mirrormove` writes on device `c`: a point `at` (page coordinates) for the
-/// contact table, or a `placement`. `None`: the project default.
+/// contact table, or a `placement`.
 ///
 /// # Errors
 /// Neither `at` nor `placement`, both, or a point too far from the coil.
-pub(crate) fn mirror_for(doc: &Document, c: DeviceId, at: Option<Pt>, placement: Option<ContactMirror>) -> Result<Option<String>, CmdError> {
+pub(crate) fn mirror_for(doc: &Document, c: DeviceId, at: Option<Pt>, placement: Option<ContactMirror>) -> Result<String, CmdError> {
     let placement = match (at, placement) {
         (Some(_), Some(_)) => return Err(CmdError::input("give `at` or `placement`, not both")),
-        (None, None) => return Err(CmdError::input("`at` ([x, y]) or `placement` (auto, below, right, off) is required")),
+        (None, None) => return Err(CmdError::input("`at` ([x, y]) or `placement` (below, right, off) is required")),
         (None, Some(m)) => match m {
-            ContactMirror::Auto => Placement::Auto,
             ContactMirror::Below => Placement::Below,
             ContactMirror::Right => Placement::Right,
             ContactMirror::Off => Placement::Off,
@@ -136,12 +135,7 @@ pub(crate) fn mirror_for(doc: &Document, c: DeviceId, at: Option<Pt>, placement:
             Placement::At(d)
         }
     };
-    Ok(match placement {
-        // The project default is `auto` unless the project says otherwise: `auto` writes `auto`
-        // only when the project's default differs.
-        Placement::Auto if doc.settings().contact_mirror == ContactMirror::Auto => None,
-        p => Some(p.word()),
-    })
+    Ok(placement.word())
 }
 
 /// What `mirrormove` records and says.
@@ -164,20 +158,19 @@ pub fn plan_mirrormove(doc: &Document, c: DeviceId, at: Option<Pt>, placement: O
     let comp = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     let after = mirror_for(doc, c, at, placement)?;
     let before = comp.device_type.as_contacts().and_then(|x| x.contact_table()).map(|t| Placement::of_table(t).word());
-    if before == after {
-        return Ok(Mirrored { ops: Vec::new(), mirror: after, message: String::new() });
+    if before.as_deref() == Some(after.as_str()) {
+        return Ok(Mirrored { ops: Vec::new(), mirror: Some(after), message: String::new() });
     }
-    let words = match after.as_deref() {
-        None => "follows the project default".to_string(),
-        Some("off") => "is hidden".to_string(),
-        Some(w) if w.starts_with("at ") => "is moved".to_string(),
-        Some(w) => format!("is placed {w}"),
+    let words = match <ContactMirror as ecad_model::Word>::parse(&after) {
+        Some(ContactMirror::Off) => "is hidden".to_string(),
+        Some(_) => format!("is placed {after}"),
+        None => "is moved".to_string(),
     };
     let message = format!("{}'s contact table {words}.", crate::devices::tags::tag_words(doc, c));
     let who = crate::devices::tags::tag_words(doc, c);
-    let table = devices::parse::table_of_typed(after.as_deref())?;
+    let table = devices::parse::table_of_typed(Some(&after))?;
     let ops = vec![Op::ModifyDevice { id: c, before: comp.clone(), after: devices::parse::with_table(comp, &who, table)? }];
-    Ok(Mirrored { ops, mirror: after, message })
+    Ok(Mirrored { ops, mirror: Some(after), message })
 }
 
 // ---------------------------------------------------------------------------------------------

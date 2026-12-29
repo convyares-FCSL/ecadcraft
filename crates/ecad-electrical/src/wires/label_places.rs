@@ -195,21 +195,20 @@ impl Size {
     }
 
     /// The places of a destination on `straight`, whose first point is the wire's end: beside the line at that end, then further
-    /// in along it.
+    /// in along it, then the same a text height further out.
     pub(super) fn at_end(&self, straight: Straight) -> Vec<Spot> {
         let (a, b) = straight;
         let len = a.dist(b);
         let d = Pt::new((b.x - a.x) / len, (b.y - a.y) / len);
-        let mut out = Vec::new();
-        for step in 0..6 {
-            let s = END_ROOM + self.w / 2.0 + f64::from(step) * (self.h + LABEL_CLEARANCE);
-            // Past the segment it would read as the next one's.
-            if step > 0 && s + self.w / 2.0 > len {
-                break;
-            }
-            out.extend([Side::Above, Side::Below].map(|side| self.spot_at(straight, Pt::new(a.x + d.x * s, a.y + d.y * s), side)));
-        }
-        out
+        // Past the segment it would read as the next one's.
+        let most = ((len - END_ROOM - self.w) / STEP_MM).floor().clamp(0.0, 2.0 * STEPS as f64) as usize;
+        let row = |sides: [Side; 2]| {
+            (0..=most).flat_map(move |step| {
+                let s = END_ROOM + self.w / 2.0 + step as f64 * STEP_MM;
+                sides.map(|side| self.spot_at(straight, Pt::new(a.x + d.x * s, a.y + d.y * s), side))
+            })
+        };
+        row([Side::Above, Side::Below]).chain(row([Side::FarAbove, Side::FarBelow])).collect()
     }
 
     /// Whether the label has room in the row of the slot its wire leaves at `end` towards `inner`.

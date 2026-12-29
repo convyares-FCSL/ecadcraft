@@ -85,17 +85,16 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     assert_eq!((tag.from, tag.value.as_str(), tag.here), (Source::Builtin, "-K", None), "read here, not set");
     assert!(h.query_by_id("ecad.inspector.symbol.coil.prefix").is_some());
     save(&h, &deltas, "042-inspector.png");
-    // A badge opens Standards at that key (the Tag style row's, in the Symbol level's Texts under the
-    // sheet).
+    // A badge opens Standards at that key (the Tag's tick, in the Symbol card's Texts).
     h.state_mut().open_inspector();
     h.run_steps(3);
     // The Device card closed: the Symbol card's texts in view.
     h.state_mut().close_card(ecad_app::shell::cards::Card::Device);
     h.run_steps(3);
-    click(&mut h, "ecad.origin.text.tag.style");
+    click(&mut h, "ecad.origin.text.tag.show");
     assert_eq!((h.state().shell.settings_open, h.state().settings.section), (true, Section::Standards));
     let v = &h.state().settings.standards;
-    assert_eq!(v.focus.and_then(|k| v.defaults.entry(k)).map(|e| e.key), Some("text.tag.style"));
+    assert_eq!(v.focus.and_then(|k| v.defaults.entry(k)).map(|e| e.key), Some("text.tag.show"));
     h.run_steps(2);
     save(&h, &deltas, "042-standards-tag-height.png");
     h.key_press(Key::Escape);

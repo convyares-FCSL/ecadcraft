@@ -5,6 +5,7 @@ pub(crate) mod free_ends;
 mod grab;
 mod in_line;
 pub(crate) mod junctions;
+mod kept_order;
 pub(crate) mod leg_labels;
 pub(crate) mod line_potential;
 pub(crate) mod loose_lines;

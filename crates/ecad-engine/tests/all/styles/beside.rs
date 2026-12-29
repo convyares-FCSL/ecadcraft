@@ -113,7 +113,7 @@ fn the_full_tag_and_the_other_side_are_the_projects_choice() {
     let mut h = H::new(0x5504);
     let page = h.first_page();
     let k = relay(&mut h, "+SKID");
-    h.run("setdefault", json!({"key": "tags.form", "value": "full"})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.form", "value": "full"})).unwrap();
     assert_eq!(words(&mut h, k.coil), ["+SKID-K11", "Pump relay", "Relbo RL4"]);
     h.run("setdefault", json!({"key": "text.function.show", "value": "yes"})).unwrap();
     assert_eq!(words(&mut h, k.coil)[0], "=TRF+SKID-K11", "turned on where the page says it already");
@@ -137,7 +137,7 @@ fn a_block_moved_by_hand_keeps_its_place_and_takes_the_coils_place_with_it() {
 }
 
 #[test]
-fn a_text_turned_on_for_the_page_or_the_project_holds_for_a_contact_and_a_linked_symbol() {
+fn a_text_turned_on_for_the_page_or_the_project_holds_for_a_contact_and_not_for_a_linked_symbol() {
     let mut h = H::new(0x5506);
     let page = h.first_page();
     let k = relay(&mut h, "+CP1");
@@ -146,9 +146,97 @@ fn a_text_turned_on_for_the_page_or_the_project_holds_for_a_contact_and_a_linked
     assert_eq!((texts.len(), texts[3].as_str()), (4, "Relbo"), "{texts:?}");
     let other = rep(&h.run("place", json!({"symbol": "no", "at": [240, 150], "device": k.device.hex()})).unwrap());
     h.run("linksymbols", json!({"symbols": [k.contact.hex(), other.hex()]})).unwrap();
-    assert_eq!(words(&mut h, other), ["Relbo"]);
     h.run("showtext", json!({"kind": "tag", "show": "yes", "page": page.hex()})).unwrap();
-    assert_eq!(words(&mut h, other), ["-K11", "Relbo"]);
+    assert_eq!(words(&mut h, other), Vec::<String>::new(), "its other symbol says them");
+    h.run("showtext", json!({"kind": "manufacturer", "show": "yes", "device": k.device.hex()})).unwrap();
+    h.run("showtext", json!({"kind": "tag", "show": "yes", "representation": other.hex()})).unwrap();
+    assert_eq!(words(&mut h, other), ["-K11", "Relbo"], "turned on for the device, and for itself");
+}
+
+/// Every text beside a symbol goes and comes back by `showtext`, at the symbol and at its page, and the drawing follows
+/// each time as one made afresh; the ticks of the Symbol card say the same.
+#[test]
+fn each_text_is_turned_off_and_on_at_a_symbol_and_at_its_page() {
+    use ecad_model::Word;
+    use ecad_model::look::ShownText;
+    let mut h = H::new(0x5508);
+    let page = h.first_page();
+    let k = relay(&mut h, "+SKID");
+    h.run("setfunction", json!({"device": k.device.hex(), "value": "=AUX"})).unwrap();
+    let all = words(&mut h, k.coil);
+    assert_eq!(all, ["-K11", "Pump relay", "Relbo RL4", "+SKID =AUX"]);
+    let ticks = |h: &mut H, r| ecad_electrical::devices::beside::shown_at(&h.doc(), r, &ecad_engine::styles::draw::LOOK);
+    for at in [json!({"representation": k.coil.hex()}), json!({"page": page.hex()})] {
+        for (text, gone) in [
+            (ShownText::Tag, "-K11"),
+            (ShownText::Description, "Pump relay"),
+            (ShownText::Manufacturer, "Relbo"),
+            (ShownText::ManufacturerPartNo, "RL4"),
+            (ShownText::DeviceLocation, "+SKID"),
+            (ShownText::Function, "=AUX"),
+        ] {
+            for (show, on) in [(json!("no"), false), (json!("yes"), true), (json!(null), true)] {
+                let mut p = json!({"kind": text.word(), "show": show});
+                p.as_object_mut().unwrap().extend(at.as_object().unwrap().clone());
+                h.run("showtext", p.clone()).unwrap();
+                h.check();
+                assert_eq!(words(&mut h, k.coil).join("|").contains(gone), on, "{p}");
+                assert_eq!(ticks(&mut h, k.coil)[&text], on, "{p}");
+            }
+        }
+        assert_eq!(words(&mut h, k.coil), all);
+    }
+    // The place of a contact's coil: at the contact and at the page. A coil has none to turn off.
+    let with = words(&mut h, k.contact);
+    for at in [("representation", k.contact.hex()), ("page", page.hex())] {
+        for (show, on) in [(json!("no"), false), (json!(null), true)] {
+            h.run("showtext", json!({"kind": "reference", "show": show, at.0: at.1})).unwrap();
+            h.check();
+            assert_eq!((words(&mut h, k.contact).len() == with.len(), ticks(&mut h, k.contact)[&ShownText::Reference]), (on, on), "{at:?}");
+        }
+    }
+    assert!(!ticks(&mut h, k.coil).contains_key(&ShownText::Reference));
+}
+
+/// The full tag at one symbol, at its page and in the project: the narrowest wins.
+#[test]
+fn the_full_tag_is_chosen_at_a_symbol_a_page_or_the_project() {
+    let mut h = H::new(0x5509);
+    let page = h.first_page();
+    let k = relay(&mut h, "+SKID");
+    let set = |h: &mut H, level: &str, key: Option<(&str, String)>, value: &str| {
+        let mut p = json!({"key": "text.tag.form", "level": level, "value": value});
+        if let Some((k, v)) = key {
+            p[k] = json!(v);
+        }
+        h.run("setdefault", p).unwrap();
+        h.check();
+    };
+    let tags = |h: &mut H| (words(h, k.coil)[0].clone(), words(h, k.contact)[0].clone());
+    let (bare, full) = ("-K11".to_string(), "+SKID-K11".to_string());
+    set(&mut h, "object", Some(("representation", k.coil.hex())), "full");
+    assert_eq!(tags(&mut h), (full.clone(), bare.clone()));
+    set(&mut h, "page", Some(("page", page.hex())), "full");
+    set(&mut h, "object", Some(("representation", k.coil.hex())), "tag");
+    assert_eq!(tags(&mut h), (bare, full));
+}
+
+/// A tick on one symbol reaches the page it is drawn on, and no other page of its device.
+#[test]
+fn a_tick_on_one_symbol_leaves_the_other_pages_as_they_are() {
+    let mut h = H::new(0x550a);
+    let one = h.first_page();
+    let k = relay(&mut h, "+SKID");
+    let two: PageId = id(&h.run("newpage", json!({"title": "Contacts"})).unwrap(), "page");
+    h.run("place", json!({"symbol": "nc", "at": [200, 150], "device": k.device.hex()})).unwrap();
+    h.activate(one);
+    for (rep, kind) in [(k.coil, "description"), (k.contact, "reference"), (k.contact, "tag"), (k.coil, "function")] {
+        let before = h.p(|p| p.change_count());
+        h.run("showtext", json!({"kind": kind, "show": "no", "representation": rep.hex()})).unwrap();
+        let pages = h.p(|p| p.changes_since(before));
+        assert_eq!(pages, Some(std::collections::BTreeSet::from([one])), "{kind}, not {two:?}");
+    }
+    h.check();
 }
 
 #[test]

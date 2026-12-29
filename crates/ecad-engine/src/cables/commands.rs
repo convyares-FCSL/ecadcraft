@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use ecad_canvas::Session;
 use ecad_electrical::CmdError;
+use ecad_electrical::cables::asked::Said;
 use ecad_electrical::cables::commands::draw::{self as rules, SlashTarget};
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_model::{CableId, Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, RouteId, Subject, WireId};
@@ -23,7 +24,7 @@ use crate::commands::{in_any_page, in_project, plain_style};
 use ecad_electrical::cables::cable_title;
 use ecad_electrical::cables::layout::{FanEnd, MarkerEnd};
 use ecad_electrical::cables::slash::MAX_CABLE_MEMBERS;
-use ecad_electrical::commands::input::{Bounded, OrNull, Point, nullable};
+use ecad_electrical::commands::input::{Bounded, OrNull, Point, TextOrNumber, nullable};
 
 /// The commands of this module with a typed input.
 pub(crate) const TYPED: &[Typed] =
@@ -34,7 +35,8 @@ pub(crate) const TYPED: &[Typed] =
 /// The wires the slash from `from` to `to` crosses on the active page become one new cable, in crossing order,
 /// with the slash as its drawing; one transaction. With `cable`, or the `tag` of a cable that exists, it
 /// continues that cable, or assigns the wires to it when it is not drawn yet. Refused when it crosses no wire,
-/// too many, or a wire already in a cable.
+/// too many, or a wire already in a cable. `cable_type`, `length` and `cores` are said of a new cable only; `cableedit`
+/// changes one that exists.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableslashParams {
@@ -48,6 +50,17 @@ pub struct CableslashParams {
     /// A cable to continue (or assign the wires to).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
+    /// The new cable's type, by ID or name (`H07RN-F 4G1.5`): one of the project's, else a new one with the cores its name
+    /// says. It has at least as many cores as wires are crossed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable_type: Option<TextOrNumber>,
+    /// The new cable's length, in metres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<TextOrNumber>,
+    /// The core each wire crossed takes (`["1", "2", "GNYE"]`), one for each wire in crossing order; without it, the type's
+    /// cores in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cores: Option<Vec<String>>,
 }
 
 /// A core a continuing slash crossed, and its label.
@@ -137,13 +150,21 @@ impl Command for Cableslash {
         in_project(s, |p, pg, page| {
             let doc = p.ledger.document();
             let found = rules::crossed(doc, page, from, to, p.tolerance)?;
-            match rules::slash_target(doc, params.cable, params.tag.as_deref())? {
+            let target = rules::slash_target(doc, params.cable, params.tag.as_deref())?;
+            let text = |v: Option<TextOrNumber>| TextOrNumber::nullable_text(v.map(Some)).flatten();
+            let said = Said { tag: params.tag, cable_type: text(params.cable_type), length: text(params.length), cores: params.cores };
+            if let (SlashTarget::Assign(k) | SlashTarget::Continue(k), true) = (target, said.of_a_new_cable()) {
+                let tag = cable_title(doc, k);
+                return Err(CmdError::refused(format!(
+                    "{tag} exists: `cable_type`, `length` and `cores` are for a new cable. Change it with cableedit."
+                )));
+            }
+            match target {
                 SlashTarget::Assign(k) => run_slash_assign(p, pg, page, k, from, to, &found),
                 SlashTarget::Continue(k) => crate::references::draw::cables::run_slash_continue(p, pg, page, k, from, to, &found),
                 SlashTarget::New => {
                     let style = plain_style(p);
-                    let plan =
-                        rules::slash_new(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, from, to, &found, params.tag.as_deref())?;
+                    let plan = rules::slash_new(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, from, to, &found, &said)?;
                     p.apply_edit(pg, "cableslash", "Cable slash", plan.ops)?;
                     Ok(CableslashReply::New {
                         cable: plan.cable,

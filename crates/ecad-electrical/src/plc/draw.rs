@@ -461,7 +461,7 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     let mut out = Vec::new();
     let at = ecad_model::look::TextTarget { component: Some(c), ..ecad_model::look::TextTarget::default() };
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
-        out.push((crate::devices::tags::tag_printed_of(doc, c).unwrap_or_else(|| "(no tag)".into()), TextKind::Tag));
+        out.push((crate::devices::tags::tag_printed_of(doc, c).unwrap_or_else(|| "(no tag)".into()), TextKind::PanelTag));
     }
     // A slot named by its slot number already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()

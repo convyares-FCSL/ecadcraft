@@ -1179,8 +1179,7 @@ fn wire_colours_show_only_wire_types_in_use() {
         t.iter().filter(|x| x.contains(" · ")).filter(|x| x.contains("mm²") || x.contains("blue") || x.contains("black")).collect();
     assert_eq!(lines.len(), 1, "one wire type in use: {t:?}");
     assert!(lines[0].contains("24"), "{lines:?}");
-    let rows = styles(&mut h, "wire");
-    assert!(rows.len() > 2, "more wire types exist than are listed");
+    assert!(h.doc().settings().wiring.potentials.len() > 2, "more potentials have a wire than are listed");
     // Remove the wire (undo its transaction): the legend empties.
     h.activate(sch);
     let _ = w;
@@ -1466,11 +1465,14 @@ fn hundreds_of_wire_types_in_use_are_bounded() {
                 .collect();
             h.points_at(&ends);
         }
-        let style = h.s.execute("setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "dc24", "fields": {"colours": "BU", "size": format!("{}.5", i)}})).unwrap();
+        let style = h.s.execute("setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "panel"})).unwrap();
         let (x, y) = at(i);
         let w = h.s.execute("wire", &json!({"points": [[x, y], [x + 10.0, y]]})).unwrap();
         let set = h.s.execute("wiretype", &json!({"wire": s(&w["wire"]), "value": s(&style["id"])})).unwrap();
         assert_eq!(set["changed"], true, "wire {i} takes its wire type: {set}");
+        for (key, value) in [("colours", "BU".to_string()), ("size", format!("{}.5", i % 240))] {
+            h.s.execute("setprop", &json!({"wire": s(&w["wire"]), "key": key, "value": value})).unwrap();
+        }
         if i % 50 == 49 {
             h.check();
         }
@@ -1478,7 +1480,7 @@ fn hundreds_of_wire_types_in_use_are_bounded() {
     ecad_model::document::ledger::set_verify_every(1);
     h.check();
     let lines = ecad_electrical::pages::front::wire_lines(&h.doc()).len();
-    // One line per wire type in use, up to the legend's bound of 24 lines.
+    // One line per size and colour in use, up to the legend's bound of 24 lines.
     assert_eq!(lines, 24, "the wire-colour legend stops at its bound");
     let t = gen_texts(&mut h, cover);
     assert!(t.len() < 2_000, "the cover is bounded: {}", t.len());

@@ -67,6 +67,7 @@ fn own_rows() -> Vec<(&'static str, Section)> {
         (tr!("settings.display.default_light"), Section::Display),
         (tr!("settings.display.default_dark"), Section::Display),
         (tr!("settings.appearance.join_in_line_distance"), Section::Display),
+        (tr!("settings.appearance.ask_cable"), Section::Display),
         (tr!("settings.appearance.settings_opens"), Section::Display),
         (tr!("settings.appearance.long_lists"), Section::Display),
         (tr!("settings.appearance.auto_collapse"), Section::Display),

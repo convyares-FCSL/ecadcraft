@@ -422,7 +422,7 @@ Stored as `CableType`.
 | Shield, armoured, outer diameter | `shield`, `armoured`, `outer_diameter` | typed | no |
 | Rated voltage (`300/500 V`), sheath, approval | `rated_voltage`, `sheath`, `approval` | typed | no |
 | Supplied | `supplied` | typed | no |
-| Rating (material, temperature, conductor class, current, rated at) | `rating` | typed | no |
+| Rated current, and what it is rated for (material, temperature, conductor class, rated at) | `rated_current`, `rating` | typed | no |
 
 ## Wire type
 
@@ -431,14 +431,13 @@ Stored as `WireType`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Name | — | identity | identity |
-| Potential, size, colours, insulation | `potential`, `size`, `colours`, `insulation` | typed | no |
-| Part (manufacturer, manufacturer part number, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `manufacturer_part_no`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
-| Ferrule (manufacturer, manufacturer part number, supplier, supplier part number, description, pack size) | `ferrule` | typed | no; blank, no ferrule is bought |
+| Insulation | `insulation` | typed | no |
+| Part (manufacturer, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
 | Rated voltage (`300/500 V`) | `rated_voltage` | typed | no |
 | Amps are: continuous or peak | `amps_are` | typed (blank: not known; peak amps are shown and never used) | no |
 | Sizes: each with its colours and their part numbers, its figures and its ferrule | `sizes` | typed | no |
 | How its line is drawn and labelled | `look` | typed (blank: the project's) | no |
-| Rating (material, temperature, conductor class, current, rated at) | `rating` | typed | no |
+| What its amps are for (material, temperature, conductor class, rated at) | `rating` | typed | no |
 
 ## Gland type
 
@@ -1060,7 +1059,7 @@ What a field above holds, where that is more than one word or number.
 | Cores offered by number | `CoreOffer::counted` | `n`, `earth`, `size` |
 | Cores offered in pairs or groups | `CoreOffer::grouped` | `groups`, `per_group`, `size` |
 | A cable's rated voltage | `CableVoltage` | `to_earth`, `between` |
-| The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_current`, `rated_at` |
+| The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_at` |
 | A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `ferrule` |
 | A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no` |
 | How a line is drawn and labelled | `LineLook` | `line_colour`, `line_type`, `line_weight`, `label_rule`, `label_form` |

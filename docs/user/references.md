@@ -74,11 +74,14 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
   Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
   for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back.
-- **Contact table** (Symbol properties) places the table: Project default, Auto, Below, Right or Off. Off hides
+- **Contact table** (Symbol properties) places the table: Project default, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
-  Contact tables**. An **Auto** table keeps off the drawing: where it would lie over a symbol, a wire, a location
-  box's edge or the text of a reference arrow it goes down from its coil, in line under it, until it is clear (else beside); Below, Right and a table you
-  placed are never moved for the drawing.
+  Contact tables**.
+- **Below** always puts it in the same spot: its title starts 10 mm under the coil's lower connection point (under a
+  breaker's or a switch's lowest one), so a 0 V wire run from coil to coil has room above it. Set the distance for the whole
+  project in **Settings ▸ References and contacts ▸ Contact table below its coil**, in the project's length unit. ECAD moves
+  no table to find room: where one lies on something, drag it. A table you placed stays where you put it.
+  A table over the title block is a [check](checks/devices.md#contact-table-over-the-title-block).
 - The table is **one object**: a click selects all of it, and dragging it (or MOVE) keeps it where it is dropped,
   as **Move contact table** does (search with Ctrl+Space, pick the head, then click the new place). One of its lines or
   texts on its own cannot be moved. The table moves with its head after that.
@@ -300,6 +303,7 @@ setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
 setprop {"device": "<device id>", "key": "mirror", "value": "below"}
 setprop {"device": "<device id>", "key": "contact_rows", "value": "used"}
 setdefault {"key": "print.contact_table_rows", "value": "used"}
+setdefault {"key": "print.contact_table_gap", "value": "15"}
 mirrormove {"device": "<device id>", "at": [x, y]}
 contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
@@ -308,7 +312,7 @@ projectprops {"contact_mirror": "off"}
 ```
 
 `contact_rows` takes `used`, `all`, or `null` for the project's; `contacts` answers the choice in `contact_rows`, whose it
-is in `contact_rows_from`, and every contact in `rows` whatever is printed. `mirror` takes `auto`, `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
+is in `contact_rows_from`, and every contact in `rows` whatever is printed. `mirror` takes `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
 the project). `contacts` and `references` only read. What each answers is its reply in `describe_command`:
 a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `half`, `pin` or
 `continuation`); `contacts` says whose placement the table follows in `placement_from` (`device` or

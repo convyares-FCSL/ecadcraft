@@ -203,6 +203,7 @@ fn note(ui: &mut egui::Ui, words: &str) {
 /// The stable ids of the Join in line switch and its distance.
 pub(crate) const JOIN_SWITCH: &str = "ecad.settings.join-in-line";
 pub(crate) const JOIN_DISTANCE: &str = "ecad.settings.join-in-line.distance";
+pub(crate) const ASK_CABLE: &str = "ecad.settings.ask-cable";
 /// The width of the distance's box.
 const DISTANCE_W: f32 = 120.0;
 
@@ -233,6 +234,13 @@ fn join_in_line(t: &mut App, ui: &mut egui::Ui) {
     note(ui, tr!("settings.appearance.join_in_line_note"));
 }
 
+/// Whether the tool card asks about a cable as it is drawn.
+fn ask_cable(t: &mut App, ui: &mut egui::Ui) {
+    let title = tr!("settings.appearance.ask_cable");
+    row(ui, title, |ui| Toggle::new(&mut t.shell.state.ask_cable, title).author_id(ASK_CABLE).show(ui));
+    note(ui, tr!("settings.appearance.ask_cable_note"));
+}
+
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
@@ -248,7 +256,15 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         },
     );
     ui.add_space(space::L);
-    card(ui, tr!("settings.appearance.placing"), |_| {}, |ui| join_in_line(t, ui));
+    card(
+        ui,
+        tr!("settings.appearance.placing"),
+        |_| {},
+        |ui| {
+            join_in_line(t, ui);
+            ask_cable(t, ui);
+        },
+    );
     ui.add_space(space::L);
     // Where Settings opens.
     let choices = crate::shell::state::SettingsOpens::ALL;

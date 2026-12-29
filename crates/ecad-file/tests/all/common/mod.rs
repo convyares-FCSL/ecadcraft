@@ -531,13 +531,6 @@ pub(crate) fn fixture() -> Fixture {
             // On the BOM, and sold in reels.
             pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
             on_bom: Some(true),
-            ferrule: Some(ecad_model::objects::parts::PartLine {
-                manufacturer: Some("Crimp Works".parse().unwrap()),
-                manufacturer_part_no: Some("FE-05".parse().unwrap()),
-                wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.5-1, 20-18 AWG"),
-                pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
-                ..Default::default()
-            }),
             ..Default::default()
         }),
     );
@@ -2158,6 +2151,8 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
         ferrule: Some(ecad_model::objects::parts::PartLine {
             manufacturer: Some("Crimp Works".parse().unwrap()),
             manufacturer_part_no: Some("FE-05".parse().unwrap()),
+            wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.5-1, 20-18 AWG"),
+            pack_size: ecad_model::objects::bom::PackSizes::parse("100").unwrap(),
             ..Default::default()
         }),
         ..SizeLine::new(WireSize::parse("0.5").unwrap())

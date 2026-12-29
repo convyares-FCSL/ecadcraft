@@ -344,18 +344,24 @@ pub(crate) fn place_core(
 /// its scheme's colours for the cable's core offer; empty when neither gives any.
 pub fn core_colours(doc: &Document, k: CableId) -> Vec<String> {
     let Some(id) = of(doc, k) else { return Vec::new() };
+    type_colours(doc, &id, &|| offer(doc, k).map(|(labels, _, text)| (labels.len(), offer_has_earth(&text))))
+}
+
+/// The core colours cable type `id` gives, in core order: its own list, else its scheme's colours for `offered`, how many
+/// cores the cable has and whether one is its earth.
+pub(crate) fn type_colours(doc: &Document, id: &StyleRef, offered: &dyn Fn() -> Option<(usize, bool)>) -> Vec<String> {
     let own = |get: &dyn Fn(&CableType) -> bool| -> Option<&CableType> {
         [StyleLayer::Project, StyleLayer::Standard]
             .into_iter()
-            .filter_map(|l| ecad_model::registry::styles::record(doc, l, ecad_model::StyleCatalogue::Cable, &id).and_then(|r| r.body.cable()))
+            .filter_map(|l| ecad_model::registry::styles::record(doc, l, ecad_model::StyleCatalogue::Cable, id).and_then(|r| r.body.cable()))
             .find(|t| get(t))
     };
     if let Some(list) = own(&|t| t.core_colours.is_some()).and_then(|t| t.core_colours.as_ref()) {
         return list.list().iter().map(ToString::to_string).collect();
     }
     let Some(scheme) = own(&|t| t.core_scheme.is_some()).and_then(|t| t.core_scheme) else { return Vec::new() };
-    let Some((labels, _, text)) = offer(doc, k) else { return Vec::new() };
-    scheme_colours(scheme, labels.len(), offer_has_earth(&text)).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
+    let Some((cores, earth)) = offered() else { return Vec::new() };
+    scheme_colours(scheme, cores, earth).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
 }
 
 /// The `setprop` key word ticking core `<label>` as **Spare**:
@@ -577,7 +583,7 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "material" => r.material.map(|v| Value::Choice(v.word())),
         "max_temperature" => r.max_temperature.map(|v| Value::Number(v.0)),
         "conductor_class" => r.conductor_class.map(|v| Value::Choice(v.word())),
-        "rated_current" => r.rated_current.map(|v| Value::Number(v.0)),
+        "rated_current" => t.rated_current.map(|v| Value::Number(v.0)),
         "rated_at" => r.rated_at.map(|v| Value::Number(v.0)),
         CORE_COLOURS => t.core_colours.as_ref().map(Value::CoreColours),
         CORE_SCHEME => t.core_scheme.map(|v| Value::Choice(v.word())),
@@ -622,7 +628,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("material", None) => r.material = None,
         ("max_temperature", None) => r.max_temperature = None,
         ("conductor_class", None) => r.conductor_class = None,
-        ("rated_current", None) => r.rated_current = None,
+        ("rated_current", None) => t.rated_current = None,
         ("rated_at", None) => r.rated_at = None,
         (CORE_COLOURS, None) => t.core_colours = None,
         (CORE_SCHEME, None) => t.core_scheme = None,
@@ -638,7 +644,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("material", Some(v)) => r.material = Some(Word::parse(v).ok_or_else(|| bad("cu"))?),
         ("max_temperature", Some(v)) => r.max_temperature = Some(Celsius(number(v)?)),
         ("conductor_class", Some(v)) => r.conductor_class = Some(Word::parse(v).ok_or_else(|| bad("1, 2, 5 or 6"))?),
-        ("rated_current", Some(v)) => r.rated_current = Some(Amps(crate::devices::ratings::parse::current(v).ok_or_else(|| bad("a current"))?)),
+        ("rated_current", Some(v)) => t.rated_current = Some(Amps(crate::devices::ratings::parse::current(v).ok_or_else(|| bad("a current"))?)),
         ("rated_at", Some(v)) => r.rated_at = Some(Celsius(number(v)?)),
         (CORE_COLOURS, Some(v)) => t.core_colours = Some(CoreColours::parse(v).ok_or_else(|| bad("a list of core colours"))?),
         (CORE_SCHEME, Some(v)) => t.core_scheme = Some(Word::parse(v).ok_or_else(|| bad(&<CoreScheme as Word>::WORDS.join(", ")))?),
@@ -738,7 +744,7 @@ fn scheme_colours_in(all: &BTreeMap<CoreScheme, SchemeData>, scheme: CoreScheme,
 
 /// Whether a core offer's text has an earth core: `4G`, `4G1.5` (`X`, or a list of labels, has
 /// none).
-fn offer_has_earth(text: &str) -> bool {
+pub(crate) fn offer_has_earth(text: &str) -> bool {
     text.trim().trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(['G', 'g'])
 }
 

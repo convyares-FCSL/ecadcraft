@@ -113,10 +113,26 @@ fn k01_tag(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>) -> (ec
         .expect("-K01's tag is drawn")
 }
 
-/// The tag of symbol `rep` on the page shown: its grip (where the text is anchored), its height and its centre.
+/// The box of the texts of symbol `rep` that move as one: its tag and the lines under it.
+fn block_of(
+    h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, rep: ecad_model::RepresentationId,
+) -> (ecad_model::Pt, ecad_model::Pt) {
+    use ecad_electrical::pages::printed_texts::{Of, on_page};
+    let d = doc(h);
+    let lines = on_page(&d, d.representations()[&rep].page, &ecad_engine::styles::draw::LOOK).into_iter();
+    lines
+        .filter(|t| matches!(t.of, Of::Symbol(r, of) if r == rep && of.in_tag_block()))
+        .map(|t| t.bx)
+        .reduce(|a, b| (ecad_model::Pt::new(a.0.x.min(b.0.x), a.0.y.min(b.0.y)), ecad_model::Pt::new(a.1.x.max(b.1.x), a.1.y.max(b.1.y))))
+        .expect("the symbol's texts are drawn")
+}
+
+/// The tag of symbol `rep` on the page shown: its grip (where the text is anchored), its height, and the centre of the block that
+/// moves with it.
 pub(crate) fn tag_of(
     h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, rep: ecad_model::RepresentationId,
 ) -> (ecad_model::Pt, f64, ecad_model::Pt) {
+    let block = block_of(h, rep);
     let t = h.state_mut();
     let uid = t.cad.session.state().unwrap().uid;
     let p = t.project().unwrap().clone();
@@ -133,14 +149,15 @@ pub(crate) fn tag_of(
                 .unwrap_or_default()
         })
         .unwrap();
+    let (lo, hi) = block;
+    let block = ecad_model::Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
     let d = t.cad.session.doc().unwrap();
     d.model
         .iter()
         .find_map(|e| match &e.kind {
             ecad_canvas::doc::EntityKind::Text(x) if mine.contains(&e.handle) => {
                 let at = x.align_pt.unwrap_or(x.insert);
-                let b = ecad_canvas::doc::entity_bounds(d, e, 4);
-                Some((ecad_model::Pt::new(at.x, at.y), x.height, ecad_model::Pt::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0)))
+                Some((ecad_model::Pt::new(at.x, at.y), x.height, block))
             }
             _ => None,
         })
@@ -377,7 +394,9 @@ fn a_tag_dragged_by_its_grip_from_its_selected_symbol_reads_where_it_landed() {
     // Press the tag's grip and drag it to the right of the symbol.
     let (grip, _, centre) = tag_of(&mut h, coil);
     let before = crate::canvas::mouse::head(&mut h);
-    let (from, to) = (screen(&h, grip.x, grip.y), screen(&h, grip.x + (hi.x + 4.0 - centre.x), grip.y + ((lo.y + hi.y) / 2.0 - centre.y)));
+    let block = block_of(&mut h, coil);
+    let half = (block.1.x - block.0.x) / 2.0;
+    let (from, to) = (screen(&h, grip.x, grip.y), screen(&h, grip.x + (hi.x + 1.5 + half - centre.x), grip.y + ((lo.y + hi.y) / 2.0 - centre.y)));
     crate::common::drag(&mut h, from, to);
     h.run_steps(5);
     let stored = doc(&mut h).representations()[&coil].texts.tag.as_ref().and_then(|t| t.place);

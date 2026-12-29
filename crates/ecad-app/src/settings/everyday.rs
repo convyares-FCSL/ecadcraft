@@ -53,7 +53,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 drawing(t, right);
             });
             ui.add_space(space::L);
-            topic::default_rows(t, ui, "everyday", |e| e.key == ecad_model::connectivity::wiring::NUMBER_AUTO_KEY);
+            topic::default_rows(t, ui, "everyday", tr!("library.details.defaults"), |e| {
+                (e.key == ecad_model::connectivity::wiring::NUMBER_AUTO_KEY).then_some(0)
+            });
         });
     });
     if open {

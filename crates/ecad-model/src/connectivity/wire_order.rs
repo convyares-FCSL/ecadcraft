@@ -6,12 +6,18 @@
 //! - **The order follows from the lines** as they stand, whatever order they were drawn in: the net is walked along its
 //!   lines and each point is wired to the one met before it (`wire_walk` has the rule). A point takes more
 //!   wires than it accepts only where the lines leave no other way; the over-count check reports it.
+//! - **It is worked out when what the lines meet changes**, and kept otherwise. An edit after which a net has the same lines, and
+//!   they meet the same connection points, lines and arrows in the same order (`wire_shape` says exactly what that is),
+//!   leaves the net's wires as they were: a symbol, an arrow or a line that moves, turns or is mirrored, a page that gets
+//!   another place in the book. So a tie, which goes by where things stand on the page, is settled when the net is wired and
+//!   not again when something slides. The order can then be another than the same lines would give drawn anew;
+//!   [`Order::Automatic`] always gives that one.
 //! - **A net whose order a person chose** ([`Wire::order_from`]) keeps its wires. A point that leaves is cut out, its
 //!   neighbours joined to each other (A–X–B becomes A–B); a point that joins is wired as the walk has it.
 //! - Every operation costs time in proportion to the one net's wires (n log n), never the project's.
 //!
 //! - **The rewrite** ([`rewrite`]): after an edit, the nets whose points or lines changed get their
-//!   wires worked out again in the same transaction. A wire whose two points are still wired together stays as it is. A
+//!   wires worked out again in the same transaction, when what those lines meet changed. A wire whose two points are still wired together stays as it is. A
 //!   line that had a free end hands the potential chosen for it to the
 //!   wires of the net it joins (when none carries one) and keeps it no longer. A wire net is the connection points joined by routes
 //!   (strip jumpers and a device's own bridges join nets but never carry a wire).
@@ -24,6 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::wire_run::Run;
+use super::wire_shape::Before;
 use super::wire_walk::Walk;
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
@@ -65,7 +72,8 @@ pub fn accepts(doc: &Document, t: ConnectionPointId) -> usize {
 ///   its id in one net only, the one holding most of its points.
 /// - A line whose end moved keeps its wire: the wire it carried, with its values and its core in a cable, is the one
 ///   that runs along it now. While the end is free, the core stays on the line.
-/// - The wires are the walk's (`wire_walk`), so the same lines give the same wires. Where two old nets are alike, it goes by
+/// - A net whose lines meet what they met before `ops` (`wire_shape`) keeps its wires, their order and their values.
+/// - The wires of any other are the walk's (`wire_walk`), so the same lines give the same wires. Where two old nets are alike, it goes by
 ///   where things are drawn (page in book order, then top to bottom, then left to right) and then by point key and
 ///   label, never by an id, which is new each build.
 /// - A pair already joined by a wire keeps that wire (its values, number and conductor id); a new
@@ -103,7 +111,7 @@ pub fn rewrite(doc: &Document, ops: &[Op]) -> Vec<Op> {
     if seeds.points.is_empty() && seeds.routes.is_empty() {
         return Vec::new();
     }
-    Rewrite::new(doc, ops).run(&seeds)
+    Rewrite::new(doc, ops).run(&seeds, Some(&Before::of(doc, ops)))
 }
 
 /// The order asked for a net ([`reorder`]).
@@ -126,7 +134,7 @@ pub fn reorder(doc: &Document, net: NetId, order: Order, ids: IdAllocator) -> Ve
     let mut pass = Rewrite::new(doc, &[]);
     pass.ids = ids;
     pass.asked = Some((net, order));
-    pass.run(&seeds)
+    pass.run(&seeds, None)
 }
 
 /// A loose route (one with a free end) that has landed at one of `ends`, with the point it landed
@@ -994,6 +1002,12 @@ impl Component {
     fn inside(&self, w: &Wire) -> bool {
         self.points.contains(&w.ends[0]) && self.points.contains(&w.ends[1])
     }
+
+    /// Whether `wires` join all its points, each once, and no other.
+    fn wired_by(&self, wires: &[(WireId, &Wire)]) -> bool {
+        let mut tree = Tree::default();
+        wires.len() + 1 == self.points.len() && wires.iter().all(|(_, w)| self.inside(w) && tree.join(w.ends))
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1348,7 +1362,8 @@ impl<'a> Rewrite<'a> {
         c
     }
 
-    fn run(mut self, seeds: &Seeds) -> Vec<Op> {
+    /// `before`: what the lines were before the edit; none works every net out again.
+    fn run(mut self, seeds: &Seeds, before: Option<&Before<'_>>) -> Vec<Op> {
         let doc = self.doc;
         // 1. The wire nets touching the seeds, and every old net with a wire at one of their points
         //    (its other points are seeds too: a net may have split).
@@ -1471,8 +1486,13 @@ impl<'a> Rewrite<'a> {
             };
             let asked = self.asked.as_ref().filter(|(n, _)| keeper == Some(*n)).map(|(_, order)| order);
             let kept_order = keeper.filter(|n| asked.is_none() && old.get(n).is_some_and(|ws| ws.iter().any(|(_, w)| w.order_from.is_some())));
-            let walk = Walk::of(doc, &c.routes, &|page, at| self.place(page, at));
-            debug_assert_eq!(walk.wires.len() + 1, c.points.len(), "the walk reaches every point of the net");
+            // The net's own wires, where its lines meet what they met before the edit.
+            let as_was = keeper.and_then(|n| old.get(&n)).filter(|ws| {
+                let same = || before.is_some_and(|b| b.same(&c.routes, &c.points, &c.named));
+                asked.is_none() && kept_order.is_none() && c.wired_by(ws) && same()
+            });
+            let walk = if as_was.is_some() { Walk::default() } else { Walk::of(doc, &c.routes, &|page, at| self.place(page, at)) };
+            debug_assert!(as_was.is_some() || walk.wires.len() + 1 == c.points.len(), "the walk reaches every point of the net");
             let now = |t| if c.points.contains(&t) { Some(t) } else { moved.to(t).filter(|q| c.points.contains(q)) };
             let chosen = match (asked, kept_order) {
                 (Some(Order::Chosen { first, pairs }), _) => Some(chosen_order(Some(*first), pairs, &walk.wires, now)),
@@ -1483,7 +1503,10 @@ impl<'a> Rewrite<'a> {
                 (Some(Order::Automatic), _) | (None, None) => None,
             };
             let is_chosen = chosen.is_some();
-            let mut order = chosen.unwrap_or_else(|| walk.wires.clone());
+            let mut order = match as_was {
+                Some(ws) => ws.iter().map(|(_, w)| w.ends).collect(),
+                None => chosen.unwrap_or_else(|| walk.wires.clone()),
+            };
             // 4. A wire for each of the order's pairs.
             let near_wires = || near.iter().filter_map(|n| old.get(n)).flatten();
             let pool: Vec<(WireId, &Wire)> = near_wires().filter(|(_, w)| c.inside(w)).map(|(id, w)| (*id, *w)).collect();
@@ -1491,7 +1514,7 @@ impl<'a> Rewrite<'a> {
             for (id, w) in &pool {
                 by_pair.entry(pair(w.ends)).or_insert((*id, *w));
             }
-            if !is_chosen {
+            if !is_chosen && as_was.is_none() {
                 self.keep_screens(&mut order, &pool, &walk);
             }
             let wanted: BTreeSet<[ConnectionPointId; 2]> = order.iter().map(|w| pair(*w)).collect();

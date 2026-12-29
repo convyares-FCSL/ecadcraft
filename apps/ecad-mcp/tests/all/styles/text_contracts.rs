@@ -72,7 +72,7 @@ fn textstyle_writes_one_transaction_by_the_agent_and_reads_with_writes_off() {
     let n = r.log().len();
     let read = r.exec("textstyle", json!({}));
     let tag = read["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "tag").unwrap().clone();
-    assert_eq!((tag["height"].as_f64(), tag["default"].as_bool()), (Some(2.0), Some(true)), "{read}");
+    assert_eq!((tag["height"].as_f64(), tag["default"].as_bool()), (Some(2.5), Some(true)), "{read}");
     assert_eq!(r.log().len(), n);
 }
 
@@ -175,6 +175,21 @@ fn showtext_at_each_level_is_one_transaction_by_the_agent_and_refused_with_write
         let m = w.refused("execute", json!({"command": "showtext", "params": {"kind": "tag", "show": "off"}}));
         assert!(!m.is_empty());
     }
+    // Each text beside a symbol, at the symbol and at its page, and the tag in full.
+    for kind in ["manufacturer", "device_location", "function", "reference"] {
+        for at in [json!({"representation": rep}), json!({"page": page})] {
+            let mut p = json!({"kind": kind, "show": "no"});
+            p.as_object_mut().unwrap().extend(at.as_object().unwrap().clone());
+            assert_eq!(one_by_agent(&mut c, "showtext", p.clone())["changed"], json!(true), "{p}");
+        }
+    }
+    one_by_agent(&mut c, "showtext", json!({"kind": "function", "show": "differs", "page": page}));
+    for at in [json!({"level": "object", "representation": rep}), json!({"level": "page", "page": page})] {
+        let mut p = json!({"key": "text.tag.form", "value": "full"});
+        p.as_object_mut().unwrap().extend(at.as_object().unwrap().clone());
+        one_by_agent(&mut c, "setdefault", p.clone());
+        reader().refused("execute", json!({"command": "setdefault", "params": p}));
+    }
     // Reads with writes off: the page's texts and the display toggle record nothing.
     let mut r = reader();
     let n = r.log().len();
@@ -186,7 +201,7 @@ fn showtext_at_each_level_is_one_transaction_by_the_agent_and_refused_with_write
     // The writer's page lists its tag as shown on the one symbol.
     let t = c.exec("pagetexts", json!({}));
     let tag = t["texts"].as_array().unwrap().iter().find(|x| x["kind"] == "tag").unwrap().clone();
-    assert_eq!((tag["shown"].as_bool(), tag["weight"].as_str(), tag["height"].as_f64()), (Some(true), Some("bold"), Some(2.0)), "{tag}");
+    assert_eq!((tag["shown"].as_bool(), tag["weight"].as_str(), tag["height"].as_f64()), (Some(true), Some("bold"), Some(2.5)), "{tag}");
 }
 
 #[test]

@@ -46,7 +46,7 @@ fn a_symbol_shows_a_place_only_where_its_box_or_page_says_another_and_as_the_pro
     show(&mut h, "no", "yes");
     assert_eq!(texts(&mut h, TextOf::LocationAndFunction), ["=PLANT=PUMP", "=PLANT=FAN", "=PLANT=PUMP", "=PLANT=PUMP"]);
     show(&mut h, "differs", "differs");
-    h.run("setdefault", json!({"key": "tags.form", "value": "full"})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.form", "value": "full"})).unwrap();
     assert_eq!(tags(&mut h), ["-K01", "=PLANT=FAN+SITE+ROOM+CP2-K02", "-K03", "+SITE+ROOM+CP1-K04"]);
     assert!(texts(&mut h, TextOf::LocationAndFunction).is_empty(), "in the tag, so not said twice");
     // A printed full tag names its device.

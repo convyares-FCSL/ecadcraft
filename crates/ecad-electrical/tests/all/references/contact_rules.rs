@@ -37,10 +37,10 @@ fn the_mirror_values() {
     assert_eq!(parse_mirror("Below").unwrap(), Placement::Below);
     assert_eq!(parse_mirror(" at 12, -30.5 ").unwrap(), Placement::At(Pt::new(12.0, -30.5)));
     assert_eq!(parse_mirror("at 12,-30.5").unwrap().word(), "at 12,-30.5");
-    for bad in ["at NaN,1", "at 1", "at inf,2", "at 99999,0", "sideways", ""] {
+    for bad in ["at NaN,1", "at 1", "at inf,2", "at 99999,0", "auto", "sideways", ""] {
         assert!(parse_mirror(bad).is_err(), "{bad:?}");
     }
-    assert_eq!(table_of_typed(Some("Project default (auto)")).unwrap(), None);
+    assert_eq!(table_of_typed(Some("Project default (below)")).unwrap(), None);
     assert_eq!(table_of_typed(Some("OFF")).unwrap(), Some(ContactTable::Off));
 }
 

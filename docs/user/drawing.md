@@ -227,9 +227,8 @@ connection point follows it and the rest of the wire stays as drawn, so a wire c
 
 To move symbols with their wires, select them and press **G**, or use **Grab** in Draw ▸ Modify, then give the same
 two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
-there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
-to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
-next, as drawing the lines there would.
+there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. The wires still run
+between the same terminals [in the same order](wires.md#draw-a-wire), unless the lines come to meet in another order than before.
 
 To slide a symbol along its wires without bending them, use [Scoot](wires.md#scoot).
 

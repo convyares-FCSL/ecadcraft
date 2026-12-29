@@ -4,7 +4,7 @@
 //! registry values at the Standard level, and standard-layer style records. A **style record** is
 //! what a standard or a project stores about one style of a catalogue: its name and the fields it
 //! sets. A **style reference** ([`StyleRef`]) names a style by a stable ID: a built-in word
-//! (`tag`, `box`, `dc24`) or an own style's `#<32 hex>`.
+//! (`tag`, `box`, `panel`) or an own style's `#<32 hex>`.
 //!
 //! This module holds only stored data and its shape rules. What a catalogue's fields mean, its
 //! built-in styles and how a field resolves live in `ecad-engine` (`styles`). Excluded: library
@@ -612,7 +612,7 @@ mod tests {
     #[test]
     fn style_references_parse_and_print() {
         assert_eq!(StyleRef::parse("tag"), Some(StyleRef::Builtin("tag".into())));
-        assert_eq!(StyleRef::parse(" dc24 "), Some(StyleRef::Builtin("dc24".into())));
+        assert_eq!(StyleRef::parse(" panel "), Some(StyleRef::Builtin("panel".into())));
         let own = StyleRef::Own(0xab);
         assert_eq!(StyleRef::parse(&own.text()), Some(own.clone()));
         assert_eq!(own.text().len(), 33);

@@ -182,6 +182,8 @@ pub struct ToolStrip {
     /// The Location Box tool that runs draws for a function; and what its lines in the tool card were last read from.
     pub(crate) box_function: bool,
     pub(crate) box_read: Option<crate::shell::box_card::Read>,
+    /// What Cable Slash's lines in the tool card were last read from.
+    pub(crate) cable_read: Option<crate::shell::cable_card::Read>,
     /// Add Reference's boxes in the tool card.
     pub(crate) reference: crate::shell::reference_card::Boxes,
     pub(crate) arrows: crate::shell::arrow_tiles::Arrows,

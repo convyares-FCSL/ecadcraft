@@ -51,7 +51,7 @@ A project can print them in the tag instead, in Settings ▸ Tags and numbering,
 | `tag` (the start value) | `-K01`, with `+SITE+ROOM+CP1` on its last line |
 | `full` | `+SITE+ROOM+CP1-K01`, and no line for it |
 
-Typed: `setdefault {"key": "tags.form", "value": "full"}`. Whether each is printed at all is a choice of its own:
+Typed: `setdefault {"key": "text.tag.form", "value": "full"}`. Whether each is printed at all is a choice of its own:
 `text.device_location.show` and `text.function.show`, each `differs` (the start value), `yes` (also where the page or box
 says the same) or `no`. Only what is printed changes, never where a device is. Box labels,
 title blocks, lists, reports and the card you see over a symbol always give the whole of it.

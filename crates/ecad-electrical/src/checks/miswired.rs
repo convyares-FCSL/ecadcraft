@@ -422,7 +422,7 @@ fn potential(doc: &Document, net: &NetData) -> (Option<String>, Option<Potential
 
 /// The strips with a point on net `net`; none for an earth, which is never judged.
 pub(super) fn strips_on(doc: &Document, net: &NetData) -> BTreeSet<DeviceId> {
-    if potential(doc, net).1 == Some(PotentialKind::Earth) {
+    if potential(doc, net).1.is_some_and(PotentialKind::is_earth) {
         return BTreeSet::new();
     }
     net.connection_points.iter().filter_map(|t| crate::terminal_strips::strip_of_connection_point(doc, *t)).collect()
@@ -454,7 +454,7 @@ pub(super) fn strip_links(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<
     for (id, (net, _)) in &nets {
         if net.potentials.len() < 2
             && let (Some(name), kind) = potential(doc, net)
-            && kind != Some(PotentialKind::Earth)
+            && !kind.is_some_and(PotentialKind::is_earth)
             && !choice::carries_left_out(doc, net)
         {
             by_potential.entry(name).or_default().push(*id);

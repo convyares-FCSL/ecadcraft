@@ -46,6 +46,7 @@ fn the_symbol_card_chooses_which_contacts_the_table_lists() {
     shown(&mut h, "-K02");
     crate::inspector::tabs::only(&mut h, Card::Symbol);
     h.state_mut().settings.inspector.folded.set_folded("contacts", false, false);
+    h.state_mut().settings.inspector.folded.set_folded("texts", false, true);
     h.run_steps(6);
     let k = named(&doc(&mut h), "-K02");
     let steps = head(&mut h);

@@ -2,6 +2,7 @@ pub(crate) mod app;
 pub(crate) mod bar_keys;
 mod box_card;
 pub(crate) mod boxes_take_typing;
+mod cable_card;
 mod choosing_a_symbol;
 pub(crate) mod daily_copies;
 pub(crate) mod dismiss_on_the_demo;

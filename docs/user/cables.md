@@ -13,8 +13,24 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).
    Nothing is written yet.
-3. Click. The cable is made with those wires as its cores; the slash stays, in the wire colour,
-   with a small dot on each wire it holds.
+3. Click. The cable is on the page as it will be drawn, and the card asks what it is:
+   - **Name**: the next free tag stands there. Type another in the card, or straight over the page.
+   - **Cable type**: one of the project's, or **New type…** and its name, such as `H07RN-F 4G1.5`, whose cores are read from it.
+   - **Length**, in metres.
+   - The cores, each with its colour and its wire. They take the wires in the order the slash crosses them. Pick another
+     wire for a core and the two cores change places. A core over is **Spare**.
+4. Press **Enter**. The cable is made with those wires as its cores; the slash stays, with a small dot on each wire it
+   holds. **Cancel** or Esc takes it away again and nothing is written.
+
+What cannot be so is said under its box, and the card stays open: a name another cable or device has, a cable type with fewer
+cores than wires crossed.
+
+**Don't ask again** in the card draws every cable from then on with the next tag, with no question. It is kept for you, not
+in the project: **Settings ▸ Appearance ▸ Placing symbols ▸ Ask about a cable as it is drawn** turns the question on again.
+
+**The line of a cable is dashed**: its slash, and the trunk of a cable drawn as a fan, on screen, in print, in the PDF and in
+a DXF. Its cores stay solid. Settings ▸ Wires and cables ▸ **Cable line** (`wiring.cable_line`, `dashed` or
+`continuous`) makes it solid for the project. The bar of a cable on a terminal strip's page is always solid.
 
 New cables are tagged `-W01`, `-W02`… (devices and cables share one set of tags). Undo removes the
 slash, its dots and the cable in one step.
@@ -40,7 +56,8 @@ signal cores on another. Each slash keeps its own list of the cores it shows
 spare cores, is refused and nothing is changed.
 
 Typed: `cableslash {"from":[28,-3],"to":[32,18]}`, with `"tag":"-W1"` to name it or
-`"cable":"-W01"` to assign an existing cable.
+`"cable":"-W01"` to assign an existing cable. A new cable takes `"cable_type":"H07RN-F 4G1.5"`, `"length":12.5` and
+`"cores":["1","2","GNYE"]`, the core of each wire in the order the slash crosses them, in the same call. Typed, nothing is asked.
 
 ## Work with a cable
 
