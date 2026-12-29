@@ -194,7 +194,7 @@ fn a_new_slot_is_made_on_the_card_and_turned_over_before_it_is_placed() {
     // It is the one on the pointer. Turned over, then placed: what the new slot's message says is not in the way.
     press(&mut h, &format!("{EDGE}.at the bottom"));
     let line = h.ctx.memory(|m| m.area_rect(egui_id(LINE))).filter(|_| !h.state().intent_text().is_empty());
-    let at = screen(&mut h, 220.0, 120.0);
+    let at = screen(&h, 220.0, 120.0);
     assert!(line.is_none_or(|l| !l.contains(at)), "{line:?} over {at:?}");
     click_page(&mut h, 220.0, 120.0);
     assert_eq!(drawn(&mut h, di, page).len(), 16);
@@ -202,7 +202,7 @@ fn a_new_slot_is_made_on_the_card_and_turned_over_before_it_is_placed() {
     // The message comes up clear of the pointer, on a small window too.
     assert!(h.state().intent_text().contains("Placed"), "{}", h.state().intent_text());
     let line = h.ctx.memory(|m| m.area_rect(egui_id(LINE))).unwrap();
-    let at = screen(&mut h, 220.0, 120.0);
+    let at = screen(&h, 220.0, 120.0);
     assert!(!line.contains(at), "{line:?} over {at:?}");
     assert_eq!(drawn(&mut h, di, page)[0].1.y, 120.0, "its first terminal is where it was clicked");
 }
@@ -391,7 +391,9 @@ fn child_pictures_of_the_plc_card() {
         if h.query_by_id(&format!("{EDGE}.at the top")).is_some() {
             press(&mut h, &format!("{EDGE}.at the top"));
         }
-        click_page(&mut h, 40.0, 90.0);
+        // By its coordinates: on the small window the card is over the first terminal.
+        h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(40.0, 90.0))).unwrap();
+        h.run_steps(6);
         point(&mut h, None);
         save(&h, "10-slot-joined-to-wires-drawn-first");
     }

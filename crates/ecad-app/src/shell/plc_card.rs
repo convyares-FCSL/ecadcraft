@@ -299,14 +299,14 @@ impl App {
                 let list = offers::types(&shown.colours, false);
                 let pick = PickSelect::new(&list, "", tr!("plc.offers.pick_a_type"), tr!("shell.plc.new_slot"));
                 let typed = &mut self.shell.tools.plc.channels;
-                let width = ui.available_width() - CHANNELS_W - space::M;
+                let width = ui.available_width() - CHANNELS_W - space::M - 2.0 * ui.spacing().item_spacing.x;
                 let picked = pick.author_id(NEW_SLOT).width(width).show(ui).picked;
                 ui.add_space(space::M);
                 let refusal = Some(typed.trim()).filter(|t| !t.is_empty()).and_then(|t| ChannelsSaid::read(t).err()).map(|e| e.to_string());
                 let entry = TextEntry::new(typed, tr!("shell.plc.channels_of_the_new_slot")).author_id(CHANNELS).width(CHANNELS_W);
                 let said = refusal.as_deref().map(crate::text::label);
                 let entry = entry.placeholder(tr!("plc.list.channels")).char_limit(CHANNELS_LONGEST).invalid(said);
-                let r = entry.hint(tr!("shell.plc.channels_how")).show(ui);
+                let r = entry.show(ui).on_hover_text(tr!("shell.plc.channels_how"));
                 if r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
                     self.command.focus_drawing = true;
                 }
