@@ -1,5 +1,6 @@
 pub(crate) mod clouds;
 mod compare;
+mod days;
 pub(crate) mod lines;
 mod merge;
 mod merge_parts;

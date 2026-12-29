@@ -96,6 +96,8 @@ fn every_step_reads_the_same_packed_and_by_itself() {
         assert_eq!(seqs, (from..=to).collect::<Vec<_>>());
         let shown = proj.tx_display(main_branch(), from, to).unwrap();
         assert_eq!(shown, recorded(log.get(from as usize - 1..to as usize).unwrap_or_default()), "{from}..={to}");
+        let times: Vec<(u64, Option<u64>)> = shown.iter().map(|t| (t.seq, t.time_ms)).collect();
+        assert_eq!(proj.step_times(main_branch(), from, to).unwrap(), times, "{from}..={to}");
         // Another chain value before it is refused.
         if from <= to {
             let wrong = r.steps(main_branch(), from, to, Some([7; 32])).unwrap();
@@ -268,6 +270,8 @@ fn a_damaged_block_costs_its_own_steps_only() {
     let after = snapshots.iter().map(|v| v.point.seq).find(|s| *s > last).unwrap() + 3;
     assert_eq!(o.ledger.state_at(after).unwrap(), f.ledger.state_at(after).unwrap());
     assert!(o.project.tx_display(main, 1, head).is_err(), "never a history with a gap nobody is told of");
+    let times = o.project.step_times(main, 1, head).unwrap();
+    assert!(times.last().is_some_and(|t| t.0 == head) && (times.len() as u64) < head, "the times of the sound steps are there");
     let (b, _) = o.project.switch_to(&o.ledger, branch, 5).unwrap();
     assert!(b.document().items().contains_key(&id));
 }
