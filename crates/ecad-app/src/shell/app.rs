@@ -440,6 +440,8 @@ pub struct Dialogs {
     /// The last error shown, for a report of a problem, and the window that makes one, when open.
     pub(crate) last_error: Option<crate::shell::report_problem::LastError>,
     pub report: Option<crate::shell::report_problem::ReportProblem>,
+    /// The question before a command that changes a lot at once, while it is open.
+    pub(crate) sure: Option<crate::shell::sure::Question>,
     /// The page name box (New Page and Rename Page), when open.
     pub name_box: Option<NameBox>,
     /// The folder the page name box's new page goes in.
@@ -639,6 +641,7 @@ impl App {
                 frame_checked: Vec::new(),
             },
             dialogs: Box::new(Dialogs {
+                sure: None,
                 notice: None,
                 last_error: None,
                 report: None,
@@ -884,6 +887,7 @@ impl App {
         self.find_text_window(ui.ctx());
         self.window_from_3d(ui.ctx());
         self.delete_enclosure_window(ui.ctx());
+        self.sure_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.print_to_paper_window(ui.ctx());

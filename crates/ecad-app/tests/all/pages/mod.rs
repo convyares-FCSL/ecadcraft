@@ -1,4 +1,5 @@
 pub(crate) mod add_page;
+pub(crate) mod are_you_sure;
 pub(crate) mod delete_drawn;
 pub(crate) mod duplicate;
 pub(crate) mod filter;

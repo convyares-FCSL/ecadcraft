@@ -3,10 +3,10 @@
 
 use crate::AppError;
 use crate::shell::app::*;
+use crate::shell::sure::Act;
 use crate::{developer, settings, shell};
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::duplicate::{Duplicatepage, DuplicatepageParams};
-use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
@@ -718,11 +718,7 @@ impl App {
                     }
                 }
             }
-            A::RenumberPages(folder) => {
-                if let Some(e) = self.run_typed::<page_types::Renumberpages>(&page_types::RenumberpagesParams { folder }) {
-                    self.panel.note = Some(e);
-                }
-            }
+            A::RenumberPages(folder) => self.ask_sure(Act::RenumberPages(folder)),
             A::RunLine(line) => {
                 if let Some(e) = self.run_line(&line) {
                     self.panel.note = Some(e);
@@ -739,13 +735,7 @@ impl App {
                 }
             }
             A::AskDeleteEnclosure(e) => self.ask_delete_enclosure(e),
-            A::DeletePages(pages) => {
-                if let Some(e) =
-                    self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
-                {
-                    self.panel.note = Some(e);
-                }
-            }
+            A::DeletePages(pages) => self.ask_sure(Act::DeletePages(pages)),
             A::SetNumber(page, number) => {
                 match self.run_typed::<props::Pageprops>(&props::PagepropsParams {
                     page: Some(page),

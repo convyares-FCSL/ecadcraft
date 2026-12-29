@@ -147,11 +147,11 @@ pub enum Action {
     RenameInBox(PageId),
     /// `folderprops {folder, start}` (`None` clears).
     SetFolderStart(FolderId, Option<String>),
-    /// `renumberpages {folder?}`.
+    /// `renumberpages {folder?}`, asked about first.
     RenumberPages(Option<FolderId>),
     /// `duplicatepage {page}`.
     DuplicatePage(PageId),
-    /// `deletepage {pages}` (the pages Delete takes); pages of one enclosure's layout ask about the enclosure instead.
+    /// `deletepage {pages}` (the pages Delete takes), asked about first; pages of one enclosure's layout ask about the enclosure instead.
     DeletePages(Vec<PageId>),
     /// Ask whether to delete this enclosure with its layout.
     AskDeleteEnclosure(ecad_model::EnclosureId),
@@ -1451,8 +1451,8 @@ impl ProjectPanel {
                     del.disabled(tr!("panels.delete.tick_one_enclosure"))
                 };
                 if ui.add(del).clicked() && writable && deletable {
+                    // The ticks stay until the answer is Yes.
                     out.push(Action::DeletePages(picked.clone()));
-                    self.picked.clear();
                 }
             });
         });
