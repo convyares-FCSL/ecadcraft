@@ -127,10 +127,10 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
 }
 
-/// While a line is being drawn, Potential offers the project's potentials as chips in the intent line; a click on
-/// the `24V` chip gives the wire being drawn 24V.
+/// While a line is being drawn, Potential offers the project's potentials in the tool card's list; picking
+/// `24V` there gives the wire being drawn 24V.
 #[test]
-fn a_potential_is_picked_from_its_chip_while_drawing() {
+fn a_potential_is_picked_from_the_list_while_drawing() {
     use egui_kittest::kittest::{NodeT, Queryable};
     let (_tmp, mut h, _) = demo("b2chips");
     coils_on_page_one(&mut h);
@@ -154,10 +154,12 @@ fn a_potential_is_picked_from_its_chip_while_drawing() {
     click_chip(&mut h, "Potential");
     assert!(prompt(&h).starts_with("Potential for new wires"), "{}", prompt(&h));
     for p in ["auto", "24V", "0V", "L1"] {
-        assert!(chip(&h, p), "{p} is a chip: {}", h.state().intent_text());
+        assert!(chip(&h, p), "{p} is offered: {}", h.state().intent_text());
     }
-    click_chip(&mut h, "24V");
-    h.run_steps(3);
+    h.get_by_id("ecad.tool_card.options").click();
+    h.run_steps(4);
+    h.get_by_label("24V").click();
+    h.run_steps(4);
     clicks(&mut h, &[(180.0, 135.0)]);
     let new = new_wires(&mut h, &before);
     assert_eq!(new.len(), 1);
