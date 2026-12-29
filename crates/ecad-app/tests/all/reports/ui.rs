@@ -175,10 +175,10 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Wires);
     h.run_steps(4);
     let wires = &h.state().dialogs.reports.as_ref().unwrap().wires.source.rows;
-    // -W01 continues on page 4: each core is one wire from -F11 to -X02, listed with its cable.
+    // -W01 continues on page 4: each core is one wire, from -F11, or for the earth from -X01, to -X02, listed with its cable.
     let shows = |k: usize, c: WireColumn| wires.text(k, c.header());
     let cored = (0..wires.rows.len()).filter(|k| shows(*k, WireColumn::Cable) == "-W01" && !shows(*k, WireColumn::Core).is_empty()).count();
-    assert_eq!(cored, 3, "the three cores with their cable");
+    assert_eq!(cored, 4, "the four cores with their cable");
     save(&h, &deltas, "024-reports-wires.png");
     h.state_mut().show_list(ecad_app::shell::ListsView::Cables);
     h.run_steps(4);
@@ -188,9 +188,9 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
         let k = v.source.keys()[0];
         let words = ecad_widgets::table::Words::default();
         let row: Vec<String> = v.source.columns().iter().map(|c| v.source.cell(k, c.id).text(&words).to_string()).collect();
-        // Cores is the offer read from the type. -W01 continues on page 4, so its ends read +CP1 (-F11) and
-        // +JB1 (-X02); 3 of its 4 cores used.
-        for want in ["-W01", "H07RN-F 4G1.5", "4", "3 of 4"] {
+        // Cores is the offer read from the type. -W01 continues on page 4, so its ends read +CP1 (-F11 -X01) and
+        // +JB1 (-X02); all 4 cores used.
+        for want in ["-W01", "H07RN-F 4G1.5", "4", "4 of 4"] {
             assert!(row.iter().any(|t| t == want), "{want} in {row:?}");
         }
         for end in ["+CP1", "+JB1"] {

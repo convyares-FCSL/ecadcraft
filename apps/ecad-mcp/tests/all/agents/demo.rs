@@ -55,17 +55,17 @@ fn the_demo_command_list_builds_the_control_panel() {
     assert!(references.iter().all(|r| !r.orphan), "{references:?}");
     let x2 = doc.components_tagged("-X02")[0];
     let x2_connection_points: Vec<_> = doc.connection_points_of(x2).map(|(t, _)| t).collect();
-    assert_eq!(x2_connection_points.len(), 12, "three terminals, a point on each side of each circle");
+    assert_eq!(x2_connection_points.len(), 16, "four terminals, a point on each side of each circle");
     // A terminal's points share its label.
     let mut terminals: std::collections::BTreeMap<String, Vec<ecad_model::ConnectionPointId>> = std::collections::BTreeMap::new();
     for t in &x2_connection_points {
         let label = doc.connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default();
         terminals.entry(label).or_default().push(*t);
     }
-    assert_eq!(terminals.len(), 3, "{terminals:?}");
+    assert_eq!(terminals.len(), 4, "{terminals:?}");
     let w01 = doc.cables_tagged("-W01")[0];
     let cores: Vec<_> = doc.cables()[&w01].cores.iter().filter_map(|c| c.wire()).collect();
-    assert_eq!(cores.len(), 3, "each continued core is one wire");
+    assert_eq!(cores.len(), 4, "each continued core is one wire");
     for sides in terminals.values() {
         let ends: Vec<_> = sides.iter().flat_map(|t| doc.ends_at(*t)).collect();
         assert_eq!(ends.len(), 2, "the motor's wire and the core's");
@@ -135,6 +135,7 @@ fn the_demo_nets_and_wire_numbers() {
         "4: L1-06 2.5 BN",
         "4: L2-05 2.5 BK",
         "4: L3-05 2.5 GY",
+        "4: PE 2.5 GN/YE",
     ];
     assert_eq!(shown, want, "{shown:#?}");
     // No two labels touch, on any page (page 2 is the busiest).
@@ -165,6 +166,15 @@ fn the_demo_nets_and_wire_numbers() {
     let motor = net_with("-M01:U1");
     assert_eq!(motor.len(), 3, "{motor:?}");
     assert!(motor.iter().any(|p| p == "-F11:2") && motor.iter().any(|p| p.starts_with("-X02:")), "{motor:?}");
+    // The motor is earthed from the incoming PE terminal, through the green-yellow core of -W01 and -X02's PE terminal.
+    let earth = net_with("-M01:PE");
+    assert!(earth.iter().any(|p| p == "-X01:5") && earth.iter().any(|p| p == "-X02:4"), "{earth:?}");
+    let core =
+        |wire: ecad_model::WireId| doc.cables().values().flat_map(|c| c.cores.iter()).find(|m| m.wire() == Some(wire)).and_then(|m| m.label_str());
+    let x2 = doc.components_tagged("-X02")[0];
+    let at_pe = doc.connection_points_of(x2).filter(|(_, t)| t.label.as_ref().is_some_and(|l| l.to_string() == "4")).map(|(t, _)| t);
+    let landed: Vec<_> = at_pe.flat_map(|t| doc.ends_at(t)).filter_map(|(w, _)| core(w)).collect();
+    assert_eq!(landed, ["GNYE"], "the PE terminal has the green-yellow core");
     // The start button and the contactor's hold-in contact are in parallel; the overload's NC feeds the coil.
     let start = net_with("-S02:14");
     assert!(start.iter().any(|p| p == "-K01:14") && start.iter().any(|p| p == "-F11:11"), "{start:?}");
@@ -173,41 +183,27 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(
         checks,
         [
-            // The demo's breakers, coil, lamps and motor have no typed rating (the motor breaker and the overload do).
-            "NoRating 1/C5 -Q02 has no rating",
-            // -W01's unwired GNYE core is an error until marked spare.
-            "CoreOpen 2/D1 -W01 GNYE",
-            "NoRating 3/A1 -Q03 has no rating",
             // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
             "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
-            "NoRating 3/C1 -K01 has no rating",
-            "NoRating 3/C2 -H01 has no rating",
-            "NoRating 4/B5 -B01 has no rating",
-            "NoRating 4/B3 -H02 has no rating",
-            "NoRating 4/C1 -M01 has no rating",
-            // The power supply and the motor breaker feed loads with no current typed: one note for each.
-            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against its capacity of 5 A",
-            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against its capacity of 4 A",
+            // The control supply breaker feeds the power supply, which has no input current typed.
+            "PowerLoadMissing 1/C5 -Q02 has no load whose current is known; not checked against its capacity of 6 A",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
             // The built-in gland types have no diameters, so none is chosen for -W01. A typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
-            // -W01 has no length: its own row (the cable type's used length leaves it out).
-            "CableNoLength 2/D1 -W01",
             "NoPart 3/A1 -Q03",
-            // A source of the demo has a capacity, so Power's rows show: -Q03 feeds loads with no rated current.
-            "PowerNoCapacity 3/A1 -Q03 has loads but no rated current",
             "NoPart 3/B1 -S01",
             "NoPart 3/B1 -S02",
             "NoPart 3/C2 -H01",
-            // The motor's PE and the sump sensor's pins are not drawn on.
+            // -W01 has no length: its own row (the cable type's used length leaves it out), at one of its two drawings.
+            "CableNoLength 4/A1 -W01",
+            // The sump sensor's pins are not drawn on.
             "Unconnected 4/B5 -B01:1",
             "NoPart 4/B5 -B01",
             "Unconnected 4/B5 -B01:3",
             "Unconnected 4/B5 -B01:4",
             "NoPart 4/B3 -H02",
             "NoPart 4/C5 -B01 X01",
-            "Unconnected 4/C2 -M01:PE",
             // The panel's enclosure, rail and trunking have no part either: no BOM rows.
             "NoPart 5 +CP1's enclosure",
             "NoPart 5 trunking 1 on +CP1",
@@ -220,8 +216,8 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  10 parts have no Manufacturer Part No",
             "RequiredBlank  6 parts have no Qty",
             "RequiredBlank  6 parts have no Unit",
-            "RequiredBlank  3 wires have no Size",
-            "RequiredBlank  3 wires have no Colours",
+            "RequiredBlank  4 wires have no Size",
+            "RequiredBlank  4 wires have no Colours",
             "RequiredBlank  1 cable has no Manufacturer",
             "RequiredBlank  1 cable has no Manufacturer Part No",
             "RequiredBlank  1 cable has no End location",
@@ -234,7 +230,7 @@ fn the_demo_nets_and_wire_numbers() {
             // -W01 is rated by its cable type, and its volt drop says what it lacks.
             "VoltdropMissing  Cables with no volt drop, no length: 1",
             "VoltdropMissing  Cables with no volt drop, no supply typed for the potential: 1",
-            "PowerNoLoadData  5 loads under sources have no current and no power",
+            "PowerNoLoadData  1 load under a source has no current and no power",
             "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L3 has no supply typed; power on its nets gives no current",
@@ -303,9 +299,9 @@ fn the_demo_locations_reports_and_generated_pages() {
     assert!(panel.is_empty(), "the enclosure, the rail and the trunking have no part: {panel:?}");
     let cables = o.cable_table();
     let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
-    // Cores is the offer read from the type (4G). -W01 continues on page 4, so each core is a wire drawn from -F11
-    // (+CP1) to -X02 (+JB1): 3 used, GNYE spare. From is the end of the first core drawn (its end A).
-    assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
+    // Cores is the offer read from the type (4G). -W01 continues on page 4, so each core is a wire drawn from +CP1
+    // to -X02 (+JB1): all 4 used, GNYE for the motor's earth. From is the end of the first core drawn (its end A).
+    assert_eq!(row[..7], ["-W01", "H07RN-F 4G1.5", "4", "+CP1", "+JB1", "4", "0"], "{row:?}");
     let table = o.bom_table(ecad_electrical::reports::Group::Location);
     assert!(!table.rows.iter().any(|r| r[2].text == "-S01"), "-S01 has no part, so no row");
     // The generated pages.

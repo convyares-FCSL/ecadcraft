@@ -173,6 +173,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | CHK-48 | The voltage of a coil, a lamp, a power supply and a sensor is held against the supply that feeds it, as a motor's is | Motors only (CHK-31) | Audit |
 | CHK-20 | A signal between two devices whose supplies do not share a 0 V is reported: a PLC input on one supply and its sensor on another reads nothing until the two are joined | Not built | Owner |
 | CHK-44 | Two CPUs in one PLC node are a row in Checks, and the second is asked about when it is added | Nothing is said | Owner |
+| CHK-60 | Going to a cable from a check or a list shows its first drawing in the book | A cable drawn on two pages is gone to on either one, by chance | Building TOOL-34 |
 | CHK-50 | Notes of one kind, such as **No part chosen** and **Required fields**, are one row that opens | A small job had 56 rows, of which 4 were warnings | Audit |
 
 **On the page and on paper**
@@ -216,7 +217,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | TOOL-44 | What the memory is used for, and what of it can go | 170 MB on an 80-page project | Audit |
 | AGT-9 | A script or an agent saves the PDF to a file in a folder it may use | The program can write it to a file, but an agent is refused that; it gets the PDF back as encoded text | Audit |
 | TOOL-30 | The guides say what the program does | They say one click on a wire places a terminal, a wire's type is set in the Wires list, and the Browser deletes only generated pages; none is so | Reading the code |
-| TOOL-34 | The demo project is right: its motor has an earth wire and its devices have their ratings | No earth wire on the motor, and at least seven devices with no rating | Audit |
+| TOOL-34 W | The demo project is right: its motor has an earth wire and its devices have their ratings | Built. The earth runs from -X01 through the green-yellow core of -W01 to the motor | Audit |
 | TOOL-26 | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
 
 ## Release 0.3.2: quicker to draw

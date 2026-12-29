@@ -66,8 +66,9 @@ fn a_supply_line_ending_free_is_no_open_end_but_another_is() {
 #[test]
 fn a_spare_core_is_a_warning_and_its_card_ends_with_one_stop() {
     let (_tmp, mut h) = demo("core");
+    crate::shell::on_the_demo::open_core(&mut h);
     let rows = checks(&mut h);
-    let core = rows.iter().find(|c| c.kind == Kind::CoreOpen).expect("the demo's -W01 has a core not assigned");
+    let core = rows.iter().find(|c| c.kind == Kind::CoreOpen).expect("-W01 has a core not assigned");
     assert_eq!(core.severity(), Severity::Warning);
     h.state_mut().show_checks();
     h.run_steps(6);
