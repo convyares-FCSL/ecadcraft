@@ -286,7 +286,7 @@ hold, which WIR-96 needs; then DRW-42.
 | SYM-32 W | **Library ▸ Symbols**: groups that fold, and a right-click to add, edit, copy and delete | Built ([how](user/library.md#the-library-workspace)), with the menus of the Symbol library panel. A symbol in use is not deleted, and ECAD says where it is used | Owner |
 | DRW-53 | A list of title blocks with their pictures, those of the project and the built-in ones, with new, copy, rename and delete, and send out and bring in as a file; **New** starts from one you pick by its picture. On a built-in one the tools give way to one button, **Copy to edit**. Design first | Built but for the file ([how](user/pages.md#title-blocks)): the list with pictures, rename, copy, delete and a right click; New from a picture; Copy to edit. Nothing can be sent out or brought in as a file yet | Owner |
 | DRW-56 W | Zoom and pan in the title block editor | Built ([how](user/pages.md#title-blocks)): the wheel, the middle button, F, Shift+F, **Fit** and the zoom % as on a page | Owner |
-| SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built; it was left out of DRW-7 | Design |
+| SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built. The library does not say that one symbol is a variant of another: each of the 152 built-in symbols stands alone, and so does each of a project's. It needs a value on a symbol that names the symbol it is a variant of, and a name for the variant; for a project's own symbol that is stored | Design |
 
 ## Release 0.3.3: lists you can work in
 
