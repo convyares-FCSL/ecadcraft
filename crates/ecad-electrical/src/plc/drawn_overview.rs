@@ -192,7 +192,31 @@ pub(crate) fn pages_touched(doc: &Document, effect: &Effect<'_>, nets: &mut BTre
                 on_net(Node::Name(name_key(name.as_str())), &mut nodes);
             }
         }
-        _ => {}
+        // What a whole page or every page is drawn again for reaches the overviews on it with the rest.
+        Effect::Prop { .. }
+        | Effect::Layer { .. }
+        | Effect::Route { .. }
+        | Effect::Cable { .. }
+        | Effect::Definition { .. }
+        | Effect::Settings { .. }
+        | Effect::Version { .. }
+        | Effect::Folder { .. }
+        | Effect::Style { .. }
+        | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::Designation { .. }
+        | Effect::Project { .. }
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
+        | Effect::DeviceLink { .. } => {}
     }
     if !moved.is_empty() {
         let cpus: BTreeSet<DeviceId> = moved.iter().map(|n| node::cpu_of(doc, *n)).collect();
