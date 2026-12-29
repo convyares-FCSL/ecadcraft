@@ -222,7 +222,9 @@ fn history_shows_a_page_of_changes_then_the_rest_on_the_next() {
     }
     h.state_mut().toggle_panel(LeftTab::History);
     h.run_steps(4);
-    assert_eq!(h.query_all_by_label_contains("Step ").count(), ecad_app::history::panel::FIRST_CHANGES);
+    // The heading of today is the first row of the page.
+    assert_eq!(h.query_all_by_label_contains("Today, ").count(), 1);
+    assert_eq!(h.query_all_by_label_contains("Step ").count() + 1, ecad_app::history::panel::FIRST_CHANGES);
     let first: Vec<String> = steps(&h);
     // The page window has a Next page too: the panel's is the leftmost.
     let next = h.query_all_by_label("Next page").min_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));

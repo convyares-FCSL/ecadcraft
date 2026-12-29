@@ -21,10 +21,28 @@ From the top down the panel shows:
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.
-- **Changes**: the steps of every branch, newest first, each with its author, time and branch, and the branches drawn as
-  lines beside them (below). A long list has pages; **Show earlier changes** on the last one reads more.
+- **Changes**: the steps of every branch under the day they were made, newest first, each with its author, time and branch,
+  and the branches drawn as lines beside them (both below). A long list has pages.
 - **Revisions and checkpoints**: issued revisions and named checkpoints, newest first. **Show older checkpoints**
   reads more.
+
+## The days
+
+**Changes** has a heading for each day with how many steps it has: **Today**, **Yesterday**, then the date. The months before
+this one have one heading each. Click a heading, or press Enter on it, to open it, and again to fold it.
+
+- **Today** is open when you open the project, or the last day with steps. The days before it are folded, a row each. A month
+  opened shows its days, folded.
+- A step under its day says the time alone. One made on another day than its heading keeps its date.
+- **A day opens by itself** when you go to a step in it, when you switch to a branch whose newest step is in it, and
+  after **Back to the start of this session** or another **Restore**. What is open stays so while the window is open; the
+  project does not keep it.
+- **A branch that is not merged** has its steps under their own days. **A merged branch** stands in the day it was merged, and
+  its steps are not in that day's count: its own row says how many there are.
+- A day with more than 50 steps shows the newest 50, then **Show earlier changes** with how many are left.
+
+The day is that of your computer's clock and time zone. The steps never leave their order: one made on a computer whose clock
+was behind stands under the day of the step before it, and none is after today. In either case it shows its own date.
 
 ## The branches as lines
 
@@ -39,10 +57,12 @@ back. Main has the first column. The branch you are on comes first, has the thic
   branch is folded inside it.
 - **A branch that is not merged** has its steps over the place it left.
 - **Update from main** draws a line from main to the step that brought main's changes in.
+- **A folded day or month** has the lines through it on its row, with a dot for each branch that has a step in it. A line that
+  bends there is a branch that left or came back; a small loop is one that did both. Opening the day moves no line
+  to another column.
 
-The steps of one branch stand together, so a row can be older than the row under it: read its time. With more than six
-lines side by side, the rows past the sixth have a **»** in place of a line. Where the list ends before
-the place a branch left, its line runs on to the end: **Show earlier changes** shows the rest.
+Within a day the steps of one branch stand together, so a row can be older than the row under it: read its time. With more than
+six lines side by side, the rows past the sixth have a **»** in place of a line.
 
 ## What a step says
 

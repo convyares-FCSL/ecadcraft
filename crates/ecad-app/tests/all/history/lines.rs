@@ -13,9 +13,9 @@ use egui_kittest::kittest::Queryable;
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
 
-type H = Harness<'static, ecad_app::shell::app::App>;
+pub(super) type H = Harness<'static, ecad_app::shell::app::App>;
 
-fn demo(tag: &str, deltas: Option<Deltas>) -> (tempfile::TempDir, H) {
+pub(super) fn demo(tag: &str, deltas: Option<Deltas>) -> (tempfile::TempDir, H) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-history-lines-{tag}-")).tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(deltas);
@@ -30,10 +30,10 @@ fn demo(tag: &str, deltas: Option<Deltas>) -> (tempfile::TempDir, H) {
 }
 
 /// Draws wires, each a step, at a height of its own.
-struct Pen(i32);
+pub(super) struct Pen(pub(super) i32);
 
 impl Pen {
-    fn wires(&mut self, h: &mut H, n: usize) {
+    pub(super) fn wires(&mut self, h: &mut H, n: usize) {
         for _ in 0..n {
             self.0 += 1;
             let y = 140 + self.0;
@@ -42,7 +42,7 @@ impl Pen {
     }
 }
 
-fn to(h: &mut H, branch: &str) {
+pub(super) fn to(h: &mut H, branch: &str) {
     ok(h, &format!(r#"switchbranch {{"branch":"{branch}"}}"#));
 }
 
@@ -73,32 +73,30 @@ fn branched(h: &mut H) {
 
 fn lines(h: &H) -> (Plan, Vec<Row>) {
     let (plan, rows) = h.state().panel.history.lines();
-    (plan.clone(), rows.rows.clone())
+    (plan.clone(), rows.to_vec())
 }
 
-fn index(plan: &Plan, name: &str) -> usize {
+pub(super) fn index(plan: &Plan, name: &str) -> usize {
     plan.branches.iter().position(|b| b.name == name).unwrap_or_else(|| panic!("{name}"))
 }
 
 /// The merge of `name`, as a row.
-fn merge_of(plan: &Plan, rows: &[Row], name: &str) -> Option<usize> {
+pub(super) fn merge_of(plan: &Plan, rows: &[Row], name: &str) -> Option<usize> {
     let b = index(plan, name);
     rows.iter().position(|r| matches!(r.what, What::Merge { source, .. } if source == b))
 }
 
-fn fork_of(plan: &Plan, rows: &[Row], name: &str) -> Option<usize> {
+pub(super) fn fork_of(plan: &Plan, rows: &[Row], name: &str) -> Option<usize> {
     let b = index(plan, name);
     rows.iter().position(|r| r.what == What::Fork { child: b })
 }
 
 /// Every line is whole: what goes out of the foot of a row comes in at the top of the next one, in the same column and
-/// for the same branch, and none runs off the end while every step is read.
-fn whole(h: &H) {
-    let rows = &h.state().panel.history.lines().1.rows;
-    let more = h.state().panel.history.lines().1.more;
+/// for the same branch, and none runs off the end.
+pub(super) fn whole_rows(rows: &[Row]) -> [Vec<BTreeSet<(usize, usize)>>; 2] {
     let foot = |r: &Row| -> BTreeSet<(usize, usize)> {
         let of = |p: &Piece| match *p {
-            Piece::Down { column, branch, lower: true, .. } | Piece::Joins { column, branch } => Some((column, branch)),
+            Piece::Down { column, branch, lower: true, .. } | Piece::Joins { column, branch, .. } => Some((column, branch)),
             _ => None,
         };
         r.pieces.iter().filter_map(of).collect()
@@ -113,11 +111,17 @@ fn whole(h: &H) {
     for (i, pair) in rows.windows(2).enumerate() {
         assert_eq!(foot(&pair[0]), top(&pair[1]), "between rows {i} and {}: {rows:#?}", i + 1);
     }
-    assert!(rows.first().is_none_or(|r| top(r).is_empty()) && (more || rows.last().is_none_or(|r| foot(r).is_empty())), "{rows:#?}");
-    // Two branches never share a column in one row.
-    for r in rows {
+    assert!(rows.first().is_none_or(|r| top(r).is_empty()) && rows.last().is_none_or(|r| foot(r).is_empty()), "{rows:#?}");
+    [rows.iter().map(top).collect(), rows.iter().map(foot).collect()]
+}
+
+/// [`whole_rows`] of the panel, and two branches never share a column in one row.
+fn whole(h: &H) {
+    let rows = h.state().panel.history.lines().1;
+    let [top, foot] = whole_rows(rows);
+    for (r, (top, foot)) in rows.iter().zip(top.into_iter().zip(foot)) {
         let mut columns: std::collections::BTreeMap<usize, BTreeSet<usize>> = std::collections::BTreeMap::new();
-        for (c, b) in foot(r).into_iter().chain(top(r)) {
+        for (c, b) in foot.into_iter().chain(top) {
             columns.entry(c).or_default().insert(b);
         }
         assert!(columns.values().all(|b| b.len() == 1), "{r:?}");
@@ -137,7 +141,7 @@ fn a_merged_branch_is_one_row_until_it_is_opened() {
     assert!(rows.iter().all(|r| r.branch != side), "its steps are folded away: {rows:#?}");
     assert!(fork_of(&plan, &rows, "Side").is_some(), "the place it left is there");
     assert!(merge_of(&plan, &rows, "Inner").is_none() && fork_of(&plan, &rows, "Inner").is_none(), "what is inside it is folded with it");
-    assert!(rows[at].pieces.contains(&Piece::Joins { column: plan.columns[side], branch: side }), "its line comes in at the merge");
+    assert!(rows[at].pieces.contains(&Piece::Joins { column: plan.columns[side], branch: side, into: 0 }), "its line comes in at the merge");
 
     // A click opens it: its steps stand under the merge, in a column of their own.
     let name = "Side merged";
@@ -185,13 +189,13 @@ fn two_branches_side_by_side_have_a_column_each_and_the_one_shown_is_marked() {
     }
     let here = |rows: &[Row]| rows.iter().filter(|r| r.here).map(|r| r.branch).collect::<Vec<_>>();
     assert_eq!(here(&rows), [index(&plan, "main")]);
-    assert!(rows[0].here, "main's newest step is the first row");
+    assert!(matches!(rows[0].what, What::Day { open: true, .. }) && rows[1].here, "main's newest step is the first row under today");
     to(&mut h, "Right");
     h.run_steps(4);
     let (plan, rows) = lines(&h);
     whole(&h);
     assert_eq!(here(&rows), [index(&plan, "Right")]);
-    assert!(rows[0].here, "the branch shown comes first");
+    assert!(rows[1].here, "the branch shown comes first");
 }
 
 #[test]
@@ -218,7 +222,7 @@ fn a_branch_brought_up_to_date_and_merged_twice_keeps_its_line_whole() {
     assert!(rows[empty].here, "the branch shown has no step: it is marked where it left");
     let merges: Vec<_> = plan.branches.iter().flat_map(|b| b.merges.iter().map(|m| (b.id, m.seq))).collect();
     assert_eq!(merges.len(), 3);
-    h.state_mut().panel.history.opened.extend(merges);
+    h.state_mut().panel.history.open.merges.extend(merges);
     h.state_mut().panel.history.regroup();
     h.run_steps(3);
     let (plan, rows) = lines(&h);

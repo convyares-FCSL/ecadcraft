@@ -284,6 +284,21 @@ impl Project {
         Ok(out)
     }
 
+    /// When each step of `from..=to` of `branch` was made, by its number, oldest first. Nothing else of a step is read; one that is missing or
+    /// damaged is left out.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub fn step_times(&self, branch: BranchId, from: u64, to: u64) -> Result<Vec<(u64, Option<u64>)>, FileError> {
+        if from > to {
+            return Ok(Vec::new());
+        }
+        let r = self.store.reader()?;
+        let names = r.names(branch)?;
+        let stored = r.stored_steps(branch, from..=to)?.into_iter().flatten();
+        Ok(stored.filter_map(|s| Some((s.seq, crate::record::time_ms(&s.record, &names).ok()?))).collect())
+    }
+
     /// Transactions `from..=to` of `branch`, whole, one at a time to `visit`: each is read from the state it applies
     /// to. `before` is the state before `from`, for a caller that holds it; without it, it is read
     /// ([`Project::point_state`]).
