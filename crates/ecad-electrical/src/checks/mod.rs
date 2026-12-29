@@ -17,6 +17,7 @@
 //! | any op that changes a net | the open lines and the wires with a row on it, named by it; its connection points with a row, or with nothing on them when it has no wire |
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
+//! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
 //! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
@@ -74,6 +75,7 @@ pub mod open_ends;
 mod reversed;
 mod sentence;
 pub mod shown;
+mod signals;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
@@ -321,6 +323,7 @@ impl Check {
             | Kind::NothingWorksIt
             | Kind::SecondCoil
             | Kind::CoilOpen
+            | Kind::SignalNoReturn
             | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
@@ -558,6 +561,10 @@ pub enum Key {
     Poles(DeviceId),
     /// A device whose rating does not suit its supply ([`crate::devices::supply`]).
     Supply(DeviceId),
+    /// A slot's signals between two supplies ([`signals`]): no rows of its own, but the nets they were read from.
+    Signals(DeviceId),
+    /// The rows of the supplies such signals run between.
+    SignalReturns,
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -796,6 +803,8 @@ impl Scope {
             | Key::Reversed(_)
             | Key::Poles(_)
             | Key::Supply(_)
+            | Key::Signals(_)
+            | Key::SignalReturns
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary
@@ -1194,6 +1203,11 @@ impl Scope {
             // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
+            }
+            // A PLC part's terminals say what the channels of its slots return to.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::PlcPart, .. } => {
+                let slot = |d: &ecad_model::Device| matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_));
+                self.devices.extend(doc.devices().iter().filter(|(_, d)| slot(d)).map(|(c, _)| *c));
             }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),

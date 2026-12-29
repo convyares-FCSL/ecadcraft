@@ -186,6 +186,7 @@ right**: each topic says what it does not see.
 | [Supply with its outputs joined](checks/wiring.md#supply-with-its-outputs-joined) | `supply-shorted` | Error |
 | [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
 | [Terminals of one potential not joined](checks/wiring.md#terminals-of-one-potential-not-joined) | `strip-not-joined` | Warning |
+| [Signal between supplies with no common 0 V](checks/wiring.md#signal-between-supplies-with-no-common-0-v) | `signal-no-return` | Warning |
 
 ### Wires, nets and numbers
 

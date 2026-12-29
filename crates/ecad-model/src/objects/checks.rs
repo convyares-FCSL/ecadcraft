@@ -206,6 +206,8 @@ check_kinds! {
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
     /// A coil, or a solid-state relay's input, with a wire on one side only.
     CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
+    /// PLC signals between two supplies whose 0 V are joined nowhere.
+    SignalNoReturn = "signal-no-return", Faults, Warning, "Signal between supplies with no common 0 V";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.

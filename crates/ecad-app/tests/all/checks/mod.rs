@@ -13,4 +13,5 @@ pub(crate) mod pin_two_wires;
 mod rated_supply;
 pub(crate) mod required;
 pub(crate) mod reversed;
+mod signals;
 pub(crate) mod ui;
