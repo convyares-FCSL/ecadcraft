@@ -3,10 +3,9 @@
 
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
-use ecad_app::shell::placing::{self, Shown};
 use ecad_app::shell::state::ShellState;
 use ecad_app::shell::tool_card::{self, Spot};
-use eframe::egui::{self, Event, Key, Modifiers, Rect, vec2};
+use eframe::egui::{self, Event, Key, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -74,12 +73,12 @@ fn the_card_stands_where_it_was_put_for_every_tool() {
     for (w, tall) in [(1920.0, 1080.0), (1366.0, 768.0)] {
         let (_tmp, mut h) = window(w, tall, Deltas::default());
         for spot in [Spot::TopMiddle, Spot::TopRight, Spot::Floating, Spot::TopLeft] {
-            start(&mut h, "place.symbol");
+            start(&mut h, "wire.multi");
             stand(&mut h, spot);
             assert!(running(&h).is_some(), "the menu leaves the tool running");
             stop(&mut h);
             assert!(h.state().shell.tools.card.rect.is_none(), "no tool, no card");
-            for tool in ["place.symbol", "place.connector", "wire.multi", "place.terminal_blocks", "cable.slash", "wire.tool"] {
+            for tool in ["place.connector", "wire.multi", "place.terminal_blocks", "cable.slash", "wire.tool"] {
                 start(&mut h, tool);
                 let (c, slots) = (card(&h), h.state().shell.slots.unwrap());
                 let name = format!("{tool} {spot:?} {w}");
@@ -105,7 +104,7 @@ fn the_card_stands_where_it_was_put_for_every_tool() {
 #[test]
 fn the_card_follows_the_panels_at_its_side() {
     let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
-    start(&mut h, "place.symbol");
+    start(&mut h, "wire.multi");
     let at = card(&h).left();
     h.state_mut().shell.state.side_width = [Some(400.0), Some(420.0)];
     h.run_steps(3);
@@ -127,48 +126,45 @@ fn the_card_follows_the_panels_at_its_side() {
 fn the_page_keeps_the_keyboard_until_a_field_is_clicked() {
     let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
     let focused = |h: &H| ecad_canvas::view::framework::widget_has_keyboard(&h.ctx);
-    start(&mut h, "place.symbol");
-    assert!(!focused(&h), "the picker opened");
-    type_on_page(&mut h, "fuse");
-    assert_eq!((h.state().shell.tools.placing.list.query.as_str(), focused(&h)), ("fuse", false), "typed over the page, it searches");
+    start(&mut h, "wire.multi");
+    assert!(!focused(&h), "the card opened");
+    let field = h.get(by_id("ecad.wireset.spacing")).rect();
+    click(&mut h, field.center());
+    h.run_steps(2);
+    assert!(focused(&h), "a click into the field");
     h.key_press(Key::Escape);
     h.run_steps(3);
-    assert_eq!(running(&h), None, "Escape ends the tool");
-    // From a field of the card too.
-    for tool in ["place.symbol", "wire.multi"] {
-        start(&mut h, tool);
-        let field = if tool == "place.symbol" { h.get_by_label(placing::FIELD).rect() } else { h.get(by_id("ecad.wireset.spacing")).rect() };
-        click(&mut h, field.center());
-        h.run_steps(2);
-        assert!(focused(&h), "{tool}: a click into the field");
-        h.key_press(Key::Escape);
-        h.run_steps(3);
-        assert_eq!((running(&h), focused(&h)), (None, false), "{tool}");
-    }
+    assert_eq!((running(&h), focused(&h)), (None, false), "Escape in it ends the tool");
 }
 
 #[test]
 fn enter_and_cancel_do_what_the_keys_do() {
     let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
     let asked = |h: &H| h.state().cad.session.current_prompt().map(|p| p.message.clone());
+    // A question that no click answers, with what Enter takes.
+    let ask = |h: &mut H| {
+        start(h, "wire.tool");
+        h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Wire type".into())).unwrap();
+        h.run_steps(3);
+    };
     let press = |h: &mut H, label: &str| {
         let button = h.get_all_by_role(egui::accesskit::Role::Button).find(|n| n.accesskit_node().label().as_deref() == Some(label));
         button.unwrap_or_else(|| panic!("{label}")).click();
         h.run_steps(4);
     };
     // With the keys, then with the buttons.
-    start(&mut h, "place.terminal_blocks");
+    ask(&mut h);
     let first = asked(&h);
     h.key_press(Key::Enter);
     h.run_steps(4);
     let by_key = asked(&h);
     assert_ne!(first, by_key);
     stop(&mut h);
-    start(&mut h, "place.terminal_blocks");
+    ask(&mut h);
     press(&mut h, tool_card::ENTER);
     assert_eq!(asked(&h), by_key);
     stop(&mut h);
-    start(&mut h, "place.terminal_blocks");
+    ask(&mut h);
     press(&mut h, tool_card::CANCEL);
     assert_eq!(running(&h), None);
     // What is typed over the page shows in the card's field, and Enter there gives it.
@@ -182,27 +178,23 @@ fn enter_and_cancel_do_what_the_keys_do() {
 }
 
 #[test]
-fn a_dragged_card_floats_and_a_larger_one_shows_more() {
+fn a_dragged_card_floats_and_a_larger_one_keeps_its_size() {
     let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
-    start(&mut h, "place.symbol");
-    // More symbols than a card has room for as it starts.
-    type_on_page(&mut h, "con");
-    let tiles = |h: &H| h.query_all_by_label_contains("").filter(|n| card(h).contains(n.rect().center()) && n.rect().height() > 90.0).count();
-    let (before, was) = (card(&h), tiles(&h));
+    start(&mut h, "place.connector");
+    let before = card(&h);
     let corner = before.right_bottom() - vec2(4.0, 4.0);
     drag(&mut h, corner, corner + vec2(260.0, 100.0));
     h.run_steps(4);
     let larger = card(&h);
     assert!(larger.width() > before.width() + 200.0 && larger.height() > before.height() + 80.0, "{before:?} {larger:?}");
     assert_eq!(larger.min, before.min, "it stays where it is held");
-    assert!(tiles(&h) > was, "{} tiles after {was}", tiles(&h));
     let head = larger.min + vec2(120.0, 16.0);
     drag(&mut h, head, head + vec2(300.0, 60.0));
     h.run_steps(4);
     assert_eq!(h.state().shell.state.tool_card.spot, Spot::Floating);
     let to = card(&h);
     assert!((to.min - (larger.min + vec2(300.0, 60.0))).length() < 2.0, "{to:?}");
-    // Another tool stands there too, as large as it needs; the picker keeps its size, also in the next session.
+    // Another tool stands there too, as large as it needs; the first keeps its size, also in the next session.
     stop(&mut h);
     start(&mut h, "place.terminal_blocks");
     assert_eq!(card(&h).min, to.min);
@@ -211,7 +203,7 @@ fn a_dragged_card_floats_and_a_larger_one_shows_more() {
     let kept = serde_json::to_string(&h.state().shell.state).unwrap();
     let next: ShellState = serde_json::from_str(&kept).unwrap();
     assert_eq!(next.tool_card, h.state().shell.state.tool_card);
-    start(&mut h, "place.symbol");
+    start(&mut h, "place.connector");
     assert_eq!(card(&h), to);
     // Dragged out of the window it stays inside; Reset layout puts it back.
     let head = to.min + vec2(120.0, 16.0);
@@ -221,21 +213,6 @@ fn a_dragged_card_floats_and_a_larger_one_shows_more() {
     h.state_mut().shell.state.reset_layout();
     h.run_steps(4);
     assert_eq!(card(&h), before);
-}
-
-#[test]
-fn the_folded_picker_opens_again_on_p() {
-    let (_tmp, mut h) = window(1366.0, 768.0, Deltas::default());
-    start(&mut h, "place.symbol");
-    type_on_page(&mut h, "coil");
-    h.key_press(Key::Enter);
-    h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Chip);
-    let folded = card(&h);
-    h.key_press_modifiers(Modifiers::NONE, Key::P);
-    h.run_steps(4);
-    assert_eq!(h.state().picker_shown(), Shown::Open);
-    assert_eq!(card(&h).min, folded.min, "the card stays where it is");
 }
 
 /// Pictures of the card in the folder `ECAD_CARD_SHOTS` names.
@@ -253,20 +230,17 @@ fn child_pictures_of_the_card() {
             h.run_steps(6);
             let _ = shot(h, &deltas, &out.join(format!("{name}-{w}x{tall}.png")));
         };
-        for (spot, name) in [
-            (Spot::TopMiddle, "picker-top-middle"),
-            (Spot::TopRight, "picker-top-right"),
-            (Spot::Floating, "picker-floating"),
-            (Spot::TopLeft, "picker-top-left"),
-        ] {
-            start(&mut h, "place.symbol");
+        for (spot, name) in
+            [(Spot::TopMiddle, "top-middle"), (Spot::TopRight, "top-right"), (Spot::Floating, "floating"), (Spot::TopLeft, "top-left")]
+        {
+            start(&mut h, "wire.multi");
             h.state_mut().shell.state.tool_card.at = [w * 0.42, tall * 0.3];
             h.state_mut().shell.state.tool_card.spot = spot;
             take(&mut h, name);
             stop(&mut h);
         }
         for (tool, name) in [
-            ("place.terminal_blocks", "terminal-enter-cancel"),
+            ("place.terminal_blocks", "terminal"),
             ("wire.multi", "multi-wire"),
             ("cable.slash", "cable"),
             ("wire.tool", "wire"),
@@ -276,15 +250,10 @@ fn child_pictures_of_the_card() {
             take(&mut h, name);
             stop(&mut h);
         }
-        start(&mut h, "place.symbol");
-        type_on_page(&mut h, "coil");
-        h.key_press(Key::Enter);
-        take(&mut h, "picker-folded");
-        stop(&mut h);
-        start(&mut h, "place.symbol");
+        start(&mut h, "place.connector");
         let corner = card(&h).right_bottom() - vec2(4.0, 4.0);
         drag(&mut h, corner, corner + vec2(250.0, 230.0));
-        take(&mut h, "picker-larger");
+        take(&mut h, "connector-larger");
         stop(&mut h);
         h.state_mut().shell.state.language = ecad_app::languages::Language::French;
         start(&mut h, "wire.multi");
@@ -295,4 +264,40 @@ fn child_pictures_of_the_card() {
         take(&mut h, "multi-wire-german");
         stop(&mut h);
     }
+}
+
+/// Nobody reads a code: every option a tool starts with has a name of whole words, and more than four are a list.
+#[test]
+fn options_have_full_names_and_many_are_a_list() {
+    let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
+    let code = |w: &str| {
+        let small = w.chars().any(char::is_lowercase);
+        let big_inside = w.split([' ', '-', '/']).any(|w| w.chars().skip(1).any(char::is_uppercase));
+        (small && big_inside) || (!small && w != "PE")
+    };
+    let (mut seen, mut coded) = (0, Vec::new());
+    for a in ecad_app::commands::actions::ACTIONS.iter().filter(|a| matches!(a.params, ecad_app::commands::actions::Params::Start)) {
+        start(&mut h, a.id);
+        let Some(p) = h.state().cad.session.current_prompt() else { continue };
+        // A potential's options are the potentials themselves (L1, 0V): their names, as the project gives them.
+        if !p.message.to_lowercase().contains("potential") {
+            coded.extend(p.keywords.iter().filter(|k| code(p.name_of(k))).map(|k| format!("{}: {k} is shown as {}", a.id, p.name_of(k))));
+            seen += p.keywords.len();
+        }
+        stop(&mut h);
+    }
+    assert_eq!(coded, Vec::<String>::new());
+    assert!(seen > 20, "{seen}");
+    // The ways to justify a text: thirteen, in a list; one picked is taken.
+    start(&mut h, "wire.tool");
+    stop(&mut h);
+    h.state_mut().cad.session.start("text").unwrap();
+    h.state_mut().cad.session.input(ecad_canvas::Input::Keyword("Justify".into())).unwrap();
+    h.run_steps(4);
+    assert!(h.query_by_label("Top left").is_none(), "no row of buttons");
+    h.get_by_id("ecad.tool_card.options").click();
+    h.run_steps(4);
+    h.get_by_label("Top left").click();
+    h.run_steps(4);
+    assert_ne!(h.state().cad.session.current_prompt().map(|p| p.message), Some("Enter an option".into()));
 }

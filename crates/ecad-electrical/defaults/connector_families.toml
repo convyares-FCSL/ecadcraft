@@ -3,7 +3,7 @@
 #
 #   word      the word a project stores: lower-case letters, digits and _
 #   name      what a person reads
-#   group     the row of the builder it is in, and `variant` its button there (its name where left out)
+#   group     the row of the builder it is in
 #   pins      the usual pin counts, the protective earth counted. Any other count can be typed
 #   names     the usual pin names, one list for each count that has its own; else the pins are numbered
 #   earth     the last pin is the protective earth: the others are numbered and it is PE
@@ -33,14 +33,12 @@ names = [["1", "3", "4"]]
 word = "m8b"
 name = "M8 B-coded"
 group = "M8"
-variant = "B-coded"
 pins = [5]
 
 [[family]]
 word = "m8d"
 name = "M8 D-coded"
 group = "M8"
-variant = "D-coded"
 pins = [4]
 
 [[family]]
@@ -54,7 +52,6 @@ picture = "m12"
 word = "m12a"
 name = "M12 A-coded"
 group = "M12"
-variant = "A-coded"
 pins = [3, 4, 5, 8, 12, 17]
 names = [["1", "3", "4"]]
 picture = "m12"
@@ -63,7 +60,6 @@ picture = "m12"
 word = "m12b"
 name = "M12 B-coded"
 group = "M12"
-variant = "B-coded"
 pins = [5]
 picture = "m12"
 
@@ -71,7 +67,6 @@ picture = "m12"
 word = "m12d"
 name = "M12 D-coded"
 group = "M12"
-variant = "D-coded"
 pins = [4]
 picture = "m12"
 
@@ -79,7 +74,6 @@ picture = "m12"
 word = "m12x"
 name = "M12 X-coded"
 group = "M12"
-variant = "X-coded"
 pins = [8]
 picture = "m12"
 
@@ -87,7 +81,6 @@ picture = "m12"
 word = "m12s"
 name = "M12 S-coded"
 group = "M12"
-variant = "S-coded"
 pins = [4]
 earth = true
 picture = "m12"
@@ -96,7 +89,6 @@ picture = "m12"
 word = "m12t"
 name = "M12 T-coded"
 group = "M12"
-variant = "T-coded"
 pins = [4]
 picture = "m12"
 
@@ -104,7 +96,6 @@ picture = "m12"
 word = "m12k"
 name = "M12 K-coded"
 group = "M12"
-variant = "K-coded"
 pins = [5]
 earth = true
 picture = "m12"
@@ -113,7 +104,6 @@ picture = "m12"
 word = "m12l"
 name = "M12 L-coded"
 group = "M12"
-variant = "L-coded"
 pins = [4, 5]
 names = [["1", "2", "3", "4", "FE"]]
 picture = "m12"
@@ -147,7 +137,6 @@ names = [["1", "2", "4", "5", "6", "PE"], ["1", "3", "4", "PE", "A", "B", "C", "
 word = "push_pull"
 name = "Circular push-pull"
 group = "Circular"
-variant = "Push-pull"
 pins = [2, 3, 4, 5, 6, 7, 8, 10, 14]
 
 # Between panels and machines
@@ -156,7 +145,6 @@ pins = [2, 3, 4, 5, 6, 7, 8, 10, 14]
 word = "heavy_duty"
 name = "Heavy-duty"
 group = "Heavy-duty"
-variant = "Fixed insert"
 pins = [4, 5, 7, 11, 17, 25]
 earth = true
 socket = "Heavy-duty socket, {n} contacts including PE"
@@ -166,7 +154,6 @@ plug = "Heavy-duty plug, {n} contacts including PE"
 word = "heavy_duty_modular"
 name = "Heavy-duty modular"
 group = "Heavy-duty"
-variant = "Modular"
 pins = [2, 3, 4, 6, 8, 12, 17, 20]
 
 [[family]]
@@ -202,7 +189,6 @@ names = [["L", "N", "PE"], ["L1", "L2", "L3", "PE"], ["L1", "L2", "L3", "N", "PE
 word = "iec_c13"
 name = "IEC 60320 C13/C14"
 group = "Power"
-variant = "C13/C14"
 pins = [3]
 names = [["L", "N", "PE"]]
 socket = "IEC 60320 C13 connector"
@@ -213,7 +199,6 @@ also = ["c13", "c14"]
 word = "iec_c19"
 name = "IEC 60320 C19/C20"
 group = "Power"
-variant = "C19/C20"
 pins = [3]
 names = [["L", "N", "PE"]]
 socket = "IEC 60320 C19 connector"
@@ -243,7 +228,6 @@ also = ["subd"]
 word = "dsub_hd"
 name = "D-sub high-density"
 group = "D-sub"
-variant = "High-density"
 pins = [15, 26, 44, 62]
 socket = "D-sub high-density socket, {n}-way"
 plug = "D-sub high-density plug, {n}-way"
@@ -252,14 +236,12 @@ plug = "D-sub high-density plug, {n}-way"
 word = "rj45"
 name = "RJ45"
 group = "Data"
-variant = "RJ45 bulkhead"
 one_piece = "rj45"
 
 [[family]]
 word = "rj45_mated"
 name = "RJ45 plug and socket"
 group = "Data"
-variant = "RJ45 plug, socket"
 pins = [8]
 socket = "RJ45 socket"
 plug = "RJ45 plug"
@@ -268,14 +250,12 @@ plug = "RJ45 plug"
 word = "usba"
 name = "USB-A"
 group = "Data"
-variant = "USB-A bulkhead"
 one_piece = "usba"
 
 [[family]]
 word = "usbb"
 name = "USB-B"
 group = "Data"
-variant = "USB-B bulkhead"
 one_piece = "usbb"
 
 [[family]]
@@ -322,7 +302,6 @@ plug = "SMA plug"
 word = "fibre_lc"
 name = "Fibre LC"
 group = "Fibre"
-variant = "LC"
 pins = [1, 2]
 names = [["A", "B"]]
 socket = "Fibre LC adapter, {n}-fibre"
@@ -332,7 +311,6 @@ plug = "Fibre LC plug, {n}-fibre"
 word = "fibre_sc"
 name = "Fibre SC"
 group = "Fibre"
-variant = "SC"
 pins = [1, 2]
 names = [["A", "B"]]
 socket = "Fibre SC adapter, {n}-fibre"
@@ -342,7 +320,6 @@ plug = "Fibre SC plug, {n}-fibre"
 word = "fibre_st"
 name = "Fibre ST"
 group = "Fibre"
-variant = "ST"
 pins = [1]
 socket = "Fibre ST adapter"
 plug = "Fibre ST plug"
@@ -351,7 +328,6 @@ plug = "Fibre ST plug"
 word = "fibre_mpo"
 name = "Fibre MPO"
 group = "Fibre"
-variant = "MPO"
 pins = [12, 24]
 socket = "Fibre MPO adapter, {n}-fibre"
 plug = "Fibre MPO plug, {n}-fibre"

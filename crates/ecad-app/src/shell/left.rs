@@ -68,7 +68,7 @@ impl App {
 
     /// Change which cards are on and open. Devices and History shown again are rebuilt once, then kept up to date while
     /// open.
-    fn change_cards(&mut self, change: impl FnOnce(&mut Cards, &CardPlaces)) {
+    pub(crate) fn change_cards(&mut self, change: impl FnOnce(&mut Cards, &CardPlaces)) {
         let s = &mut self.shell.state;
         let was = s.card_open;
         change(&mut s.card_open, &s.cards);

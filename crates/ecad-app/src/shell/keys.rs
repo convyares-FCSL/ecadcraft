@@ -74,6 +74,7 @@ fn over_page(ctx: &egui::Context, slots: &Slots) -> bool {
 
 /// Take the shell's keys from this frame's input and act on them.
 pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
+    drop_held(ctx);
     let typing = ecad_canvas::view::framework::widget_has_keyboard(ctx);
     for (i, id) in WORKSPACE_KEYS.into_iter().enumerate() {
         if keymap::take(ctx, id)
@@ -169,6 +170,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     {
         drop_chord(ctx, c);
         t.zoom_to_selection();
+    }
+    // Space changes Terminal between one and a line, unless it ends an answer being typed.
+    if page && t.terminal_running() && t.cad.cmd.at_rest() && take_exact(ctx, Modifiers::NONE, Key::Space) {
+        drop_typed(ctx, ' ');
+        t.terminal_turns();
     }
     // F turns Multi-wire's corners the other way, at once; it fits the sheet again after.
     if page && t.wire_set_running() && !prompt_takes(t, 'F') && take_exact(ctx, Modifiers::NONE, Key::F) {
@@ -346,10 +352,51 @@ fn drop_chord(ctx: &egui::Context, c: keymap::Chord) {
     }
 }
 
-/// Drop this frame's typed text `letter` (either case): a shell key that acted on it must not also
-/// type it into the command line or the prompt it starts.
+/// Drop the text that pressing `letter` types (either case): a shell key that acted on it must not also type it into the
+/// command line, the prompt or the search it starts. The text may come a frame after the key, and again while the key is
+/// held, so the letter is dropped until the key is let go ([`drop_held`]).
 pub(crate) fn drop_typed(ctx: &egui::Context, letter: char) {
-    ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(x) if x.eq_ignore_ascii_case(&letter.to_string()))));
+    let released = ctx.input_mut(|i| {
+        i.events.retain(|e| !types(e, letter));
+        i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: false, .. } if is_letter(*key, letter)))
+    });
+    if !released {
+        ctx.data_mut(|d| d.insert_temp(held_id(), letter));
+    }
+}
+
+/// Drop what the letter of the last [`drop_typed`] still types while its key is down.
+fn drop_held(ctx: &egui::Context) {
+    let Some(letter) = ctx.data(|d| d.get_temp::<char>(held_id())) else { return };
+    let mut held = true;
+    ctx.input_mut(|i| {
+        i.events.retain(|e| {
+            if let egui::Event::Key { key, pressed, repeat, .. } = e
+                && is_letter(*key, letter)
+            {
+                held &= *pressed && *repeat;
+                return !held;
+            }
+            !(held && types(e, letter))
+        });
+    });
+    if !held {
+        ctx.data_mut(|d| d.remove::<char>(held_id()));
+    }
+}
+
+fn held_id() -> egui::Id {
+    egui::Id::unique("ecad.shell.keys.held")
+}
+
+fn is_letter(key: Key, letter: char) -> bool {
+    key.name().eq_ignore_ascii_case(letter.encode_utf8(&mut [0; 4]))
+}
+
+/// Whether `e` types `letter`, in either case.
+fn types(e: &egui::Event, letter: char) -> bool {
+    let (egui::Event::Text(t) | egui::Event::Ime(egui::ImeEvent::Commit(t))) = e else { return false };
+    t.eq_ignore_ascii_case(letter.encode_utf8(&mut [0; 4]))
 }
 
 /// Take `k` pressed with exactly modifiers `m` (Ctrl/Cmd, Shift and Alt as given), once.

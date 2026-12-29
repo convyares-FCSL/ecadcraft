@@ -384,8 +384,8 @@ impl DocumentOwner for Project {
     }
 
     /// Connection point rings and wire-end marks over an open page.
-    fn overlay(&self, _s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
-        crate::pointer::marks::overlay_marks(self, uid)
+    fn overlay(&self, s: &Session, uid: u64) -> Vec<ecad_canvas::ext::Mark> {
+        crate::pointer::marks::overlay_shown(self, s, uid)
     }
 
     /// A panel page reads in true size, whatever its scale.
@@ -394,6 +394,11 @@ impl DocumentOwner for Project {
         let kind = self.page_of(uid).and_then(|page| doc.pages().get(&page)).map(|p| &p.kind);
         let scale = if let Some(ecad_model::PageKind::PanelLayout { scale, .. }) = kind { scale.n() } else { 1.0 };
         ecad_canvas::ReadIn { unit: doc.settings().length_unit.sign(), scale }
+    }
+
+    /// A new text is as high as the project's Free text style.
+    fn text_height(&self, _uid: u64) -> Option<f64> {
+        Some(ecad_drawing_style::text::text_style(self.ledger.document(), ecad_model::look::TextKind::Free).height)
     }
 
     /// The panel tools take a typed point as millimetres on the view under the pointer, else on the plate or the first view shown.

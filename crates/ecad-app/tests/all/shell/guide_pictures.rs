@@ -9,13 +9,11 @@
 use std::path::{Path, PathBuf};
 
 use ecad_app::commands::actions;
-use ecad_app::library::search::Pick;
 use ecad_app::shell::app::App;
 use ecad_app::shell::cards::Card;
 use ecad_app::shell::theme::Choice;
 use ecad_canvas::Input;
 use ecad_canvas::geom::{Bounds2, Vec2};
-use ecad_electrical::symbols::StarterKey;
 use ecad_widgets::Theme;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, vec2};
 use egui_kittest::Harness;
@@ -73,13 +71,12 @@ const fn window(name: &'static str, project: Project, set: fn(&mut Stage) -> Rec
 
 /// Every picture of the guides.
 const PICTURES: &[Picture] = &[
-    window("quick-start-picker", Project::New, |s| {
-        s.h.state_mut().start_pick(Pick::Symbol(StarterKey::Coil)).unwrap();
+    window("quick-start-symbol-library", Project::New, |s| {
+        s.h.state_mut().start_tool(actions::find("place.symbol").unwrap());
         s.h.run_steps(3);
-        s.h.state_mut().open_picker();
-        s.h.state_mut().shell.tools.placing.list.query = "coil".into();
+        s.h.state_mut().shell.tools.symbol_library.query = "coil".into();
         s.h.run_steps(4);
-        s.area("ecad.shell.tool_card")
+        s.area(("ecad.shell.card", Card::SymbolLibrary.index()))
     }),
     page("quick-start-circuit", Project::New, |s| {
         s.run("place", json!({"symbol": "pbno", "at": [60, 200], "tag": "S01"}));
@@ -227,7 +224,7 @@ impl Stage {
         let mut app = rev3_app();
         app.shell.state.theme = Choice::One(theme);
         // Neither is printed.
-        (app.shell.state.grid, app.shell.state.points) = (false, false);
+        (app.shell.state.grid, app.shell.state.points_shown) = (false, false);
         let mut h = Harness::builder()
             .with_context_setup(ecad_app::shell::runtime::install_headless)
             .with_size(vec2(1920.0, 1080.0))

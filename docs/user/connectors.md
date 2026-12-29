@@ -53,7 +53,7 @@ of one then mates with pin 3 of the other. The half keeps its wires, its own par
 on the whole connector becomes an accessory of the half ([devices](devices.md#tags)). When both draw
 the same pin of the same half, it is refused with that pin named.
 
-Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,
+Single pins and pin pairs can also be placed from the Symbol library (`socket4`, `plug4`, `pinpair`,
 `pins`, `pinp`, and others); give **Device** to join an existing connector.
 
 ## Types

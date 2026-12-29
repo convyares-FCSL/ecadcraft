@@ -222,7 +222,7 @@ fn screenshots_of_the_properties_card() {
     h.state_mut().open_inspector();
     h.run_steps(6);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-1.05-ours.png"));
-    // 1.11: placing a contactor coil, the picker folded.
+    // 1.11: placing a contactor coil.
     h.state_mut().cad.session.set_selection(Vec::new());
     h.state_mut().open_inspector();
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
@@ -249,7 +249,7 @@ fn placing_a_coil_shows_the_device_about_to_be_placed() {
     h.state_mut().open_inspector();
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
     h.run_steps(4);
-    assert_eq!(h.state().picker_shown(), ecad_app::shell::placing::Shown::Chip);
+    assert_eq!(h.state().placing_step(), ecad_app::shell::placing::Step::Point);
     let sub = h.query_by_id(inspector::HEAD_SUB).is_some();
     assert!(sub, "the symbol and 'not placed yet'");
     assert!(h.query_by_id(inspector::CHANGES).is_some(), "what this click changes");

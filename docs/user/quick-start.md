@@ -34,13 +34,13 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
 
 ## First drawing
 
-![The symbol picker with coil typed in it](../images/guides/quick-start-picker.png)
+![The Symbol library with coil typed in its search](../images/guides/quick-start-symbol-library.png)
 
-1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Home), or **A**. The picker opens in the tool's card, at the top left.
-   Type `coil` and click the **Contactor / relay coil** tile. The picker folds to a small box that says `as -K01`. Click on
+1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Home), or **A**. The **Symbol library** opens at the left.
+   Type `coil` and click the **Contactor / relay coil** tile. **Device properties** at the right says what it will be: `-K01`. Click on
    the page to place it; press Esc when done, or each further click places another.
 2. **Place a contact of the same device.** Press **Device** again, type `no` and click the **NO contact** tile: it would be
-   a new device, `as -K02`. Press **P** to open the picker again. It now lists the devices the contact can join: click
+   a new device, `-K02`. Under **Place as**, Device properties lists the devices the contact can join: click
    `-K01`, then click beside the coil. Both symbols show `-K01`, and a small table under the coil says where the contact is.
 3. **Place a second device**: press **Device**, type `push`, click **Push button, NO** and click above the coil. It is `-S01`.
 4. **Wire them.** Press **W**. Move onto the lower connection point of the push button: a ring and its
@@ -50,7 +50,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
    number yet: **Number wires** gives it one ([Wire numbers](wires.md#wire-numbers)).
 5. **Look.** With no tool running, rest the pointer on the wire or a connection point: a tooltip
    names it and what it is connected to. Hovering changes nothing.
-6. **Turn.** While a symbol is on the pointer, **Rotate** in the line over the page turns it by 90°. One that is placed: click
+6. **Turn.** While a symbol is on the pointer, **Rotate** in Device properties turns it by 90°. One that is placed: click
    it, press **R**, click the point to turn it about, type `90` and press Enter.
 7. **Move and undo.** Click the coil, press **M**, click a point on it and then where that point goes: the wire
    end follows. [Move, turn, copy, delete](drawing.md#move-turn-copy-delete) has the other ways. Ctrl+Z undoes, Ctrl+Y redoes.

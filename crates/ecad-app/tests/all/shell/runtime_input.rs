@@ -4,7 +4,7 @@
 //! - Esc closes ECAD's dialogs (the name box, Renumber, Merge into main…) with nothing focused and from a text
 //!   field. The wheel's own case is `shell::wheel::esc_with_nothing_focused_…`.
 //! - W, Del, Enter, Space and Esc over the page, after a click on the page and after a panel button; P reopens
-//!   the picker after a click on the page. Each key acts once.
+//!   the Symbol library after a click on the page. Each key acts once.
 //! - Esc in a device's Tag field cancels the edit and leaves the running command alone.
 //! - A device copied with Ctrl+C / Ctrl+V and with COPY lands; no group change is refused.
 //! - A drawing dropped on the window is not opened, and Ctrl+Tab keeps the ECAD page on the canvas.
@@ -21,6 +21,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
@@ -298,31 +299,24 @@ fn page_keys_act_once_after_a_click_on_the_page_and_after_a_panel_button() {
 }
 
 #[test]
-fn the_picker_key_reopens_the_picker_after_a_click_on_the_page() {
-    use ecad_app::shell::placing::Shown;
-    let dir = temp("picker");
+fn another_symbol_is_asked_for_after_a_click_on_the_page() {
+    use ecad_app::shell::placing::Step;
+    let dir = temp("another-symbol");
     let mut h = demo(dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
-    assert_eq!(h.state().picker_shown(), Shown::Open);
-    let tile = {
-        use egui_kittest::kittest::NodeT;
-        h.get_all_by_label("Contactor / relay coil")
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .expect("its tile in the picker")
-    }
-    .rect()
-    .center();
+    assert_eq!(h.state().placing_step(), Step::Symbol);
+    let tile = h.get_by_id(&format!("{}.coil", ecad_app::shell::symbol_library::TILE)).rect().center();
     click_at(&mut h, tile, PointerButton::Primary);
-    assert_eq!((running(&h).as_deref(), h.state().picker_shown()), (Some("place"), Shown::Chip));
-    // A click on the page places the coil; the tool goes on with the chip.
+    assert_eq!((running(&h).as_deref(), h.state().placing_step()), (Some("place"), Step::Point));
+    // A click on the page places the coil; the tool goes on.
     let devices = doc(&mut h).devices().len();
     let b = blank(&h);
     click_at(&mut h, b, PointerButton::Primary);
     assert_eq!(doc(&mut h).devices().len(), devices + 1, "the click placed a coil");
-    assert_eq!((running(&h).as_deref(), h.state().picker_shown()), (Some("place"), Shown::Chip));
+    assert_eq!((running(&h).as_deref(), h.state().placing_step()), (Some("place"), Step::Point));
     keys(&mut h, Modifiers::NONE, Key::P);
-    assert_eq!(h.state().picker_shown(), Shown::Open, "P opens the picker again");
+    assert_eq!(h.state().placing_step(), Step::Symbol, "P asks for another symbol");
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
     drop(h);

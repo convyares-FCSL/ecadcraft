@@ -385,6 +385,8 @@ pub struct ShellState {
     pub last_export: crate::commands::ribbon::TableExport,
     /// What Multi-wire drew last: its choices the next time.
     pub wire_set: ecad_engine::wires::multi::Choice,
+    /// The strip and the type Terminal placed last.
+    pub terminal: crate::shell::terminal_card::Kept,
     /// Where the tool card stands and how large it is.
     pub tool_card: crate::shell::tool_card::Kept,
     /// The person's favourite symbols, in every project, in the order they were added.
@@ -424,8 +426,9 @@ pub struct ShellState {
     pub grid: bool,
     /// The grid is drawn as lines, not dots.
     pub grid_lines: bool,
-    /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
-    pub points: bool,
+    /// Every connection point's ring is shown (View ▸ Points, the bottom bar's Points), per person; the screen only. Hidden, a
+    /// ring still shows under the pointer and while a tool that needs the points runs.
+    pub points_shown: bool,
     /// A symbol placed is wired to the free points it faces (the bottom bar's Join in line), per person.
     pub join_in_line: bool,
     /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
@@ -498,6 +501,7 @@ impl Default for ShellState {
             table_export: None,
             last_export: Default::default(),
             wire_set: Default::default(),
+            terminal: Default::default(),
             tool_card: Default::default(),
             favourites: Vec::new(),
             bar_drag: None,
@@ -507,7 +511,7 @@ impl Default for ShellState {
             print: Default::default(),
             grid: true,
             grid_lines: false,
-            points: true,
+            points_shown: false,
             join_in_line: true,
             join_in_line_mm: ecad_electrical::wires::facing::WITHIN_MM,
             theme: crate::shell::theme::Choice::default(),

@@ -361,7 +361,9 @@ impl Wire {
                 Ok(step)
             }
             Input::Keyword(k) if k == "Undo" => {
-                self.back(s);
+                if self.takes_back(s) {
+                    self.back(s);
+                }
                 Ok(Step::Continue)
             }
             Input::Enter => match self.points.len() {
@@ -422,15 +424,14 @@ impl Interactive for Wire {
             let names = read(s, |p, _| {
                 let doc = p.ledger.document();
                 Ok(ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect::<Vec<_>>())
-            })
-            .unwrap_or_default();
-            let mut p = Prompt::new(format!("Wire type for new wires [auto/{}]", names.join("/")), Accept::TEXT);
-            p.default = Some("auto".into());
-            return p;
+            });
+            // Whole names to pick from: `auto` is no option with a short form, which a type could be called.
+            let offered = std::iter::once("auto".to_string()).chain(names.unwrap_or_default()).collect();
+            return Prompt::new("Wire type for new wires", Accept::TEXT).offer(offered).default("auto");
         }
         if self.asking_potential {
             let names = read(s, |p, _| Ok(crate::wires::commands::potential_choices(p))).unwrap_or_default();
-            // The potentials are the prompt's keywords: chips to click in the intent line.
+            // The potentials are the prompt's keywords, to pick in the tool card.
             let keys: Vec<&str> = names.iter().map(String::as_str).collect();
             let mut p = Prompt::new("Potential for new wires", Accept::TEXT).kw(&keys);
             p.default = Some(wire_potential(s).unwrap_or_else(|| "auto".into()));
@@ -458,15 +459,16 @@ impl Interactive for Wire {
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "wire", |s| self.step(s, i))
     }
+    fn takes_back(&self, _s: &Session) -> bool {
+        self.asking_potential || self.asking_wire_type || !self.points.is_empty()
+    }
     /// Closes a question, or takes back the last click and the corners it put in.
-    fn back(&mut self, _s: &mut Session) -> bool {
+    fn back(&mut self, _s: &mut Session) {
         if self.asking_potential || self.asking_wire_type {
             (self.asking_potential, self.asking_wire_type) = (false, false);
-            return true;
+            return;
         }
-        if self.points.pop().is_none() {
-            return false;
-        }
+        self.points.pop();
         self.corner.pop();
         while self.corner.last() == Some(&true) {
             self.points.pop();
@@ -475,7 +477,6 @@ impl Interactive for Wire {
         if self.points.is_empty() {
             self.restart();
         }
-        true
     }
     /// Another tool starting with a line begun: it is dropped, and the person is told so.
     fn cancelled(&mut self, s: &mut Session) {

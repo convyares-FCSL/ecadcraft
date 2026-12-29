@@ -121,6 +121,8 @@ A tool that asks something besides a click asks it in **one card** (`ecad-app` `
 - A tool with settings gives a function that draws its lines, one `control::row` for each setting, from the shared controls. It
   draws no frame, head, close cross or Enter, and never asks where the card stands.
 - `asked` adds what the prompt still asks under them; the tool names the options its own lines already have.
+- Two to four choices are buttons side by side, more are a list, by full names (`tool_card::pick`). A prompt's option that is a short
+  form gets its name with `Prompt::named`.
 - Enter and Cancel come by themselves where a prompt takes no click. Enter is the page's Enter; Cancel and the cross end the tool, where Escape first takes back a step.
 - The card never takes the keyboard: lines never call `request_focus`. What is typed over the page goes to the prompt.
 - Place and size are the card's, kept for each person (`ShellState::tool_card`). Lines ask how much room they have (`Lines`).
