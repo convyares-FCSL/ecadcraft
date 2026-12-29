@@ -13,7 +13,9 @@
     "shell.reference_card.cable": "Cable",
     "shell.reference_card.number": "Number",
     "shell.reference_card.first_end": "First end",
-    "prompt.references.interact.add.other_end": "Click the other end, on any page, or pick one that waits"
+    "prompt.references.interact.add.other_end": "Click the other end, on any page, or pick one that waits",
+    "shell.reference_card.enter_puts_it_on_selected": "Enter puts an end on what is selected, or click another place.",
+    "prompt.references.interact.add.selected": "Press Enter to put it on what is selected, or click a wire, a cable or a free place"
   },
   "fr": {
     "shell.reference_card.join_two_ends": "Relier deux extrémités",
@@ -29,7 +31,9 @@
     "shell.reference_card.cable": "Câble",
     "shell.reference_card.number": "Numéro",
     "shell.reference_card.first_end": "Première extrémité",
-    "prompt.references.interact.add.other_end": "Cliquer sur l’autre extrémité, sur n’importe quelle page, ou en choisir une en attente"
+    "prompt.references.interact.add.other_end": "Cliquer sur l’autre extrémité, sur n’importe quelle page, ou en choisir une en attente",
+    "shell.reference_card.enter_puts_it_on_selected": "Entrée place une extrémité sur la sélection ; sinon cliquez ailleurs.",
+    "prompt.references.interact.add.selected": "Appuyer sur Entrée pour le placer sur la sélection, ou cliquer sur un fil, un câble ou un endroit libre"
   },
   "de": {
     "shell.reference_card.join_two_ends": "Zwei Enden verbinden",
@@ -45,6 +49,8 @@
     "shell.reference_card.cable": "Kabel",
     "shell.reference_card.number": "Nummer",
     "shell.reference_card.first_end": "Erstes Ende",
-    "prompt.references.interact.add.other_end": "Das andere Ende anklicken, auf einer beliebigen Seite, oder ein wartendes wählen"
+    "prompt.references.interact.add.other_end": "Das andere Ende anklicken, auf einer beliebigen Seite, oder ein wartendes wählen",
+    "shell.reference_card.enter_puts_it_on_selected": "Enter setzt ein Ende auf das Gewählte, oder klicken Sie eine andere Stelle an.",
+    "prompt.references.interact.add.selected": "Enter drücken, um ihn auf das Gewählte zu setzen, oder Ader, Kabel oder freie Stelle anklicken"
   }
 }

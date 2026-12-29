@@ -49,6 +49,11 @@ impl App {
         self.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case(TOOL))
     }
 
+    /// Whether Enter puts an end on what was selected when the tool started.
+    pub(crate) fn reference_on_selected(&mut self) -> bool {
+        self.reference_running() && self.reference_choice(|p| p.defaults.reference.selected) == Some(true)
+    }
+
     fn reference_choice<R>(&mut self, f: impl FnOnce(&mut ecad_engine::Project) -> R) -> Option<R> {
         self.project.clone()?.configure(&mut self.cad.session, f).ok()
     }
@@ -84,11 +89,12 @@ impl App {
         let picking = prompt.accept.point && prompt.accept.text;
         match &was.first {
             Some(first) => first_end(ui, first),
+            None if !picking => {}
             None => {
-                let mut at = usize::from(choice.one);
-                let words = [tr!("shell.reference_card.join_two_ends"), tr!("shell.reference_card.one_end")];
+                let mut at = usize::from(!choice.one);
+                let words = [tr!("shell.reference_card.one_end"), tr!("shell.reference_card.join_two_ends")];
                 if Segmented::new(&mut at, &words).name(WHAT).fill_width().show(ui).response.changed() {
-                    choice.one = at == 1;
+                    choice.one = at == 0;
                 }
             }
         }
@@ -104,6 +110,9 @@ impl App {
             // What the tool holds of the first end stays.
             self.reference_choice(|p| p.defaults.reference = choice);
             ui.ctx().request_repaint();
+        }
+        if was.selected {
+            prim::body(ui, tr!("shell.reference_card.enter_puts_it_on_selected"), false);
         }
         let picked = if picking { self.waiting_list(ui, &read.ends, was.first.is_some()) } else { None };
         if !picking {

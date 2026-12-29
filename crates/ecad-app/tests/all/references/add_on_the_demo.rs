@@ -1,21 +1,17 @@
-//! Add reference by hand on the demo, one end for now: To or From is asked with buttons, the one that can't be is greyed, and
-//! the end is linked to the one that is picked, or waits.
+//! Add reference by hand on the demo, one end alone: the card says which way it goes, one click places it, and it waits. Only
+//! what is not known is asked: where a cable typed by its tag stands. See docs/user/references.md, "Add a reference".
 
+use ecad_app::shell::reference_card::DIRECTION;
 use ecad_electrical::continuations::waits;
 use ecad_model::connectivity::derive::cable_references;
 use ecad_model::objects::aid::ReferenceDirection::{From, To};
 use ecad_model::{Aid, CableId, Document};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use crate::common::ById;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo, ribbon};
-
-/// The button of the line called `label`.
-fn chip(h: &mut H, label: &str) {
-    h.query_all_by_label(label).last().unwrap_or_else(|| panic!("{label}")).click();
-    h.run_steps(4);
-}
 
 fn asked(h: &H) -> String {
     h.state().cad.session.current_prompt().map(|p| p.message).unwrap_or_default()
@@ -33,7 +29,7 @@ fn cable(d: &Document) -> CableId {
 }
 
 #[test]
-fn a_cable_and_a_wire_are_asked_the_same_from_the_ribbon() {
+fn one_end_goes_the_way_the_card_says_and_is_not_asked_again() {
     let (_tmp, mut h, _) = demo("add-reference");
     let k = cable(&doc(&mut h));
     let page = h.state_mut().cad.run("newpage", json!({"title": "Far"})).unwrap()["page"].as_str().unwrap().to_string();
@@ -43,17 +39,14 @@ fn a_cable_and_a_wire_are_asked_the_same_from_the_ribbon() {
 
     // The cable: not on this page, so it can only arrive here.
     ribbon(&mut h, "Add reference");
-    h.state_mut().cad.session.cmdline("OneEnd").unwrap();
+    assert!(h.query_by_id(&format!("{DIRECTION}.to")).is_some(), "the card starts on one end, with its direction");
     h.state_mut().cad.session.cmdline("-W01").unwrap();
     h.run_steps(4);
-    assert_eq!(asked(&h), "Does it leave here (To) or arrive here (From)?");
-    let to = h.query_all_by_label("To").last().expect("To stands in the line");
-    assert!(to.accesskit_node().is_disabled(), "greyed, not left out");
-    chip(&mut h, "From");
     let before = cable_references(&doc(&mut h)).iter().filter(|r| r.cable == k).count();
     if asked(&h) == "Which end is it linked to?" {
-        chip(&mut h, "None yet");
+        h.state_mut().cad.session.cmdline("None yet").unwrap();
     }
+    assert_eq!(asked(&h), "Specify reference point");
     click(&mut h, 200.0, 150.0);
     let d = doc(&mut h);
     let ends: Vec<_> = cable_references(&d).into_iter().filter(|r| r.cable == k).collect();
@@ -61,12 +54,24 @@ fn a_cable_and_a_wire_are_asked_the_same_from_the_ribbon() {
     let new = ends.iter().find(|r| r.page == page).expect("its end is on this page");
     assert!(new.direction == From && new.orphan, "{new:?}");
 
-    // A wire, at a free place: the same words, and it waits.
+    // At a free place one click is all; the choice holds for the next one.
     ribbon(&mut h, "Add reference");
+    let waiting = |h: &mut H, way| {
+        let d = doc(h);
+        let made = d
+            .aids()
+            .iter()
+            .filter(|(id, a)| matches!(a, Aid::Continuation { name: None, direction, .. } if *direction == Some(way)) && waits(&d, **id));
+        made.count()
+    };
+    let (to, from) = (waiting(&mut h, To), waiting(&mut h, From));
     click(&mut h, 100.0, 100.0);
-    assert_eq!(asked(&h), "Does it leave here (To) or arrive here (From)?");
-    chip(&mut h, "To");
-    let d = doc(&mut h);
-    let made = d.aids().iter().any(|(id, a)| matches!(a, Aid::Continuation { name: None, direction: Some(To), .. }) && waits(&d, *id));
-    assert!(made, "an arrow that leaves, and waits");
+    assert_eq!(waiting(&mut h, To), to + 1, "an arrow that leaves, and waits");
+    h.get_by_id(&format!("{DIRECTION}.from")).click();
+    h.run_steps(4);
+    for y in [120.0, 140.0] {
+        click(&mut h, 100.0, y);
+    }
+    assert_eq!(waiting(&mut h, From), from + 2);
+    assert!(h.query_by_label("Does it leave here (To) or arrive here (From)?").is_none());
 }

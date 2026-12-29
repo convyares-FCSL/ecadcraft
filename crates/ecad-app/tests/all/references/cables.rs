@@ -64,7 +64,7 @@ fn the_reference_tools_start_their_prompts() {
     let mut h = harness_for(new_app());
     let firsts = [
         // No reference waits for its other end: no default is offered.
-        ("Add Reference", "addreference", "Click a wire, a cable or a free place, or type a cable or a name or [OneEnd/List]:"),
+        ("Add Reference", "addreference", "Click a wire, a cable or a free place, or type a cable or a name or [TwoEnds/From/List]:"),
         ("Go to Reference", "cablegoto", "Select a reference:"),
     ];
     for (label, id, first) in firsts {
@@ -129,16 +129,8 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     common::press(&mut h, "Add Reference");
     h.run_steps(3);
     let t = h.state_mut();
-    t.cad.session.cmdline("OneEnd").unwrap();
-    app_click(t, 30.0, 7.5);
-    // To or From is asked for.
-    h.run_steps(2);
-    assert!(h.query_all_by_label("To").next().is_some() && h.query_all_by_label("From").next().is_some(), "both are buttons in the line");
-    let t = h.state_mut();
-    assert_eq!(app_prompt(t), "Does it leave here (To) or arrive here (From)? [To/From/Undo] <To>:");
-    t.cad.session.cmdline("To").unwrap();
-    assert_eq!(app_prompt(t), "Specify reference point or [Undo]:");
-    app_click(t, 65.0, 5.0);
+    // One click on the slash, nearer the loose ends at its right.
+    app_click(t, 31.0, 7.5);
     assert!(t.cad.session.running.is_none());
     assert!(t.cad.session.log.iter().any(|l| l.starts_with("Reference of cable -C01 (To) placed on page 1.")));
     assert!(t.submit_command(r#"newpage {"title":"Field"}"#).is_none());
@@ -554,20 +546,13 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     }
     tag_page(&mut h, supply, "K1");
     zoom_e(&mut h);
-    // Add Reference, one end: click the slash, To, then just right of the wire ends.
+    // Add Reference, one end: click the slash, nearer the right ends of the wires.
     let before = head(&mut h);
     common::press(&mut h, "Add Reference");
     h.run_steps(3);
     assert!(prompt(&h).starts_with("Click a wire, a cable or a free place"), "{}", prompt(&h));
-    h.state_mut().cad.session.cmdline("OneEnd").unwrap();
-    h.run_steps(2);
-    let slash = screen(&h, 30.0, 7.5);
+    let slash = screen(&h, 30.6, 9.8);
     click(&mut h, slash);
-    h.state_mut().cad.session.cmdline("To").unwrap();
-    h.run_steps(2);
-    assert!(prompt(&h).starts_with("Specify reference point"), "{} at {slash:?}: {}", prompt(&h), said(&h));
-    let at = screen(&h, 65.0, 5.0);
-    click(&mut h, at);
     assert!(h.state().cad.session.running.is_none(), "the command ends: {}", said(&h));
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(said(&h).contains("Reference of cable -C01 (To) placed on page 1."), "{}", said(&h));

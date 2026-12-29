@@ -1,7 +1,7 @@
 //! What Add Reference makes next: two ends joined or one alone, which way one goes, what the end is for, and the first end
 //! while its other one is chosen.
 //!
-//! The choice is a session default of the project: the tool reads it at each step and the window's card changes it. The
+//! The choice is a session default of the project, one end To elsewhere until it is changed: the tool reads it at each step and the window's card changes it. The
 //! first end is the running tool's. Showing another page ends a tool, so the window asks for it to be kept
 //! ([`Choice::keep_first`]) and starts the tool again there; started any other way, it begins with none.
 //! An agent's `addreference` names everything itself and never reads it.
@@ -15,12 +15,14 @@ use ecad_model::{CableId, Document, PageId, Pt, RepresentationId};
 pub struct Choice {
     /// One end alone; else two ends are joined.
     pub one: bool,
-    /// Which way an end made alone goes, offered first.
+    /// Which way an end made alone goes.
     pub direction: ReferenceDirection,
     /// What the end placed next is for (`TO PSU`); taken with it.
     pub description: String,
     /// The first end, while its other one is chosen.
     pub first: Option<First>,
+    /// Something was selected when the tool started: Enter puts an end on it.
+    pub selected: bool,
     /// The next start of the tool goes on with `first`.
     kept: bool,
 }
@@ -53,7 +55,7 @@ pub enum FirstEnd {
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { one: false, direction: ReferenceDirection::To, description: String::new(), first: None, kept: false }
+        Choice { one: true, direction: ReferenceDirection::To, description: String::new(), first: None, selected: false, kept: false }
     }
 }
 
@@ -66,6 +68,7 @@ impl Choice {
 
     /// The tool is given up: its first end goes, unless it is kept for the next start.
     pub(crate) fn give_up(&mut self) {
+        self.selected = false;
         if !self.kept {
             self.first = None;
         }
@@ -73,6 +76,7 @@ impl Choice {
 
     /// The first end the tool starts with.
     pub(crate) fn begin(&mut self) -> Option<First> {
+        self.selected = false;
         if !std::mem::take(&mut self.kept) {
             self.first = None;
         }

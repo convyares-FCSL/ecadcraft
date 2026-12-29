@@ -71,6 +71,7 @@ fn show(h: &mut H, page: PageId) {
 fn two_ends_clicked_on_two_pages_are_joined_in_one_step() {
     let (mut h, pages, lines) = two_pages(35_100);
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
     let head = h.head();
     next(&mut h, |c| c.description = "TO FIELD".into());
     click(&mut h, 40.0, 0.0);
@@ -111,6 +112,7 @@ fn an_end_placed_alone_is_found_by_its_description_or_page_and_joined() {
     h.activate(pages[1]);
     let _ = h.s.zoom_extents();
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
     click(&mut h, 40.0, 0.0);
     h.s.cmdline("nothing like it").unwrap();
     assert!(h.s.running.is_some() && arrows(&mut h).len() == 1, "a word that finds none is said, and nothing is guessed");
@@ -147,6 +149,7 @@ fn ends_of_two_potentials_are_joined_after_it_is_said() {
     }
     let _ = h.s.zoom_extents();
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
     click(&mut h, 40.0, 0.0);
     click(&mut h, 40.0, 20.0);
     assert!(prompt(&h).contains("24V") && prompt(&h).contains("0V") && prompt(&h).contains("Join them?"), "{}", prompt(&h));

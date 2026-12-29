@@ -138,6 +138,21 @@ A wire or a cable that goes on elsewhere, on another page or further along the s
 its **Cable** group, on the wheel of a cable and of a wire's free end, and in the search (also under
 cross-reference, continue and off-page).
 
+The [card](drawing.md#the-tool-card) starts on **One end** and keeps your last choice while you work.
+
+**One end.** One click places it, and it waits for its other end with a red `?` for its place.
+
+1. In the card choose **To**, it leaves here, or **From**, it arrives here.
+2. Click a wire near its loose end, a cable or a free place. The arrow goes on the wire's end; a cable's end goes just past the loose
+   ends of its wires, on the side you clicked. Where a cable has no loose end on the page, click where it goes as well.
+
+Wires or a cable you selected first get their ends when you press Enter, so that you can choose in the card before that.
+
+To finish one that waits, start **Add reference** and:
+
+- click the end that waits, then where the other one goes; or
+- pick it in the card's list, then click the other place. Type part of its number, name, description, place or page to find it.
+
 **Join two ends.** Click one end, then the other, on any page. While the tool runs you can open another page: the first end is kept.
 
 1. Click a wire near its loose end, a cable or a free place. On a wire the arrow goes on its end. For a cable, click where its reference goes as well.
@@ -145,19 +160,13 @@ cross-reference, continue and off-page).
 
 The first end leaves its page (**To**) and the other arrives (**From**).
 
-**One end.** Choose it in the [card](drawing.md#the-tool-card), and one end is placed alone: say **To**, it leaves here, or **From**, it
-arrives here. Its place shows a red `?` while it waits for its other end. To finish it, start **Add reference** and:
-
-- click the end that waits, then where the other one goes; or
-- click the new end first, then pick the one that waits in the card's list. Type part of its number, name, description, place or page to find it.
-
 **Description.** What the end is for, such as `TO PSU`: type it in the card before you click that end. It stands in front of the arrow, or past
 the flag of a cable. Each end has its own.
 
 **Two potentials.** Where the two wires carry different potentials, ECAD says which before it joins them, and joins them if you say **Yes**:
 they are one net then.
 
-Esc goes back to the first end, and again ends the tool. A wire or cable you selected first is taken without asking, several wires one after the other.
+Esc goes back to the first end, and again ends the tool. Joining two ends, a wire or cable you selected first is the first end, several wires one after the other.
 
 **Join by name.** Type a name, such as `24V`, instead of clicking the first end: the arrow then belongs with every arrow of that name, two or more. Type a
 cable's tag to take the cable.
@@ -180,7 +189,7 @@ A **cable reference** (more about [cables](cables.md)) marks where a cable's wir
 other wires of another page (its signal cores on one page, its power cores on another), you need no
 reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
-1. On the first page choose **Add reference** and **One end**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
+1. On the first page choose **Add reference**, **One end** and **To**, and click the cable. Until it is linked it shows `?`.
 2. On the other page choose **Add reference** and press Enter to take the cable that waits. Click
    where the cable arrives, then point the way the wires should run. ECAD draws short wires that are the same wires as on the
    first page, and a slash across them.
