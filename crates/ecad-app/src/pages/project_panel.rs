@@ -211,7 +211,7 @@ pub enum Action {
     /// Checks' **Set location** / **Set function**: select the device's symbol, so the
     /// inspector shows its row.
     GoToDevice(ecad_model::DeviceId),
-    /// Checks' **Choose part…**: select the device's symbol with its Parts (BOM) section open.
+    /// Checks' **Type its part…**: select the device's symbol with its Parts (BOM) section open.
     ChoosePart(ecad_model::DeviceId),
     /// Checks' **Show in Settings**: Settings ▸ Project info.
     ShowDesignations,

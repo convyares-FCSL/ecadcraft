@@ -515,6 +515,7 @@ impl App {
                 });
                 if let Some(rep) = rep {
                     let _ = self.goto_symbol(rep);
+                    self.leave_list();
                 }
             }
             A::ChoosePart(c) => {

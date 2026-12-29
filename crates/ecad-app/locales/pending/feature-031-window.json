@@ -3,18 +3,21 @@
     "inspector.properties_of": "Properties: {what}",
     "shell.ribbon.on_a_panel_page": "This is a panel layout page. Its tools are in {workspace}.",
     "shell.ribbon.not_a_panel_page": "This is not a panel layout page. Its tools are in {workspace}.",
-    "shell.ribbon.on_a_report_page": "This page is made from a list. Nothing is drawn on it."
+    "shell.ribbon.on_a_report_page": "This page is made from a list. Nothing is drawn on it.",
+    "checks.panel.type_part": "Type its part…"
   },
   "fr": {
     "inspector.properties_of": "Propriétés : {what}",
     "shell.ribbon.on_a_panel_page": "C'est une page d'implantation. Ses outils sont dans {workspace}.",
     "shell.ribbon.not_a_panel_page": "Ce n'est pas une page d'implantation. Ses outils sont dans {workspace}.",
-    "shell.ribbon.on_a_report_page": "Cette page est faite à partir d'une liste. On n'y dessine rien."
+    "shell.ribbon.on_a_report_page": "Cette page est faite à partir d'une liste. On n'y dessine rien.",
+    "checks.panel.type_part": "Saisir sa référence…"
   },
   "de": {
     "inspector.properties_of": "Eigenschaften: {what}",
     "shell.ribbon.on_a_panel_page": "Das ist eine Aufbauseite. Ihre Werkzeuge stehen unter {workspace}.",
     "shell.ribbon.not_a_panel_page": "Das ist keine Aufbauseite. Ihre Werkzeuge stehen unter {workspace}.",
-    "shell.ribbon.on_a_report_page": "Diese Seite wird aus einer Liste erzeugt. Darauf wird nichts gezeichnet."
+    "shell.ribbon.on_a_report_page": "Diese Seite wird aus einer Liste erzeugt. Darauf wird nichts gezeichnet.",
+    "checks.panel.type_part": "Artikel eingeben…"
   }
 }
