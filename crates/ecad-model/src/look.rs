@@ -270,10 +270,6 @@ impl Shown {
     }
 }
 
-/// The built-in run rule of a symbol: strip terminals and PLC channels show their tag once per
-/// run unless something narrower says otherwise.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum RunRule {
 crate::word_enum! {
     /// How [`ShownText`] is said to be shown: yes, no, on the first symbol of each run (a tag), or where it is another one than
     /// the symbol's page or box says (a location, a function).
@@ -406,6 +402,10 @@ impl ShownText {
     }
 }
 
+/// The built-in run rule of a symbol: strip terminals and PLC channels show their tag once per
+/// run unless something narrower says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RunRule {
     /// Any other symbol.
     #[default]
     None,

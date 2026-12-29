@@ -263,7 +263,6 @@ pub(crate) fn kind_font(doc: &Document, kind: TextKind) -> Option<&str> {
     (!f.eq_ignore_ascii_case(project)).then_some(f)
 }
 
-/// Whether a text of `kind` on `target` is shown: the narrowest level that has a
 /// Whether what `r` was read from is `target`'s own: the symbol, or its device. A symbol on the dotted line shows no text for
 /// what its page or the project says, as its other symbol says it already.
 fn holds(target: TextTarget, r: &ecad_model::registry::Resolved<'_>) -> bool {
@@ -271,6 +270,7 @@ fn holds(target: TextTarget, r: &ecad_model::registry::Resolved<'_>) -> bool {
     target.set != TextSet::Linked || matches!(r.from, Source::Symbol | Source::Object)
 }
 
+/// Whether a text of `kind` on `target` is shown: the narrowest level that has a
 /// value wins (symbol, device or conductor, page, project; for a symbol on the dotted line the first two); then what its
 /// symbol starts with ([`TextSet`]); then, for a
 /// tag with a run rule, the project's `text.tag.show.strip` / `.plc`, and for a description with one once per run; then

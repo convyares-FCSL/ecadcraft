@@ -254,7 +254,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // buys parts for its supply, motor and
     // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    assert_eq!(rows.len(), 41, "{rows:?}");
+    // Two descriptions are too long for their fixed places.
+    assert_eq!(rows.len(), 43, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 5, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(

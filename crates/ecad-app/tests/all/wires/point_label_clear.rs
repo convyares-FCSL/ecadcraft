@@ -35,6 +35,15 @@ fn a_terminals_number_stands_off_its_wires_on_the_demo() {
         run(&mut h, "printbook", json!({"path": to.join("terminal-numbers.pdf"), "scope": {"pages": "300"}}));
         run(&mut h, "exportdxf", json!({"scope": {"pages": "300"}, "folder": to.join("dxf")}));
     }
-    let on: Vec<_> = found.iter().filter(|f| matches!(f.fault, Fault::LabelOnWire | Fault::LabelOnLabel | Fault::LabelOnSymbol)).collect();
+    // A tag keeps its fixed place in rows this close, and Checks lists what it covers; a number is on no wire, symbol or number.
+    let tag = |t: &String| t.starts_with('-');
+    let on: Vec<_> = found
+        .iter()
+        .filter(|f| matches!(f.fault, Fault::LabelOnWire | Fault::LabelOnLabel | Fault::LabelOnSymbol) && !f.texts.iter().any(tag))
+        .collect();
     assert!(on.is_empty(), "{on:#?}");
+    let said: Vec<String> = crate::checks::text_over::rows(&mut h).iter().filter(|r| r.page == Some(page)).map(|r| r.which()).collect();
+    for f in found.iter().filter(|f| f.texts.iter().any(tag)) {
+        assert!(said.iter().any(|s| f.texts.iter().any(|t| s.starts_with(t.as_str()))), "Checks leaves out {f:?} of {said:#?}");
+    }
 }
