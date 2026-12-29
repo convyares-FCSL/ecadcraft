@@ -414,7 +414,7 @@ impl App {
                 let _ = self.pick_page(page);
             }
             A::OpenSheet(page, sheet) => {
-                self.to_a_page_tab();
+                self.show_a_page_tab();
                 self.show_sheet(page, sheet);
             }
             A::New => self.open_new_page_box(),

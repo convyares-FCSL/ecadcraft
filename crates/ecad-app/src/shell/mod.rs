@@ -580,12 +580,12 @@ impl App {
     /// # Errors
     /// As [`App::open_page_here`].
     pub(crate) fn pick_page(&mut self, page: PageId) -> Result<(), crate::AppError> {
-        self.to_a_page_tab();
+        self.show_a_page_tab();
         self.open_page_here(page)
     }
 
     /// Panels ▸ Layout, from Panels' tabs that show no page.
-    pub(crate) fn to_a_page_tab(&mut self) {
+    pub(crate) fn show_a_page_tab(&mut self) {
         if self.shell.state.workspace == Workspace::Panels && !self.main_is_page() {
             self.shell.state.set_tab(Tab::Layout);
         }
