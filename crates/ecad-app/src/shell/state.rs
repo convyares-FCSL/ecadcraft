@@ -139,7 +139,7 @@ impl Workspace {
             Workspace::Calculations => Icon::Power,
             Workspace::Release => Icon::WorkspaceRelease,
             Workspace::Library => Icon::WorkspaceLibrary,
-            Workspace::Simulation => Icon::ChevronsRight,
+            Workspace::Simulation => Icon::WorkspaceSimulation,
         }
     }
 
@@ -652,6 +652,9 @@ pub struct ProjectViews {
     /// What the person keeps for trying its circuit: their lists and the supply they gave.
     #[serde(skip_serializing_if = "crate::simulation::lists::View::is_empty")]
     pub simulation: crate::simulation::lists::View,
+    /// The test last open for its circuit, as the text of its file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub simulated_test: Option<String>,
     /// When it was last opened, as a counter (larger is more recent).
     pub opened: u64,
 }

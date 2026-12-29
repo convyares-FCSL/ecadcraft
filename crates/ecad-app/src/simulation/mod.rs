@@ -6,7 +6,8 @@
 //!   stays. While there is one the engine refuses every change of the project.
 //! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
 //!   selected and nothing is drawn.
-//! - The line over the page ([`bar`]) says what goes on; the right panel ([`panel`]) has **Operate** and **Watch** ([`lists`]).
+//! - The line over the page ([`bar`]) says what goes on; the right panel ([`panel`]) has **Operate** and **Watch** ([`lists`])
+//!   and a test built step by step ([`script`]).
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
 //!   its clock.
 //! - What it shows, its lists and the supply a person gave are the window's own, never the project's.
@@ -17,7 +18,11 @@ pub(crate) mod looks;
 pub(crate) mod mouse;
 pub(crate) mod paint;
 pub(crate) mod panel;
+mod ribbon;
 pub(crate) mod scene;
+pub mod script;
+mod sentence;
+mod steps;
 pub(crate) mod words;
 
 use std::collections::BTreeMap;
@@ -27,16 +32,13 @@ use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::read::Assumed;
 use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_engine::Project;
-use ecad_engine::simulation::{Shows, Trial};
+use ecad_engine::simulation::{NotDone, Shows, Trial};
 use ecad_model::palette::Color;
 use ecad_model::{PageId, PotentialId};
-use ecad_text_macros::tr;
 use eframe::egui::{self, Rect};
 
-use crate::commands::ribbon::SimulationRun;
 use crate::shell::Workspace;
 use crate::shell::app::App;
-use crate::shell::ribbon::Greyed;
 
 /// The supply offered before a person has given one.
 pub(crate) const FIRST_SUPPLY: &str = "400/230 V 3~ 50 Hz";
@@ -60,7 +62,6 @@ struct Held {
 }
 
 /// What the window keeps of the trial shown.
-#[derive(Default)]
 pub struct Simulation {
     /// A trial was begun here and is there still.
     is_on: bool,
@@ -74,10 +75,17 @@ pub struct Simulation {
     pub(crate) is_cutting: bool,
     held: Option<Held>,
     /// The list under **Supply lost** is open.
-    pub(crate) sources: bool,
+    sources: bool,
+    /// The list under **Speed** is open.
+    speeds: bool,
+    /// How many times as fast as real time it goes, also the next trial.
+    speed: f64,
     pub(crate) mouse: mouse::Mouse,
     pub(crate) bar: bar::Bar,
     pub(crate) panel: panel::Panel,
+    pub(crate) script: script::Editor,
+    /// What was clicked on the page last.
+    last: Option<Thing>,
     lists: lists::Lists,
     scene: Option<scene::Scene>,
     /// What the symbols of the page shown look like, and the trial and the page they are for.
@@ -87,6 +95,33 @@ pub struct Simulation {
     /// The drawing whose objects are left out of every pick.
     left_out: Option<(u64, u64)>,
     now: Now,
+}
+
+impl Default for Simulation {
+    fn default() -> Simulation {
+        Simulation {
+            is_on: false,
+            serial: 0,
+            shows: Shows::default(),
+            at: None,
+            is_cutting: false,
+            held: None,
+            sources: false,
+            speeds: false,
+            speed: 1.0,
+            mouse: Default::default(),
+            bar: Default::default(),
+            panel: Default::default(),
+            script: Default::default(),
+            last: None,
+            lists: Default::default(),
+            scene: None,
+            looks: None,
+            colours: None,
+            left_out: None,
+            now: Now::default(),
+        }
+    }
 }
 
 impl std::fmt::Debug for Simulation {
@@ -102,6 +137,8 @@ struct Now {
     is_running: bool,
     ms: u64,
     is_faulty: bool,
+    /// A test works the circuit.
+    is_testing: bool,
 }
 
 impl App {
@@ -129,17 +166,24 @@ impl App {
 
     /// Does something to the circuit, on the page shown.
     pub(crate) fn simulate_act(&mut self, act: Act) {
-        let page = self.panel.active;
-        let done = self.trial_mut(|p| p.trial_mut().map(|t| t.act_on(act, page)));
-        if let Some(Some(Err(why))) = done {
+        if let Err(why) = self.try_act(act) {
             self.refuse(crate::text::label(NAME), why.to_string(), None);
         }
+    }
+
+    /// [`App::simulate_act`], for one that says itself why it was not done.
+    fn try_act(&mut self, act: Act) -> Result<(), NotDone> {
+        let page = self.panel.active;
+        self.trial_mut(|p| p.trial_mut().map(|t| t.act_on(act, page))).flatten().unwrap_or(Ok(()))
     }
 
     /// Holds `thing` by `press` until the button of the mouse comes up; a `tap` lets go by itself.
     pub(crate) fn simulate_hold(&mut self, thing: Thing, press: Act, let_go: Act, tap: bool) {
         self.simulate_let_go();
-        self.simulate_act(press);
+        if let Err(why) = self.try_act(press) {
+            self.refuse(crate::text::label(NAME), why.to_string(), None);
+            return;
+        }
         let since_ms = self.trial(|_, t| t.run().now_ms()).unwrap_or(0);
         self.simulation.held = Some(Held { thing, let_go, since_ms, released: tap });
     }
@@ -166,6 +210,7 @@ impl App {
             return;
         }
         let there = self.trial(|_, _| ()).is_some();
+        self.read_script();
         if self.simulation.is_on && !there {
             // The project ended it: another state of it is shown, or another project.
             self.forget_simulation();
@@ -185,15 +230,24 @@ impl App {
         let was = self.simulation.now.moved;
         let read = self.trial(|p, t| {
             let moved = Some((serial, t.moved()));
-            let news = (moved != was).then(|| (bar::Said::of(p, t), t.is_faulty()));
-            (moved, t.is_running, t.run().now_ms(), news)
+            let news = (moved != was).then(|| (bar::Said::of(p, t), t.is_faulty(), t.outcome().cloned()));
+            (moved, t.is_running, t.run().now_ms(), t.is_testing(), news)
         });
-        let Some((moved, is_running, ms, news)) = read else { return };
+        let Some((moved, is_running, ms, is_testing, news)) = read else { return };
+        if self.simulation.now.is_testing && !is_testing {
+            // What was refused for the test's sake is possible again.
+            let refusal = &mut self.shell.tools.intent.refusal;
+            refusal.take_if(|r| r.why == NotDone::TestRuns.to_string());
+        }
         let now = &mut self.simulation.now;
-        (now.moved, now.is_running, now.ms) = (moved, is_running, ms);
-        if let Some((said, is_faulty)) = news {
+        (now.moved, now.is_running, now.ms, now.is_testing) = (moved, is_running, ms, is_testing);
+        if let Some((said, is_faulty, outcome)) = news {
             now.is_faulty = is_faulty;
+            self.simulation.script.at = said.test.as_ref().and_then(bar::TestSaid::at);
             self.simulation.bar.said = said;
+            if outcome.is_some() {
+                self.simulation.script.outcome = outcome;
+            }
         }
         let (page, view) = (self.panel.active, self.simulation_view());
         let mut lists = std::mem::take(&mut self.simulation.lists);
@@ -236,11 +290,12 @@ impl App {
     fn start_simulation(&mut self, is_running: bool) {
         let typed = self.simulation_view().supply;
         let incoming = typed.and_then(|s| ecad_electrical::devices::supply::read(&s).ok());
-        let shows = self.simulation.shows;
+        let (shows, speed) = (self.simulation.shows, self.simulation.speed);
         let begun = self.trial_mut(|p| {
             p.start_trial_with(&Assumed { incoming }).map(|t| {
                 t.is_running = is_running;
                 t.shows = shows;
+                t.set_speed(speed);
             })
         });
         match begun {
@@ -249,6 +304,7 @@ impl App {
                 self.simulation.is_on = true;
                 self.simulation.serial += 1;
                 self.read_simulation();
+                self.check_script();
             }
             Some(Err(why)) => self.refuse(crate::text::label(NAME), why.to_string(), None),
             None => {}
@@ -264,106 +320,16 @@ impl App {
     /// Drops what was kept of a trial that is no more.
     fn forget_simulation(&mut self) {
         let was = std::mem::take(&mut self.simulation);
-        self.simulation = Simulation { serial: was.serial, shows: was.shows, left_out: was.left_out, panel: was.panel, ..Default::default() };
+        self.simulation = Simulation {
+            serial: was.serial,
+            shows: was.shows,
+            speed: was.speed,
+            left_out: was.left_out,
+            panel: was.panel,
+            script: script::Editor { at: None, ..was.script },
+            ..Default::default()
+        };
         self.simulation.bar.supply = was.bar.supply;
-    }
-
-    /// Whether a button of the ribbon can run now, and why not.
-    pub(crate) fn simulation_run_enabled(&self, run: SimulationRun) -> Result<(), Greyed> {
-        let on = || if self.simulation.is_on { Ok(()) } else { Err(Greyed::from(tr!("simulation.press_run_first"))) };
-        match run {
-            SimulationRun::Run | SimulationRun::Step | SimulationRun::Flow | SimulationRun::Potentials | SimulationRun::Figures => Ok(()),
-            SimulationRun::Pause | SimulationRun::Reset | SimulationRun::Stop | SimulationRun::Cut | SimulationRun::SupplyLost => on(),
-            SimulationRun::MendAll => {
-                on().and_then(|()| if self.simulation.now.is_faulty { Ok(()) } else { Err(Greyed::from(tr!("simulation.nothing_to_mend"))) })
-            }
-        }
-    }
-
-    /// Whether a button of the ribbon is lit.
-    pub(crate) fn simulation_run_lit(&self, run: SimulationRun) -> bool {
-        let s = &self.simulation;
-        match run {
-            SimulationRun::Run => s.is_on && s.now.is_running,
-            SimulationRun::Pause => s.is_on && !s.now.is_running,
-            SimulationRun::Cut => s.is_cutting,
-            SimulationRun::SupplyLost => s.sources || s.bar.said.sources.iter().any(|(_, _, there)| !there),
-            SimulationRun::Flow => s.shows.flow,
-            SimulationRun::Potentials => s.shows.potentials,
-            SimulationRun::Figures => s.shows.figures,
-            SimulationRun::Step | SimulationRun::Reset | SimulationRun::Stop | SimulationRun::MendAll => false,
-        }
-    }
-
-    /// Runs a button of the ribbon.
-    pub fn simulation_run(&mut self, run: SimulationRun) {
-        let is_on = self.simulation.is_on;
-        match run {
-            SimulationRun::Run | SimulationRun::Pause if is_on => {
-                let is_running = run == SimulationRun::Run;
-                self.trial_mut(|p| p.trial_mut().map(|t| t.is_running = is_running));
-            }
-            SimulationRun::Run => self.start_simulation(true),
-            SimulationRun::Step => {
-                if !is_on {
-                    self.start_simulation(false);
-                }
-                self.trial_mut(|p| p.trial_mut().map(Trial::step));
-            }
-            SimulationRun::Reset => {
-                self.simulation.held = None;
-                self.trial_mut(|p| p.trial_mut().map(Trial::reset));
-            }
-            SimulationRun::Stop => self.stop_simulation(),
-            SimulationRun::Pause => {}
-            SimulationRun::Cut => self.simulation.is_cutting = is_on && !self.simulation.is_cutting,
-            SimulationRun::SupplyLost => self.simulation.sources = true,
-            SimulationRun::MendAll => _ = self.trial_mut(|p| p.trial_mut().map(Trial::mend_all)),
-            SimulationRun::Flow | SimulationRun::Potentials | SimulationRun::Figures => {
-                let shows = &mut self.simulation.shows;
-                match run {
-                    SimulationRun::Flow => shows.flow = !shows.flow,
-                    SimulationRun::Potentials => shows.potentials = !shows.potentials,
-                    _ => shows.figures = !shows.figures,
-                }
-                let shows = *shows;
-                self.trial_mut(|p| p.trial_mut().map(|t| t.shows = shows));
-            }
-        }
-        self.read_simulation();
-    }
-
-    /// Each supply with a tick while it is there, under the button at `under` while the list is open.
-    pub(crate) fn sources_popup(&mut self, ui: &egui::Ui, under: Rect) {
-        if !self.simulation.sources {
-            return;
-        }
-        let sources = self.simulation.bar.said.sources.clone();
-        let mut set = None;
-        egui::Popup::new(egui::Id::unique("ecad.simulation.sources"), ui.ctx().clone(), under, ui.layer_id())
-            .kind(egui::PopupKind::Menu)
-            .open_bool(&mut self.simulation.sources)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                ecad_widgets::prim::caption(ui, tr!("simulation.supplies"));
-                for (thing, name, there) in &sources {
-                    let mut lost = !there;
-                    let words = tr!("simulation.supply_lost", name = name.clone());
-                    if ecad_widgets::prim::Checkbox::new(&mut lost, &words).show(ui).changed() {
-                        set = Some((*thing, lost));
-                    }
-                }
-                if sources.is_empty() {
-                    ecad_widgets::prim::body(ui, tr!("simulation.no_supplies"), true);
-                }
-            });
-        if crate::shell::keys::escape_pressed(ui.ctx()) {
-            self.simulation.sources = false;
-        }
-        if let Some((thing, lost)) = set {
-            self.trial_mut(|p| p.trial_mut().map(|t| t.lose(thing, lost)));
-            self.read_simulation();
-        }
     }
 
     /// Escape in Simulation: closes what is open over the page, then ends cutting. Whether it did something.
@@ -389,7 +355,9 @@ impl App {
         }
         let is_wrong = !self.simulation.bar.said.troubles.is_empty();
         if self.simulation.now.is_running {
-            ui.ctx().request_repaint_after(if moves { MOVING } else { TICKING });
+            // A fast one, and a test, have something new in every picture.
+            let is_quick = moves || self.simulation.now.is_testing || self.simulation.speed > 1.0;
+            ui.ctx().request_repaint_after(if is_quick { MOVING } else { TICKING });
         } else if is_wrong {
             ui.ctx().request_repaint_after(FLASHING);
         }

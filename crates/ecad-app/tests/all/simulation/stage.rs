@@ -215,3 +215,50 @@ impl Stage {
         })
     }
 }
+
+impl Stage {
+    /// The value of the thing called `name`. `None`: it has none.
+    pub(super) fn value(&mut self, name: &str) -> Option<String> {
+        let project = self.h.state().project().unwrap().clone();
+        let session = &mut self.h.state_mut().cad.session;
+        let of = |t: &Trial| {
+            let run = t.run();
+            let all = (0..run.circuit().devices.len()).map(Part);
+            let mut things = all.flat_map(|p| (0..16).flat_map(move |n| [Thing::Part(p), Thing::Output(p, n), Thing::Input(p, n)]));
+            let thing = things.find(|x| t.name(*x) == name).unwrap_or_else(|| panic!("no {name}"));
+            run.value(thing).map(|v| v.to_string())
+        };
+        project.read(session, |p, _| p.trial().and_then(of)).unwrap()
+    }
+
+    /// A page with a pressure transmitter of 0..10 bar in its loop into an analogue input, and an analogue output wired to the other.
+    pub(super) fn analogue_page(&mut self) -> PageId {
+        self.run("newpage", json!({"title": "Analogue"}));
+        let page = *doc(&mut self.h).page_order().last().unwrap();
+        self.show(page);
+        let rows = "M;common;0-1\nL+;supply in;0-1;A";
+        for (symbol, tag, x, texts) in
+            [("plcao", "A93", 265.0, ["Speed setpoint", "Spare"]), ("plcai", "A94", 345.0, ["Line pressure", "Speed setpoint read back"])]
+        {
+            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag}));
+            self.run("plcterminals", json!({"slot": format!("-{tag}"), "rows": rows}));
+            for (i, text) in texts.into_iter().enumerate() {
+                self.run("plcchannel", json!({"slot": format!("-{tag}"), "channel": i, "text": text}));
+            }
+            self.arrow_over(page, "24V", tag, "L+", 200.0);
+            self.arrow_over(page, "0V", tag, "M", 200.0);
+        }
+        self.run("place", json!({"symbol": "pressuretx", "at": [105.0, 205.0], "tag": "B91"}));
+        for (key, value) in [("rating.signal", "4..20 mA"), ("rating.range", "0..10 bar")] {
+            self.run("setprop", json!({"device": "-B91", "key": key, "value": value}));
+        }
+        self.arrow_over(page, "24V", "B91", "+", 240.0);
+        let low = self.pin(page, "B91", "-");
+        self.run("wire", json!({"points": [low, [low[0], 140.0]]}));
+        self.run("wire", json!({"points": [[185.0, 220.0], [185.0, 140.0]]}));
+        for (slot, point, x, y) in [("-A94", "I+", low[0], 150.0), ("-A93", "+", 185.0, 210.0), ("-A94", "I+", 185.0, 150.0)] {
+            self.run("plcchannels", json!({"slot": slot, "point": point, "from": [x - 8.0, y], "to": [x + 8.0, y]}));
+        }
+        page
+    }
+}

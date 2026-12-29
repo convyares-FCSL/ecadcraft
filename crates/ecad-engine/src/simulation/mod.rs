@@ -6,6 +6,8 @@
 //! - **The project does not change while it runs.** Every edit, undo and redo, of the person or an agent, is refused with [`REFUSAL`]
 //!   where a past state shown read-only refuses it too ([`Project::view_refusal`]).
 //! - Closing the project, opening a revision or a point of the history, a merge and another branch end it.
+//! - **A test** ([`tests`]) drives the trial while it runs: the circuit shown is the test's, and what a person does is refused
+//!   ([`NotDone::TestRuns`]). When it is over the circuit stands as the test left it.
 //! - It knows no clock: whoever shows it hands it the time that went by ([`Trial::advance`]).
 //! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
@@ -15,6 +17,7 @@
 //! What a line, a symbol or a click means is `ecad-electrical`'s
 //! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
 
+pub mod tests;
 pub mod things;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +29,8 @@ use ecad_electrical::circuits::simulation::names::Named;
 use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
 use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_with};
 use ecad_electrical::circuits::simulation::run::{Act, Refused, Run, Source};
+use ecad_electrical::circuits::simulation::script::Outcome;
+use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_model::{PageId, Pt, WireId};
 
 use crate::ProjectError;
@@ -37,8 +42,18 @@ use crate::project::Project;
 pub const REFUSAL: &str = "The drawing can't be changed while the simulation runs.";
 const PAST: &str = "An earlier state of the project is shown. Go back to the current one to simulate it.";
 
-/// The most milliseconds of the circuit that pass in one call, so that a slow frame never holds the window up.
-pub const MOST_MS: u32 = 250;
+/// Why something was not done to a trial.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum NotDone {
+    #[error("A test is running. Stop it to work the circuit by hand.")]
+    TestRuns,
+    #[error(transparent)]
+    Refused(#[from] Refused),
+}
+
+/// The most milliseconds of the circuit that pass in one call, so that a slow frame never holds the window up. A frame at the highest
+/// speed is within it.
+pub const MOST_MS: u32 = 500;
 /// The milliseconds of a single step: what a contactor takes to pull in.
 pub const STEP_MS: u32 = 20;
 /// How slow and how fast it can go, as times real time.
@@ -84,7 +99,11 @@ pub struct Trial {
     read: Read,
     index: Index,
     named: Named,
+    /// The circuit as it stands while no test drives it: [`Trial::run`] is the one that is shown.
     run: Run,
+    test: Option<Box<tests::Test>>,
+    /// What came of the test that runs, or that was the last thing done.
+    outcome: Option<Arc<Outcome>>,
     /// Time passes. A paused one still takes what a person does.
     pub is_running: bool,
     speed: f64,
@@ -109,6 +128,8 @@ impl Trial {
             index: Index::of(doc, &read),
             named: Named::of(doc, &read),
             run: Run::new(read.circuit.clone(), Figures::default()),
+            test: None,
+            outcome: None,
             read,
             is_running: true,
             speed: 1.0,
@@ -129,13 +150,22 @@ impl Trial {
 
     /// The circuit as it stands: its states, notices and why something is off.
     pub fn run(&self) -> &Run {
-        &self.run
+        self.test.as_ref().map_or(&self.run, |t| t.run())
     }
 
-    /// Everything as drawn, at time 0. It goes on running or stays paused, at the same speed.
+    /// Everything as drawn, at time 0. It goes on running or stays paused, at the same speed. A test ends.
     pub fn reset(&mut self) {
+        self.test = None;
+        self.outcome = None;
         self.run.reset();
+        self.begin_anew();
+    }
+
+    /// Forgets what was done to the circuit and what was shown of it.
+    fn begin_anew(&mut self) {
         self.left_ms = 0.0;
+        // Another run counts its solutions for itself.
+        self.pages.values_mut().for_each(|kept| kept.solved = 0);
         self.failed.clear();
         self.lost.clear();
         self.cut_on.clear();
@@ -181,7 +211,11 @@ impl Trial {
         if ms == 0 {
             return false;
         }
-        self.run.advance(ms);
+        if self.test.is_some() {
+            self.advance_test(ms);
+        } else {
+            self.run.advance(ms);
+        }
         self.moved += 1;
         true
     }
@@ -189,17 +223,21 @@ impl Trial {
     /// Does something to the circuit, also while it is paused.
     ///
     /// # Errors
-    /// As [`Run::act`].
-    pub fn act(&mut self, act: Act) -> Result<(), Refused> {
+    /// As [`Run::act`], and while a test runs.
+    pub fn act(&mut self, act: Act) -> Result<(), NotDone> {
         self.act_on(act, None)
     }
 
     /// [`Trial::act`] by a person on `page`, where a wire then shows that it is cut.
     ///
     /// # Errors
-    /// As [`Run::act`].
-    pub fn act_on(&mut self, act: Act, page: Option<PageId>) -> Result<(), Refused> {
+    /// As [`Run::act`], and while a test runs.
+    pub fn act_on(&mut self, act: Act, page: Option<PageId>) -> Result<(), NotDone> {
+        if self.test.is_some() {
+            return Err(NotDone::TestRuns);
+        }
         self.run.act(act)?;
+        self.outcome = None;
         match act {
             Act::Cut(w) => {
                 self.cut_on.extend(page.map(|page| (w, page)));
@@ -237,7 +275,12 @@ impl Trial {
 
     /// What a person can do to `thing` now, with what a plain click does first ([`Offer::on_click`]).
     pub fn offers(&self, thing: Thing) -> Vec<Offer> {
-        page::offers(&self.run, thing, &self.failed)
+        page::offers(self.run(), thing, &self.failed)
+    }
+
+    /// The values `thing` can be set or forced to. `None`: it takes none.
+    pub fn takes(&self, thing: Thing) -> Option<Span> {
+        self.run().circuit().takes(thing)
     }
 }
 
@@ -297,10 +340,10 @@ impl Project {
         let inside = || laid.part_at(at);
         let Some(target) = target else { return inside() };
         if let Some(route) = target.route {
-            return laid.wire_at(&trial.run, route, at, target.conductor).map(Thing::Wire);
+            return laid.wire_at(trial.run(), route, at, target.conductor).map(Thing::Wire);
         }
         if let Some(wire) = target.conductor {
-            return trial.run.wire(wire).map(|_| Thing::Wire(wire));
+            return trial.run().wire(wire).map(|_| Thing::Wire(wire));
         }
         if let Some(device) = target.component {
             let drawn = target.representation.and_then(|rep| laid.part_of(rep, at)).or_else(inside);
@@ -332,17 +375,17 @@ impl Project {
         });
         if is_new || kept.moved != trial.moved {
             let mut conductors = kept.picture.conductors.clone();
-            if is_new || kept.solved != trial.run.solved() {
-                let now = kept.laid.conductors(&trial.index, &trial.run, &trial.cut_on);
+            if is_new || kept.solved != trial.run().solved() {
+                let now = kept.laid.conductors(&trial.index, trial.run(), &trial.cut_on);
                 if *conductors != now {
                     conductors = Arc::new(now);
                 }
             }
-            let now = Picture { conductors, symbols: kept.laid.symbols(&trial.run) };
+            let now = Picture { conductors, symbols: kept.laid.symbols(trial.run()) };
             if *kept.picture != now {
                 kept.picture = Arc::new(now);
             }
-            (kept.solved, kept.moved) = (trial.run.solved(), trial.moved);
+            (kept.solved, kept.moved) = (trial.run().solved(), trial.moved);
         }
         trial.pages.insert(page, kept);
         let trial = self.display.trial.as_deref()?;

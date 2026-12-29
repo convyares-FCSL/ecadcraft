@@ -4,16 +4,18 @@
 use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::page::{Box2, Offer};
 use ecad_electrical::circuits::simulation::run::{Act, Open, Why};
+use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_engine::simulation::Picture;
 use ecad_model::{PageId, Pt};
 use ecad_text_macros::tr;
-use ecad_widgets::control::link;
-use ecad_widgets::prim;
+use ecad_widgets::control::{TextEntry, link};
+use ecad_widgets::prim::{self, Button};
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Pos2, Rect, RichText, vec2};
 
 use super::lists::List;
 use super::paint::own_channels;
+use super::panel::{read_number, set};
 use super::words;
 use crate::shell::app::App;
 
@@ -23,6 +25,8 @@ pub(crate) const MENU: &str = "ecad.simulation.menu";
 /// The widths of the two, at most and at least.
 const TIP_W: f32 = 300.0;
 const MENU_W: f32 = 230.0;
+/// The field for a value in the list.
+const VALUE_W: f32 = 84.0;
 /// How long the pointer rests before the words show, in seconds.
 const REST_S: f64 = 0.25;
 /// How near a click has to be, in points of the screen, and to a wire that is to be cut.
@@ -62,6 +66,10 @@ struct Menu {
     can_watch: bool,
     is_off: bool,
     why: Option<Reason>,
+    /// The values it takes, the one being typed, and why it was refused.
+    takes: Option<Span>,
+    typed: String,
+    refused: Option<String>,
 }
 
 /// Why something is off, in words, and where to look.
@@ -104,6 +112,8 @@ impl Mouse {
 /// What a person chose in the list.
 enum Chosen {
     Offer(Offer),
+    /// The value typed.
+    Value(f64),
     Add(List),
     Why,
     GoTo(Option<(PageId, Pt)>),
@@ -192,7 +202,7 @@ impl App {
                 name: t.name(thing),
                 words: p.trial_words(thing),
                 reading: t.reading(thing).filter(|_| !joins(thing)).map(|r| words::reading(&r)),
-                click: click.map(words::offer),
+                click: click.map(|o| words::offer(o, t.takes(thing).as_ref())),
                 has_more: offers.len() > usize::from(click.is_some()) || t.answers(thing),
                 unknown,
             }
@@ -202,6 +212,7 @@ impl App {
     /// A click on what is under the pointer.
     fn simulation_click(&mut self) {
         let Some(thing) = self.simulation.mouse.under.as_ref().map(|u| u.thing) else { return };
+        self.simulation.last = Some(thing);
         self.click_simulated(thing);
     }
 
@@ -235,12 +246,16 @@ impl App {
                 (_, None) => false,
             };
             let is_off = if let Thing::Part(part) = thing { t.run().why_off(part).is_some() } else { false };
-            (t.offers(thing), t.control(thing).is_some() && is_free(List::Operate), is_free(List::Watch), is_off)
+            let run = t.run();
+            let now = if let Thing::Input(part, channel) = thing { run.forced_to(part, channel) } else { run.set_to(thing) };
+            let typed = now.or_else(|| run.value(thing)?.is).map(words::number).unwrap_or_default();
+            (t.offers(thing), t.control(thing).is_some() && is_free(List::Operate), is_free(List::Watch), is_off, t.takes(thing), typed)
         });
-        let Some((offers, can_operate, can_watch, is_off)) = read else { return };
+        let Some((offers, can_operate, can_watch, is_off, takes, typed)) = read else { return };
+        self.simulation.last = Some(thing);
         let on_list = |list: List| view.own(list).is_none() && self.simulation.lists.of(list).iter().any(|r| r.thing == thing);
         let (can_operate, can_watch) = (can_operate && !on_list(List::Operate), can_watch && !on_list(List::Watch));
-        self.simulation.mouse.menu = Some(Menu { at, under, offers, can_operate, can_watch, is_off, why: None });
+        self.simulation.mouse.menu = Some(Menu { at, under, offers, can_operate, can_watch, is_off, why: None, takes, typed, refused: None });
     }
 
     /// Puts `thing` on a list, which is a person's own from then on.
@@ -329,7 +344,7 @@ impl App {
 
     /// The list of a right-click, or why something is off.
     fn show_offers(&mut self, ctx: &egui::Context) {
-        let Some(menu) = self.simulation.mouse.menu.clone() else { return };
+        let Some(mut menu) = self.simulation.mouse.menu.clone() else { return };
         let mut chosen = None;
         let shown = egui::Area::new(egui::Id::unique(MENU))
             .order(egui::Order::Foreground)
@@ -358,7 +373,7 @@ impl App {
                                 });
                             }
                         }
-                        None => chosen = rows(ui, &menu),
+                        None => chosen = rows(ui, &mut menu),
                     }
                 });
             });
@@ -369,7 +384,21 @@ impl App {
             self.simulation.mouse.menu = None;
         }
         let thing = menu.under.thing;
+        if let Some(open) = &mut self.simulation.mouse.menu {
+            (open.typed, open.refused) = (menu.typed, menu.refused);
+        }
         match chosen {
+            Some(Chosen::Value(to)) => match self.try_act(set(thing, to)) {
+                Ok(()) => {
+                    self.simulation.mouse.menu = None;
+                    self.read_simulation();
+                }
+                Err(why) => {
+                    if let Some(menu) = &mut self.simulation.mouse.menu {
+                        menu.refused = Some(why.to_string());
+                    }
+                }
+            },
             Some(Chosen::Offer(offer)) => {
                 self.simulation.mouse.menu = None;
                 self.do_offer(thing, offer, true);
@@ -413,7 +442,7 @@ fn by_its_point(picture: &Picture, thing: Thing, at: Pt) -> Thing {
 }
 
 /// The offers, what works the thing first and the faults after a rule, then the lists and the question.
-fn rows(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
+fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
     let mut chosen = None;
     let is_fault = |o: &Offer| matches!(o.act, Act::Fail { .. } | Act::Cut(_) | Act::Lose(_));
     let (works, faults): (Vec<Offer>, Vec<Offer>) = menu.offers.iter().partition(|o| !is_fault(o));
@@ -428,12 +457,16 @@ fn rows(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
     if menu.is_off && row(ui, tr!("simulation.why_off")) {
         chosen = Some(Chosen::Why);
     }
-    for group in [works, faults] {
-        rule(ui, !group.is_empty());
+    let takes = menu.takes.clone();
+    for (group, field) in [(works, takes.as_ref()), (faults, None)] {
+        rule(ui, !group.is_empty() || field.is_some());
         for offer in group {
-            if row(ui, &words::offer(&offer)) {
+            if row(ui, &words::offer(&offer, takes.as_ref())) {
                 chosen = Some(Chosen::Offer(offer));
             }
+        }
+        if let Some(takes) = field {
+            chosen = value_field(ui, menu, takes).map(Chosen::Value).or(chosen);
         }
     }
     rule(ui, lists.iter().any(|(can, ..)| *can));
@@ -443,6 +476,32 @@ fn rows(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
         }
     }
     chosen
+}
+
+/// **Set to…** or **Force to…** with a field. The value, once it was given.
+fn value_field(ui: &mut egui::Ui, menu: &mut Menu, takes: &Span) -> Option<f64> {
+    let is_input = matches!(menu.under.thing, Thing::Input(..));
+    let words = if is_input { tr!("simulation.offer.force_field") } else { tr!("simulation.offer.set_field") };
+    let unit = takes.unit.as_ref().map(|u| u.label().to_string()).unwrap_or_default();
+    let mut given = false;
+    ui.horizontal(|ui| {
+        ui.add_space(space::M);
+        ui.set_min_height(size::ROW_LIST);
+        prim::body(ui, words, false);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            given = ui.add(Button::new(tr!("connectors.builder.ok")).small()).clicked();
+            let field = TextEntry::new(&mut menu.typed, words).number(&unit).width(VALUE_W).invalid(menu.refused.as_deref()).show(ui);
+            if field.changed() {
+                menu.refused = None;
+            }
+            given |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        });
+    });
+    match &menu.refused {
+        Some(why) => prim::note(ui, why, prim::Tone::Error),
+        None => prim::note(ui, &takes.to_string(), prim::Tone::Neutral),
+    };
+    read_number(&menu.typed).filter(|_| given)
 }
 
 fn row(ui: &mut egui::Ui, text: &str) -> bool {

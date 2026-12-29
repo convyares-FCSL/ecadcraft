@@ -51,7 +51,6 @@ const LIST_W: f32 = 14.0;
 const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::Accessory));
 const TO_POSITION: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::ToPosition));
 const SIDE_PANELS: Run = Run::Shell(ShellRun::SidePanels);
-const SUPPLY_LOST: Run = Run::Shell(ShellRun::Simulation(crate::commands::ribbon::SimulationRun::SupplyLost));
 
 /// What a click in the ribbon asks for, done after the frame's drawing.
 #[derive(Clone, Copy)]
@@ -525,8 +524,8 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
             if g.buttons.iter().any(|b| b.run == SIDE_PANELS) {
                 t.panels_popup(ui, r);
             }
-            if g.buttons.iter().any(|b| b.run == SUPPLY_LOST) {
-                t.sources_popup(ui, r);
+            for b in g.buttons {
+                t.simulation_popup(ui, b.run, r);
             }
         } else {
             let mut bx = area.left() + space::S;
@@ -536,7 +535,7 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 let was_open = (b.run == ACCESSORY && t.ribbon.accessories)
                     || (b.run == TO_POSITION && t.ribbon.fuses)
                     || (b.run == SIDE_PANELS && t.ribbon.panels)
-                    || (b.run == SUPPLY_LOST && t.simulation.sources);
+                    || t.simulation_list_open(b.run);
                 if b.run == TO_POSITION {
                     t.show_fuse_terminals(ui, r);
                 }
@@ -546,9 +545,7 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 if b.run == SIDE_PANELS {
                     t.panels_popup(ui, r);
                 }
-                if b.run == SUPPLY_LOST {
-                    t.sources_popup(ui, r);
-                }
+                t.simulation_popup(ui, b.run, r);
                 // A click on Accessory or Panels while its menu is open only closes the menu.
                 if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|_| !was_open) {
                     asks.push(Ask::Run(run));

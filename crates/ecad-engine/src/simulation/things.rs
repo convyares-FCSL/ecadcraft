@@ -7,6 +7,7 @@ use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
 use ecad_electrical::circuits::simulation::model::{Kind, Moves, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::read::{Is, Read};
 use ecad_electrical::circuits::simulation::run::{About, Act, Open, Source, State, Timing, What};
+use ecad_electrical::circuits::simulation::signals::{Span, Value};
 use ecad_electrical::circuits::simulation::solve::Drawn;
 use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{channels, edit};
@@ -19,11 +20,11 @@ use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, WireId};
 use serde::{Deserialize, Serialize};
 
-use super::Trial;
+use super::{NotDone, Refused, Trial};
 use crate::project::Project;
 
 /// How a person works a thing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Control {
     /// It stays as it is put: a disconnect, a switch, a sensor, an output of a PLC.
     Toggle { on: bool },
@@ -33,10 +34,12 @@ pub enum Control {
     Hold { held: bool },
     /// It turns through so many positions, counted from 0.
     Turn { at: u32, positions: u32 },
+    /// It is set to a value: a sensor that gives one, an analogue output.
+    Value { at: f64, takes: Span },
 }
 
 /// What a thing shows.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Reading {
     /// `coil`: it pulls in and lets go.
     Device {
@@ -48,6 +51,11 @@ pub enum Reading {
     /// A channel of a PLC card. `forced`: a person says what it reads.
     Channel {
         on: bool,
+        forced: bool,
+    },
+    /// What a sensor or an analogue output gives, or an analogue input reads. `forced`: a person says what it reads.
+    Value {
+        value: Value,
         forced: bool,
     },
     Wire {
@@ -107,14 +115,17 @@ impl Trial {
 
     /// How a person works `thing`. `None`: there is no way to, but to make a fault in it.
     pub fn control(&self, thing: Thing) -> Option<Control> {
+        if let (Some(at), Some(takes)) = (self.run().set_to(thing), self.takes(thing)) {
+            return Some(Control::Value { at, takes });
+        }
         let part = match thing {
             Thing::Part(part) => part,
-            Thing::Output(part, channel) => return self.run.output(part, channel).map(|on| Control::Toggle { on }),
+            Thing::Output(part, channel) => return self.run().output(part, channel).map(|on| Control::Toggle { on }),
             Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => return None,
         };
         use ecad_electrical::circuits::simulation::model::Hand;
-        let device = self.run.circuit().devices.get(part.0)?;
-        let state = self.run.state(part)?;
+        let device = self.run().circuit().devices.get(part.0)?;
+        let state = self.run().state(part)?;
         let on = state == State::On;
         match device.kind.as_ref()? {
             Kind::Disconnect | Kind::Sensor | Kind::FedSensor(_) => Some(Control::Toggle { on }),
@@ -134,20 +145,21 @@ impl Trial {
             | Kind::Timer(_)
             | Kind::SafetyRelay(_)
             | Kind::Card(_)
+            // Its value is what is worked.
             | Kind::Transmitter(_)
             | Kind::Supply(_)
             | Kind::Load(_) => None,
         }
     }
 
-    /// Whether `thing` answers to what a person does: a coil, a load, an input of a PLC.
+    /// Whether `thing` answers to what a person does: a coil, a load, an input of a PLC. A sensor is worked, and answers to nothing.
     pub fn answers(&self, thing: Thing) -> bool {
         let part = match thing {
             Thing::Part(part) => part,
             Thing::Input(..) => return true,
             Thing::Output(..) | Thing::Wire(_) | Thing::Mains(_) => return false,
         };
-        match self.run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()) {
+        match self.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()) {
             Some(Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_) | Kind::SafetyRelay(_) | Kind::Load(_)) => true,
             Some(
                 Kind::Passthrough
@@ -166,7 +178,11 @@ impl Trial {
 
     /// What `thing` shows now. `None`: the circuit has no such thing.
     pub fn reading(&self, thing: Thing) -> Option<Reading> {
-        let run = &self.run;
+        let run = self.run();
+        if let Some(value) = run.value(thing) {
+            let forced = matches!(thing, Thing::Input(part, channel) if run.forced_to(part, channel).is_some());
+            return Some(Reading::Value { value, forced });
+        }
         Some(match thing {
             Thing::Part(part) => {
                 let kind = run.circuit().devices.get(part.0)?.kind.as_ref();
@@ -196,11 +212,11 @@ impl Trial {
             About::Mains(mains) => Thing::Mains(mains),
         };
         let mut out: Vec<Trouble> =
-            self.run.notices().iter().rev().map(|n| Trouble { thing: of(n.about), what: Happened::ByItself(n.what) }).collect();
+            self.run().notices().iter().rev().map(|n| Trouble { thing: of(n.about), what: Happened::ByItself(n.what) }).collect();
         let said: BTreeSet<Thing> = out.iter().map(|t| t.thing).collect();
-        for i in 0..self.run.circuit().devices.len() {
+        for i in 0..self.run().circuit().devices.len() {
             let thing = Thing::Part(Part(i));
-            let what = match self.run.state(Part(i)) {
+            let what = match self.run().state(Part(i)) {
                 Some(State::Tripped) => Happened::Tripped,
                 Some(State::Broken) => Happened::BurntOut,
                 Some(
@@ -225,8 +241,8 @@ impl Trial {
             }
         }
         let is_open = |t: &Trouble| match t.thing {
-            Thing::Part(part) => matches!(self.run.state(part), Some(State::Tripped | State::Broken)),
-            Thing::Mains(mains) => !self.run.has_mains(mains),
+            Thing::Part(part) => matches!(self.run().state(part), Some(State::Tripped | State::Broken)),
+            Thing::Mains(mains) => !self.run().has_mains(mains),
             Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) => false,
         };
         out.sort_by_key(|t| !is_open(t));
@@ -235,8 +251,8 @@ impl Trial {
 
     /// What feeds the circuit, each mains and each device that makes a supply, and whether it is there.
     pub fn sources(&self) -> Vec<(Thing, bool)> {
-        let mains = (0..self.run.circuit().mains.len()).map(|m| (Thing::Mains(m), self.run.has_mains(m)));
-        let devices = self.run.circuit().devices.iter().enumerate();
+        let mains = (0..self.run().circuit().mains.len()).map(|m| (Thing::Mains(m), self.run().has_mains(m)));
+        let devices = self.run().circuit().devices.iter().enumerate();
         let supplies = devices.filter(|(_, d)| matches!(d.kind, Some(Kind::Supply(_)))).map(|(i, _)| Part(i));
         mains.chain(supplies.map(|p| (Thing::Part(p), !self.lost.contains(&Source::Supply(p))))).collect()
     }
@@ -245,11 +261,11 @@ impl Trial {
     ///
     /// # Errors
     /// As [`Trial::act`]; `thing` feeds nothing.
-    pub fn lose(&mut self, thing: Thing, is_lost: bool) -> Result<(), super::Refused> {
+    pub fn lose(&mut self, thing: Thing, is_lost: bool) -> Result<(), NotDone> {
         let source = match thing {
             Thing::Mains(mains) => Source::Mains(mains),
             Thing::Part(part) => Source::Supply(part),
-            Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) => return Err(super::Refused::NotThisKind),
+            Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) => return Err(Refused::NotThisKind.into()),
         };
         self.act(if is_lost { Act::Lose(source) } else { Act::GiveBack(source) })
     }
@@ -260,14 +276,14 @@ impl Trial {
     }
 
     fn cut_wires(&self) -> Vec<WireId> {
-        self.run.circuit().wires.iter().map(|w| w.id).filter(|w| self.run.is_cut(*w)).collect()
+        self.run().circuit().wires.iter().map(|w| w.id).filter(|w| self.run().is_cut(*w)).collect()
     }
 
     /// What tripped, shut down, broke or jammed.
     fn stopped(&self) -> Vec<Thing> {
-        let parts = (0..self.run.circuit().devices.len()).map(Part);
-        let parts = parts.filter(|p| matches!(self.run.state(*p), Some(State::Tripped | State::Broken | State::Jammed)));
-        let mains = (0..self.run.circuit().mains.len()).filter(|m| !self.run.has_mains(*m));
+        let parts = (0..self.run().circuit().devices.len()).map(Part);
+        let parts = parts.filter(|p| matches!(self.run().state(*p), Some(State::Tripped | State::Broken | State::Jammed)));
+        let mains = (0..self.run().circuit().mains.len()).filter(|m| !self.run().has_mains(*m));
         parts.map(Thing::Part).chain(mains.map(Thing::Mains)).collect()
     }
 
@@ -280,7 +296,7 @@ impl Trial {
         for thing in self.stopped() {
             match thing {
                 Thing::Part(part) => {
-                    let kind = self.run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref());
+                    let kind = self.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref());
                     match kind {
                         Some(Kind::Breaker(_)) => acts.extend([Act::Reset(part), Act::Switch { device: part, on: true }]),
                         Some(Kind::Supply(_)) => acts.push(Act::GiveBack(Source::Supply(part))),
@@ -313,13 +329,13 @@ impl Trial {
 
     /// `thing` as it is kept for the next trial.
     pub fn kept(&self, thing: Thing) -> Option<Kept> {
-        let device = |part: Part| self.run.circuit().devices.get(part.0).map(|d| d.id);
+        let device = |part: Part| self.run().circuit().devices.get(part.0).map(|d| d.id);
         Some(match thing {
             Thing::Part(part) => Kept::Device { device: device(part)?, part: self.read.part_of(part.0).map(str::to_string) },
             Thing::Output(part, channel) => Kept::Output { device: device(part)?, channel },
             Thing::Input(part, channel) => Kept::Input { device: device(part)?, channel },
             Thing::Wire(wire) => Kept::Wire(wire),
-            Thing::Mains(mains) => Kept::Mains(self.run.circuit().mains.get(mains)?.lines.first()?.potential),
+            Thing::Mains(mains) => Kept::Mains(self.run().circuit().mains.get(mains)?.lines.first()?.potential),
         })
     }
 
@@ -333,7 +349,7 @@ impl Trial {
             Kept::Wire(wire) => Thing::Wire(*wire),
             Kept::Mains(p) => {
                 let is_it = |m: &ecad_electrical::circuits::simulation::model::Mains| m.lines.first().is_some_and(|l| l.potential == *p);
-                Thing::Mains(self.run.circuit().mains.iter().position(is_it)?)
+                Thing::Mains(self.run().circuit().mains.iter().position(is_it)?)
             }
         };
         self.reading(found).map(|_| found)
@@ -344,7 +360,7 @@ impl Project {
     /// What `thing` does in the plant, as the drawing says it: a device's description, a channel's. Blank when it says nothing.
     pub fn trial_words(&self, thing: Thing) -> String {
         let (doc, Some(trial)) = (self.ledger.document(), self.trial()) else { return String::new() };
-        let device = |part: Part| trial.run.circuit().devices.get(part.0).map(|d| d.id);
+        let device = |part: Part| trial.run().circuit().devices.get(part.0).map(|d| d.id);
         let words = match thing {
             Thing::Part(part) => device(part).map(|d| tags::description(doc, d)),
             Thing::Output(part, n) | Thing::Input(part, n) => device(part).and_then(|d| {
@@ -352,7 +368,7 @@ impl Project {
                 channel.text.as_ref().map(ToString::to_string).or_else(|| channel.plc_variable.as_ref().map(ToString::to_string))
             }),
             Thing::Wire(_) => None,
-            Thing::Mains(mains) => trial.run.circuit().mains.get(mains).map(|m| {
+            Thing::Mains(mains) => trial.run().circuit().mains.get(mains).map(|m| {
                 let names = m.lines.iter().map(|l| doc.settings().wiring.potential_name(l.potential));
                 names.collect::<Vec<_>>().join(", ")
             }),
@@ -363,7 +379,7 @@ impl Project {
     /// Where `thing` is drawn: its main symbol, on `near` when that is not told or drawn there.
     pub fn trial_place(&self, thing: Thing, near: Option<PageId>) -> Option<(PageId, Pt)> {
         let trial = self.trial()?;
-        let circuit = trial.run.circuit();
+        let circuit = trial.run().circuit();
         let points: Vec<ConnectionPointId> = match thing {
             Thing::Part(part) => return self.symbol_place(circuit.devices.get(part.0)?.id, near),
             Thing::Output(part, n) => {
@@ -388,7 +404,7 @@ impl Project {
             Open::Wire(wire) => self.trial_place(Thing::Wire(wire), near),
             Open::Way { device, way } => {
                 let trial = self.trial()?;
-                let ends = trial.run.circuit().devices.get(device.0)?.ways.get(way)?.ends;
+                let ends = trial.run().circuit().devices.get(device.0)?.ways.get(way)?.ends;
                 let points = points_at(&trial.read, ends.into_iter());
                 self.point_place(&points, near).or_else(|| self.trial_place(Thing::Part(device), near))
             }
@@ -403,7 +419,7 @@ impl Project {
             Open::Way { device, way } => {
                 let name = trial.name(Thing::Part(device));
                 let doc = self.ledger.document();
-                let ends = trial.run.circuit().devices.get(device.0).and_then(|d| d.ways.get(way)).map(|w| w.ends);
+                let ends = trial.run().circuit().devices.get(device.0).and_then(|d| d.ways.get(way)).map(|w| w.ends);
                 let points = points_at(&trial.read, ends.into_iter().flatten());
                 let labels = points.iter().filter_map(|t| doc.connection_points().get(t)?.label.as_ref().map(ToString::to_string));
                 let labels = labels.collect::<Vec<_>>().join("-");
@@ -454,7 +470,7 @@ impl Project {
         let doc = self.ledger.document();
         let mut used: BTreeSet<PotentialId> = doc.wires().values().filter_map(|w| w.potential).collect();
         if let Some(trial) = self.trial() {
-            used.extend(trial.run.circuit().mains.iter().flat_map(|m| &m.lines).map(|l| l.potential));
+            used.extend(trial.run().circuit().mains.iter().flat_map(|m| &m.lines).map(|l| l.potential));
         }
         let goes_out = |p: &&PotentialDef| !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth));
         doc.settings().wiring.potentials.iter().filter(goes_out).map(|p| p.id).filter(|p| used.contains(p)).collect()

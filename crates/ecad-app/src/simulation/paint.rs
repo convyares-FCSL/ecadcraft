@@ -13,7 +13,7 @@ use ecad_widgets::tokens::{fade, hue, line, radius};
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 
 use super::looks::{Blade, Body, Drawn, Looks};
-use super::scene::{Scene, Tone, on};
+use super::scene::{CutMark, Scene, Tone, on};
 
 /// A live line's width in millimetres, and the least and the most of it on the screen.
 const LIVE_MM: f64 = 0.65;
@@ -77,6 +77,11 @@ pub(crate) fn note_font(ctx: &egui::Context, scale: f64) -> egui::FontId {
     ecad_widgets::fonts::font(ctx, ecad_widgets::tokens::ui_type::TypeStyle { size, ..ecad_widgets::tokens::ui_type::BODY_EMPHASIS })
 }
 
+/// The radius of the mark of a cut wire, in millimetres, at `scale` points to the millimetre.
+pub(crate) fn cut_mm(scale: f64) -> f64 {
+    CUT_MM.max(f64::from(CUT_LEAST_PX) / scale)
+}
+
 /// Where a page is painted.
 struct On<'a> {
     p: &'a egui::Painter,
@@ -131,8 +136,8 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &'static Sheet, scene: &S
     for c in picture.symbols.iter().flat_map(own_channels) {
         o.channel(c);
     }
-    for cut in &picture.conductors.cuts {
-        o.cut(cut.at);
+    for cut in &scene.cuts {
+        o.cut(cut);
     }
     for s in picture.symbols.iter().filter(|s| s.flashes || s.state == State::Jammed) {
         o.flash(&s.at, now);
@@ -142,11 +147,13 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &'static Sheet, scene: &S
         let (edge, ink, ground) = match note.tone {
             Tone::Figure(colour) => (colour, sheet.ink, sheet.sheet),
             Tone::State => (on(hue::GREEN, sheet), sheet.ink, sheet.sheet),
+            Tone::Value(forced) => (if forced { sheet.selection } else { sheet.ink_2 }, sheet.ink, sheet.sheet),
             Tone::Error => (sheet.error, sheet.sheet, sheet.error),
         };
         let galley = p.layout_no_wrap(note.text.clone(), font.clone(), c32(ink));
         let r = Rect::from_center_size(o.at(note.at), galley.size() + 2.0 * NOTE_PAD);
-        p.rect(r, ecad_widgets::style::corner(radius::CHIP / 2.0), c32(ground), Stroke::new(line::HAIRLINE_PX, c32(edge)), StrokeKind::Inside);
+        let width = if note.tone == Tone::Value(true) { line::EMPHASIS_PX } else { line::HAIRLINE_PX };
+        p.rect(r, ecad_widgets::style::corner(radius::CHIP / 2.0), c32(ground), Stroke::new(width, c32(edge)), StrokeKind::Inside);
         p.galley(r.min + NOTE_PAD, galley, c32(ink));
     }
 }
@@ -312,9 +319,14 @@ impl On<'_> {
         }
     }
 
-    fn cut(&self, at: Pt) {
-        let (at, r) = (self.at(at), self.px(CUT_MM).max(CUT_LEAST_PX));
+    fn cut(&self, cut: &CutMark) {
+        let (at, r) = (self.at(cut.mark), self.px(CUT_MM).max(CUT_LEAST_PX));
         let stroke = Stroke::new(line::EMPHASIS_PX, c32(self.sheet.error));
+        // Beside its line, a stroke through the line says where.
+        let to = self.at(cut.at);
+        if to.distance(at) > r {
+            self.p.line_segment([at, to + (to - at).normalized() * r / 2.0], stroke);
+        }
         self.p.circle(at, r, c32(self.sheet.sheet), stroke);
         let d = r / 2.0;
         self.p.line_segment([at - vec2(d, d), at + vec2(d, d)], stroke);

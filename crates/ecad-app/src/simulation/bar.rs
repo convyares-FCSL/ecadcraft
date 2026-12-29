@@ -1,5 +1,5 @@
 //! The line over the page of a trial: that it runs and since when, what went wrong and why, what nothing feeds with a field for the
-//! supply, and what a click does.
+//! supply, how a test goes, and what a click does.
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_engine::Project;
@@ -25,6 +25,7 @@ const SUPPLY_W: f32 = 190.0;
 const TIME_W: f32 = 58.0;
 /// The line's stable id, and its field's.
 pub(crate) const LINE: &str = "ecad.simulation.line";
+const TEST: &str = "ecad.simulation.line.test";
 pub(crate) const SUPPLY: &str = "ecad.simulation.supply";
 /// Most of what else is wrong listed under the pointer.
 const LISTED: usize = 20;
@@ -39,6 +40,35 @@ pub(crate) struct Wrong {
     pub(crate) place: Option<(PageId, Pt)>,
 }
 
+/// How a test goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TestSaid {
+    /// The step it is at.
+    Running(usize),
+    Passed,
+    /// The step that failed, counted on over its repeats.
+    Failed(usize),
+}
+
+impl TestSaid {
+    fn of(t: &Trial) -> Option<TestSaid> {
+        if let Some(at) = t.test_step() {
+            return Some(TestSaid::Running(at));
+        }
+        let outcome = t.outcome()?;
+        if outcome.passed {
+            return Some(TestSaid::Passed);
+        }
+        // One that a person stopped came to nothing.
+        outcome.steps.iter().position(|s| s.ok == Some(false)).map(TestSaid::Failed)
+    }
+
+    /// The step it is at while it runs.
+    pub(crate) fn at(&self) -> Option<usize> {
+        if let TestSaid::Running(at) = self { Some(*at) } else { None }
+    }
+}
+
 /// What the line and the ribbon's list say, read when something moved.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Said {
@@ -47,6 +77,7 @@ pub(crate) struct Said {
     pub(crate) unfed: Vec<String>,
     /// Each supply, its name and whether it is there.
     pub(crate) sources: Vec<(Thing, String, bool)>,
+    pub(crate) test: Option<TestSaid>,
 }
 
 impl Said {
@@ -66,6 +97,7 @@ impl Said {
             troubles: t.troubles().into_iter().enumerate().map(wrong).collect(),
             unfed: t.read().unfed.iter().map(|p| wiring.potential_name(*p)).collect(),
             sources: t.sources().into_iter().map(|(thing, there)| (thing, named(thing), there)).collect(),
+            test: TestSaid::of(t),
         }
     }
 }
@@ -160,7 +192,23 @@ impl App {
             ui.set_min_width(TIME_W);
             words(ui, &format!("{:.1} s", self.simulation.now.ms as f64 / 1000.0), ui_type::BODY, s.text_2);
         });
+        if self.simulation.speed != 1.0 {
+            words(ui, &words::speed(self.simulation.speed), ui_type::BODY_EMPHASIS, s.text);
+        }
         ui.separator();
+        if let Some(test) = bar.said.test {
+            let steps = self.simulation.script.script.steps.len();
+            let (says, ink) = match test {
+                TestSaid::Running(at) => (tr!("simulation.line.test_at", step = at + 1, of = steps), s.text),
+                TestSaid::Passed => (tr!("simulation.line.test_passed").to_string(), s.ok),
+                TestSaid::Failed(at) => (tr!("simulation.line.test_failed", step = at.checked_rem(steps).unwrap_or(at) + 1), s.error),
+            };
+            let said = words(ui, &says, ui_type::BODY_EMPHASIS, ink);
+            if test.at().is_none() {
+                ecad_widgets::live::announce_new(&said.ctx, TEST, &says);
+            }
+            ui.separator();
+        }
         if let Some(w) = wrong {
             let place = w.place.filter(|(page, _)| Some(*page) != self.panel.active);
             let what = words::happened(&w.what);
@@ -202,6 +250,8 @@ impl App {
             words(ui, &tr!("simulation.line.unfed_still", lines = named(unfed)), ui_type::BODY, s.text);
         } else if self.simulation.is_cutting {
             words(ui, tr!("simulation.line.cutting"), ui_type::BODY_EMPHASIS, s.text);
+        } else if self.simulation.now.is_testing {
+            words(ui, tr!("simulation.line.test_works"), ui_type::BODY, s.text);
         } else {
             words(ui, tr!("simulation.line.how"), ui_type::BODY, s.text);
         }

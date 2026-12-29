@@ -16,6 +16,8 @@ pub enum SimulationRun {
     Reset,
     /// End the trial.
     Stop,
+    /// Open the list of how fast it goes.
+    Speed,
     /// A click cuts a wire, or mends one, until this is pressed again.
     Cut,
     /// Open the list of what feeds the circuit, to take one away.
@@ -39,6 +41,7 @@ impl SimulationRun {
             | SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
+            | SimulationRun::Speed
             | SimulationRun::Cut
             | SimulationRun::SupplyLost
             | SimulationRun::MendAll => {
@@ -72,11 +75,12 @@ const LIVE: &[Group] = &[
         "Run",
         4,
         &[
-            run("Run", Icon::ChevronsRight, SimulationRun::Run),
-            run("Pause", Icon::Minimize, SimulationRun::Pause),
-            run("Step", Icon::ChevronRight, SimulationRun::Step),
+            run("Run", Icon::Play, SimulationRun::Run),
+            run("Pause", Icon::Pause, SimulationRun::Pause),
+            run("Step", Icon::Step, SimulationRun::Step),
             run("Reset", Icon::Undo, SimulationRun::Reset),
-            run("Stop", Icon::Close, SimulationRun::Stop),
+            run("Stop", Icon::Stop, SimulationRun::Stop),
+            run("Speed", Icon::ChevronsRight, SimulationRun::Speed),
         ],
         &[],
     ),
@@ -94,7 +98,7 @@ const LIVE: &[Group] = &[
         "Show",
         2,
         &[
-            run(FLOW, Icon::GoTo, SimulationRun::Flow),
+            run(FLOW, Icon::Flow, SimulationRun::Flow),
             run("Potentials", Icon::Line, SimulationRun::Potentials),
             run("Volts and amps", Icon::Number, SimulationRun::Figures),
         ],

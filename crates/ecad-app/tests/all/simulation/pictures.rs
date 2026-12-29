@@ -5,10 +5,11 @@ use std::path::Path;
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_widgets::Theme;
-use eframe::egui::{PointerButton, Rect, pos2};
+use eframe::egui::{PointerButton, Rect, Role, pos2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use super::script::PUMP;
 use super::stage::{BREAKER, START, Stage, WIRE};
 use crate::canvas::mouse::shot;
 use crate::pages::project_panel::shots;
@@ -173,4 +174,91 @@ fn child_takes_the_pictures_of_a_plc_page() {
     s.take(&to, "18-plc-on");
     s.near([45.0, 95.0], [170.0, 240.0]);
     s.take(&to, "19-plc-near");
+}
+
+/// Values: a sensor and an output with their sliders, what the inputs read, and one that is forced.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_values() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        let mut s = Stage::new(theme);
+        let page = s.analogue_page();
+        s.enter();
+        s.show(page);
+        s.run_fed();
+        s.wait(3);
+        let slider = s.h.get_by_role_and_label(Role::Slider, "-B91").rect().center();
+        s.hover(slider);
+        s.button(slider, PointerButton::Primary, true);
+        s.button(slider, PointerButton::Primary, false);
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("30-slider-at-the-middle-{name}"));
+        s.near([30.0, 105.0], [215.0, 265.0]);
+        s.take(&to, &format!("31-values-near-{name}"));
+        let at = s.pin(page, "A94", "13");
+        s.click_with(at, PointerButton::Secondary);
+        s.wait(2);
+        s.take(&to, &format!("32-force-to-{name}"));
+        s.h.get_by_label("Force to 20 mA").click();
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("33-forced-{name}"));
+    }
+}
+
+/// The section Script: the steps, one at work, passed, failed with what was found, as text, and what came of it.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_a_test() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::new(theme);
+        s.page("Control");
+        s.enter();
+        s.run_fed();
+        s.wait(2);
+        s.take(&to, &format!("40-no-test-{name}"));
+        s.h.state_mut().load_test(PUMP);
+        s.control();
+        s.take(&to, &format!("41-steps-{name}"));
+        s.h.get_by_label("Note").click();
+        s.wait(2);
+        s.take(&to, &format!("51-note-typed-{name}"));
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.wait(1);
+        s.h.get_by_label("Run test").click();
+        s.wait(8);
+        s.take(&to, &format!("42-at-work-{name}"));
+        s.click(BREAKER);
+        s.wait(1);
+        s.take(&to, &format!("43-a-click-refused-{name}"));
+        s.h.state_mut().set_simulation_speed(10.0);
+        s.wait(15);
+        s.take(&to, &format!("44-ten-times-as-fast-{name}"));
+        s.wait(40);
+        s.aside();
+        s.take(&to, &format!("45-passed-{name}"));
+        for (tab, shot) in [("JSON", "46-json"), ("Result", "47-result")] {
+            s.h.get_by_label(tab).click();
+            s.wait(1);
+            s.take(&to, &format!("{shot}-{name}"));
+        }
+        let text = std::fs::read_to_string(PUMP).unwrap().replacen("\"within_ms\": 200", "\"within_ms\": 10", 1);
+        assert!(s.h.state_mut().take_test(&text));
+        s.h.state_mut().set_simulation_speed(1.0);
+        s.wait(1);
+        s.h.get_by_label("Run test").click();
+        s.wait(5);
+        s.take(&to, &format!("48-failed-{name}"));
+        assert!(!s.h.state_mut().take_test(&text.replacen("press", "pres", 1).replacen("above", "abov", 1)));
+        s.wait(1);
+        s.take(&to, &format!("49-text-refused-{name}"));
+        s.press_ribbon(SimulationRun::Speed);
+        s.wait(2);
+        s.take(&to, &format!("50-speed-{name}"));
+    }
 }

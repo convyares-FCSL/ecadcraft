@@ -2,16 +2,48 @@
 
 use ecad_electrical::circuits::simulation::page::Offer;
 use ecad_electrical::circuits::simulation::run::{Act, State};
+use ecad_electrical::circuits::simulation::signals::{Span, Value};
 use ecad_engine::simulation::things::{Happened, Reading};
 use ecad_text_macros::tr;
 
-/// What an offer does, for a menu and for the words under the pointer.
-pub(crate) fn offer(o: &Offer) -> String {
+/// How the engine says that there is no value.
+pub(crate) const NO_VALUE: &str = "no value";
+
+/// What an offer does to a thing that takes `takes`, for a menu and for the words under the pointer.
+pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
+    let with_unit = |to: f64| value(&Value { is: Some(to), unit: takes.and_then(|t| t.unit.clone()) });
     if let Act::Turn { position, .. } = o.act {
         return tr!("simulation.offer.turn", position = position.to_string());
     }
+    if let Act::Set { to, .. } = o.act {
+        return tr!("simulation.offer.set_to", value = with_unit(to));
+    }
+    if let Act::ForceValue { to, .. } = o.act {
+        return tr!("simulation.offer.force_to", value = with_unit(to));
+    }
     // The rest are whole phrases, found by their English.
     crate::text::label(&o.to_string()).to_string()
+}
+
+/// `5.2 bar`, or that there is none.
+pub(crate) fn value(v: &Value) -> String {
+    if v.is.is_some() { v.to_string() } else { crate::text::label(NO_VALUE).to_string() }
+}
+
+/// A value as the engine wrote it.
+pub(crate) fn written(text: &str) -> String {
+    if text == NO_VALUE { crate::text::label(NO_VALUE).to_string() } else { text.to_string() }
+}
+
+/// `12.5`: more than three decimals are only rounding.
+pub(crate) fn number(x: f64) -> String {
+    // Zero is `0`, never `-0`.
+    ((x * 1000.0).round() / 1000.0 + 0.0).to_string()
+}
+
+/// `×0.5`.
+pub(crate) fn speed(times: f64) -> String {
+    format!("\u{d7}{times}")
 }
 
 /// How a device stands.
@@ -50,7 +82,7 @@ pub(crate) fn is_on(state: State) -> bool {
 pub(crate) fn amps(amps: f64, complete: bool) -> String {
     let least = if complete { "" } else { "\u{2265} " };
     match amps {
-        a if a < 0.000_5 => format!("{least}0 A"),
+        a if a < NO_AMPS => format!("{least}0 A"),
         a if a < 0.099_5 => format!("{least}{:.0} mA", a * 1000.0),
         a if a < 9.995 => format!("{least}{a:.2} A"),
         a => format!("{least}{a:.1} A"),
@@ -60,14 +92,17 @@ pub(crate) fn amps(amps: f64, complete: bool) -> String {
 /// Amps up to this that are not complete are only what an unknown load is reckoned with: they say nothing.
 const SAYS_NOTHING: f64 = 0.01;
 
+/// Under this a line carries nothing.
+const NO_AMPS: f64 = 0.000_5;
+
 /// Whether amps say something.
 pub(crate) fn is_known(amps: f64, complete: bool) -> bool {
     complete || amps > SAYS_NOTHING
 }
 
-/// `230 V  1.25 A`; the volts alone where the amps are not known.
+/// `230 V  1.25 A`; the volts alone where the amps are not known, or there are none.
 pub(crate) fn figure(v: f64, a: f64, complete: bool) -> String {
-    if is_known(a, complete) { format!("{}  {}", volts(v), amps(a, complete)) } else { volts(v) }
+    if is_known(a, complete) && a >= NO_AMPS { format!("{}  {}", volts(v), amps(a, complete)) } else { volts(v) }
 }
 
 /// `230 V`, `24.0 V`.
@@ -90,6 +125,13 @@ pub(crate) fn reading(r: &Reading) -> String {
         Reading::Channel { on, forced } => {
             let bit = if *on { "1" } else { "0" };
             if *forced { tr!("simulation.state.forced", value = bit.to_string()) } else { bit.to_string() }
+        }
+        Reading::Value { value: v, forced } => {
+            if *forced {
+                tr!("simulation.state.forced", value = value(v))
+            } else {
+                value(v)
+            }
         }
         Reading::Wire { cut: true, .. } => tr!("simulation.state.cut").into(),
         Reading::Wire { volts: v, amps: a, complete, .. } => figure(*v, *a, *complete),

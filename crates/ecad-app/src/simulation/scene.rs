@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
-use ecad_electrical::circuits::simulation::page::{Box2, Conductors, Symbol};
+use ecad_electrical::circuits::simulation::page::{Box2, Channel, Conductors, Cut, Symbol};
 use ecad_electrical::circuits::simulation::run::State;
 use ecad_electrical::circuits::simulation::solve::Flow;
 use ecad_engine::simulation::Picture;
@@ -21,6 +21,7 @@ use ecad_model::palette::{Color, Sheet};
 use ecad_model::{PageId, PotentialId, Pt, RepresentationId};
 use ecad_widgets::tokens::hue::{self, Hue};
 
+use super::paint::{cut_mm, own_channels};
 use super::words;
 
 /// The fixed colours, those that are furthest apart first.
@@ -35,6 +36,9 @@ const LEAST_BETWEEN: u32 = 105;
 
 /// The room between a line and its figure, in millimetres.
 const BESIDE: f64 = 1.0;
+/// From the point of a channel to its value, and how many places further out are tried.
+const FROM_CHANNEL: f64 = 1.6;
+const CHANNEL_PLACES: i32 = 12;
 /// How far a figure goes along its line for a free place, each time.
 const ALONG: f64 = 4.0;
 /// Under this a line has no voltage.
@@ -115,7 +119,25 @@ pub(crate) enum Tone {
     Figure(Color),
     /// How a device stands: a speed, a time.
     State,
+    /// What is given or read. `true`: a person says what it reads.
+    Value(bool),
     Error,
+}
+
+/// What a symbol, or a channel of one at its point, says beside it.
+#[derive(Debug, Clone, PartialEq)]
+struct Says {
+    rep: RepresentationId,
+    channel: Option<Pt>,
+    tone: Tone,
+    text: String,
+}
+
+/// Where a wire is cut: the place, and where its mark stands, which is beside it where a text is in the way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CutMark {
+    pub(crate) at: Pt,
+    pub(crate) mark: Pt,
 }
 
 /// What a scene was made of.
@@ -124,7 +146,7 @@ struct Key {
     page: PageId,
     drawing: (u64, u64),
     conductors: Arc<Conductors>,
-    notes: Vec<(RepresentationId, Tone, String)>,
+    notes: Vec<Says>,
     scale: f64,
     sheet: &'static str,
     shows: [bool; 2],
@@ -154,6 +176,7 @@ pub(crate) struct Scene {
     /// Where lines end: how many, and the colour of those that are live.
     ends: BTreeMap<(i64, i64), End>,
     pub(crate) notes: Vec<Note>,
+    pub(crate) cuts: Vec<CutMark>,
 }
 
 fn cell(p: Pt) -> (i64, i64) {
@@ -162,7 +185,7 @@ fn cell(p: Pt) -> (i64, i64) {
 
 impl Scene {
     /// Whether it still shows what is `given`.
-    fn holds(&self, given: &Given<'_>, notes: &[(RepresentationId, Tone, String)]) -> bool {
+    fn holds(&self, given: &Given<'_>, notes: &[Says]) -> bool {
         let k = &self.key;
         Arc::ptr_eq(&k.conductors, &given.picture.conductors)
             && k.page == given.page
@@ -201,7 +224,7 @@ impl Scene {
         for line in given.picture.conductors.lines.iter().filter(|l| !l.live && !l.looped && l.flow.is_some()) {
             live.push(Live { points: line.points.clone(), colour: given.sheet.ink_2, flow: line.flow });
         }
-        let notes = notes(given, &said, single);
+        let (notes, cuts) = notes(given, &said, single);
         let key = Key {
             page: given.page,
             drawing: (given.drawing.1, given.drawing.2),
@@ -211,7 +234,7 @@ impl Scene {
             sheet: given.sheet.word,
             shows: [given.potentials, given.figures],
         };
-        Scene { key, live, ends, notes }
+        Scene { key, live, ends, notes, cuts }
     }
 
     /// The colour of the live line that ends at `p`.
@@ -225,20 +248,25 @@ impl Scene {
     }
 }
 
-/// What each symbol says in words beside it.
-fn said(symbols: &[Symbol]) -> Vec<(RepresentationId, Tone, String)> {
+/// What each symbol, and each analogue channel, says in words beside it.
+fn said(symbols: &[Symbol]) -> Vec<Says> {
     let of = |s: &Symbol| {
+        let says = |tone: Tone, text: String| Some(Says { rep: s.rep, channel: None, tone, text });
         if s.flashes || s.state == State::Jammed {
-            return Some((s.rep, Tone::Error, words::state(s.state)));
+            return says(Tone::Error, words::state(s.state));
         }
-        let shows =
-            matches!(s.state, State::Turning { .. } | State::At { .. } | State::WaitsForReset | State::WaitsForFeedback | State::WaitsForChannel)
-                || s.text.is_some();
-        shows.then(|| {
-            (s.rep, Tone::State, s.text.clone().filter(|_| !matches!(s.state, State::Turning { .. })).unwrap_or_else(|| words::state(s.state)))
-        })
+        match (s.state, &s.text) {
+            (State::Turning { .. } | State::At { .. }, _) => says(Tone::State, words::state(s.state)),
+            (_, Some(text)) => says(if text == words::NO_VALUE { Tone::Value(false) } else { Tone::State }, words::written(text)),
+            (State::WaitsForReset | State::WaitsForFeedback | State::WaitsForChannel, None) => says(Tone::State, words::state(s.state)),
+            (_, None) => None,
+        }
     };
-    symbols.iter().filter_map(of).collect()
+    let channels = symbols.iter().flat_map(|s| {
+        let of = |c: &Channel| Some(Says { rep: s.rep, channel: Some(c.at), tone: Tone::Value(c.forced), text: words::written(c.text.as_ref()?) });
+        own_channels(s).filter_map(of)
+    });
+    channels.chain(symbols.iter().filter_map(of)).collect()
 }
 
 /// What a note must not cover.
@@ -251,9 +279,13 @@ fn boxed(at: Pt, size: [f64; 2]) -> Box2 {
     Box2 { lo: Pt::new(at.x - size[0] / 2.0, at.y - size[1] / 2.0), hi: Pt::new(at.x + size[0] / 2.0, at.y + size[1] / 2.0) }
 }
 
+fn meet(a: &Box2, b: &Box2) -> bool {
+    a.lo.x < b.hi.x && a.hi.x > b.lo.x && a.lo.y < b.hi.y && a.hi.y > b.lo.y
+}
+
 impl Room {
     fn is_free(&self, b: &Box2) -> bool {
-        let meets = |o: &Box2| b.lo.x < o.hi.x && b.hi.x > o.lo.x && b.lo.y < o.hi.y && b.hi.y > o.lo.y;
+        let meets = |o: &Box2| meet(b, o);
         // Lines go straight across or up, but for a few: the box round one stands for it.
         let crosses = |[p, q]: &[Pt; 2]| meets(&Box2 { lo: Pt::new(p.x.min(q.x), p.y.min(q.y)), hi: Pt::new(p.x.max(q.x), p.y.max(q.y)) });
         !self.taken.iter().any(meets) && !self.legs.iter().any(crosses)
@@ -267,7 +299,39 @@ impl Room {
     }
 }
 
-fn notes(given: &Given<'_>, said: &[(RepresentationId, Tone, String)], single: Color) -> Vec<Note> {
+/// Where the value of a channel can stand whose point is at `at`: beside its wire, further and further from the card.
+fn beside_channel(at: Pt, [w, h]: [f64; 2]) -> impl Iterator<Item = Pt> {
+    let out = (0..CHANNEL_PLACES).map(move |n| FROM_CHANNEL + h / 2.0 + f64::from(n) * h / 2.0);
+    out.flat_map(move |d| {
+        let side = BESIDE + w / 2.0;
+        [(side, d), (-side, d), (side, -d), (-side, -d)].map(|(x, y)| Pt::new(at.x + x, at.y + y))
+    })
+}
+
+/// Where the mark of `cut` stands: on its line, else beside it, so that it covers no text.
+fn cut_mark(cut: &Cut, given: &Given<'_>, room: &mut Room) -> CutMark {
+    let r = cut_mm(given.scale);
+    let lines = &given.picture.conductors.lines;
+    let near = |l: &&ecad_electrical::circuits::simulation::page::Line| l.wires.contains(&cut.wire) || l.cut;
+    let legs = lines.iter().filter(near).flat_map(|l| l.points.iter().zip(l.points.iter().skip(1)));
+    let of = legs.min_by(|a, b| {
+        let far = |(p, q): &(&Pt, &Pt)| ecad_model::geometry::geom::nearest_on_segment(cut.at, **p, **q).dist(cut.at);
+        far(a).total_cmp(&far(b))
+    });
+    let upright = of.is_none_or(|(p, q)| (p.x - q.x).abs() < (p.y - q.y).abs());
+    let aside = r + BESIDE;
+    let places = [0.0, aside, -aside].map(|d| if upright { Pt::new(cut.at.x + d, cut.at.y) } else { Pt::new(cut.at.x, cut.at.y + d) });
+    let size = [2.0 * r, 2.0 * r];
+    let free = places.into_iter().find(|at| {
+        let own = boxed(*at, size);
+        !room.taken.iter().any(|b| meet(&own, b))
+    });
+    let mark = free.unwrap_or(cut.at);
+    room.taken.push(boxed(mark, size));
+    CutMark { at: cut.at, mark }
+}
+
+fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<CutMark>) {
     let drawing = given.drawing.0;
     let texts = drawing.model.iter().filter(|e| e.kind.text().is_some()).map(|e| entity_bounds(drawing, e, 0)).filter(|b| !b.is_empty());
     let mut taken: Vec<Box2> = texts.map(|b| Box2 { lo: Pt::new(b.min.x, b.min.y), hi: Pt::new(b.max.x, b.max.y) }).collect();
@@ -275,8 +339,16 @@ fn notes(given: &Given<'_>, said: &[(RepresentationId, Tone, String)], single: C
     let conductors = &given.picture.conductors;
     let legs = conductors.lines.iter().flat_map(|l| l.points.iter().zip(l.points.iter().skip(1)).map(|(a, b)| [*a, *b])).collect();
     let mut room = Room { taken, legs };
+    let cuts = conductors.cuts.iter().map(|cut| cut_mark(cut, given, &mut room)).collect();
     let mut out = Vec::new();
-    for (rep, tone, text) in said {
+    for Says { rep, channel, tone, text } in said {
+        if let Some(at) = channel {
+            let size = (given.measure)(text);
+            if let Some(at) = room.take(size, beside_channel(*at, size)) {
+                out.push(Note { at, text: text.clone(), tone: *tone });
+            }
+            continue;
+        }
         let Some(symbol) = given.picture.symbols.iter().find(|s| s.rep == *rep) else { continue };
         let size = (given.measure)(text);
         let (b, [w, h]) = (symbol.at, size);
@@ -290,7 +362,7 @@ fn notes(given: &Given<'_>, said: &[(RepresentationId, Tone, String)], single: C
         }
     }
     if !given.figures {
-        return out;
+        return (out, cuts);
     }
     let mut figures: Vec<_> = conductors.figures.iter().collect();
     // Those with little room choose first.
@@ -316,5 +388,5 @@ fn notes(given: &Given<'_>, said: &[(RepresentationId, Tone, String)], single: C
             out.push(Note { at, text, tone: Tone::Figure(colour.unwrap_or(single)) });
         }
     }
-    out
+    (out, cuts)
 }
