@@ -375,7 +375,7 @@ fn a_24v_wire_takes_the_24_v_dc_wire_type() {
     let w = wire(&mut h, 150.0, Some("24V"));
     h.run("renumberwires", json!({})).unwrap();
     let label = label_of(&mut h, page, w).unwrap();
-    assert!(label.ends_with(" 0.5 BU") && label.starts_with("24V-"), "{label}");
+    assert!(label.ends_with("  0.5  BU") && label.starts_with("24V-"), "{label}");
     let doc = h.doc();
     assert_eq!(
         ecad_electrical::cables::words::conductor_colour(&doc, w).map(|c| c.to_string()).as_deref(),

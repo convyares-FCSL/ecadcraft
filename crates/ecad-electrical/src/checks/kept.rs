@@ -6,12 +6,13 @@
 
 use super::between_enclosures::{Enclosures, by_location, wires_moved};
 use super::cables::{cable_checks_in, reference_checks};
-use super::devices::{component_checks_in, motor_supply, no_poles};
+use super::devices::{component_checks_in, no_poles, supply_mismatch};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
 use super::places::NetNames;
 use super::reversed::reversed;
+use super::signals::{self, Signal};
 use std::collections::BTreeSet;
 
 use ecad_model::naming::numbering::Places;
@@ -22,6 +23,7 @@ use crate::checks::*;
 use crate::circuits::RatedSubject;
 use crate::circuits::kept::Kept;
 use crate::circuits::load_tree::LoadTree;
+use crate::circuits::paths::Paths;
 use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use ecad_model::look::Look;
@@ -55,6 +57,10 @@ pub struct Checks {
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
     traced_by: BTreeMap<NetKey, BTreeSet<Key>>,
+    /// The signals of each slot that has any between two supplies ([`signals`]), and the potentials their returns are
+    /// joined to.
+    signals: BTreeMap<DeviceId, Vec<Signal>>,
+    returns: BTreeSet<ecad_model::PotentialId>,
     /// What the project buys, for the rows about more than one object.
     pub(super) bought: super::bought::State,
     /// The enclosure each location is in.
@@ -132,15 +138,18 @@ impl Checks {
         }
         // One drawing order for the pass: the book is built at most once.
         let mut places = Places::new(doc);
+        let paths = Paths::new(doc);
         for c in doc.devices().keys() {
             ch.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
             ch.set_shorts(doc, *c);
             ch.set_traced(Key::DeadEnd(*c), dead_ends(doc, *c));
             ch.set_traced(Key::Reversed(*c), reversed(doc, *c));
             ch.set(Key::Poles(*c), no_poles(doc, *c));
-            ch.set_traced(Key::MotorSupply(*c), motor_supply(doc, *c));
+            ch.set_traced(Key::Supply(*c), supply_mismatch(&paths, *c));
+            ch.set_signals(&paths, *c);
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
+        ch.set_signal_returns(&paths);
         for a in doc.aids().keys() {
             ch.set(Key::Aid(*a), aid_checks(doc, *a));
         }
@@ -274,6 +283,21 @@ impl Checks {
         if !nets.is_empty() {
             self.traced.insert(key, nets);
         }
+    }
+
+    /// The signals of slot `c` between two supplies; whether they are others than before.
+    fn set_signals(&mut self, doc: &Paths<'_>, c: DeviceId) -> bool {
+        let (now, nets) = signals::of_slot(doc, c);
+        self.set_traced(Key::Signals(c), (Vec::new(), nets));
+        let was = if now.is_empty() { self.signals.remove(&c) } else { self.signals.insert(c, now) };
+        was.as_ref() != self.signals.get(&c)
+    }
+
+    /// The rows of the supplies the signals run between.
+    fn set_signal_returns(&mut self, doc: &Paths<'_>) {
+        let (rows, read) = signals::rows(doc, self.signals.values().flatten());
+        self.set_traced(Key::SignalReturns, (rows, read.nets));
+        self.returns = read.potentials;
     }
 
     /// The wiring rows of device `c`; one that has any is read again when a net at its points changes.
@@ -568,7 +592,7 @@ impl Checks {
         for c in &miswired {
             self.set_shorts(doc, *c);
         }
-        // A device's half-wired poles, its + and - and a motor's supply follow what lands on its own points; where that
+        // A device's half-wired poles, its + and - and its supply follow what lands on its own points; where that
         // goes, the nets traced.
         let changed: BTreeSet<NetKey> = scope.old_nets.union(&nets).copied().collect();
         let own_points = scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
@@ -577,13 +601,22 @@ impl Checks {
             .iter()
             .copied()
             .chain(own_points)
-            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::MotorSupply(c)])
+            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c), Key::Signals(c)])
             .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
-        traced.extend(naming.iter().filter(|k| {
-            matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::MotorSupply(_) | Key::StripLinks(_))
-        }));
+        traced.extend(
+            naming
+                .iter()
+                .filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_))),
+        );
+        // The signals between supplies: what one ends at may be called or stand elsewhere, and the returns may be joined on a
+        // net that was not one of theirs before.
+        let ends_at = |s: &Signal| s.devices(doc).any(|c| scope.devices.contains(&c));
+        let joins = |n: &NetKey| conn.net(*n).is_some_and(|n| n.potentials.keys().any(|p| self.returns.contains(p)));
+        let mut returns = naming.contains(&Key::SignalReturns)
+            || !self.signals.is_empty() && (self.signals.values().flatten().any(ends_at) || nets.iter().any(joins));
+        let paths = Paths::new(doc);
         for key in traced {
             match key {
                 Key::Net(id) => {
@@ -595,10 +628,15 @@ impl Checks {
                 Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
                 Key::Reversed(c) => self.set_traced(key, reversed(doc, c)),
                 Key::Poles(c) => self.set(key, no_poles(doc, c)),
-                Key::MotorSupply(c) => self.set_traced(key, motor_supply(doc, c)),
+                Key::Supply(c) => self.set_traced(key, supply_mismatch(&paths, c)),
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
+                Key::Signals(c) => returns |= self.set_signals(&paths, c),
+                Key::SignalReturns => returns = true,
                 _ => {}
             }
+        }
+        if returns {
+            self.set_signal_returns(&paths);
         }
         let mut places = Places::new(doc);
         for c in &scope.devices {

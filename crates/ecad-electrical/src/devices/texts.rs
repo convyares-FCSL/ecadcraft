@@ -374,21 +374,37 @@ pub fn texts_beside(
         if !pl.is_valid() {
             continue;
         }
-        // A continuation (a drawing aid) shows its name and its other places
-        // instead, in the project's styles for those kinds.
+        // A reference arrow (a drawing aid) shows its name instead, placed as a tag is.
         if let Subject::Aid(a) = r.subject {
             let target =
                 TextTarget { page: Some(page), component: None, representation: Some(rid), conductor: None, cable: None, run: run_rule(doc, r) };
-            for mut t in crate::wires::labels::continuation_texts(doc, a, rid, &pl, m).unwrap_or_default() {
-                let kind = kind_of(t.of);
-                t.height = m.text_style(doc, kind).height;
-                let shown = match m.shown(doc, target, kind) {
-                    Shown::On => true,
-                    Shown::Off => false,
-                    Shown::First => firsts.contains(&rid),
-                };
-                out.push(PageText { text: t, shown, moved: false, overlaps: false });
-            }
+            let name = crate::continuations::continuation(doc, a).and_then(|(name, _)| name).filter(|n| !n.trim().is_empty());
+            let (Some(name), Some((lo, hi))) = (name, placed_box(def, &pl)) else { continue };
+            let kind = kind_of(TextOf::Name);
+            let style = m.text_style(doc, kind);
+            let shown = match m.shown(doc, target, kind) {
+                Shown::On => true,
+                Shown::Off => false,
+                Shown::First => firsts.contains(&rid),
+            };
+            pending.push(Pending {
+                block: Block {
+                    rep: rid,
+                    component: None,
+                    lo,
+                    hi,
+                    vertical: vertical(&pl),
+                    placement: pl,
+                    w: m.width(doc, kind, style, name),
+                    h: style.height,
+                    place: None,
+                    stored: false,
+                    turn: ecad_model::TextTurn::Upright,
+                    turn_kept: false,
+                    places: references.iter().find(|p| p.rep == rid).and_then(|p| crate::wires::label_places::part_box(doc, p, m)),
+                },
+                lines: vec![(TextOf::Name, name.to_string(), style.height, shown, None)],
+            });
             continue;
         }
         let Subject::Device(c) = r.subject else { continue };
@@ -617,7 +633,7 @@ pub fn texts_beside(
         pending.push(Pending {
             block: Block {
                 rep: rid,
-                component: c,
+                component: Some(c),
                 lo,
                 hi,
                 vertical: vertical(&pl),
@@ -628,6 +644,7 @@ pub fn texts_beside(
                 stored: tag_own.stored,
                 turn,
                 turn_kept: tag_own.any,
+                places: None,
             },
             lines,
         });
@@ -672,7 +689,7 @@ pub fn texts_beside(
                     halign,
                     valign: VAlign::Top,
                     aci,
-                    own: own(p.block.component, kind_of(of)),
+                    own: p.block.component.and_then(|c| own(c, kind_of(of))),
                     kind: kind_of(of),
                     rotation: turn,
                 },

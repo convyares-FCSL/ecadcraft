@@ -79,7 +79,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, label: &str, writable: bool, out:
 }
 
 /// `1 error`, `2 warnings`, `4 notes`: how many checks of severity `s` there are.
-fn severity_count(s: Severity, n: usize) -> String {
+pub(crate) fn severity_count(s: Severity, n: usize) -> String {
     let n = n as u64;
     match s {
         Severity::Error => tr!("checks.count.errors", n = n),
@@ -93,6 +93,29 @@ pub(crate) fn count_words(errors: usize, warnings: usize) -> String {
     format!("{} \u{b7} {}", severity_count(Severity::Error, errors), severity_count(Severity::Warning, warnings))
 }
 
+/// `rows` as a panel lists them: each by itself, but the notes of one kind together (they follow each other in book order).
+pub(crate) fn by_notes(rows: &[Row]) -> impl Iterator<Item = &[Row]> {
+    rows.chunk_by(|a, b| a.check.severity() == Severity::Note && b.check.severity() == Severity::Note && a.check.kind == b.check.kind)
+}
+
+/// The row that opens and closes `notes`, all of one kind, with how many there are; whether they are open. One alone has no
+/// such row and is always open. What was opened is remembered while the project ([`crate::shell::app::Seen`]) is open.
+pub(crate) fn notes_open(ui: &mut egui::Ui, project: u64, notes: &[Row]) -> bool {
+    let [first, _, ..] = notes else { return true };
+    let kind = first.check.kind;
+    let id = egui::Id::unique(("ecad.checks.notes", project, kind.name()));
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let (title, count) = (crate::checks::kind_words(kind), severity_count(Severity::Note, notes.len()));
+    let r = ecad_widgets::panel::section_header_with(ui, open, &title, &count, space::M).on_hover_text(&title);
+    let said = format!("{title} \u{b7} {count}");
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &said));
+    if r.clicked() {
+        open = !open;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    open
+}
+
 /// How many cards a group shows; the rest are counted, and listed in the Checks screen.
 const SHOWN: usize = 50;
 
@@ -100,6 +123,8 @@ const SHOWN: usize = 50;
 #[derive(Debug, Default)]
 pub(crate) struct OnSelection {
     reading: bool,
+    /// The project it is of.
+    project: u64,
     /// The open page's rows; with something selected, those about the page itself.
     page: Vec<Row>,
     /// How many more rows are on other things on the page.
@@ -121,7 +146,7 @@ impl OnSelection {
             _ => Vec::new(),
         };
         let on_page = t.checks_on(&page.map(About::Page).into_iter().collect::<Vec<_>>());
-        let mut out = OnSelection { reading: on_page.reading, ..OnSelection::default() };
+        let mut out = OnSelection { reading: on_page.reading, project: t.seen.project_serial, ..OnSelection::default() };
         if device.is_none() && objects.is_empty() {
             out.page = on_page.rows.to_vec();
             return out;
@@ -171,7 +196,7 @@ pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, on
     // Nothing on the page itself is not "no checks on this page" while something drawn on it has one.
     let more = (on.elsewhere > 0).then(|| tr!("inspector.levels.elsewhere_on_this_page", n = on.elsewhere as u64));
     if !on.page.is_empty() || more.is_none() {
-        list(ui, cx, LEVEL_PAGE, &on.page, of_page, tr!("inspector.levels.no_checks_on_this_page"));
+        list(ui, cx, on.project, LEVEL_PAGE, &on.page, of_page, tr!("inspector.levels.no_checks_on_this_page"));
     }
     if let Some(words) = more {
         ui.add_space(space::S);
@@ -179,18 +204,18 @@ pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, on
         ecad_widgets::prim::author_id(&r, "ecad.inspector.checks.elsewhere");
     }
     if let Some(rows) = &on.objects {
-        list(ui, cx, LEVEL_OBJECTS, rows, tr!("inspector.levels.checks_on_selection"), tr!("inspector.levels.no_checks_on_selection"));
+        list(ui, cx, on.project, LEVEL_OBJECTS, rows, tr!("inspector.levels.checks_on_selection"), tr!("inspector.levels.no_checks_on_selection"));
     }
     let Some((tag, rows)) = &on.device else { return };
     let title = tr!("inspector.device.checks_on_tag", tag = tag.clone());
-    list(ui, cx, LEVEL_DEVICE, rows, &title, &tr!("inspector.device.no_checks_on_tag", tag = tag.clone()));
+    list(ui, cx, on.project, LEVEL_DEVICE, rows, &title, &tr!("inspector.device.no_checks_on_tag", tag = tag.clone()));
     let (title, none) = (tr!("inspector.levels.checks_on_this_symbol"), tr!("inspector.levels.no_checks_on_this_symbol"));
-    list(ui, cx, LEVEL_SYMBOL, &on.symbol, title, none);
+    list(ui, cx, on.project, LEVEL_SYMBOL, &on.symbol, title, none);
 }
 
-/// A group's checks: a card each under `title` (its stable id `ecad.inspector.checks.<level>`), or one grey line `none` when
+/// A group's checks: a card each, or a row that opens for the notes of one kind, under `title` (its stable id `ecad.inspector.checks.<level>`), or one grey line `none` when
 /// there are none.
-fn list(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, level: &str, rows: &[Row], title: &str, none: &str) {
+fn list(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, project: u64, level: &str, rows: &[Row], title: &str, none: &str) {
     ui.add_space(space::S);
     if rows.is_empty() {
         ui.label(w::rich(ui, none, ui_type::SMALL, w::text_3()));
@@ -198,10 +223,19 @@ fn list(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, level: &str, rows:
     }
     let head = ui.label(w::rich(ui, title, ui_type::SMALL, w::text_3()));
     ecad_widgets::prim::author_id(&head, &format!("ecad.inspector.checks.{level}"));
-    for r in rows.iter().take(SHOWN) {
-        card(ui, r, &crate::checks::panel::row_label(r), cx.fixes, &mut cx.panel_out);
+    let (mut room, mut left_out) = (SHOWN, 0);
+    for together in by_notes(rows) {
+        if !notes_open(ui, project, together) {
+            continue;
+        }
+        let shown = together.len().min(room);
+        for r in together.iter().take(shown) {
+            card(ui, r, &crate::checks::panel::row_label(r), cx.fixes, &mut cx.panel_out);
+        }
+        room -= shown;
+        left_out += together.len() - shown;
     }
-    if let Some(n) = rows.len().checked_sub(SHOWN).filter(|n| *n > 0) {
+    if let Some(n) = Some(left_out).filter(|n| *n > 0) {
         ui.label(w::rich(ui, tr!("inspector.levels.more_in_checks", n = n as u64), ui_type::SMALL, w::text_3()));
     }
 }

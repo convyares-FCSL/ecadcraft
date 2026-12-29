@@ -113,7 +113,7 @@ fn fan(h: &mut H, page: PageId, k: CableId) -> views::Fan {
     let doc = h.doc();
     let tol = h.p(|p| p.tolerance);
     match views::fan_on_page(&doc, page, k, tol) {
-        FanOnPage::Drawn(f) => f,
+        FanOnPage::Drawn(f) => *f,
         other => panic!("not drawn: {other:?}"),
     }
 }
@@ -442,15 +442,17 @@ fn fan_is_the_worked_example() {
         })
         .collect();
     assert_eq!(bends.len(), 8);
+    // Each tail in two pieces, round its core's label.
     let tails: Vec<Vec<Pt>> = of_role(&fan, Role::Tail).into_iter().map(path).collect();
-    assert_eq!(tails.len(), 8);
+    assert_eq!(tails.len(), 16);
+    let reaches = |from: Pt, to: Pt| [from, to].iter().all(|p| tails.iter().flatten().any(|q| near(*p, *q)));
     for y in [0.0, 5.0, 10.0, 15.0] {
         let cy = if y < 7.5 { y + 2.5 } else { y - 2.5 };
         for cx in [20.0, 100.0] {
             assert!(bends.iter().any(|(c, r)| near(*c, Pt::new(cx, cy)) && *r == 2.5), "bend at {cx},{y}");
         }
-        assert!(tails.iter().any(|t| same_segment(t, Pt::new(20.0, y), Pt::new(0.0, y))), "left tail {y}");
-        assert!(tails.iter().any(|t| same_segment(t, Pt::new(100.0, y), Pt::new(120.0, y))), "right tail {y}");
+        assert!(reaches(Pt::new(20.0, y), Pt::new(0.0, y)), "left tail {y}");
+        assert!(reaches(Pt::new(100.0, y), Pt::new(120.0, y)), "right tail {y}");
     }
     // The trunk runs along y = 7.5 between the junctions, clipped by the box centred at (60,7.5).
     let trunk: Vec<Vec<Pt>> = of_role(&fan, Role::Trunk).into_iter().map(path).collect();
@@ -469,7 +471,7 @@ fn fan_is_the_worked_example() {
         })
         .collect();
     assert_eq!(lines, ["-C01", "4/C #10"]);
-    // Labels at the tail start: on the left, `1` right-aligned at x = 19, `W1` further left.
+    // On the left, `1` stands on its core, its room ending at x = 19, and `W1` further left.
     let text = |role: Role, value: &str| -> Pt {
         fan.parts
             .iter()
@@ -489,7 +491,9 @@ fn fan_is_the_worked_example() {
         })
         .next()
         .unwrap();
-    assert!((one.x + (draw::font_width("1") * hh()) - 19.0).abs() < 1e-9 && (one.y - 0.3 * hh()).abs() < 1e-9, "{one:?}");
+    let widest = ["1", "2", "3", "4"].map(draw::font_width).into_iter().fold(0.0, f64::max) * hh();
+    let middle = Pt::new(one.x + draw::font_width("1") * hh() / 2.0, one.y + hh() / 2.0);
+    assert!(near(middle, Pt::new(19.0 - widest / 2.0, 0.0)), "{one:?}");
     let _ = text(Role::WireNumber, "W1");
     // Drawn on the reserved layer, trunk and spines thick, bends, tails and frame thin.
     let ents = f.h.pv(|p, pg| pg.entities_of(p, f.page));
@@ -498,7 +502,7 @@ fn fan_is_the_worked_example() {
     let thick = on_layer.iter().filter(|e| e.common.lineweight == Lineweight::Mm100(70)).count();
     let thin = on_layer.iter().filter(|e| e.common.lineweight == Lineweight::Mm100(25)).count();
     assert_eq!(thick, 2 + 2, "two trunk pieces and two spines");
-    assert_eq!(thin, 8 + 8 + 1, "bends, tails and the box frame");
+    assert_eq!(thin, 8 + 16 + 1, "bends, tails and the box frame");
     f.h.check();
 }
 
@@ -659,7 +663,7 @@ fn hostile_geometry_never_panics() {
     h.run("cablecore", json!({"cable": k.hex(), "cores": cores})).unwrap();
     view(&mut h, k, "fan");
     let f = fan(&mut h, page, k);
-    assert_eq!((of_role(&f, Role::Bend).len(), of_role(&f, Role::Tail).len()), (40, 40));
+    assert_eq!((of_role(&f, Role::Bend).len(), of_role(&f, Role::Tail).len()), (40, 80), "each tail in two pieces, round its label");
     // A wire number is at most 24 characters: the longest is shown whole.
     let long = "x".repeat(24);
     assert!(f.parts.iter().any(|p| matches!(&p.shape, Shape::Text { value, .. } if *value == long)));
@@ -938,22 +942,28 @@ fn component_cores(h: &mut H, page: PageId, line: &str, x: f64) {
 
 /// Fixture H on `h`; `left` / `right`: draw the component on that side (H1 has no
 /// right component, H1′ no left one).
-fn fixture_on(mut h: H, left: bool, right: bool) -> FxCores {
+fn fixture_on(h: H, left: bool, right: bool) -> FxCores {
+    fixture_of(h, left, right, 120.0)
+}
+
+/// [`fixture_on`] with wires `long` mm long.
+fn fixture_of(mut h: H, left: bool, right: bool, long: f64) -> FxCores {
     h.s.viewport_px = (1280.0, 800.0);
     let page = h.first_page();
     if left {
         component_cores(&mut h, page, "line -10,-5 0,-5 0,20 -10,20 c", 0.0);
     }
     if right {
-        component_cores(&mut h, page, "line 120,-5 130,-5 130,20 120,20 c", 120.0);
+        let far = long + 10.0;
+        component_cores(&mut h, page, &format!("line {long},-5 {far},-5 {far},20 {long},20 c"), long);
     }
     let mut wires = Vec::new();
     for (i, y) in [0.0, 5.0, 10.0, 15.0].into_iter().enumerate() {
-        let w: WireId = id(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "wire");
+        let w: WireId = id(&wire_pp(&mut h, json!([[0.0, y], [long, y]])).unwrap(), "wire");
         h.run("wirenumber", json!({"wire": w.hex(), "value": format!("W{}", i + 1)})).unwrap();
         wires.push(w);
     }
-    let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
+    let c1: CableId = id(&h.run("cableslash", json!({"from": [long / 2.0 - 2.0, -3], "to": [long / 2.0 + 2.0, 18], "tag": "C1"})).unwrap(), "cable");
     h.run("cableedit", json!({"cable": c1.hex(), "set": {"cable_type": "4/C #10"}})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-30, -30], "p2": [140, 50]})).unwrap();
     FxCores { h, page, c1, wires }
@@ -1342,16 +1352,17 @@ fn cablecore_typed_at_the_command_line() {
 
 // --------------------------------------------------------------------------- label placement
 
-/// Both ends of H, every core: the core label and the wire number at
-/// the tail start, reading left to right; right side (r = +x) from S + (g, 0.3h), left side
-/// (r = −x) right-aligned at S − g.
+/// Both ends of H, every core: the core label centred on its core, its room (as wide as the widest label) starting `g`
+/// past the tail start S, then the wire number 0.3h over the core, reading left to right away from S on both sides.
 #[test]
-fn fan_labels_at_the_tail_start_on_both_sides() {
+fn fan_labels_stand_on_their_cores_and_wire_numbers_past_them_on_both_sides() {
     let mut f = fixture_cores(true, true);
     f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "2", "3", "4"]})).unwrap();
     view(&mut f.h, f.c1, "fan");
     let d = fan(&mut f.h, f.page, f.c1);
     let (g, lift) = (layout::LABEL_GAP, 0.3 * hh());
+    let wide = ["1", "2", "3", "4"].map(draw::font_width).into_iter().fold(0.0, f64::max) * hh();
+    let numbers = g + wide + layout::label_spacing(hh());
     for (i, y) in [0.0, 5.0, 10.0, 15.0].into_iter().enumerate() {
         let (core, wire) = (format!("{}", i + 1), format!("W{}", i + 1));
         let (wc, ww) = ((draw::font_width(&core) * hh()), (draw::font_width(&wire) * hh()));
@@ -1364,11 +1375,11 @@ fn fan_labels_at_the_tail_start_on_both_sides() {
                 .0
         };
         // Left: S = (20, y).
-        assert!(near(find(Role::CoreLabel, &core, true), Pt::new(20.0 - g - wc, y + lift)), "left core {core}");
-        assert!(near(find(Role::WireNumber, &wire, true), Pt::new(20.0 - g - wc - layout::label_spacing(hh()) - ww, y + lift)), "left {wire}");
+        assert!(near(find(Role::CoreLabel, &core, true), Pt::new(20.0 - g - (wide + wc) / 2.0, y - hh() / 2.0)), "left core {core}");
+        assert!(near(find(Role::WireNumber, &wire, true), Pt::new(20.0 - numbers - ww, y + lift)), "left {wire}");
         // Right: S = (100, y).
-        assert!(near(find(Role::CoreLabel, &core, false), Pt::new(100.0 + g, y + lift)), "right core {core}");
-        assert!(near(find(Role::WireNumber, &wire, false), Pt::new(100.0 + g + wc + layout::label_spacing(hh()), y + lift)), "right {wire}");
+        assert!(near(find(Role::CoreLabel, &core, false), Pt::new(100.0 + g + (wide - wc) / 2.0, y - hh() / 2.0)), "right core {core}");
+        assert!(near(find(Role::WireNumber, &wire, false), Pt::new(100.0 + numbers, y + lift)), "right {wire}");
         // Labels sit on their own wire's tail, never on the spine side of the tail start.
         let tail_end_x = |left: bool| if left { 0.0 } else { 120.0 };
         for left in [true, false] {
@@ -1523,7 +1534,8 @@ fn moving_and_extra_references() {
 /// never panic, and the projection stays consistent.
 #[test]
 fn long_and_empty_labels_draw_safely_in_both_views() {
-    let mut f = fixture_cores(true, true);
+    // Long enough for the longest labels at both ends.
+    let mut f = fixture_of(H::new(SEED_CORES), true, true, 300.0);
     let long = "L".repeat(ecad_model::MAX_CORE_LABEL);
     store_core_raw(&mut f.h, f.c1, 0, Some(&long));
     store_core_raw(&mut f.h, f.c1, 1, Some(&"ü".repeat(ecad_model::MAX_CORE_LABEL)));
@@ -1558,9 +1570,13 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
             // The gap between core label and wire number is one text height; the gaps at either end
             // stay `ecad.label-gap`.
             let need = 2.0 * layout::LABEL_GAP + layout::label_spacing(hh()) + wc + ww;
-            for t in of_role_cores(&d, Role::Tail) {
-                let p = path(&t.shape);
-                assert!((p[0].dist(p[1]) - need).abs() < 1e-6, "tail {} long, want {need}", p[0].dist(p[1]));
+            let tails: Vec<Pt> = of_role_cores(&d, Role::Tail).into_iter().flat_map(|t| path(&t.shape)).collect();
+            for y in [0.0, 5.0, 10.0, 15.0] {
+                for (end, inwards) in [(0.0, 1.0), (300.0, -1.0)] {
+                    let from_end = tails.iter().filter(|p| (p.y - y).abs() < 1e-9).map(|p| (p.x - end) * inwards).filter(|a| *a < 150.0);
+                    let long = from_end.fold(0.0, f64::max);
+                    assert!((long - need).abs() < 1e-6, "tail {long} long, want {need}");
+                }
             }
         }
     }
@@ -1737,7 +1753,7 @@ fn twenty_core_cable_at_a_tight_pitch() {
         assert_eq!(bends.len(), 40);
         assert!(bends.iter().all(|r| (r - 0.5).abs() < 1e-9), "radius = pitch / 2: {bends:?}");
         let tails: Vec<Vec<Pt>> = of_role_cores(&d, Role::Tail).into_iter().map(|t| path(&t.shape)).collect();
-        assert_eq!(tails.len(), 40);
+        assert_eq!(tails.len(), 80, "each in two pieces, round its core's label");
         // Each tail lies on its own wire's line (no two tails share a line on the same side).
         let across = |q: Pt| if vertical { q.x } else { q.y };
         let along = |q: Pt| if vertical { q.y } else { q.x };

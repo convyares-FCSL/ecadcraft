@@ -15,12 +15,17 @@ on the drawing, never a block on your work. Every check is worked out from the p
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
   kinds**). **Draw ▸ Check ▸ This page** opens it with the checks of the page shown alone, and says which page over the
   table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
+- **Notes of one kind are one row** on the Checks screen, as soon as there are two of them: **No part chosen**, `14 notes`. Click it to
+  list them, and again to close it. It stays as you left it while the project is open. Errors and warnings always have a row each. The
+  filter lists the notes it finds without opening them first; grouping or sorting by a column lists every note under it; and **Copy as CSV** and **Save as
+  Excel** have them all, open or closed. The notes come in the order of [the list of checks](#every-check).
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
 - **Properties ▸ Checks** shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
   every check on that page, those on its wires, points and devices too. With something selected it lists the checks on that:
   a device and the symbol picked, a wire, a line, a cable, an arrow, or several of them together; the checks on the page
-  itself stay above, with how many more there are on other things on the page.
+  itself stay above, with how many more there are on other things on the page. Here and in every other panel too, two or more notes of one
+  kind are one row that opens.
 - **Every other panel** (a picked row of a list: a wire, cable, terminal, strip, device, PLC slot, supply, potential, location
   or enclosure) asks the same list. It shows the worst check at the top and them all under **Checks**, each with a link to its
   place. It says **No checks on …** only when Checks has none.
@@ -37,7 +42,7 @@ report page of several sheets the right sheet is shown.
 
 **Draw ▸ Check ▸ Next** (F4) and **Previous** (F3) go from one check to the next without the list: each shows its place as a
 click on its row does, picks the row in the Checks screen and is said on the command line (`Check 3 of 12: …`). They
-follow the order, the search, the chips and the page of the Checks screen, pass over rows that are on no page and ignored rows,
+follow the order, the search, the chips and the page of the Checks screen, open a closed row of notes when they come to one in it, pass over rows that are on no page and ignored rows,
 and go round at the ends. When the Checks screen shows no row with a place, they go through all the checks that have
 one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
 Panels. The keys work in every workspace, so they go on from there, and Release ▸ Checks has the same two buttons.
@@ -186,6 +191,7 @@ right**: each topic says what it does not see.
 | [Supply with its outputs joined](checks/wiring.md#supply-with-its-outputs-joined) | `supply-shorted` | Error |
 | [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
 | [Terminals of one potential not joined](checks/wiring.md#terminals-of-one-potential-not-joined) | `strip-not-joined` | Warning |
+| [Signal between supplies with no common 0 V](checks/wiring.md#signal-between-supplies-with-no-common-0-v) | `signal-no-return` | Warning |
 
 ### Wires, nets and numbers
 
@@ -341,6 +347,7 @@ calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | [Slot number given twice in one node](checks/plc.md#slot-number-given-twice-in-one-node) | `slot-twice` | Error |
+| [Two CPUs in one PLC node](checks/plc.md#two-cpus-in-one-plc-node) | `second-cpu` | Warning |
 | [Slot names a node that is not in the project](checks/plc.md#slot-names-a-node-that-is-not-in-the-project) | `node-missing` | Warning |
 | [Slot number its node does not have](checks/plc.md#slot-number-its-node-does-not-have) | `slot-range` | Warning |
 | [PLC slots in no node](checks/plc.md#plc-slots-in-no-node) | `no-node` | Note, count |

@@ -932,6 +932,8 @@ impl App {
             ctx.request_repaint();
         } else if std::mem::take(&mut self.seen.ecad_style_again) {
             ecad_widgets::style::apply(ctx);
+            // The first frame is shown: reading every font file of the computer no longer keeps it waiting.
+            ecad_canvas::fonts::ttf::list_installed_ahead();
         }
     }
 

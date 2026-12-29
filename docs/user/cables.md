@@ -172,7 +172,7 @@ nothing typed leaves a label as it was; a single `.` clears it. `u` undoes one l
 
 A core label is free text of at most 32 characters; duplicates in one cable are allowed. ECAD never
 numbers cores itself or checks them against colours. In traditional view a label sits just past
-the slash; in fan view at the start of each tail, before the wire number.
+the slash; in fan view on its own core, between the bend and the wire number.
 
 Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 `cablecore {"cable":"<id>","cores":["1","2",null]}` sets every core at once, in member order.
@@ -182,6 +182,8 @@ Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 A cable is shown **traditional** (every wire, and the slash) or as a **fan**: a label box (tag,
 type) on a thick trunk that joins a thick spine at each end, a curved bend where each
 wire leaves the spine, and a thin tail to each wire end with its core label and wire number.
+Each core's label is centred on its core, in a gap in the line, and all of an end stand in one line. On upright cores
+they read across when there is room between the cores, otherwise along them. The trunk meets the middle of the cores.
 
 - Switch with the cable wheel's **Cable view**, or Ctrl+Space **Cable view** and a click on the cable.
   With several objects selected it switches every cable they name: if all are fans they all go
@@ -419,8 +421,8 @@ hover, Properties and the cable list all read that one list.
 
 - Only straight two-point slashes; one cable per slash.
 - Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)). Deleting a cable's last wire leaves an empty cable.
-- The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
-  sharp.
+- The fan's tails are at least 20 mm, and shorter where its two ends are near each other; its bends are 2.5 mm. Ends too
+  near for a trunk between them are drawn traditional. The trunk's corners are sharp.
 - One gland for each end: a gland that takes several cables is not known.
 
 ## The Cables workspace
