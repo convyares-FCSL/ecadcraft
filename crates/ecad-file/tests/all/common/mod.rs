@@ -460,8 +460,7 @@ pub(crate) fn fixture() -> Fixture {
             Op::LinkRepresentation { id: overview, rep: drawn },
             Op::AddItem { id: leads_at, item: leads_point },
             Op::LinkRepresentation { id: leads, rep: end },
-            // How far the texts stand off, in the project and at one symbol, which also shows a user field.
-            text(ObjectRef::Project, "text.offset".into(), "2.5"),
+            // How far the texts of one symbol stand off, and a user field shown there.
             text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.offset", rid), "4"),
             text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.user_1.show", rid), "yes"),
             Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },

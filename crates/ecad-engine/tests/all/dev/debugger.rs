@@ -546,10 +546,11 @@ fn a_reference_description_reads_raw_and_readable() {
 #[test]
 fn a_symbols_offset_and_user_field_read_raw_and_readable() {
     let d = TempDir::new("offset");
-    let (mut h, c1, _c2, _w) = small_project(52);
+    let (mut h, _c1, _c2, _w) = small_project(52);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("offset.ecadproj")})).unwrap();
-    let rep = h.doc().representations_of(ecad_model::Subject::Device(c1)).next().unwrap().0.hex();
+    let rep = h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap()["representation"].as_str().unwrap().to_string();
+    h.write().unwrap();
     for (command, params, value) in [
         ("setdefault", json!({"key": "text.offset", "level": "object", "representation": rep, "value": "4"}), "4"),
         ("showtext", json!({"kind": "user_2", "show": "yes", "representation": rep}), "yes"),
