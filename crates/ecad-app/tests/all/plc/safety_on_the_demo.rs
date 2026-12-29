@@ -43,6 +43,7 @@ fn a_safe_state_is_its_word_and_a_safety_rated_slot_says_so_and_keeps_the_parts_
     run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 0, "text": "Start button"})).unwrap();
     h.state_mut().show_list(ecad_app::shell::ListsView::Plc);
     h.run_steps(6);
+    pick(&mut h, n);
     // Stated with the workspace open: it follows.
     run(&mut h, "setprop", json!({"device": safe.hex(), "key": "plc.safety_rated", "value": "yes"})).unwrap();
     h.run_steps(4);

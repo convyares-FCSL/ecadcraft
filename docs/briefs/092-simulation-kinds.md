@@ -236,7 +236,15 @@ picture and no table to fill in: only a line that changes says so.
 
 ### Tests and setups (SIM-7, SIM-11)
 
-These belong to the **project** and not to a device: they are a list beside the drawing, and changing one is no change to the drawing.
+**A run is never stored.** Nothing of it is in the project file or its history: not what was clicked, not a fault that was tried, not a
+result. Results stay on the computer they were made on, and are saved to a file by hand.
+
+**A test is put in the project by a person,** with **Add to project**; until then it is on the computer or in a file. It is kept as an image is
+(FIL-28): its JSON is an item of its own in the file, and the history holds its name and a link to that item, never the steps. Saving a changed
+test again is one step of history with a link to the new JSON, so undo and older revisions still find the test they had. **Clean up** removes
+what nothing links to. Taking a test out of the project is one step too. The setup that all tests share is kept the same way.
+
+The JSON is the one that is saved to a file. What it holds:
 
 | Field | Type | Left out when |
 | --- | --- | --- |
@@ -251,7 +259,6 @@ These belong to the **project** and not to a device: they are a list beside the 
 | – figures | a name and a number for each | as usual |
 | – sensors that follow a device | sensor, device, milliseconds, and on, off or a value | none |
 | – kinds | what a person gave for a symbol or a device, as above | none. It moves to the symbol or the device when it is stored there |
-| Last result | passed or not, each step with its time and what was found, the notices, and the setup it ran with | never run |
 
 **One thing to decide:** a test names its things by their tags, so it goes wrong when a tag changes. In the project the id of the device, the wire
 or the potential, and of a channel its number, should be stored, with the tag only for a file that is given away.

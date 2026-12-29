@@ -16,11 +16,20 @@ const SUPPLY: &str = "400/230 V 3~ 50 Hz";
 const PUMP: &str = include_str!("../../../../../examples/demo/test-pump.json");
 /// The file of several tests kept with it.
 const PUMP_TESTS: &str = include_str!("../../../../../examples/demo/tests-pump.json");
+/// The tests of its PLC.
+const PLC_TESTS: &str = include_str!("../../../../../examples/demo/tests-plc.json");
 
 fn on_the_demo() -> Client {
     let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
     demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
     Client::new(mcp)
+}
+
+/// The demo that does not say what comes in.
+fn unfed_demo() -> Client {
+    let mut c = on_the_demo();
+    c.exec("setdefault", json!({"key": "wiring.incoming_supply", "value": "none"}));
+    c
 }
 
 fn simulate(c: &mut Client, params: Value) -> SimulateReply {
@@ -89,7 +98,14 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
 
 #[test]
 fn the_demo_as_drawn_is_told_device_by_device() {
-    let mut c = on_the_demo();
+    // As it is nothing has to be asked, and all of it is known.
+    let r = simulate(&mut on_the_demo(), json!({}));
+    assert!(r.unfed.is_empty() && r.unknown.is_empty() && r.supposed.is_empty() && r.notices.is_empty(), "{r:?}");
+    assert!(device(&r, "-H02").state == "lit" && device(&r, "-G01").volts == Some(24.0), "{:?}", r.devices);
+
+    // Without what comes in, and with what the sensor draws not said.
+    let mut c = unfed_demo();
+    c.exec("setprop", json!({"device": "-B01", "key": "current_drawn", "value": null}));
     let (before, doc) = (c.log(), c.doc());
     let dead = simulate(&mut c, json!({}));
     assert_eq!(dead.unfed, ["L1", "L2", "L3"]);
@@ -127,13 +143,13 @@ fn the_demo_as_drawn_is_told_device_by_device() {
 fn the_example_test_of_the_demo_passes() {
     let mut c = on_the_demo();
     let pump: Value = serde_json::from_str(PUMP).unwrap();
-    let r = simulate(&mut c, json!({"test": pump, "setup": {"supply": SUPPLY}}));
+    let r = simulate(&mut c, json!({"test": pump}));
     let o = r.outcome.unwrap();
     assert!(o.passed && o.failed.is_none(), "{:?}", o.failed);
     assert_eq!((o.steps.len(), r.total.steps), (pump["steps"].as_array().unwrap().len(), o.steps.len()));
     assert!(r.devices.is_empty() && r.notices.is_empty(), "{:?}", r.notices);
     // With no supply the lamp that says the pump stands is dark: the test stops there and says so.
-    let r = simulate(&mut c, json!({"test": pump}));
+    let r = simulate(&mut unfed_demo(), json!({"test": pump}));
     let failed = r.outcome.unwrap().failed.unwrap();
     assert_eq!((failed.step.as_str(), failed.found.as_deref()), ("check -H02 is on", Some("expected that it is on, found off")));
     assert_eq!(r.unfed, ["L1", "L2", "L3"]);
@@ -168,22 +184,34 @@ fn the_example_tests_of_the_demo_are_run_as_one() {
     assert!(said.contains("The supply is lost while it runs") && said.contains("nothing is called -S99"), "{said}");
 }
 
+/// What `examples/README.md` says of the tests of the demo's PLC, and `docs/user/simulation.md`, "Its PLC".
+#[test]
+fn the_example_tests_of_the_demos_plc_pass() {
+    let mut c = on_the_demo();
+    let before = c.log();
+    let tests: Value = serde_json::from_str(PLC_TESTS).unwrap();
+    let r = simulate(&mut c, json!({"test": tests}));
+    let came = r.tests.unwrap();
+    assert_eq!((came.passed, came.failed), (7, 0), "{came:?}");
+    assert_eq!(c.log(), before);
+}
+
 /// The pump of the demo with a flow switch that is told to follow it.
 #[test]
 fn a_setup_is_told_beside_a_run() {
     let mut c = on_the_demo();
     c.exec("newpage", json!({"title": "Flow"}));
-    c.exec("place", json!({"symbol": "flowno", "at": [300.0, 60.0], "tag": "B02"}));
+    c.exec("place", json!({"symbol": "flowno", "at": [300.0, 60.0], "tag": "B03"}));
     let setup = json!({
         "supply": SUPPLY,
         "start": [{"do": "press", "what": "-S02"}],
         "figures": {"motor_runs_up_ms": 2000},
-        "sensors": [{"sensor": "-B02", "follows": "-M01", "after_ms": 500, "then": "on"}],
+        "sensors": [{"sensor": "-B03", "follows": "-M01", "after_ms": 500, "then": "on"}],
     });
     let r = simulate(&mut c, json!({"setup": setup, "run_ms": 300}));
-    assert_eq!((device(&r, "-K01").state.as_str(), device(&r, "-B02").state.as_str()), ("pulled in", "off"));
+    assert_eq!((device(&r, "-K01").state.as_str(), device(&r, "-B03").state.as_str()), ("pulled in", "off"));
     let r = simulate(&mut c, json!({"setup": setup, "run_ms": 1_000}));
-    assert_eq!(device(&r, "-B02").state, "on");
+    assert_eq!(device(&r, "-B03").state, "on");
     let speed: f64 = device(&r, "-M01").state.trim_start_matches("turning forward at ").trim_end_matches(" %").parse().unwrap();
     assert!((40.0..60.0).contains(&speed), "half way up after a second: {speed}");
 }

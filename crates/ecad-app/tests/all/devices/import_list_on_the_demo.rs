@@ -118,7 +118,7 @@ fn a_motor_list_is_previewed_imported_and_undone_from_the_devices_list() {
 #[test]
 fn an_io_list_is_imported_from_the_plc_list_with_the_slot_it_describes() {
     let (tmp, mut h, deltas) = open();
-    ok(&mut h, r#"plcadd {"plc_type":"CPU"}"#);
+    // Into the demo's own node, the only one: its slots are 0 to 4.
     let node = doc(&mut h).devices().values().find(|d| matches!(d.device_type, ecad_model::DeviceType::PlcNode(_))).and_then(|d| d.tag_shown());
     h.state_mut().show_project_tab(ListsView::Plc);
     h.run_steps(6);

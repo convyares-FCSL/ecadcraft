@@ -26,3 +26,11 @@ mod sides;
 mod strip;
 mod three_d_layout_card;
 mod views;
+
+/// The demo's two rails: the upper one, with its breakers, and the one below it, with its PLC.
+pub(crate) fn demo_rails(d: &ecad_model::Document) -> [ecad_model::PanelItemId; 2] {
+    ["-X01", "-K11"].map(|tag| {
+        let device = d.components_tagged(tag)[0];
+        ecad_electrical::panel::footprint_of(d, device).and_then(|f| f.place.rail).unwrap_or_else(|| panic!("{tag} is on a rail"))
+    })
+}

@@ -44,10 +44,10 @@ fn the_pdf_has_the_page_tree_the_page_numbers_and_links() {
     let (d, r) = project("pdf-tree");
     let whole = pdf(&d, &r, d.page_order());
     assert_eq!(whole, pdf(&d, &r, d.page_order()), "the same project prints the same bytes");
-    for title in ["(Schematics)", "(1 Power distribution)", "(2 Motor starter)", "(3 Control)", "(6 Terminal plan)", "(7 Terminal plan)"] {
+    for title in ["(Schematics)", "(1 Power distribution)", "(2 Motor starter)", "(3 Control)", "(8 Terminal plan)", "(9 Terminal plan)"] {
         assert_eq!(count(&whole, &format!("/Title{title}")), 1, "{title}");
     }
-    for number in ["/P(1)", "/P(7)"] {
+    for number in ["/P(1)", "/P(9)"] {
         assert_eq!(count(&whole, number), 1, "{number}");
     }
     assert_eq!(count(&whole, &format!("/URI({DATASHEET})")), 1, "from its tag in the parts list");

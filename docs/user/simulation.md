@@ -14,15 +14,37 @@ has no key, because Ctrl+0 already gives the interface its own size again.
 ## Try the demo project
 
 1. Open the demo project, choose **Simulation** and open the page **Control**.
-2. Press **Run**. Breakers are on and nothing is pressed, as in a panel ready to start.
-3. The line over the page says that nothing feeds L1, L2 and L3: the drawing does not say what comes in. Leave `400/230 V 3~ 50 Hz` in the
-   field and press **Use**. The live lines take a colour.
-4. Press `-S02` on the page. `-K01` pulls in, and stays in when you let go: its own contact holds it.
-5. Open **Field**: the motor turns. Open **Motor starter** to see the three phases on their way to it.
-6. Go back to **Control** and press `-S01`. The motor runs down.
-7. Start it again, press **Cut wire** in the ribbon and click the wire over the coil. Everything stops. Press **Cut wire** again, right-click
+2. Press **Run**. Breakers are on and nothing is pressed, as in a panel ready to start. The live lines take a
+   colour. The project says that `400/230 V 3~ 50 Hz` comes in, so nothing is asked.
+3. Press `-S02` on the page. `-K01` pulls in, and stays in when you let go: its own contact holds it.
+4. Open **Field**: the motor turns. Open **Motor starter** to see the three phases on their way to it.
+5. Go back to **Control** and press `-S01`. The motor runs down.
+6. Start it again, press **Cut wire** in the ribbon and click the wire over the coil. Everything stops. Press **Cut wire** again, right-click
    `-K01` and choose **Why is it off?**: it names the wire.
-8. Press **Mend all**, then **Stop**.
+7. Press **Mend all**, then **Stop**.
+
+### Its PLC
+
+The demo has a PLC with a card each of digital outputs (DQ), digital inputs (DI), analogue inputs (AI) and analogue outputs (AQ). Its program
+does not run: you are the program.
+
+1. Press **Run** and open **Control**. Click the selector `-S11`: it goes from Hand to Auto.
+2. Open **PLC digital** and click channel 0 of the outputs, `Q0.0` "Pump on". The relay `-K11` pulls in and its contact starts the pump. Input
+   `I0.0` "Pump runs" goes to 1, and so did `I0.2` "Auto selected" when you turned the selector.
+3. Open **Field**: the motor turns. The page changed and the circuit went on. Click the sensor `-B01`, go back to **PLC digital**, and `I0.3`
+   "Sump level high" is 1.
+4. Click `Q0.0` again: the pump stops. In Auto nothing holds it but the PLC, and the start button does nothing.
+5. Open **PLC analogue** and move the slider of the transmitter `-B11` in **Operate**. At 5 bar input `IW2` "Pressure" reads 12 mA. Cut the wire
+   under the transmitter: it reads 0 mA, which no pressure gives.
+6. Press **Mend all** and move the slider of `QW2` "Speed setpoint". `IW4` "Setpoint read back" follows it.
+
+**A mistake to find.** Turn `-S11` back to Hand, switch the motor breaker `-Q11` off on **Motor starter** and press `-S02` on **Control**. The
+lamp `-H01` "Pump running" lights, though the pump stands: it is lit by a contact of the contactor, which pulls in all the same. That is a mistake
+of the drawing, left in on purpose. `I0.0` is as wrong as the lamp, but `I0.1` "Motor breaker on" goes to 0, so a PLC can see it and light
+the lamp "Fault" with `Q0.1`.
+
+The selector has two positions, with no Off between them. Turned from Auto to Hand while the pump runs, the pump runs on, because the contactor
+holds itself. `-S01` stops it either way, but in Auto only while it is pressed.
 
 The same can be written down once and tried again after every change: [A test, step by step](#a-test-step-by-step).
 
@@ -119,7 +141,7 @@ still does what it did before a change.
 
 Try it on the demo project. Its test is `examples/demo/test-pump.json`.
 
-1. Choose **Simulation**, open the page **Control**, press **Run** and give the supply as above.
+1. Choose **Simulation**, open the page **Control**, and press **Run**.
 2. In **Script** press **Load…** and choose the file. Its steps start the pump, see that it holds, stop it, and trip its overload relay.
 3. Press **Run test**. The circuit begins as drawn and the test works it on the page. The step at work is lit, and each one done has its
    tick.
@@ -148,7 +170,8 @@ them is in the project: save them to a file to give them to someone else.
 **Manage ▸ Tests** has every test, with how it went last. The one you pick is open at the right as a table, and is the same test as under
 **Script** on Live.
 
-Try it on the demo project. Its tests are in `examples/demo/tests-pump.json`.
+Try it on the demo project. Its tests are in `examples/demo/tests-pump.json`, and those of its PLC in
+`examples/demo/tests-plc.json`.
 
 1. Open **Manage**, choose **Tests** and press **Load…**. The three tests of the file are there.
 2. Press **Run all**. They run without the page, one after the other, and you can go on working. **Stop test** ends them.

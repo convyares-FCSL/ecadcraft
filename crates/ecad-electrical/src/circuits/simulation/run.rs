@@ -163,7 +163,7 @@ impl Refused {
             Refused::UnknownKind => Sentence::new("nothing says what this device is"),
             Refused::NotThisKind => Sentence::new("that cannot be done to a device of this kind"),
             Refused::IsOff => Sentence::new("it is off, so it cannot trip"),
-            Refused::NoSuchChannel => Sentence::new("the card has no such channel"),
+            Refused::NoSuchChannel => Sentence::new("the slot has no such channel"),
             Refused::NoSuchPosition => Sentence::new("the switch has no such position"),
             Refused::Outside { value, takes } => {
                 Sentence::new("{value} is not one of its values: it takes {takes}").with("value", value.to_string()).with("takes", takes.to_string())
