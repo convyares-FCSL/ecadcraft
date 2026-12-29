@@ -29,6 +29,8 @@ rule changes, change it here, in the same commit as the change of practice.
 - **Releases are tagged on `dev`,** with the owner's yes, once the full suite has passed and a stamped build of that commit has been
   checked in its windows. The owner's full trial follows the tag, and what it finds is reviewed for the next release. There is no pull request into
   `main` for a release. `main` is updated only when the owner says, with the full tests.
+- **Before each release, the full run's warnings on GitHub are read,** and an action that is out of date moves to its current version, pinned
+  to its commit.
 - **Only wrong wiring, a wrong BOM or lost work holds a tag.** Anything else goes on the roadmap. The last fixes get the quick
   check and the tests for the code they touch; agent and page tests that use the API run alongside or after.
 - **Always name a brief item together with its PR**, for example "B3 (PR #157)". The two numbers differ.

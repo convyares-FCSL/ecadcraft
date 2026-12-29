@@ -217,7 +217,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | AGT-9 | A script or an agent saves the PDF to a file in a folder it may use | The program can write it to a file, but an agent is refused that; it gets the PDF back as encoded text | Audit |
 | TOOL-30 | The guides say what the program does | They say one click on a wire places a terminal, a wire's type is set in the Wires list, and the Browser deletes only generated pages; none is so | Reading the code |
 | TOOL-34 | The demo project is right: its motor has an earth wire and its devices have their ratings | No earth wire on the motor, and at least seven devices with no rating | Audit |
-| TOOL-26 | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
+| TOOL-26 W | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
 
 ## Release 0.3.2: quicker to draw
 
