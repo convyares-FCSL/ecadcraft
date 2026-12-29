@@ -140,9 +140,10 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     for words in ["cable type", "terminal strip", "PLC slot", "PLC channel", "location", "The project"] {
         assert!(kept.iter().any(|w| w.contains(words)), "{words}: {kept:?}");
     }
-    // A field that always holds a value lists nothing.
+    // A field that always holds a value lists nothing. A page's Description has the name of other objects' fields: the row says whose.
     for f in FieldId::ALL.into_iter().filter(|f| ecad_electrical::required_fields::blanks::never_blank(*f)) {
-        assert!(!kept.iter().any(|w| w.ends_with(&format!("no {}", f.label()))), "{f:?}: {kept:?}");
+        let whose = if f.object() == Object::Page { "page" } else { "" };
+        assert!(!kept.iter().any(|w| w.contains(whose) && w.ends_with(&format!("no {}", f.label()))), "{f:?}: {kept:?}");
     }
 
     // Typing a blank field on one object lowers its count by one, clearing one raises it, kept as a fresh build

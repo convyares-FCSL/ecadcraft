@@ -13,7 +13,7 @@ use ecad_widgets::tokens::{radius, space, ui_type};
 use eframe::egui::{self, Rect, Sense, pos2, vec2};
 
 use crate::inspector::widgets as w;
-use crate::inspector::{Cx, InspectorAction, fields};
+use crate::inspector::{Cx, InspectorAction, fields, page_fields};
 
 /// A part's card, and the box with its quantity.
 const PART_CARD_H: f32 = 46.0;
@@ -70,11 +70,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     cx.sh.view = view;
 }
 
-/// The Page level's fields (nothing selected on an ordinary page, or a device selected): the page's own section.
-pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
+/// The page's own section, whatever is selected; `texts`: with the texts it shows, on a page to draw on.
+pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, texts: bool, out: &mut Vec<InspectorAction>) {
     let view = std::mem::take(&mut cx.sh.page_view);
     for s in view.sections.iter().filter(|s| s.kind == SectionKind::Page) {
-        generic(ui, cx, s, out);
+        section(ui, cx, s, texts, out);
     }
     cx.sh.page_view = view;
 }
@@ -125,7 +125,7 @@ pub(crate) fn text_label(row: &Row) -> String {
     }
 }
 
-/// Whether `r` is a wire's own type, which is in its Wire section rather than among the page's defaults.
+/// Whether `r` is a wire's own type, which is in its Wire section.
 fn is_wire_type(r: &crate::inspector::Row) -> bool {
     r.key == ecad_model::connectivity::wiring::WIRE_TYPE
 }
@@ -133,7 +133,12 @@ fn is_wire_type(r: &crate::inspector::Row) -> bool {
 /// Any section: its rows, note and buttons in one folding section, a wire's type after its rows; its
 /// texts' shown settings in a second one, folded.
 fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<InspectorAction>) {
-    // This page: its number and title at the right, as the Browser writes them.
+    section(ui, cx, s, true, out);
+}
+
+/// [`generic`], with or without the texts' section.
+fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, with_texts: bool, out: &mut Vec<InspectorAction>) {
+    // This page: its number and description at the right, as the Browser writes them.
     let summary = match (&cx.insp.page_words, s.kind) {
         (Some(p), SectionKind::Page) => format!("{} \u{b7} {}", crate::shell::left::two_digits(&p.0), p.1),
         (None, SectionKind::Page) => String::new(),
@@ -146,7 +151,9 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
     let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().filter(|r| r.place != DevicePlace::User).partition(|r| is_text(r));
     w::section(ui, &mut folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
         for row in rows {
-            fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
+            if s.kind != SectionKind::Page || !page_fields::choice(ui, insp, &row.key, writable, out) {
+                fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
+            }
         }
         if s.kind == SectionKind::Wire {
             insp.show_rows(ui, writable, out, is_wire_type);
@@ -163,7 +170,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
         });
     }
     user_fields(ui, &mut folded, full, sh, s, s.kind.word());
-    if !texts.is_empty() {
+    if with_texts && !texts.is_empty() {
         let set = texts.iter().filter(|r| !r.inherited).count();
         let summary = if set == 0 { tr!("power.detail.default").to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
         let id = format!("{}-texts", s.kind.word());
@@ -613,21 +620,6 @@ pub(crate) fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::C
         w::font(ui, ui_type::BODY),
         w::text_2(),
     );
-}
-
-/// The Page level's defaults with nothing selected: each value that applies to the page from the registry, with
-/// where it comes from.
-pub(crate) fn page_defaults(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
-    if cx.insp.device.is_some() || cx.insp.rows.is_empty() {
-        return;
-    }
-    let rows = cx.insp.rows.iter().filter(|r| !is_wire_type(r)).count();
-    let mut folded = std::mem::take(&mut cx.insp.folded);
-    let insp = &mut *cx.insp;
-    w::section(ui, &mut folded, cx.full, "defaults", tr!("inspector.levels.defaults_on_this_page"), &rows.to_string(), true, |ui| {
-        insp.show_rows(ui, cx.writable, out, |r| !is_wire_type(r));
-    });
-    cx.insp.folded = folded;
 }
 
 #[cfg(test)]

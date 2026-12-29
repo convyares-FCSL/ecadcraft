@@ -12,7 +12,7 @@ or over the page; double-click the grip to send it home. Its "…" menu moves it
 
 Four panels, each with its own header, pin and fold:
 
-- **Page**: the page on screen. Its number, title, function, location and sheet, and the defaults that apply
+- **Page**: the page on screen. Its number, description, location, function, sheet, type and folder, and the defaults that apply
   to it. On a generated page, its blocks; on a panel layout page, its enclosure, rails and trunking.
 - **Device**: the device you selected, true of every symbol of it. Tag, function, location, description,
   parts, rating and datasheet values, notes and attributes, how many of its connections are wired, and a list

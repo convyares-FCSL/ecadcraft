@@ -111,7 +111,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 
 - **Status** at the left: the save state and time ([Saving](saving.md#the-save-state)), the revision (**Rev C D\***, opens History) and
   the checks counter (opens the Checks tab).
-- **The page well** in the centre: the page shown (number, "/ total", title) between `« ‹` and
+- **The page well** in the centre: the page shown (number, "/ total", description) between `« ‹` and
   `› »`, the page buttons before it on the left and after it on the right (the open group's pages,
   the other groups folded), and **+** to add a page after this one. Hover a page button for a
   preview; right-click it for the page's wheel.

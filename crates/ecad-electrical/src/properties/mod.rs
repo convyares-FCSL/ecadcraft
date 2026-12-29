@@ -250,19 +250,19 @@ pub(crate) fn sheet_choices(doc: &Document) -> Vec<String> {
     out
 }
 
+/// The keys of a page's type and folder rows: `setdefault` and `movepage` change them, not `pageprops`.
+pub const PAGE_TYPE_ROW: &str = "page_type";
+pub const FOLDER_ROW: &str = "folder";
+
+/// The properties of `page`: its number, description, location, function, sheet, type and folder, its user fields that have a name,
+/// and which texts it shows.
 pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Registry, page: PageId) -> Section {
     let book = Book::of(doc);
     let pg = doc.pages().get(&page);
     let number = book.number(doc, page);
     let mut rows =
-        vec![Row::rw(NUMBER_KEY, "Number", number.clone()), Row::rw("title", "Title", pg.map(|x| x.title.to_string()).unwrap_or_default())];
-    let folder = ecad_model::document::book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
-    let path = crate::releases::revisions::folder_path(doc, folder);
-    rows.push(Row::ro("folder", "Folder", if path.is_empty() { TOP_LEVEL.into() } else { path }));
-    rows.push(Row::ro("page_kind", "Page kind", pg.map(|x| x.kind.name().to_string()).unwrap_or_default()));
-    let page_type = crate::styles::page::type_of(doc, page);
-    rows.push(Row::ro("page_type", "Page type", ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &page_type)));
-    for (key, label) in [(FUNCTION_KEY, "Function"), (LOCATION_KEY, "Location")] {
+        vec![Row::rw(NUMBER_KEY, "Number", number.clone()), Row::rw("title", "Description", pg.map(|x| x.title.to_string()).unwrap_or_default())];
+    for (key, label) in [(LOCATION_KEY, "Location"), (FUNCTION_KEY, "Function")] {
         // Stored as entry keys, shown as tags (page and project fields).
         let shown = |v: Option<String>| v.map(|v| crate::locations::designations::display(doc, key, &v));
         let a = crate::locations::designations::Aspect::of_property(key);
@@ -295,6 +295,11 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     );
     sheet.choices = sheet_choices(doc);
     rows.push(sheet);
+    let page_type = crate::styles::page::type_of(doc, page);
+    rows.push(Row::ro(PAGE_TYPE_ROW, "Type", ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &page_type)));
+    let folder = ecad_model::document::book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
+    let path = crate::releases::revisions::folder_path(doc, folder);
+    rows.push(Row::ro(FOLDER_ROW, "Folder", if path.is_empty() { TOP_LEVEL.into() } else { path }));
     rows.extend(user_rows(doc, Object::Page, &pg.map(|x| &x.user).into_iter().collect::<Vec<_>>()));
     // The page's Texts group.
     text_rows(doc, registry, TextsAt::Page(page), &mut rows);

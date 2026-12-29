@@ -380,8 +380,8 @@ where the two may be one supply: see [Net joins two potentials](checks/nets.md#n
 Add a generated page with **New page**, type `Report: Terminal plan` or `Report: Terminal strips`: its **Strip** picks every strip or one (see
 [Pages](pages.md#generated-pages)). A book may hold both kinds, for
 the same strips. Typed: `newpage {"generated": "terminal_blocks", "style": "table", "strip": "<id>"}` (`"style": "graphic"`
-for the drawn strip; no `strip` for all of them). A page of one strip is titled by it, `Terminal plan -X01` or
-`Terminal strip -X01`, unless you give it a title, and the title
+for the drawn strip; no `strip` for all of them). A page of one strip is described by it, `Terminal plan -X01` or
+`Terminal strip -X01`, unless you give it a description, and that
 follows when the strip's tag changes. A page you rename keeps your name.
 
 - **Terminal plan**: the plan as a table, every strip or one. Each side of the terminal has its own cables: a cable's

@@ -41,6 +41,7 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
         slot: false,
         cable_editor: None,
         core_fixes: Vec::new(),
+        page_first: false,
         sections: vec![
             parts_section(Parts {
                 owner: PartsOwner::Device(c),

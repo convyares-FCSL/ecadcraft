@@ -194,7 +194,7 @@ fn esc_closes_the_name_box_and_renumber_with_nothing_focused_and_from_a_text_fie
         };
         click_at(h, at, PointerButton::Primary);
     };
-    esc_closes(&mut h, "the name box", "Page title", open_name_box, |h| h.state().dialogs.name_box.is_some());
+    esc_closes(&mut h, "the name box", "Page description", open_name_box, |h| h.state().dialogs.name_box.is_some());
 
     let dir = temp("renumber");
     let mut h = demo(dir.path());
