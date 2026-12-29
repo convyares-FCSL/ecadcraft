@@ -512,7 +512,7 @@ fn box_label(doc: &Document, rep: RepresentationId, asked: Asked) -> Result<Outc
     match &mut after {
         ecad_model::Aid::Box(x) => x.label = label,
         ecad_model::Aid::Outline(x) => x.label = label,
-        ecad_model::Aid::Continuation { .. } | ecad_model::Aid::Cloud(_) => {}
+        ecad_model::Aid::Continuation { .. } | ecad_model::Aid::Cloud(_) | ecad_model::Aid::Overview(_) => {}
     }
     let changed = after != before;
     let op = changed.then_some(Op::ModifyAid { id: aid, before, after });

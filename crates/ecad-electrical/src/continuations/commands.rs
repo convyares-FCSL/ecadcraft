@@ -133,7 +133,7 @@ pub(crate) fn plan_aid_prop(
     let mut seen = BTreeSet::new();
     for a in aids.iter().filter(|a| seen.insert(**a)) {
         match doc.aids().get(a) {
-            None | Some(Aid::Cloud(_)) => return Err(CmdError::refused("That is not a reference arrow or a location box.")),
+            None | Some(Aid::Cloud(_) | Aid::Overview(_)) => return Err(CmdError::refused("That is not a reference arrow or a location box.")),
             Some(Aid::Box(_)) if key == crate::locations::BOX_SHOWS_KEY => {
                 let shows = value.map(str::trim).filter(|v| !v.is_empty());
                 let shows = shows

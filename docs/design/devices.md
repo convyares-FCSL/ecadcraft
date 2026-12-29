@@ -153,3 +153,7 @@ A device's outline (`deviceoutline`) is an aid of its own kind, drawn as a box i
 Its subject is the aid and not the device, so nothing that reads a device's symbols (numbering, the head, contact tables,
 reports) meets it. Its label is derived from the device's tag. A merge gives it to the device that stays; a deleted
 device leaves it with a row in Checks.
+
+A PLC node's overview (`plcoverview`) is an aid too, stored as one point, the top left corner of its first slot. One function in the engine
+(`plc/draw/sheets.rs`) draws it and the PLC nodes page. It is worked out from its node alone when its page is drawn
+(`Plc::of_node`), so an edit elsewhere costs nothing, and it goes with its node.

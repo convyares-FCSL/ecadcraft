@@ -400,10 +400,35 @@ pub(crate) fn fixture() -> Fixture {
     let values =
         ecad_model::LocationBox { label: Some(label), shows: Some(ecad_model::objects::aid::BoxShows::Tag), ..ecad_model::LocationBox::default() };
     f.commit("Location box label", vec![Op::CreateAid { id: boxed, aid: ecad_model::Aid::Box(values) }]);
-    // The outline of a device.
+    // The outline of a device, and in the same step:
     let outline = ecad_model::objects::aid::DeviceOutline { device: c1, label: Some(label) };
     let outlined: ecad_model::AidId = f.ids.fresh();
-    f.commit("Device outline", vec![Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) }]);
+    // A PLC node's overview, one point on the page.
+    let (shown, overview, corner): (ecad_model::AidId, ecad_model::RepresentationId, ecad_model::ItemId) =
+        (f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let of_symbol = f.ledger.document().representations().get(&rid).and_then(|r| f.ledger.document().items().get(r.items.first()?)).unwrap();
+    let point = ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at: Pt::new(30.0, 250.0) });
+    let point = ecad_model::Item::new(of_symbol.page, of_symbol.style.clone(), point);
+    let drawn = ecad_model::Representation {
+        texts: Default::default(),
+        description: None,
+        subject: Subject::Aid(shown),
+        page: point.page,
+        form: Form::Drawn,
+        role: ecad_model::Role::NodeOverview,
+        items: vec![corner],
+        connection_points: Default::default(),
+        locked: false,
+    };
+    f.commit(
+        "Device outline and node overview",
+        vec![
+            Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
+            Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
+            Op::AddItem { id: corner, item: point },
+            Op::LinkRepresentation { id: overview, rep: drawn },
+        ],
+    );
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };

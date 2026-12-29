@@ -116,7 +116,8 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
             Subject::Aid(a) if ecad_electrical::locations::outlines::outline_values(doc, a).is_some() => {
                 out.outlines.insert(a);
             }
-            Subject::Aid(_) => {}
+            // An overview shows its node.
+            Subject::Aid(a) => out.devices.extend(ecad_electrical::plc::drawn_overview::node_shown(doc, a).filter(|n| doc.devices().contains_key(n))),
             // A drawn line stands for the wire it carries; a line with a free end is a line.
             Subject::Route(x) => match ecad_electrical::wires::routes::wire_of_route(doc, x) {
                 Some(w) => {

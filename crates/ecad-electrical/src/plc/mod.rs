@@ -16,6 +16,7 @@ pub mod addressing;
 pub mod channels;
 pub mod commands;
 pub mod draw;
+pub mod drawn_overview;
 pub mod edit;
 pub(crate) mod exchange;
 pub mod iolist;
@@ -458,6 +459,15 @@ pub(crate) fn is_plc(d: &ecad_model::Device) -> bool {
     matches!(d.device_type, ecad_model::DeviceType::PlcNode(_) | ecad_model::DeviceType::PlcSlot(_))
 }
 
+/// What of slot `d` its own addresses and those of the slots after it follow: its place, its block and what its channels are.
+/// `None` for what is no slot.
+pub(crate) fn address_place(d: &ecad_model::Device) -> Option<impl PartialEq + use<>> {
+    let ecad_model::DeviceType::PlcSlot(m) = &d.device_type else { return None };
+    let kinds: Vec<_> = (0..m.channel_count()).map(|i| m.signal_of(i).map(Signal::kind)).collect();
+    let part_no = d.main.as_deref().and_then(|x| x.manufacturer_part_no()).map(ToString::to_string);
+    Some((m.node, m.slot_number, m.address, m.channel_bytes, kinds, m.terminals.clone(), part_no))
+}
+
 /// The extra pages a `ModifyDevice` of node or slot `c` redraws (the update
 /// map: a node's slots' pages (they read its tag and address style), and a
 /// slot's old and new node's slots' pages (a slot, count or pinned block moves the addresses of
@@ -477,21 +487,8 @@ pub(crate) fn pages_modified(
         ecad_model::DeviceType::PlcNode(_) => Some(c),
         _ => None,
     };
-    // A slot's own channel data and attributes show on its own pages only; what its channels are moves its block.
-    let kinds = |m: &ecad_model::objects::plc::PlcSlot| -> Vec<_> { (0..m.channel_count()).map(|i| m.signal_of(i).map(Signal::kind)).collect() };
-    let place = |d: &ecad_model::Device| match &d.device_type {
-        ecad_model::DeviceType::PlcSlot(m) => Some((
-            m.node,
-            m.slot_number,
-            m.address,
-            m.channel_bytes,
-            kinds(m),
-            m.terminals.clone(),
-            d.main.as_deref().and_then(|x| x.manufacturer_part_no()).map(ToString::to_string),
-        )),
-        _ => None,
-    };
-    if place(before).is_some() && place(before) == place(after) {
+    // A slot's own channel data and attributes show on its own pages only.
+    if address_place(before).is_some() && address_place(before) == address_place(after) {
         return Vec::new();
     }
     let cpu_of = |d: &ecad_model::Device| match &d.device_type {

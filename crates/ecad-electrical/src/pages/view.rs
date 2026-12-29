@@ -76,6 +76,9 @@ pub struct PagesScope {
     pub pages: PageSet,
     /// The pages the ops name directly (items and representations).
     pub named: BTreeSet<PageId>,
+    /// The nets gone through for the overviews of PLC nodes, before the edit and after it.
+    nets: BTreeSet<ecad_model::NetKey>,
+    nets_after: BTreeSet<ecad_model::NetKey>,
     /// How many effects the Before phase saw; the After phase reads only those past them.
     seen: usize,
     /// How many effects the After phase has been given so far.
@@ -84,7 +87,14 @@ pub struct PagesScope {
 
 impl Default for PagesScope {
     fn default() -> Self {
-        PagesScope { pages: PageSet::Only(BTreeSet::new()), named: BTreeSet::new(), seen: 0, after: 0 }
+        PagesScope {
+            pages: PageSet::Only(BTreeSet::new()),
+            named: BTreeSet::new(),
+            nets: BTreeSet::new(),
+            nets_after: BTreeSet::new(),
+            seen: 0,
+            after: 0,
+        }
     }
 }
 
@@ -240,6 +250,7 @@ fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
 /// The Before phase: what `effect` could redraw, read in `doc` before the ops.
 fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effects: &Effects<'_>, effect: &Effect<'_>, scope: &mut PagesScope) {
     let out = &mut scope.pages;
+    extend(out, crate::plc::drawn_overview::pages_touched(doc, effect, &mut scope.nets));
     if let Effect::Wire { before, after, .. } = effect {
         run_pages(doc, *before, *after, out);
     }
@@ -409,7 +420,9 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
 
 /// The After phase, for an effect of the transaction's extension: the wire labels it moves and the
 /// busbars whose runs it changes, read in `doc` after the commit.
-fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
+fn extension(doc: &Document, effect: &Effect<'_>, scope: &mut PagesScope) {
+    let out = &mut scope.pages;
+    extend(out, crate::plc::drawn_overview::pages_touched(doc, effect, &mut scope.nets_after));
     if let Effect::Wire { before, after, .. } = effect {
         run_pages(doc, *before, *after, out);
     }
@@ -482,7 +495,7 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
             Phase::After => {
                 scope.after += 1;
                 if scope.after > scope.seen && !scope.is_all() {
-                    extension(cx.doc, effect, &mut scope.pages);
+                    extension(cx.doc, effect, scope);
                 }
             }
         }

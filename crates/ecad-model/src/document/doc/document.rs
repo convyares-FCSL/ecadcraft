@@ -830,6 +830,16 @@ impl Document {
         referrers(&self.index.outlines, &c).collect()
     }
 
+    /// The overviews (drawing aids) of PLC node `node`, in ID order.
+    pub fn overviews_of(&self, node: DeviceId) -> Vec<crate::naming::id::AidId> {
+        referrers(&self.index.overviews, &node).collect()
+    }
+
+    /// The PLC nodes that have an overview on a page, in ID order. A node may be gone.
+    pub fn nodes_with_overview(&self) -> impl Iterator<Item = DeviceId> + '_ {
+        self.index.overviews.keys().copied()
+    }
+
     /// Every continuation name key and its continuations, through the name index.
     pub fn continuation_names(&self) -> impl Iterator<Item = (&str, crate::naming::id::AidId)> {
         self.index.continuations.iter().flat_map(|(k, ids)| ids.keys().map(move |c| (k.as_str(), *c)))

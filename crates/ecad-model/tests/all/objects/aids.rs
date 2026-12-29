@@ -75,6 +75,7 @@ fn an_aid_is_well_formed_and_read_strictly() {
         (r#"{"box":{}}"#, Aid::Box(LocationBox::default())),
         (r#"{"box":{"panel_temperature":40.0}}"#, Aid::Box(LocationBox { panel_temperature: Some(Celsius(40.0)), ..LocationBox::default() })),
         (r#"{"cloud":3}"#, Aid::Cloud(ecad_model::RevisionRow(3))),
+        (r#"{"overview":{"node":"0000000000000000000000000000002a"}}"#, Aid::Overview(ecad_model::NodeOverview { node: ecad_model::DeviceId(0x2a) })),
     ];
     for (text, aid) in cases {
         assert_eq!(&serde_json::from_str::<Aid>(text).unwrap(), aid, "{text}");

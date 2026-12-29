@@ -243,6 +243,7 @@ impl<'a> Compare<'a> {
                 Aid::Cloud(_) => return None,
                 Aid::Continuation { .. } => Sentence::new("Reference {name}").with("name", crate::continuations::display_name(d, x)),
                 Aid::Outline(o) => Sentence::new("Outline of {device}").with("device", crate::locations::outlines::device_words(d, o.device)),
+                Aid::Overview(o) => Sentence::new("Overview of {device}").with("device", crate::locations::outlines::device_words(d, o.node)),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());
                     let name = [

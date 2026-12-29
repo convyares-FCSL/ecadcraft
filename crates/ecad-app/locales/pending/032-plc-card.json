@@ -26,7 +26,11 @@
     "prompt.plc.tool.slot_to_place": "Slot to place",
     "prompt.plc.tool.first_and_last_point_or_all": "First and last point, or All",
     "prompt.plc.tool.type_of_the_new_slot": "Type of the new slot (DI, DQ, AI)",
-    "prompt.plc.tool.what_starts_the_new_node": "What starts the new node"
+    "prompt.plc.tool.what_starts_the_new_node": "What starts the new node",
+    "shell.plc.place": "Place",
+    "shell.plc.overview_not_drawn": "Overview not drawn",
+    "prompt.plc.tool.specify_the_top_left_corner_of_the_first_slot": "Specify the top left corner of the first slot",
+    "prompt.plc.tool.choose_a_node_to_place": "Choose a node to place"
   },
   "fr": {
     "shell.plc.new_node": "Nouveau nœud",
@@ -55,7 +59,11 @@
     "prompt.plc.tool.slot_to_place": "Emplacement à placer",
     "prompt.plc.tool.first_and_last_point_or_all": "Premier et dernier point, ou All",
     "prompt.plc.tool.type_of_the_new_slot": "Type du nouvel emplacement (DI, DQ, AI)",
-    "prompt.plc.tool.what_starts_the_new_node": "Ce qui commence le nouveau nœud"
+    "prompt.plc.tool.what_starts_the_new_node": "Ce qui commence le nouveau nœud",
+    "shell.plc.place": "Placer",
+    "shell.plc.overview_not_drawn": "Vue d'ensemble non dessinée",
+    "prompt.plc.tool.specify_the_top_left_corner_of_the_first_slot": "Indiquez le coin supérieur gauche du premier emplacement",
+    "prompt.plc.tool.choose_a_node_to_place": "Choisissez un nœud à placer"
   },
   "de": {
     "shell.plc.new_node": "Neuer Knoten",
@@ -84,6 +92,10 @@
     "prompt.plc.tool.slot_to_place": "Zu platzierender Steckplatz",
     "prompt.plc.tool.first_and_last_point_or_all": "Erster und letzter Punkt oder All",
     "prompt.plc.tool.type_of_the_new_slot": "Typ des neuen Steckplatzes (DI, DQ, AI)",
-    "prompt.plc.tool.what_starts_the_new_node": "Womit der neue Knoten beginnt"
+    "prompt.plc.tool.what_starts_the_new_node": "Womit der neue Knoten beginnt",
+    "shell.plc.place": "Platzieren",
+    "shell.plc.overview_not_drawn": "Übersicht nicht gezeichnet",
+    "prompt.plc.tool.specify_the_top_left_corner_of_the_first_slot": "Linke obere Ecke des ersten Steckplatzes angeben",
+    "prompt.plc.tool.choose_a_node_to_place": "Zu platzierenden Knoten wählen"
   }
 }

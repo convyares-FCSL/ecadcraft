@@ -1,4 +1,4 @@
-//! What the PLC tool puts down next: the node, the slot, which of its channels and which way up. A session default of the
+//! What the PLC tool puts down next: a slot, with which of its channels and which way up, or a node as its overview. A session default of the
 //! project, so the tool card and what is typed at the prompt set the same thing, and the slot under the pointer follows it.
 
 use ecad_electrical::CmdError;
@@ -22,9 +22,20 @@ pub enum Make {
     Slot(SlotType),
 }
 
+/// What a click puts down.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Puts {
+    /// The slot chosen, with its channels.
+    #[default]
+    Slot,
+    /// The node chosen, as its overview.
+    Node,
+}
+
 /// What goes down next.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Choice {
+    pub puts: Puts,
     pub node: Option<DeviceId>,
     pub slot: Option<DeviceId>,
     /// The channels to put down, first and last, by index; none: as many as a sheet takes.
@@ -56,7 +67,7 @@ impl Choice {
     /// Take `node`, and its first slot with something still to draw.
     pub fn take_node(&mut self, doc: &Document, node: Option<DeviceId>) {
         let slot = slots_of(doc, node).into_iter().find(|c| left_of(doc, *c).is_some());
-        *self = Choice { node, slot, ..Choice::default() };
+        *self = Choice { puts: self.puts, node, slot, ..Choice::default() };
     }
 
     /// Take `slot`, whole and the way the project's settings say.
@@ -82,8 +93,16 @@ impl Choice {
         self.take_node(doc, of_last.or_else(|| node::nodes(doc).into_iter().next()));
     }
 
-    /// What goes down on `page` with this choice; none while no slot with something to draw is chosen.
+    /// The node that goes down as its overview; none while a slot does, or while the project has no such node.
+    pub fn overview(&self, doc: &Document) -> Option<DeviceId> {
+        self.node.filter(|n| self.puts == Puts::Node && doc.devices().contains_key(n))
+    }
+
+    /// The slot that goes down on `page` with this choice; none while a node does, and while no slot with something to draw is chosen.
     pub fn next(&self, doc: &Document, page: PageId) -> Option<Next> {
+        if self.puts == Puts::Node {
+            return None;
+        }
         let slot = left_of(doc, self.slot?)?;
         let given = self.points.filter(|(a, b)| slot.missing.iter().any(|i| (*a..=*b).contains(i)));
         let points = given.or_else(|| rules::first_part(doc, page, &slot).ok().flatten());

@@ -4,3 +4,4 @@
 - A new node or slot is made on the card, from the same list of types as in the PLC workspace.
 - A slot is turned over before it is placed: its terminals at the top or at the bottom.
 - Put on the ends of wires already drawn, a slot is joined to them.
+- A node goes on a drawn page as its overview: its slots in a row, each with its type, its tag and its page. It follows the node.

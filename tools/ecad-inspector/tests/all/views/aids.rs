@@ -373,3 +373,49 @@ fn an_old_bom_item_device_is_still_shown_raw_and_readable() {
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert_eq!(raw["ok"]["hex"].as_str(), stored.as_deref(), "the raw row is its stored bytes");
 }
+
+/// A PLC node's overview is an aid naming the node, drawn as one point; both read in the Raw and Readable views.
+#[test]
+fn a_nodes_overview_is_shown_raw_and_readable() {
+    use ecad_model::{
+        Device, DeviceId, Form, Item, ItemId, ItemKind, NodeOverview, Primitive, Pt, Representation, RepresentationId, Role, Style, Subject,
+    };
+    let dir = TempDir::new("overview");
+    let mut l = history();
+    let mut ids = IdAllocator::seeded(0x4902);
+    let (a, i, r, node): (AidId, ItemId, RepresentationId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
+    let page = *l.document().page_order().first().unwrap();
+    let layer = *l.document().layers().keys().next().unwrap();
+    let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
+    let rep = Representation {
+        texts: Default::default(),
+        description: None,
+        subject: Subject::Aid(a),
+        page,
+        form: Form::Drawn,
+        role: Role::NodeOverview,
+        items: vec![i],
+        connection_points: Default::default(),
+        locked: false,
+    };
+    let ops = vec![
+        Op::CreateDevice { id: node, device: Device::default() },
+        Op::CreateAid { id: a, aid: Aid::Overview(NodeOverview { node }) },
+        Op::AddItem { id: i, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(30.0, 250.0) })) },
+        Op::LinkRepresentation { id: r, rep },
+    ];
+    l.commit(Author::User, "overview", ops).unwrap();
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&f as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).unwrap().to_string();
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+    let text = readable["ok"]["decoded"].to_string();
+    for want in ["CreateAid", "overview", "node", &node.hex(), "LinkRepresentation"] {
+        assert!(text.contains(want), "{want} in the readable record: {text}");
+    }
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
+}

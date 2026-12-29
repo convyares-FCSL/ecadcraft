@@ -1027,6 +1027,14 @@ impl Document {
         if r.role == crate::Role::CableMark && !(r.form == Form::Symbol && matches!(r.subject, Subject::Cable(_))) {
             return bad(format!("representation {id} has the cable-mark role but is not a symbol of a cable"));
         }
+        let overview = matches!(r.subject, Subject::Aid(a) if self.aids.get(&a).is_some_and(|a| a.as_overview().is_some()));
+        if overview != (r.role == crate::Role::NodeOverview) {
+            return bad(format!("representation {id} is a node's overview by its role or by its subject, not by both"));
+        }
+        let is_point = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Primitive(crate::Primitive::Point { .. })));
+        if overview && !(r.form == Form::Drawn && r.connection_points.is_empty() && matches!(r.items.as_slice(), [only] if is_point(only))) {
+            return bad(format!("representation {id} of a node's overview is not one point"));
+        }
         if r.role == crate::Role::Footprint && !matches!(r.form, Form::Footprint(_)) {
             return bad(format!("representation {id} has the footprint role but is not a footprint"));
         }

@@ -39,6 +39,9 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         Mapped::DeviceReference(r) => {
             // An arrow's reference text, bracket or caption.
             if let Subject::Aid(a) = doc.representations().get(&r)?.subject {
+                if let Some(node) = ecad_electrical::plc::drawn_overview::node_shown(doc, a) {
+                    return ecad_electrical::devices::hover::device_lines(doc, node).into();
+                }
                 ecad_electrical::continuations::arrow(doc, r)?;
                 return Some(ecad_electrical::continuations::hover_lines(doc, a, r));
             }
