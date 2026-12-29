@@ -4,80 +4,98 @@ use std::fmt;
 
 use super::super::run::Fault;
 use super::{Action, Check, Expect, Is, Measure, Step};
+use crate::checks::Sentence;
+
+impl Step {
+    /// What it does or looks at, with its thing and its figures filled in.
+    pub fn sentence(&self) -> Sentence {
+        match self {
+            Step::Do { action, what } => action.sentence().with("what", what.as_str()),
+            Step::Wait { ms } => Sentence::new("wait {ms} ms").with("ms", *ms),
+            Step::Check(check) => check.sentence(),
+        }
+    }
+}
 
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.sentence().fmt(f)
+    }
+}
+
+impl Action {
+    /// Without its thing, `what`.
+    fn sentence(self) -> Sentence {
+        // A value is said as it was written.
+        let to = |sentence: Sentence, to: f64| sentence.with("to", to.to_string());
         match self {
-            Step::Do { action, what } => done(*action, what, f),
-            Step::Wait { ms } => write!(f, "wait {ms} ms"),
-            Step::Check(check) => check.fmt(f),
+            Action::On => Sentence::new("turn on {what}"),
+            Action::Off => Sentence::new("turn off {what}"),
+            Action::Press => Sentence::new("press {what}"),
+            Action::LetGo => Sentence::new("let go of {what}"),
+            Action::Trip => Sentence::new("trip {what}"),
+            Action::Reset => Sentence::new("reset {what}"),
+            Action::Turn { to } => Sentence::new("turn {what} to position {to}").with("to", to),
+            Action::Cut => Sentence::new("cut {what}"),
+            Action::Mend => Sentence::new("mend {what}"),
+            Action::Lose => Sentence::new("lose {what}"),
+            Action::GiveBack => Sentence::new("give back {what}"),
+            Action::Fail { fault: Fault::Welded } => Sentence::new("weld the contacts of {what}"),
+            Action::Fail { fault: Fault::CoilStuck } => Sentence::new("have the contacts of {what} stick"),
+            Action::Fail { fault: Fault::Jammed } => Sentence::new("jam {what}"),
+            Action::Fail { fault: Fault::BurntOut } => Sentence::new("burn out {what}"),
+            Action::Force { to: Some(value) } => to(Sentence::new("force {what} to {to}"), value),
+            Action::Force { to: None } => Sentence::new("stop forcing {what}"),
+            Action::Set { to: value } => to(Sentence::new("set {what} to {to}"), value),
+            Action::Ramp { to: value, over_ms } => to(Sentence::new("ramp {what} to {to} over {over_ms} ms"), value).with("over_ms", over_ms),
         }
     }
 }
 
-fn done(action: Action, what: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    match action {
-        Action::On => write!(f, "turn on {what}"),
-        Action::Off => write!(f, "turn off {what}"),
-        Action::Press => write!(f, "press {what}"),
-        Action::LetGo => write!(f, "let go of {what}"),
-        Action::Trip => write!(f, "trip {what}"),
-        Action::Reset => write!(f, "reset {what}"),
-        Action::Turn { to } => write!(f, "turn {what} to position {to}"),
-        Action::Cut => write!(f, "cut {what}"),
-        Action::Mend => write!(f, "mend {what}"),
-        Action::Lose => write!(f, "lose {what}"),
-        Action::GiveBack => write!(f, "give back {what}"),
-        Action::Fail { fault: Fault::Welded } => write!(f, "weld the contacts of {what}"),
-        Action::Fail { fault: Fault::CoilStuck } => write!(f, "have the contacts of {what} stick"),
-        Action::Fail { fault: Fault::Jammed } => write!(f, "jam {what}"),
-        Action::Fail { fault: Fault::BurntOut } => write!(f, "burn out {what}"),
-        Action::Force { to: Some(to) } => write!(f, "force {what} to {to}"),
-        Action::Force { to: None } => write!(f, "stop forcing {what}"),
-        Action::Set { to } => write!(f, "set {what} to {to}"),
-        Action::Ramp { to, over_ms } => write!(f, "ramp {what} to {to} over {over_ms} ms"),
+impl Check {
+    fn sentence(&self) -> Sentence {
+        let sentence = match (self.within_ms, self.for_ms) {
+            (None, None) => Sentence::new("check {what} {expect}"),
+            (Some(within), None) => Sentence::new("check {what} {expect} within {within_ms} ms").with("within_ms", within),
+            (None, Some(stays)) => Sentence::new("check {what} {expect} for {for_ms} ms").with("for_ms", stays),
+            (Some(within), Some(stays)) => {
+                Sentence::new("check {what} {expect} within {within_ms} ms for {for_ms} ms").with("within_ms", within).with("for_ms", stays)
+            }
+        };
+        sentence.with("what", self.what.as_str()).with("expect", self.expect.sentence())
     }
 }
 
-impl fmt::Display for Check {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "check {} {}", self.what, self.expect)?;
-        if let Some(ms) = self.within_ms {
-            write!(f, " within {ms} ms")?;
-        }
-        if let Some(ms) = self.for_ms {
-            write!(f, " for {ms} ms")?;
-        }
-        Ok(())
+impl Expect {
+    /// What is expected of a thing: `is on`, `has more than 3.5 A`.
+    pub fn sentence(self) -> Sentence {
+        let (sentence, than) = match self {
+            Expect::Is(is) => return is.sentence(),
+            Expect::Above { of: Measure::Speed, than } => (Sentence::new("turns at more than {than} %"), than),
+            Expect::Below { of: Measure::Speed, than } => (Sentence::new("turns at less than {than} %"), than),
+            Expect::Above { of: Measure::Value, than } => (Sentence::new("is above {than}"), than),
+            Expect::Below { of: Measure::Value, than } => (Sentence::new("is below {than}"), than),
+            Expect::Above { of: Measure::Amps, than } => (Sentence::new("has more than {than} A"), than),
+            Expect::Below { of: Measure::Amps, than } => (Sentence::new("has less than {than} A"), than),
+            Expect::Above { of: Measure::Volts, than } => (Sentence::new("has more than {than} V"), than),
+            Expect::Below { of: Measure::Volts, than } => (Sentence::new("has less than {than} V"), than),
+        };
+        sentence.with("than", than.to_string())
     }
 }
 
-impl fmt::Display for Expect {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Is {
+    fn sentence(self) -> Sentence {
         match self {
-            Expect::Is(is) => is.fmt(f),
-            Expect::Above { of: Measure::Speed, than } => write!(f, "turns at more than {than} %"),
-            Expect::Below { of: Measure::Speed, than } => write!(f, "turns at less than {than} %"),
-            Expect::Above { of: Measure::Value, than } => write!(f, "is above {than}"),
-            Expect::Below { of: Measure::Value, than } => write!(f, "is below {than}"),
-            Expect::Above { of, than } => write!(f, "has more than {than} {}", of.unit()),
-            Expect::Below { of, than } => write!(f, "has less than {than} {}", of.unit()),
+            Is::On => Sentence::new("is on"),
+            Is::Off => Sentence::new("is off"),
+            Is::Tripped => Sentence::new("is tripped"),
+            Is::Broken => Sentence::new("is broken"),
+            Is::Jammed => Sentence::new("is jammed"),
+            Is::Forward => Sentence::new("turns forward"),
+            Is::Backward => Sentence::new("turns backward"),
+            Is::NoNotice => Sentence::new("has no notice"),
         }
-    }
-}
-
-impl fmt::Display for Is {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Is::On => "is on",
-            Is::Off => "is off",
-            Is::Tripped => "is tripped",
-            Is::Broken => "is broken",
-            Is::Jammed => "is jammed",
-            Is::Forward => "turns forward",
-            Is::Backward => "turns backward",
-            Is::NoNotice => "has no notice",
-        })
     }
 }
 

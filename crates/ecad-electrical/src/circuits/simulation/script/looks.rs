@@ -9,12 +9,13 @@
 use super::super::model::{Device, Hand, Kind, Moves, Part, Point, ReadsAt, Shows, Thing, Transmitter, ValueInput, Volts, Wired};
 use super::super::run::{About, Run, State};
 use super::{Expect, Is, Measure};
+use crate::checks::{Fill, Sentence};
 
 /// Whether a check holds, and what it found.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Seen {
     pub(super) holds: bool,
-    pub(super) found: String,
+    pub(super) found: Sentence,
 }
 
 /// A figure, and whether all of it is known.
@@ -37,15 +38,19 @@ pub(in super::super) fn can_look(run: &Run, thing: Thing, expect: Expect) -> boo
     }
 }
 
+/// Whether a device of this kind has a speed: a motor, and the drive it is on.
+pub(super) fn turns(kind: &Kind) -> bool {
+    matches!(kind, Kind::Load(load) if load.shows == Shows::Turns) || matches!(kind, Kind::Drive(_))
+}
+
 /// Whether a device of this kind can ever be so.
 fn can_be(kind: &Kind, is: Is) -> bool {
-    let turns = matches!(kind, Kind::Load(load) if load.shows == Shows::Turns);
     match is {
         Is::On | Is::Off => !matches!(kind, Kind::Passthrough | Kind::Hand(Hand::Turns { .. })),
-        Is::Tripped => matches!(kind, Kind::Breaker(_) | Kind::Supply(_)),
+        Is::Tripped => matches!(kind, Kind::Breaker(_) | Kind::Supply(_) | Kind::Drive(_)),
         Is::Broken => !matches!(kind, Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor),
         Is::Jammed => matches!(kind, Kind::Load(load) if load.shows != Shows::Lights),
-        Is::Forward | Is::Backward => turns,
+        Is::Forward | Is::Backward => turns(kind),
         Is::NoNotice => true,
     }
 }
@@ -59,16 +64,17 @@ pub(super) fn look(run: &Run, thing: Thing, expect: Expect) -> Seen {
 }
 
 fn figure(run: &Run, thing: Thing, of: Measure, holds: impl Fn(Figure) -> bool) -> Seen {
+    let has_value = run.value(thing).filter(|_| of == Measure::Value);
     let Some((value, complete)) = measured(run, thing, of) else {
-        let found = run.value(thing).filter(|_| of == Measure::Value).map_or_else(|| "nothing to measure".to_string(), |v| v.to_string());
+        let found = if has_value.is_some() { Sentence::new("no value") } else { Sentence::new("nothing to measure") };
         return Seen { holds: false, found };
     };
-    let least = if complete { "" } else { "at least " };
-    let found = match of {
-        Measure::Amps => format!("{least}{value:.3} A"),
-        Measure::Volts => format!("{least}{value:.1} V"),
-        Measure::Speed => format!("{least}{value:.0} %"),
-        Measure::Value => run.value(thing).map_or_else(String::new, |v| v.to_string()),
+    let found = match (of, complete) {
+        (Measure::Amps, true) => Sentence::new("{value} A").with("value", format!("{value:.3}")),
+        (Measure::Amps, false) => Sentence::new("at least {value} A").with("value", format!("{value:.3}")),
+        (Measure::Volts, _) => Sentence::new("{value} V").with("value", format!("{value:.1}")),
+        (Measure::Speed, _) => Sentence::new("{value} %").with("value", Fill::digits(value, 0)),
+        (Measure::Value, _) => Sentence::subject(has_value.map(|v| v.to_string()).unwrap_or_default()),
     };
     Seen { holds: holds((value, complete)), found }
 }
@@ -80,24 +86,30 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
             Thing::Wire(id) => About::Wire(id),
             Thing::Mains(mains) => About::Mains(mains),
         };
-        let said: Vec<String> = run.notices().iter().filter(|n| n.about == about).map(|n| n.what.to_string()).collect();
-        let found = if said.is_empty() { "no notice".to_string() } else { said.join("; ") };
-        return Seen { holds: said.is_empty(), found };
+        let said = run.notices().iter().filter(|n| n.about == about).map(|n| n.what.sentence());
+        let all = said.reduce(|first, then| Sentence::new("{first}; {then}").with("first", first).with("then", then));
+        return Seen { holds: all.is_none(), found: all.unwrap_or_else(|| Sentence::new("no notice")) };
     }
     let on = is_on(run, thing);
     let found = match thing {
         Thing::Part(part) => {
-            let Some(state) = run.state(part) else { return Seen { holds: false, found: "nothing".to_string() } };
-            return Seen { holds: is_so(state, is), found: said(state) };
+            let Some(state) = run.state(part) else { return Seen { holds: false, found: Sentence::new("nothing") } };
+            return Seen { holds: is_so(state, is), found: state.sentence() };
         }
-        Thing::Output(part, channel) if on == Some(false) && run.output(part, channel) == Some(true) => "off, though it is set to 1".to_string(),
+        Thing::Output(part, channel) if on == Some(false) && run.output(part, channel) == Some(true) => Sentence::new("off, though it is set to 1"),
         Thing::Wire(id) if run.is_cut(id) => {
             if is == Is::Broken {
-                return Seen { holds: true, found: "cut".to_string() };
+                return Seen { holds: true, found: Sentence::new("cut") };
             }
-            if on.is_none() { "cut, with a voltage at one end".to_string() } else { "cut".to_string() }
+            if on.is_none() { Sentence::new("cut, with a voltage at one end") } else { Sentence::new("cut") }
         }
-        Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => on_or_off(on == Some(true)),
+        Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => {
+            if on == Some(true) {
+                State::On.sentence()
+            } else {
+                State::Off.sentence()
+            }
+        }
     };
     let holds = match is {
         Is::On => on == Some(true),
@@ -123,10 +135,6 @@ pub(in super::super) fn is_on(run: &Run, thing: Thing) -> Option<bool> {
     }
 }
 
-fn on_or_off(on: bool) -> String {
-    if on { "on".to_string() } else { "off".to_string() }
-}
-
 fn is_so(state: State, is: Is) -> bool {
     match is {
         Is::On => state.is_on() == Some(true),
@@ -138,31 +146,6 @@ fn is_so(state: State, is: Is) -> bool {
         Is::Backward => matches!(state, State::Turning { forward: false, .. }),
         Is::NoNotice => false,
     }
-}
-
-/// How a device stands, in words.
-pub(in super::super) fn said(state: State) -> String {
-    let words = match state {
-        State::Unknown => "nothing says what it is",
-        State::Joined => "joined",
-        State::Off => "off",
-        State::On => "on",
-        State::Tripped => "tripped",
-        State::PulledIn => "pulled in",
-        State::Lit => "lit",
-        State::Working => "working",
-        State::Turning { forward, speed } => {
-            let way = if forward { "forward" } else { "backward" };
-            return format!("turning {way} at {:.0} %", speed * 100.0);
-        }
-        State::Jammed => "jammed",
-        State::Broken => "broken",
-        State::At { position } => return format!("in position {position}"),
-        State::WaitsForReset => "off, and waits for its reset",
-        State::WaitsForFeedback => "off, and waits for its feedback loop",
-        State::WaitsForChannel => "off, and waits for a channel",
-    };
-    words.to_string()
 }
 
 /// Whether the ways of an output are closed. `None`: there is no such output.
@@ -197,9 +180,8 @@ pub(in super::super) fn measured(run: &Run, thing: Thing, of: Measure) -> Option
                 }
                 Measure::Value => None,
                 Measure::Speed => {
-                    let Some(Kind::Load(load)) = &device.kind else { return None };
                     let speed = if let Some(State::Turning { speed, .. }) = run.state(part) { speed } else { 0.0 };
-                    (load.shows == Shows::Turns).then_some((speed * 100.0, true))
+                    device.kind.as_ref().is_some_and(turns).then_some((speed * 100.0, true))
                 }
             }
         }
@@ -242,7 +224,9 @@ fn amps(run: &Run, part: Part, device: &Device) -> Option<Figure> {
         | Kind::SafetyRelay(_)
         | Kind::Card(_)
         | Kind::Supply(_)
-        | Kind::Load(_) => run.drawn(part).map(|drawn| (drawn.amps, drawn.complete)),
+        | Kind::Load(_)
+        | Kind::Release(_)
+        | Kind::Drive(_) => run.drawn(part).map(|drawn| (drawn.amps, drawn.complete)),
     }
 }
 
@@ -260,6 +244,8 @@ fn pairs(device: &Device) -> Vec<[Point; 2]> {
         Some(Kind::SafetyRelay(relay)) => vec![relay.feed.ends],
         Some(Kind::Card(card)) => card.feed.iter().map(|feed| feed.ends).collect(),
         Some(Kind::Supply(supply)) => vec![supply.output],
+        Some(Kind::Release(release)) => vec![release.coil.ends],
+        Some(Kind::Drive(drive)) => drive.fed_between(),
         Some(Kind::Load(load)) => match load.ends[..] {
             [a, b] => vec![[a, b]],
             [u, v, w] => vec![[u, v], [v, w], [w, u]],

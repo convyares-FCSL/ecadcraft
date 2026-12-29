@@ -9,8 +9,6 @@
 //!
 //! Excluded: how the panel looks and what the mouse does there.
 
-use std::collections::BTreeSet;
-
 use craft_image_codecs::{ChannelLayout, EncodeOptions, Format, Image, encode};
 use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{Common, Drawing, EntityKind, HAlign, LwPolyline, VAlign};
@@ -18,7 +16,6 @@ use ecad_canvas::geom::{PolyVertex, Vec2};
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::record::{Change, Record, Row, Shown, shown_of};
 use ecad_electrical::circuits::simulation::script::Measure;
-use ecad_electrical::reports::{Cell, Table, csv};
 use ecad_model::Pt;
 use serde::{Deserialize, Serialize};
 
@@ -102,27 +99,20 @@ pub trait Graphed {
     /// The row of the record that `row` stands for.
     fn row_of(&self, row: &GraphRow) -> Option<&Row>;
 
-    /// `rows` as CSV, a column for each in this order, else as [`Record::to_csv`] has it.
+    /// `rows` as CSV, a column for each in this order ([`Record::to_csv`]).
     fn csv(&self, rows: &[GraphRow], excel_safe: bool) -> String {
-        let rows: Vec<&Row> = rows.iter().filter_map(|row| self.row_of(row)).collect();
-        let times: BTreeSet<u64> = rows.iter().flat_map(|r| r.between(0, u64::MAX)).map(|c| c.at_ms).collect();
-        let plain = |text: String| Cell { text, flag: None, said: None };
-        let cell = |row: &&Row, ms: u64| {
-            let is = row.at(ms).filter(|c| !c.at_least).and_then(|c| c.is);
-            plain(is.map(|v| v.to_string()).unwrap_or_default())
-        };
-        let line = |ms: u64| std::iter::once(plain(ms.to_string())).chain(rows.iter().map(|r| cell(r, ms))).collect();
-        let table = |rows_of: Vec<Vec<Cell>>| Table {
-            headers: vec![""; rows.len() + 1],
-            rows: rows_of,
-            names: std::iter::once("time (ms)".to_string()).chain(rows.iter().map(|r| r.title())).map(Some).collect(),
-            units: Vec::new(),
-        };
-        // Only a name can be a formula: a figure below nothing is none. So the names are written guarded, and the figures as they are.
-        let names = csv(&table(Vec::new()), excel_safe);
-        let whole = csv(&table(times.into_iter().map(line).collect()), false);
-        let figures = whole.strip_prefix(csv(&table(Vec::new()), false).as_str()).unwrap_or_default();
-        names + figures
+        let mut record = self.record().clone();
+        let mut count = 0;
+        for of in rows.iter().filter_map(|row| self.row_of(row)) {
+            if let Some(place) = record.rows().iter().position(|r| (r.thing, r.shown) == (of.thing, of.shown)) {
+                record.move_row(place, count);
+                count += 1;
+            }
+        }
+        for place in (count..record.rows().len()).rev() {
+            record.remove(place);
+        }
+        record.to_csv(excel_safe)
     }
 }
 

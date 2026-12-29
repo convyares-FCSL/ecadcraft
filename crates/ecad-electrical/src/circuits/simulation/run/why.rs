@@ -3,7 +3,8 @@
 //! # Semantics
 //! - It is asked at one moment and changes nothing. One that has a voltage has no answer here, whatever it makes of it: too little,
 //!   the wrong sort and broken are notices.
-//! - A **pole** is where a live source comes out: a line or the return of a mains that is there, either side of a supply that gives.
+//! - A **pole** is where a live source comes out: a line or the return of a mains that is there, either side of a supply that gives, a phase of a
+//!   drive that runs.
 //!   Each side of the device is followed through closed ways and whole wires, and on through what is open or cut, to the nearest
 //!   pole that would give it a voltage. What is in the way there is the answer.
 //! - **Nearest** is with the fewest things to close: two contacts one after the other are both in the way, and so are two side by
@@ -19,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::WireId;
 
-use super::super::gaps::gaps;
+use super::super::gaps::{gaps, points_of};
 use super::super::model::{Kind, Part, Point, Transmitter, Volts, Wired};
 use super::super::solve::CLEAR_VOLTS;
 use super::parts::Standing;
@@ -76,11 +77,72 @@ impl Run {
         Some(through.unwrap_or(known))
     }
 
+    /// The first breaker or disconnect on the way to a device that has no voltage, from the live side, that is off or tripped: before the
+    /// supply that feeds it too. `None`: it has a voltage, or no breaker is why.
+    pub fn first_breaker_off(&self, device: Part) -> Option<Part> {
+        self.breaker_before(device, &mut BTreeSet::new())
+    }
+
+    fn breaker_before(&self, device: Part, asked: &mut BTreeSet<Part>) -> Option<Part> {
+        if !asked.insert(device) {
+            return None;
+        }
+        let is_breaker =
+            |part: &Part| matches!(self.circuit.devices.get(part.0).and_then(|d| d.kind.as_ref()), Some(Kind::Breaker(_) | Kind::Disconnect));
+        let of = |open: &Open| if let Open::Way { device, .. } = open { Some(*device).filter(is_breaker) } else { None };
+        let why = self.why_off(device)?;
+        if let Some(first) = why.open().iter().find_map(of) {
+            return Some(first);
+        }
+        if why != Why::NoSupply {
+            return None;
+        }
+        // What feeds it has nothing itself: the nearest of those that a breaker keeps dead.
+        let net = Net::of(self, false);
+        let from = points_of(self.circuit.devices.get(device.0)?);
+        let reached: Vec<Reach> = from.iter().filter_map(|p| Some(net.reach(net.node(*p)?, &[], BTreeSet::new()))).collect();
+        let far = |out: &[Point]| {
+            let nodes = out.iter().filter_map(|p| net.node(*p));
+            nodes.filter_map(|node| reached.iter().filter_map(|reach| reach.far.get(&node)).min()).min().copied()
+        };
+        let feeds = self.circuit.devices.iter().enumerate().filter_map(|(i, d)| match &d.kind {
+            Some(Kind::Supply(supply)) => Some((far(&supply.output)?, Part(i))),
+            Some(Kind::Drive(drive)) => Some((far(&drive.output)?, Part(i))),
+            Some(
+                Kind::Passthrough
+                | Kind::Disconnect
+                | Kind::Breaker(_)
+                | Kind::Hand(_)
+                | Kind::Sensor
+                | Kind::FedSensor(_)
+                | Kind::Transmitter(_)
+                | Kind::Coil(_)
+                | Kind::Impulse(_)
+                | Kind::Latching(_)
+                | Kind::Timer(_)
+                | Kind::SafetyRelay(_)
+                | Kind::Card(_)
+                | Kind::Load(_)
+                | Kind::Release(_),
+            )
+            | None => None,
+        });
+        let mut feeds: Vec<(usize, Part)> = feeds.collect();
+        feeds.sort_unstable();
+        feeds.into_iter().find_map(|(_, feed)| self.breaker_before(feed, asked))
+    }
+
     fn why_on(&self, device: Part, net: &Net<'_>) -> Option<Why> {
         match self.circuit.devices.get(device.0)?.kind.as_ref()? {
             Kind::Coil(coil) | Kind::Impulse(coil) => net.two(coil.ends),
             Kind::Latching(latching) => net.two(latching.set.ends),
             Kind::Timer(timer) => net.two(timer.coil.ends),
+            Kind::Release(release) => net.two(release.coil.ends),
+            Kind::Drive(drive) => match drive.input[..] {
+                [a, b] => net.two([a, b]),
+                [a, b, c] => net.three([a, b, c]),
+                _ => None,
+            },
             Kind::FedSensor(feed) | Kind::Transmitter(Transmitter { wired: Wired::Loop(feed) | Wired::Fed { feed, .. }, .. }) => net.two(feed.ends),
             Kind::Transmitter(Transmitter { wired: Wired::Thermometer(_), .. }) => None,
             Kind::SafetyRelay(relay) => net.two(relay.feed.ends),
@@ -126,7 +188,11 @@ impl<'r> Net<'r> {
             let (Some(Kind::Supply(made)), Standing::Supply(s)) = (&device.kind, part) else { return None };
             s.gives.then_some(made.output)
         });
-        let poles = mains.chain(supplies.flatten()).filter_map(|p| node(&p)).collect();
+        let drives = run.circuit.devices.iter().zip(&run.parts).filter_map(|(device, part)| {
+            let (Some(Kind::Drive(made)), Standing::Drive(d)) = (&device.kind, part) else { return None };
+            d.gives().map(|_| made.output)
+        });
+        let poles = mains.chain(supplies.flatten()).chain(drives.flatten()).filter_map(|p| node(&p)).collect();
 
         let cut = run.circuit.wires.iter().zip(&run.cut).filter(|(_, cut)| **cut).map(|(w, _)| (w.ends, Open::Wire(w.id)));
         let ways = run.circuit.devices.iter().zip(&run.parts).enumerate().flat_map(|(d, (device, part))| {

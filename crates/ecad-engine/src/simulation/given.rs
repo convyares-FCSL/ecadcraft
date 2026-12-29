@@ -9,15 +9,12 @@
 //!
 //! Excluded: which kinds there are and what each needs ([`ecad_electrical::circuits::simulation::setup::kinds`]).
 
-use std::collections::BTreeSet;
-
 use ecad_electrical::circuits::simulation::model::{Names, Thing, TimerFunction};
 use ecad_electrical::circuits::simulation::read::wrong_kinds;
 use ecad_electrical::circuits::simulation::script::Wrong;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, WayMoves, can_be, proposal};
+use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, WayMoves, can_be, named, proposal, symbol_name};
 use ecad_electrical::devices::tags;
 use ecad_electrical::references::devices::classify::connection_point_points;
-use ecad_electrical::symbols::catalogue::of_definition;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Definition, DeviceId, Representation, Subject};
 
@@ -70,24 +67,17 @@ pub struct Contact {
 }
 
 impl Drawn {
-    /// What a symbol of the project's own is called. `None`: a built-in one, or no symbol.
-    fn own_symbol(&self, r: &Representation) -> Option<(String, &Definition)> {
-        let (d, _) = tags::rep_definition(self.doc(), r)?;
-        let name = || d.defaults.key.as_ref().map_or_else(|| d.name.to_string(), ToString::to_string);
-        of_definition(d).is_none().then(|| (name(), d))
-    }
-
     /// The devices drawn with the symbol, or the device, that `of` names.
     pub fn devices_for(&self, of: &Of) -> Vec<DeviceId> {
-        let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
         let doc = self.doc();
-        let mut is_it: Box<dyn FnMut(&DeviceId) -> bool + '_> = match of {
-            Of::Symbol(name) => Box::new(move |c| {
-                doc.representations_of(Subject::Device(*c)).any(|(_, r)| self.own_symbol(r).is_some_and(|(own, _)| same(&own, name)))
-            }),
-            Of::Device(name) => Box::new(move |c| tags::tag_shown_of(doc, *c).is_some_and(|tag| same(&tag, name))),
+        let is_it = |c: &DeviceId| match of {
+            Of::Symbol(_) => {
+                let mut drawn = doc.representations_of(Subject::Device(*c)).filter_map(|(_, r)| symbol_name(doc, r));
+                drawn.any(|name| of.is(&Of::Symbol(name)))
+            }
+            Of::Device(_) => tags::tag_shown_of(doc, *c).is_some_and(|tag| of.is(&Of::Device(tag))),
         };
-        doc.devices().keys().filter(|c| is_it(c)).copied().collect()
+        doc.devices().keys().copied().filter(is_it).collect()
     }
 
     /// `device` as the form shows it. `None`: there is no such device, or nothing can be given to it, as to a slot of a PLC.
@@ -97,32 +87,30 @@ impl Drawn {
         if can_be.is_empty() {
             return None;
         }
-        let all: BTreeSet<_> = doc.connection_points_of(device).map(|(t, _)| t).collect();
-        let shown = |r: &Representation| connection_point_points(doc, device, r).into_iter().map(|(t, _)| t).collect::<BTreeSet<_>>();
-        let drawn = || doc.representations_of(Subject::Device(device)).map(|(_, r)| r);
-        let own = drawn().filter(|r| shown(r) == all).find_map(|r| self.own_symbol(r));
-        let most = || drawn().filter_map(|r| Some(tags::rep_definition(doc, r)?.0)).max_by_key(|d| d.connection_points.len());
-        let definition = own.as_ref().map(|(_, d)| *d).or_else(most);
+        // The one that is given for the device has all its points, and so the most.
+        let most = |r: &&Representation| connection_point_points(doc, device, r).len();
+        let drawn = doc.representations_of(Subject::Device(device)).map(|(_, r)| r);
+        let definition = drawn.max_by_key(most).and_then(|r| Some(tags::rep_definition(doc, r)?.0));
 
-        let named = |label: Option<&str>| label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
-        let points: Vec<String> = doc.connection_points_of(device).filter_map(|(_, x)| named(x.label.as_deref())).collect();
+        let text = |label: Option<&str>| label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+        let points: Vec<String> = doc.connection_points_of(device).filter_map(|(_, x)| text(x.label.as_deref())).collect();
         let is_one = |label: &String| points.iter().filter(|l| *l == label).count() == 1;
-        let of_symbol = definition.into_iter().flat_map(|d| &d.connection_points).filter_map(|x| named(x.label.as_deref()));
+        let of_symbol = definition.into_iter().flat_map(|d| &d.connection_points).filter_map(|x| text(x.label.as_deref()));
         let mut labels: Vec<String> = Vec::new();
         for label in of_symbol.chain(points.iter().cloned()).filter(is_one) {
             if !labels.contains(&label) {
                 labels.push(label);
             }
         }
-        let symbol = own.map(|(name, _)| {
-            let count = self.devices_for(&Of::Symbol(name.clone())).len();
-            (name, count)
+        let symbol = named(doc, device).and_then(|of| {
+            let count = self.devices_for(&of).len();
+            if let Of::Symbol(name) = of { Some((name, count)) } else { None }
         });
         Some(Asked {
             device,
             name: tags::tag_shown_of(doc, device).unwrap_or_default(),
             words: tags::description(doc, device),
-            unnamed: all.len().saturating_sub(labels.len()),
+            unnamed: doc.connection_points_of(device).count().saturating_sub(labels.len()),
             labels,
             symbol,
             drawn: definition.cloned(),
@@ -171,7 +159,8 @@ pub fn stands_of(form: &GivenKind) -> Vec<Stands> {
     match form.is {
         KindName::Passthrough => vec![Stands::Always],
         KindName::Disconnect | KindName::Sensor | KindName::SwitchedSensor => vec![Stands::Off, Stands::On],
-        KindName::Breaker | KindName::Fuse | KindName::ResidualCurrentDevice => vec![Stands::Off, Stands::On, Stands::Tripped],
+        // A drive that is on is ready: its ready contacts have moved.
+        KindName::Breaker | KindName::Fuse | KindName::ResidualCurrentDevice | KindName::Drive => vec![Stands::Off, Stands::On, Stands::Tripped],
         KindName::OverloadRelay => vec![Stands::Rest, Stands::Tripped],
         KindName::Button | KindName::Switch => vec![Stands::Rest, Stands::Pressed],
         KindName::Selector => (0..form.positions.unwrap_or_default().min(MOST_TRIED)).map(Stands::Position).collect(),
@@ -180,7 +169,13 @@ pub fn stands_of(form: &GivenKind) -> Vec<Stands> {
             vec![Stands::Rest, Stands::In, if is_off_delay { Stands::LetGo } else { Stands::InLater }]
         }
         KindName::Relay | KindName::LatchingRelay | KindName::PulseRelay | KindName::Timer | KindName::SafetyRelay => vec![Stands::Rest, Stands::In],
-        KindName::Transmitter | KindName::PowerSupply | KindName::Lamp | KindName::Motor | KindName::Load => Vec::new(),
+        KindName::Transmitter
+        | KindName::PowerSupply
+        | KindName::Lamp
+        | KindName::Motor
+        | KindName::Load
+        | KindName::ShuntRelease
+        | KindName::UndervoltageRelease => Vec::new(),
     }
 }
 

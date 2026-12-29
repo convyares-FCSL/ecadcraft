@@ -180,7 +180,14 @@ fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
             }
             out.add(fail(Fault::BurntOut));
         }
-        Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_) => {}
+        Kind::Drive(_) => {
+            if state == State::Tripped {
+                out.click(Act::Reset(part));
+            } else {
+                out.add(Act::Trip(part));
+            }
+        }
+        Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_) | Kind::Release(_) => {}
     }
     if is_broken || has_failed {
         out.add(Act::Mend(part));

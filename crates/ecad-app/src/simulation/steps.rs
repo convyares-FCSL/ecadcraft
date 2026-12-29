@@ -12,6 +12,7 @@ use eframe::egui::{self, Rect, RichText, pos2, vec2};
 use super::check;
 use super::script::{Editor, Kept, Note, Tab, Wrong};
 use super::sentence::{Piece, pieces, short, with};
+use super::words;
 use crate::shell::app::App;
 use crate::shell::pick::PickFor;
 
@@ -79,9 +80,8 @@ fn went(outcome: &Outcome) -> (usize, Option<usize>) {
     (done, outcome.steps.iter().position(|s| s.ok == Some(false)))
 }
 
-/// What came of the step at `i` of `steps`, in the round the test is in or was last in.
-fn result(outcome: &Outcome, steps: usize, at: Option<usize>, i: usize) -> Option<&StepResult> {
-    let (done, _) = went(outcome);
+/// What came of the step at `i` of `steps`, in the round the test is in or was last in, with so many `done` over all rounds.
+fn result(outcome: &Outcome, done: usize, steps: usize, at: Option<usize>, i: usize) -> Option<&StepResult> {
     // While it is at its first step of a round, that round has nothing yet.
     let last = if at.is_some() { done } else { done.saturating_sub(1) };
     let round = last.checked_div(steps)?;
@@ -230,10 +230,12 @@ impl App {
         let count = self.simulation.script.script().steps.len();
         let height = room(ui, tall, self.simulation.script.foot);
         let list = egui::ScrollArea::vertical().id_salt("ecad.simulation.script.steps").max_height(height).auto_shrink([false, true]);
+        let done = self.simulation.script.outcome.as_ref().map_or(0, |o| went(o).0);
+        let looked_at = self.simulation.script.looked_at();
         list.show(ui, |ui| {
             ui.set_width(ui.available_width() - space::S);
             for i in 0..count.min(DRAWN) {
-                did = self.step(ui, i, can_change).or(did.take());
+                did = self.step(ui, i, (done, looked_at == Some(i)), can_change).or(did.take());
             }
         });
         self.simulation.script.grown_to = ui.cursor().top();
@@ -268,7 +270,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
                     for step in steps {
-                        if ui.add(Button::new(&short(&step)).small()).on_hover_text(step.to_string()).clicked() {
+                        if ui.add(Button::new(&short(&step)).small()).on_hover_text(said_of(&step)).clicked() {
                             did = Some(Did::Add(step));
                         }
                     }
@@ -302,14 +304,13 @@ impl App {
         field.changed().then_some(note)
     }
 
-    /// One step: its number, how it went, its sentence, and what moves it and takes it off.
-    fn step(&mut self, ui: &mut egui::Ui, i: usize, can_change: bool) -> Option<Did> {
+    /// One step: its number, how it went, its sentence, and what moves it and takes it off. So many steps are `done` over all rounds.
+    fn step(&mut self, ui: &mut egui::Ui, i: usize, (done, is_looked_at): (usize, bool), can_change: bool) -> Option<Did> {
         let editor = &mut self.simulation.script;
         let step = editor.script().steps.get(i)?.step.clone();
         let count = editor.script().steps.len();
         let at_work = editor.at == Some(i);
-        let is_looked_at = editor.looked_at() == Some(i);
-        let result = editor.outcome.as_ref().and_then(|o| result(o, count, editor.at, i)).cloned();
+        let result = editor.outcome.as_ref().and_then(|o| result(o, done, count, editor.at, i)).cloned();
         let s = ecad_widgets::SHELL;
         let c32 = ecad_widgets::color;
         let mut changed = None;
@@ -327,9 +328,9 @@ impl App {
                 Piece::Words(words) => flow.words(ui, &words, ui_type::BODY, s.text_2, 0.0),
                 Piece::Name(name) => flow.words(ui, &name, ui_type::BODY_EMPHASIS, s.text, 0.0),
                 Piece::Number(_, value) if !can_change => flow.words(ui, &value.to_string(), ui_type::BODY_EMPHASIS, s.text, beside),
-                Piece::Number(nth, value) => {
-                    if let Some(to) = number(ui, &mut flow, beside, (i, nth), value, &mut editor.typing) {
-                        changed = with(&step, nth, to);
+                Piece::Number(called, value) => {
+                    if let Some(to) = number(ui, &mut flow, beside, (i, called), value, &mut editor.typing) {
+                        changed = with(&step, called, to);
                     }
                 }
             }
@@ -338,14 +339,14 @@ impl App {
         let mut child =
             ui.new_child(egui::UiBuilder::new().id_salt(("step", i)).max_rect(Rect::from_min_size(low, vec2(flow.right - flow.left, 0.0))));
         let mut below = 0.0;
-        let found = result.as_ref().filter(|r| r.ok == Some(false)).and_then(|r| r.found.as_ref());
-        for why in found.into_iter().chain(editor.wrong.iter().filter(|w| w.step == Some(i)).map(|w| &w.why)) {
+        let found = result.as_ref().filter(|r| r.ok == Some(false)).and_then(|r| Some(words::told(&r.found_said, r.found.as_ref()?)));
+        for why in found.iter().chain(editor.wrong.iter().filter(|w| w.step == Some(i)).map(|w| &w.why)) {
             prim::note(&mut child, why, Tone::Error);
             below = child.min_rect().bottom() - low.y + space::XS;
         }
         let (row, all) = ui.allocate_exact_size(vec2(width, low.y - top.y + below), egui::Sense::hover());
-        all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, step.to_string()));
-        all.on_hover_text(step.to_string());
+        all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, said_of(&step)));
+        all.on_hover_text(said_of(&step));
         if at_work {
             let lit = egui::epaint::RectShape::filled(row, ecad_widgets::style::corner(radius::CHIP), c32(s.accent_soft));
             ui.painter().set(behind, lit);
@@ -441,9 +442,9 @@ impl App {
                     None => tr!("simulation.script.not_run"),
                 };
                 let when = step.at_ms.map(|ms| format!("{}  ", seconds(ms))).unwrap_or_default();
-                text.push_str(&format!("{}. {when}{how}\n   {}\n", i + 1, step.step));
+                text.push_str(&format!("{}. {when}{how}\n   {}\n", i + 1, words::told(&step.step_said, &step.step)));
                 if let Some(found) = step.found.as_ref().filter(|_| step.ok.is_some()) {
-                    text.push_str(&format!("   {found}\n"));
+                    text.push_str(&format!("   {}\n", words::told(&step.found_said, found)));
                 }
             }
             code_view(ui, text.trim_end(), tr!("simulation.script.result"), None);
@@ -457,7 +458,7 @@ impl App {
             let said = check::Said {
                 severity: Severity::Warning,
                 name: told.about.clone(),
-                says: told.what.clone(),
+                says: words::told(&told.said, &told.what),
                 from_ms: told.at_ms,
                 to_ms: None,
                 yours: false,
@@ -512,6 +513,11 @@ enum Moved {
     Up,
     Down,
     Off,
+}
+
+/// A step in words.
+fn said_of(step: &Step) -> String {
+    crate::text::said(&step.sentence())
 }
 
 /// What is wrong, with its step.
@@ -595,7 +601,9 @@ impl Flow {
 }
 
 /// A number typed over in its place. What it is to be, once it was typed.
-fn number(ui: &mut egui::Ui, flow: &mut Flow, with: f32, at: (usize, usize), value: f64, typing: &mut Option<(usize, usize, String)>) -> Option<f64> {
+fn number(
+    ui: &mut egui::Ui, flow: &mut Flow, with: f32, at: (usize, &'static str), value: f64, typing: &mut Option<(usize, &'static str, String)>,
+) -> Option<f64> {
     let own = typing.as_ref().filter(|(i, n, _)| (*i, *n) == at).map(|(.., text)| text.clone());
     let mut text = own.unwrap_or_else(|| value.to_string());
     let width = (crate::shell::bar::text_width(ui, &text, ui_type::BODY) + FIELD_PAD).max(FIELD_LEAST);

@@ -1,14 +1,14 @@
-//! A step of a test as its sentence, with the numbers in it apart, so that they can be typed over where they stand.
+//! A step of a test as its sentence in the language shown, with the numbers in it apart, so that they can be typed over where they stand.
 //!
 //! # Semantics
-//! - The words are the step's own ([`Step`] reads as a sentence): each number and the name are put in as a mark, and the sentence is
-//!   taken apart at the marks. So a step reads the same here, in a result and for an agent.
+//! - The words are those of the step's own sentence ([`Step::sentence`]), in the order that language has them: a placeholder that stands for
+//!   the name or for a number of the step is a part by itself. So a step reads the same here, in a result and for an agent.
 
+use ecad_electrical::checks::{Fill, Sentence};
 use ecad_electrical::circuits::simulation::script::{Action, Expect, Step};
 
-/// What stands for the name, and the first of the marks that stand for the numbers in their order.
-const NAME: &str = "\u{1}";
-const FIRST: u32 = 4_000_000_001;
+/// The placeholder that stands for the thing.
+const NAME: &str = "what";
 
 /// A part of a sentence.
 #[derive(Debug, Clone, PartialEq)]
@@ -16,8 +16,8 @@ pub(super) enum Piece {
     Words(String),
     /// Of the thing it is about.
     Name(String),
-    /// Its place among the numbers of the step, and what it is.
-    Number(usize, f64),
+    /// What it is called in the step ([`with`]), and what it is.
+    Number(&'static str, f64),
 }
 
 /// A number in a step.
@@ -55,13 +55,13 @@ impl Slot<'_> {
     }
 }
 
-/// The numbers of `step`, in the order its sentence has them.
-fn slots(step: &mut Step) -> Vec<Slot<'_>> {
+/// The numbers of `step`, each by the placeholder its sentence has for it.
+fn slots(step: &mut Step) -> Vec<(&'static str, Slot<'_>)> {
     match step {
         Step::Do { action, .. } => match action {
-            Action::Turn { to } => vec![Slot::Whole(to)],
-            Action::Force { to: Some(to) } | Action::Set { to } => vec![Slot::Real(to)],
-            Action::Ramp { to, over_ms } => vec![Slot::Real(to), Slot::Whole(over_ms)],
+            Action::Turn { to } => vec![("to", Slot::Whole(to))],
+            Action::Force { to: Some(to) } | Action::Set { to } => vec![("to", Slot::Real(to))],
+            Action::Ramp { to, over_ms } => vec![("to", Slot::Real(to)), ("over_ms", Slot::Whole(over_ms))],
             Action::On
             | Action::Off
             | Action::Press
@@ -75,53 +75,79 @@ fn slots(step: &mut Step) -> Vec<Slot<'_>> {
             | Action::Fail { .. }
             | Action::Force { to: None } => Vec::new(),
         },
-        Step::Wait { ms } => vec![Slot::Whole(ms)],
+        Step::Wait { ms } => vec![("ms", Slot::Whole(ms))],
         Step::Check(check) => {
             let than = match &mut check.expect {
                 Expect::Is(_) => None,
-                Expect::Above { than, .. } | Expect::Below { than, .. } => Some(Slot::Real(than)),
+                Expect::Above { than, .. } | Expect::Below { than, .. } => Some(("than", Slot::Real(than))),
             };
-            let times = [check.within_ms.as_mut(), check.for_ms.as_mut()];
-            than.into_iter().chain(times.into_iter().flatten().map(Slot::Whole)).collect()
+            let within = check.within_ms.as_mut().map(|ms| ("within_ms", Slot::Whole(ms)));
+            let stays = check.for_ms.as_mut().map(|ms| ("for_ms", Slot::Whole(ms)));
+            than.into_iter().chain(within).chain(stays).collect()
         }
     }
 }
 
-/// `step` with its number at place `nth` set to `to`. `None`: it does not take that.
-pub(super) fn with(step: &Step, nth: usize, to: f64) -> Option<Step> {
+/// `step` with its number `called` so set to `to`. `None`: it does not take that.
+pub(super) fn with(step: &Step, called: &str, to: f64) -> Option<Step> {
     let mut out = step.clone();
-    let took = slots(&mut out).get_mut(nth)?.set(to);
+    let took = slots(&mut out).into_iter().find(|(name, _)| *name == called)?.1.set(to);
     took.then_some(out)
 }
 
 /// The sentence of `step` in its parts.
 pub(super) fn pieces(step: &Step) -> Vec<Piece> {
-    let mut marked = step.clone();
-    let name = match &mut marked {
-        Step::Do { what, .. } => std::mem::replace(what, NAME.to_string()),
-        Step::Check(check) => std::mem::replace(&mut check.what, NAME.to_string()),
-        Step::Wait { .. } => String::new(),
-    };
-    let mut values = Vec::new();
-    for (mark, mut slot) in (FIRST..).zip(slots(&mut marked)) {
-        values.push(slot.value());
-        slot.set(f64::from(mark));
-    }
-    let mut out: Vec<Piece> = Vec::new();
-    for word in marked.to_string().split(' ') {
-        let nth = word.parse::<u32>().ok().and_then(|n| n.checked_sub(FIRST)).map(|n| n as usize);
-        let number = nth.and_then(|n| values.get(n).map(|value| Piece::Number(n, *value)));
-        match (number, out.last_mut()) {
-            (Some(number), _) => out.push(number),
-            (None, _) if word == NAME => out.push(Piece::Name(name.clone())),
-            (None, Some(Piece::Words(words))) => {
-                words.push(' ');
-                words.push_str(word);
-            }
-            (None, _) => out.push(Piece::Words(word.to_string())),
-        }
-    }
+    let mut own = step.clone();
+    let numbers: Vec<(&'static str, f64)> = slots(&mut own).into_iter().map(|(name, slot)| (name, slot.value())).collect();
+    let mut out = Vec::new();
+    put(&step.sentence(), &numbers, &mut out);
     out
+}
+
+/// Adds the parts of `sentence` to `out`, and those of the sentences in it.
+fn put(sentence: &Sentence, numbers: &[(&'static str, f64)], out: &mut Vec<Piece>) {
+    let mut rest = crate::text::template(sentence);
+    while let Some((before, tail)) = rest.split_once('{') {
+        let Some((name, after)) = tail.split_once('}') else { break };
+        words(before, out);
+        let value = sentence.values().iter().find(|(own, _)| *own == name).map(|(_, value)| value);
+        match (value, numbers.iter().find(|(own, _)| *own == name)) {
+            (_, Some((name, number))) => out.push(Piece::Number(name, *number)),
+            (Some(Fill::Said(inner)), None) => put(inner, numbers, out),
+            (Some(value), None) if name == NAME => out.push(Piece::Name(value.as_text().unwrap_or_default().to_string())),
+            (Some(value), None) => words(value.as_text().unwrap_or_default(), out),
+            (None, None) => {}
+        }
+        rest = after;
+    }
+    words(rest, out);
+}
+
+/// Adds words, to those that stand before them where there are some.
+fn words(of: &str, out: &mut Vec<Piece>) {
+    let of = of.trim();
+    if of.is_empty() {
+        return;
+    }
+    if let Some(Piece::Words(before)) = out.last_mut() {
+        before.push(' ');
+        before.push_str(of);
+    } else {
+        out.push(Piece::Words(of.to_string()));
+    }
+}
+
+/// What is done, without its thing and with a dot for each number: `turn on`, `set to …`.
+pub(super) fn verb(step: &Step) -> String {
+    if let Step::Check(_) = step {
+        return ecad_text_macros::tr!("simulation.steps.check").to_string();
+    }
+    let words = pieces(step).into_iter().filter_map(|piece| match piece {
+        Piece::Words(words) => Some(words),
+        Piece::Number(..) => Some("\u{2026}".to_string()),
+        Piece::Name(_) => None,
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// The sentence of `step` for a button: without the name of its thing, and without the time it is given.
@@ -157,12 +183,13 @@ mod tests {
     fn a_step_reads_as_it_does_everywhere_with_its_numbers_apart() {
         let ramp = Step::Do { action: Action::Ramp { to: 12.5, over_ms: 3000 }, what: "-A1:AQ0".into() };
         assert_eq!(words(&ramp), "ramp <-A1:AQ0> to [12.5] over [3000] ms");
-        assert_eq!(with(&ramp, 1, 500.0), Some(Step::Do { action: Action::Ramp { to: 12.5, over_ms: 500 }, what: "-A1:AQ0".into() }));
-        assert_eq!((with(&ramp, 1, 0.5), with(&ramp, 0, f64::NAN), with(&ramp, 2, 1.0)), (None, None, None));
+        assert_eq!(verb(&ramp), "ramp to \u{2026} over \u{2026} ms");
+        assert_eq!(with(&ramp, "over_ms", 500.0), Some(Step::Do { action: Action::Ramp { to: 12.5, over_ms: 500 }, what: "-A1:AQ0".into() }));
+        assert_eq!((with(&ramp, "over_ms", 0.5), with(&ramp, "to", f64::NAN), with(&ramp, "ms", 1.0)), (None, None, None));
         // A name with spaces and numbers in it is one name.
         let expect = Expect::Above { of: Measure::Speed, than: 99.0 };
-        let check = Step::Check(Check { what: "-X1:4 to -K1 4000000001".into(), expect, within_ms: Some(200), for_ms: Some(50) });
-        assert_eq!(words(&check), "check <-X1:4 to -K1 4000000001> turns at more than [99] % within [200] ms for [50] ms");
+        let check = Step::Check(Check { what: "-X1:4 to -K1 4".into(), expect, within_ms: Some(200), for_ms: Some(50) });
+        assert_eq!(words(&check), "check <-X1:4 to -K1 4> turns at more than [99] % within [200] ms for [50] ms");
         assert_eq!(words(&Step::Wait { ms: 500 }), "wait [500] ms");
     }
 }

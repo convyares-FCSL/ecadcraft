@@ -39,7 +39,7 @@ use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index,
 use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_given, wrong_kinds};
 use ecad_electrical::circuits::simulation::record::Record;
 use ecad_electrical::circuits::simulation::run::{Act, Begins, Fault, Refused, Run, Source};
-use ecad_electrical::circuits::simulation::script::{Outcome, Refusal};
+use ecad_electrical::circuits::simulation::script::{Outcome, Refusal, Wrong};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_electrical::circuits::simulation::signals::Span;
@@ -53,7 +53,7 @@ use crate::project::Project;
 
 /// Said to every change of the project while a trial runs.
 pub const REFUSAL: &str = "The drawing can't be changed while the simulation runs.";
-const PAST: &str = "An earlier state of the project is shown. Go back to the current one to simulate it.";
+pub const PAST: &str = "An earlier state of the project is shown. Go back to the current one to simulate it.";
 
 /// Why something was not done to a trial.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -62,6 +62,16 @@ pub enum NotDone {
     TestRuns,
     #[error(transparent)]
     Refused(#[from] Refused),
+}
+
+/// Why a trial did not begin.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum NotBegun {
+    /// An earlier state of the project is shown.
+    #[error("{}", PAST)]
+    Past,
+    #[error(transparent)]
+    Refused(#[from] Refusal),
 }
 
 /// The most milliseconds of the circuit that pass in one call, so that a slow frame never holds the window up. A frame at the highest
@@ -104,7 +114,7 @@ pub struct Picture {
 pub struct DrawnPage {
     page: PageId,
     laid: Laid,
-    /// Its symbols at rest, and no lines.
+    /// Its symbols and its lines at rest.
     pub picture: Arc<Picture>,
 }
 
@@ -353,25 +363,25 @@ impl Project {
     /// # Errors
     /// An earlier state of the project is shown.
     pub fn start_trial(&mut self) -> Result<&mut Trial, ProjectError> {
-        self.start_trial_with(&Setup::default())
+        self.start_trial_with(&Setup::default()).map_err(|why| ProjectError::refused(why.to_string()))
     }
 
     /// [`Project::start_trial`] set up as `setup` says.
     ///
     /// # Errors
-    /// As [`Project::start_trial`]; the setup names or does something that the circuit does not have or take. A kind with something wrong
-    /// ([`Project::wrong_kinds`]) is left out.
-    pub fn start_trial_with(&mut self, setup: &Setup) -> Result<&mut Trial, ProjectError> {
+    /// [`NotBegun`]: an earlier state of the project is shown, or the setup names or does something that the circuit does not have or take. A
+    /// kind with something wrong ([`Project::wrong_kinds`]) is left out.
+    pub fn start_trial_with(&mut self, setup: &Setup) -> Result<&mut Trial, NotBegun> {
         if self.display.revision_view.is_some() {
-            return Err(ProjectError::refused(PAST));
+            return Err(NotBegun::Past);
         }
-        let trial = Trial::of(self.ledger.document(), setup).map_err(|why| ProjectError::refused(why.to_string()))?;
+        let trial = Trial::of(self.ledger.document(), setup)?;
         Ok(self.display.trial.insert(Box::new(trial)))
     }
 
-    /// All that is wrong with `kinds` for this drawing, in words.
-    pub fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<String> {
-        wrong_kinds(self.ledger.document(), kinds).into_iter().map(|(place, why)| format!("kinds {}: {why}", place + 1)).collect()
+    /// All that is wrong with `kinds` for this drawing, each with the place of its kind among them.
+    pub fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
+        wrong_kinds(self.ledger.document(), kinds)
     }
 
     /// Ends the trial. Nothing of it stays.
@@ -436,7 +446,8 @@ impl Project {
         let (doc, of) = (self.ledger.document(), of.rest());
         doc.pages().contains_key(&page).then(|| {
             let laid = Laid::of(doc, &of.read, &of.index, page, &[]);
-            DrawnPage { picture: Arc::new(Picture { conductors: Arc::default(), symbols: laid.symbols(of.run()) }), laid, page }
+            let conductors = Arc::new(laid.conductors(&of.index, of.run(), &BTreeMap::new()));
+            DrawnPage { picture: Arc::new(Picture { conductors, symbols: laid.symbols(of.run()) }), laid, page }
         })
     }
 

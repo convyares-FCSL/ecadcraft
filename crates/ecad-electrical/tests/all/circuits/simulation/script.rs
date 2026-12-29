@@ -356,7 +356,15 @@ fn a_motor_started_and_stopped() {
     );
     assert_eq!(
         out.steps[2],
-        StepResult { step: "check -K1 is on within 200 ms".to_string(), at_ms: Some(20), ok: Some(true), found: None, note: None }
+        StepResult {
+            step: "check -K1 is on within 200 ms".to_string(),
+            at_ms: Some(20),
+            ok: Some(true),
+            found: None,
+            note: None,
+            step_said: Default::default(),
+            found_said: Default::default()
+        }
     );
     assert!(out.notices.is_empty());
 }

@@ -82,7 +82,7 @@ impl Tried {
     }
 }
 
-fn line(b: &mut Board, name: &'static str, supply: Option<Supply>) {
+pub(super) fn line(b: &mut Board, name: &'static str, supply: Option<Supply>) {
     b.potential(name, move |p| (p.kind, p.supply, p.follows_incoming) = (Some(PotentialKind::Line), supply, false));
 }
 
@@ -296,8 +296,7 @@ fn a_line_of_its_own_behind_a_contact_has_what_comes_through() {
         assert!(t.read.potential(default_potential_id("24V_SAFE")).is_none() && t.unfed().is_empty());
         t.act(Act::Press, button);
         assert_eq!(t.state(lamps[0]), State::Lit);
-        // One typed as fed by what is no supply is not known to come from there.
-        assert_eq!(t.state(lamps[1]) == State::Lit, !fed_by, "and so has 24V_SAFE on page 2");
+        assert_eq!(t.state(lamps[1]), State::Lit, "and so has 24V_SAFE on page 2, typed as fed by the button ({fed_by}) or not");
         t.act(Act::LetGo, button);
         assert_eq!(lamps.map(|h| t.state(h)), [State::Off; 2]);
     }

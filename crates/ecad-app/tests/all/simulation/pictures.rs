@@ -424,8 +424,9 @@ fn child_takes_the_pictures_of_a_kind_that_is_given() {
         s.take(&to, &format!("81-right-click-{name}"));
         s.h.get_by_role_and_label(Role::Row, "Give it a kind\u{2026}").click();
         s.wait(2);
-        s.take(&to, &format!("82-relay-proposed-one-point-missing-{name}"));
-        s.pick("Reset, 2", "S12");
+        s.pick("Reset, 1", "\u{2014}");
+        s.take(&to, &format!("82-relay-one-point-missing-{name}"));
+        s.pick("Reset, 1", "S12");
         s.take(&to, &format!("83-relay-right-at-rest-{name}"));
         s.h.get_by_label("Alternative").click();
         s.wait(1);
@@ -622,4 +623,146 @@ fn child_takes_the_pictures_of_a_short() {
         s.aside();
         s.take(&to, &format!("111-a-short-that-is-over-{name}"));
     }
+}
+
+/// A push button with a lamp in it: its form, pressed and not lit, lit and not pressed; and a change-over switch both ways.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_a_button_with_a_lamp() {
+    use super::functions::{CHANGE_OVER, CONTACT, FEEDS_LAMP};
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        let mut s = Stage::new(theme);
+        let page = s.functions_page();
+        s.enter();
+        s.show(page);
+        s.press_ribbon(SimulationRun::Run);
+        s.open_form(CONTACT);
+        s.take(&to, &format!("120-button-with-a-lamp-form-{name}"));
+        s.h.get_all_by_label("Lamp").next().unwrap().click();
+        s.wait(1);
+        s.take(&to, &format!("121-its-lamp-{name}"));
+        s.h.get_by_role_and_label(Role::Button, "Use").click();
+        s.wait(1);
+        s.open_form(CHANGE_OVER);
+        s.h.get_by_label("Switch or emergency stop").click();
+        s.wait(1);
+        s.h.get_by_role_and_label(Role::Button, "Use").click();
+        s.wait(1);
+        s.near([60.0, 95.0], [250.0, 260.0]);
+        let button = s.screen(CONTACT);
+        s.hover(button);
+        s.button(button, PointerButton::Primary, true);
+        s.wait(3);
+        s.take(&to, &format!("122-pressed-and-not-lit-{name}"));
+        s.button(button, PointerButton::Primary, false);
+        s.click(FEEDS_LAMP);
+        s.click(CHANGE_OVER);
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("123-lit-and-not-pressed-{name}"));
+    }
+}
+
+/// The form of a drive, and the drive with its motor running backward at half speed.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_a_drive() {
+    use super::functions::{BACKWARD, DRIVE, ENABLE};
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        let mut s = Stage::new(theme);
+        let page = s.drive_page();
+        s.enter();
+        s.show(page);
+        s.press_ribbon(SimulationRun::Run);
+        s.open_form(DRIVE);
+        s.take(&to, &format!("124-drive-proposed-{name}"));
+        s.say_the_drive();
+        s.take(&to, &format!("125-drive-filled-in-{name}"));
+        s.h.get_by_role_and_label(Role::Button, "Use").click();
+        s.wait(1);
+        s.click(ENABLE);
+        s.click(BACKWARD);
+        s.click_with(DRIVE, PointerButton::Secondary);
+        s.wait(1);
+        s.tick("Operate");
+        s.tick("Watch");
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.near([85.0, 95.0], [215.0, 255.0]);
+        s.aside();
+        s.wait(20);
+        s.take(&to, &format!("126-drive-backward-at-half-speed-{name}"));
+    }
+}
+
+/// Check with a line that could be fed in two ways and with every breaker off, and Motor starter whole with its breaker on and off.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_two_supplies_and_breakers_off() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        let mut s = Stage::new(theme);
+        let page = s.two_supplies_page();
+        s.enter();
+        s.tab(ecad_app::shell::Tab::Manage);
+        s.h.get_by_label("Breakers off").click();
+        s.aside();
+        s.wait(1);
+        s.take(&to, &format!("127-breakers-off-at-the-start-{name}"));
+        s.tab(ecad_app::shell::Tab::Live);
+        s.show(page);
+        s.press_ribbon(SimulationRun::Run);
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("128-two-supplies-everything-off-{name}"));
+        s.page("Control");
+        s.click_with(super::graph::COIL, PointerButton::Secondary);
+        s.wait(1);
+        s.h.get_by_label("Why is it off?").click();
+        s.wait(1);
+        s.take(&to, &format!("129-why-is-it-off-{name}"));
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.page("Motor starter");
+        s.aside();
+        s.wait(2);
+        s.take(&to, &format!("130-motor-starter-off-{name}"));
+        s.press_ribbon(SimulationRun::AllOn);
+        s.page("Control");
+        s.click(START);
+        s.wait(15);
+        s.page("Motor starter");
+        s.aside();
+        s.wait(2);
+        s.take(&to, &format!("131-motor-starter-on-{name}"));
+    }
+}
+
+/// Control in German: a test that failed, with what it found, what is wrong and how things stand.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_in_german() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let mut s = Stage::new(Theme::LIGHT);
+    let page = s.shorting_page();
+    s.enter();
+    s.show(page);
+    s.run_fed();
+    s.click_with(super::cards::SHORT, PointerButton::Secondary);
+    s.wait(1);
+    s.tick("Watch");
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.h.state_mut().language_command("ui.language de");
+    let text = r#"{ "format": "ecad-test/1", "test": "Kurzschluss", "steps": [{ "do": "press", "what": "-S97" }, { "wait_ms": 200 },
+        { "check": "-S97", "is": "off", "within_ms": 100 }] }"#;
+    assert!(s.h.state_mut().take_test(text));
+    s.h.state_mut().run_test();
+    s.wait(10);
+    s.aside();
+    s.strong();
+    s.take(&to, "132-in-german");
 }

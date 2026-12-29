@@ -74,7 +74,7 @@ pub(crate) fn built_in_of(doc: &Document, r: &Representation) -> Option<&'static
 }
 
 /// What the symbol `r` shows is called: a built-in one by its key, any other by its own key, else by its name.
-pub(crate) fn symbol_name(doc: &Document, r: &Representation) -> Option<String> {
+pub fn symbol_name(doc: &Document, r: &Representation) -> Option<String> {
     let (d, _) = rep_definition(doc, r)?;
     let own = || d.defaults.key.as_ref().map_or_else(|| d.name.to_string(), ToString::to_string);
     Some(built_in(d).map_or_else(own, |s| s.key.to_string()))

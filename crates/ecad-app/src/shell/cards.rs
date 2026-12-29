@@ -6,7 +6,7 @@
 //!
 //! Which cards are open, and which are pinned, is [`Cards`]. Page, Device, Symbol and Checks start closed unless
 //! pinned; the four of Simulation are as they were left, open at first. Opening a card with Auto-collapse on folds the other unpinned cards shown in the column it sits in now,
-//! whichever cards those are; a free card folds nothing.
+//! whichever cards those are; a free card folds nothing, and neither do the four of Simulation: they are used together, and stay as they were left.
 //! Nothing here decides by which side a card starts on: that is only its home.
 //!
 //! A card turned off (View ▸ Panels) is not drawn and takes no room; its place, size, pin and whether it was open are
@@ -249,13 +249,13 @@ impl Cards {
     pub fn open_among(&mut self, c: Card, places: &CardPlaces, shown: impl Fn(Card) -> bool) {
         self.set_on(c, true);
         self.open[c.index()] = true;
-        if !self.auto_collapse {
+        if !self.auto_collapse || Card::SIMULATION.contains(&c) {
             return;
         }
         let places = places.normalized();
         if let Some(col) = places.column_of(c) {
             for o in places.column(col) {
-                if *o != c && shown(*o) && !self.pinned[o.index()] && self.is_on(*o) {
+                if *o != c && shown(*o) && !Card::SIMULATION.contains(o) && !self.pinned[o.index()] && self.is_on(*o) {
                     self.open[o.index()] = false;
                 }
             }

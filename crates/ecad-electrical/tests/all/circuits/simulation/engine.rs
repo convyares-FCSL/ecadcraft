@@ -109,7 +109,7 @@ impl Drawing {
 
     fn breaker(&mut self, amps: f64, at_once: Option<f64>, poles: &[(&str, &str)]) -> Part {
         let ways: Vec<_> = poles.iter().map(|(a, b)| (*a, *b, POLE)).collect();
-        self.device(Some(Kind::Breaker(Breaker { rated: Some(amps), at_once, residual: false })), &ways)
+        self.device(Some(Kind::Breaker(Breaker { rated: Some(amps), at_once, residual: false, by_hand: true })), &ways)
     }
 
     fn hand(&mut self, hand: Hand, a: &str, b: &str, way: (bool, Moves, bool)) -> Part {

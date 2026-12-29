@@ -20,6 +20,7 @@ const STOP: [f64; 2] = [45.0, 225.0];
 #[test]
 fn the_pump_of_the_demo_starts_holds_and_stops_by_clicks_on_the_page() {
     let mut s = Stage::new(Theme::DARK);
+    s.says_no_supply();
     s.page("Control");
     s.enter();
     assert!(!s.h.state().is_simulating(), "entering starts nothing");

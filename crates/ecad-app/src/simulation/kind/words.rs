@@ -1,12 +1,12 @@
 //! What a kind and its fields are called, in the language shown.
 
 use ecad_electrical::circuits::simulation::model::TimerFunction;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, KindName, Of, Resets, Role, WayMoves};
+use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, KindName, Resets, Role, WayMoves};
 use ecad_engine::simulation::given::Stands;
 use ecad_model::objects::devices::PoleKind;
 use ecad_text_macros::tr;
 
-use super::draft::Field;
+use super::draft::{Field, SpeedBy};
 
 /// `Safety relay`.
 pub(crate) fn kind(is: KindName) -> &'static str {
@@ -32,6 +32,9 @@ pub(crate) fn kind(is: KindName) -> &'static str {
         KindName::Lamp => tr!("simulation.kinds.lamp"),
         KindName::Motor => tr!("simulation.kinds.motor"),
         KindName::Load => tr!("simulation.kinds.load"),
+        KindName::Drive => tr!("simulation.kinds.drive"),
+        KindName::ShuntRelease => tr!("simulation.kinds.shunt_release"),
+        KindName::UndervoltageRelease => tr!("simulation.kinds.undervoltage_release"),
     }
 }
 
@@ -59,6 +62,9 @@ pub(super) fn does(is: KindName) -> &'static str {
         KindName::Lamp => tr!("simulation.does.lamp"),
         KindName::Motor => tr!("simulation.does.motor"),
         KindName::Load => tr!("simulation.does.load"),
+        KindName::Drive => tr!("simulation.does.drive"),
+        KindName::ShuntRelease => tr!("simulation.does.shunt_release"),
+        KindName::UndervoltageRelease => tr!("simulation.does.undervoltage_release"),
     }
 }
 
@@ -69,9 +75,14 @@ pub(super) fn field(is: KindName, field: Field) -> &'static str {
         Field::Points(Role::Set) => tr!("simulation.field.set"),
         Field::Points(Role::Reset) => tr!("simulation.field.reset"),
         Field::Points(Role::Supply | Role::Input) => tr!("simulation.field.supply"),
+        Field::Points(Role::Output) if is == KindName::Drive => tr!("simulation.field.motor_at"),
         Field::Points(Role::Output) => tr!("simulation.field.output"),
         Field::Points(Role::Feedback) => tr!("simulation.field.feedback"),
         Field::Points(Role::Points) => tr!("simulation.field.points"),
+        Field::Points(Role::Enable) => tr!("simulation.field.enable"),
+        Field::Points(Role::SpeedSignal) => tr!("simulation.field.speed_signal"),
+        Field::Points(Role::Direction) => tr!("simulation.field.direction"),
+        Field::Points(Role::SafeStop) => tr!("simulation.field.safe_stop"),
         Field::Channels => tr!("plc.list.channels"),
         Field::Joins => tr!("simulation.field.joins"),
         Field::Ways => tr!("simulation.kind.ways"),
@@ -87,6 +98,10 @@ pub(super) fn field(is: KindName, field: Field) -> &'static str {
         Field::Resets => tr!("simulation.field.resets"),
         Field::Signal => tr!("plc.detail.signal"),
         Field::Range => tr!("simulation.field.range"),
+        Field::Speed => tr!("simulation.field.speed"),
+        Field::SpeedPercent => tr!("simulation.field.speed_percent"),
+        Field::Up => tr!("simulation.field.up"),
+        Field::Down => tr!("simulation.field.down"),
     }
 }
 
@@ -124,8 +139,19 @@ pub(super) fn resets(resets: Resets) -> &'static str {
     }
 }
 
-pub(super) fn stands(stands: Stands) -> String {
+pub(super) fn speed_by(by: SpeedBy) -> &'static str {
+    match by {
+        SpeedBy::Full => tr!("simulation.speed_by.full"),
+        SpeedBy::Signal => tr!("simulation.speed_by.signal"),
+        SpeedBy::Fixed => tr!("simulation.speed_by.fixed"),
+    }
+}
+
+/// How a device that `is` this stands. A drive is not switched: it is ready or not.
+pub(super) fn stands(is: KindName, stands: Stands) -> String {
     match stands {
+        Stands::Off if is == KindName::Drive => tr!("simulation.stands.not_ready").to_string(),
+        Stands::On if is == KindName::Drive => tr!("simulation.stands.ready").to_string(),
         Stands::Always => tr!("simulation.stands.always").to_string(),
         Stands::Rest => tr!("devices.structure.default").to_string(),
         Stands::Pressed | Stands::In => tr!("simulation.stands.alternative").to_string(),
@@ -138,8 +164,12 @@ pub(super) fn stands(stands: Stands) -> String {
     }
 }
 
+/// `Push button, Lamp`: what a device is, with its further functions.
+pub(crate) fn functions(form: &GivenKind) -> String {
+    std::iter::once(form).chain(&form.also).map(|f| kind(f.is)).collect::<Vec<_>>().join(", ")
+}
+
 /// `-K3: Safety relay`.
-pub(crate) fn given(kind_given: &GivenKind) -> String {
-    let (Of::Symbol(name) | Of::Device(name)) = &kind_given.of;
-    format!("{name}: {}", kind(kind_given.is))
+pub(crate) fn given(form: &GivenKind) -> String {
+    format!("{}: {}", form.of.name(), functions(form))
 }

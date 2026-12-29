@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::script::{Outcome, compare};
+use ecad_electrical::circuits::simulation::script::{Outcome, StepResult, compare};
 use ecad_engine::simulation::results::{Came, DrawingAt, MOST_RESULTS, News, Ran, Store};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::Select;
@@ -235,6 +235,11 @@ impl Results {
     }
 }
 
+/// What was found at a step.
+fn found(s: &StepResult) -> String {
+    s.found.as_ref().map(|found| words::told(&s.found_said, found)).unwrap_or_default()
+}
+
 /// Every step of every test of a run, and under each test what else went wrong.
 fn all_lines(came: &Came) -> Vec<Line> {
     let mut out = Vec::new();
@@ -244,11 +249,11 @@ fn all_lines(came: &Came) -> Vec<Line> {
             // The name stands at the first of its steps.
             test: if i == 0 { name.clone() } else { String::new() },
             number: (i + 1).to_string(),
-            step: s.step.clone(),
+            step: words::told(&s.step_said, &s.step),
             at: s.at_ms.map(words::time).unwrap_or_default(),
             found: match s.ok {
                 Some(true) => Some((Tone::Ok, tr!("simulation.script.ok").to_string())),
-                Some(false) => Some((Tone::Error, s.found.clone().unwrap_or_default())),
+                Some(false) => Some((Tone::Error, found(s))),
                 None => Some((Tone::Neutral, tr!("simulation.script.not_run").to_string())),
             },
             note: s.note.clone().unwrap_or_default(),
@@ -256,7 +261,7 @@ fn all_lines(came: &Came) -> Vec<Line> {
         out.extend(test.notices.iter().map(|told| Line {
             step: tr!("simulation.script.notices").to_string(),
             at: words::time(told.at_ms),
-            found: Some((Tone::Warning, format!("{}  {}", told.about, told.what))),
+            found: Some((Tone::Warning, format!("{}  {}", told.about, words::told(&told.said, &told.what)))),
             ..Line::default()
         }));
     }
@@ -265,7 +270,7 @@ fn all_lines(came: &Came) -> Vec<Line> {
 
 /// What is different in `now` from `before`, a line a test.
 fn differences(before: &Came, now: &Came) -> Vec<Line> {
-    let found = compare(before.tests(), now.tests());
+    let compared = compare(before.tests(), now.tests());
     let failing = |test: &str| {
         let of: Option<&Outcome> = now.tests().iter().find(|t| t.test == test);
         let place = of.and_then(|t| t.steps.iter().position(|s| s.ok == Some(false)));
@@ -276,20 +281,20 @@ fn differences(before: &Came, now: &Came) -> Vec<Line> {
         Line {
             test: named(test).to_string(),
             number: at.as_ref().map(|(i, _)| (i + 1).to_string()).unwrap_or_default(),
-            step: at.as_ref().map(|(_, s)| s.step.clone()).unwrap_or_default(),
+            step: at.as_ref().map(|(_, s)| words::told(&s.step_said, &s.step)).unwrap_or_default(),
             at: at.as_ref().and_then(|(_, s)| s.at_ms).map(words::time).unwrap_or_default(),
             found: Some((tone, words.to_string())),
-            note: at.and_then(|(_, s)| s.found).unwrap_or_default(),
+            note: at.map(|(_, s)| found(&s)).unwrap_or_default(),
         }
     };
-    let mut out: Vec<Line> = found.now_fail.iter().map(|t| line(t, tr!("simulation.results.now_fails"), Tone::Error)).collect();
-    out.extend(found.still_fail.iter().map(|t| {
+    let mut out: Vec<Line> = compared.now_fail.iter().map(|t| line(t, tr!("simulation.results.now_fails"), Tone::Error)).collect();
+    out.extend(compared.still_fail.iter().map(|t| {
         let words = if t.elsewhere { tr!("simulation.results.elsewhere") } else { tr!("simulation.results.still_fails") };
         line(&t.test, words, Tone::Error)
     }));
-    out.extend(found.now_pass.iter().map(|t| line(t, tr!("simulation.results.now_passes"), Tone::Ok)));
-    out.extend(found.new.iter().map(|t| line(t, tr!("simulation.results.new"), Tone::Neutral)));
-    out.extend(found.gone.iter().map(|t| line(t, tr!("simulation.results.gone"), Tone::Warning)));
+    out.extend(compared.now_pass.iter().map(|t| line(t, tr!("simulation.results.now_passes"), Tone::Ok)));
+    out.extend(compared.new.iter().map(|t| line(t, tr!("simulation.results.new"), Tone::Neutral)));
+    out.extend(compared.gone.iter().map(|t| line(t, tr!("simulation.results.gone"), Tone::Warning)));
     out
 }
 

@@ -1,23 +1,22 @@
 //! A kind as it is being filled in: its fields, which of them are guesses, and what is wrong at each.
 //!
 //! # Semantics
-//! - The fields are those the kind takes, asked of the kind itself ([`GivenKind::wrong`] says of a word that it does not belong there), so
-//!   there is no second list of them.
+//! - It is of one function of the device. What else the device is has a draft of its own ([`super::Giving`]).
+//! - The fields are those the kind takes ([`KindName::takes`]), in the order a person thinks of them. A drive is asked first what gives it its
+//!   speed ([`SpeedBy`]), and then only for that.
 //! - A point that is not picked yet is blank, and left out of the form that is held against the drawing ([`Draft::clean`]).
 //! - A field is a guess while it is as the marks of the points have it, and a person's own from the first change on.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_electrical::circuits::simulation::model::TimerFunction;
 use ecad_electrical::circuits::simulation::script::Wrong;
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, Resets, Role, WayMoves};
-use ecad_engine::simulation::drawn::Drawn;
+use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, Resets, Role, Takes, Told, WayMoves};
 use ecad_model::Word;
-use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
-use ecad_model::objects::devices::{PoleKind, TripCurve};
-use ecad_model::objects::plc::AnalogSignal;
-use ecad_model::objects::signal_range::SignalRange;
+use ecad_model::geometry::units::Current;
+use ecad_model::objects::devices::PoleKind;
 use ecad_text_macros::tr;
+
+use crate::text::said;
 
 /// One thing the form asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -38,9 +37,55 @@ pub(super) enum Field {
     Resets,
     Signal,
     Range,
+    /// What gives a drive its speed.
+    Speed,
+    SpeedPercent,
+    Up,
+    Down,
 }
 
-/// All of them, from the top of the form down.
+/// What gives a drive its speed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SpeedBy {
+    /// Nothing: it runs at its full one, as a soft starter does.
+    Full,
+    Signal,
+    Fixed,
+}
+
+impl SpeedBy {
+    pub(super) const ALL: [SpeedBy; 3] = [SpeedBy::Full, SpeedBy::Signal, SpeedBy::Fixed];
+
+    fn of(form: &GivenKind) -> SpeedBy {
+        if form.signal.is_some() || form.points.contains_key(&Role::SpeedSignal) {
+            SpeedBy::Signal
+        } else if form.speed_percent.is_some() {
+            SpeedBy::Fixed
+        } else {
+            SpeedBy::Full
+        }
+    }
+}
+
+/// The fields of a drive, from the top of the form down.
+const OF_DRIVE: [Field; 14] = [
+    Field::Points(Role::Input),
+    Field::Points(Role::Output),
+    Field::Points(Role::Enable),
+    Field::Points(Role::Direction),
+    Field::Points(Role::SafeStop),
+    Field::Speed,
+    Field::Points(Role::SpeedSignal),
+    Field::Signal,
+    Field::SpeedPercent,
+    Field::Up,
+    Field::Down,
+    Field::Ways,
+    Field::Voltage,
+    Field::Gives,
+];
+
+/// Those of every other kind.
 const ORDER: [Field; 22] = [
     Field::Signal,
     Field::Range,
@@ -66,6 +111,36 @@ const ORDER: [Field; 22] = [
     Field::Curve,
 ];
 
+fn order(is: KindName) -> &'static [Field] {
+    if is == KindName::Drive { &OF_DRIVE } else { &ORDER }
+}
+
+impl Field {
+    /// What of a kind it asks for. Of a current and a power the first.
+    fn asks(self) -> Takes {
+        match self {
+            Field::Points(role) => Takes::Points(role),
+            Field::Channels => Takes::Told(Told::Channels),
+            Field::Joins => Takes::Told(Told::Joins),
+            Field::Ways => Takes::Told(Told::Ways),
+            Field::Voltage => Takes::Told(Told::Voltage),
+            Field::Gives => Takes::Told(Told::Gives),
+            Field::Draws => Takes::Told(Told::Amps),
+            Field::RatedAmps => Takes::Told(Told::RatedAmps),
+            Field::Curve => Takes::Told(Told::Curve),
+            Field::Positions => Takes::Told(Told::Positions),
+            Field::Timing => Takes::Told(Told::Timing),
+            Field::Time => Takes::Told(Told::TimeMs),
+            Field::Resets => Takes::Told(Told::Resets),
+            Field::Signal => Takes::Told(Told::Signal),
+            Field::Range => Takes::Told(Told::Range),
+            Field::Speed | Field::SpeedPercent => Takes::Told(Told::SpeedPercent),
+            Field::Up => Takes::Told(Told::UpMs),
+            Field::Down => Takes::Told(Told::DownMs),
+        }
+    }
+}
+
 /// Something wrong, at a field, at a row of the contacts, or with the whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Said {
@@ -87,6 +162,8 @@ pub(super) struct Draft {
     /// Whether what it draws is told in watts, and whether a voltage is DC while none is typed.
     pub(super) by_watts: bool,
     pub(super) is_dc: BTreeMap<Field, bool>,
+    /// Of a drive.
+    pub(super) speed: SpeedBy,
     pub(super) fields: Vec<Field>,
     pub(super) wrong: Vec<Said>,
 }
@@ -97,6 +174,9 @@ pub(super) fn counts(is: KindName, role: Role) -> &'static [usize] {
         (KindName::Motor, Role::Points) => &[2, 3, 6],
         (KindName::Load, Role::Points) => &[2, 3],
         (KindName::Transmitter, Role::Points) => &[2, 3, 4],
+        (KindName::Drive, Role::Input) => &[2, 3],
+        (KindName::Drive, Role::Output) => &[3],
+        (KindName::Drive, Role::SafeStop) => &[2, 4],
         _ => &[2],
     }
 }
@@ -109,6 +189,16 @@ pub(super) fn ends(pole: PoleKind) -> usize {
     }
 }
 
+/// How many points `role` has places for while `picked` are there.
+fn places(is: KindName, role: Role, picked: usize) -> usize {
+    // A drive is fed with three phases more often than with one.
+    if (is, role, picked) == (KindName::Drive, Role::Input, 0) {
+        return 3;
+    }
+    let counts = counts(is, role);
+    counts.iter().copied().find(|n| *n >= picked).or(counts.last().copied()).unwrap_or(2)
+}
+
 fn pad(points: &mut Vec<String>, to: usize) {
     if points.len() < to {
         points.resize(to, String::new());
@@ -117,76 +207,6 @@ fn pad(points: &mut Vec<String>, to: usize) {
 
 fn picked(points: &[String]) -> Vec<String> {
     points.iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
-}
-
-/// Whether the kind of `form` takes `field`.
-fn takes(form: &GivenKind, field: Field) -> bool {
-    let mut probe = GivenKind { signal: form.signal.clone(), ..GivenKind::new(form.of.clone(), form.is) };
-    let two = || vec!["1".to_string(), "2".to_string()];
-    let volts = Some(RatedVoltage { volts: Volts(1.0), current: Current::Dc });
-    let word = match field {
-        Field::Points(role) => {
-            probe.points.insert(role, two());
-            role.word()
-        }
-        Field::Channels => {
-            probe.channels = vec![two()];
-            "channels"
-        }
-        Field::Joins => {
-            probe.joins = vec![two()];
-            "joins"
-        }
-        Field::Ways => {
-            probe.ways = vec![GivenWay::contact(PoleKind::No, &["1", "2"])];
-            "ways"
-        }
-        Field::Voltage => {
-            probe.voltage = volts;
-            "voltage"
-        }
-        Field::Gives => {
-            probe.gives = volts;
-            "gives"
-        }
-        Field::Draws => {
-            probe.amps = Some(1.0);
-            "amps"
-        }
-        Field::RatedAmps => {
-            probe.rated_amps = Some(1.0);
-            "rated_amps"
-        }
-        Field::Curve => {
-            probe.curve = Some(TripCurve::C);
-            "curve"
-        }
-        Field::Positions => {
-            probe.positions = Some(2);
-            "positions"
-        }
-        Field::Timing => {
-            probe.timing = Some(TimerFunction::OnDelay);
-            "timing"
-        }
-        Field::Time => {
-            probe.time_ms = Some(1);
-            "time_ms"
-        }
-        Field::Resets => {
-            probe.resets = Some(Resets::ByHand);
-            "resets"
-        }
-        Field::Signal => {
-            probe.signal = AnalogSignal::LISTED.first().cloned();
-            "signal"
-        }
-        Field::Range => {
-            probe.range = Some(SignalRange::default());
-            "range"
-        }
-    };
-    !probe.wrong().contains(&Wrong::Stray(word.to_string()))
 }
 
 /// The movements that a way of kind `is` can have.
@@ -199,28 +219,16 @@ pub(super) fn movements(is: KindName) -> Vec<WayMoves> {
     WayMoves::ALL.iter().copied().filter(fits).collect()
 }
 
-/// The field that a word of the form stands for.
+/// The field that a word of a form stands for.
 fn field_of(word: &str) -> Option<Field> {
-    if let Some(role) = Role::parse(word) {
-        return Some(Field::Points(role));
+    if word == "closed_in" {
+        return Some(Field::Ways);
     }
-    Some(match word {
-        "ways" | "closed_in" => Field::Ways,
-        "joins" => Field::Joins,
-        "channels" => Field::Channels,
-        "voltage" => Field::Voltage,
-        "gives" => Field::Gives,
-        "amps" | "watts" => Field::Draws,
-        "rated_amps" => Field::RatedAmps,
-        "curve" => Field::Curve,
-        "positions" => Field::Positions,
-        "timing" => Field::Timing,
-        "time_ms" => Field::Time,
-        "resets" => Field::Resets,
-        "signal" => Field::Signal,
-        "range" => Field::Range,
-        _ => return None,
-    })
+    if word == Told::Watts.word() {
+        return Some(Field::Draws);
+    }
+    let is_it = |field: &&Field| **field != Field::Speed && field.asks().word() == word;
+    ORDER.iter().chain(&OF_DRIVE).find(is_it).copied()
 }
 
 impl Draft {
@@ -232,13 +240,16 @@ impl Draft {
             guessed.extend((!form.channels.is_empty()).then_some(Field::Channels));
         }
         let is_dc = [(Field::Voltage, form.voltage), (Field::Gives, form.gives)];
+        // Not said yet: a drive is fed from the mains.
+        let is_usual_dc = form.is != KindName::Drive;
         let mut draft = Draft {
             guessed,
             guessed_ways: vec![is_guess; form.ways.len()],
             typed: BTreeMap::new(),
             unread: BTreeSet::new(),
             by_watts: form.watts.is_some(),
-            is_dc: is_dc.into_iter().map(|(field, volts)| (field, volts.is_none_or(|v| v.current == Current::Dc))).collect(),
+            is_dc: is_dc.into_iter().map(|(field, volts)| (field, volts.map_or(is_usual_dc, |v| v.current == Current::Dc))).collect(),
+            speed: SpeedBy::of(&form),
             fields: Vec::new(),
             wrong: Vec::new(),
             form,
@@ -248,19 +259,27 @@ impl Draft {
     }
 
     /// Has a place for each thing it asks.
-    fn lay_out(&mut self) {
+    pub(super) fn lay_out(&mut self) {
         let has_later = self.form.ways.iter().any(|w| w.moves == WayMoves::AfterItsTime);
         let is_asked = |field: &Field| match (self.form.is, *field) {
             // Its signal says what else it has.
             (KindName::Transmitter, field) if self.form.signal.is_none() => field == Field::Signal,
             (KindName::SafetyRelay, Field::Points(Role::Reset)) => self.form.resets != Some(Resets::ByItself),
             (KindName::SafetyRelay, Field::Time) => has_later || self.form.time_ms.is_some(),
-            (_, field) => takes(&self.form, field),
+            (KindName::Drive, Field::Points(Role::SpeedSignal) | Field::Signal) => self.speed == SpeedBy::Signal,
+            (KindName::Drive, Field::SpeedPercent) => self.speed == SpeedBy::Fixed,
+            (_, _) => true,
         };
-        self.fields = ORDER.iter().copied().filter(is_asked).collect();
+        let is = self.form.is;
+        let table = is.takes();
+        let is_taken = |field: &Field| table.must.contains(&field.asks()) || table.may.contains(&field.asks());
+        self.fields = order(is).iter().copied().filter(is_taken).filter(is_asked).collect();
         for field in &self.fields {
             match field {
-                Field::Points(role) => pad(self.form.points.entry(*role).or_default(), counts(self.form.is, *role).first().copied().unwrap_or(2)),
+                Field::Points(role) => {
+                    let points = self.form.points.entry(*role).or_default();
+                    pad(points, places(is, *role, points.len()));
+                }
                 Field::Channels => {
                     self.form.channels.resize(self.form.channels.len().max(2), Vec::new());
                     self.form.channels.iter_mut().for_each(|c| pad(c, 2));
@@ -280,7 +299,11 @@ impl Draft {
                 | Field::Time
                 | Field::Resets
                 | Field::Signal
-                | Field::Range => {}
+                | Field::Range
+                | Field::Speed
+                | Field::SpeedPercent
+                | Field::Up
+                | Field::Down => {}
             }
         }
         self.guessed_ways.resize(self.form.ways.len(), false);
@@ -289,8 +312,8 @@ impl Draft {
     /// The form as it is used, for `of`: without what is not filled in.
     pub(super) fn clean(&self, of: Of) -> GivenKind {
         let form = &self.form;
-        let is_asked = |role: &Role| self.fields.contains(&Field::Points(*role));
-        let points = form.points.iter().filter(|(role, _)| is_asked(role)).map(|(role, points)| (*role, picked(points)));
+        let is_asked = |field: Field| self.fields.contains(&field);
+        let points = form.points.iter().filter(|(role, _)| is_asked(Field::Points(**role))).map(|(role, points)| (*role, picked(points)));
         let groups = |of: &[Vec<String>]| of.iter().map(|g| picked(g)).filter(|g| !g.is_empty()).collect();
         let positions = form.positions.unwrap_or(u32::MAX);
         let way = |w: &GivenWay| GivenWay {
@@ -304,13 +327,14 @@ impl Draft {
             channels: groups(&form.channels),
             joins: groups(&form.joins),
             ways: form.ways.iter().map(way).collect(),
+            signal: form.signal.clone().filter(|_| is_asked(Field::Signal)),
+            speed_percent: form.speed_percent.filter(|_| is_asked(Field::SpeedPercent)),
             ..form.clone()
         }
     }
 
-    /// Holds it against the drawing again, after a change.
-    pub(super) fn check(&mut self, drawn: &Drawn, of: Of) {
-        self.lay_out();
+    /// Says at its fields what is wrong with it: `found` on the drawing, and what a row of its contacts has by itself.
+    pub(super) fn check(&mut self, of: Of, found: Vec<Wrong>) {
         let form = self.clean(of);
         let mut wrong: Vec<Said> = Vec::new();
         for (i, way) in form.ways.iter().enumerate() {
@@ -322,7 +346,7 @@ impl Draft {
             wrong.extend(own.map(|why| Said { field: Some(Field::Ways), way: Some(i), why: self.says(&why, Some(Field::Ways)) }));
         }
         let has_wrong_way = !wrong.is_empty();
-        for why in drawn.wrong_in(&form) {
+        for why in found {
             let field = self.place(&why);
             let said = Said { field, way: None, why: self.says(&why, field) };
             // A contact says it at its row already.
@@ -331,12 +355,38 @@ impl Draft {
                 wrong.push(said);
             }
         }
-        for field in &self.unread {
+        for field in self.unread.iter().filter(|field| self.fields.contains(field)) {
             wrong.retain(|w| w.field != Some(*field));
-            let why = if *field == Field::Range { tr!("simulation.kind.range_reads") } else { tr!("simulation.kind.above_none") };
+            let why = match field {
+                Field::Range => tr!("simulation.kind.range_reads"),
+                Field::SpeedPercent => tr!("simulation.kind.percent_reads"),
+                _ => tr!("simulation.kind.above_none"),
+            };
             wrong.push(Said { field: Some(*field), way: None, why: why.to_string() });
         }
+        for (field, why) in self.speed_missing(&form) {
+            if !wrong.iter().any(|w| w.field == Some(field)) {
+                wrong.push(Said { field: Some(field), way: None, why: why.to_string() });
+            }
+        }
         self.wrong = wrong;
+    }
+
+    /// What a drive is without still that has its speed by what was picked. Left out, the form would say full speed.
+    fn speed_missing(&self, form: &GivenKind) -> Vec<(Field, &'static str)> {
+        let is_missing = |field: Field, is_there: bool| self.fields.contains(&field) && !is_there;
+        let all = [
+            (Field::Points(Role::SpeedSignal), !form.role(Role::SpeedSignal).is_empty(), tr!("simulation.kind.pick_both")),
+            (Field::Signal, form.signal.is_some(), tr!("simulation.kind.pick_one")),
+            (Field::SpeedPercent, form.speed_percent.is_some(), tr!("simulation.kind.percent_reads")),
+        ];
+        let of_drive = all.into_iter().filter(|_| form.is == KindName::Drive);
+        of_drive.filter(|(field, is_there, _)| is_missing(*field, *is_there)).map(|(field, _, why)| (field, why)).collect()
+    }
+
+    /// Whether one of its points is called `label`.
+    pub(super) fn has_point(&self, label: &str) -> bool {
+        self.fields.iter().any(|field| self.groups(*field).iter().flatten().any(|p| p == label))
     }
 
     /// The groups of points of a field.
@@ -356,7 +406,11 @@ impl Draft {
             | Field::Time
             | Field::Resets
             | Field::Signal
-            | Field::Range => Vec::new(),
+            | Field::Range
+            | Field::Speed
+            | Field::SpeedPercent
+            | Field::Up
+            | Field::Down => Vec::new(),
         }
     }
 
@@ -374,7 +428,7 @@ impl Draft {
                 last(&is_twice).or_else(|| self.fields.contains(&Field::Joins).then_some(Field::Joins))
             }
             Wrong::NoPoint { point, .. } => last(&|g| g.contains(point)),
-            Wrong::OfDevice { why, .. } => self.place(why),
+            Wrong::OfDevice { why, .. } | Wrong::InAlso { why, .. } => self.place(why),
             Wrong::NoObject(_)
             | Wrong::NoStep
             | Wrong::NoExpectation
@@ -390,6 +444,8 @@ impl Draft {
             | Wrong::Order { .. }
             | Wrong::Supply(_)
             | Wrong::NoSymbol(_)
+            | Wrong::NotMade(_)
+            | Wrong::NoBreaker(_)
             | Wrong::IsSlot(_) => None,
         }
     }
@@ -399,7 +455,7 @@ impl Draft {
         match (why, field) {
             (Wrong::Missing { .. } | Wrong::Unfit { .. }, Some(field)) => match field {
                 Field::Points(role) => match counts(self.form.is, role) {
-                    [_] => tr!("simulation.kind.pick_both").to_string(),
+                    [2] => tr!("simulation.kind.pick_both").to_string(),
                     several => {
                         let all: Vec<String> = several.iter().map(ToString::to_string).collect();
                         tr!("simulation.kind.pick_some", counts = all.join(", "))
@@ -418,7 +474,10 @@ impl Draft {
                     }
                 }
                 Field::Positions => tr!("simulation.kind.positions_read").to_string(),
-                Field::Voltage | Field::Gives | Field::Draws | Field::RatedAmps | Field::Time => tr!("simulation.kind.above_none").to_string(),
+                Field::Voltage | Field::Gives | Field::Draws | Field::RatedAmps | Field::Time | Field::Up | Field::Down => {
+                    tr!("simulation.kind.above_none").to_string()
+                }
+                Field::Speed | Field::SpeedPercent => tr!("simulation.kind.percent_reads").to_string(),
                 Field::Curve | Field::Timing | Field::Resets | Field::Signal => tr!("simulation.kind.pick_one").to_string(),
                 Field::Range => tr!("simulation.kind.range_reads").to_string(),
             },
@@ -427,7 +486,7 @@ impl Draft {
             }
             (Wrong::NoPoint { point, .. }, _) => tr!("simulation.kind.no_point", point = point.clone()),
             (Wrong::OfDevice { device, why }, field) => format!("{device}: {}", self.says(why, field)),
-            (why, _) => why.to_string(),
+            (why, _) => said(&why.sentence()),
         }
     }
 
@@ -448,5 +507,22 @@ impl Draft {
     /// A person changed `field`.
     pub(super) fn touched(&mut self, field: Field) {
         self.guessed.remove(&field);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_form_asks_for_all_that_its_kind_takes() {
+        for is in KindName::ALL {
+            let table = is.takes();
+            for takes in table.must.iter().chain(table.may) {
+                let is_asked =
+                    order(*is).iter().any(|field| field.asks() == *takes || (*field == Field::Draws && *takes == Takes::Told(Told::Watts)));
+                assert!(is_asked, "{is:?}: {}", takes.word());
+            }
+        }
     }
 }

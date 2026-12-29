@@ -76,7 +76,7 @@ impl TableSource for Greys {
 }
 
 fn missing(of: &Grey) -> String {
-    of.missing.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")
+    of.missing.iter().map(|unknown| crate::text::said(&unknown.sentence())).collect::<Vec<_>>().join(". ")
 }
 
 /// Settings between frames.
@@ -99,7 +99,7 @@ impl Default for Settings {
             Column::read(MISSING.0, en!("simulation.settings.missing"), Width::Remainder).unsorted(),
         ];
         Settings {
-            form: Form::new(["ecad.simulation.start", "ecad.simulation.sensors", "ecad.simulation.figures"]),
+            form: Form::new(["ecad.simulation.start", "ecad.simulation.sensors", "ecad.simulation.figures"], false),
             step: None,
             greys: Greys { cols, keys: Vec::new(), rows: Vec::new() },
             greys_table: plain_table("ecad.simulation.greys", "greys", en!("simulation.settings.all_known")),

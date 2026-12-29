@@ -133,6 +133,25 @@ fn the_row_that_says_most_is_picked_by_itself() {
 }
 
 #[test]
+fn a_row_moves_with_all_it_had() {
+    let mut w = Watched::of(motor(), Record::new());
+    for name in ["-K1", "-S1", "-S2"] {
+        w.add(name, None);
+    }
+    w.advance(20);
+    w.act(Act::Press(w.part("-S2")));
+    w.advance(100);
+    let before = w.record.rows().to_vec();
+    let order = |w: &Watched| w.record.rows().iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+    w.record.move_row(2, 0);
+    assert_eq!(order(&w), ["-S2", "-K1", "-S1"]);
+    assert_eq!(w.record.rows()[0], before[2]);
+    w.record.move_row(0, 9);
+    w.record.move_row(9, 0);
+    assert_eq!(w.record.rows(), [before[0].clone(), before[1].clone(), before[2].clone()]);
+}
+
+#[test]
 fn a_row_comes_and_goes_while_it_runs_and_a_reset_empties_all() {
     let mut w = Watched::of(motor(), Record::new());
     w.add("-K1", None);

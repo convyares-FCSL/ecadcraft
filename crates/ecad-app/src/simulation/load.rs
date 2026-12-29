@@ -72,7 +72,7 @@ impl App {
             }
             // Its text can be put right in the Script panel.
             Err(_) if !is_set && !self.manage_shown() => _ = self.take_test(text),
-            Err(refusal) => self.simulation.script.failed = Some(refusal.to_string()),
+            Err(refusal) => self.simulation.script.failed = Some(super::words::refusal(&refusal)),
         }
     }
 

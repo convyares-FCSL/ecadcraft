@@ -3,7 +3,8 @@
 //! # Semantics
 //! - The newest is first. What is over stays, paler, with from when to when, until **Clear** or the next Run, so that a short that tripped
 //!   its breaker at once can still be read. After Stop it is there still.
-//! - What the drawing does not say is there too: a device nothing is known of with what is dead behind it, and a line nothing feeds.
+//! - What the drawing does not say is there too: a device nothing is known of with what is dead behind it, a line nothing feeds, and one that
+//!   could be fed in more than one way, with what it was taken for and the way to settle it.
 //! - It is about the circuit at work, not the project's own checks ([`crate::checks`]), and nothing of it goes there.
 
 use ecad_electrical::checks::Severity;
@@ -20,6 +21,7 @@ use eframe::egui::{self, RichText, pos2, vec2};
 
 use super::{bar, words};
 use crate::shell::app::App;
+use crate::text::said;
 
 /// Room for the mark at the left of a row.
 const MARK_W: f32 = 22.0;
@@ -29,13 +31,15 @@ const OVER: f32 = 0.55;
 const DRAWN: usize = 100;
 
 /// What the button of a row does.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Help {
     Reset(Act),
     Mend(Act),
     Why(Thing),
     Give(DeviceId),
     Supply,
+    /// The table of the potentials, at what feeds this one.
+    FedBy(String),
 }
 
 /// A row, in words.
@@ -70,7 +74,7 @@ enum Did {
 /// What went wrong, in words.
 pub(super) fn cause(cause: &Cause) -> String {
     match cause {
-        Cause::ByItself(what) => what.to_string(),
+        Cause::ByItself(what) => said(&what.sentence()),
         Cause::TooMuch { amps, rated } => {
             tr!("simulation.check.too_much", amps = words::amps(*amps, true), rated = words::amps(*rated, true))
         }
@@ -155,6 +159,13 @@ fn rows(p: &Project, t: &Trial) -> Vec<Said> {
     let wiring = &p.ledger.document().settings().wiring;
     let unfed = t.read().unfed.iter().map(|line| wiring.potential_name(*line));
     out.extend(unfed.map(|name| still(Severity::Warning, name, tr!("simulation.check.not_fed").into(), None, Some(Help::Supply))));
+    out.extend(t.read().supposed.iter().map(|s| {
+        let by = Thing::Part(s.by);
+        let line = wiring.potential_name(s.line);
+        let at = s.at.map(|at| p.trial_point_name(at)).unwrap_or_default();
+        let says = said(&s.sentence(&line, &t.name(by), &at));
+        still(Severity::Note, line.clone(), says, p.trial_place(t, by, None), Some(Help::FedBy(line)))
+    }));
     out
 }
 
@@ -270,20 +281,21 @@ impl App {
         }
         let mut did = None;
         for (i, said) in rows.iter().enumerate().take(DRAWN) {
-            let help = said.help.filter(|help| is_on || matches!(help, Help::Give(_)));
+            let help = said.help.as_ref().filter(|help| is_on || matches!(help, Help::Give(_) | Help::FedBy(_)));
             let words = help.map(|help| match help {
                 Help::Reset(_) => tr!("inspector.reset"),
                 Help::Mend(_) => tr!("simulation.offer.mend"),
                 Help::Why(_) => tr!("simulation.why_off"),
                 Help::Give(_) => tr!("simulation.kind.give"),
                 Help::Supply => tr!("simulation.check.use_supply"),
+                Help::FedBy(_) => tr!("simulation.check.fed_by"),
             });
             let (is_clicked, pressed) = ui.push_id(i, |ui| row(ui, said, words)).inner;
             if is_clicked {
                 did = Some(Did::GoTo(said.place));
             }
             if let (Some(help), Some(at)) = (help, pressed) {
-                did = Some(Did::Help(help, at));
+                did = Some(Did::Help(help.clone(), at));
             }
         }
         if rows.len() > DRAWN {
@@ -298,6 +310,7 @@ impl App {
             Some(Did::Help(Help::Why(thing), at)) => self.ask_why_off(thing, at),
             Some(Did::Help(Help::Give(device), _)) => self.open_kind(device),
             Some(Did::Help(Help::Supply, _)) => self.simulation.bar.change_supply(),
+            Some(Did::Help(Help::FedBy(line), _)) => self.open_potentials_at_fed_by(line),
             None => {}
         }
     }

@@ -147,7 +147,7 @@ impl App {
             }
             Some(Did::Typed(thing, to)) => {
                 if let (Err(why), Some(typing)) = (self.try_act(set(thing, to)), &mut self.simulation.panel.typing) {
-                    typing.refused = Some(why.to_string());
+                    typing.refused = Some(words::not_done(&why));
                 } else {
                     self.simulation.panel.typing = None;
                 }

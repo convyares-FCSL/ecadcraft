@@ -55,6 +55,7 @@ fn fed_at(device: &Device) -> BTreeSet<Point> {
             let outputs = device.ways.iter().filter(|w| matches!(w.moves, Moves::Channel(_))).map(|w| w.ends[0]);
             card.feed.iter().flat_map(|feed| feed.ends).chain(outputs).collect()
         }
+        Some(Kind::Drive(drive)) => drive.input.iter().copied().collect(),
         Some(
             Kind::Passthrough
             | Kind::Disconnect
@@ -66,7 +67,8 @@ fn fed_at(device: &Device) -> BTreeSet<Point> {
             | Kind::Latching(_)
             | Kind::Timer(_)
             | Kind::Supply(_)
-            | Kind::Load(_),
+            | Kind::Load(_)
+            | Kind::Release(_),
         )
         | None => BTreeSet::new(),
     }
@@ -78,6 +80,7 @@ pub(super) fn points_of(device: &Device) -> BTreeSet<Point> {
     out.extend(drawing(device).into_iter().flat_map(|(_, pairs)| pairs).flatten());
     match &device.kind {
         Some(Kind::Supply(supply)) => out.extend(supply.input.into_iter().chain(supply.output)),
+        Some(Kind::Drive(drive)) => out.extend(drive.input.iter().chain(&drive.output)),
         Some(Kind::SafetyRelay(relay)) => out.extend(relay.contacts().flatten()),
         Some(Kind::Transmitter(made)) => out.extend(signal_points(made)),
         Some(Kind::Card(card)) => {
@@ -95,7 +98,8 @@ pub(super) fn points_of(device: &Device) -> BTreeSet<Point> {
             | Kind::Impulse(_)
             | Kind::Latching(_)
             | Kind::Timer(_)
-            | Kind::Load(_),
+            | Kind::Load(_)
+            | Kind::Release(_),
         )
         | None => {}
     }
@@ -113,6 +117,7 @@ pub(super) fn own_voltage_at(device: &Device) -> BTreeSet<Point> {
             Wired::Thermometer(probe) => probe.points.iter().copied().collect(),
         },
         Some(Kind::Card(card)) => card.value_outputs.iter().map(|x| x.ends[0]).collect(),
+        // Whether what switches a drive has its voltage or another is not known: a name can feed it.
         Some(
             Kind::Passthrough
             | Kind::Disconnect
@@ -125,7 +130,9 @@ pub(super) fn own_voltage_at(device: &Device) -> BTreeSet<Point> {
             | Kind::Latching(_)
             | Kind::Timer(_)
             | Kind::Supply(_)
-            | Kind::Load(_),
+            | Kind::Load(_)
+            | Kind::Release(_)
+            | Kind::Drive(_),
         )
         | None => BTreeSet::new(),
     };

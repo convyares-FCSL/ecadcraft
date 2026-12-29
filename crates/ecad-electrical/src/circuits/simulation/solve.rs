@@ -14,6 +14,8 @@
 //! - An analogue input is a load too, and the source of a signal gives its voltage or its current ([`signals`]).
 //! - A supply draws at its input the power it gives, with nothing lost. When its output is shorted it draws no more than for its
 //!   rated current, so the short is not carried over to what feeds it.
+//! - A drive gives its motor three phases of its own, a third of a turn apart in the order it is to turn, and draws at its input the power
+//!   these have, shared evenly over its phases. They have the full voltage whatever the speed: how the voltage goes down with it is left out.
 //! - The current of a single wire, join or closed way is what leaves the node beyond it. In a ring the current is shown going
 //!   round one side only, and one link of the ring shows none.
 //!
@@ -25,8 +27,11 @@ pub(super) mod signals;
 
 use std::collections::{BTreeMap, VecDeque};
 
-use super::model::{Card, Circuit, Coil, Device, Feed, Kind, Latching, Point, Rated, ReadsAt, SafetyRelay, Timer, Transmitter, Volts, Wired};
+use super::model::{
+    Card, Circuit, Coil, Device, DriveSpeed, Feed, Kind, Latching, Point, Rated, ReadsAt, Release, SafetyRelay, Timer, Transmitter, Volts, Wired,
+};
 use super::signals::{Carries, carries};
+use ecad_model::objects::plc::AnalogSignal;
 use network::{Branch, Joined, Parts, dot, node_volts, plus, size};
 use signals::{Loop, Source};
 
@@ -86,6 +91,8 @@ pub struct Setting {
     /// Of each device, what each of its sources of a signal gives, in amperes or volts, in the order its kind has them. One that is
     /// left out gives nothing.
     pub gives: Vec<Vec<Option<f64>>>,
+    /// Of each device, whether its motor is to turn forward, if it is a drive that gives something. One that is left out gives nothing.
+    pub drives: Vec<Option<bool>>,
 }
 
 impl Setting {
@@ -98,6 +105,7 @@ impl Setting {
             supplies: vec![true; circuit.devices.len()],
             takes: vec![1.0; circuit.devices.len()],
             gives: Vec::new(),
+            drives: Vec::new(),
         }
     }
 
@@ -163,6 +171,8 @@ struct Feeding {
     siemens: f64,
     /// The angle of the AC at its input, as a voltage of size 1. Nothing without one.
     angle: [f64; 2],
+    /// Of a drive, the volts at its input: the highest between two of its phases.
+    volts: f64,
 }
 
 /// The volts and amps of a circuit in one [`Setting`].
@@ -274,6 +284,8 @@ enum What {
     Load(usize, bool),
     Input(usize),
     Output(usize),
+    /// One of the three phases a drive gives.
+    Phase(usize),
     /// A signal with a voltage of its own behind it.
     Signal,
 }
@@ -281,13 +293,13 @@ enum What {
 impl What {
     fn is_source(self) -> bool {
         match self {
-            What::Mains(_) | What::Output(_) | What::Signal => true,
+            What::Mains(_) | What::Output(_) | What::Phase(_) | What::Signal => true,
             What::Load(..) | What::Input(_) => false,
         }
     }
 }
 
-/// A branch, what it is, and the points it lands on; the return inside a mains is none.
+/// A branch, what it is, and the points it lands on; the return inside a mains is none, nor is that inside a drive.
 struct Placed {
     what: What,
     points: [Option<Point>; 2],
@@ -310,7 +322,10 @@ pub fn solve(circuit: &Circuit, setting: &Setting, before: Option<&Solution>) ->
     let mut feeding = before.map(|b| b.feeding.clone()).unwrap_or_default();
     feeding.resize(circuit.devices.len(), Feeding::default());
     // One supply may feed the next, so a load takes as many turns to be felt at the first of them.
-    let mut turns = 10 + circuit.devices.iter().filter(|d| matches!(d.kind, Some(Kind::Supply(_)))).count();
+    let mut turns = 10 + circuit.devices.iter().filter(|d| matches!(d.kind, Some(Kind::Supply(_) | Kind::Drive(_)))).count();
+    // The return inside each mains, and inside each drive by its device.
+    let has_drives = circuit.devices.iter().any(|d| matches!(d.kind, Some(Kind::Drive(_))));
+    let inside = circuit.mains.len() + if has_drives { circuit.devices.len() } else { 0 };
     let sources = signals::sources(circuit);
     let mut loops: Vec<Loop> = before.map(|b| b.loops.iter().map(|l| l.again()).collect()).unwrap_or_default();
     loops.resize(sources.len(), Loop::default());
@@ -320,7 +335,7 @@ pub fn solve(circuit: &Circuit, setting: &Setting, before: Option<&Solution>) ->
     loop {
         let placed = branches(circuit, setting, &nodes, &feeding, sources.iter().zip(&loops));
         let branches: Vec<Branch> = placed.iter().map(|p| p.branch).collect();
-        let (volts, islands) = node_volts(circuit.points + circuit.mains.len(), &branches, &returns(&placed));
+        let (volts, islands) = node_volts(circuit.points + inside, &branches, &returns(&placed));
         let currents: Vec<Parts> = placed.iter().map(|p| p.branch.current(&volts)).collect();
         let now = feeding_now(circuit, &nodes, &volts, &placed, &currents, &feeding);
         let mut through: Vec<Option<Parts>> = vec![None; sources.len()];
@@ -370,12 +385,21 @@ fn siemens(rated: &Rated, delta: bool) -> (f64, bool) {
     }
 }
 
+/// What an analogue input is for a source of `signal`. `None`: it is for a thermometer.
+fn reads(signal: &AnalogSignal) -> Option<Rated> {
+    let ohms = match carries(signal)? {
+        Carries::Current => CURRENT_INPUT,
+        Carries::Voltage | Carries::Temperature => VOLTAGE_INPUT,
+    };
+    Some(Rated { volts: Some(1.0), dc: Some(true), amps: Some(1.0 / ohms) })
+}
+
 /// Everything of a device that draws a current: what it is made for, and the points it lies between.
 pub(super) fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
     let coil = |coil: &Coil| (coil.rated, vec![coil.ends]);
     let feed = |feed: &Feed| (feed.rated, vec![feed.ends]);
     match &device.kind {
-        Some(Kind::Coil(c) | Kind::Impulse(c) | Kind::Timer(Timer { coil: c, .. })) => vec![coil(c)],
+        Some(Kind::Coil(c) | Kind::Impulse(c) | Kind::Timer(Timer { coil: c, .. }) | Kind::Release(Release { coil: c, .. })) => vec![coil(c)],
         Some(Kind::Latching(Latching { set, reset })) => vec![coil(set), coil(reset)],
         Some(Kind::FedSensor(f) | Kind::SafetyRelay(SafetyRelay { feed: f, .. })) => vec![feed(f)],
         Some(Kind::Transmitter(Transmitter { wired: Wired::Fed { feed: f, .. }, .. })) => vec![feed(f)],
@@ -388,10 +412,14 @@ pub(super) fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
             });
             let values = value_inputs.iter().filter_map(|input| {
                 let ReadsAt::Ends(ends) = input.at else { return None };
-                let ohms = if carries(&input.signal)? == Carries::Current { CURRENT_INPUT } else { VOLTAGE_INPUT };
-                Some((Rated { volts: Some(1.0), dc: Some(true), amps: Some(1.0 / ohms) }, vec![ends]))
+                Some((reads(&input.signal)?, vec![ends]))
             });
             fed.iter().map(feed).chain(inputs).chain(values).collect()
+        }
+        Some(Kind::Drive(drive)) => {
+            let input = Rated { volts: Some(INPUT_VOLTS), dc: Some(true), amps: Some(INPUT_AMPS) };
+            let speed = if let DriveSpeed::Signal { signal, ends } = &drive.speed { reads(signal).map(|rated| (rated, vec![*ends])) } else { None };
+            drive.switched_by().map(|ends| (input, vec![ends])).chain(speed).collect()
         }
         Some(Kind::Load(load)) => match load.ends[..] {
             [a, b] => vec![(load.rated, vec![[a, b]])],
@@ -425,6 +453,10 @@ fn branches<'s>(
                 place(What::Output(d), supply.output, SOURCE, lifts);
             }
         }
+        if let Some(Kind::Drive(drive)) = &device.kind {
+            let was = feeding.get(d).copied().unwrap_or_default();
+            drive.fed_between().into_iter().for_each(|pair| place(What::Input(d), pair, IDLE + was.siemens, [0.0; 3]));
+        }
         if takes > 0.0 {
             for (rated, ends) in drawing(device) {
                 let (each, known) = siemens(&rated, ends.len() > 1);
@@ -444,6 +476,18 @@ fn branches<'s>(
             }
         }
     }
+    for (d, device) in circuit.devices.iter().enumerate() {
+        let (Some(Kind::Drive(drive)), Some(forward)) = (&device.kind, setting.drives.get(d).copied().flatten()) else { continue };
+        let volts = drive.output_volts.unwrap_or(feeding.get(d).map_or(0.0, |was| was.volts)) / 3.0_f64.sqrt();
+        for (n, point) in drive.output.into_iter().enumerate() {
+            let turned = n as f64 * std::f64::consts::TAU / if forward { 3.0 } else { -3.0 };
+            if let Some(node) = nodes.get(point) {
+                let lifts = [volts * turned.cos(), volts * turned.sin(), 0.0];
+                let branch = Branch { nodes: [*node, circuit.points + circuit.mains.len() + d], siemens: SOURCE, lifts };
+                out.push(Placed { what: What::Phase(d), points: [Some(point), None], branch, signal: None });
+            }
+        }
+    }
     for (i, (source, held)) in signals.enumerate() {
         let ends = source.branch_ends();
         if let (Some(a), Some(b), Some((siemens, lifts))) = (nodes.get(ends[0]), nodes.get(ends[1]), source.branch(setting, held)) {
@@ -454,15 +498,16 @@ fn branches<'s>(
     out
 }
 
-/// The nodes that may stand at 0 V: the return of each mains, then the minus of each supply, and last that of a signal.
+/// The nodes that may stand at 0 V: the return of each mains, then the minus of each supply, the middle of a drive, and last that of a signal.
 fn returns(placed: &[Placed]) -> Vec<usize> {
     let mains = placed.iter().filter(|p| matches!(p.what, What::Mains(_)));
     let supplies = placed.iter().filter(|p| matches!(p.what, What::Output(_)));
     let signals = placed.iter().filter(|p| matches!(p.what, What::Signal));
-    mains.chain(supplies).chain(signals).map(|p| p.branch.nodes[1]).collect()
+    let drives = placed.iter().filter(|p| matches!(p.what, What::Phase(_)));
+    mains.chain(supplies).chain(drives).chain(signals).map(|p| p.branch.nodes[1]).collect()
 }
 
-/// What each supply is towards its input, from what it gives.
+/// What each supply and each drive is towards its input, from what it gives.
 fn feeding_now(circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Placed], currents: &[Parts], before: &[Feeding]) -> Vec<Feeding> {
     let across = |ends: [Point; 2]| match (nodes.get(ends[0]), nodes.get(ends[1])) {
         (Some(a), Some(b)) => plus(volts[*a], volts[*b], -1.0),
@@ -477,8 +522,17 @@ fn feeding_now(circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Pl
                 now.angle = [input[0] / ac, input[1] / ac];
             }
         }
+        if let Some(Kind::Drive(drive)) = &device.kind {
+            now.volts = drive.fed_between().into_iter().map(|pair| size(across(pair))).fold(0.0, f64::max);
+        }
     }
+    let mut watts_of: BTreeMap<usize, f64> = BTreeMap::new();
     for (p, current) in placed.iter().zip(currents) {
+        if let What::Phase(d) = p.what {
+            let lifted = plus(volts[p.branch.nodes[0]], volts[p.branch.nodes[1]], -1.0);
+            let shorted = is_shorted(size(*current), size(p.branch.lifts));
+            *watts_of.entry(d).or_default() += if shorted { 0.0 } else { -dot(lifted, *current) };
+        }
         if let What::Output(d) = p.what
             && let Some(Kind::Supply(supply)) = circuit.devices.get(d).and_then(|x| x.kind.as_ref())
         {
@@ -489,6 +543,12 @@ fn feeding_now(circuit: &Circuit, nodes: &[usize], volts: &[Parts], placed: &[Pl
             };
             // An input pulled down to nothing stays so: letting go of it would bring its voltage back for one turn.
             out[d].siemens = if input >= CLEAR_VOLTS { watts.max(0.0) / (input * input) } else { before[d].siemens };
+        }
+    }
+    for (d, watts) in watts_of {
+        if let Some(Kind::Drive(drive)) = &circuit.devices[d].kind {
+            let squares: f64 = drive.fed_between().into_iter().map(|pair| size(across(pair)).powi(2)).sum();
+            out[d].siemens = if out[d].volts >= CLEAR_VOLTS { watts.max(0.0) / squares } else { before[d].siemens };
         }
     }
     out
@@ -502,7 +562,7 @@ fn is_shorted(amps: f64, volts: f64) -> bool {
 fn settled(now: &[Feeding], before: &[Feeding]) -> bool {
     now.iter().zip(before).all(|(a, b)| {
         let turned = (a.angle[0] - b.angle[0]).abs().max((a.angle[1] - b.angle[1]).abs());
-        turned < 1e-9 && (a.siemens - b.siemens).abs() <= 1e-9 + 1e-6 * a.siemens
+        turned < 1e-9 && (a.volts - b.volts).abs() <= 1e-6 * a.volts && (a.siemens - b.siemens).abs() <= 1e-9 + 1e-6 * a.siemens
     })
 }
 
@@ -553,6 +613,14 @@ fn read(
                     out.shorted_supplies[d] = is_shorted(amps, supply.output_volts).then_some(amps);
                 }
             }
+            What::Phase(d) => {
+                let amps = size(*current);
+                let out_of = &mut out.devices[d];
+                *out_of = Drawn { amps: out_of.amps.max(amps), complete: out_of.complete && !partial };
+                if is_shorted(amps, size(p.branch.lifts)) {
+                    out.shorted_supplies[d] = Some(out.shorted_supplies[d].map_or(amps, |a: f64| a.max(amps)));
+                }
+            }
             What::Mains(m) => {
                 let highest = circuit.mains[m].lines.iter().map(|l| l.volts.size()).fold(0.0, f64::max);
                 let amps = size(*current);
@@ -591,15 +659,15 @@ fn partial(circuit: &Circuit, nodes: &[usize], placed: &[Placed], currents: &[Pa
         let feeds = |p: &Placed| p.points.iter().flatten().all(|point| at[nodes[*point]]);
         let mut supplies = vec![false; circuit.devices.len()];
         for p in placed {
-            if let What::Output(d) = p.what {
-                supplies[d] = feeds(p);
+            if let What::Output(d) | What::Phase(d) = p.what {
+                supplies[d] |= feeds(p);
             }
         }
         let mut more = false;
         for ((p, flows), partial) in placed.iter().zip(&flows).zip(&mut out) {
             let is = match p.what {
                 What::Input(d) => supplies[d],
-                What::Output(_) | What::Mains(_) | What::Signal => feeds(p),
+                What::Output(_) | What::Phase(_) | What::Mains(_) | What::Signal => feeds(p),
                 What::Load(..) => p.points.iter().flatten().any(|point| at[nodes[*point]] && !has_source[nodes[*point]]),
             };
             if is && *flows && !*partial {
@@ -676,7 +744,7 @@ fn starts(circuit: &Circuit, placed: &[Placed], currents: &[Parts], volts: &[Par
             let Some(point) = *point else { continue };
             let rank = match p.what {
                 What::Mains(_) => 0,
-                What::Output(_) | What::Signal => 1,
+                What::Output(_) | What::Phase(_) | What::Signal => 1,
                 What::Load(..) | What::Input(_) => 2,
             };
             ranked.push((rank, dot(volts[nodes[point]], *current) * sign, point));

@@ -50,7 +50,7 @@ fn try_it(ui: &mut egui::Ui, form: &GivenKind, all: &[Stands], stands: Option<St
         return;
     }
     if all.len() > 1 {
-        let names: Vec<String> = all.iter().map(|s| words::stands(*s)).collect();
+        let names: Vec<String> = all.iter().map(|s| words::stands(form.is, *s)).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut place = (*at).min(all.len() - 1);
         ui.add_space(space::XS);

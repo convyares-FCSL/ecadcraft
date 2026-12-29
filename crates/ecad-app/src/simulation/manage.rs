@@ -35,6 +35,7 @@ use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, vec2};
 
 use super::script::{Kept, Tab as ScriptTab, twice};
+use super::words;
 use crate::commands::ribbon::SimulationRun;
 use crate::shell::Tab;
 use crate::shell::app::App;
@@ -190,7 +191,7 @@ impl App {
                 self.simulation.manage.batch = None;
                 self.note_result(came);
             }
-            Err(why) => (self.simulation.manage.batch, self.simulation.manage.refused) = (None, Some(why.to_string())),
+            Err(why) => (self.simulation.manage.batch, self.simulation.manage.refused) = (None, Some(words::refusal(&why))),
         }
     }
 
@@ -307,7 +308,7 @@ impl App {
         };
         match begun {
             Ok(batch) => self.simulation.manage.batch = Some(batch),
-            Err(why) => self.simulation.manage.refused = Some(why.to_string()),
+            Err(why) => self.simulation.manage.refused = Some(words::refusal(&why)),
         }
     }
 

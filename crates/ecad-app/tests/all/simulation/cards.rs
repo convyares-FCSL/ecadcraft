@@ -69,6 +69,7 @@ pub(super) const SHORT: [f64; 2] = [100.0, 200.0];
 #[test]
 fn run_alone_feeds_what_the_drawing_leaves_open() {
     let mut s = Stage::new(Theme::DARK);
+    s.says_no_supply();
     let page = s.page("Power distribution");
     s.enter();
     s.h.get_by_label("Run").click();
@@ -105,7 +106,7 @@ fn a_thing_put_on_watch_before_run_is_read_from_another_page() {
     s.wait(3);
     s.page("Field");
     s.h.get_by_label("-K01, Pump contactor");
-    s.h.get_by_label("in");
+    s.h.get_by_label("pulled in");
     // Worked from here, on the page Control.
     s.h.get_by_role_and_label(eframe::egui::Role::CheckBox, "-Q03").click();
     s.wait(3);

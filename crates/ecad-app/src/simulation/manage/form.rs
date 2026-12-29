@@ -9,14 +9,14 @@
 use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::run::Then;
-use ecad_electrical::circuits::simulation::script::{Noted, Refusal};
-use ecad_electrical::circuits::simulation::setup::{Follower, Setting, Setup, WrongSetup};
+use ecad_electrical::circuits::simulation::script::{Noted, Wrong};
+use ecad_electrical::circuits::simulation::setup::{Breakers, Follower, Place, Setting, Setup};
 use ecad_electrical::devices::supply;
 use ecad_model::naming::words::{Word, flag};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::pick::{PickList, PickSelect, Picked};
-use ecad_widgets::prim::{self, Button, Tone};
+use ecad_widgets::prim::{self, Button, Segmented, Tone};
 use ecad_widgets::table::{Align, Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, vec2};
@@ -25,6 +25,7 @@ use super::step_table::StepTable;
 use super::{Reading, low_table, plain_table, renew};
 use crate::simulation::panel::read_number;
 use crate::simulation::words;
+use crate::text::said;
 
 const SENSOR: ColumnId = ColumnId(0);
 const FOLLOWS: ColumnId = ColumnId(1);
@@ -182,12 +183,14 @@ pub(super) struct Form {
     figures_table: Table<usize>,
     /// The setup it shows and what is wrong with it, on the drawing it was held against.
     shown: Option<(Setup, Arc<Reading>)>,
-    wrong: Vec<WrongSetup>,
+    wrong: Vec<(Place, Wrong)>,
+    /// It is of a single test: what it leaves open is as the settings have it.
+    of_test: bool,
 }
 
 impl Form {
-    /// `salts` tells its tables from those of another form.
-    pub(super) fn new(salts: [&'static str; 3]) -> Form {
+    /// `salts` tells its tables from those of another form. `of_test`: it is of a single test, and not of the project.
+    pub(super) fn new(salts: [&'static str; 3], of_test: bool) -> Form {
         let sensors = Sensors {
             cols: vec![
                 Column::pick(SENSOR.0, en!("simulation.settings.sensor"), Width::Initial(110.0)).unsorted(),
@@ -220,6 +223,7 @@ impl Form {
             figures_table: plain_table(salts[2], "figures", ""),
             shown: None,
             wrong: Vec::new(),
+            of_test,
         }
     }
 
@@ -228,18 +232,11 @@ impl Form {
         if self.shown.as_ref().is_some_and(|(was, on)| was == setup && Arc::ptr_eq(on, reading)) {
             return;
         }
-        self.wrong = match reading.drawn.check_setup(setup) {
-            Err(Refusal::Setup(wrong)) => wrong,
-            Ok(()) | Err(_) => Vec::new(),
-        };
-        // A place reads `start 2`: the part, and the row counted from 1.
-        let at = |part: &str, i: usize| {
-            let is_there = |w: &&WrongSetup| w.at.split_once(' ').is_some_and(|(of, n)| of == part && n.parse() == Ok(i + 1));
-            self.wrong.iter().find(is_there).map(|w| w.why.to_string())
-        };
+        self.wrong = reading.drawn.wrong_setup(setup);
+        let at = |place: Place| self.wrong.iter().find(|(of, _)| *of == place).map(|(_, why)| said(&why.sentence()));
         let start: Vec<Noted> = setup.start.iter().cloned().map(Noted::from).collect();
-        let wrong = (0..start.len()).map(|i| at("start", i)).collect();
-        self.sensors.wrong = (0..setup.sensors.len()).map(|i| at("sensors", i)).collect();
+        let wrong = (0..start.len()).map(|i| at(Place::Start(i))).collect();
+        self.sensors.wrong = (0..setup.sensors.len()).map(|i| at(Place::Sensor(i))).collect();
         self.start.set(&start, wrong, Vec::new(), reading, true);
         self.sensors.rows.clone_from(&setup.sensors);
         self.sensors.keys = (0..setup.sensors.len()).collect();
@@ -293,10 +290,28 @@ impl Form {
 
     /// How devices stand at the start.
     pub(super) fn start(&mut self, ui: &mut egui::Ui) -> Option<Setup> {
+        let breakers = self.breakers(ui);
+        ui.add_space(space::S);
         let changed = self.start.show(ui, true);
         ui.add_space(space::S);
-        let start = self.start.tools(ui).or(changed)?;
+        let Some(start) = self.start.tools(ui).or(changed) else { return breakers };
         Some(Setup { start: start.into_iter().map(|n| n.step).collect(), ..self.setup() })
+    }
+
+    /// How all breakers and disconnects stand at the start. The project says nothing where they are on, as is usual; a test only where it
+    /// is to begin otherwise than the project has it, or in any case so.
+    fn breakers(&self, ui: &mut egui::Ui) -> Option<Setup> {
+        let setup = self.setup();
+        let usual = (None, tr!("simulation.tests.as_settings"));
+        let on = (if self.of_test { Some(Breakers::On) } else { None }, tr!("simulation.settings.breakers_on"));
+        let off = (Some(Breakers::Off), tr!("simulation.settings.breakers_off"));
+        let all: Vec<_> = self.of_test.then_some(usual).into_iter().chain([on, off]).collect();
+        let names: Vec<&str> = all.iter().map(|(_, name)| *name).collect();
+        let was = all.iter().position(|(is, _)| *is == setup.breakers).unwrap_or_default();
+        let mut at = was;
+        Segmented::new(&mut at, &names).name(tr!("simulation.settings.breakers")).show(ui);
+        let (breakers, _) = all.get(at).filter(|_| at != was)?;
+        Some(Setup { breakers: *breakers, ..setup })
     }
 
     /// The sensors that follow a device.
@@ -387,8 +402,8 @@ impl Form {
                 TableEvent::Selected(_) | TableEvent::GoTo { .. } | TableEvent::Open(_) | TableEvent::Export(_) => {}
             }
         }
-        for wrong in self.wrong.iter().filter(|w| w.at == "figures") {
-            prim::note(ui, &wrong.why.to_string(), Tone::Error);
+        for (_, why) in self.wrong.iter().filter(|(place, _)| *place == Place::Figures) {
+            prim::note(ui, &said(&why.sentence()), Tone::Error);
         }
         out
     }
@@ -397,20 +412,28 @@ impl Form {
     fn refused(&self, setup: &Setup) -> Option<String> {
         let (_, reading) = self.shown.as_ref()?;
         let figures = Setup { figures: setup.figures.clone(), ..Setup::default() };
-        match reading.drawn.check_setup(&figures) {
-            Err(Refusal::Setup(wrong)) => wrong.first().map(|w| w.why.to_string()),
-            Ok(()) | Err(_) => None,
-        }
+        reading.drawn.wrong_setup(&figures).into_iter().find(|(place, _)| *place == Place::Figures).map(|(_, why)| said(&why.sentence()))
     }
 }
 
-/// `setup` in one line: `400/230 V 3~ 50 Hz, turn off -Q11, coil_pulls_in_ms 40 ms`. `None`: it says nothing.
+/// `setup` in one line: `supply 400/230 V 3~ 50 Hz, breakers off, turn off -Q11`. `None`: it says nothing.
 pub(super) fn summary(setup: &Setup) -> Option<String> {
     let supply = setup.supply.map(|s| tr!("simulation.settings.supply_is", supply = s.to_string()));
     let kinds = setup.kinds.iter().map(crate::simulation::kind::words::given);
-    let start = setup.start.iter().map(ToString::to_string);
-    let sensors = setup.sensors.iter().map(ToString::to_string);
-    let figures = setup.figures.iter().map(|(s, value)| format!("{} {} {}", s.word().replace('_', " "), words::number(*value), s.unit()));
-    let all: Vec<String> = supply.into_iter().chain(kinds).chain(start).chain(sensors).chain(figures).collect();
+    let breakers = setup.breakers.map(|breakers| match breakers {
+        Breakers::On => tr!("simulation.settings.breakers_on").to_string(),
+        Breakers::Off => tr!("simulation.settings.breakers_off").to_string(),
+    });
+    let start = setup.start.iter().map(|step| said(&step.sentence()));
+    let sensors = setup.sensors.iter().map(|f| {
+        let (sensor, device, ms) = (f.sensor.clone(), f.follows.clone(), f.after_ms);
+        match f.then {
+            Then::On => tr!("simulation.settings.goes_on", sensor = sensor, ms = ms, device = device),
+            Then::Off => tr!("simulation.settings.goes_off", sensor = sensor, ms = ms, device = device),
+            Then::To(to) => tr!("simulation.settings.goes_to", sensor = sensor, to = to, ms = ms, device = device),
+        }
+    });
+    let figures = setup.figures.iter().map(|(s, value)| format!("{}: {} {}", crate::text::label(s.means()), words::number(*value), s.unit()));
+    let all: Vec<String> = supply.into_iter().chain(kinds).chain(breakers).chain(start).chain(sensors).chain(figures).collect();
     (!all.is_empty()).then(|| all.join(", "))
 }

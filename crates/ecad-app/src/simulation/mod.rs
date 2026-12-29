@@ -252,7 +252,7 @@ impl App {
     /// Does something to the circuit, on the page shown.
     pub(crate) fn simulate_act(&mut self, act: Act) {
         if let Err(why) = self.try_act(act) {
-            self.refuse(crate::text::label(NAME), why.to_string(), None);
+            self.refuse(crate::text::label(NAME), words::not_done(&why), None);
         }
     }
 
@@ -266,7 +266,7 @@ impl App {
     pub(crate) fn simulate_hold(&mut self, thing: Thing, press: Act, let_go: Act, tap: bool) {
         self.simulate_let_go();
         if let Err(why) = self.try_act(press) {
-            self.refuse(crate::text::label(NAME), why.to_string(), None);
+            self.refuse(crate::text::label(NAME), words::not_done(&why), None);
             return;
         }
         let since_ms = self.trial(|_, t| t.run().now_ms()).unwrap_or(0);
@@ -324,9 +324,15 @@ impl App {
     fn read_simulation(&mut self) {
         let serial = self.simulation.serial;
         let was = self.simulation.now.moved;
+        // Of a test that runs only what is new: a long one has very many steps.
+        let is_followed = self.simulation.script.at.is_some() && self.simulation.script.outcome.is_some();
+        let done = if is_followed { self.simulation.script.done } else { 0 };
         let read = self.trial(|p, t| {
             let moved = Some((serial, t.moved()));
-            let news = (moved != was).then(|| (bar::Said::of(p, t), t.is_faulty(), t.outcome().cloned()));
+            let news = (moved != was).then(|| {
+                let outcome = t.outcome().filter(|_| !(is_followed && t.is_testing())).cloned();
+                (bar::Said::of(p, t), t.is_faulty(), outcome, t.results_since(done).to_vec())
+            });
             (moved, t.is_running, t.run().now_ms(), t.is_testing(), news)
         });
         let Some((moved, is_running, ms, is_testing, news)) = read else { return };
@@ -334,17 +340,18 @@ impl App {
         if is_over {
             // What was refused for the test's sake is possible again.
             let refusal = &mut self.shell.tools.intent.refusal;
-            refusal.take_if(|r| r.why == NotDone::TestRuns.to_string());
+            refusal.take_if(|r| r.why == words::not_done(&NotDone::TestRuns));
         }
         let now = &mut self.simulation.now;
         (now.moved, now.is_running, now.ms, now.is_testing) = (moved, is_running, ms, is_testing);
-        if let Some((said, is_faulty, outcome)) = news {
+        if let Some((said, is_faulty, outcome, new)) = news {
             now.is_faulty = is_faulty;
             self.simulation.script.at = said.test.as_ref().and_then(bar::TestSaid::at);
             self.simulation.bar.said = said;
             if outcome.is_some() {
                 self.simulation.script.outcome = outcome;
             }
+            self.simulation.script.go_on(done, new);
         }
         self.read_lists();
         self.read_check();
@@ -442,7 +449,7 @@ impl App {
                 self.read_simulation();
                 self.check_script();
             }
-            Some(Err(why)) => self.refuse(crate::text::label(NAME), why.to_string(), None),
+            Some(Err(why)) => self.refuse(crate::text::label(NAME), words::not_begun(&why), None),
             None => {}
         }
     }
@@ -555,17 +562,19 @@ impl App {
             let of = self.trial(|p, _| scene::colours(&p.trial_lines(), &p.trial_colours(sheet), sheet)).unwrap_or_default();
             self.simulation.colours = Some((key, of));
         }
-        let Ok(st) = self.cad.session.state() else { return false };
         let font = paint::note_font(ui.ctx(), xf.scale);
         let measure = |text: &str| {
             let size = ui.painter().layout_no_wrap(text.to_string(), font.clone(), egui::Color32::PLACEHOLDER).size() + 2.0 * paint::NOTE_PAD;
             [f64::from(size.x) / xf.scale, f64::from(size.y) / xf.scale]
         };
         let shows = self.simulation.shows;
+        let beside = self.trial(|_, t| scene::beside(t, &picture.symbols)).unwrap_or_default();
+        let Ok(st) = self.cad.session.state() else { return false };
         let given = scene::Given {
             page,
             drawing: (&st.doc, st.uid, st.revision),
             picture: &picture,
+            beside: &beside,
             colours: self.simulation.colours.as_ref().map(|(_, c)| c).unwrap_or(&NO_COLOURS),
             sheet,
             potentials: shows.potentials,
@@ -630,6 +639,6 @@ fn suits(p: &Project, t: &Trial, unfed: &[PotentialId], supply: Supply) -> bool 
 
 /// `own`, and those of `under` for what `own` does not speak of.
 fn kinds_over(own: &[GivenKind], under: &[GivenKind]) -> Vec<GivenKind> {
-    let more = under.iter().filter(|given| !own.iter().any(|o| kind::is_same(&o.of, &given.of)));
+    let more = under.iter().filter(|given| !own.iter().any(|o| o.of.is(&given.of)));
     own.iter().chain(more).cloned().collect()
 }

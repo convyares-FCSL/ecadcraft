@@ -3,7 +3,7 @@
 use ecad_electrical::circuits::simulation::model::{Circuit, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::run::{Act, Run, State};
 use ecad_electrical::circuits::simulation::script::{Fixed, Given, Outcome, Refusal, Runner, Script, Wrong};
-use ecad_electrical::circuits::simulation::setup::{GivenSetup, Setting, Setup};
+use ecad_electrical::circuits::simulation::setup::{Breakers, GivenSetup, Setting, Setup};
 use ecad_model::Word;
 
 use super::engine::pump::pump;
@@ -162,6 +162,51 @@ fn each_figure_has_its_range_and_changes_what_it_says() {
     assert!(tried(&on, "{}", steps).passed);
     let slow = tried(&on, r#"{ "figures": { "motor_runs_up_ms": 5000 } }"#, steps);
     assert!(!slow.passed && slow.setup.is_some_and(|s| s.figures[&Setting::MotorRunsUpMs] == 5_000.0));
+}
+
+/// The default state of a breaker is on, as drawn. One word has them all off; an overload relay is no breaker a person switches.
+#[test]
+fn breakers_begin_on_and_one_word_has_them_off() {
+    let on = motor();
+    let [breaker, overload] = ["-Q1", "-F1"].map(|n| part(&on, n));
+    let states = |json: &str| {
+        let run = begun(&on, json);
+        [breaker, overload].map(|p| run.state(p).unwrap())
+    };
+    assert_eq!(states("{}"), [State::On; 2]);
+    assert_eq!(states(r#"{ "breakers": "off" }"#), [State::Off, State::On]);
+    assert_eq!(states(r#"{ "breakers": "on" }"#), [State::On; 2]);
+    // The start goes over it, device by device.
+    assert_eq!(states(r#"{ "breakers": "off", "start": [ {"do":"on","what":"-Q1"} ] }"#), [State::On; 2]);
+    assert_eq!(states(r#"{ "breakers": "on", "start": [ {"do":"off","what":"-Q1"} ] }"#), [State::Off, State::On]);
+    let mut run = begun(&on, r#"{ "breakers": "off" }"#);
+    assert!(run.all_off().is_some_and(|all| all.contains(&breaker) && !all.contains(&overload)));
+    run.act(Act::Switch { device: breaker, on: true }).unwrap();
+    assert_eq!(run.all_off(), None);
+    run.reset();
+    assert_eq!(run.state(breaker), Some(State::Off));
+
+    // What the upper setup says is heard, also that they are on.
+    let over = |upper: &str, under: &str| setup(upper).over(&setup(under), &on.1).breakers;
+    assert_eq!(over("{}", r#"{ "breakers": "off" }"#), Some(Breakers::Off));
+    assert_eq!(over(r#"{ "breakers": "on" }"#, r#"{ "breakers": "off" }"#), Some(Breakers::On));
+    // Left out when it is, and refused when it is another word.
+    assert_eq!(setup(r#"{ "breakers": "off" }"#).to_json().unwrap(), "{\n  \"breakers\": \"off\"\n}");
+    let said = Setup::from_json(r#"{ "breakers": "in" }"#).unwrap_err().to_string();
+    assert_eq!(said, "setup, breakers: unknown breakers word `in` (allowed: on, off)");
+}
+
+/// A lamp behind a power supply, with a breaker before the supply and one behind it.
+#[test]
+fn the_first_breaker_that_is_off_is_why() {
+    let on = a_machine();
+    let [breaker, lamp, contactor] = ["-Q1", "-H1", "-K1"].map(|n| part(&on, n));
+    let mut run = begun(&on, r#"{ "breakers": "off", "start": [ {"do":"on","what":"%Q0.0"} ] }"#);
+    run.advance(100);
+    assert_eq!((run.first_breaker_off(lamp), run.first_breaker_off(contactor)), (Some(breaker), Some(breaker)), "before the supply that feeds it");
+    run.act(Act::Switch { device: breaker, on: true }).unwrap();
+    run.advance(100);
+    assert_eq!(run.first_breaker_off(lamp), None);
 }
 
 #[test]

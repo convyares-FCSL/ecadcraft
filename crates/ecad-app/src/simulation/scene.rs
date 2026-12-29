@@ -13,12 +13,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ecad_canvas::doc::{Drawing, entity_bounds};
+use ecad_electrical::circuits::simulation::model::{Part, Thing};
 use ecad_electrical::circuits::simulation::page::{Box2, Channel, Conductors, Cut, Symbol};
 use ecad_electrical::circuits::simulation::run::State;
 use ecad_electrical::circuits::simulation::solve::Flow;
-use ecad_engine::simulation::Picture;
+use ecad_engine::simulation::things::Reading;
+use ecad_engine::simulation::{Picture, Trial};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{PageId, PotentialId, Pt, RepresentationId};
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::hue::{self, Hue};
 
 use super::paint::{cut_mm, own_channels};
@@ -158,6 +161,7 @@ pub(crate) struct Given<'a> {
     /// The drawing of the page, with its number and how often it changed.
     pub(crate) drawing: (&'a Drawing, u64, u64),
     pub(crate) picture: &'a Picture,
+    pub(crate) beside: &'a Beside,
     pub(crate) colours: &'a BTreeMap<PotentialId, Color>,
     pub(crate) sheet: &'static Sheet,
     pub(crate) potentials: bool,
@@ -198,7 +202,7 @@ impl Scene {
 
     /// `was`, or a new one where something changed.
     pub(crate) fn of(was: Option<Scene>, given: &Given<'_>) -> Scene {
-        let said = said(&given.picture.symbols);
+        let said = said(&given.picture.symbols, given.beside);
         if let Some(was) = was.filter(|w| w.holds(given, &said)) {
             return was;
         }
@@ -248,22 +252,43 @@ impl Scene {
     }
 }
 
+/// What the parts of a page say beside their symbols that is no volts and no amps: a speed, the time that is left, a position, a value.
+pub(crate) type Beside = BTreeMap<Part, (Tone, String)>;
+
+/// What those of `symbols` that have something to say do say now.
+pub(crate) fn beside(t: &Trial, symbols: &[Symbol]) -> Beside {
+    let of = |s: &Symbol| {
+        s.text.as_ref()?;
+        Some((
+            s.part,
+            match t.reading(Thing::Part(s.part))? {
+                Reading::Device { time: Some(time), .. } => (Tone::State, tr!("simulation.state.left", seconds = words::left(&time))),
+                Reading::Value { value, .. } => (if value.is.is_some() { Tone::State } else { Tone::Value(false) }, words::value(&value)),
+                Reading::Device { .. } | Reading::Channel { .. } | Reading::Wire { .. } | Reading::Mains { .. } => {
+                    (Tone::State, words::state(s.state))
+                }
+            },
+        ))
+    };
+    symbols.iter().filter_map(of).collect()
+}
+
 /// What each symbol, and each analogue channel, says in words beside it.
-fn said(symbols: &[Symbol]) -> Vec<Says> {
+fn said(symbols: &[Symbol], beside: &Beside) -> Vec<Says> {
     let of = |s: &Symbol| {
         let says = |tone: Tone, text: String| Some(Says { rep: s.rep, channel: None, tone, text });
         if s.flashes || s.state == State::Jammed {
             return says(Tone::Error, words::state(s.state));
         }
-        match (s.state, &s.text) {
-            (State::Turning { .. } | State::At { .. }, _) => says(Tone::State, words::state(s.state)),
-            (_, Some(text)) => says(if text == words::NO_VALUE { Tone::Value(false) } else { Tone::State }, words::written(text)),
-            (State::WaitsForReset | State::WaitsForFeedback | State::WaitsForChannel, None) => says(Tone::State, words::state(s.state)),
-            (_, None) => None,
-        }
+        let (tone, text) = beside.get(&s.part)?;
+        says(*tone, text.clone())
     };
     let channels = symbols.iter().flat_map(|s| {
-        let of = |c: &Channel| Some(Says { rep: s.rep, channel: Some(c.at), tone: Tone::Value(c.forced), text: words::written(c.text.as_ref()?) });
+        let of = |c: &Channel| {
+            let value = c.text.as_ref()?;
+            let text = if c.on { value.clone() } else { tr!("simulation.state.no_value").to_string() };
+            Some(Says { rep: s.rep, channel: Some(c.at), tone: Tone::Value(c.forced), text })
+        };
         own_channels(s).filter_map(of)
     });
     channels.chain(symbols.iter().filter_map(of)).collect()

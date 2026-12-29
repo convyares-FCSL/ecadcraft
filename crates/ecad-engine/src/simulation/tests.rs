@@ -5,7 +5,7 @@
 //!   the lists and why something is off are read as ever, and its time is the trial's: it goes slower, faster, step by step or stands still.
 //! - When it is over, or is stopped, the circuit stands as it left it and goes on from there.
 //! - The setup of the project goes under that of a test ([`Trial::over`]): where both say the same thing the test is heard.
-//! - What came of its steps is followed while it runs, but for one with more than [`FOLLOWED`] steps in all: of that it is told at its end.
+//! - What came of its steps is followed while it runs, however long it is ([`Trial::results_since`]). All of it is told at its end.
 //! - Nothing of a test is kept in the project. Its file, and that of its [`Outcome`], are text that whoever shows it hands over.
 
 use std::path::Path;
@@ -13,15 +13,13 @@ use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::model::{Kind, Names, Thing};
 use ecad_electrical::circuits::simulation::run::{Run, Source};
-use ecad_electrical::circuits::simulation::script::{Action, Outcome, Refusal, Runner, Script, Step, steps_for};
+use ecad_electrical::circuits::simulation::script::{Action, Outcome, Refusal, Runner, Script, Step, StepResult, steps_for};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_store::disk;
 
 use super::Trial;
 use crate::ProjectError;
 
-/// The most steps, with all repeats, of a test whose results are read while it runs.
-pub const FOLLOWED: usize = 2_000;
 /// The largest file of a test that is read.
 const MOST_BYTES: u64 = 4 << 20;
 
@@ -29,17 +27,13 @@ const MOST_BYTES: u64 = 4 << 20;
 pub(super) struct Test {
     runner: Runner,
     script: Script,
-    /// The step it was at when its results were read last.
-    read_at: Option<usize>,
+    /// How many of its results were read for the faults they made.
+    read: usize,
 }
 
 impl Test {
     pub(super) fn run(&self) -> &Run {
         self.runner.run()
-    }
-
-    fn is_followed(&self) -> bool {
-        self.script.steps.len().saturating_mul(self.script.repeat as usize) <= FOLLOWED
     }
 }
 
@@ -68,7 +62,7 @@ impl Trial {
     pub fn begin_test(&mut self, script: &Script) -> Result<(), Refusal> {
         let runner = self.runner(script)?;
         self.outcome = Some(Arc::new(runner.outcome()));
-        self.test = Some(Box::new(Test { read_at: runner.at_step(), runner, script: script.clone() }));
+        self.test = Some(Box::new(Test { read: 0, runner, script: script.clone() }));
         self.begin_anew();
         Ok(())
     }
@@ -88,15 +82,21 @@ impl Trial {
         self.test.as_ref()?.runner.at_step()
     }
 
-    /// What came of the test that runs so far, or of the last one while nothing was done since.
+    /// What came of the last test, while nothing was done since. Of one that runs it has the steps, and [`Trial::results_since`] what came of them.
     pub fn outcome(&self) -> Option<&Arc<Outcome>> {
         self.outcome.as_ref()
     }
 
+    /// What came of the steps of the test that runs from the one at place `from` on, over all repeats. None: none runs.
+    pub fn results_since(&self, from: usize) -> &[StepResult] {
+        self.test.as_ref().map(|test| test.runner.results_since(from)).unwrap_or_default()
+    }
+
     /// Ends the test where it is.
     pub fn end_test(&mut self) {
-        if let Some(test) = self.test.take() {
-            self.follow(&test);
+        if let Some(mut test) = self.test.take() {
+            self.follow(&mut test);
+            self.outcome = Some(Arc::new(test.runner.outcome()));
             self.run = test.runner.run().clone();
             self.moved += 1;
         }
@@ -112,34 +112,26 @@ impl Trial {
             }
             wrongs.take(now);
         });
-        let at = test.runner.at_step();
-        if at.is_none() {
-            self.test = Some(test);
-            self.end_test();
-            return;
-        }
-        if at != test.read_at && test.is_followed() {
-            test.read_at = at;
-            self.follow(&test);
-        }
+        self.follow(&mut test);
+        let is_over = test.runner.is_over();
         self.test = Some(test);
+        if is_over {
+            self.end_test();
+        }
     }
 
-    /// Reads what came of the steps done, and which faults they made that are there still.
-    fn follow(&mut self, test: &Test) {
-        let outcome = test.runner.outcome();
-        self.failed.clear();
-        self.faults.clear();
-        self.lost.clear();
-        let done = outcome.steps.iter().take_while(|s| s.ok == Some(true)).count();
-        for step in test.script.steps.iter().cycle().take(done) {
-            if let Step::Do { action, what } = &step.step
+    /// Notes the faults that the steps made or took away which are over since the last time.
+    fn follow(&mut self, test: &mut Test) {
+        let new = test.runner.results_since(test.read);
+        for (i, result) in (test.read..).zip(new) {
+            let step = i.checked_rem(test.script.steps.len()).and_then(|place| test.script.steps.get(place));
+            if let Some(Step::Do { action, what }) = step.map(|noted| &noted.step).filter(|_| result.ok == Some(true))
                 && let Some(thing) = self.named.find(what)
             {
                 self.note_fault(*action, thing);
             }
         }
-        self.outcome = Some(Arc::new(outcome));
+        test.read += new.len();
     }
 
     fn note_fault(&mut self, action: Action, thing: Thing) {

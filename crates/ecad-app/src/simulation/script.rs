@@ -13,15 +13,18 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{MOST_TESTS, Outcome, Refusal, Script, Step, TestSet};
+use ecad_electrical::circuits::simulation::script::{MOST_TESTS, Outcome, Refusal, Script, Step, StepResult, TestSet};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::Project;
 use ecad_engine::export::dxf;
+use ecad_engine::simulation::drawn::refused_kinds;
 use ecad_engine::simulation::{STEP_MS, Trial, tests};
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 
+use super::words;
 use crate::shell::app::App;
+use crate::text::said;
 
 /// How long a step waits that was just added.
 const WAIT_MS: u32 = 500;
@@ -135,11 +138,13 @@ pub(crate) struct Editor {
     /// Why a file was not read or written.
     pub(super) failed: Option<String>,
     pub(super) outcome: Option<Arc<Outcome>>,
+    /// How many of its steps are over, while it runs.
+    pub(super) done: usize,
     /// The step it is at while it runs.
     pub(super) at: Option<usize>,
     pub(super) tab: Tab,
-    /// The number being typed over: its step, its place there and the text so far.
-    pub(super) typing: Option<(usize, usize, String)>,
+    /// The number being typed over: its step, what it is called there and the text so far.
+    pub(super) typing: Option<(usize, &'static str, String)>,
     /// The step that was brought into sight last.
     pub(super) seen: Option<usize>,
     pub(super) note: Note,
@@ -162,6 +167,7 @@ impl Default for Editor {
             refused: Vec::new(),
             failed: None,
             outcome: None,
+            done: 0,
             at: None,
             tab: Tab::Steps,
             typing: None,
@@ -181,15 +187,31 @@ pub(super) fn empty() -> Script {
 pub(super) fn wrongs(refusal: &Refusal) -> Vec<Wrong> {
     match refusal {
         Refusal::Several(all) => all.iter().flat_map(wrongs).collect(),
-        Refusal::Steps(steps) => steps.iter().map(|w| Wrong { step: w.step.checked_sub(1), why: w.why.to_string() }).collect(),
-        Refusal::Setup(all) => all.iter().map(|w| Wrong { step: None, why: w.to_string() }).collect(),
-        Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) | Refusal::Twice(_) | Refusal::TooManyTests(_) | Refusal::Tests(_) => {
-            vec![Wrong { step: None, why: refusal.to_string() }]
-        }
+        Refusal::Steps(steps) => steps.iter().map(|w| Wrong { step: w.step.checked_sub(1), why: said(&w.why.sentence()) }).collect(),
+        Refusal::Setup(_)
+        | Refusal::NotATest(_)
+        | Refusal::Repeats(_)
+        | Refusal::TooMany(_)
+        | Refusal::Twice(_)
+        | Refusal::TooManyTests(_)
+        | Refusal::Tests(_) => refusal.sentences().iter().map(|why| Wrong { step: None, why: said(why) }).collect(),
     }
 }
 
 impl Editor {
+    /// Writes what came of the steps from the one at place `from` on.
+    pub(super) fn go_on(&mut self, from: usize, new: Vec<StepResult>) {
+        if new.is_empty() {
+            return;
+        }
+        self.done = from + new.len();
+        if let Some(outcome) = &mut self.outcome {
+            // Nobody else has it, so that nothing is copied but the first time.
+            let steps = &mut Arc::make_mut(outcome).steps;
+            steps.iter_mut().skip(from).zip(new).for_each(|(step, now)| *step = now);
+        }
+    }
+
     /// The test that is open.
     pub(super) fn script(&self) -> &Script {
         self.tests.get(self.open).map_or(&self.none, |t| &t.script)
@@ -305,7 +327,7 @@ impl App {
         // One with nothing in it makes room.
         editor.tests.retain(|t| t.script != editor.none);
         if editor.tests.len() >= MOST_TESTS {
-            editor.failed = Some(Refusal::TooManyTests(editor.tests.len() + 1).to_string());
+            editor.failed = Some(words::refusal(&Refusal::TooManyTests(editor.tests.len() + 1)));
             return false;
         }
         editor.tests.push(Entry::new(script, saved));
@@ -340,7 +362,7 @@ impl App {
         };
         let (kinds, checked) = checked.unwrap_or((Vec::new(), Ok(())));
         let steps = checked.err().map(|e| wrongs(&e)).unwrap_or_default();
-        self.simulation.script.wrong = kinds.into_iter().map(|why| Wrong { step: None, why }).chain(steps).collect();
+        self.simulation.script.wrong = wrongs(&refused_kinds(kinds)).into_iter().chain(steps).collect();
     }
 
     pub(super) fn add_step(&mut self, step: Step) {
@@ -389,7 +411,7 @@ impl App {
                 let tests: Vec<Script> = editor.tests.iter().map(|t| t.script.clone()).collect();
                 let twice = twice(&tests);
                 if !twice.is_empty() {
-                    self.simulation.script.failed = Some(Refusal::Twice(twice).to_string());
+                    self.simulation.script.failed = Some(words::refusal(&Refusal::Twice(twice)));
                     return;
                 }
                 TestSet { setup: settings, tests }.to_json()
@@ -443,7 +465,10 @@ impl App {
         let editor = &mut self.simulation.script;
         editor.seen = None;
         match begun.flatten() {
-            Some(Ok(())) => editor.wrong.clear(),
+            Some(Ok(())) => {
+                editor.wrong.clear();
+                (editor.outcome, editor.done) = (None, 0);
+            }
             Some(Err(refusal)) => (editor.wrong, editor.tab) = (wrongs(&refusal), Tab::Steps),
             // The trial did not begin, and that was said.
             None => {}

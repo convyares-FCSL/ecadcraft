@@ -19,7 +19,7 @@ use eframe::egui::{self, vec2};
 
 use super::{Reading, plain_table, renew};
 use crate::simulation::panel::read_number;
-use crate::simulation::sentence::{Piece, pieces, short};
+use crate::simulation::sentence::{short, verb};
 
 const NUMBER: ColumnId = ColumnId(0);
 const DO: ColumnId = ColumnId(1);
@@ -203,7 +203,7 @@ impl StepTable {
                     prim::body(ui, tr!("simulation.script.nothing_fits"), true);
                 }
                 for step in steps {
-                    if ui.add(Button::new(&short(&step)).small()).on_hover_text(step.to_string()).clicked() {
+                    if ui.add(Button::new(&short(&step)).small()).on_hover_text(crate::text::said(&step.sentence())).clicked() {
                         add = Some(step);
                     }
                 }
@@ -356,14 +356,6 @@ fn name_of(step: &Step) -> Option<&str> {
     match step {
         Step::Do { what, .. } | Step::Check(Check { what, .. }) => Some(what),
         Step::Wait { .. } => None,
-    }
-}
-
-/// The first words of its sentence: `press`, `turn on`, `check`.
-fn verb(step: &Step) -> String {
-    match pieces(step).into_iter().next() {
-        Some(Piece::Words(words)) => words,
-        Some(Piece::Name(_) | Piece::Number(..)) | None => String::new(),
     }
 }
 

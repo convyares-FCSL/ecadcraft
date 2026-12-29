@@ -18,10 +18,10 @@ use super::super::run::{Run, Then};
 use super::super::script::plan::plan;
 use super::super::script::{Ground, Refusal, Words, Wrong, plain, read_step, schema};
 use super::kinds::{self, GivenKind};
-use super::{Basis, Follower, Setting, Setup, WrongSetup, is_a_start};
+use super::{Basis, Breakers, Follower, Place, Placed, Setting, Setup, is_a_start, refused};
 
 /// The parts of a setup, by their words.
-const PARTS: [&str; 5] = ["supply", "kinds", "start", "figures", "sensors"];
+const PARTS: [&str; 6] = ["supply", "kinds", "breakers", "start", "figures", "sensors"];
 
 ecad_model::word_enum! {
     /// Where a sensor with a contact or a switched output goes.
@@ -59,6 +59,9 @@ impl Serialize for Setup {
         }
         if !self.kinds.is_empty() {
             map.serialize_entry("kinds", &self.kinds.iter().map(GivenKind::to_value).collect::<Vec<_>>())?;
+        }
+        if let Some(breakers) = self.breakers {
+            map.serialize_entry("breakers", &breakers)?;
         }
         if !self.start.is_empty() {
             map.serialize_entry("start", &self.start)?;
@@ -143,19 +146,18 @@ impl GivenSetup {
     /// # Errors
     /// [`Refusal::Setup`] with all that has something in it that is not known.
     pub fn read(&self) -> Result<Setup, Refusal> {
-        self.held_against(None)
+        self.held_against(None).map_err(refused)
     }
 
     /// The setup as it is written, with all that is wrong with its kinds on this drawing.
     pub(in super::super) fn read_on(&self, on: &dyn Ground) -> Result<Setup, Refusal> {
         let mut wrong = held(on, &self.kinds(&mut Vec::new()));
-        match self.read() {
+        match self.held_against(None) {
             Ok(setup) if wrong.is_empty() => return Ok(setup),
             Ok(_) => {}
-            Err(Refusal::Setup(more)) => wrong.extend(more),
-            Err(other) => return Err(other),
+            Err(more) => wrong.extend(more),
         }
-        Err(Refusal::Setup(wrong))
+        Err(refused(wrong))
     }
 
     /// What it says of what the circuit is. `None`: something in that is wrong, by itself or on this drawing.
@@ -167,22 +169,21 @@ impl GivenSetup {
     }
 
     /// The kinds that read, each with its place. What is wrong with the others goes to `wrong`.
-    fn kinds(&self, wrong: &mut Vec<WrongSetup>) -> Vec<(usize, GivenKind)> {
+    fn kinds(&self, wrong: &mut Vec<Placed>) -> Vec<(usize, GivenKind)> {
         let word = "kinds";
         let all = match self.0.get(word) {
             None => return Vec::new(),
             Some(Value::Array(all)) => all,
             Some(other) => {
-                wrong.push(WrongSetup { at: word.to_string(), why: Wrong::Unfit { word, needs: "a list", found: other.to_string() } });
+                wrong.push((Place::Kinds, Wrong::Unfit { word, needs: "a list", found: other.to_string() }));
                 return Vec::new();
             }
         };
         let mut out: Vec<(usize, GivenKind)> = Vec::new();
         for (i, value) in all.iter().enumerate() {
-            let at = || format!("{word} {}", i + 1);
             match kinds::read(value) {
                 Ok(kind) => out.push((i, kind)),
-                Err(all) => wrong.extend(all.into_iter().map(|why| WrongSetup { at: at(), why })),
+                Err(all) => wrong.extend(all.into_iter().map(|why| (Place::Kind(i), why))),
             }
         }
         out
@@ -190,7 +191,7 @@ impl GivenSetup {
 
     /// The setup for this circuit, or all that is wrong with it there.
     pub(in super::super) fn read_for(&self, run: &Run, names: &dyn Names) -> Result<Setup, Refusal> {
-        self.held_against(Some((run, names)))
+        self.held_against(Some((run, names))).map_err(refused)
     }
 
     /// The supply it has come in.
@@ -202,20 +203,28 @@ impl GivenSetup {
         }
     }
 
-    fn held_against(&self, on: On<'_>) -> Result<Setup, Refusal> {
+    fn held_against(&self, on: On<'_>) -> Result<Setup, Vec<Placed>> {
         let mut setup = Setup::default();
-        let mut wrong: Vec<WrongSetup> = Vec::new();
+        let mut wrong: Vec<Placed> = Vec::new();
         let Value::Object(parts) = &self.0 else {
-            return Err(Refusal::Setup(vec![WrongSetup { at: "all of it".to_string(), why: Wrong::NoObject(self.0.to_string()) }]));
+            return Err(vec![(Place::All, Wrong::NoObject(self.0.to_string()))]);
         };
         let stray = parts.keys().filter(|k| !PARTS.contains(&k.as_str()));
-        wrong.extend(stray.map(|word| WrongSetup { at: "all of it".to_string(), why: Wrong::Stray(word.clone()) }));
+        wrong.extend(stray.map(|word| (Place::All, Wrong::Stray(word.clone()))));
         match self.supply() {
             Ok(supply) => setup.supply = supply,
-            Err(why) => wrong.push(WrongSetup { at: "supply".to_string(), why }),
+            Err(why) => wrong.push((Place::Supply, why)),
         }
         setup.kinds = self.kinds(&mut wrong).into_iter().map(|(_, kind)| kind).collect();
-        setup.start = listed(parts, "start", &mut wrong, |value| {
+        match parts.get("breakers") {
+            None => {}
+            Some(Value::String(word)) => match Breakers::parse(word) {
+                Some(breakers) => setup.breakers = Some(breakers),
+                None => wrong.push((Place::Breakers, Wrong::Unknown { word: word.clone(), what: "breakers", allowed: Breakers::WORDS })),
+            },
+            Some(other) => wrong.push((Place::Breakers, Wrong::Unfit { word: "breakers", needs: "a word", found: other.to_string() })),
+        }
+        setup.start = listed(parts, "start", (Place::Starts, Place::Start), &mut wrong, |value| {
             let step = read_step(Words::of(value)?)?;
             is_a_start(&step)?;
             on.map_or(Ok(()), |(run, names)| plan(&step, run, names).map(|_| ()))?;
@@ -227,35 +236,38 @@ impl GivenSetup {
                 for (word, value) in figures {
                     match figure(word, value) {
                         Ok((setting, value)) => _ = setup.figures.insert(setting, value),
-                        Err(why) => wrong.push(WrongSetup { at: "figures".to_string(), why }),
+                        Err(why) => wrong.push((Place::Figures, why)),
                     }
                 }
             }
-            Some(other) => wrong.push(WrongSetup { at: "figures".to_string(), why: Wrong::NoObject(other.to_string()) }),
+            Some(other) => wrong.push((Place::Figures, Wrong::NoObject(other.to_string()))),
         }
-        setup.sensors = listed(parts, "sensors", &mut wrong, |value| {
+        setup.sensors = listed(parts, "sensors", (Place::Sensors, Place::Sensor), &mut wrong, |value| {
             let follower = follower(value)?;
             on.map_or(Ok(()), |(run, names)| follower.follow(run, names).map(|_| ()))?;
             Ok(follower)
         });
-        if wrong.is_empty() { Ok(setup) } else { Err(Refusal::Setup(wrong)) }
+        if wrong.is_empty() { Ok(setup) } else { Err(wrong) }
     }
 }
 
 /// All that does not fit the drawing in `kinds`, each told by its place in the setup.
-fn held(on: &dyn Ground, kinds: &[(usize, GivenKind)]) -> Vec<WrongSetup> {
+fn held(on: &dyn Ground, kinds: &[(usize, GivenKind)]) -> Vec<Placed> {
     let plain: Vec<GivenKind> = kinds.iter().map(|(_, kind)| kind.clone()).collect();
-    let place = |i: usize| kinds.get(i).map_or(i, |(place, _)| *place) + 1;
-    on.wrong_kinds(&plain).into_iter().map(|(i, why)| WrongSetup { at: format!("kinds {}", place(i)), why }).collect()
+    let place = |i: usize| kinds.get(i).map_or(i, |(place, _)| *place);
+    on.wrong_kinds(&plain).into_iter().map(|(i, why)| (Place::Kind(place(i)), why)).collect()
 }
 
-/// Each of a list made by `make`. What is wrong goes to `wrong`.
-fn listed<T>(parts: &Map<String, Value>, word: &'static str, wrong: &mut Vec<WrongSetup>, make: impl Fn(&Value) -> Result<T, Wrong>) -> Vec<T> {
+/// Each of a list made by `make`. What is wrong goes to `wrong`, with the place of the list or of the one in it.
+fn listed<T>(
+    parts: &Map<String, Value>, word: &'static str, (whole, one): (Place, fn(usize) -> Place), wrong: &mut Vec<Placed>,
+    make: impl Fn(&Value) -> Result<T, Wrong>,
+) -> Vec<T> {
     let all = match parts.get(word) {
         None => return Vec::new(),
         Some(Value::Array(all)) => all,
         Some(other) => {
-            wrong.push(WrongSetup { at: word.to_string(), why: Wrong::Unfit { word, needs: "a list", found: other.to_string() } });
+            wrong.push((whole, Wrong::Unfit { word, needs: "a list", found: other.to_string() }));
             return Vec::new();
         }
     };
@@ -263,7 +275,7 @@ fn listed<T>(parts: &Map<String, Value>, word: &'static str, wrong: &mut Vec<Wro
     for (i, value) in all.iter().enumerate() {
         match make(value) {
             Ok(made) => out.push(made),
-            Err(why) => wrong.push(WrongSetup { at: format!("{word} {}", i + 1), why }),
+            Err(why) => wrong.push((one(i), why)),
         }
     }
     out
@@ -311,6 +323,11 @@ impl JsonSchema for GivenSetup {
                     "description": "What devices are where the drawing does not say it (`unknown` names them), or says it wrong. It comes before \
                         what is drawn. Points are named by their labels on the drawing.",
                     "items": kinds::schema(),
+                },
+                "breakers": {
+                    "enum": Breakers::WORDS,
+                    "description": "How every breaker, motor breaker, residual-current device and disconnect stands before `start`. Left out: \
+                        on, their default state, as drawn. Fuses are in either way, and buttons and switches at rest.",
                 },
                 "start": {
                     "type": "array",

@@ -183,3 +183,23 @@ fn a_step_is_added_by_a_click_on_the_page_and_a_test_brings_its_own_supply() {
     assert!(s.outcome().passed);
     assert!(s.h.query_by_label_contains("230 V 1~ 50 Hz").is_some(), "the line says what feeds it");
 }
+
+/// Told in German on the screen, and written in English: a file is the same for everyone.
+#[test]
+fn what_a_test_found_is_told_in_the_language_shown_and_filed_in_english() {
+    let mut s = Stage::new(Theme::DARK);
+    s.page("Control");
+    s.enter();
+    s.h.state_mut().language_command("ui.language de");
+    s.run_fed();
+    let text = r#"{ "format": "ecad-test/1", "test": "Lamp", "steps": [{ "check": "-K01", "is": "on", "within_ms": 20 }] }"#;
+    assert!(s.h.state_mut().take_test(text));
+    s.h.state_mut().run_test();
+    s.wait(5);
+    let outcome = s.outcome();
+    let found = outcome.steps[0].found.clone().unwrap();
+    assert!(found.contains("found off"), "{found}");
+    // How it was found to stand is a sentence of its own.
+    assert!(s.h.query_all_by_label_contains(": aus").chain(s.h.query_all_by_label_contains("found aus")).next().is_some());
+    assert!(s.h.query_all_by_label_contains(&found).next().is_none(), "none of it is left as it was filed");
+}

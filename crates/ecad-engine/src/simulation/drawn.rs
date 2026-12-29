@@ -13,7 +13,7 @@ use ecad_electrical::circuits::simulation::record::{Shown, shown_of};
 use ecad_electrical::circuits::simulation::run::Run;
 use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, Wrong, steps_for};
 use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, can_be};
-use ecad_electrical::circuits::simulation::setup::{Setup, WrongSetup};
+use ecad_electrical::circuits::simulation::setup::{Place, Setup, WrongSetup};
 use ecad_electrical::devices::tags;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::{DeviceId, Document};
@@ -151,13 +151,12 @@ impl Drawn {
         out
     }
 
-    /// Whether the circuit takes this setup.
-    ///
-    /// # Errors
-    /// [`Refusal::Setup`] with all that is wrong with it.
-    pub fn check_setup(&self, setup: &Setup) -> Result<(), Refusal> {
-        self.check_kinds(&setup.kinds)?;
-        setup.begins(self.run().circuit(), &self.rest.named).map(|_| ())
+    /// All that is wrong with this setup on the drawing, each with its place ([`Setup::wrongs`]). The supply and the kinds it leaves open are
+    /// those the drawing was read with.
+    pub fn wrong_setup(&self, setup: &Setup) -> Vec<(Place, Wrong)> {
+        let mut whole = Setup { supply: setup.supply.or(self.supply), ..setup.clone() };
+        whole.kinds.extend(self.kinds.iter().filter(|kind| !setup.kinds.iter().any(|own| own.of.is(&kind.of))).cloned());
+        whole.wrongs(&mut Beside { drawn: self, other: None })
     }
 
     /// Whether the circuit takes `script` with `settings` under its own setup.
@@ -175,14 +174,36 @@ impl Drawn {
     }
 
     fn check_kinds(&self, kinds: &[GivenKind]) -> Result<(), Refusal> {
-        let wrong: Vec<WrongSetup> =
-            wrong_kinds(&self.doc, kinds).into_iter().map(|(place, why)| WrongSetup { at: format!("kinds {}", place + 1), why }).collect();
-        if wrong.is_empty() { Ok(()) } else { Err(Refusal::Setup(wrong)) }
+        let wrong = wrong_kinds(&self.doc, kinds);
+        if wrong.is_empty() { Ok(()) } else { Err(refused_kinds(wrong)) }
     }
 
     /// `script` with `settings` under its own setup.
     pub fn over(&self, script: &Script, settings: &Setup) -> Script {
         Script { setup: script.setup.over(settings, &self.rest.named), ..script.clone() }
+    }
+}
+
+/// A refusal of kinds that are given, each with its place among them.
+pub fn refused_kinds(wrong: Vec<(usize, Wrong)>) -> Refusal {
+    Refusal::Setup(wrong.into_iter().map(|(place, why)| WrongSetup { at: Place::Kind(place).to_string(), why }).collect())
+}
+
+/// A drawing that stays as it was read: with another supply or other kinds it is read again beside it.
+struct Beside<'d> {
+    drawn: &'d Drawn,
+    other: Option<Drawn>,
+}
+
+impl Ground for Beside<'_> {
+    fn with(&mut self, supply: Option<Supply>, kinds: &[GivenKind]) -> (&Circuit, &dyn Names) {
+        let is_so = supply == self.drawn.supply && kinds == self.drawn.kinds;
+        let on = if is_so { self.drawn } else { self.other.insert(Drawn::new(self.drawn.doc.clone(), supply, kinds)) };
+        (on.run().circuit(), &on.rest.named)
+    }
+
+    fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
+        self.drawn.wrong_kinds(kinds)
     }
 }
 

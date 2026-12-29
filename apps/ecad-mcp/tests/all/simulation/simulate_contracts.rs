@@ -71,6 +71,10 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
         "safety_relay",
         "channels",
         "by_hand_let_go",
+        "also",
+        "drive",
+        "speed_signal",
+        "shunt_release",
         "start",
         "sensors",
         "follows",
@@ -91,8 +95,23 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     assert_eq!(dead.unfed, ["L1", "L2", "L3"]);
     assert!(device(&dead, "-H02").state == "off" && device(&dead, "-G01").volts == Some(0.0), "{:?}", dead.devices);
 
+    // With every breaker off that is said first, and each dead device names the first on its way.
+    let off = simulate(&mut c, json!({"setup": {"supply": SUPPLY, "breakers": "off"}, "run_ms": 100}));
+    let said = off.all_off.as_deref().unwrap();
+    assert!(said.starts_with("Every breaker is off: -Q01, -Q02 and 2 more.") && said.contains("\"breakers\""), "{said}");
+    for (dead, first) in [("-G01", "-Q01"), ("-H02", "-Q01")] {
+        let row = device(&off, dead);
+        assert_eq!((row.state.as_str(), row.why.as_deref()), ("off", Some(format!("{first} is off, and its supply comes through that").as_str())));
+    }
+    assert!(serde_json::to_string(&off).unwrap().starts_with("{\"all_off\""));
+    let one = json!([{"do": "on", "what": "-Q01"}]);
+    let one = simulate(&mut c, json!({"setup": {"supply": SUPPLY, "breakers": "off", "start": one}, "run_ms": 100}));
+    assert!(one.all_off.is_none() && device(&one, "-G01").why.as_deref().is_some_and(|w| w.starts_with("-Q02 is off")), "{one:?}");
+
     let r = simulate(&mut c, json!({"setup": {"supply": SUPPLY}, "run_ms": 100}));
+    assert!(r.all_off.is_none());
     assert!(r.unfed.is_empty() && r.outcome.is_none() && r.notices.is_empty(), "{r:?}");
+    assert!(r.supposed.is_empty(), "{:?}", r.supposed);
     assert_eq!((r.took_ms, r.next, r.total.devices), (100, None, r.devices.len()));
     let supply = device(&r, "-G01");
     assert_eq!((supply.state.as_str(), supply.volts), ("on", Some(24.0)));
@@ -278,6 +297,52 @@ fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
     }
     c.exec("setprop", json!({"device": "-B02", "key": "has_polarity", "value": "no"}));
     assert_eq!(wrong_way_round(&mut c), want(["-A02", "-P02", "-Y02"]));
+}
+
+/// 24V and 24V_B through a button each onto one lamp: both are there, what the second was taken for is said, and "fed by" settles it.
+#[test]
+fn a_line_that_could_be_fed_in_two_ways_is_told() {
+    let mut c = writer(0x51_0005);
+    let lamp = c.exec("place", json!({"symbol": "lamp", "at": [100.0, 60.0], "tag": "H01"}))["device"].as_str().unwrap().to_string();
+    let to = point(&mut c, &lamp, "X1");
+    for (tag, x, potential, strip) in [("S01", 60.0, "24V", "X91"), ("S02", 140.0, "24V_B", "X92")] {
+        let button = c.exec("place", json!({"symbol": "pbno", "at": [x, 150.0], "tag": tag}))["device"].as_str().unwrap().to_string();
+        let [px, py] = point(&mut c, &button, "13");
+        c.exec("place", json!({"symbol": "terminal_block", "at": [px, py + 25.0], "tag": strip}));
+        c.exec("wire", json!({"points": [[px, py + 25.0], [px, py]], "potential": potential}));
+        let [fx, fy] = point(&mut c, &button, "14");
+        c.exec("wire", json!({"points": [[fx, fy], [fx, 100.0], [to[0], 100.0], to]}));
+    }
+    let [px, py] = point(&mut c, &lamp, "X2");
+    c.exec("place", json!({"symbol": "terminal_block", "at": [px, py - 25.0], "tag": "X93"}));
+    c.exec("wire", json!({"points": [[px, py - 25.0], [px, py]], "potential": "0V"}));
+    let table = |c: &mut Client, fed_by: Option<&str>| {
+        let mut rows = c.exec("wiresettings", json!({}))["potentials"].clone();
+        for r in rows.as_array_mut().unwrap() {
+            r.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+            r["prefix"] = r.get("prefix").cloned().unwrap_or_else(|| json!(""));
+            if r["name"] == json!("24V") || r["name"] == json!("24V_B") {
+                (r["supply"], r["kind"], r["follows_incoming"]) = (json!("24 V DC"), json!("line"), json!(false));
+            }
+            if let Some(tag) = fed_by.filter(|_| r["name"] == json!("24V_B")) {
+                r["fed_by"] = json!(tag);
+            }
+        }
+        c.exec("wiresettings", json!({"potentials": rows}));
+    };
+    table(&mut c, None);
+    for button in ["-S01", "-S02"] {
+        let steps = json!([{"check": "-H01", "is": "off"}, {"do": "press", "what": button}, {"check": "-H01", "is": "on"}]);
+        let r = simulate(&mut c, json!({"test": test(steps)}));
+        assert!(r.outcome.as_ref().is_some_and(|o| o.passed), "{button}: {r:?}");
+        let said: Vec<(&str, &str, &str)> = r.supposed.iter().map(|s| (s.line.as_str(), s.taken.word(), s.by.as_str())).collect();
+        assert_eq!(said, [("24V", "its_own", "-S01"), ("24V_B", "its_own", "-S02")]);
+        assert_eq!(r.total.supposed, 2);
+        assert!(r.supposed[1].what.contains("-X92") && r.supposed[1].what.contains("fed by"), "{}", r.supposed[1].what);
+    }
+    table(&mut c, Some("-X92"));
+    let r = simulate(&mut c, json!({}));
+    assert_eq!(r.supposed.iter().map(|s| s.line.as_str()).collect::<Vec<_>>(), ["24V"], "the other one is settled");
 }
 
 /// The digital channels of a card are told with it, as the analogue ones are.

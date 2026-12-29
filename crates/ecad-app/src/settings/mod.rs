@@ -392,6 +392,12 @@ impl App {
         self.shell.state.set_tab(crate::shell::Tab::Potentials);
     }
 
+    /// Go to Wiring ▸ Potentials, with what feeds the potential called `name` ready to be typed.
+    pub(crate) fn open_potentials_at_fed_by(&mut self, name: String) {
+        self.open_potentials();
+        (self.settings.potentials.pending, self.settings.potentials.to_fed_by) = (Some(name), true);
+    }
+
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
     /// as the popout's Cancel did.
     pub fn close_settings(&mut self) {

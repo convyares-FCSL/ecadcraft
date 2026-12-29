@@ -29,16 +29,16 @@ pub(super) const RELAY_KIND: &str = r#"{ "symbol": "safety_relay_31", "is": "saf
 pub(super) const STOP_KIND: &str =
     r#"{ "symbol": "estop_2nc", "is": "switch", "ways": [{ "pole": "nc", "points": ["11", "12"] }, { "pole": "nc", "points": ["21", "22"] }] }"#;
 
-fn line(a: [f64; 2], b: [f64; 2]) -> Value {
+pub(super) fn line(a: [f64; 2], b: [f64; 2]) -> Value {
     json!({"kind": "line", "a": a, "b": b})
 }
 
-fn outline(corners: [[f64; 2]; 4]) -> Value {
+pub(super) fn outline(corners: [[f64; 2]; 4]) -> Value {
     json!({"kind": "polyline", "vertices": corners, "closed": true})
 }
 
 impl Stage {
-    fn own_symbol(&mut self, name: &str, key: &str, prefix: &str, graphics: &[Value], points: &[(&str, f64, f64)], tag: [f64; 2]) {
+    pub(super) fn own_symbol(&mut self, name: &str, key: &str, prefix: &str, graphics: &[Value], points: &[(&str, f64, f64)], tag: [f64; 2]) {
         let points: Vec<Value> = points.iter().map(|(label, x, y)| json!({"key": label, "label": label, "at": [x, y]})).collect();
         self.run(
             "symbolnew",
@@ -199,9 +199,7 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
 
     s.open_form(RELAY);
     assert!(s.says("Filled in from the marks of its points. Check it."));
-    // Its marks say one point of the reset. The other is a person's to pick.
-    assert!(!s.can_use() && s.says("Pick both points."));
-    s.pick("Reset, 2", "S12");
+    // Its marks say one point of the reset, and its wires the other.
     assert!(s.can_use() && s.says("Joined: 41-42"));
     s.h.get_by_label("Alternative").click();
     s.wait(1);
@@ -238,7 +236,9 @@ fn a_wrong_point_is_refused_at_its_field() {
     s.show(page);
     s.run_fed();
     s.open_form(RELAY);
-    s.pick("Reset, 2", "S12");
+    s.pick("Reset, 1", "\u{2014}");
+    assert!(!s.can_use() && s.says("Pick both points."));
+    s.pick("Reset, 1", "S12");
     s.pick("Contact 1, point 2", "13");
     assert!(s.says("13 is picked twice.") && !s.can_use());
     s.pick("Contact 1, point 2", "14");

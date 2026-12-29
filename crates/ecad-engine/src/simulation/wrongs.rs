@@ -112,14 +112,16 @@ fn severity(what: &What) -> Severity {
         | What::InputReversed { .. }
         | What::OtherSignal { .. }
         | What::TwoSensors { .. }
-        | What::OtherPoint { .. } => Severity::Error,
+        | What::OtherPoint { .. }
+        | What::SpeedLost => Severity::Error,
         What::InputUnclear { .. }
         | What::ChannelStayed { .. }
         | What::FeedbackOpen
         | What::GoesNowhere { .. }
         | What::NotDriven { .. }
         | What::NoSignal { .. }
-        | What::OverEnd { .. } => Severity::Warning,
+        | What::OverEnd { .. }
+        | What::WaitsForEnable => Severity::Warning,
     }
 }
 
@@ -226,53 +228,24 @@ impl Trial {
         out.extend(self.faults.iter().map(|(part, fault)| (Thing::Part(*part), Cause::Fault(*fault))));
         let holds = self.begins.figures.holds;
         for (i, device) in run.circuit().devices.iter().enumerate() {
-            let Some(Kind::Breaker(made)) = &device.kind else { continue };
             let (part, thing) = (Part(i), Thing::Part(Part(i)));
-            if run.state(part) == Some(State::Tripped) {
-                let by_itself = run.notices().iter().any(|n| n.about == About::Device(part) && matches!(n.what, What::Tripped(_)));
+            let trips = matches!(device.kind, Some(Kind::Breaker(_) | Kind::Drive(_)));
+            if trips && run.state(part) == Some(State::Tripped) {
+                let is_why = |what: &What| matches!(what, What::Tripped(_) | What::Shorted { .. });
+                let by_itself = run.notices().iter().any(|n| n.about == About::Device(part) && is_why(&n.what));
                 out.extend((!by_itself).then_some((thing, Cause::Tripped)));
                 continue;
             }
+            let Some(Kind::Breaker(made)) = &device.kind else { continue };
             let amps = (0..device.ways.len()).filter_map(|w| run.way(part, w)).map(|c| c.amps()).fold(0.0, f64::max);
             out.extend(made.rated.filter(|rated| amps > rated * holds).map(|rated| (thing, Cause::TooMuch { amps, rated })));
         }
         out
     }
 
-    /// The devices a person switches by hand, but for those that only trip.
-    fn switched(&self) -> Vec<Part> {
-        let parts = (0..self.run().circuit().devices.len()).map(Part);
-        parts.filter(|part| self.is_switched_on(*part).is_some()).collect()
-    }
-
-    /// Whether a breaker or a disconnect is on. `None`: it is neither, or cannot be switched.
-    fn is_switched_on(&self, part: Part) -> Option<bool> {
-        use ecad_electrical::circuits::simulation::model::Moves;
-        let device = self.run().circuit().devices.get(part.0)?;
-        let switches = match device.kind.as_ref()? {
-            Kind::Disconnect => true,
-            Kind::Breaker(_) => device.ways.iter().any(|w| w.moves == Moves::WithDevice),
-            Kind::Passthrough
-            | Kind::Hand(_)
-            | Kind::Sensor
-            | Kind::FedSensor(_)
-            | Kind::Transmitter(_)
-            | Kind::Coil(_)
-            | Kind::Impulse(_)
-            | Kind::Latching(_)
-            | Kind::Timer(_)
-            | Kind::SafetyRelay(_)
-            | Kind::Card(_)
-            | Kind::Supply(_)
-            | Kind::Load(_) => false,
-        };
-        switches.then(|| self.run().state(part) == Some(State::On))
-    }
-
     /// Whether the circuit has breakers or disconnects and each of them is off.
     pub fn is_all_off(&self) -> bool {
-        let all = self.switched();
-        !all.is_empty() && all.iter().all(|part| self.is_switched_on(*part) == Some(false))
+        self.run().all_off().is_some()
     }
 
     /// Switches every breaker and disconnect of the project on, from the incoming one down, or off, in the other direction.
@@ -284,8 +257,10 @@ impl Trial {
         if self.is_testing() {
             return Err(super::NotDone::TestRuns);
         }
-        let mut left = self.switched();
-        left.retain(|part| self.is_switched_on(*part) == Some(!on));
+        let devices = self.run().circuit().devices.iter().enumerate();
+        // One that tripped is not on.
+        let is_as_wanted = |part: Part| (self.run().state(part) == Some(State::On)) == on;
+        let mut left: Vec<Part> = devices.filter(|(_, d)| d.is_switched_on()).map(|(i, _)| Part(i)).filter(|part| !is_as_wanted(*part)).collect();
         if !on {
             left.reverse();
         }

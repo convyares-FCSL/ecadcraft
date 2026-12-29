@@ -2,14 +2,41 @@
 
 use ecad_electrical::circuits::simulation::page::Offer;
 use ecad_electrical::circuits::simulation::record::{Change, Row, Shown};
-use ecad_electrical::circuits::simulation::run::{Act, State};
-use ecad_electrical::circuits::simulation::script::Measure;
+use ecad_electrical::circuits::simulation::run::{Act, State, Timing};
+use ecad_electrical::circuits::simulation::said::Said;
+use ecad_electrical::circuits::simulation::script::{Measure, Refusal};
 use ecad_electrical::circuits::simulation::signals::{Span, Value};
 use ecad_engine::simulation::things::Reading;
+use ecad_engine::simulation::{NotBegun, NotDone};
 use ecad_text_macros::tr;
 
-/// How the engine says that there is no value.
-pub(crate) const NO_VALUE: &str = "no value";
+use crate::text::said;
+
+/// All that is wrong with a test or a setup.
+pub(crate) fn refusal(why: &Refusal) -> String {
+    why.sentences().iter().map(said).collect::<Vec<_>>().join("; ")
+}
+
+/// Why nothing was done to the circuit.
+pub(crate) fn not_done(why: &NotDone) -> String {
+    match why {
+        NotDone::TestRuns => tr!("simulation.test_runs").to_string(),
+        NotDone::Refused(why) => said(&why.sentence()),
+    }
+}
+
+/// Why the circuit is not tried.
+pub(crate) fn not_begun(why: &NotBegun) -> String {
+    match why {
+        NotBegun::Past => tr!("simulation.past").to_string(),
+        NotBegun::Refused(why) => refusal(why),
+    }
+}
+
+/// A text of a result: what it says, where that is known, and else as its file has it.
+pub(crate) fn told(what: &Said, text: &str) -> String {
+    what.sentence().map_or_else(|| text.to_string(), said)
+}
 
 /// What an offer does to a thing that takes `takes`, for a menu and for the words under the pointer.
 pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
@@ -29,12 +56,7 @@ pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
 
 /// `5.2 bar`, or that there is none.
 pub(crate) fn value(v: &Value) -> String {
-    if v.is.is_some() { v.to_string() } else { crate::text::label(NO_VALUE).to_string() }
-}
-
-/// A value as the engine wrote it.
-pub(crate) fn written(text: &str) -> String {
-    if text == NO_VALUE { crate::text::label(NO_VALUE).to_string() } else { text.to_string() }
+    if v.is.is_some() { v.to_string() } else { tr!("simulation.state.no_value").to_string() }
 }
 
 /// `12.5`: more than three decimals are only rounding.
@@ -48,31 +70,16 @@ pub(crate) fn speed(times: f64) -> String {
     format!("\u{d7}{times}")
 }
 
-/// How a device stands.
+/// How a device stands. What turns by its figure alone, which is what a small box has room for: `100 %`, `backward 40 %`.
 pub(crate) fn state(state: State) -> String {
-    match state {
-        State::Unknown => tr!("simulation.state.unknown").into(),
-        State::Joined => tr!("simulation.state.joined").into(),
-        State::Off => tr!("simulation.state.off").into(),
-        State::On => tr!("simulation.state.on").into(),
-        State::Tripped => tr!("simulation.state.tripped").into(),
-        State::PulledIn => tr!("simulation.state.in").into(),
-        State::Lit => tr!("simulation.state.lit").into(),
-        State::Working => tr!("simulation.state.working").into(),
-        State::Turning { forward, speed } => turning(forward, speed),
-        State::Jammed => tr!("simulation.state.jammed").into(),
-        State::Broken => tr!("simulation.state.broken").into(),
-        State::At { position } => tr!("simulation.state.position", position = position.to_string()),
-        State::WaitsForReset => tr!("simulation.state.waits_reset").into(),
-        State::WaitsForFeedback => tr!("simulation.state.waits_feedback").into(),
-        State::WaitsForChannel => tr!("simulation.state.waits_channel").into(),
-    }
-}
-
-/// `100 %`, `backward 40 %`.
-fn turning(forward: bool, speed: f64) -> String {
+    let State::Turning { forward, speed } = state else { return said(&state.sentence()) };
     let percent = format!("{:.0} %", speed * 100.0);
     if forward { percent } else { tr!("simulation.state.backward", speed = percent) }
+}
+
+/// How long the time of a timer has left, in seconds.
+pub(crate) fn left(time: &Timing) -> String {
+    format!("{:.1}", f64::from(time.of_ms.saturating_sub(time.ran_ms)) / 1000.0)
 }
 
 /// Whether a state is one that works.
@@ -117,8 +124,7 @@ pub(crate) fn reading(r: &Reading) -> String {
     match r {
         Reading::Device { state: State::Off, coil: true, time: None, .. } => tr!("simulation.state.out").into(),
         Reading::Device { state: s, time: Some(time), .. } => {
-            let left = format!("{:.1}", f64::from(time.of_ms.saturating_sub(time.ran_ms)) / 1000.0);
-            tr!("simulation.state.time_left", state = state(*s), seconds = left)
+            tr!("simulation.state.time_left", state = state(*s), seconds = left(time))
         }
         Reading::Device { state: s, drawn: Some(drawn), .. } if is_on(*s) && drawn.amps > 0.0 && is_known(drawn.amps, drawn.complete) => {
             format!("{}, {}", state(*s), amps(drawn.amps, drawn.complete))

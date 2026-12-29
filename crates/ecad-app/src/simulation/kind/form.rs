@@ -3,6 +3,7 @@
 
 use ecad_electrical::circuits::simulation::model::TimerFunction;
 use ecad_electrical::circuits::simulation::setup::kinds::{GivenWay, KindName, Resets, Role, WayMoves};
+use ecad_electrical::circuits::simulation::signals::{Carries, carries};
 use ecad_model::Word;
 use ecad_model::geometry::units::{Current, RatedVoltage, Volts};
 use ecad_model::objects::devices::{PoleKind, TripCurve};
@@ -14,7 +15,7 @@ use ecad_widgets::prim::{self, Button, IconButton, Mark, Segmented, Tone};
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, vec2};
 
-use super::draft::{Draft, Field, counts, ends, movements};
+use super::draft::{Draft, Field, SpeedBy, counts, ends, movements};
 use super::words;
 use crate::simulation::panel::read_number;
 use crate::simulation::words::number;
@@ -64,8 +65,8 @@ fn point(ui: &mut egui::Ui, value: &mut String, labels: &[String], name: &str, p
 fn placeholders(is: KindName, role: Role) -> [&'static str; 2] {
     match (is, role) {
         (KindName::PowerSupply, Role::Output) => ["+", "\u{2212}"],
-        (_, Role::Supply | Role::Coil | Role::Set) => ["+", "\u{2212}"],
-        (_, Role::Reset | Role::Input | Role::Output | Role::Feedback | Role::Points) => ["", ""],
+        (_, Role::Supply | Role::Coil | Role::Set | Role::SpeedSignal) => ["+", "\u{2212}"],
+        (_, Role::Reset | Role::Input | Role::Output | Role::Feedback | Role::Points | Role::Enable | Role::Direction | Role::SafeStop) => ["", ""],
     }
 }
 
@@ -143,7 +144,9 @@ impl Draft {
                 Field::Gives => self.volts(ui, field),
                 Field::Draws => self.draws(ui),
                 Field::RatedAmps => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "A")),
-                Field::Time => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "ms")),
+                Field::Time | Field::Up | Field::Down => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "ms")),
+                Field::SpeedPercent => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "%")),
+                Field::Speed => self.speed_by(ui),
                 Field::Positions => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "")),
                 Field::Curve | Field::Timing | Field::Resets | Field::Signal => self.picks(ui, field),
                 Field::Range => self.range(ui),
@@ -164,6 +167,17 @@ impl Draft {
         let name = words::field(is, Field::Points(role));
         let points = self.form.points.entry(role).or_default();
         line(ui, name, is_guess, |ui| group(ui, points, labels, counts(is, role), name, placeholders(is, role)))
+    }
+
+    /// What gives a drive its speed.
+    fn speed_by(&mut self, ui: &mut egui::Ui) -> bool {
+        let name = words::field(self.form.is, Field::Speed);
+        let names = SpeedBy::ALL.map(words::speed_by);
+        let mut at = SpeedBy::ALL.iter().position(|by| *by == self.speed).unwrap_or_default();
+        line(ui, name, false, |ui| Segmented::new(&mut at, &names).name(name).show(ui).response.changed()) && {
+            self.speed = SpeedBy::ALL.get(at).copied().unwrap_or(self.speed);
+            true
+        }
     }
 
     fn channels(&mut self, ui: &mut egui::Ui, labels: &[String], is_guess: bool) -> bool {
@@ -219,6 +233,9 @@ impl Draft {
             Field::RatedAmps => form.rated_amps,
             Field::Positions => form.positions.map(f64::from),
             Field::Time => form.time_ms.map(f64::from),
+            Field::Up => form.up_ms.map(f64::from),
+            Field::Down => form.down_ms.map(f64::from),
+            Field::SpeedPercent => form.speed_percent,
             Field::Points(_)
             | Field::Channels
             | Field::Joins
@@ -227,12 +244,13 @@ impl Draft {
             | Field::Timing
             | Field::Resets
             | Field::Signal
-            | Field::Range => None,
+            | Field::Range
+            | Field::Speed => None,
         };
         let mut text = self.typed.get(&field).cloned().unwrap_or_else(|| now.map(number).unwrap_or_default());
         let name = words::field(self.form.is, field);
         let placeholder = tr!("simulation.kind.not_said");
-        let is_whole = matches!(field, Field::Positions | Field::Time);
+        let is_whole = matches!(field, Field::Positions | Field::Time | Field::Up | Field::Down);
         let entry =
             TextEntry::new(&mut text, name).number(unit).placeholder(placeholder).width(NUMBER_W).invalid(self.wrong_at(Some(field))).show(ui);
         // The field ends after its unit.
@@ -268,6 +286,9 @@ impl Draft {
             Field::RatedAmps => form.rated_amps = to,
             Field::Positions => form.positions = whole(),
             Field::Time => form.time_ms = whole(),
+            Field::Up => form.up_ms = whole(),
+            Field::Down => form.down_ms = whole(),
+            Field::SpeedPercent => form.speed_percent = to,
             Field::Points(_)
             | Field::Channels
             | Field::Joins
@@ -276,7 +297,8 @@ impl Draft {
             | Field::Timing
             | Field::Resets
             | Field::Signal
-            | Field::Range => {}
+            | Field::Range
+            | Field::Speed => {}
         }
     }
 
@@ -327,7 +349,9 @@ impl Draft {
                 new.map(|resets| self.form.resets = resets).is_some()
             }
             Field::Signal => {
-                let all: Vec<usize> = (0..AnalogSignal::LISTED.len()).collect();
+                // No thermometer sets a speed.
+                let fits = |s: &AnalogSignal| self.form.is != KindName::Drive || matches!(carries(s), Some(Carries::Current | Carries::Voltage));
+                let all: Vec<usize> = AnalogSignal::LISTED.iter().enumerate().filter(|(_, s)| fits(s)).map(|(i, _)| i).collect();
                 let now = AnalogSignal::LISTED.iter().position(|s| Some(s) == self.form.signal.as_ref());
                 let label = |i: usize| AnalogSignal::LISTED.get(i).map(|s| s.label().to_string()).unwrap_or_default();
                 let new = choice(ui, now, &all, label, name, None);
@@ -343,7 +367,11 @@ impl Draft {
             | Field::RatedAmps
             | Field::Positions
             | Field::Time
-            | Field::Range => false,
+            | Field::Range
+            | Field::Speed
+            | Field::SpeedPercent
+            | Field::Up
+            | Field::Down => false,
         })
     }
 

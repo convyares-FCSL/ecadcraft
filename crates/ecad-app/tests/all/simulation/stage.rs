@@ -140,6 +140,17 @@ impl Stage {
         self.wait(1);
     }
 
+    /// The drawing without what it says of the supply that comes in: that of the project, and that typed at a potential fed with AC.
+    pub(super) fn says_no_supply(&mut self) {
+        self.run("setdefault", json!({"key": "wiring.incoming_supply", "reset": true}));
+        let mut table = self.run("wiresettings", json!({}))["potentials"].as_array().unwrap().clone();
+        for row in table.iter_mut().filter(|row| row["supply"]["system"] != "dc") {
+            row["supply"] = Value::Null;
+        }
+        let rows: Vec<Value> = table.iter().map(super::functions::row_of).collect();
+        self.run("wiresettings", json!({"potentials": rows}));
+    }
+
     /// Run, with the supply a person types where nothing feeds the drawing, and every breaker on.
     pub(super) fn run_fed(&mut self) {
         self.press_ribbon(SimulationRun::Run);
@@ -204,7 +215,8 @@ impl Stage {
         for (symbol, tag, x, texts) in
             [("plcdq", "A91", 150.0, ["Pump on", "Running lamp"]), ("plcdi", "A92", 330.0, ["Pump is on", "Auto selected"])]
         {
-            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag}));
+            // In no node: a controller of the demo would take it.
+            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag, "node": null}));
             self.run("plcterminals", json!({"slot": format!("-{tag}"), "rows": rows}));
             for (i, text) in texts.into_iter().enumerate() {
                 self.run("plcchannel", json!({"slot": format!("-{tag}"), "channel": i, "text": text}));
@@ -281,7 +293,8 @@ impl Stage {
         for (symbol, tag, x, texts) in
             [("plcao", "A93", 265.0, ["Speed setpoint", "Spare"]), ("plcai", "A94", 345.0, ["Line pressure", "Speed setpoint read back"])]
         {
-            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag}));
+            // In no node: a controller of the demo would take it.
+            self.run("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": tag, "node": null}));
             self.run("plcterminals", json!({"slot": format!("-{tag}"), "rows": rows}));
             for (i, text) in texts.into_iter().enumerate() {
                 self.run("plcchannel", json!({"slot": format!("-{tag}"), "channel": i, "text": text}));

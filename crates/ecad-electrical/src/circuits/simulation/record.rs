@@ -127,6 +127,14 @@ impl Record {
         }
     }
 
+    /// Moves the row at `place` to the place `to`; those between make room. Nothing of what it had is lost.
+    pub fn move_row(&mut self, place: usize, to: usize) {
+        if place < self.rows.len() {
+            let row = self.rows.remove(place);
+            self.rows.insert(to.min(self.rows.len()), row);
+        }
+    }
+
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }

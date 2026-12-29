@@ -3,6 +3,9 @@
 //! # Semantics
 //! - **The supply** that comes in where the drawing does not say it ([`Assumed`](super::read::Assumed)).
 //! - **What a device is** where the drawing does not say it ([`kinds::GivenKind`]), for one device or for all with a symbol.
+//! - **It begins in the default state,** in which a drawing is drawn: breakers, disconnects and fuses closed, nothing tripped or pressed, coils
+//!   dropped, switches in their first position. One word has every breaker and disconnect ([`Device::is_switched_on`]) off instead
+//!   ([`Breakers`]), and the start goes over it device by device.
 //! - **How devices stand at the start,** each as the step of a test that puts it so: a breaker off, a switch in its second position, an
 //!   output at 1, a sensor at 5 bar.
 //! - **The figures** a simulation works with ([`Setting`]), only those that are to differ, each within a range that makes sense.
@@ -24,6 +27,8 @@
 //! ```
 //!
 //! Excluded: what follows from it while the circuit runs ([`super::run`]).
+//!
+//! [`Device::is_switched_on`]: super::model::Device::is_switched_on
 
 mod figures;
 mod json;
@@ -37,12 +42,12 @@ use std::fmt;
 
 use ecad_model::connectivity::supply::Supply;
 
-use super::model::{Circuit, Names, Thing};
+use super::model::{Circuit, Names, Part, Thing};
 use super::run::{Act, Begins, Follow, Run, Then};
 use super::script::plan::{Planned, is_put, plan};
 use kinds::GivenKind;
 
-use super::script::{Action, Expect, Is, Refusal, Step, Wrong, looks};
+use super::script::{Action, Expect, Ground, Is, Refusal, Step, Wrong, looks};
 
 /// What a person gives beside the drawing.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -51,11 +56,22 @@ pub struct Setup {
     pub supply: Option<Supply>,
     /// What devices are where the drawing does not say it, or says it wrong.
     pub kinds: Vec<GivenKind>,
+    /// How breakers and disconnects stand before the start. `None`: on.
+    pub breakers: Option<Breakers>,
     /// Steps that do something and take no time.
     pub start: Vec<Step>,
     /// In the unit of each.
     pub figures: BTreeMap<Setting, f64>,
     pub sensors: Vec<Follower>,
+}
+
+ecad_model::word_enum! {
+    /// How all breakers and disconnects stand at the start.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Breakers {
+        On,
+        Off,
+    }
 }
 
 /// The part of a setup that says what the circuit is. The rest says how it begins.
@@ -87,17 +103,54 @@ pub struct Follower {
 }
 
 /// Something wrong in a setup.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WrongSetup {
-    /// Where, as `start 2`, counted from 1.
+    /// Where, as `start 2`, counted from 1. [`Setup::wrongs`] has it as a [`Place`].
     pub at: String,
     pub why: Wrong,
 }
 
-impl fmt::Display for WrongSetup {
+/// A place in a setup. Those of a list are counted from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Place {
+    /// The setup as a whole.
+    All,
+    Supply,
+    /// The kinds, the start or the sensors as a list.
+    Kinds,
+    Kind(usize),
+    Breakers,
+    Starts,
+    Start(usize),
+    Figures,
+    Sensors,
+    Sensor(usize),
+}
+
+/// As [`WrongSetup::at`] has it.
+impl fmt::Display for Place {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "setup, {}: {}", self.at, self.why)
+        match self {
+            Place::All => write!(f, "all of it"),
+            Place::Supply => write!(f, "supply"),
+            Place::Kinds => write!(f, "kinds"),
+            Place::Kind(place) => write!(f, "kinds {}", place + 1),
+            Place::Breakers => write!(f, "breakers"),
+            Place::Starts => write!(f, "start"),
+            Place::Start(place) => write!(f, "start {}", place + 1),
+            Place::Figures => write!(f, "figures"),
+            Place::Sensors => write!(f, "sensors"),
+            Place::Sensor(place) => write!(f, "sensors {}", place + 1),
+        }
     }
+}
+
+/// Something wrong at a place of a setup.
+pub(super) type Placed = (Place, Wrong);
+
+/// The refusal of a setup with all of this wrong.
+pub(super) fn refused(wrong: Vec<Placed>) -> Refusal {
+    Refusal::Setup(wrong.into_iter().map(|(at, why)| WrongSetup { at: at.to_string(), why }).collect())
 }
 
 impl fmt::Display for Follower {
@@ -142,7 +195,7 @@ impl Follower {
 /// Whether a circuit can begin with this step.
 fn is_a_start(step: &Step) -> Result<(), Wrong> {
     match step {
-        Step::Do { action: Action::Ramp { .. }, .. } | Step::Wait { .. } | Step::Check(_) => Err(Wrong::TakesTime(step.to_string())),
+        Step::Do { action: Action::Ramp { .. }, .. } | Step::Wait { .. } | Step::Check(_) => Err(Wrong::TakesTime(Box::new(step.clone()))),
         Step::Do { .. } => Ok(()),
     }
 }
@@ -174,6 +227,7 @@ impl Setup {
         Setup {
             supply,
             kinds,
+            breakers: self.breakers.or(under.breakers),
             start: under.start.iter().filter(|s| !is_started(s)).chain(&self.start).cloned().collect(),
             figures: under.figures.iter().chain(&self.figures).map(|(setting, value)| (*setting, *value)).collect(),
             sensors: under.sensors.iter().filter(|f| !follows(f)).chain(&self.sensors).cloned().collect(),
@@ -185,27 +239,43 @@ impl Setup {
     /// # Errors
     /// [`Refusal::Setup`] with all that names nothing, does not fit what it names, or is outside its range.
     pub fn begins(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Refusal> {
-        let mut wrong = Vec::new();
+        self.held_on(circuit, names).map_err(refused)
+    }
+
+    /// All that is wrong with it on this drawing, each with its place: what [`Setup::begins`] refuses it for, and before that its kinds. While a
+    /// kind is wrong it is not known what the circuit is, and the rest is not looked at.
+    pub fn wrongs(&self, on: &mut dyn Ground) -> Vec<(Place, Wrong)> {
+        let kinds = on.wrong_kinds(&self.kinds);
+        if !kinds.is_empty() {
+            return kinds.into_iter().map(|(place, why)| (Place::Kind(place), why)).collect();
+        }
+        let (circuit, names) = on.with(self.supply, &self.kinds);
+        self.held_on(circuit, names).err().unwrap_or_default()
+    }
+
+    fn held_on(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Vec<Placed>> {
+        let mut wrong: Vec<Placed> = Vec::new();
         let figures = figures::made(&self.figures, &mut wrong);
-        let mut run = Run::new(circuit.clone(), figures);
+        let devices = circuit.devices.iter().enumerate().filter(|(_, d)| d.is_switched_on() && self.breakers == Some(Breakers::Off));
+        let mut acts: Vec<Act> = devices.map(|(i, _)| Act::Switch { device: Part(i), on: false }).collect();
+        let mut run = Run::new(circuit.clone(), Begins { figures, acts: acts.clone(), follows: Vec::new() });
         let mut follows: Vec<Follow> = Vec::new();
         for (i, follower) in self.sensors.iter().enumerate() {
             match follower.follow(&run, names) {
                 Ok(new) if follows.iter().any(|f| f.sensor == new.sensor) => {
-                    wrong.push(WrongSetup { at: format!("sensors {}", i + 1), why: Wrong::FollowsAlready(follower.sensor.clone()) });
+                    wrong.push((Place::Sensor(i), Wrong::FollowsAlready(follower.sensor.clone())));
                 }
                 Ok(new) => follows.push(new),
-                Err(why) => wrong.push(WrongSetup { at: format!("sensors {}", i + 1), why }),
+                Err(why) => wrong.push((Place::Sensor(i), why)),
             }
         }
-        let mut acts = Vec::new();
         for (i, step) in self.start.iter().enumerate() {
             match started(step, &mut run, names) {
                 Ok(act) => acts.extend(act),
-                Err(why) => wrong.push(WrongSetup { at: format!("start {}", i + 1), why }),
+                Err(why) => wrong.push((Place::Start(i), why)),
             }
         }
-        if wrong.is_empty() { Ok(Begins { figures, acts, follows }) } else { Err(Refusal::Setup(wrong)) }
+        if wrong.is_empty() { Ok(Begins { figures, acts, follows }) } else { Err(wrong) }
     }
 }
 
@@ -220,7 +290,7 @@ fn started(step: &Step, run: &mut Run, names: &dyn Names) -> Result<Option<Act>,
             }
             Act::Press(device)
         }
-        Planned::Ramp { .. } | Planned::Wait { .. } | Planned::Look { .. } => return Err(Wrong::TakesTime(step.to_string())),
+        Planned::Ramp { .. } | Planned::Wait { .. } | Planned::Look { .. } => return Err(Wrong::TakesTime(Box::new(step.clone()))),
     };
-    run.act(act).map(|()| Some(act)).map_err(|why| Wrong::NotThen { step: step.to_string(), why: why.to_string() })
+    run.act(act).map(|()| Some(act)).map_err(|why| Wrong::NotThen { step: Box::new(step.clone()), why })
 }

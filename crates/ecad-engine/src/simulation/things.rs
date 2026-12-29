@@ -122,7 +122,9 @@ impl Trial {
             Kind::Hand(Hand::Turns { positions }) => {
                 Some(Control::Turn { at: if let State::At { position } = state { position } else { 0 }, positions: *positions })
             }
+            Kind::Drive(_) => Some(Control::Breaker { on: None, tripped: state == State::Tripped }),
             Kind::Passthrough
+            | Kind::Release(_)
             | Kind::Coil(_)
             | Kind::Impulse(_)
             | Kind::Latching(_)
@@ -145,6 +147,7 @@ impl Trial {
         };
         match self.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()) {
             Some(Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_) | Kind::SafetyRelay(_) | Kind::Load(_)) => true,
+            Some(Kind::Release(_) | Kind::Drive(_)) => true,
             Some(
                 Kind::Passthrough
                 | Kind::Disconnect
@@ -239,6 +242,7 @@ impl Trial {
                     match kind {
                         Some(Kind::Breaker(_)) => acts.extend([Act::Reset(part), Act::Switch { device: part, on: true }]),
                         Some(Kind::Supply(_)) => acts.push(Act::GiveBack(Source::Supply(part))),
+                        Some(Kind::Drive(_)) => acts.extend([Act::Reset(part), Act::Mend(part)]),
                         Some(
                             Kind::Passthrough
                             | Kind::Disconnect
@@ -252,7 +256,8 @@ impl Trial {
                             | Kind::Timer(_)
                             | Kind::SafetyRelay(_)
                             | Kind::Card(_)
-                            | Kind::Load(_),
+                            | Kind::Load(_)
+                            | Kind::Release(_),
                         )
                         | None => acts.push(Act::Mend(part)),
                     }
@@ -348,6 +353,17 @@ impl Project {
             }
             Open::NotKnown(device) => self.trial_place(trial, Thing::Part(device), near),
         }
+    }
+
+    /// A connection point by name: `-X1:4`, of an arrow `→24V`.
+    pub fn trial_point_name(&self, t: ConnectionPointId) -> String {
+        let doc = self.ledger.document();
+        let Some(point) = doc.connection_points().get(&t) else { return String::new() };
+        if let Some(arrow) = point.owner.aid() {
+            return format!("\u{2192}{}", ecad_electrical::continuations::display_name(doc, arrow));
+        }
+        let tag = point.device().map(|device| tags::tag_words(doc, device)).unwrap_or_default();
+        format!("{tag}:{}", ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(doc, t))
     }
 
     /// What is open, by name: a contact with its two points (`-K1 13-14`), a wire by its ends.

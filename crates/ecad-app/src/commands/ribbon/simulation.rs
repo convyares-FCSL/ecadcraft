@@ -110,7 +110,7 @@ const LIVE: &[Group] = &[
             run("Stop", Icon::Stop, SimulationRun::Stop),
             run("Speed", Icon::ChevronsRight, SimulationRun::Speed),
             run("simulation.ribbon.all_on", Icon::Connect, SimulationRun::AllOn),
-            run("simulation.ribbon.all_off", Icon::Disconnect, SimulationRun::AllOff),
+            run("simulation.ribbon.all_off", Icon::Power, SimulationRun::AllOff),
         ],
         &[],
     ),
@@ -119,7 +119,7 @@ const LIVE: &[Group] = &[
         3,
         &[
             run("Cut wire", Icon::Disconnect, SimulationRun::Cut),
-            run("Supply lost", Icon::Power, SimulationRun::SupplyLost),
+            run("Supply lost", Icon::Connector, SimulationRun::SupplyLost),
             run("Mend all", Icon::Redo, SimulationRun::MendAll),
         ],
         &[],

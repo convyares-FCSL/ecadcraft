@@ -264,7 +264,8 @@ impl On<'_> {
     }
 
     /// A contact as it stands: one that lies otherwise than drawn is covered, and drawn as it stands now. What is not in its default state
-    /// has a colour that nothing else has; the rest is in ink, a breaker that is on too.
+    /// has a colour that nothing else has; the rest is in ink, a breaker that is on too. A main pole that is closed is as wide as a live line, so
+    /// that it is told from an open one where the whole page is in sight.
     fn contact(&self, c: &Contact, drawn: &Drawn, scene: &Scene) {
         let Some(blade) = drawn.blade else {
             // No blade to move: a dot says whether it is closed, once that is not its default state.
@@ -293,11 +294,16 @@ impl On<'_> {
             }
         }
         let is_default = c.closed == drawn.by_default;
-        let stroke = if is_default { lead } else { Stroke::new(self.live, c32(on(hue::MOVED, self.sheet))) };
+        let stroke = match (is_default, c.closed && c.power) {
+            (true, false) => lead,
+            (true, true) => Stroke::new(self.live, c32(self.sheet.ink)),
+            (false, _) => Stroke::new(self.live, c32(on(hue::MOVED, self.sheet))),
+        };
         let as_drawn = [[blade.pivot, blade.tip]];
         let seen: &[[Pt; 2]] = match (has_moved, is_default) {
             (true, _) => &drawn.comes,
             (false, false) => &as_drawn,
+            (false, true) if c.closed && c.power => &as_drawn,
             (false, true) => &[],
         };
         for [a, b] in seen {

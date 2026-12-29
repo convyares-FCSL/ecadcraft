@@ -92,7 +92,10 @@ pub(crate) struct Said {
 
 impl Said {
     pub(crate) fn of(p: &Project, t: &Trial) -> Said {
-        let mut wrong: Vec<_> = t.wrongs().iter().rev().filter(|w| w.to_ms.is_none() && is_for_line(&w.cause)).collect();
+        let is_all_off = t.is_all_off();
+        // With every breaker off all else only follows from that, but for what opened or broke.
+        let is_said = |cause: &Cause| is_for_line(cause) && (!is_all_off || stops(cause));
+        let mut wrong: Vec<_> = t.wrongs().iter().rev().filter(|w| w.to_ms.is_none() && is_said(&w.cause)).collect();
         // What opened or broke comes before what follows from it.
         wrong.sort_by_key(|w| (!stops(&w.cause), w.cause.severity()));
         // Only the first has the way to it in the line.
@@ -109,7 +112,7 @@ impl Said {
         };
         Said {
             troubles: wrong.collect(),
-            is_all_off: t.is_all_off(),
+            is_all_off,
             unfed: t.read().unfed.iter().map(|p| wiring.potential_name(*p)).collect(),
             sources: t.sources().into_iter().map(|(thing, there)| (thing, named(thing), there)).collect(),
             test: TestSaid::of(t),
@@ -349,13 +352,13 @@ impl App {
         if let Some(first) = bar.dead.first().filter(|_| is_free && !is_all_off) {
             return self.line_of_dead(ui, first);
         }
-        if !unfed.is_empty() {
-            words(ui, &tr!("simulation.line.unfed_still", lines = named(unfed)), ui_type::BODY, s.text);
-        } else if is_all_off {
+        if is_all_off {
             words(ui, tr!("simulation.line.all_off"), ui_type::BODY_EMPHASIS, s.text);
             if ui.add(prim::Button::new(tr!("simulation.ribbon.all_on")).kind(prim::Kind::Primary).small()).clicked() {
                 asked = Some(Asked::AllOn);
             }
+        } else if !unfed.is_empty() {
+            words(ui, &tr!("simulation.line.unfed_still", lines = named(unfed)), ui_type::BODY, s.text);
         } else if self.simulation.is_cutting {
             words(ui, tr!("simulation.line.cutting"), ui_type::BODY_EMPHASIS, s.text);
         } else if self.simulation.now.is_testing {

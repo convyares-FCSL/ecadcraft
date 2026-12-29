@@ -4,7 +4,12 @@
 //! # Semantics
 //! - While nothing runs the list has what is kept for the next Run: **Operate**, **Watch**, **Graph** and the kind of a device. A click
 //!   works nothing then.
-//! - A frame begins where a click does nothing. It takes the devices and the channels whose middle is in it, and no wires.
+//! - A frame begins where a click does nothing. It takes the devices and the channels whose middle is in it, and for **Watch** the wires that
+//!   lie in it with all of them the page has.
+//! - Of a symbol that draws several functions, as a push button with a lamp in it, the one nearest to the pointer is meant. A click where
+//!   there is nothing to work, on the lamp, works the other.
+
+use std::collections::BTreeMap;
 
 use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::page::{Box2, Offer};
@@ -15,7 +20,7 @@ use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_engine::Project;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
-use ecad_model::{DeviceId, PageId, Pt};
+use ecad_model::{DeviceId, PageId, Pt, WireId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::prim::{self, Button, Checkbox};
@@ -27,6 +32,7 @@ use super::paint::own_channels;
 use super::panel::{read_number, set};
 use super::words;
 use crate::shell::app::App;
+use crate::text::said;
 
 /// The stable ids of the words under the pointer and of the list.
 const TIP: &str = "ecad.simulation.tip";
@@ -61,6 +67,8 @@ struct Under {
     reading: Option<String>,
     /// What a click does.
     click: Option<String>,
+    /// What it does that to, where that is not the thing itself.
+    works: Option<Thing>,
     /// A click will do something once the circuit runs.
     waits: bool,
     /// What the drawing does not say of it, and what follows.
@@ -78,6 +86,8 @@ struct Menu {
     under: Under,
     /// All it is about, and of several their names.
     things: Vec<Thing>,
+    /// The wires that are in the frame with them: they are for Watch.
+    wires: Vec<Thing>,
     names: String,
     /// What can be done now, each with the things it is done to.
     offers: Vec<Vec<(Thing, Offer)>>,
@@ -95,6 +105,18 @@ struct Menu {
     takes: Option<Span>,
     typed: String,
     refused: Option<String>,
+}
+
+impl Menu {
+    /// Whether it is about a single thing.
+    fn is_one(&self) -> bool {
+        self.things.len() == 1 && self.wires.is_empty()
+    }
+
+    /// All that can be watched.
+    fn watched(&self) -> Vec<Thing> {
+        self.things.iter().chain(&self.wires).copied().collect()
+    }
 }
 
 /// Why something is off, in words, and where to look.
@@ -134,7 +156,7 @@ impl Mouse {
 
     /// The symbol under the pointer that a click works, or whose list is open.
     pub(crate) fn on_symbol(&self, picture: &Picture) -> Option<Box2> {
-        if self.menu.as_ref().is_some_and(|m| m.things.len() > 1) {
+        if self.menu.as_ref().is_some_and(|m| !m.is_one()) {
             return None;
         }
         let of = self.menu.as_ref().map(|m| &m.under).or(self.under.as_ref().filter(|u| u.click.is_some()))?;
@@ -226,8 +248,14 @@ impl App {
         // What only joins its points, and a card beside its channels, have nothing to work or to watch.
         let things = self.circuit(|_, t| all.into_iter().filter(|x| t.control(*x).is_some() || t.answers(*x)).collect::<Vec<Thing>>());
         let things = things.unwrap_or_default();
-        let Some(under) = things.first().and_then(|first| self.under(*first, Pt::new(0.0, 0.0))) else { return };
-        self.open_list(under, things, to);
+        let mut wires: BTreeMap<WireId, bool> = BTreeMap::new();
+        for line in &picture.conductors.lines {
+            let is_whole = line.points.iter().all(|p| is_in(*p));
+            line.wires.iter().for_each(|wire| *wires.entry(*wire).or_insert(true) &= is_whole);
+        }
+        let wires: Vec<Thing> = wires.into_iter().filter(|(_, is_whole)| *is_whole).map(|(wire, _)| Thing::Wire(wire)).collect();
+        let Some(under) = things.first().or(wires.first()).and_then(|first| self.under(*first, Pt::new(0.0, 0.0), None)) else { return };
+        self.open_list(under, things, wires, to);
     }
 
     /// Reads what is under the pointer, where that can have changed.
@@ -258,7 +286,8 @@ impl App {
         });
         let thing = thing.flatten();
         let thing = thing.filter(|t| !is_cutting || matches!(t, Thing::Wire(_)));
-        let under = thing.and_then(|t| self.under(t, at_page));
+        let works = thing.filter(|_| !is_cutting).and_then(|t| self.worked_beside(t, page));
+        let under = thing.and_then(|t| self.under(t, at_page, works));
         let mouse = &mut self.simulation.mouse;
         if mouse.under.as_ref().map(|u| u.thing) != under.as_ref().map(|u| u.thing) {
             mouse.since = ctx.input(|i| i.time);
@@ -266,15 +295,31 @@ impl App {
         (mouse.read_at, mouse.under) = (Some(key), under);
     }
 
-    fn under(&mut self, thing: Thing, at: Pt) -> Option<Under> {
+    /// Another part that the symbol of `thing` draws too and that a click works, where one on `thing` does nothing.
+    fn worked_beside(&mut self, thing: Thing, page: PageId) -> Option<Thing> {
+        let Thing::Part(part) = thing else { return None };
+        let picture = self.circuit_picture(page)?;
+        let reps: Vec<_> = picture.symbols.iter().filter(|s| s.part == part).map(|s| s.rep).collect();
+        let others: Vec<Thing> = picture.symbols.iter().filter(|s| s.part != part && reps.contains(&s.rep)).map(|s| Thing::Part(s.part)).collect();
+        if others.is_empty() {
+            return None;
+        }
+        self.circuit(|_, t| {
+            let is_worked = |x: &Thing| t.offers(*x).first().is_some_and(|o| o.on_click);
+            others.into_iter().find(is_worked).filter(|_| !is_worked(&thing))
+        })?
+    }
+
+    /// What is told of `thing` at `at`; a click is for `works` where that is another.
+    fn under(&mut self, thing: Thing, at: Pt, works: Option<Thing>) -> Option<Under> {
         let (is_on, is_cutting) = (self.simulation.is_on, self.simulation.is_cutting);
         self.circuit(|p, t| {
-            let offers = t.offers(thing);
+            let offers = t.offers(works.unwrap_or(thing));
             let click = if is_cutting { offers.first() } else { offers.first().filter(|o| o.on_click) };
             let (click, waits) = if is_on { (click, false) } else { (None, click.is_some()) };
             let unknown = if let Thing::Part(part) = thing {
                 let of = t.run().circuit().devices.get(part.0);
-                of.map(|d| d.unknown.iter().map(ToString::to_string).collect()).unwrap_or_default()
+                of.map(|d| d.unknown.iter().map(|unknown| said(&unknown.sentence())).collect()).unwrap_or_default()
             } else {
                 Vec::new()
             };
@@ -292,7 +337,11 @@ impl App {
                 name: t.name(thing),
                 words: p.trial_words(t, thing),
                 reading: t.reading(thing).filter(|_| is_on && !joins(thing)).map(|r| words::reading(&r)),
-                click: click.map(|o| words::offer(o, t.takes(thing).as_ref())),
+                click: click.map(|o| match works {
+                    Some(works) => format!("{}  {}", t.name(works), words::offer(o, None)),
+                    None => words::offer(o, t.takes(thing).as_ref()),
+                }),
+                works,
                 waits,
                 unknown,
             }
@@ -301,7 +350,7 @@ impl App {
 
     /// A click on what is under the pointer.
     fn simulation_click(&mut self) {
-        let Some(thing) = self.simulation.mouse.under.as_ref().map(|u| u.thing) else { return };
+        let Some(thing) = self.simulation.mouse.under.as_ref().map(|u| u.works.unwrap_or(u.thing)) else { return };
         self.simulation.last = Some(thing);
         if self.simulation.is_on {
             self.click_simulated(thing);
@@ -329,7 +378,7 @@ impl App {
     fn open_offers(&mut self, at: Pos2) {
         if let Some(under) = self.simulation.mouse.under.clone() {
             let thing = under.thing;
-            self.open_list(under, vec![thing], at);
+            self.open_list(under, vec![thing], Vec::new(), at);
         }
     }
 
@@ -337,8 +386,8 @@ impl App {
     pub(crate) fn open_offers_of(&mut self, thing: Thing, at: Pos2) {
         let near = self.panel.active;
         let place = self.circuit(|p, t| p.trial_place(t, thing, near)).flatten().map_or(Pt::new(0.0, 0.0), |(_, at)| at);
-        if let Some(under) = self.under(thing, place) {
-            self.open_list(under, vec![thing], at);
+        if let Some(under) = self.under(thing, place, None) {
+            self.open_list(under, vec![thing], Vec::new(), at);
         }
     }
 
@@ -351,9 +400,10 @@ impl App {
         }
     }
 
-    fn open_list(&mut self, under: Under, things: Vec<Thing>, at: Pos2) {
+    /// Opens the list of `things`, and of `wires` that a frame has with them.
+    fn open_list(&mut self, under: Under, things: Vec<Thing>, wires: Vec<Thing>, at: Pos2) {
         let thing = under.thing;
-        let (is_on, is_one) = (self.simulation.is_on, things.len() == 1);
+        let (is_on, is_one) = (self.simulation.is_on, things.len() == 1 && wires.is_empty());
         let read = self.circuit(|_, t| {
             let run = t.run();
             let is_off = matches!(thing, Thing::Part(part) if is_on && is_one && run.why_off(part).is_some());
@@ -372,7 +422,8 @@ impl App {
                 }
             }
             let takes = t.takes(thing).filter(|_| is_on && is_one);
-            let names = things.iter().map(|x| t.name(*x)).collect::<Vec<_>>().join(", ");
+            let wires = (!wires.is_empty()).then(|| tr!("workspace.rows.n_wires", n = wires.len()));
+            let names = things.iter().map(|x| t.name(*x)).chain(wires).collect::<Vec<_>>().join(", ");
             (offers, is_off, takes, typed, names)
         });
         let Some((offers, is_off, takes, typed, names)) = read else { return };
@@ -382,14 +433,14 @@ impl App {
         let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
         let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
         let (operate, watch, graph) = ((Vec::new(), false), false, Vec::new());
-        let menu = Menu { at, under, things, names, offers, operate, watch, graph, is_off, give, why: None, takes, typed, refused: None };
+        let menu = Menu { at, under, things, wires, names, offers, operate, watch, graph, is_off, give, why: None, takes, typed, refused: None };
         self.simulation.mouse.menu = Some(menu);
         self.tick_menu();
     }
 
     /// Reads which lists the things of the open list are on.
     fn tick_menu(&mut self) {
-        let Some(things) = self.simulation.mouse.menu.as_ref().map(|m| m.things.clone()) else { return };
+        let Some((things, watched)) = self.simulation.mouse.menu.as_ref().map(|m| (m.things.clone(), m.watched())) else { return };
         let view = self.simulation_view();
         let read = self.circuit(|_, t| {
             let all_on = |of: &[Thing], list: List| !of.is_empty() && of.iter().all(|x| t.kept(*x).is_some_and(|k| view.of(list).contains(&k)));
@@ -405,7 +456,7 @@ impl App {
                 (of, is_on)
             });
             let is_worked = all_on(&worked, List::Operate);
-            ((worked, is_worked), all_on(&things, List::Watch), graph.collect::<Vec<_>>())
+            ((worked, is_worked), all_on(&watched, List::Watch), graph.collect::<Vec<_>>())
         });
         if let (Some(menu), Some((operate, watch, graph))) = (&mut self.simulation.mouse.menu, read) {
             (menu.operate, menu.watch, menu.graph) = (operate, watch, graph);
@@ -423,23 +474,27 @@ impl App {
                 Why::ReturnOpen { open } if open.is_empty() => (tr!("simulation.why.no_return"), open),
                 Why::ReturnOpen { open } => (tr!("simulation.why.return_open"), open),
             };
+            // Where no supply comes at all it is a breaker further up that says why.
+            let further = t.run().first_breaker_off(part).filter(|_| open.is_empty());
+            let says = if further.is_some() { tr!("simulation.why.breaker") } else { says };
+            let with_words = |name: String, thing: Thing| {
+                let words = p.trial_words(t, thing);
+                if words.is_empty() { name } else { format!("{name}  {words}") }
+            };
+            let breaker = further.map(Thing::Part);
+            let breaker = breaker.map(|b| Between { name: with_words(t.name(b), b), place: p.trial_place(t, b, near), give: None });
             let named = |o: Open| {
                 let name = match o {
                     Open::Wire(wire) => tr!("simulation.why.cut", name = t.name(Thing::Wire(wire))),
                     Open::NotKnown(device) => tr!("simulation.why.not_known", name = t.name(Thing::Part(device))),
-                    Open::Way { device, .. } => {
-                        let thing = Thing::Part(device);
-                        let words = p.trial_words(t, thing);
-                        let name = p.trial_open_name(o);
-                        if words.is_empty() { name } else { format!("{name}  {words}") }
-                    }
+                    Open::Way { device, .. } => with_words(p.trial_open_name(o), Thing::Part(device)),
                 };
                 let part = if let Open::NotKnown(part) = o { Some(part) } else { None };
                 let device = part.and_then(|part| t.run().circuit().devices.get(part.0)).map(|d| d.id);
                 let give = device.filter(|device| !can_be(p.ledger.document(), *device).is_empty());
                 Between { name, place: p.trial_open_place(o, near), give }
             };
-            Some(Reason { says: says.to_string(), open: open.into_iter().map(named).collect() })
+            Some(Reason { says: says.to_string(), open: breaker.into_iter().chain(open.into_iter().map(named)).collect() })
         })
         .flatten()
     }
@@ -501,11 +556,11 @@ impl App {
                 egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
                     ui.set_width(MENU_W);
                     ui.spacing_mut().item_spacing.y = space::XXS;
-                    let is_one = menu.things.len() == 1;
+                    let is_one = menu.is_one();
                     if is_one {
                         prim::heading(ui, &menu.under.name);
                     } else {
-                        prim::heading(ui, &tr!("simulation.n_things", n = menu.things.len()));
+                        prim::heading(ui, &tr!("simulation.n_things", n = menu.things.len() + menu.wires.len()));
                         prim::body(ui, &menu.names, true);
                     }
                     if is_one && !menu.under.words.is_empty() {
@@ -564,7 +619,7 @@ impl App {
                 }
                 Err(why) => {
                     if let Some(menu) = &mut self.simulation.mouse.menu {
-                        menu.refused = Some(why.to_string());
+                        menu.refused = Some(words::not_done(&why));
                     }
                 }
             },
@@ -664,7 +719,7 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
 
 /// **Operate**, **Watch** and **Graph**, each with a tick while the thing is there; one that is not for it is grey and says why.
 fn lists(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
-    let name = if menu.things.len() == 1 { &menu.under.name } else { &menu.names };
+    let name = if menu.is_one() { &menu.under.name } else { &menu.names };
     let tick = |ui: &mut egui::Ui, words: &str, is_on: bool, why_not: Option<&str>| {
         let mut set = is_on;
         let spoken = format!("{words}: {name}");
@@ -688,7 +743,7 @@ fn lists(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
         prim::note(ui, why, prim::Tone::Neutral);
     }
     if let Some(on) = tick(ui, tr!("simulation.watch"), menu.watch, None) {
-        chosen = Some(Chosen::Put(menu.things.clone(), List::Watch, on));
+        chosen = Some(Chosen::Put(menu.watched(), List::Watch, on));
     }
     if menu.graph.is_empty() {
         tick(ui, tr!("simulation.graph.title"), false, Some(tr!("simulation.graph.not_drawn")));

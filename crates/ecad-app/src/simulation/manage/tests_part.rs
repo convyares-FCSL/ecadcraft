@@ -106,7 +106,7 @@ impl Default for Tests {
             list: List { cols, ..List::default() },
             table: plain_table("ecad.simulation.tests", "tests", ""),
             steps: StepTable::of_test(),
-            form: Form::new(["ecad.simulation.test.start", "ecad.simulation.test.sensors", "ecad.simulation.test.figures"]),
+            form: Form::new(["ecad.simulation.test.start", "ecad.simulation.test.sensors", "ecad.simulation.test.figures"], true),
             is_setup: false,
         }
     }
@@ -134,7 +134,14 @@ fn went(outcome: Option<&Arc<Outcome>>, steps: usize) -> Vec<Went> {
     let one = |s: &ecad_electrical::circuits::simulation::script::StepResult| {
         let ok = s.ok?;
         let at = s.at_ms.map(words::time).unwrap_or_default();
-        Some((ok, if ok { tr!("simulation.steps.done_at", time = at) } else { s.found.clone().unwrap_or_default() }))
+        Some((
+            ok,
+            if ok {
+                tr!("simulation.steps.done_at", time = at)
+            } else {
+                s.found.as_ref().map(|found| words::told(&s.found_said, found)).unwrap_or_default()
+            },
+        ))
     };
     outcome.steps.iter().skip(round).take(steps).map(one).collect()
 }

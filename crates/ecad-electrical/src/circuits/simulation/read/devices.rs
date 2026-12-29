@@ -7,6 +7,10 @@
 //! - **A device drawn with a built-in switch** is worked by hand as that is, whatever type it stores: a main switch stored as a relay is a
 //!   switch. So is a push button.
 //! - **A kind that a person gives** comes before all that ([`given`]).
+//! - **A device can have more than one function,** each drawn with a built-in symbol of its own ([`Function`]): a push button with a lamp. What a
+//!   hand works is the device itself, before a lamp in it, and else what its type is; each other function is a part, called by its points.
+//!   The contacts are of the device itself, but for those of a push button in something else. A figure typed on the device is of the function it
+//!   stores. A coil drawn in a breaker is its release, and whether that trips with its voltage or without is not stored ([`Unknown::Release`]).
 //! - **A sensor with a PNP or an NPN output** gives its plus or its minus at the one point of it that is neither. It is taken as open
 //!   at rest: whether it is a normally closed one is not stored. One with more outputs, or with a contact drawn as well, does not say
 //!   which of them moves how: that is [`Unknown::Contact`].
@@ -18,6 +22,7 @@
 //!   the one marked -. Of two that are marked, the one marked + comes first, and what is wired to them changes nothing in that.
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
 
+mod functions;
 mod given;
 mod plc;
 mod sensor;
@@ -77,17 +82,32 @@ pub(super) fn read(source: &Source<'_>, kinds: &[GivenKind], joins: &mut Joins) 
     let kinds = given::Kinds::of(source, kinds);
     for c in source.doc.devices().keys() {
         let Some(x) = Drawn::of(source, *c) else { continue };
-        if let Some((device, inside)) = kinds.for_device(&x).and_then(|kind| x.given(kind).ok()) {
-            inside.into_iter().for_each(|[a, b]| joins.join(a, b));
-            found.devices.push((device, None));
+        if let Some(given) = kinds.for_device(&x).and_then(|kind| x.given(kind).ok()) {
+            given.joins.into_iter().for_each(|[a, b]| joins.join(a, b));
+            found.devices.extend(given.parts);
             found.given.insert(*c);
             continue;
         }
+        for (i, x) in x.functions().iter().enumerate() {
+            let before = found.devices.len();
+            x.read(joins, &mut found);
+            if i > 0 {
+                found.devices.iter_mut().skip(before).filter(|(_, part)| part.is_none()).for_each(|(_, part)| *part = Some(x.called()));
+            }
+        }
+    }
+    found
+}
+
+impl Drawn<'_, '_> {
+    /// Puts what it is into `found`.
+    fn read(&self, joins: &mut Joins, found: &mut Found) {
+        let x = self;
         match &x.is {
-            DeviceType::TerminalStrip(_) => x.strip(joins, &mut found),
-            DeviceType::Connector(_) => x.connector(joins, &mut found),
+            DeviceType::TerminalStrip(_) => x.strip(joins, found),
+            DeviceType::Connector(_) => x.connector(joins, found),
             DeviceType::Busbar(_) => found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new())),
-            DeviceType::Protection(p) => x.protection(p, joins, &mut found),
+            DeviceType::Protection(p) => x.protection(p, joins, found),
             DeviceType::Switching(s) => found.devices.push(match &s.operator {
                 Operator::Coil(k) | Operator::SolidState(k) => x.coil(k),
                 Operator::Manual => x.by_hand(),
@@ -101,20 +121,25 @@ pub(super) fn read(source: &Source<'_>, kinds: &[GivenKind], joins: &mut Joins) 
             DeviceType::PowerSupply(p) => found.devices.push(x.supply(p, joins)),
             DeviceType::Motor(m) => {
                 let phases = if m.kind == MotorKind::ThreePhase { 3 } else { 2 };
-                x.load(Shows::Turns, phases, motor_volts(m), &mut found);
+                x.load(Shows::Turns, phases, motor_volts(m), found);
             }
             DeviceType::Load(l) => {
                 let phases = if l.phases == Some(Phases::Three) { 3 } else { 2 };
-                x.load(Shows::Works, phases, Volts::rated(l.rated_voltage), &mut found);
+                x.load(Shows::Works, phases, Volts::rated(l.rated_voltage), found);
             }
-            DeviceType::Indicator(i) => x.load(Shows::Lights, 2, Volts::rated(i.rated_voltage), &mut found),
-            DeviceType::PlcSlot(m) => x.slot(m, joins, &mut found),
+            DeviceType::Indicator(i) => x.load(Shows::Lights, 2, Volts::rated(i.rated_voltage), found),
+            DeviceType::PlcSlot(m) => x.slot(m, joins, found),
+            DeviceType::General if x.is_release => found.devices.push(x.whole(None, Vec::new(), vec![Unknown::Release])),
             DeviceType::PlcNode(_) | DeviceType::General => {
                 found.devices.push(x.moving(None, Vec::new(), Moves::WithDevice));
             }
         }
     }
-    found
+}
+
+/// A switch that a hand works.
+fn by_hand() -> DeviceType {
+    DeviceType::Switching(Switching { operator: Operator::Manual, ..Switching::default() })
 }
 
 /// A voltage something is made for.
@@ -140,7 +165,7 @@ fn type_of(stored: &DeviceType, symbols: &[Symbol]) -> DeviceType {
     let is_worked = |s: &Symbol| s.starter.is_some_and(|x| kinds::worked(x.key).is_some());
     let is_contact = |s: &Symbol| s.starter.is_some_and(|x| !x.poles.is_empty());
     if symbols.iter().any(is_worked) && symbols.iter().all(|s| is_worked(s) || is_contact(s)) {
-        return DeviceType::Switching(Switching { operator: Operator::Manual, ..Switching::default() });
+        return by_hand();
     }
     stored.clone()
 }
@@ -159,6 +184,10 @@ struct Drawn<'s, 'd> {
     /// What it stores that it is, or else what its symbol is.
     is: DeviceType,
     symbols: Vec<Symbol>,
+    /// The figures typed on the device are its own, and not those of another function.
+    has_figures: bool,
+    /// It is a coil drawn in a breaker.
+    is_release: bool,
 }
 
 impl<'s, 'd> Drawn<'s, 'd> {
@@ -188,7 +217,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
             symbols.push(Symbol { starter: None, part: PartRole::Head, points });
         }
         let is = type_of(&doc.devices().get(&id)?.device_type, &symbols);
-        Some(Drawn { source, id, is, symbols })
+        Some(Drawn { source, id, is, symbols, has_figures: true, is_release: false })
     }
 
     /// Whether `s` draws contacts and not the device itself. A pole of a protective device can be drawn as a contact: its
@@ -287,7 +316,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
     /// The device as one of the circuit's.
     fn whole(&self, kind: Option<Kind>, ways: Vec<Way>, mut unknown: Vec<Unknown>) -> (Device, Option<String>) {
         // One of these says more of why it has none.
-        if kind.is_none() && !unknown.iter().any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::NotTried)) {
+        if kind.is_none() && !unknown.iter().any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::Release | Unknown::NotTried)) {
             unknown.push(Unknown::Kind);
         }
         unknown.sort_unstable();
@@ -307,9 +336,14 @@ impl<'s, 'd> Drawn<'s, 'd> {
 
     /// Its figures at `volts`; what is not known is added to `unknown`.
     fn rated(&self, volts: Volts, unknown: &mut Vec<Unknown>) -> Rated {
-        let volts = if volts.size.is_some() { volts } else { self.typed_volts().unwrap_or(volts) };
+        self.rated_by(volts, self.has_figures, unknown)
+    }
+
+    /// `has_figures`: what is typed on the device is its own.
+    fn rated_by(&self, volts: Volts, has_figures: bool, unknown: &mut Vec<Unknown>) -> Rated {
+        let volts = if volts.size.is_some() || !has_figures { volts } else { self.typed_volts().unwrap_or(volts) };
         let (amps, from) = budget::current_alone(&self.source.doc, self.id, None);
-        let amps = (!from.is_missing()).then_some(amps);
+        let amps = (!from.is_missing() && has_figures).then_some(amps);
         unknown.extend(volts.size.is_none().then_some(Unknown::Volts));
         unknown.extend(amps.is_none().then_some(Unknown::Amps));
         Rated { volts: volts.size, dc: volts.dc, amps }
@@ -356,7 +390,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
                     continue;
                 }
                 BlockFunction::Disconnect => (Kind::Disconnect, Vec::new()),
-                BlockFunction::Fuse(f) => breaker(f.rated_current.map(|a| a.0), Some(FUSE_AT_ONCE), false),
+                BlockFunction::Fuse(f) => breaker(f.rated_current.map(|a| a.0), Some(FUSE_AT_ONCE), false, false),
             };
             found.opened.extend(p.connection_points());
             let mut ways = Vec::new();
@@ -391,17 +425,17 @@ impl<'s, 'd> Drawn<'s, 'd> {
             Protection::FuseBank(_) => return self.by_output(p, Some(FUSE_AT_ONCE), joins, found),
             Protection::ElectronicProtector(_) => return self.by_output(p, None, joins, found),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) => {
-                (breaker(rated, Some(FUSE_AT_ONCE), false), self.stored_poles(), Moves::WithDevice)
+                (breaker(rated, Some(FUSE_AT_ONCE), false, false), self.stored_poles(), Moves::WithDevice)
             }
-            Protection::Mcb(b) => (breaker(rated, b.curve.map(at_once), false), self.stored_poles(), Moves::WithDevice),
-            Protection::Rcbo(r) => (breaker(rated, r.curve.map(at_once), true), self.stored_poles(), Moves::WithDevice),
-            Protection::MotorBreaker(_) => (breaker(rated, Some(MOTOR_BREAKER_AT_ONCE), false), self.stored_poles(), Moves::WithDevice),
+            Protection::Mcb(b) => (breaker(rated, b.curve.map(at_once), false, true), self.stored_poles(), Moves::WithDevice),
+            Protection::Rcbo(r) => (breaker(rated, r.curve.map(at_once), true, true), self.stored_poles(), Moves::WithDevice),
+            Protection::MotorBreaker(_) => (breaker(rated, Some(MOTOR_BREAKER_AT_ONCE), false, true), self.stored_poles(), Moves::WithDevice),
             // It has a rated current, but does not trip on it.
             Protection::Rcd(_) => {
-                let kind = Kind::Breaker(Breaker { rated: None, at_once: None, residual: true });
+                let kind = Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true });
                 ((kind, Vec::new()), self.pairs(), Moves::WithDevice)
             }
-            Protection::Overload(_) => (breaker(rated, None, false), self.pairs(), Moves::Never),
+            Protection::Overload(_) => (breaker(rated, None, false, false), self.pairs(), Moves::Never),
         };
         if poles.is_empty() {
             unknown.push(Unknown::Contact);
@@ -431,7 +465,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         // Which of its outputs a signal contact goes by is not stored.
         let signals = self.symbols.iter().any(|s| self.is_contact(s));
         for (n, out) in &outputs {
-            let (kind, mut unknown) = breaker(p.rated_current(Some(*n)).map(|a| a.0), at_once, false);
+            let (kind, mut unknown) = breaker(p.rated_current(Some(*n)).map(|a| a.0), at_once, false, false);
             let ways = self.poles(feeds.first().map(|feed| [*feed, *out]), false, Moves::WithDevice);
             if ways.is_empty() || signals {
                 unknown.push(Unknown::Contact);
@@ -622,6 +656,7 @@ pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[
         Some(Kind::Coil(coil) | Kind::Impulse(coil)) => vec![coil.ends],
         Some(Kind::Latching(latching)) => vec![latching.set.ends, latching.reset.ends],
         Some(Kind::Timer(timer)) => vec![timer.coil.ends],
+        Some(Kind::Release(release)) => vec![release.coil.ends],
         Some(Kind::FedSensor(feed)) => vec![feed.ends],
         Some(Kind::Transmitter(made)) => match &made.wired {
             Wired::Loop(feed) | Wired::Fed { feed, .. } => vec![feed.ends],
@@ -631,7 +666,7 @@ pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[
         Some(Kind::Card(card)) => card.feed.iter().map(|feed| feed.ends).collect(),
         Some(Kind::Supply(supply)) => vec![supply.input],
         Some(Kind::Load(load)) => <[Point; 2]>::try_from(load.ends.as_slice()).into_iter().collect(),
-        Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor) | None => Vec::new(),
+        Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor | Kind::Drive(_)) | None => Vec::new(),
     };
     pairs.retain(|pair| is_marked(pair.map(mark)));
     pairs
@@ -646,7 +681,9 @@ pub(super) fn not_known(source: &Source<'_>, parts: &[(Part, &Device)], given: b
     let id = device.id;
     let points = || doc.connection_points_of(id).filter(|(_, x)| !x.protective_earth);
     if let Some((part, _)) = parts.iter().find(|(_, d)| d.kind.is_none()) {
-        return points().filter_map(|(t, _)| Some((source.at(t)?, *part))).collect();
+        // What another part of it is known to do there is known.
+        let known: BTreeSet<Point> = parts.iter().filter(|(_, d)| d.kind.is_some()).flat_map(|(_, d)| points_of(d)).collect();
+        return points().filter_map(|(t, _)| Some((source.at(t)?, *part))).filter(|(p, _)| !known.contains(p)).collect();
     }
     if let Some(Kind::Card(card)) = &device.kind {
         let outputs = device.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(n) } else { None });
@@ -666,8 +703,8 @@ pub(super) fn not_known(source: &Source<'_>, parts: &[(Part, &Device)], given: b
     points().filter_map(|(t, _)| source.at(t)).filter(|p| !known.contains(p)).map(|p| (p, *part)).collect()
 }
 
-/// A breaker rated `rated`, and what is not known of it.
-fn breaker(rated: Option<f64>, at_once: Option<f64>, residual: bool) -> (Kind, Vec<Unknown>) {
+/// A breaker rated `rated`, and what is not known of it. `by_hand`: [`Breaker::by_hand`].
+fn breaker(rated: Option<f64>, at_once: Option<f64>, residual: bool, by_hand: bool) -> (Kind, Vec<Unknown>) {
     let unknown = rated.is_none().then_some(Unknown::Rating).into_iter().collect();
-    (Kind::Breaker(Breaker { rated, at_once, residual }), unknown)
+    (Kind::Breaker(Breaker { rated, at_once, residual, by_hand }), unknown)
 }

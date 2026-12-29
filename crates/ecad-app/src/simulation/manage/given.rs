@@ -17,7 +17,8 @@ use eframe::egui;
 
 use super::{Reading, low_table, named, plain_table, renew};
 use crate::shell::app::App;
-use crate::simulation::kind::{is_same, words};
+use crate::simulation::kind::words;
+use crate::text::said;
 
 const FOR: ColumnId = ColumnId(0);
 const KIND: ColumnId = ColumnId(1);
@@ -59,7 +60,7 @@ impl TableSource for Rows {
                 Of::Device(name) => name.clone(),
                 Of::Symbol(name) => tr!("simulation.kind.symbol_n", name = name.clone(), n = at.devices.len()),
             }),
-            KIND => Cell::read(words::kind(at.kind.is)),
+            KIND => Cell::read(words::functions(&at.kind)),
             DO => {
                 let change = tr!("simulation.tests.change_setup").to_string();
                 // One whose device is gone can only be taken off.
@@ -116,11 +117,11 @@ impl Given {
         }
         let row = |kind: &GivenKind, of_test: Option<String>| Row {
             devices: reading.drawn.devices_for(&kind.of),
-            wrong: reading.drawn.wrong_in(kind).first().map(ToString::to_string),
+            wrong: reading.drawn.wrong_in(kind).first().map(|why| said(&why.sentence())),
             kind: kind.clone(),
             of_test,
         };
-        let is_new = |kind: &&GivenKind| !own.iter().any(|o| is_same(&o.of, &kind.of));
+        let is_new = |kind: &&GivenKind| !own.iter().any(|o| o.of.is(&kind.of));
         let more = of_test.iter().filter(is_new).map(|k| row(k, Some(script.test.clone())));
         self.rows.rows = own.iter().map(|k| row(k, None)).chain(more).collect();
         self.rows.keys = (0..self.rows.rows.len()).collect();
@@ -155,13 +156,13 @@ impl App {
         match off {
             Some((of, false)) => {
                 let mut setup = self.simulation_view().setup;
-                setup.kinds.retain(|k| !is_same(&k.of, &of));
+                setup.kinds.retain(|k| !k.of.is(&of));
                 self.set_settings(setup);
             }
             // The test is not changed while it runs.
             Some((of, true)) if self.simulation.script.at.is_none() => {
                 let script = self.simulation.script.script().clone();
-                let kinds = script.setup.kinds.iter().filter(|k| !is_same(&k.of, &of)).cloned().collect();
+                let kinds = script.setup.kinds.iter().filter(|k| !k.of.is(&of)).cloned().collect();
                 self.set_script(Script { setup: Setup { kinds, ..script.setup.clone() }, ..script });
             }
             Some((_, true)) | None => {}

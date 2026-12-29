@@ -3,6 +3,7 @@
 mod additions;
 mod engine;
 mod first_circuit;
+mod functions;
 mod given;
 mod grey;
 mod names;
@@ -10,5 +11,7 @@ mod page;
 mod reader;
 mod record;
 mod script;
+mod sentences;
 mod set;
 mod setup;
+mod supplies;

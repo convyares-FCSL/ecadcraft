@@ -3,7 +3,8 @@
 //! # Semantics
 //! - It goes in steps of at most 5 ms: the volts, then what they move, then the volts again. A relay that switches itself off
 //!   moves at each of its times and is said to chatter; it never holds the program up.
-//! - It begins as drawn: breakers, disconnects and supplies on, switches at rest, nothing cut and no fault.
+//! - It begins in the default state, as drawn: breakers, disconnects and supplies on, switches at rest, nothing cut and no fault, but for what
+//!   it is given ([`Begins::acts`]).
 //! - **Too much current:** a breaker trips after its time, or at once. Of several at the same moment one trips, and the
 //!   others begin their time again: after its time the one that is most over its rating, at once the one with the smallest
 //!   rating. Of two that are alike the one nearest the load does. A supply shuts down in the same way.
@@ -16,9 +17,11 @@
 //!   rated current, and joined wrongly it is what that makes of it.
 //! - What a sensor senses and an analogue output gives is a value a person sets ([`values`]).
 //! - How it begins, beside the circuit as drawn, and the sensors that follow a device are told once ([`Begins`]) and hold after a reset.
+//! - Of two functions of one device on the same two points, as a contactor and the timer block on it, the first draws the current for both.
 //! - A motor with a phase missing does not start, and one that loses a phase runs down: it is no picture of the hum and the heat.
 
 mod coils;
+mod drive;
 mod fed;
 mod felt;
 mod follows;
@@ -35,12 +38,14 @@ pub use notices::{About, Notice, Trip, What};
 pub use why::{Open, Why};
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use ecad_model::WireId;
 
 use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Volts};
 use super::signals::Span;
-use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, solve};
+use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, drawing, solve};
+use crate::checks::{Fill, Sentence};
 use fed::CardPart;
 use follows::Following;
 use parts::{BreakerPart, Standing, Tripped};
@@ -135,27 +140,45 @@ ecad_model::word_enum! {
 }
 
 /// Why something cannot be done. Nothing has changed then.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Refused {
-    #[error("the circuit has no such device")]
     NoSuchDevice,
-    #[error("the circuit has no such wire")]
     NoSuchWire,
-    #[error("the circuit has no such mains")]
     NoSuchMains,
-    #[error("nothing says what this device is")]
     UnknownKind,
-    #[error("that cannot be done to a device of this kind")]
     NotThisKind,
-    #[error("it is off, so it cannot trip")]
     IsOff,
-    #[error("the card has no such channel")]
     NoSuchChannel,
-    #[error("the switch has no such position")]
     NoSuchPosition,
-    #[error("{value} is not one of its values: it takes {takes}")]
     Outside { value: f64, takes: Span },
 }
+
+impl Refused {
+    /// It in words.
+    pub fn sentence(&self) -> Sentence {
+        match self {
+            Refused::NoSuchDevice => Sentence::new("the circuit has no such device"),
+            Refused::NoSuchWire => Sentence::new("the circuit has no such wire"),
+            Refused::NoSuchMains => Sentence::new("the circuit has no such mains"),
+            Refused::UnknownKind => Sentence::new("nothing says what this device is"),
+            Refused::NotThisKind => Sentence::new("that cannot be done to a device of this kind"),
+            Refused::IsOff => Sentence::new("it is off, so it cannot trip"),
+            Refused::NoSuchChannel => Sentence::new("the card has no such channel"),
+            Refused::NoSuchPosition => Sentence::new("the switch has no such position"),
+            Refused::Outside { value, takes } => {
+                Sentence::new("{value} is not one of its values: it takes {takes}").with("value", value.to_string()).with("takes", takes.to_string())
+            }
+        }
+    }
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.sentence().fmt(f)
+    }
+}
+
+impl std::error::Error for Refused {}
 
 /// How a device stands.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -193,6 +216,28 @@ pub enum State {
 }
 
 impl State {
+    /// It in words.
+    pub fn sentence(self) -> Sentence {
+        match self {
+            State::Unknown => Sentence::new("nothing says what it is"),
+            State::Joined => Sentence::new("joined"),
+            State::Off => Sentence::new("off"),
+            State::On => Sentence::new("on"),
+            State::Tripped => Sentence::new("tripped"),
+            State::PulledIn => Sentence::new("pulled in"),
+            State::Lit => Sentence::new("lit"),
+            State::Working => Sentence::new("working"),
+            State::Turning { forward: true, speed } => Sentence::new("turning forward at {speed} %").with("speed", Fill::digits(speed * 100.0, 0)),
+            State::Turning { forward: false, speed } => Sentence::new("turning backward at {speed} %").with("speed", Fill::digits(speed * 100.0, 0)),
+            State::Jammed => Sentence::new("jammed"),
+            State::Broken => Sentence::new("broken"),
+            State::At { position } => Sentence::new("in position {position}").with("position", position),
+            State::WaitsForReset => Sentence::new("off, and waits for its reset"),
+            State::WaitsForFeedback => Sentence::new("off, and waits for its feedback loop"),
+            State::WaitsForChannel => Sentence::new("off, and waits for a channel"),
+        }
+    }
+
     /// Whether the device is on: switched on, pulled in, lit, working or turning. `None`: it is neither on nor off.
     pub fn is_on(self) -> Option<bool> {
         match self {
@@ -221,6 +266,24 @@ enum MainsPart {
     },
 }
 
+/// Of each device of `circuit`, whether one before it is a part of the same that draws a current at the same points.
+fn shares(circuit: &Circuit) -> Vec<bool> {
+    let mut met = BTreeSet::new();
+    let of = |device: &Device| {
+        let at: Vec<Vec<[Point; 2]>> = drawing(device).into_iter().map(|(_, pairs)| pairs).collect();
+        !at.is_empty() && !met.insert((device.id, at))
+    };
+    circuit.devices.iter().map(of).collect()
+}
+
+/// The releases of `circuit`, each with the breakers of its device.
+fn releases(circuit: &Circuit) -> Vec<(usize, Vec<usize>)> {
+    let devices = || circuit.devices.iter().enumerate();
+    let releases = devices().filter(|(_, d)| matches!(d.kind, Some(Kind::Release(_))));
+    let breakers = |of: &Device| devices().filter(|(_, d)| d.id == of.id && matches!(d.kind, Some(Kind::Breaker(_)))).map(|(i, _)| i).collect();
+    releases.map(|(i, d)| (i, breakers(d))).collect()
+}
+
 /// A circuit being tried.
 ///
 /// # Example
@@ -242,6 +305,11 @@ pub struct Run {
     wires: BTreeMap<WireId, usize>,
     /// The points with a wire, cut or not.
     wired: BTreeSet<Point>,
+    /// Of each device, whether another part of it draws what it does.
+    shares: Vec<bool>,
+    /// Each release with the breakers it trips.
+    releases: Vec<(usize, Vec<usize>)>,
+    has_drives: bool,
     now_ms: u64,
     parts: Vec<Standing>,
     mains: Vec<MainsPart>,
@@ -258,6 +326,9 @@ impl Run {
         let mut run = Run {
             wires: circuit.wires.iter().enumerate().map(|(i, w)| (w.id, i)).collect(),
             wired: circuit.wires.iter().flat_map(|w| w.ends).collect(),
+            shares: shares(&circuit),
+            releases: releases(&circuit),
+            has_drives: circuit.devices.iter().any(|d| matches!(d.kind, Some(Kind::Drive(_)))),
             circuit,
             figures,
             first: acts,
@@ -338,6 +409,18 @@ impl Run {
             Act::Press(device) => self.press(device, true)?,
             Act::LetGo(device) => self.press(device, false)?,
             Act::Switch { device, on } => self.switch(device, on)?,
+            Act::Trip(device) if self.is_drive(device) => {
+                if let Standing::Drive(drive) = self.part(device)?.1
+                    && !drive.tripped
+                {
+                    drive.trip(None);
+                }
+            }
+            Act::Reset(device) if self.is_drive(device) => {
+                if let Standing::Drive(drive) = self.part(device)?.1 {
+                    drive.reset();
+                }
+            }
             Act::Trip(device) => {
                 let breaker = self.breaker(device)?;
                 if breaker.may_trip() {
@@ -454,10 +537,21 @@ impl Run {
         &self.notices
     }
 
+    /// Every breaker and disconnect a person switches on, when there are any and all of them are off.
+    pub fn all_off(&self) -> Option<Vec<Part>> {
+        let devices = self.circuit.devices.iter().enumerate();
+        let all: Vec<Part> = devices.filter(|(_, d)| d.is_switched_on()).map(|(i, _)| Part(i)).collect();
+        (!all.is_empty() && all.iter().all(|part| self.state(*part) == Some(State::Off))).then_some(all)
+    }
+
     /// A device's kind and how it stands.
     fn part(&mut self, device: Part) -> Result<(&Kind, &mut Standing), Refused> {
         let kind = self.circuit.devices.get(device.0).ok_or(Refused::NoSuchDevice)?.kind.as_ref().ok_or(Refused::UnknownKind)?;
         Ok((kind, self.parts.get_mut(device.0).ok_or(Refused::NoSuchDevice)?))
+    }
+
+    fn is_drive(&self, device: Part) -> bool {
+        matches!(self.parts.get(device.0), Some(Standing::Drive(_)))
     }
 
     fn press(&mut self, device: Part, down: bool) -> Result<(), Refused> {
@@ -522,9 +616,11 @@ impl Run {
         let is_first = self.now_ms == 0;
         self.now_ms += u64::from(ms);
         let mut changed = false;
+        let driven = if self.has_drives { self.driven() } else { Vec::new() };
         for (device, part) in self.parts.iter_mut().enumerate() {
-            changed |= part.pass(device, &self.solution, &self.figures, ms, self.now_ms);
+            changed |= part.pass(device, &self.solution, &self.figures, ms, self.now_ms, driven.get(device).copied().flatten());
         }
+        changed |= self.release();
         let due = self.parts.iter().enumerate().filter_map(|(d, p)| Some((d, p.is_due(d, &self.solution, &self.figures)?)));
         let due: Vec<(usize, f64)> = due.collect();
         if let Some(worst) = self.first_to_open(&due) {
@@ -547,6 +643,25 @@ impl Run {
         }
     }
 
+    /// Has each release that is due trip its breakers. Whether one tripped.
+    fn release(&mut self) -> bool {
+        let mut tripped = false;
+        for (release, breakers) in &self.releases {
+            if !matches!(self.parts.get(*release), Some(Standing::Release(r)) if r.is_due) {
+                continue;
+            }
+            for breaker in breakers {
+                if let Some(Standing::Breaker(b)) = self.parts.get_mut(*breaker)
+                    && b.may_trip()
+                {
+                    b.trip(Tripped::ByItself(Trip::ByRelease));
+                    tripped = true;
+                }
+            }
+        }
+        tripped
+    }
+
     /// Volts and amps for how everything stands now, with all that happens at once. Each turn opens, shuts or breaks something for
     /// good, so it comes to an end.
     fn settle(&mut self) {
@@ -567,8 +682,9 @@ impl Run {
             closed: self.circuit.devices.iter().zip(&self.parts).map(ways).collect(),
             mains: self.mains.iter().map(|m| *m == MainsPart::There).collect(),
             supplies: self.parts.iter().map(|p| matches!(p, Standing::Supply(s) if s.gives)).collect(),
-            takes: self.parts.iter().map(Standing::takes).collect(),
+            takes: self.parts.iter().zip(&self.shares).map(|(part, shares)| if *shares { 0.0 } else { part.takes() }).collect(),
             gives: self.parts.iter().map(Standing::gives).collect(),
+            drives: self.parts.iter().map(|p| if let Standing::Drive(d) = p { d.gives() } else { None }).collect(),
         };
         self.solution = solve(&self.circuit, &setting, Some(&self.solution));
     }
@@ -631,8 +747,11 @@ impl Run {
             return true;
         }
         if let Some((device, amps)) = shorted_supply {
+            let why = What::Shorted { amps };
             if let Some(Standing::Supply(s)) = self.parts.get_mut(device) {
-                s.shut(What::Shorted { amps });
+                s.shut(why);
+            } else if let Some(Standing::Drive(d)) = self.parts.get_mut(device) {
+                d.trip(Some(why));
             }
             return true;
         }
