@@ -3,13 +3,13 @@
 //!
 //! # Update map
 //! Kept per source: its walk from its outputs, and the connection points of the nets it walked, and of the net it is fed on
-//! where it came back to it.
+//! where it came back to it, with what it came to past that.
 //! Before the commit, on the state before, and after it, on the state after, each effect notes what
 //! it reaches ([`PowerScope`]):
 //!
 //! | Effect | What the tree does |
 //! | --- | --- |
-//! | A wire made, removed, re-ended or given another potential; a route; a connection point made, removed or given another role; a continuation; a jumper bar | Re-walk the sources that walked a net of a touched point, and the sources of the devices owning a touched point |
+//! | A wire made, removed, re-ended or given another potential; a route; a connection point made, removed or given another role; a continuation; a jumper bar; the wires a cable has cores on | Re-walk the sources that walked a net of a touched point, and the sources of the devices owning a touched point |
 //! | A device made or removed; its type, protection kind, operator, a sensor's output, PLC node, a slot's channels or part, connector or strip, or whether it has a current drawn typed, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
 //! | A symbol definition changed; the potentials table's names or kinds; a wire type | The whole tree again |
 //! | A potential's fed by | The potentials attached through again; no re-walk |
@@ -23,20 +23,29 @@
 //! | Change | Worked out again |
 //! | --- | --- |
 //! | A device's values; a device with nothing on its points made, changed or taken away | What the device draws, the sources that feed it with all that feeds them, and the nets of those ([`Reach`]) |
+//! | A net with a wire, a line, a name or another device's point on it: what is drawn, joined, split, given another role or type there | The same, of the sources walked again or with another walk, what they feed now or no longer do, and what traces its potential through a net that has none or another ([`PowerView::reach_of`]) |
 //! | The same, of a device that feeds and draws nothing; a device's texts | Nothing |
 //! | An enclosure, or where a device is | The temperatures of Heat |
-//! | A net with a wire, a line, a name or another device's point on it; a setting, a standard, a style, a property of anything but a device; a definition changed; while sources feed each other | All of them |
+//! | A setting, a standard, a style, a property of anything but a device; a definition changed; while sources feed each other | All of them |
+//!
+//! After a change of a net some lists are read through whole, with nothing worked out of what a device draws or a source gives:
+//! the sources, to attach the potentials, to tell which walks differ and to find what feeds what; the nets and the devices, for
+//! the potentials and the loads nothing reaches; the returns ([`super::returns`]); and the wires, for those that run together.
 //!
 //! The outcome is empty: the rating results and the Checks list, the next stages, read the
 //! tree and the currents. Until first show the view is not kept and notes
 //! nothing.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::paths::Paths;
 use ecad_model::document::effect::Effect;
 use ecad_model::objects::devices::{Operator, PowerSupply, ProtectionKind};
-use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Node, ObjectRef, Subject};
+use ecad_model::{
+    Cable, ConnectionPointId, CoreId, CorePosition, Device, DeviceId, DeviceType, Document, NetKey, Node, ObjectRef, PotentialId, Subject,
+};
 
 use super::budget::{self, Budget, Options};
 use super::load::{NetLoads, Reach, Sums};
@@ -59,7 +68,7 @@ pub struct PowerView {
     above: BTreeSet<ConnectionPointId>,
     /// The current through each net, for wire and cable ratings, and the returns: worked out again when a commit reaches a net
     /// a source or a load is on, one on the way back, or a value the sums read.
-    loads: std::sync::Arc<NetLoads>,
+    loads: Arc<NetLoads>,
     /// What they are worked out from.
     sums: Sums,
     /// Sources walked again by the last update.
@@ -78,7 +87,7 @@ impl PowerView {
         }
         v.attach(doc);
         let (loads, sums) = NetLoads::with_sums(doc, &v.tree);
-        (v.loads, v.sums) = (std::sync::Arc::new(loads), sums);
+        (v.loads, v.sums) = (Arc::new(loads), sums);
         v
     }
 
@@ -100,7 +109,7 @@ impl PowerView {
     }
 
     /// The current through each net from the kept tree.
-    pub fn loads(&self) -> &std::sync::Arc<NetLoads> {
+    pub fn loads(&self) -> &Arc<NetLoads> {
         &self.loads
     }
 
@@ -130,7 +139,7 @@ impl PowerView {
         self.forget(&key);
         let conn = doc.connectivity();
         // The net it is fed on, where it stopped, may be cut in two there.
-        let stopped = walk.fed_on.values().filter(|n| !walk.nets.contains(n)).collect::<BTreeSet<_>>();
+        let stopped: BTreeSet<_> = walk.fed_on.values().chain(&walk.looked_at).filter(|n| !walk.nets.contains(n)).collect();
         let points: Vec<ConnectionPointId> =
             walk.nets.iter().chain(stopped).filter_map(|n| conn.net(*n)).flat_map(|net| net.connection_points.iter().copied()).collect();
         for p in &points {
@@ -165,13 +174,14 @@ impl PowerView {
         self.base.range(SourceKey { device: c, output: None }..).take_while(|(k, _)| k.device == c).map(|(k, _)| k.clone()).collect()
     }
 
-    /// The tree as read: the walks, then the potentials attached through.
-    fn attach(&mut self, doc: &Paths<'_>) {
+    /// The tree as read: the walks, then the potentials attached through. Gives the one before it.
+    fn attach(&mut self, doc: &Paths<'_>) -> LoadTree {
         let mut tree = LoadTree { sources: self.base.clone(), ..LoadTree::default() };
         load_tree::attach_through(doc, &mut tree);
         self.reached |= tree != self.tree;
-        self.tree = tree;
+        let was = std::mem::replace(&mut self.tree, tree);
         self.note_above(doc);
+        was
     }
 
     /// Index the points of the nets above the first protective devices.
@@ -199,7 +209,7 @@ impl PowerView {
         }
         let mut reach = Reach { devices: scope.devices.union(&scope.changed).copied().collect(), ..Reach::default() };
         let is_source = |v: &PowerView, c: &DeviceId| !v.keys_of(*c).is_empty();
-        reach.circuits = reach.devices.iter().any(|c| is_source(self, c));
+        reach.returns = reach.devices.iter().any(|c| is_source(self, c));
         // The incoming supply comes to a source by its own points.
         let mut fed = false;
         for key in scope.devices.iter().flat_map(|c| self.keys_of(*c)).filter(|k| !now.contains_key(k)).collect::<Vec<_>>() {
@@ -218,7 +228,7 @@ impl PowerView {
             reach.sources.insert(key.clone());
             self.keep(paths, key, ty, walk);
         }
-        reach.circuits |= reach.devices.iter().any(|c| is_source(self, c));
+        reach.returns |= reach.devices.iter().any(|c| is_source(self, c));
         if fed {
             let was = std::mem::take(&mut self.tree.incoming);
             let incoming = super::incoming::walks(paths, &self.tree);
@@ -234,7 +244,7 @@ impl PowerView {
         if self.reached {
             let loads = self.loads.follow(doc, &self.tree, &mut self.sums, &reach);
             if loads != *self.loads {
-                self.loads = std::sync::Arc::new(loads);
+                self.loads = Arc::new(loads);
             }
         } else if scope.heat {
             self.warm(doc);
@@ -249,7 +259,9 @@ impl PowerView {
             let first = walk.branches.range(SourceKey { device: c, output: None }..).next();
             walk.loads.contains_key(&c) || first.is_some_and(|k| k.device == c)
         };
-        let feeds = |(k, (_, walk)): &(&SourceKey, &(SourceType, Walk))| reach.devices.iter().any(|c| k.device == *c || under(walk, *c));
+        let feeds = |(k, (_, walk)): &(&SourceKey, &(SourceType, Walk))| {
+            reach.sources.contains(k) || reach.devices.iter().any(|c| k.device == *c || under(walk, *c))
+        };
         let mut left: Vec<&SourceKey> = sources.iter().filter(feeds).map(|(k, _)| k).collect();
         if !left.is_empty() {
             let mut parents: BTreeMap<&SourceKey, Vec<&SourceKey>> = BTreeMap::new();
@@ -274,7 +286,7 @@ impl PowerView {
     /// The temperatures of Heat again, the currents being what they were.
     fn warm(&mut self, doc: &Document) {
         if let Some(loads) = self.loads.with_temperatures(doc, &self.sums) {
-            self.loads = std::sync::Arc::new(loads);
+            self.loads = Arc::new(loads);
         }
     }
 
@@ -292,23 +304,98 @@ impl PowerView {
                 || self.loads.returns().has(*t)
                 || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
         };
-        let heat = scope.heat;
-        self.reached = scope.values || scope.all || !scope.changed.is_empty() || !scope.devices.is_empty() || scope.points.iter().any(on_net);
-        self.reached |= !scope.points.is_empty() && self.loads.follow_a_motor();
-        if !scope.is_empty() {
-            self.update_with(doc, scope);
-        }
+        self.reached = scope.values || scope.all || !scope.changed.is_empty() || !scope.devices.is_empty() || scope.points.keys().any(on_net);
+        let whole = scope.values || scope.all || !self.sums.budget.loops.is_empty();
+        let walked = if scope.is_empty() { Walked::default() } else { self.update_with(doc, &scope) };
+        let reach = (!whole).then(|| self.reach_of(doc, &scope, &walked));
+        self.reached |= reach.as_ref().is_some_and(|r| r.devices.iter().any(|c| budget::draws(doc, *c)));
         if !self.reached {
-            if heat {
+            if scope.heat {
                 self.warm(doc);
             }
             return;
         }
-        let (loads, sums) = NetLoads::with_sums(doc, &self.tree);
-        self.sums = sums;
+        let followed = reach.map(|reach| self.loads.follow(doc, &self.tree, &mut self.sums, &reach));
+        let loads = match followed.filter(|_| self.sums.budget.loops.is_empty()) {
+            Some(loads) => loads,
+            None => {
+                let (loads, sums) = NetLoads::with_sums(doc, &self.tree);
+                self.sums = sums;
+                loads
+            }
+        };
         if loads != *self.loads {
-            self.loads = std::sync::Arc::new(loads);
+            self.loads = Arc::new(loads);
         }
+    }
+
+    /// What `scope`, with the tree walked again by it, reaches of the currents: the sources that are another walk now or were
+    /// walked again, the loads and sources they reached or no longer do, and the devices that trace the potential they are on
+    /// through a net that is on another now.
+    fn reach_of(&self, doc: &Document, scope: &PowerScope, walked: &Walked) -> Reach {
+        let doc = &Paths::new(doc);
+        let conn = doc.connectivity();
+        let mut reach = Reach {
+            devices: scope.devices.union(&scope.changed).copied().collect(),
+            sources: walked.sources.clone(),
+            nets: scope.nets.clone(),
+            returns: true,
+            wired: true,
+        };
+        reach.nets.extend(scope.points.keys().filter_map(|t| conn.net_of_connection_point(*t)));
+        // The nets a source or the incoming supply came to, or came to before, and the other does not.
+        let mut moved: BTreeSet<NetKey> = BTreeSet::new();
+        if let Some(was) = &walked.was {
+            let now = &self.tree;
+            let keys: BTreeSet<&SourceKey> = was.sources.keys().chain(now.sources.keys()).collect();
+            let none = (SourceType::PowerSupply, Walk::default());
+            for key in keys {
+                let (before, after) = (was.sources.get(key), now.sources.get(key));
+                if before == after && !walked.sources.contains(key) {
+                    continue;
+                }
+                reach.sources.insert(key.clone());
+                let (before, after) = (&before.unwrap_or(&none).1, &after.unwrap_or(&none).1);
+                moved.extend(before.nets.symmetric_difference(&after.nets));
+                if before.bounded != after.bounded {
+                    moved.extend(before.nets.union(&after.nets));
+                }
+                reach.nets.extend(before.nets.union(&after.nets));
+                reach.devices.extend(different(&before.loads, &after.loads));
+                reach.devices.extend(different(&before.through, &after.through));
+                for k in different(&before.branch_nets, &after.branch_nets) {
+                    reach.devices.insert(k.device);
+                    reach.sources.insert(k);
+                }
+            }
+            for (a, b) in [(was, now), (now, was)] {
+                let other = a.incoming.iter().filter(|w| !b.incoming.contains(w));
+                moved.extend(other.flat_map(|w| &w.nets));
+            }
+            let (before, after) = (above_loads(was), above_loads(now));
+            reach.devices.extend(different(&before, &after));
+            let (before, after) = (super::load::above_a_shared_load(was), super::load::above_a_shared_load(now));
+            reach.sources.extend(before.symmetric_difference(&after).map(|k| (*k).clone()));
+        }
+        reach.nets.extend(&moved);
+        for (key, (_, walk)) in &self.tree.sources {
+            if walk.nets.iter().any(|n| moved.contains(n)) {
+                reach.sources.insert(key.clone());
+            }
+        }
+        for walk in &self.tree.incoming {
+            if walk.nets.iter().any(|n| reach.nets.contains(n)) {
+                reach.nets.extend(&walk.nets);
+            }
+        }
+        for c in traced_through(doc, scope) {
+            if budget::draws(doc, c) {
+                reach.devices.insert(c);
+            }
+            reach.sources.extend(self.keys_of(c));
+        }
+        self.find_fed(&mut reach);
+        reach
     }
 
     /// Verify mode: how the kept tree differs from one worked out from scratch, if it does.
@@ -324,14 +411,15 @@ impl PowerView {
         (!sums.same(&self.sums)).then(|| "the kept sums of Power differ from ones worked out from scratch".to_string())
     }
 
-    fn update_with(&mut self, doc: &Document, scope: PowerScope) {
+    fn update_with(&mut self, doc: &Document, scope: &PowerScope) -> Walked {
         if scope.all {
             *self = PowerView { reached: true, ..PowerView::build(doc) };
-            return;
+            return Walked::default();
         }
         let doc = &Paths::new(doc);
         let mut dirty: BTreeSet<SourceKey> = BTreeSet::new();
-        for p in &scope.points {
+        let mut walked = Walked::default();
+        for p in scope.points.keys() {
             dirty.extend(self.by_point.get(p).into_iter().flatten().cloned());
             if let Some(shut) = self.shut_at.get(p)
                 && doc.connectivity().net_of_connection_point(*p).is_some_and(|n| !doc.not_walked(n))
@@ -349,23 +437,96 @@ impl PowerView {
                 if !now.iter().any(|(n, _)| *n == k) {
                     self.forget(&k);
                     dirty.remove(&k);
+                    walked.sources.insert(k);
                 }
             }
             for (k, ty) in now {
                 dirty.remove(&k);
+                walked.sources.insert(k.clone());
                 self.walk(doc, k, ty);
             }
         }
         for k in dirty {
+            walked.sources.insert(k.clone());
             match self.base.get(&k).map(|(ty, _)| *ty) {
                 Some(ty) => self.walk(doc, k, ty),
                 None => self.forget(&k),
             }
         }
         if self.rewalked > 0 || scope.through || !scope.points.is_empty() || !scope.devices.is_empty() {
-            self.attach(doc);
+            walked.was = Some(self.attach(doc));
+        }
+        walked
+    }
+}
+
+/// What an update walked again.
+#[derive(Default)]
+struct Walked {
+    sources: BTreeSet<SourceKey>,
+    /// The tree as it was, when it is another.
+    was: Option<LoadTree>,
+}
+
+/// The loads and the sources that the incoming supply comes to in `tree`, with the nets.
+fn above_loads(tree: &LoadTree) -> BTreeMap<DeviceId, BTreeSet<NetKey>> {
+    let mut out: BTreeMap<DeviceId, BTreeSet<NetKey>> = BTreeMap::new();
+    for walk in &tree.incoming {
+        walk.loads.iter().for_each(|(d, on)| out.entry(*d).or_default().extend(on));
+        walk.branch_nets.iter().for_each(|(k, on)| out.entry(k.device).or_default().extend(on));
+    }
+    out
+}
+
+/// The keys of which `a` and `b` have something different.
+fn different<K: Ord + Clone, V: PartialEq>(a: &BTreeMap<K, V>, b: &BTreeMap<K, V>) -> BTreeSet<K> {
+    let not_in = |b: &BTreeMap<K, V>, (k, v): &(&K, &V)| b.get(*k) != Some(*v);
+    let (of_a, of_b) = (a.iter().filter(|e| not_in(b, e)), b.iter().filter(|e| not_in(a, e)));
+    of_a.chain(of_b).map(|(k, _)| k.clone()).collect()
+}
+
+/// The devices that find the potential they are on by a way through a net of `scope` that is on no potential, or on another
+/// than it was. Such a way ends at the first net with a potential, so no device past one is among them.
+fn traced_through(doc: &Paths<'_>, scope: &PowerScope) -> BTreeSet<DeviceId> {
+    let conn = doc.connectivity();
+    let on = |t: ConnectionPointId| conn.net_of_connection_point(t).and_then(|n| potentials_on(doc, n));
+    let is_other = |(t, was): &(&ConnectionPointId, &Seen)| match was {
+        Seen::On(was) => was.is_none() || on(**t) != *was,
+        Seen::Several => true,
+    };
+    let mut left: Vec<ConnectionPointId> = scope.points.iter().filter(is_other).map(|(t, _)| *t).collect();
+    let (mut seen, mut nets): (BTreeSet<ConnectionPointId>, BTreeSet<NetKey>) = (left.iter().copied().collect(), BTreeSet::new());
+    let mut out = BTreeSet::new();
+    while let Some(t) = left.pop() {
+        let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { continue };
+        out.insert(c);
+        for x in load_tree::may_be_past(doc, c, t) {
+            let Some(n) = conn.net_of_connection_point(x).filter(|n| nets.insert(*n)) else { continue };
+            // What is on a potential of its own is not found by a way through here.
+            if potentials_on(doc, n).is_none() {
+                left.extend(conn.net(n).into_iter().flat_map(|net| &net.connection_points).copied().filter(|p| seen.insert(*p)));
+            }
         }
     }
+    out
+}
+
+/// The potential net `n` is on, with all that its wires carry; none when it is on none.
+fn potentials_on(doc: &Document, n: NetKey) -> Option<Potentials> {
+    let net = doc.connectivity().net(n)?;
+    let name = ecad_model::connectivity::wiring::net_potential(doc, net).name?;
+    Some(Arc::new((name, net.potentials.keys().copied().collect())))
+}
+
+/// The potential of a net by name, and every one its wires carry.
+type Potentials = Arc<(String, Vec<PotentialId>)>;
+
+/// What the net of a touched point was on each time it was looked at.
+#[derive(Debug, Clone, PartialEq)]
+enum Seen {
+    On(Option<Potentials>),
+    /// Not the same each time, or not known of the state before.
+    Several,
 }
 
 /// What a device's walk depends on: everything else on it changes only the sums.
@@ -422,8 +583,10 @@ fn only_figures_differ(a: &Device, b: &Device) -> bool {
 /// What a commit reaches of the tree: noted on both states.
 #[derive(Debug, Clone, Default)]
 pub struct PowerScope {
-    /// Connection points of the nets touched.
-    points: BTreeSet<ConnectionPointId>,
+    /// Connection points of the nets touched, with what those are on.
+    points: BTreeMap<ConnectionPointId, Seen>,
+    /// The nets touched, by the keys they had.
+    nets: BTreeSet<NetKey>,
     /// Devices owning a point touched directly: their sources walk again.
     owners: BTreeSet<DeviceId>,
     /// Devices whose sources are found again.
@@ -438,6 +601,8 @@ pub struct PowerScope {
     changed: BTreeSet<DeviceId>,
     /// A net with more on it than one device's own points.
     joined: bool,
+    /// The state looked at is the one after the commit.
+    after: bool,
     /// What Heat reads beside may be another: an enclosure, or where a device is.
     heat: bool,
 }
@@ -445,7 +610,10 @@ pub struct PowerScope {
 impl PowerScope {
     /// Add what `other`, a later change, reaches.
     pub(crate) fn extend(&mut self, other: PowerScope) {
-        self.points.extend(other.points);
+        for (t, on) in other.points {
+            self.see(t, on);
+        }
+        self.nets.extend(other.nets);
         self.owners.extend(other.owners);
         self.devices.extend(other.devices);
         self.through |= other.through;
@@ -454,6 +622,20 @@ impl PowerScope {
         self.changed.extend(other.changed);
         self.joined |= other.joined;
         self.heat |= other.heat;
+    }
+
+    /// The net of point `t` is `on` this.
+    fn see(&mut self, t: ConnectionPointId, on: Seen) {
+        match self.points.entry(t) {
+            Entry::Vacant(e) => {
+                e.insert(on);
+            }
+            Entry::Occupied(mut e) => {
+                if *e.get() != on {
+                    e.insert(Seen::Several);
+                }
+            }
+        }
     }
 
     /// Whether nothing it names can change the tree.
@@ -477,8 +659,15 @@ impl PowerScope {
     /// Every point of the net of `node` in `doc`.
     fn net(&mut self, doc: &Document, node: Node) {
         let conn = doc.connectivity();
-        if let Some(net) = conn.net_of(&node).and_then(|n| conn.net(n)) {
-            self.points.extend(net.connection_points.iter().copied());
+        if let Some((n, net)) = conn.net_of(&node).and_then(|n| Some((n, conn.net(n)?))) {
+            if self.nets.insert(n) || self.after {
+                let on = potentials_on(doc, n);
+                for t in &net.connection_points {
+                    // One that was not looked at before the commit was on something that is not known here.
+                    let unknown = self.after && !self.points.contains_key(t);
+                    self.see(*t, if unknown { Seen::Several } else { Seen::On(on.clone()) });
+                }
+            }
             let mut owners = net.connection_points.iter().map(|t| doc.connection_points().get(t).and_then(|x| x.device()));
             let first = owners.next().flatten();
             self.joined |= first.is_none()
@@ -510,8 +699,9 @@ impl PowerScope {
         }
     }
 
-    /// Add what one effect reaches, looked up in `doc` (call once on the state before, once after).
-    pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
+    /// Add what one effect reaches, looked up in `doc` (call once on the state before, once on the state `after`).
+    pub fn note(&mut self, doc: &Document, effect: &Effect<'_>, after: bool) {
+        self.after = after;
         if self.all {
             return;
         }
@@ -598,6 +788,21 @@ impl PowerScope {
                     }
                 }
             }
+            // Panel wires that run side by side do so no more in a cable, and a core joins the points it goes on through.
+            Effect::Cable { before, after, .. } => {
+                let on = |c: &Option<&Cable>| -> BTreeMap<CoreId, (CorePosition, Vec<ConnectionPointId>)> {
+                    c.iter().flat_map(|c| &c.cores).map(|m| (m.id, (m.position, m.through.clone()))).collect()
+                };
+                let (before, after) = (on(before), on(after));
+                for (at, through) in different(&before, &after).iter().flat_map(|id| before.get(id).into_iter().chain(after.get(id))) {
+                    if let CorePosition::Wire(w) = at {
+                        self.net(doc, Node::Wire(*w));
+                    }
+                    for t in through {
+                        self.net(doc, Node::ConnectionPoint(*t));
+                    }
+                }
+            }
             Effect::DeviceLink { .. } => {}
             // A symbol given another definition can change what its device's points are (a plain
             // terminal block to a fuse): re-walk through them. A move or a new item changes nothing.
@@ -631,7 +836,6 @@ impl PowerScope {
             | Effect::Page { .. }
             | Effect::Layer { .. }
             | Effect::Item { .. }
-            | Effect::Cable { .. }
             | Effect::Version { .. }
             | Effect::Folder { .. }
             | Effect::Standard { .. }

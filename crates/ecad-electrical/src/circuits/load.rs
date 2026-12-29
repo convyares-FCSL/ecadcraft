@@ -203,7 +203,7 @@ pub(super) struct Flows<'a> {
 
 /// The sources that current passes through with a load past them, or a power supply or transformer, that more than one source
 /// feeds: a source above can reach it twice.
-fn above_a_shared_load(tree: &LoadTree) -> BTreeSet<&SourceKey> {
+pub(super) fn above_a_shared_load(tree: &LoadTree) -> BTreeSet<&SourceKey> {
     let passes = |k: &SourceKey| tree.sources.get(k).is_some_and(|(ty, _)| ty.passes_through());
     let mut feeds: BTreeMap<DeviceId, usize> = BTreeMap::new();
     let mut parents: BTreeMap<&SourceKey, Vec<&SourceKey>> = BTreeMap::new();
@@ -499,18 +499,19 @@ impl Sums {
     }
 }
 
-/// What a change of some devices reaches of the currents. No net with a wire on it is another than it was, and no source feeds
-/// itself past others.
+/// What a change reaches of the currents. No source feeds itself past others.
 #[derive(Debug, Default)]
 pub(super) struct Reach {
-    /// The devices changed, made or taken away.
+    /// The devices that may draw another current, are fed on other nets or are connected to another supply; those made or taken away.
     pub(super) devices: BTreeSet<DeviceId>,
     /// The sources that are one of these or feed one, and all that feeds them.
     pub(super) sources: BTreeSet<SourceKey>,
     /// Every net those sources feed, and those of the incoming supply above them.
     pub(super) nets: BTreeSet<NetKey>,
-    /// A source is made or taken away, or one of these devices is one: its rating or its name may be another.
-    pub(super) circuits: bool,
+    /// The way back to a supply may be another, or a source is made or taken away or has another rating or name.
+    pub(super) returns: bool,
+    /// Wires or what they join are others.
+    pub(super) wired: bool,
 }
 
 impl NetLoads {
@@ -554,6 +555,9 @@ impl NetLoads {
                 for w in doc.connectivity().net(*n).into_iter().flat_map(|net| &net.wires) {
                     beside.remove(w);
                 }
+            }
+            if r.wired {
+                beside.retain(|w, _| doc.wires().contains_key(w));
             }
         }
         of.extend(connected(doc, tree, reach.map(|r| &r.devices)));
@@ -642,8 +646,8 @@ impl NetLoads {
         drawn.retain(|d, _| !again.as_ref().is_some_and(|of| of.contains(d)));
         drawn.extend(now);
         // Which sources feed a wire goes by the nets alone.
-        let at_once = if reach.is_some() { at_once } else { at_once::of(doc, tree, &mut directions) };
-        let returns = if same && !reach.is_some_and(|r| r.circuits) {
+        let at_once = if reach.is_some_and(|r| !r.wired) { at_once } else { at_once::of(doc, tree, &mut directions) };
+        let returns = if same && !reach.is_some_and(|r| r.returns) {
             returns
         } else {
             Returns::of(doc, tree, &|d| drawn.get(&d).map_or(0.0, |(amps, _)| *amps))
@@ -844,11 +848,6 @@ impl NetLoads {
     /// What device `c` draws: its current drawn as Power has it, or why there is none.
     pub fn drawn_by(&self, doc: &Document, c: DeviceId) -> Drawn {
         self.drawn.get(&c).map_or(Drawn::NoLoad, |d| budget::drawn(doc, c, d.clone()))
-    }
-
-    /// Whether a motor's current hangs on what its wires come from, however far back.
-    pub(crate) fn follow_a_motor(&self) -> bool {
-        self.drawn.values().any(|(_, from)| matches!(from, CurrentFrom::Motor { .. } | CurrentFrom::MotorNoCurrent))
     }
 
     /// The devices whose current `self` and `other` have different.

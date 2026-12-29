@@ -1,6 +1,7 @@
 //! What an edit works out again of the power and the currents: the circuits it reaches, whatever the size of the project;
 //! and what is kept is what the whole project worked out from scratch gives.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use ecad_electrical::circuits::load::NetLoads;
@@ -9,12 +10,19 @@ use ecad_electrical::dev::worked_out;
 use ecad_electrical::views::{EngineInputs, Pending, Views};
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::default_potential_id;
-use ecad_model::geometry::units::{Amps, MilliAmps, Percent, Volts, Watts};
+use ecad_model::document::book::Place;
+use ecad_model::document::project::DesignationEntry;
+use ecad_model::geometry::units::{Amps, Celsius, MilliAmps, Percent, Volts, Watts};
 use ecad_model::objects::devices::{
     Breaker, Control, Load, Motor, MotorKind, Operator, OperatorKind, Output, PowerSupply, Protection, Psu, Sensing, Sensor, Switching,
 };
+use ecad_model::objects::panel::{Size2, Size3};
 use ecad_model::objects::plc::{PlcNode, PlcSlot, PlcType};
+use ecad_model::objects::power::{EnclosureHeat, HeatTransfer};
 use ecad_model::*;
+use serde_json::json;
+
+use crate::common::H;
 
 const OUT: Option<PointRole> = Some(PointRole::Output);
 const IN: Option<PointRole> = Some(PointRole::Supply);
@@ -135,10 +143,73 @@ impl P {
     }
 
     fn wire(&mut self, a: ConnectionPointId, b: ConnectionPointId, on: Option<&str>) -> WireId {
-        let (id, conductor) = (WireId(self.id()), ConductorId(self.id()));
-        let wire = Wire { potential: on.map(default_potential_id), ..Wire::new(NetId(1), conductor, a, b) };
-        self.edit(vec![Op::CreateWire { id, wire }]);
+        let (id, op) = self.drawn(a, b, on);
+        self.edit(vec![op]);
         id
+    }
+
+    fn drawn(&mut self, a: ConnectionPointId, b: ConnectionPointId, on: Option<&str>) -> (WireId, Op) {
+        let (id, conductor) = (WireId(self.id()), ConductorId(self.id()));
+        (id, Op::CreateWire { id, wire: Wire { potential: on.map(default_potential_id), ..Wire::new(NetId(1), conductor, a, b) } })
+    }
+
+    fn deleted(&self, id: WireId) -> Op {
+        Op::DeleteWire { id, wire: self.doc().wires()[&id].clone() }
+    }
+
+    fn wires_at(&self, t: ConnectionPointId) -> Vec<WireId> {
+        self.doc().wires().iter().filter(|(_, w)| w.ends.contains(&t)).map(|(id, _)| *id).collect()
+    }
+
+    fn point(&self, id: DeviceId, label: &str) -> ConnectionPointId {
+        self.doc().connection_points_of(id).find(|(_, x)| x.label.as_deref() == Some(label)).unwrap().0
+    }
+
+    /// Device `id` taken away with the wires on it.
+    fn cut_out(&self, id: DeviceId) -> Vec<Op> {
+        let on: Vec<_> = self.doc().connection_points_of(id).map(|(t, x)| (t, x.clone())).collect();
+        let wires: BTreeSet<WireId> = on.iter().flat_map(|(t, _)| self.wires_at(*t)).collect();
+        let wires = wires.into_iter().map(|w| self.deleted(w));
+        let points = on.into_iter().map(|(id, connection_point)| Op::RemoveConnectionPoint { id, connection_point });
+        wires.chain(points).chain([Op::DeleteDevice { id, device: self.doc().devices()[&id].clone() }]).collect()
+    }
+
+    /// A contact placed on wire `id`, which becomes two.
+    fn split(&mut self, id: WireId) -> Vec<Op> {
+        let Wire { ends: [a, b], potential, .. } = self.doc().wires()[&id].clone();
+        let (_, on, mut ops) = self.made(DeviceType::Switching(OperatorKind::Manual.empty()), &[("13", None), ("14", None)]);
+        ops.push(self.deleted(id));
+        for (a, b, on) in [(a, on[0], potential), (on[1], b, None)] {
+            let (_, mut op) = self.drawn(a, b, None);
+            if let Op::CreateWire { wire, .. } = &mut op {
+                wire.potential = on;
+            }
+            ops.push(op);
+        }
+        ops
+    }
+
+    fn with_role(&self, id: ConnectionPointId, role: Option<PointRole>) -> Op {
+        let before = self.doc().connection_points()[&id].clone();
+        Op::ModifyConnectionPoint { id, after: ConnectionPoint { role, ..before.clone() }, before }
+    }
+
+    /// An enclosure that loses 2 W for each kelvin, with every device made so far in it.
+    fn enclose(&mut self) {
+        let at = LocationId(self.id());
+        let location = Location::new(at, ListTag::new("+CAB1").unwrap());
+        let heat = EnclosureHeat { ambient: Some(Celsius(30.0)), transfer: Some(HeatTransfer::Typed(2.0)), ..EnclosureHeat::default() };
+        let mut enclosure = Enclosure::new(at, Size3::new(800.0, 1200.0, 300.0), Size2::new(730.0, 1130.0));
+        enclosure.heat = Some(heat);
+        let id = EnclosureId(self.id());
+        let mut ops = vec![Op::AddDesignation(DesignationEntry::Location(location)), Op::CreateEnclosure { id, enclosure }];
+        for c in self.doc().devices().keys().copied().collect::<Vec<_>>() {
+            ops.push(self.change(c, |d| {
+                d.location = Place::manual(Some(at));
+                d.datasheet.power.heat_loss = Some(Watts(3.0));
+            }));
+        }
+        self.edit(ops);
     }
 
     fn change(&mut self, id: DeviceId, change: impl FnOnce(&mut Device)) -> Op {
@@ -174,7 +245,7 @@ fn drawing(i: usize) -> Load {
     }
 }
 
-/// What each edit of a device works out, by name, in a project of `devices`.
+/// What each edit of a device or a wire works out, by name, in a project of `devices`.
 fn worked_out_by_each(devices: usize) -> Vec<(&'static str, u64)> {
     let mut p = P::new(devices / 2 - 1);
     let loads: Vec<DeviceId> = p.doc().devices().iter().filter(|(_, d)| matches!(d.device_type, DeviceType::Load(_))).map(|(c, _)| *c).collect();
@@ -198,12 +269,45 @@ fn worked_out_by_each(devices: usize) -> Vec<(&'static str, u64)> {
         d.device_type = DeviceType::Protection(Protection::Mcb(Breaker { rated_current: Some(Amps(6.0)), ..Breaker::default() }));
     });
     out.push(("a breaker rated", p.edit(vec![op])));
-    p.check("after them all");
+    p.check("after the edits of devices");
+
+    // The last of the chain, drawn as a device is: placed, then wired to what is there.
+    let (rail, back) = (p.point(breakers[breakers.len() - 1], "1"), p.point(loads[loads.len() - 1], "X2"));
+    let ((q, on_q), (x, on_x)) = (p.breaker(2.0), p.load(1));
+    for (name, a, b, on) in [
+        ("a breaker wired to its load", on_q[1], on_x[0], None),
+        ("the load wired to 0V", back, on_x[1], Some("0V")),
+        ("the breaker wired to 24V", rail, on_q[0], Some("24V")),
+    ] {
+        let (_, op) = p.drawn(a, b, on);
+        out.push((name, p.edit(vec![op])));
+    }
+    let feed = p.wires_at(on_q[0])[0];
+    let op = p.deleted(feed);
+    out.push(("its feed deleted", p.edit(vec![op])));
+    out.push(("the same undone, the feed back", p.undo()));
+    let lead = p.wires_at(on_x[0])[0];
+    let moved = vec![p.deleted(lead), p.drawn(on_q[1], p.point(new, "X1"), None).1];
+    out.push(("a wire moved to another load", p.edit(moved)));
+    out.push(("the same undone, the wire back", p.undo()));
+    let ops = p.split(lead);
+    out.push(("a contact placed on a wire", p.edit(ops)));
+    let op = p.change(x, |d| d.device_type = DeviceType::Motor(motor(1)));
+    out.push(("a wired load made a motor", p.edit(vec![op])));
+    let op = p.with_role(on_q[1], None);
+    out.push(("a point's role taken away", p.edit(vec![op])));
+    out.push(("the same undone, the role back", p.undo()));
+    let ops = p.cut_out(q);
+    out.push(("a wired breaker deleted", p.edit(ops)));
+    out.push(("the same undone, the breaker back", p.undo()));
+    let ops = p.cut_out(loads[3]);
+    out.push(("a load in the middle deleted, its 0V with it", p.edit(ops)));
+    p.check("after the edits of wires");
     out
 }
 
 #[test]
-fn an_edit_of_a_device_works_out_the_circuits_it_reaches_alone() {
+fn an_edit_of_a_device_or_a_wire_works_out_the_circuits_it_reaches_alone() {
     let (few, many) = (worked_out_by_each(40), worked_out_by_each(400));
     println!("{few:?}\n{many:?}");
     assert_eq!(few, many, "as much in a project of 40 devices as in one of 400");
@@ -259,7 +363,31 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
     let points: Vec<ConnectionPointId> = doc.connection_points().keys().copied().collect();
     let wires: Vec<WireId> = doc.wires().keys().copied().collect();
     let amps = |rng: &mut Rng| (rng.below(4) > 0).then(|| Amps((1 + rng.below(80)) as f64 / 8.0));
-    match rng.below(12) {
+    match rng.below(17) {
+        12 | 13 => {
+            let id = wires[rng.below(wires.len())];
+            Some(p.split(id))
+        }
+        14 => Some(p.cut_out(devices[rng.below(devices.len())])),
+        15 => {
+            let role = [None, IN, OUT][rng.below(3)];
+            let id = points[rng.below(points.len())];
+            (doc.connection_points()[&id].role != role).then(|| vec![p.with_role(id, role)])
+        }
+        16 => {
+            let id = devices[rng.below(devices.len())];
+            let i = rng.below(9);
+            let to = match rng.below(5) {
+                0 => DeviceType::General,
+                1 => DeviceType::Motor(motor(i)),
+                2 => DeviceType::Switching(coil(i)),
+                3 => DeviceType::Switching(OperatorKind::Manual.empty()),
+                _ => DeviceType::Load(drawing(i)),
+            };
+            // A node's slots are taken off it first.
+            let node = matches!(doc.devices()[&id].device_type, DeviceType::PlcNode(_));
+            (!node).then(|| vec![p.change(id, |d| d.device_type = to)])
+        }
         0 => Some(p.made(DeviceType::Load(drawing(rng.below(9))), &[("X1", None), ("X2", None)]).2),
         1 => {
             let mcb = Breaker { rated_current: amps(rng), ..Breaker::default() };
@@ -326,6 +454,7 @@ fn any_edit(p: &mut P, rng: &mut Rng) -> Option<Vec<Op>> {
 
 fn many_edits(seed: u64, edits: usize) {
     let (mut p, mut rng) = (P::new(6), Rng(seed));
+    p.enclose();
     p.check("as built");
     let mut undone = 0;
     for i in 0..edits {
@@ -356,4 +485,81 @@ fn what_is_kept_is_what_the_whole_project_gives_over_many_seeds() {
     for seed in 1..=60 {
         many_edits(seed * 0x9e37_79b9, 120);
     }
+}
+
+#[test]
+fn two_wires_that_run_together_do_so_no_more_in_a_cable() {
+    let mut p = P::new(2);
+    let before = p.doc().settings().clone();
+    let mut after = before.clone();
+    for row in after.wiring.potentials.iter_mut().filter(|row| ["L1", "L2"].contains(&row.name.as_str())) {
+        row.supply = Some(Supply::Ac1 { line_to_neutral: Volts(230.0), line_to_line: Some(Volts(400.0)), frequency: None });
+    }
+    p.edit(vec![Op::SetProjectSettings { before, after }]);
+    let (_, feed) = p.device(DeviceType::General, &[("1", None), ("2", None), ("3", None)]);
+    let mcb = DeviceType::Protection(Protection::Mcb(Breaker::default()));
+    let (_, q) = p.device(mcb, &[("1", IN), ("3", IN), ("2", OUT), ("4", OUT)]);
+    let (_, s) = p.device(DeviceType::Switching(OperatorKind::Manual.empty()), &[("1", None), ("2", None), ("3", None), ("4", None)]);
+    p.wire(feed[0], q[0], Some("L1"));
+    p.wire(feed[1], q[1], Some("L2"));
+    let run = [p.wire(q[2], s[0], None), p.wire(q[3], s[2], None)];
+    for (i, from) in [(0, s[1]), (2, s[3])] {
+        let (_, x) = p.load(i);
+        p.wire(from, x[0], None);
+        p.wire(feed[2], x[1], Some("N"));
+    }
+    p.check("as drawn");
+    let mut cable = Cable::default();
+    for w in run {
+        cable.add_core(Core::on_wire(w, None));
+    }
+    let id = CableId(p.id());
+    p.edit(vec![Op::CreateCable { id, cable }]);
+    p.check("in a cable");
+    p.undo();
+    p.check("out of it again");
+}
+
+/// What each command of drawing one more circuit works out, by name, on a page of `circuits`: each a breaker with a lamp on it.
+fn worked_out_by_commands(circuits: usize) -> Vec<(&'static str, u64)> {
+    ecad_model::document::ledger::set_verify_every(1_000_000);
+    let mut h = H::new(0x0255_0909);
+    let circuit = |h: &mut H, x: f64| {
+        h.run("place", json!({"symbol": "mcb1", "at": [x, 100.0]})).unwrap();
+        h.run("place", json!({"symbol": "lamp", "at": [x, 40.0]})).unwrap()["device"].clone()
+    };
+    for i in 0..circuits {
+        let x = 20.0 + 20.0 * i as f64;
+        let lamp = circuit(&mut h, x);
+        h.run("setprop", json!({"device": lamp, "key": "rating.current", "value": "2 A"})).unwrap();
+        h.wire_pp(&[(x, 95.0), (x, 45.0)]).unwrap();
+    }
+    h.run("checks", json!({})).unwrap();
+    let mut out = Vec::new();
+    let x = 20.0 + 20.0 * circuits as f64;
+    let mut count = |h: &mut H, name: &'static str, run: &mut dyn FnMut(&mut H)| {
+        let before = worked_out();
+        run(h);
+        h.cfg(|p| p.catch_up());
+        out.push((name, worked_out() - before));
+        h.checks_as_built(name);
+    };
+    count(&mut h, "a breaker and a lamp placed", &mut |h| drop(circuit(h, x)));
+    count(&mut h, "the wire between them", &mut |h| drop(h.wire_pp(&[(x, 95.0), (x, 45.0)]).unwrap()));
+    count(&mut h, "a push button placed on the wire", &mut |h| {
+        let wires = h.doc().wires().len();
+        h.run("place", json!({"symbol": "pbno", "at": [x, 70.0]})).unwrap();
+        assert_eq!(h.doc().wires().len(), wires + 1, "the wire is two");
+    });
+    count(&mut h, "the same undone", &mut |h| drop(h.run("undo", json!({})).unwrap()));
+    count(&mut h, "the wire undone", &mut |h| drop(h.run("undo", json!({})).unwrap()));
+    out
+}
+
+#[test]
+fn drawing_and_wiring_a_device_by_command_works_out_its_own_circuit_alone() {
+    let (few, many) = (worked_out_by_commands(3), worked_out_by_commands(12));
+    println!("{few:?}\n{many:?}");
+    assert_eq!(few, many, "as much beside 12 circuits as beside 3");
+    assert!(few.iter().all(|(_, n)| *n > 0), "{few:?}");
 }

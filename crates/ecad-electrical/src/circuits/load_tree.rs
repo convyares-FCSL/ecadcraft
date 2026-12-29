@@ -144,6 +144,9 @@ pub struct Walk {
     pub fed_on: BTreeMap<NetKey, NetKey>,
     /// Its outputs, and the points it would have crossed to, on a return or an earth: it goes on there once the net is neither.
     pub shut: BTreeSet<ConnectionPointId>,
+    /// The nets it came to and left out again: past a net an output is fed on, or by an output that is fed by another. What
+    /// changes there may change the walk.
+    pub looked_at: BTreeSet<NetKey>,
 }
 
 impl Walk {
@@ -607,6 +610,21 @@ pub(super) fn may_lead_to(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<Connecti
     }
 }
 
+/// The points of device `c` from which a way back to a potential may come out at its point `t`: those a contact, a terminal, a
+/// plug or a pole joins to it, and every other one of a protective device.
+pub(super) fn may_be_past(doc: &Paths<'_>, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+    if overcurrent(doc, c).is_some() {
+        return doc.connection_points_of(c).map(|(x, _)| x).filter(|x| *x != t).collect();
+    }
+    let mut out = if let super::trace::Step::Cross(to) = super::trace::step(doc, t) { to } else { Vec::new() };
+    if let Some(strip) = doc.strip(c) {
+        out.extend(strip.terminals.get(&t).into_iter().flat_map(|all| all.iter().copied()).filter(|x| *x != t));
+    } else if crossed(doc, c) {
+        out.extend(contact_points(doc, t));
+    }
+    out
+}
+
 /// Whether net `n` carries a `return` or `earth` potential, or with none is the return of a PLC slot's channels.
 pub(super) fn not_walked(doc: &Document, n: NetKey) -> bool {
     let Some(net) = doc.connectivity().net(n) else { return true };
@@ -807,6 +825,7 @@ pub(super) fn walk_source(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> W
         let net = |p: &ConnectionPointId| conn.net_of(&Node::ConnectionPoint(*p));
         let poles = own_poles(doc, key, ty, &outs);
         walk_from(doc, Some(key), &outs, &poles, outs.iter().filter_map(net), &mut walk);
+        let (came_to, shut) = (walk.nets.clone(), walk.shut.clone());
         let mut guessed = false;
         // A pole fed by the source itself, through another of its poles, gives out what that one does. Reached back through
         // the net that feeds the other pole, it is fed there and not by it.
@@ -845,7 +864,9 @@ pub(super) fn walk_source(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> W
         if !guessed {
             walk.leave_out_what_feeds_it(fed_on(doc, key, ty, &outs, &poles));
         }
+        walk.shut.extend(shut);
         walk.shut.extend(outs.iter().filter(|p| net(p).is_some_and(|n| doc.not_walked(n))));
+        walk.looked_at = came_to.into_iter().filter(|n| !walk.nets.contains(n)).collect();
     }
     walk
 }
