@@ -55,7 +55,11 @@ fn in_millimetres(e: &Entry) -> bool {
 
 /// The length `mm` of `e` with the project's unit: `12.5 mm`, `0.4921 in`.
 fn length_text(e: &Entry, mm: f64, unit: LengthUnit) -> String {
-    let unit = if in_millimetres(e) { LengthUnit::Millimetre } else { unit };
+    millimetres_text(mm, if in_millimetres(e) { LengthUnit::Millimetre } else { unit })
+}
+
+/// The length `mm` in `unit`, with its sign: `80 mm`, `3.1496 in`.
+pub(crate) fn millimetres_text(mm: f64, unit: LengthUnit) -> String {
     let places = match unit {
         LengthUnit::Millimetre => 3,
         LengthUnit::Inch => 4,
@@ -70,23 +74,31 @@ fn length_text(e: &Entry, mm: f64, unit: LengthUnit) -> String {
 /// A length outside the range `e` may have, which is said in the project's unit.
 pub(crate) fn typed_value(e: &Entry, typed: &str, unit: LengthUnit) -> Result<String, CmdError> {
     let Kind::Length { min, max } = e.kind else { return Ok(typed.to_string()) };
-    let t = typed.trim().replace(',', ".");
-    let lower = t.to_lowercase();
-    let (number, unit) = [LengthUnit::Millimetre, LengthUnit::Inch]
-        .into_iter()
-        .find_map(|u| lower.strip_suffix(u.sign()).map(|n| (n.trim(), u)))
-        .unwrap_or((lower.as_str(), if in_millimetres(e) { LengthUnit::Millimetre } else { unit }));
-    // A few digits of an inch are not a whole number of tenths of a millimetre: rounded to the micrometre.
-    let mm = ecad_canvas::session::parse_distance(number).map(|v| (v / unit_scale(unit) * 1000.0).round() / 1000.0);
-    // The ends of the range as they are said in inches count as in it.
-    const NEAR: f64 = 0.005;
-    match mm.filter(|x| (min - NEAR..=max + NEAR).contains(x)) {
-        Some(x) => Ok(x.clamp(min, max).to_string()),
+    let (mm, unit) = typed_millimetres(typed, if in_millimetres(e) { LengthUnit::Millimetre } else { unit });
+    match mm.and_then(|x| in_range(x, &(min..=max))) {
+        Some(x) => Ok(x.to_string()),
         None => Err(CmdError::refused(crate::text::format_id(
             "settings.standards_list.length_range",
             &[("setting", crate::text::label(e.label).to_string()), ("from", length_text(e, min, unit)), ("to", length_text(e, max, unit))],
         ))),
     }
+}
+
+/// The length typed, in millimetres, and the unit it was typed in: the one it names, else `unit`. No length when it is none.
+pub(crate) fn typed_millimetres(typed: &str, unit: LengthUnit) -> (Option<f64>, LengthUnit) {
+    let lower = typed.trim().replace(',', ".").to_lowercase();
+    let (number, unit) = [LengthUnit::Millimetre, LengthUnit::Inch]
+        .into_iter()
+        .find_map(|u| lower.strip_suffix(u.sign()).map(|n| (n.trim(), u)))
+        .unwrap_or((lower.as_str(), unit));
+    // A few digits of an inch are not a whole number of tenths of a millimetre: rounded to the micrometre.
+    (ecad_canvas::session::parse_distance(number).map(|v| (v / unit_scale(unit) * 1000.0).round() / 1000.0), unit)
+}
+
+/// `mm` when it is in `range`. The ends of the range as they are said in inches count as in it.
+pub(crate) fn in_range(mm: f64, range: &std::ops::RangeInclusive<f64>) -> Option<f64> {
+    const NEAR: f64 = 0.005;
+    (range.start() - NEAR..=range.end() + NEAR).contains(&mm).then(|| mm.clamp(*range.start(), *range.end()))
 }
 
 /// A value as shown: a length with its unit, the project's (`unit`).

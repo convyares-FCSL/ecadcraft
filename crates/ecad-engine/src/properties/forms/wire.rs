@@ -3,7 +3,7 @@
 use super::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
-use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pixel, pt, read, v2};
+use crate::pointer::pick::{can_start, capture_at, connection_point_for, from_cursor, in_range, pick_radius, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, capture_says, line_kind, preview_entity, ring_kind};
 use crate::wires::in_line::Meets;
 use ecad_canvas::doc::{Entity, EntityKind};
@@ -11,15 +11,18 @@ use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
+use ecad_electrical::wires::ON_WIRE;
 use ecad_electrical::wires::cut_words::through_said;
 use ecad_model::Pt;
 use serde_json::{Value, json};
 
 /// `wire`: click points; each run between clicks is orthogonal, its corner picked by the mouse and kept off the bodies
 /// of the symbols its ends are on; an end on a connection point attaches. A click on a connection point after the
-/// first point commits the wire and starts the next one there; a double-click or Enter commits it with an open end.
-/// A double-click on the connection point the next one starts from drops that start; Enter there, or Esc, ends. The next
-/// wire never runs across the symbol it starts on: clicking another of that symbol's points starts a wire there instead.
+/// first point commits the wire and starts the next one there, and one on another wire commits it with nothing begun; a
+/// double-click or Enter commits it with an open end. Esc and Undo take back the last click and its corners; with no point
+/// left Esc ends the tool. A double-click on the connection point the next one starts from drops that start too, and Enter
+/// there ends. The next wire never runs across the symbol it starts on: clicking another of that symbol's points starts a
+/// wire there instead.
 pub(crate) fn wire(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     // Joining starts on (the registered default) every time the tool starts.
@@ -39,6 +42,8 @@ struct Wire {
     first_point: Option<ecad_model::ConnectionPointId>,
     /// The first point is where the last wire ended on a connection point: the next wire starts there.
     chained: bool,
+    /// Where the last wire ended on another one: the second click of a double-click there starts nothing.
+    ended: Option<Pt>,
     /// Asking for the potential of new wires.
     asking_potential: bool,
     /// Ends that meet other wires join them (the Join keyword turns it off).
@@ -47,6 +52,13 @@ struct Wire {
     /// for this run of the tool (`None`: auto, from the potential).
     asking_wire_type: bool,
     wire_type: Option<String>,
+}
+
+/// Where a click lands: the place, its connection point, and whether it is on another wire that the end joins.
+struct Landing {
+    at: Pt,
+    point: Option<ecad_model::ConnectionPointId>,
+    wire: bool,
 }
 
 /// Said when a click goes on from a point just reached to another point of the same symbol.
@@ -77,12 +89,30 @@ impl Wire {
         .unwrap_or(false)
     }
 
-    /// The open end of another wire within the pick radius of `p`.
-    fn open_end(&self, s: &Session, p: Vec2) -> Option<Pt> {
-        let tol = crate::pointer::pick::pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
-        read(s, |proj, page| Ok(ecad_electrical::wires::joining::open_end_near(proj.ledger.document(), page, pt(p), tol, &quiet_on(proj, page))))
-            .ok()
-            .flatten()
+    /// The place on another wire a click at `p` lands on: an open end near it, else the wire's nearest place. None with Join
+    /// off. A typed point is on a wire only where it lies on it.
+    fn on_wire(&self, s: &Session, p: Vec2) -> Option<Pt> {
+        if !self.join || !in_range(p) {
+            return None;
+        }
+        let near = pick_radius(s).unwrap_or(ON_WIRE).max(ON_WIRE);
+        let along = if from_cursor(s, p) { near } else { ON_WIRE };
+        read(s, |proj, page| {
+            let doc = proj.ledger.document();
+            let end = ecad_electrical::wires::joining::open_end_near(doc, page, pt(p), near, &quiet_on(proj, page));
+            Ok(end.or_else(|| ecad_electrical::wires::placing::route_at(doc, page, pt(p), along, None).map(|on| on.at)))
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// Where a click at `p` lands.
+    fn landing(&self, s: &Session, p: Vec2) -> Landing {
+        if let Some((t, at, _)) = connection_point_for(s, p) {
+            return Landing { at, point: Some(t), wire: false };
+        }
+        let on = self.on_wire(s, p);
+        Landing { at: on.unwrap_or_else(|| pt(p)), point: None, wire: on.is_some() }
     }
 
     fn finish(&mut self, s: &mut Session) -> R<Step> {
@@ -253,12 +283,10 @@ impl Wire {
                 if !in_range(p) {
                     return Err(other(OUT_OF_RANGE));
                 }
-                let (q, target) = match connection_point_for(s, p) {
-                    Some((t, at, _)) => (at, Some(t)),
-                    // A click near another wire's open end lands on it.
-                    None if self.join => (self.open_end(s, p).unwrap_or_else(|| pt(p)), None),
-                    None => (pt(p), None),
-                };
+                let Landing { at: q, point: target, wire } = self.landing(s, p);
+                if self.ended.take().is_some_and(|e| e.near(q, 1e-9)) {
+                    return Ok(Step::Continue);
+                }
                 // The same point again (a double-click) ends the line there, with an open end; it never
                 // adds a zero-length segment. On the point a wire just ended on, it ends the chain.
                 if self.points.last().is_some_and(|l| l.near(q, 1e-12)) {
@@ -313,31 +341,27 @@ impl Wire {
                     self.first_point = target;
                     return Ok(Step::Continue);
                 }
-                let Some(t) = target else { return Ok(Step::Continue) };
-                // On a connection point: the wire is drawn, and the next starts there.
+                if target.is_none() && !wire {
+                    return Ok(Step::Continue);
+                }
+                // On a connection point the wire is drawn, and the next starts there; on another wire nothing is begun.
                 let step = self.finish(s)?;
-                if self.points.is_empty() {
+                if !self.points.is_empty() {
+                    return Ok(step);
+                }
+                if target.is_none() {
+                    self.ended = Some(q);
+                } else {
                     self.points.push(q);
                     self.corner.push(false);
                     self.first_on_connection_point = true;
-                    self.first_point = Some(t);
+                    self.first_point = target;
                     self.chained = true;
                 }
                 Ok(step)
             }
             Input::Keyword(k) if k == "Undo" => {
-                // The last click, and the corner it put in.
-                self.points.pop();
-                self.corner.pop();
-                while self.corner.last() == Some(&true) {
-                    self.points.pop();
-                    self.corner.pop();
-                }
-                if self.points.is_empty() {
-                    self.first_on_connection_point = false;
-                    self.first_point = None;
-                    self.chained = false;
-                }
+                self.back(s);
                 Ok(Step::Continue)
             }
             Input::Enter => match self.points.len() {
@@ -359,12 +383,11 @@ impl Wire {
     /// The line with its next click at `cursor`; `None` where that click starts another wire.
     fn path(&self, s: &Session, cursor: Vec2) -> Option<Vec<Pt>> {
         let last = self.points.last().filter(|_| in_range(cursor))?;
-        let captured = capture_at(s, cursor);
-        if self.back_across(s, captured.as_ref().map(|c| c.connection_point)) {
+        let to = self.landing(s, cursor);
+        if self.back_across(s, to.point) {
             return None;
         }
-        let to = captured.as_ref().map_or(pt(cursor), |c| c.at);
-        let run = self.corners(s, *last, to, pt(cursor), captured.map(|c| c.connection_point));
+        let run = self.corners(s, *last, to.at, pt(cursor), to.point);
         let before = self.points.iter().copied().take(self.points.len() - 1);
         Some(before.chain([run.start]).chain(run.corners).chain([run.end]).collect())
     }
@@ -380,18 +403,11 @@ impl Wire {
     /// open end joins it (`join`), one on its interior or on two or more ends lands on it (a T), and a refused merge says
     /// why; with Join off, nothing.
     fn meets(&self, s: &Session, cursor: Vec2) -> Option<(Pt, String, bool)> {
-        if !self.join || !in_range(cursor) {
-            return None;
-        }
         pixel(s)?;
-        let tol = crate::pointer::pick::pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
+        let at = self.on_wire(s, cursor)?;
         let potential = wire_potential(s);
         let seen = read(s, |p, page| {
-            let doc = p.ledger.document();
-            let quiet = quiet_on(p, page);
-            let at = ecad_electrical::wires::joining::open_end_near(doc, page, pt(cursor), tol, &quiet)
-                .or_else(|| ecad_electrical::wires::placing::route_at(doc, page, pt(cursor), tol, None).map(|on| on.at));
-            Ok(at.and_then(|at| ecad_electrical::wires::joining::join_preview(doc, page, at, &quiet, potential.as_deref())))
+            Ok(ecad_electrical::wires::joining::join_preview(p.ledger.document(), page, at, &quiet_on(p, page), potential.as_deref()))
         });
         seen.ok().flatten()
     }
@@ -428,12 +444,12 @@ impl Interactive for Wire {
             }
             Some(last) => {
                 // With a segment drawn, the prompt says what Enter and Esc do to it: Enter keeps
-                // the line with an open end here, Esc drops the line not finished yet.
+                // the line with an open end here, Esc takes back its last corner.
                 let text = match (self.points.len() >= 2, self.join) {
                     (false, true) => "Specify next point",
                     (false, false) => "Specify next point (join off)",
-                    (true, true) => "Specify next point (double-click or Enter: end the line here; Esc: drop it)",
-                    (true, false) => "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it)",
+                    (true, true) => "Specify next point (double-click or Enter: end the line here; Esc: one corner back)",
+                    (true, false) => "Specify next point (join off; double-click or Enter: end the line here; Esc: one corner back)",
                 };
                 Prompt::new(text, Accept::POINT).kw(&["Potential", "Undo", "Join"]).base(v2(*last))
             }
@@ -442,7 +458,26 @@ impl Interactive for Wire {
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "wire", |s| self.step(s, i))
     }
-    /// Esc, or another tool starting, with a line begun: it is dropped, and the person is told so.
+    /// Closes a question, or takes back the last click and the corners it put in.
+    fn back(&mut self, _s: &mut Session) -> bool {
+        if self.asking_potential || self.asking_wire_type {
+            (self.asking_potential, self.asking_wire_type) = (false, false);
+            return true;
+        }
+        if self.points.pop().is_none() {
+            return false;
+        }
+        self.corner.pop();
+        while self.corner.last() == Some(&true) {
+            self.points.pop();
+            self.corner.pop();
+        }
+        if self.points.is_empty() {
+            self.restart();
+        }
+        true
+    }
+    /// Another tool starting with a line begun: it is dropped, and the person is told so.
     fn cancelled(&mut self, s: &mut Session) {
         match self.points.len() {
             0 => {}

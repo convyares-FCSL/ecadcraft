@@ -23,6 +23,8 @@ pub struct Colours {
     pub near: Color32,
     /// The mark of the point the cursor takes, its paths, and the rectangle that selects what it touches.
     pub attached: Color32,
+    /// The line of a measure, its parts and their lengths.
+    pub measure: Color32,
     /// The ground of the boxes and notes by the pointer.
     pub ground: Color32,
     /// Their edge.
@@ -54,6 +56,7 @@ impl Colours {
             held: ink,
             near: ink,
             attached: ink,
+            measure: ink,
             ground: paper,
             edge: ink,
             field: paper,

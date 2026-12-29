@@ -81,7 +81,7 @@ text changes. Each run is its own commit.
 
 Headless tests in `ecad-app` (`settings::languages`) draw the app in French and German:
 
-- one opens the frame, every tool strip flyout, the Project menu, the + Page list and every Settings section,
+- one opens the frame, every tool strip flyout, the Project menu, New page and every Settings section,
   and fails on any word drawn there (a widget's name or painted text) that is an English message with a
   translation of its own. A new screen with words that skip `tr!` or `text::label` shows up here, whatever the
   guard could see;

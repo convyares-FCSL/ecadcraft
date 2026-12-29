@@ -114,7 +114,7 @@ impl crate::shell::app::App {
     }
 
     /// The wheel's and intent line's part of the main view, each frame after the page: open the wheel on a right
-    /// press over the page while no tool runs, draw it and act on it; then the intent line.
+    /// press over the page while no tool runs, draw it and act on it; then the tool card and the intent line.
     pub(crate) fn wheel_frame(&mut self, ui: &mut egui::Ui) {
         // The page view reports an idle right-click too; the press below is what opens the wheel.
         let _ = self.cad.take_secondary_click();
@@ -135,8 +135,7 @@ impl crate::shell::app::App {
             }
         }
         self.show_wheel(&ctx);
-        self.placing_frame(ui);
-        self.builder_frame(ui);
+        self.tool_card_frame(ui);
         self.intent_frame(ui);
         self.conflicts_frame(ui);
         self.shell.tools.was_running = self.cad.session.running.is_some();
@@ -369,7 +368,19 @@ impl crate::shell::app::App {
         target.kind == ObjectKind::Text && target.handles.first().and_then(|h| layer(*h)) == Some(ecad_engine::styles::draw::HIDDEN_LAYER)
     }
 
-    /// The page row's wheel (the Pages tab's right-click).
+    /// Show `page` (else the page open) with nothing selected, and its properties.
+    pub(crate) fn show_page_properties(&mut self, page: Option<PageId>) -> Result<(), AppError> {
+        if let Some(pg) = page
+            && (self.panel.active != Some(pg) || self.shell.no_page)
+        {
+            self.pick_page(pg)?;
+        }
+        self.cad.session.set_selection(Vec::new());
+        self.open_properties();
+        Ok(())
+    }
+
+    /// The wheel of a page's button in the bottom bar.
     pub fn open_page_wheel(&mut self, page: PageId, at: egui::Pos2) {
         let name = self
             .panel
@@ -986,15 +997,7 @@ impl crate::shell::app::App {
                     self.give_object(t).ok_or(AppError::refused("no text"))??;
                 }
             }
-            App::PageProperties => {
-                if let Some(pg) = page
-                    && (self.panel.active != Some(pg) || self.shell.no_page)
-                {
-                    self.pick_page(pg)?;
-                }
-                self.cad.session.set_selection(Vec::new());
-                self.open_properties();
-            }
+            App::PageProperties => self.show_page_properties(page)?,
             App::PageRow => {
                 self.set_left_tab(LeftTab::Pages);
                 if let Some(pg) = page {
@@ -1008,15 +1011,11 @@ impl crate::shell::app::App {
                 self.pick_page(page.ok_or(AppError::refused("no page"))?)?;
             }
             App::NewPage => {
-                // From a page row in a folder: a new page in that folder (as the row's menu did).
-                let folder = target
-                    .filter(|t| t.kind == ObjectKind::PageRow)
-                    .and_then(|t| t.page)
-                    .and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg).and_then(|r| r.folder));
-                self.panel_action(match folder {
-                    Some(f) => crate::pages::project_panel::Action::NewPageIn(Some(f)),
-                    None => crate::pages::project_panel::Action::New,
-                });
+                // From a page row: a new page in that page's folder.
+                let row = target.filter(|t| t.kind == ObjectKind::PageRow).and_then(|t| t.page);
+                let row = row.and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg));
+                let folder = row.map_or_else(|| self.panel.target_folder(), |r| r.folder);
+                self.panel_action(crate::pages::project_panel::Action::NewPage(folder));
             }
             App::DuplicatePage => {
                 self.panel_action(crate::pages::project_panel::Action::DuplicatePage(page.ok_or(AppError::refused("no page"))?));

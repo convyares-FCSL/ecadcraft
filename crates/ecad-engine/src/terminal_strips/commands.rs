@@ -102,6 +102,7 @@ pub(crate) fn place_level(
         if let Some(l) = &land {
             ops.extend(l.ops.clone());
         }
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut ops)?;
         // The place proposes for the strip.
         let proposed = crate::symbols::draw::plan_place(p, &ops, modes, c, page, origin, None).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
@@ -148,6 +149,7 @@ pub(crate) fn place_level(
             connection_points,
             split,
             message,
+            joined_in_line: ecad_electrical::wires::cut_words::in_line(p.ledger.document(), &across),
             proposed,
         })
     })?;

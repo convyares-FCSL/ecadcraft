@@ -34,6 +34,7 @@ pub enum Dialog {
     Release,
     ProjectProperties,
     PageName,
+    NewPage,
     IssueRevision,
     UndoAgentSession,
     /// The questions of an update from 3D.
@@ -56,6 +57,7 @@ impl Dialog {
             Dialog::Release => "Release",
             Dialog::ProjectProperties => "Project Properties",
             Dialog::PageName => "Page name",
+            Dialog::NewPage => "New page",
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
             Dialog::UpdateFrom3d => "Update from 3D",

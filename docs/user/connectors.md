@@ -9,7 +9,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Place a connector
 
-1. Press **Connector** on the ribbon (Draw ▸ Schematic ▸ Place). The connector builder opens beside the drawing.
+1. Press **Connector** on the ribbon (Draw ▸ Home). The connector builder opens in the tool's [card](drawing.md#the-tool-card).
 2. Answer its questions, or press Enter for the offered answer:
    - **Connector**: Enter for a new one, or type an existing connector's tag to add a half to it.
    - **Halves**: socket only, plug only, or plug and socket.

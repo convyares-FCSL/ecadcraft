@@ -1,5 +1,6 @@
 //! Cable Slash.
 
+use crate::cables::CABLE;
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, ring_kind};
 use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, safely};
@@ -188,7 +189,7 @@ impl CableSlash {
             };
         }
         match i {
-            Input::Keyword(k) if k.eq_ignore_ascii_case("Cable") => {
+            Input::Keyword(k) if k.eq_ignore_ascii_case(CABLE) => {
                 self.asking = true;
                 Ok(Step::Continue)
             }
@@ -229,8 +230,8 @@ impl Interactive for CableSlash {
             return Prompt::new(CABLE_PROMPT, Accept::TEXT).kw(&["New"]).default("New");
         }
         match self.first {
-            None => Prompt::new("Specify first point of cable slash", Accept::POINT).kw(&["Cable"]),
-            Some(a) => Prompt::new("Specify second point of cable slash", Accept::POINT).kw(&["Undo", "Cable"]).base(v2(a)),
+            None => Prompt::new("Specify first point of cable slash", Accept::POINT).kw(&[CABLE]),
+            Some(a) => Prompt::new("Specify second point of cable slash", Accept::POINT).kw(&["Undo", CABLE]).base(v2(a)),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

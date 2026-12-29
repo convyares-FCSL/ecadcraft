@@ -471,6 +471,31 @@ fn the_tool_draws_what_the_line_at_the_top_says_and_keeps_it() {
     assert_eq!((kept.wires, kept.turn, kept.spacing_mm), (Wires::ThreePhaseN, Turn::FirstStays, Some(7.5)));
 }
 
+/// A click on a wire finishes the set there; Esc takes back one click at a time, then leaves the tool.
+#[test]
+fn a_set_is_finished_on_a_wire_and_esc_takes_back_one_click() {
+    let (_t, mut h, _) = demo("multi-ends");
+    let page = new_page(&mut h, "Ends");
+    run(&mut h, "multiwire", json!({"points": [[60, 110], [280, 110]], "kind": "3p"}));
+    see(&mut h, [30.0, 60.0], [300.0, 240.0]);
+    let lines = |h: &mut H| doc(h).routes_on(page).count();
+    let asks = |h: &H| h.state().cad.session.prompt_text();
+    start(&mut h, Wires::ThreePhase, 8);
+    click(&mut h, 100.0, 200.0);
+    click(&mut h, 100.0, 110.0);
+    assert_eq!(lines(&mut h), 6, "finished on the wire: {}", asks(&h));
+    assert!(asks(&h).contains("Specify first point"), "{}", asks(&h));
+    click(&mut h, 200.0, 200.0);
+    click(&mut h, 200.0, 160.0);
+    for left in ["Specify next point", "Specify first point"] {
+        key(&mut h, Key::Escape);
+        assert!(asks(&h).contains(left), "{}", asks(&h));
+    }
+    key(&mut h, Key::Escape);
+    assert!(h.state().cad.session.running.is_none(), "the tool is left");
+    assert_eq!(lines(&mut h), 6);
+}
+
 /// More wires than the device has points: the rest start free beside them, and the tool says so before the click. With
 /// several phases to choose from it asks once.
 #[test]

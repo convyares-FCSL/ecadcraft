@@ -1,10 +1,10 @@
 //! Settings ▸ Appearance: the interface language (through `ui.language`); the theme in use, and the default light and dark
-//! themes ([`crate::shell::theme`]). Under it, the developer switch
+//! themes ([`crate::shell::theme`]); how far a symbol placed looks for points to be joined to. Under it, the developer switch
 //! ([`crate::settings::developer`]).
 
 use ecad_text_macros::tr;
 use ecad_widgets::Theme;
-use ecad_widgets::control::Select;
+use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -198,6 +198,39 @@ fn note(ui: &mut egui::Ui, words: &str) {
     ui.label(egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
 }
 
+/// The stable ids of the Join in line switch and its distance.
+pub(crate) const JOIN_SWITCH: &str = "ecad.settings.join-in-line";
+pub(crate) const JOIN_DISTANCE: &str = "ecad.settings.join-in-line.distance";
+/// The width of the distance's box.
+const DISTANCE_W: f32 = 120.0;
+
+/// Whether a symbol placed is joined in line, and how far away: typed in the project's length unit, millimetres with no
+/// project open.
+fn join_in_line(t: &mut App, ui: &mut egui::Ui) {
+    use crate::settings::standards_list::{in_range, millimetres_text, typed_millimetres};
+    let title = tr!("settings.appearance.join_in_line");
+    row(ui, title, |ui| Toggle::new(&mut t.shell.state.join_in_line, title).author_id(JOIN_SWITCH).show(ui));
+    let unit = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| p.ledger.document().settings().length_unit).ok()).unwrap_or_default();
+    let range = ecad_electrical::wires::facing::RANGE_MM;
+    let read = |typed: &str| typed_millimetres(typed, unit).0.and_then(|mm| in_range(mm, &range));
+    let label = tr!("settings.appearance.join_in_line_distance");
+    let now = millimetres_text(t.shell.state.join_in_line_mm, unit);
+    let id = egui::Id::unique(JOIN_DISTANCE);
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).filter(|_| ui.memory(|m| m.has_focus(id))).unwrap_or_else(|| now.clone());
+    let wrong = read(&text).is_none().then(|| {
+        tr!("settings.appearance.join_in_line_range", from = millimetres_text(*range.start(), unit), to = millimetres_text(*range.end(), unit))
+    });
+    let r =
+        row(ui, label, |ui| TextEntry::new(&mut text, label).id(id).author_id(JOIN_DISTANCE).invalid(wrong.as_deref()).width(DISTANCE_W).show(ui));
+    if r.changed()
+        && let Some(mm) = read(&text)
+    {
+        t.shell.state.join_in_line_mm = mm;
+    }
+    ui.data_mut(|d| d.insert_temp(id, text));
+    note(ui, tr!("settings.appearance.join_in_line_note"));
+}
+
 /// Draw the section.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
@@ -212,6 +245,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             default_themes(t, ui);
         },
     );
+    ui.add_space(space::L);
+    card(ui, tr!("settings.appearance.placing"), |_| {}, |ui| join_in_line(t, ui));
     ui.add_space(space::L);
     // Where Settings opens.
     let choices = crate::shell::state::SettingsOpens::ALL;
@@ -263,7 +298,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         |_| {},
         |ui| {
             let label = tr!("settings.appearance.auto_collapse");
-            row(ui, label, |ui| ecad_widgets::control::Toggle::new(&mut on, label).author_id(AUTO_COLLAPSE_SWITCH).show(ui));
+            row(ui, label, |ui| Toggle::new(&mut on, label).author_id(AUTO_COLLAPSE_SWITCH).show(ui));
             ui.label(
                 egui::RichText::new(tr!("settings.appearance.auto_collapse_hint")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
             );

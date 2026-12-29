@@ -55,11 +55,11 @@ Schematic`.
 
 ## Folder start number not read
 
-**What it means.** The folder's start number cannot be counted from, so its pages are numbered as if it had none.
+**What it means.** The folder's start number cannot be counted from, so its pages are numbered on from the page before, as if it had none.
 
 **The rule.** A folder's start number is not 1 to 6 digits.
 
-**What it leaves out.** A folder with none: its pages are numbered with those of the folder above it. ECAD refuses anything else when you type it, so
+**What it leaves out.** A folder with none: its pages are numbered on from the page before. ECAD refuses anything else when you type it, so
 this comes from a merge or another program.
 
 **Fine.** `100`, `0400`. **Not fine.** `A10`: `Folder Terminals's start number is not 1 to 6 digits`.
@@ -73,14 +73,15 @@ this comes from a merge or another program.
 **What it means.** The folder has more pages than there are numbers before the next folder starts. When you renumber, the two mix.
 
 **The rule.** ECAD counts the numbers each folder with a start number needs: from its start, by the page number step, one for each sheet.
-When two folders need the same number it is a row. The pages in no started folder are counted from 1 as one more folder.
+When two folders need the same number it is a row. A folder with no start number is counted with the one before it, whose numbers it goes on
+from. The pages before any folder with a start number are counted from 1 as one more folder.
 
 **What it leaves out.** The numbers the pages have now: this is about the ones **Renumber pages** would give.
 
 **Fine.** Schematics from 100 with 40 pages, and Terminals from 200. **Not fine.** Schematics from 100 with 120 pages, by steps of 1, need 100 to
 219: `Folder Schematics's numbers run into Terminals's (200).`
 
-**To put it right.** Give the later folder a higher **Start number…**, or move pages to a folder of their own.
+**To put it right.** Give the later folder a higher **Start number…**, or move pages to a folder with a start number of its own.
 
 **Settings.** The page number step, in **Settings ▸ Tags and numbering**.
 

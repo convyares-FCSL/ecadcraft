@@ -4,7 +4,7 @@
 //!
 //! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
 //!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9).
-//! - **Tabs:** the workspace's tabs; in Draw the first one is named after the open page's type.
+//! - **Tabs:** the workspace's tabs; on a report page Draw has one tab, Report, in place of those that draw.
 //! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
 //!   place, greyed, and its hover says why. What is not built is not shown.
 //! - **Captions** open the group's panel: what is not in its row, and the tools of the tool groups it
@@ -38,7 +38,7 @@ const TOOLS_ONE_ROW_H: f32 = 32.0;
 /// The search field's width and its key cap's.
 const SEARCH_W: f32 = 300.0;
 /// The switcher's width and a row's height.
-const SWITCHER_W: f32 = 460.0;
+const SWITCHER_W: f32 = 500.0;
 const SWITCHER_ROW: f32 = 60.0;
 /// The small tile a workspace's icon sits in.
 const SWITCHER_ICON: f32 = 34.0;
@@ -116,6 +116,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
 /// The workspace tile's place in the ribbon's `rect`.
 fn tile_in(rect: Rect) -> Rect {
     Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET))
+}
+
+/// The workspace tile's second line, in the largest type up to [`ui_type::SMALL`] that keeps it inside the tile: the word
+/// is longer in some languages, and a wider tile would take the room of the tools.
+fn tile_words(ui: &egui::Ui) -> (String, ui_type::TypeStyle) {
+    let words = format!("{} ⌄", crate::text::label(TILE));
+    let room = size::WORKSPACE_TILE - 2.0 * space::S;
+    let scale = (room / bar::text_width(ui, &words, ui_type::SMALL)).min(1.0);
+    // In half points, so the letters stay sharp.
+    let size = (ui_type::SMALL.size * scale * 2.0).floor() / 2.0;
+    (words, ui_type::TypeStyle { size, ..ui_type::SMALL })
 }
 
 /// The place in `rect` of the card holding the tabs and the tools.
@@ -228,8 +239,8 @@ fn tile_button(ui: &mut egui::Ui, tile: Rect, w: Workspace, open: bool, one_row:
         ecad_widgets::color(s.text),
     );
     ui.painter().text(pos2(c.x, name_y), egui::Align2::CENTER_CENTER, w.label(), bar::font(ui, ui_type::BODY_EMPHASIS), ecad_widgets::color(s.text));
-    let sub = format!("{} ⌄", crate::text::label(TILE));
-    ui.painter().text(pos2(c.x, sub_y), egui::Align2::CENTER_CENTER, sub, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
+    let (sub, style) = tile_words(ui);
+    ui.painter().text(pos2(c.x, sub_y), egui::Align2::CENTER_CENTER, sub, bar::font(ui, style), ecad_widgets::color(s.text_3));
     if r.clicked() {
         ecad_widgets::live::announce(ui.ctx(), &label);
     }
@@ -313,7 +324,18 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
 fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType, asks: &mut Vec<Ask>) -> f32 {
     let mut x = row.left() + space::S;
     let y = row.center().y + space::XXS;
-    for tab in w.tabs() {
+    // A report page shows its own tab while the one chosen is for drawing, which comes back with the next page drawn.
+    let report = w == Workspace::Draw && page == PageType::Report;
+    let current = if report && current.draws() { Tab::Page } else { current };
+    let mut after_drawing = false;
+    for tab in w.tabs().iter().filter(|t| !report || **t == Tab::Page || !t.draws()) {
+        // A rule stands between the tabs that draw and the rest.
+        if std::mem::replace(&mut after_drawing, tab.draws()) && !tab.draws() {
+            x += space::S;
+            let rule = egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line));
+            ui.painter().vline(x, egui::Rangef::new(y - space::S, y + space::S), rule);
+            x += space::S;
+        }
         let text = tab_label(*tab, w, page);
         let widget = ecad_widgets::ribbon::RibbonTab::new(text, *tab == current);
         let width = widget.width(ui);
@@ -326,10 +348,10 @@ fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType
     x + space::M
 }
 
-/// A tab's name: Draw's first tab is the page type's.
+/// A tab's name: Draw's first tab is Report on a report page.
 pub(crate) fn tab_label(tab: Tab, w: Workspace, page: PageType) -> &'static str {
     match (w, tab) {
-        (Workspace::Draw, Tab::Page) => page.tab_label(),
+        (Workspace::Draw, Tab::Page) if page == PageType::Report => tr!("reports.list.report"),
         _ => tab.label(),
     }
 }
@@ -614,6 +636,15 @@ fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), Greyed> {
     }
 }
 
+/// What a button does, where its name alone does not say it: its tip has it, wherever the button stands.
+fn does(run: Run) -> Option<&'static str> {
+    use ecad_engine::pointer::shown::What;
+    match run {
+        Run::Shell(ShellRun::Show(What::Potential)) => Some(tr!("shell.ribbon.show_potential_does")),
+        _ => None,
+    }
+}
+
 /// Whether button `b`'s tool is the one running, or its mode is on.
 fn lit(t: &mut App, b: &Button) -> bool {
     let running = t.cad.session.running.as_ref().map(|r| r.id.to_ascii_lowercase());
@@ -655,8 +686,11 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let on = lit(t, b);
     let key = key_text(b);
     let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
-    let name = w.name();
+    let mut name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
+    if let Some(does) = does(b.run) {
+        name = format!("{name}\n{does}");
+    }
     let resp = match &can {
         // Its menu opens under the pointer and says what it is: a tip would stand over the menu.
         Ok(()) if matches!(b.run, Run::Shell(ShellRun::Mode(m)) if crate::shell::toggles::has_popout(m)) => resp,
@@ -739,7 +773,7 @@ fn caption_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, shown: Sho
     if resp.clicked() {
         t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
     }
-    if t.ribbon.open == Some(g.caption) {
+    if has_list && t.ribbon.open == Some(g.caption) {
         group_list(t, ui, r, g, shown, asks);
     }
 }
@@ -806,7 +840,7 @@ pub fn group_name(g: &Group) -> String {
 
 /// Whether `g` has more than the row shows of it.
 fn has_panel(g: &Group, shown: Shown) -> bool {
-    g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || b.run.more().is_some()) || !other_tools(g).is_empty()
+    g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || (g.adds_more && b.run.more().is_some())) || !other_tools(g).is_empty()
 }
 
 /// The tools of the tool groups `g` lists that are not among its buttons.
@@ -818,8 +852,9 @@ fn other_tools(g: &Group) -> Vec<&'static actions::Action> {
 /// The height of a row of a group's panel, and what stands either side of its icon and its key.
 const PANEL_ROW: f32 = 28.0;
 
-/// One row of a group's panel: its icon, its label and its key, greyed with why when it can't run. True when clicked.
-fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, can: &Result<(), Greyed>, on: bool) -> bool {
+/// One row of a group's panel: its icon, its label and its key, greyed when it can't run. Its tip says what it `does`, where
+/// that is given, and why it is greyed. True when clicked.
+fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, does: Option<&str>, can: &Result<(), Greyed>, on: bool) -> bool {
     let s = ecad_widgets::SHELL;
     let sense = if can.is_ok() { egui::Sense::click() } else { egui::Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), PANEL_ROW), sense);
@@ -837,11 +872,10 @@ fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, can:
         let at = pos2(r.right() - space::S, r.center().y);
         ui.painter().text(at, egui::Align2::RIGHT_CENTER, k, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
     }
-    if let Err(why) = can {
-        resp.on_hover_text(why.0.as_str());
-        return false;
-    }
-    resp.clicked()
+    let why = can.as_ref().err().map(|why| why.0.as_str());
+    let tip: Vec<&str> = does.into_iter().chain(why).collect();
+    let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip.join("\n")) };
+    can.is_ok() && resp.clicked()
 }
 
 /// The panel a caption opens under `at`: the group's buttons that `shown` leaves off the row, each button's own list, then
@@ -853,7 +887,8 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
         let tool = |a: &actions::Action| b.run == Run::Action(a.id);
         g.buttons.iter().any(|x| x.run == b.run) || g.tools.iter().any(|tg| tg.tools().into_iter().chain(tg.link()).any(tool))
     };
-    let more = |b: &Button| b.run.more().map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
+    let more =
+        |b: &Button| b.run.more().filter(|_| g.adds_more).map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
     let buttons = g.buttons.iter().flat_map(|b| (!is_on_ribbon(b, shown)).then_some(*b).into_iter().chain(more(b)));
     let rows: Vec<(Button, Result<(), Greyed>, bool)> = buttons.map(|b| (b, enabled(t, &b), lit(t, &b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = other_tools(g).into_iter().map(|a| (a, action_enabled(t, a))).collect();
@@ -885,7 +920,8 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
                     ui.separator();
                     ui.add_space(space::XS);
                 }
-                if panel_row(ui, icon, label, key.as_deref(), can, on) {
+                let does = if let Ask::Run(run) = ask { does(run) } else { None };
+                if panel_row(ui, icon, label, key.as_deref(), does, can, on) {
                     asks.push(ask);
                     close = true;
                 }
@@ -960,7 +996,6 @@ impl App {
                     PageType::Report
                 }
                 _ => match ecad_electrical::styles::page::type_of(doc, page) {
-                    ecad_model::StyleRef::Builtin(w) if w == "singleline" => PageType::SingleLine,
                     ecad_model::StyleRef::Builtin(w) if w == ecad_electrical::styles::page::REPORT => PageType::Report,
                     _ => PageType::Schematic,
                 },
@@ -971,6 +1006,7 @@ impl App {
 
     /// Whether shell button `s` can run now, and why not.
     fn shell_run_enabled(&mut self, s: ShellRun) -> Result<(), Greyed> {
+        use ecad_engine::pointer::shown::What;
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
@@ -990,11 +1026,13 @@ impl App {
             ShellRun::ReportPage(r) => need(open).and_then(|()| self.report_page_enabled(r)),
             ShellRun::Fit
             | ShellRun::Filters
-            | ShellRun::Show(_)
+            | ShellRun::Show(What::OpenEnds | What::Symbols | What::Nothing)
             | ShellRun::SheetSettings
+            | ShellRun::ProjectInfo
             | ShellRun::TitleBlocks
             | ShellRun::Calculations(_)
             | ShellRun::TableExport(_) => need(open),
+            ShellRun::Show(What::Potential) => need(open).and_then(|()| self.can_show_potential()),
             ShellRun::ImportList(_) | ShellRun::Labels => need(open),
             ShellRun::TableAddPage => need(open),
             ShellRun::TableUpdatePage => {
@@ -1174,7 +1212,7 @@ impl App {
                 }
                 ShellRun::Filters => self.shell.open_filter = true,
                 ShellRun::ReportPage(r) => self.report_page_run(r),
-                ShellRun::NewPage => self.panel_action(P::New),
+                ShellRun::NewPage => self.panel_action(P::NewPage(self.panel.target_folder())),
                 ShellRun::NewFolder => self.panel_action(P::NewFolder(None)),
                 ShellRun::RenamePage => {
                     if let Some(p) = self.panel.active {
@@ -1323,6 +1361,7 @@ impl App {
                     self.plc_ribbon(a);
                 }
                 ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheet),
+                ShellRun::ProjectInfo => self.open_settings(crate::settings::Section::Project),
                 ShellRun::TitleBlocks => {
                     self.set_workspace(Workspace::Library);
                     self.shell.state.set_tab(Tab::TitleBlocks);
@@ -1373,10 +1412,13 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
 
 /// Run the ribbon button of the tab shown whose key was pressed this frame: the keys that belong to a button
 /// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
-/// only while the pointer is over the page or the title bar, as every tool letter does.
+/// only while the pointer is over the page or the title bar, as every tool letter does. The keys of all of Draw's drawing
+/// tabs work on each of them.
 pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
-    let groups = groups_now(t);
-    for b in groups.iter().flat_map(|g| g.buttons.iter()) {
+    let own = [groups_now(t)];
+    let page = t.ribbon_page_type();
+    let tabs = ribbon::keyed(t.shell.state.workspace, t.shell.state.tab(), page).unwrap_or(&own);
+    for b in tabs.iter().copied().flatten().flat_map(|g| g.buttons.iter()) {
         let Some(id) = b.key.filter(|id| crate::shell::keymap::entry(id).is_some_and(|e| e.ribbon)) else { continue };
         let plain = crate::shell::keymap::first(id).is_some_and(|c| c.typed_letter().is_some());
         if plain && !over_main {
@@ -1408,7 +1450,7 @@ mod tests {
         let mut look = |ui: &mut egui::Ui| {
             let mut tabs: Vec<(String, &'static [Group])> = Vec::new();
             for (w, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
-                for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                for page in [PageType::Schematic, PageType::Report, PageType::Panel] {
                     tabs.push((format!("{w:?} {tab:?} {page:?}"), ribbon::groups(w, tab, page)));
                 }
             }
@@ -1444,6 +1486,22 @@ mod tests {
         assert!(short.is_empty(), "{short:#?}");
     }
 
+    #[test]
+    fn the_workspace_tile_holds_its_words_in_every_language() {
+        let ctx = egui::Context::default();
+        crate::shell::runtime::install_headless(&ctx);
+        let mut look = |ui: &mut egui::Ui| {
+            for language in [crate::languages::Language::English, crate::languages::Language::French, crate::languages::Language::German] {
+                let (words, style) = crate::text::scope(language.code(), || tile_words(ui));
+                let wide = bar::text_width(ui, &words, style);
+                assert!(wide <= size::WORKSPACE_TILE - 2.0 * space::XS && style.size >= 9.0, "{words}: {wide} at {}", style.size);
+            }
+        };
+        for _ in 0..2 {
+            ctx.run_ui(egui::RawInput::default(), &mut look).textures_delta.clear();
+        }
+    }
+
     /// Every tab at the widths people use: a group is folded only where the room left cannot hold it.
     #[test]
     fn no_folded_group_fits_in_the_room_left_empty() {
@@ -1457,7 +1515,7 @@ mod tests {
                 let slots = crate::shell::layout::layout(window, &ShellState::default());
                 let room = card_in(slots.ribbon).width() - 2.0 * space::S;
                 for (workspace, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
-                    for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                    for page in [PageType::Schematic, PageType::Report, PageType::Panel] {
                         let groups = ribbon::groups(workspace, tab, page);
                         let shown = fitted(ui, groups, room, slots.one_row);
                         let width = |i: usize, s: Shown| group_width(ui, &groups[i], s, slots.one_row);

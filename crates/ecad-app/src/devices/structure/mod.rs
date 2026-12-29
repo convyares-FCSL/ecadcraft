@@ -681,7 +681,10 @@ fn asked(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Tod
                     .placeholder(ecad_electrical::locations::designations::example(a))
                     .width(140.0)
                     .show(ui);
-                if std::mem::take(&mut v.focus_entry) {
+                // A dialog keeps the keyboard until the frame after it closed.
+                if ui.memory(|m| m.top_modal_layer().is_some()) {
+                    ui.ctx().request_repaint();
+                } else if std::mem::take(&mut v.focus_entry) {
                     r.request_focus();
                 }
                 words(ui, &say, ecad_widgets::SHELL.text_3);

@@ -1,4 +1,4 @@
-//! The name box: New Page, Rename Page, and the one text the wheel's Top edits on an object (a pin's name, a cable's
+//! The name box: Rename Page, and the one text the wheel's Top edits on an object (a pin's name, a cable's
 //! tag, a terminal's label, a reference's name, a
 //! rail's length).
 
@@ -10,7 +10,6 @@ use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cabl
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::pages::commands::page_edits::{Renamepage, RenamepageParams};
 use ecad_engine::connectors::commands::{Pinlabel, PinlabelParams};
-use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_engine::pointer::kind::Target;
 use ecad_model::PageId;
 use ecad_model::objects::panel::PanelItemKind;
@@ -19,12 +18,6 @@ use eframe::egui::{self};
 use serde_json::json;
 
 impl App {
-    pub fn open_new_page_box(&mut self) {
-        self.dialogs.new_page_folder = None;
-        let n = self.project_page_count() + 1;
-        self.open_name_box(NameBoxKind::New, n.to_string());
-    }
-
     /// Open the name box for `kind`, with `text` in it and picked, ready to be typed over.
     pub(crate) fn open_name_box(&mut self, kind: NameBoxKind, text: String) {
         self.dialogs.name_box = Some(NameBox { kind, text, error: None, focused: false });
@@ -100,12 +93,7 @@ impl App {
         Ok(())
     }
 
-    fn project_page_count(&mut self) -> usize {
-        let Some(p) = self.project.clone() else { return 0 };
-        p.read(&mut self.cad.session, |p, _| p.ledger.document().page_order().len()).unwrap_or(0)
-    }
-
-    /// OK in the name box: one command, one undo step (a new page is shown at once). A
+    /// OK in the name box: one command, one undo step. A
     /// refusal keeps the box open with the message.
     pub fn confirm_name_box(&mut self) {
         let Some(b) = self.dialogs.name_box.clone() else { return };
@@ -113,10 +101,6 @@ impl App {
             self.cad.session.cancel();
         }
         let refused = match b.kind {
-            NameBoxKind::New => {
-                let p = NewpageParams { title: Some(b.text.clone()), folder: self.dialogs.new_page_folder, ..Default::default() };
-                self.run_typed::<Newpage>(&p)
-            }
             NameBoxKind::Rename(page) => self.run_typed::<Renamepage>(&RenamepageParams { page, title: b.text.clone() }),
             NameBoxKind::Pin(point) => {
                 self.run_typed::<Pinlabel>(&PinlabelParams { connection_point: Some(point), to: b.text.clone(), ..Default::default() })
@@ -143,7 +127,7 @@ impl App {
             None => {
                 self.dialogs.name_box = None;
                 self.refresh_panel();
-                if let Some(page) = self.panel.active.filter(|_| matches!(b.kind, NameBoxKind::New | NameBoxKind::Rename(_))) {
+                if let Some(page) = self.panel.active.filter(|_| matches!(b.kind, NameBoxKind::Rename(_))) {
                     self.panel.reveal(page);
                 }
             }
@@ -179,7 +163,6 @@ impl App {
     pub(crate) fn name_box_dialog(&mut self, ctx: &egui::Context) {
         let Some(b) = &mut self.dialogs.name_box else { return };
         let (heading, label) = match b.kind {
-            NameBoxKind::New => (tr!("commands.actions.new_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Rename(_) => (tr!("shell.name_box.rename_page"), crate::text::label(NAME_BOX_FIELD)),
             NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
             NameBoxKind::CableTag(_) => (tr!("commands.actions.edit_tag"), tr!("cables.editor.tag")),

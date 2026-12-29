@@ -182,7 +182,7 @@ Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 ### Line tags up
 
 **Align** brings tags level with one of them: a wire's number slides along its own wire, a device's tag goes straight up or
-down, or left or right. Three places start it: **Align** in the list of Draw ▸ Schematic ▸ **Number**, **Align** on the top left
+down, or left or right. Three places start it: **Align** in Draw ▸ Home, **Align** on the top left
 of a tag's wheel, and the search.
 
 1. Click the tag to line up with. From a tag's wheel it is that one.

@@ -4,6 +4,8 @@
 
 use std::collections::BTreeSet;
 
+use egui::Modifiers;
+
 /// The selected rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection<K: Ord> {
@@ -50,6 +52,24 @@ impl<K: Copy + Ord> Selection<K> {
         self.keys.insert(k);
         self.anchor = Some(k);
         self.cursor = Some(k);
+    }
+
+    /// A click on row `k` with `keys` held, in `shown`'s order: Shift selects the range, Ctrl toggles, neither selects one.
+    pub fn press(&mut self, k: K, keys: Modifiers, shown: &[K]) {
+        if keys.shift {
+            self.extend_to(k, shown);
+        } else if keys.command {
+            self.toggle(k);
+        } else {
+            self.click(k);
+        }
+    }
+
+    /// Row `k` is taken hold of, for a drag or its menu: what is selected stays when `k` is part of it, else only `k` is.
+    pub fn hold(&mut self, k: K) {
+        if !self.contains(k) {
+            self.click(k);
+        }
     }
 
     /// Add or remove `k`.

@@ -1,5 +1,6 @@
 mod align_tags;
 mod dropped_on_a_line;
+mod facing;
 pub(crate) mod free_ends;
 mod grab;
 mod in_line;

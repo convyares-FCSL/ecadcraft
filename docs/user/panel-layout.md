@@ -290,14 +290,14 @@ there, end brackets included, while its positions stay the same, and its numbers
 
 ## Add the page
 
-**+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
-one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the tag
-(`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box on a drawn page
-adds its tag to the list too. It opens the location's panel layout page, making it first when it has none: a
+In **New page** ([Pages](pages.md#add-rename-number-and-move-pages)) choose the type **Panel layout**, then the **Location**: the first
+with no page yet is filled in. **New location…** (**No locations yet: add
+one…** in a project with none) opens **Devices ▸ Structure** with a new location's line ready: type the tag
+(`+CP1`) and press Enter, then come back to **New page**. A location box on a drawn page
+adds its tag to the list too. **Create** makes the location's panel layout page and opens it: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
-(`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
-same page and records nothing. The Browser's **New page ▾** menu has **Panel layout…** too: it opens
-the new page list on Panel layout's locations.
+(`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A location that has
+its page shows its number and title there, and **Open page** opens it and records nothing.
 
 A location with an enclosure is in use: it cannot be removed (`+CP1 has an enclosure. Delete it first …`), and **Remove unused** leaves it. Merged into another location, it
 takes its enclosure along; the merge is refused when both have one.
@@ -317,7 +317,7 @@ It is in five places:
 - in the panel under **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
 - at the foot of **Identity** in the right panel;
 - on the wheel, with a right-click on the outline of any side (the Delete key with the outline selected does the same);
-- in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be ticked together, not with other
+- in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be picked together, not with other
   pages.
 
 ## Draw by clicks

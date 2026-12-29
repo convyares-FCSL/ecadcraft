@@ -149,7 +149,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     type_focused(&mut h, "Schematic layouts");
     assert_eq!(head(&mut h), before + 2, "the rename is its own transaction");
     let folder: FolderId = doc(&mut h).folder_order()[0];
-    h.state_mut().panel_action(Action::MoveInto { page: field, folder: Some(folder), index: None });
+    h.state_mut().panel_action(Action::MoveInto { pages: vec![field], folder: Some(folder), index: None });
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 3);
     assert!(h.query_by_label("Folder Schematic layouts: 1 page").is_some());

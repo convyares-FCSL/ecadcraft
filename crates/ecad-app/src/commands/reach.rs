@@ -229,7 +229,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::DeletePage => Command("deletepage"),
         ShellRun::MovePage(_) => Command("movepage"),
         ShellRun::RenumberPages => Command("renumberpages"),
-        ShellRun::SheetSettings => Command("projectprops"),
+        ShellRun::SheetSettings | ShellRun::ProjectInfo => Command("projectprops"),
         ShellRun::TitleBlocks => Command("titleblocks"),
         ShellRun::Calculations(tab) => match tab {
             Tab::Heat => Command("heat"),

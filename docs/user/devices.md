@@ -8,16 +8,16 @@ points are in [Wires](wires.md).
 
 ## Place a device
 
-1. Press **Device** on the ribbon (Draw ▸ Schematic ▸ Place), or **A**. The picker opens at the top left: **Symbol | Connector**, a search, and the symbols as tiles.
+1. Press **Device** on the ribbon (Draw ▸ Home), or **A**. The picker opens in the tool's [card](drawing.md#the-tool-card), at the top left: **Symbol | Connector**, a search, and the symbols as tiles.
 2. Type a few letters (`coil`, `cont`, `fuse`, `protection`) and click a tile, or press Enter for the first one
    shown. With no match, Enter places nothing and the symbol used before leaves the cursor. The picker then
    offers what the symbol can be placed as: **New device (-K02)** first, then the devices that can
    take it (a contact lists the devices with a coil first, and only devices that carry contacts: switching gear,
    protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp).
-3. The picker folds to a chip ("as -K02"), and the intent line says what a click makes. Click on
+3. The picker folds to the symbol chosen ("as -K02"), and the intent line says what a click makes. Click on
    the page; each further click places another. With **Snap** on, a symbol always stands on the grid, whatever the pointer has rested
-   on or is near, also when it is moved, copied or pasted, so wires between symbols run straight. Press **P**, or **Change** on the chip, to open
-   the picker again. Esc, or the picker's **×**, ends the tool.
+   on or is near, also when it is moved, copied or pasted, so wires between symbols run straight. Press **P**, or **Change**, to open
+   the picker again. Esc, or the card's **×**, ends the tool.
 
 Ctrl+Space finds symbols too. **Place on page N** in the Library places the selected symbol. A new
 device takes the next free number of its prefix. Tags and connection point labels are drawn
@@ -135,7 +135,7 @@ row until you say it is right ([A second coil under one tag](checks/devices.md#a
 Two or more symbols of one device that work together, such as an emergency stop's two contacts drawn side by side,
 can be joined by a **mechanical link**: a dashed line between them, with the tag shown once.
 
-- **Link symbols** (Draw ▸ Schematic ▸ Place, or `linksymbols`): click the symbol that keeps the tag, then the others,
+- **Link symbols** (Draw ▸ Place, or `linksymbols`): click the symbol that keeps the tag, then the others,
   then Enter. From a symbol's wheel, beside **Edit symbol**, that symbol keeps the tag. The others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
 - The line runs from one symbol's edge into the next one as far as its blade, straight across when they sit side by
   side or one above the other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer
@@ -444,7 +444,7 @@ answers is in `describe_command`.
 
 ## Numbering and renumbering
 
-**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the panel under **Place**) opens the Renumber
+**Renumber devices** (Draw ▸ Number, or **Renumber** in Draw ▸ Place) opens the Renumber
 dialog: **What** (Devices, Cables, Wires, Terminal blocks, All), **Which** (All, the selection,
 Provisional, a Prefix, a Folder), **Start**, and a preview of every row, old → new, in
 **drawing order**: page in book order, then column, then row of the sheet grid. **Apply n** writes

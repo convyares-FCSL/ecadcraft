@@ -770,8 +770,8 @@ fn a_panic_while_an_interactive_form_commits_is_contained() {
     h.check();
 }
 
-/// A wire started on nothing (W, click, click): the prompt says what Enter and Esc do; Esc drops
-/// the line not finished yet and records nothing, Enter keeps it with an open end.
+/// A wire started on nothing (W, click, click): the prompt says what Enter and Esc do; Esc takes
+/// back a click at a time and records nothing, Enter keeps it with an open end.
 #[test]
 fn the_wire_prompt_says_what_enter_and_esc_do_to_a_line_ending_on_nothing() {
     let mut h = new_h();
@@ -782,15 +782,19 @@ fn the_wire_prompt_says_what_enter_and_esc_do_to_a_line_ending_on_nothing() {
     typed(&mut h, "200,200");
     assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:", "one point: nothing to keep yet");
     typed(&mut h, "260,200");
-    assert_eq!(prompt(&h), "Specify next point (double-click or Enter: end the line here; Esc: drop it) or [Potential/Undo/Join]:");
-    h.s.cancel();
-    assert!(h.s.running.is_none());
-    assert_eq!(h.head(), head, "Esc drops the line not finished yet");
+    assert_eq!(prompt(&h), "Specify next point (double-click or Enter: end the line here; Esc: one corner back) or [Potential/Undo/Join]:");
+    h.s.escape();
+    assert_eq!(prompt(&h), "Specify next point or [Potential/Undo/Join]:", "Esc takes back the last corner");
+    h.s.escape();
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "then the wire: {}", prompt(&h));
+    h.s.escape();
+    assert!(h.s.running.is_none(), "then the tool");
+    assert_eq!(h.head(), head, "nothing is recorded");
     start(&mut h, "wire");
     typed(&mut h, "J");
     typed(&mut h, "200,200");
     typed(&mut h, "260,200");
-    assert_eq!(prompt(&h), "Specify next point (join off; double-click or Enter: end the line here; Esc: drop it) or [Potential/Undo/Join]:");
+    assert_eq!(prompt(&h), "Specify next point (join off; double-click or Enter: end the line here; Esc: one corner back) or [Potential/Undo/Join]:");
     typed(&mut h, "");
     end_wire_tool(&mut h);
     assert!(h.s.running.is_none());
