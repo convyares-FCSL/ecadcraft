@@ -251,7 +251,7 @@ corners as that takes. No page is tidied unless you ask.
   wires one at a time, and press **Esc** to stop.
 - It says what it did: `Tidied 5 wires; 2 were tidy already.` All the wires selected are one step to undo.
 - The ends of a wire and the junctions on it stay where they are. So do the connections, the order of the wires on each terminal, and
-  the numbers. A wire whose better run would change that order is left as you drew it, and the message says so.
+  the numbers.
 - A wire number placed by hand keeps its place on its piece of the wire.
 
 ## Join, connect and disconnect

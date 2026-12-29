@@ -126,7 +126,7 @@ fn tags_and_tidying_cost_what_is_near_them() {
         let lines = d.routes_on(page).collect();
         let before = ecad_electrical::dev::boxes_compared();
         let tidied = ecad_electrical::wires::tidy::tidy(&d, page, &lines);
-        assert_eq!(tidied.lines.len(), rows as usize * 10, "each jog goes");
+        assert_eq!(tidied.len(), rows as usize * 10, "each jog goes");
         [tags, ecad_electrical::dev::boxes_compared() - before]
     };
     let (few, twice) = (work(5), work(10));

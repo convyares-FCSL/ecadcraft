@@ -26,8 +26,6 @@ pub struct TidywiresParams {
 pub struct TidywiresReply {
     /// How many lines were drawn again.
     pub changed: usize,
-    /// How many were left as they are because a better run would change the order of their wires.
-    pub kept: usize,
     /// The same, in words.
     pub message: Option<String>,
 }
@@ -42,19 +40,14 @@ impl Request for Tidywires {
 }
 
 /// What tidying `asked` lines came to, in words.
-fn words(asked: usize, changed: usize, kept: usize) -> String {
-    let wires = |n: usize| if n == 1 { "1 wire".to_string() } else { format!("{n} wires") };
-    let mut said = match (changed, asked - changed - kept) {
-        (0, 0) => String::new(),
+fn words(asked: usize, changed: usize) -> String {
+    let wires = if changed == 1 { "1 wire".to_string() } else { format!("{changed} wires") };
+    match (changed, asked - changed) {
         (0, _) => "Nothing to tidy.".to_string(),
-        (n, 0) => format!("Tidied {}.", wires(n)),
-        (n, rest) => format!("Tidied {}; {} tidy already.", wires(n), if rest == 1 { "1 was".to_string() } else { format!("{rest} were") }),
-    };
-    if kept > 0 {
-        let left = format!("Left {} as drawn: a better run would change the wire order.", wires(kept));
-        said = if said.is_empty() { left } else { format!("{said} {left}") };
+        (_, 0) => format!("Tidied {wires}."),
+        (_, 1) => format!("Tidied {wires}; 1 was tidy already."),
+        (_, rest) => format!("Tidied {wires}; {rest} were tidy already."),
     }
-    said
 }
 
 impl Generic for Tidywires {
@@ -69,15 +62,15 @@ impl Generic for Tidywires {
         if let Some(r) = lines.iter().find(|r| cx.doc.routes().get(r).is_none_or(|x| x.page != page)) {
             return Err(CmdError::not_found("wire", format!("No line {} on this page.", r.hex())));
         }
-        let done = tidy::tidy(cx.doc, page, &lines);
-        let (changed, kept) = (done.lines.len(), done.kept);
+        let tidied = tidy::tidy(cx.doc, page, &lines);
+        let changed = tidied.len();
         let mut edits = RouteEdits::new(cx.doc);
-        for (r, after) in done.lines {
+        for (r, after) in tidied {
             if let Some(route) = edits.get(r) {
                 *route = after;
             }
         }
-        let reply = TidywiresReply { changed, kept, message: Some(words(lines.len(), changed, kept)) };
+        let reply = TidywiresReply { changed, message: Some(words(lines.len(), changed)) };
         Ok(Outcome::edit_if_any("Tidy wires", edits.ops(), reply).echo_message())
     }
 }
