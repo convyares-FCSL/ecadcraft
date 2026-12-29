@@ -46,7 +46,7 @@ fn body_of(h: &mut H, id: &str) -> Value {
 
 fn frame_parts(h: &mut H, page: PageId) -> Vec<frame::Part> {
     let doc = h.doc();
-    frame::parts(&FrameInput::of(&doc, page, &Book::of(&doc)))
+    frame::parts(&FrameInput::of(&doc, page, Book::of(&doc)))
 }
 
 /// Row A: every page shows the house block: revision grid with ECR, a red status, function,
@@ -337,7 +337,7 @@ fn hostile_bodies_draw_and_are_refused_by_commands() {
     let mut h = H::new(0x0557);
     let page = h.first_page();
     let doc = h.doc();
-    let mut input = FrameInput::of(&doc, page, &Book::of(&doc));
+    let mut input = FrameInput::of(&doc, page, Book::of(&doc));
     let field = |x: f64| BlockItem::Field {
         at: Rect::new(x, 1.0, 10.0, 5.0),
         bind: Binding::Print(ecad_model::objects::title_block::PrintField::Sheet),
@@ -420,7 +420,7 @@ fn logos_fit_their_box_and_bad_files_are_refused() {
     h.run("titleblockimport", json!({"id": id, "item": item, "dxf": dxf(&lines, &[])})).unwrap();
     assert_eq!(h.head(), head + 1);
     let doc = h.doc();
-    let (parts, _) = frame::drawn(&FrameInput::of(&doc, page, &Book::of(&doc)));
+    let (parts, _) = frame::drawn(&FrameInput::of(&doc, page, Book::of(&doc)));
     let ys: Vec<f64> = parts
         .iter()
         .filter_map(|p| match &p.kind {
@@ -536,7 +536,7 @@ fn a_standard_switch_redraws_the_frame() {
         origin: None,
     };
     let doc = ecad_model::Document::default();
-    let shown = FrameInput::of(&doc, page, &Book::of(&doc));
+    let shown = FrameInput::of(&doc, page, Book::of(&doc));
     let op = ecad_model::Op::SetStandard { before: Some(a), after: Some(b) };
     assert!(ecad_electrical::pages::frames::touches(&[op], page, &shown));
 }

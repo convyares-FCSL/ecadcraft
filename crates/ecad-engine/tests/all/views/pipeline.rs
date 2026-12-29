@@ -403,7 +403,7 @@ fn the_frame_view_follows_its_update_map() {
     let doc = h.doc();
     let metrics = ecad_model::look::FixedWidth;
     let look = ecad_drawing_style::text::fonts::FontLook(metrics);
-    let input = FrameInput::with(&doc, first, &ecad_model::document::book::Book::of(&doc), &look, look.frame_text(&doc));
+    let input = FrameInput::with(&doc, first, ecad_model::document::book::Book::of(&doc), &look, look.frame_text(&doc));
     let index = |p: PageId| doc.page_order().iter().position(|x| *x == p).unwrap();
     let page = |p: PageId| doc.pages()[&p].clone();
     let retitle = |p: PageId| Op::ModifyPage { id: p, before: page(p), after: Page { title: PageTitle::new("Other").unwrap(), ..page(p) } };
@@ -455,7 +455,7 @@ fn frame_stale_after(doc: &Document, page: PageId, ops: &[Op]) -> bool {
     let input = FrameInput::with(
         doc,
         page,
-        &ecad_model::document::book::Book::of(doc),
+        ecad_model::document::book::Book::of(doc),
         &ecad_drawing_style::text::fonts::FontLook(metrics),
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(doc),
     );
@@ -534,7 +534,7 @@ fn a_dropped_pending_leaves_the_frame_alone() {
     let input = FrameInput::with(
         &doc,
         page,
-        &ecad_model::document::book::Book::of(&doc),
+        ecad_model::document::book::Book::of(&doc),
         &ecad_drawing_style::text::fonts::FontLook(metrics),
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(&doc),
     );

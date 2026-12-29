@@ -219,8 +219,8 @@ fn cut_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<Check> {
         let id = sheet::title_block_style(doc, *page);
         // One input per frame, borrowed block and sheet.
         let key = (format!("{} {}", sheet::frame_style(doc, *page).text(), id.text()), sheet::sheet_of(doc, *page).text());
-        let base = bases.entry(key).or_insert_with(|| FrameInput::with(doc, *page, &book, look, look.frame_text(doc).sizes()));
-        let mut inp = page_input(doc, &book, base, *page);
+        let base = bases.entry(key).or_insert_with(|| FrameInput::with(doc, *page, book, look, look.frame_text(doc).sizes()));
+        let mut inp = page_input(doc, book, base, *page);
         inp.total = base.total.clone();
         for i in cut_fields(&inp) {
             let name = match inp.block.layout.items.get(i) {

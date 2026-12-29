@@ -95,13 +95,13 @@ impl Command for Plcpage {
             let doc = p.ledger.document();
             let pc = rules::page_slot(doc, &params.slot)?;
             let book = Book::of(doc);
-            let before = rules::after_page(doc, &book, pc.slot, after.as_deref())?;
+            let before = rules::after_page(doc, book, pc.slot, after.as_deref())?;
             let id: PageId = p.ids.fresh();
             let sheets = rules::sheets(doc, id, &pc)?;
             let outputs = p.derived().page_reports(doc);
             let position = before.and_then(|b| book.position(b)).map_or(book.order.len() + 1, |x| x + 1);
             let title = rules::title(doc, pc.slot, pc.ty);
-            let numbers = ecad_electrical::pages::commands::sheets::default_numbers(doc, &book, before, position, outputs, sheets.len());
+            let numbers = ecad_electrical::pages::commands::sheets::default_numbers(doc, book, before, position, outputs, sheets.len());
             let folder = before.and_then(|b| book::folder_of(doc, b)).filter(|f| doc.folders().contains_key(f));
             let index = before.and_then(|b| doc.page_order().iter().position(|x| *x == b)).map_or(doc.page_order().len(), |i| i + 1);
             let style = plain_style(p);

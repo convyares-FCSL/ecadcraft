@@ -1033,14 +1033,14 @@ impl App {
                     .page_order()
                     .iter()
                     .filter(|pg| ecad_electrical::pages::generated::kind_of(doc, **pg).is_some())
-                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, &book, *pg, p.last_reports())))
+                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, book, *pg, p.last_reports())))
                     .filter(|(_, n)| n.len() > 1)
                     .collect();
                 panel.set_reports(reports);
                 let sheets = match p.active_page() {
                     Some(pg) if ecad_electrical::pages::generated::kind_of(doc, pg).is_some() => {
                         let book = ecad_model::document::book::Book::of(doc);
-                        let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, &book, pg, p.last_reports());
+                        let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, book, pg, p.last_reports());
                         crate::pages::project_panel::Sheets { page: Some(pg), shown: p.shown_sheet(pg).0, numbers }
                     }
                     _ => crate::pages::project_panel::Sheets::default(),

@@ -1259,10 +1259,12 @@ pub fn cables_drawn(
     doc: &Document, lines: &crate::wires::routes::LineWires<'_>, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64,
     look: &dyn ecad_model::look::Look,
 ) -> (BTreeMap<CableId, CableDrawing>, BTreeSet<ItemId>) {
+    let idx = PageIndex::with(doc, lines, page);
+    let shown = idx.shown(doc);
     let as_text: BTreeSet<CableId> =
-        doc.cables().keys().copied().filter(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
+        shown.iter().copied().filter(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
     let fan: BTreeSet<CableId> = fan.difference(&as_text).copied().collect();
-    let mut drawn = cables_on_page(doc, lines, page, &fan, tol, measure, look);
+    let mut drawn = cables_in(doc, &idx, shown, &fan, tol, measure, look);
     for (_, d) in drawn.iter_mut().filter(|(k, _)| as_text.contains(k)) {
         d.parts.retain(|part| !matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain | Role::SlashReach));
     }
@@ -1278,18 +1280,18 @@ pub fn cables_on_page(
     look: &dyn ecad_model::look::Look,
 ) -> BTreeMap<CableId, CableDrawing> {
     let idx = PageIndex::with(doc, lines, page);
-    // Only cables shown on the page: with a representation there, or a member routed there.
-    let mut shown: BTreeSet<CableId> = idx.cables.keys().copied().collect();
-    for at in idx.routes.keys() {
-        match *at {
-            CorePosition::Wire(w) => shown.extend(doc.cables_of(w)),
-            CorePosition::Route { route, .. } => shown.extend(doc.cables_on_route(route)),
-            CorePosition::Unplaced => {}
-        }
-    }
+    let shown = idx.shown(doc);
+    cables_in(doc, &idx, shown, fan, tol, measure, look)
+}
+
+/// [`cables_on_page`] of the page `idx` is of, for the cables `shown` on it.
+fn cables_in(
+    doc: &Document, idx: &PageIndex<'_>, shown: BTreeSet<CableId>, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64,
+    look: &dyn ecad_model::look::Look,
+) -> BTreeMap<CableId, CableDrawing> {
     shown
         .into_iter()
-        .map(|k| (k, cable_in(doc, &idx, k, fan.contains(&k), tol, measure, look)))
+        .map(|k| (k, cable_in(doc, idx, k, fan.contains(&k), tol, measure, look)))
         .filter(|(_, d)| !d.parts.is_empty() || !d.hidden.is_empty())
         .collect()
 }
@@ -1361,8 +1363,20 @@ impl<'a> PageIndex<'a> {
         }
         idx
     }
+    /// The cables shown on the page: those with a representation there, or a core routed there.
+    fn shown(&self, doc: &Document) -> BTreeSet<CableId> {
+        let mut shown: BTreeSet<CableId> = self.cables.keys().copied().collect();
+        for at in self.routes.keys() {
+            match *at {
+                CorePosition::Wire(w) => shown.extend(doc.cables_of(w)),
+                CorePosition::Route { route, .. } => shown.extend(doc.cables_on_route(route)),
+                CorePosition::Unplaced => {}
+            }
+        }
+        shown
+    }
     /// What reference end `id` of a cable on the page says. The page's references are worked out together, when the first
-    /// is asked for: each reads the order of the whole book.
+    /// is asked for.
     fn reference(&self, doc: &Document, id: RepresentationId) -> Option<&CableReference> {
         let of_page = || {
             let on_page = self.cables.iter().filter(|(_, reps)| reps.iter().any(|(_, r)| crate::references::cables::is_reference(r)));

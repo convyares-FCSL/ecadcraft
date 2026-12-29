@@ -505,7 +505,7 @@ fn the_title_block_shows_codes_and_follows_a_rename() {
     use ecad_model::document::book::Book;
     let texts = |h: &mut H, page: PageId| -> Vec<String> {
         let doc = h.doc();
-        frame::parts(&FrameInput::of(&doc, page, &Book::of(&doc)))
+        frame::parts(&FrameInput::of(&doc, page, Book::of(&doc)))
             .into_iter()
             .filter_map(|p| match p.kind {
                 EntityKind::Text(t) => Some(t.value),
@@ -519,9 +519,9 @@ fn the_title_block_shows_codes_and_follows_a_rename() {
     let p2: PageId = id(&h.run("newpage", json!({"title": "2"})).unwrap(), "page");
     h.run("projectprops", json!({"location": "+PRJ", "proposal": "keep"})).unwrap();
     let d = h.doc();
-    let i1 = FrameInput::of(&d, p1, &Book::of(&d));
+    let i1 = FrameInput::of(&d, p1, Book::of(&d));
     assert_eq!((i1.location.as_str(), i1.function.as_str()), ("+CP1", "=F1"), "tags, not keys");
-    let i2 = FrameInput::of(&d, p2, &Book::of(&d));
+    let i2 = FrameInput::of(&d, p2, Book::of(&d));
     assert_eq!(i2.location, "+PRJ", "page 2 shows the project's");
     // Rename with page 1 shown, then the project's entry with page 2 shown.
     h.activate(p1);

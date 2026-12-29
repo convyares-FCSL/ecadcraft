@@ -548,7 +548,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     let title = doc.pages().get(p).map(|x| x.title.to_string()).unwrap_or_default();
                     let path = crate::releases::revisions::folder_path(doc, folder);
                     let (rev, date) = (rev.clone(), date.clone());
-                    sheet_numbers(doc, &b, *p, reports).into_iter().enumerate().map(move |(sheet, n)| {
+                    sheet_numbers(doc, b, *p, reports).into_iter().enumerate().map(move |(sheet, n)| {
                         // Its number and its title both go to the sheet.
                         let to = Goes::Page { page: *p, sheet, at: None };
                         let marks = Marks { goes: vec![(0, to.clone()), (3, to)], ..Marks::default() };
