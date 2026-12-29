@@ -161,7 +161,7 @@ pub(super) fn groups(ui: &mut egui::Ui, cx: &mut Cx<'_>, to_draw_on: bool, out: 
     let shown = [
         (Group::Wires, "page-wires", tr!("inspector.page.wires_and_references"), to_draw_on),
         (Group::Tables, "page-tables", tr!("inspector.page.contact_tables_and_plc"), to_draw_on),
-        (Group::Plan, "page-plan", tr!("inspector.page.terminal_plan"), kind == Some(GenKind::TerminalBlocks)),
+        (Group::Plan, "page-plan", tr!("generated.terminal_plan"), kind == Some(GenKind::TerminalBlocks)),
         (Group::Frame, "page-frame", tr!("settings.pages.frame"), true),
     ];
     let mut folded = std::mem::take(&mut cx.insp.folded);
