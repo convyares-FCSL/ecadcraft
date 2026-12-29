@@ -15,9 +15,7 @@ fn a_panel_wire_is_rated_at_the_temperature_heat_gives_where_it_is_higher() {
     let (_tmp, mut h) = demo(Deltas::default());
     let h = &mut h;
     let w = wire(h, "Q03:2", "S01:11");
-    let fields = json!({"size": 2.5, "rated_current": 20, "rated_at": 30, "max_temperature": 70});
-    let made = run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Made up", "fields": fields}));
-    run(h, "wiretype", json!({"wire": w.hex(), "value": made["id"]}));
+    crate::wires::volt_drop::made_up_wire(h, w);
     run(h, "rating", json!({"wire": w.hex(), "bundling": "1"}));
     set(h, "Q03", "rating", json!("C16"));
     run(h, "place", json!({"symbol": "coil", "at": [300.0, 60.0], "tag": "K95"}));

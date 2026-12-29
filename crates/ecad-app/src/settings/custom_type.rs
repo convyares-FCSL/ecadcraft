@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::styles::commands::custom::CustomtypeParams;
 use ecad_electrical::styles::commands::styles::FieldParam;
-use ecad_electrical::styles::custom::{On, WORD};
+use ecad_electrical::styles::custom::{On, WIRE_LINE, WORD, wire_line_value};
 use ecad_model::registry::Kind;
 use ecad_model::{Document, StyleCatalogue};
 use ecad_text_macros::tr;
@@ -71,7 +71,9 @@ fn keys(on: On) -> &'static [&'static str] {
             "pack_size",
             "datasheet",
             "link",
-            "rated_current",
+            "amps",
+            "amps_are",
+            "resistance",
             "rated_at",
             "max_temperature",
         ],
@@ -97,12 +99,21 @@ pub fn read(doc: &Document, on: On) -> Option<Values> {
     let id = on.values(doc)?;
     let cat = on.catalogue();
     let record = ecad_model::registry::styles::record(doc, ecad_model::StyleLayer::Project, cat.catalogue, &id)?;
-    let fields = keys(on).iter().filter_map(|k| cat.field(k)).map(|f| Field {
-        key: f.key,
-        label: f.label,
-        text: ecad_model::registry::styles::record_text(record, f.key).unwrap_or_default(),
-        choices: if let Kind::Choice(w) = f.kind { w } else { &[] },
-        flag: matches!(f.kind, Kind::Flag),
+    let fields = keys(on).iter().filter_map(|k| {
+        // What goes by a wire's size is on the wire and in the line of that size.
+        if let On::Wire(w) = on
+            && let Some((key, label)) = WIRE_LINE.iter().find(|(key, _)| key == k)
+        {
+            return Some(Field { key, label, text: wire_line_value(doc, w, key).unwrap_or_default(), choices: &[], flag: false });
+        }
+        let f = cat.field(k)?;
+        Some(Field {
+            key: f.key,
+            label: f.label,
+            text: ecad_model::registry::styles::record_text(record, f.key).unwrap_or_default(),
+            choices: if let Kind::Choice(w) = f.kind { w } else { &[] },
+            flag: matches!(f.kind, Kind::Flag),
+        })
     });
     Some(Values { on, fields: fields.collect() })
 }

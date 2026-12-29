@@ -4,15 +4,23 @@
 
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::styles::wire::{Insulation, LineColour, LineLook};
+use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine, WireSizes};
 use ecad_model::objects::styles::{StyleBody, WireType};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Author, Ledger, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 
+/// One size, in one colour.
+fn sized(size: &str, colours: &str) -> WireSizes {
+    let mut all = WireSizes::default();
+    let colour = SizeColour { colours: Colours::parse(colours).unwrap(), manufacturer_part_no: None };
+    all.put(SizeLine { colours: vec![colour], ..SizeLine::new(WireSize::parse(size).unwrap()) }).unwrap();
+    all
+}
+
 fn earth() -> WireType {
     WireType {
-        potential: Some(ecad_model::connectivity::wiring::default_potential_id("PE")),
-        size: WireSize::parse("6"),
-        colours: Colours::parse("GN/YE"),
+        manufacturer: Some("Wire Works".parse().unwrap()),
+        sizes: sized("6", "GN/YE"),
         insulation: Some(Insulation::Pvc),
         look: LineLook { line_colour: Some(LineColour::Wire), line_weight: Some(Mm(0.35)), ..LineLook::default() },
         ..WireType::default()
@@ -23,9 +31,9 @@ fn earth() -> WireType {
 fn a_wire_type_round_trips_as_its_typed_fields() {
     let rec = StyleRecord::new("Earth 6", StyleBody::Wire(earth()));
     let v = serde_json::to_value(&rec).unwrap();
-    assert_eq!(v["body"]["wire"]["colours"], "GN/YE", "{v}");
+    assert_eq!(v["body"]["wire"]["sizes"][0]["colours"][0]["colours"], "GN/YE", "{v}");
     assert_eq!(v["body"]["wire"]["insulation"], "pvc", "{v}");
-    assert_eq!(v["body"]["wire"]["size"], "6", "{v}");
+    assert_eq!(v["body"]["wire"]["sizes"][0]["size"], "6", "{v}");
     let back: StyleRecord = serde_json::from_value(v).unwrap();
     assert_eq!(back, rec);
     assert_eq!(back.catalogue(), StyleCatalogue::Wire);
@@ -36,9 +44,11 @@ fn a_wire_type_with_an_unknown_field_or_word_does_not_read() {
     let good = serde_json::to_value(StyleRecord::new("Earth", StyleBody::Wire(earth()))).unwrap();
     let cases = [
         ("an unknown field", serde_json::json!({"colour": "BU"})),
+        ("a size of its own", serde_json::json!({"size": "6"})),
+        ("a potential of its own", serde_json::json!({"potential": ecad_model::connectivity::wiring::default_potential_id("PE")})),
         ("an unknown insulation", serde_json::json!({"insulation": "paper"})),
         ("a colour not in its stored form", serde_json::json!({"look": {"line_colour": "blue"}})),
-        ("text with a hidden character", serde_json::json!({"potential": "P\u{200b}E"})),
+        ("text with a hidden character", serde_json::json!({"manufacturer": "Wire\u{200b} Works"})),
     ];
     for (what, patch) in cases {
         let mut v = good.clone();

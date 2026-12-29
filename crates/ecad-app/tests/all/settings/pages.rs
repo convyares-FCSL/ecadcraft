@@ -105,14 +105,14 @@ fn the_cover_and_its_page_tab_with_screenshots() {
         ok(&mut h, &format!(r#"place {{"symbol":"{s}","at":[{},150]}}"#, 60 + 40 * i));
     }
     let mut wires = Vec::new();
-    for (i, cat) in ["l1", "l2", "l3", "n", "dc24", "dc0", "pe"].iter().enumerate() {
+    for (i, name) in ["L1", "L2", "L3", "N", "24V", "0V", "PE"].iter().enumerate() {
         let y = 60 + 8 * i;
         crate::common::wire_pp(h.state_mut(), &[(40.0, y as f64), (340.0, y as f64)]);
         h.run_steps(2);
         let d = doc(&mut h);
         let c = d.wires().keys().copied().find(|c| !wires.contains(c)).unwrap();
         wires.push(c);
-        ok(&mut h, &format!(r#"wiretype {{"wire":"{}","value":"{cat}"}}"#, c.hex()));
+        ok(&mut h, &format!(r#"potential {{"wire":"{}","value":"{name}"}}"#, c.hex()));
     }
     ok(&mut h, r#"cableslash {"from":[200,55],"to":[205,70],"tag":"W1"}"#);
     for (rev, what) in [("1", "First issue"), ("2", "Customer comments"), ("3", "Released for build")] {

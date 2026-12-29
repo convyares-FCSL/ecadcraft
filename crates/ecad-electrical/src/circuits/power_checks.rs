@@ -31,6 +31,8 @@ use crate::panel::heat::{EnclosureBudget, Temperatures};
 /// Whether `effect` may change every Power and Heat row (the slot's update map): what they are worded, placed or limited by.
 pub(crate) fn touches(effect: &Effect<'_>) -> bool {
     match effect {
+        // No source and no load is worked out from what wire a potential takes.
+        Effect::Settings { before, after } if before.rewired(after).is_some() => false,
         Effect::Page { .. }
         | Effect::Settings { .. }
         | Effect::Standard { .. }

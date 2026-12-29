@@ -164,10 +164,10 @@ fn a_wires_length_is_typed_in_the_wires_table() {
     assert_eq!(kept(&mut h), None);
 }
 
-/// The ferrule a wire's type names shows in the table and in Properties; a core of a cable has none, nor has a wire whose
-/// type names none.
+/// The ferrule a wire's size has in its type shows in the table and in Properties; a core of a cable has none, nor has a wire whose
+/// size has none.
 #[test]
-fn a_wire_shows_the_ferrule_its_type_names() {
+fn a_wire_shows_the_ferrule_of_its_size() {
     use ecad_app::wires::list::{FERRULES, WIRE};
     use ecad_widgets::table::{Cell, TableSource};
     let tmp = tempfile::Builder::new().prefix("ecad-ferrule-").tempdir().unwrap();
@@ -175,18 +175,21 @@ fn a_wire_shows_the_ferrule_its_type_names() {
     project(&mut h, tmp.path());
     show(&mut h, ListsView::Wires);
     let d = crate::canvas::mouse::doc(&mut h);
-    let type_of = |w: ecad_model::WireId| ecad_electrical::styles::wire::wire_draw(&d, w).wire_type;
+    let of_type = |w: ecad_model::WireId| {
+        let draw = ecad_electrical::styles::wire::wire_draw(&d, w);
+        Some((draw.wire_type?, draw.cross_section?.0))
+    };
     let loose = |w: ecad_model::WireId| d.wires()[&w].busbar.is_none() && d.cables_of(w).is_empty();
     let ids = h.state().dialogs.reports.as_ref().unwrap().wires.source.ids.clone();
-    let k = ids.iter().position(|w| loose(*w) && type_of(*w).is_some()).expect("a wire with a type");
-    let of = type_of(ids[k]).unwrap();
-    let fields = serde_json::json!({"ferrule_manufacturer_part_no": "FE-1"});
-    h.state_mut().cad.run("setstyle", serde_json::json!({"catalogue": "wire", "id": of.text(), "fields": fields})).unwrap();
+    let k = ids.iter().position(|w| loose(*w) && of_type(*w).is_some()).expect("a wire with a type and a size");
+    let of = of_type(ids[k]).unwrap();
+    let line = serde_json::json!({"wire_type": of.0.text(), "size": of.1.to_string(), "ferrule": {"manufacturer_part_no": "FE-1"}});
+    h.state_mut().cad.run("wiresize", line).unwrap();
     h.run_steps(8);
     let source = &h.state().dialogs.reports.as_ref().unwrap().wires.source;
     for (k, w) in ids.iter().enumerate() {
         let shown = source.cell(k, FERRULES);
-        let named = loose(*w) && type_of(*w).as_ref() == Some(&of);
+        let named = loose(*w) && of_type(*w).as_ref() == Some(&of);
         assert_eq!(matches!(&shown, Cell::Text(t) if t == "FE-1"), named, "{:?}: {shown:?}", source.cell(k, WIRE));
     }
     h.state_mut().dialogs.reports.as_mut().unwrap().wires.table.selection.set([k]);

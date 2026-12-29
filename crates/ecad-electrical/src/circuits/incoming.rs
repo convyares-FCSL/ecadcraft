@@ -30,7 +30,7 @@ use super::trace::{Step, step};
 const MOST_STARTS: usize = 16;
 
 /// The points a device joins point `t` to, by the way the supply comes.
-pub(super) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub(crate) fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     match step(doc, t) {
         Step::Cross(to) => to,
         Step::Found(..) | Step::Stop => Vec::new(),

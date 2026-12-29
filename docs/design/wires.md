@@ -4,9 +4,8 @@ The rule for what is stored of a wire, which value wins, and what reads which fi
 [wires guide](../user/wires.md) and [Styles](../user/styles.md); the stored fields are in the
 [field reference](../reference/fields.md).
 
-**Built so far:** the fields. A wire still takes its type, colour and size from the wire type that names its potential, and
-the figures from that type; "Which one wins" and "What reads which figure" below are the rule the next steps build
-(on the [roadmap](../roadmap.md)).
+**Not built yet** (on the [roadmap](../roadmap.md)): the question before a potential's wire changes, and the screens for a
+wire type's sizes and a potential's wire. Until then they are set by command.
 
 ## In five lines
 

@@ -365,6 +365,32 @@ fn an_edit_of_a_device_or_a_wire_works_out_the_circuits_it_reaches_alone() {
     }
 }
 
+/// The wire of a potential changed reads and rates its own wires again and those it feeds past a breaker, however many
+/// others there are; no net is looked through for what feeds it.
+#[test]
+fn the_wire_of_a_potential_changed_reaches_its_own_wires_alone() {
+    let of = |n: usize| {
+        let mut p = P::empty();
+        p.length = Some(Qty(3000));
+        p.supply(n);
+        p.views.checks(p.ledger.document(), 1e-6);
+        let before = p.doc().settings().clone();
+        let mut after = before.clone();
+        for row in after.wiring.potentials.iter_mut().filter(|row| row.name.as_str() == "L1") {
+            row.smallest_size = ecad_model::objects::wire::WireSize::parse("4");
+            row.look.line_weight = Some(ecad_model::geometry::units::Mm(0.5));
+        }
+        let was = p.views.work();
+        p.edit(vec![Op::SetProjectSettings { before, after }]);
+        let work = p.views.work() - was;
+        p.check("L1 has another wire");
+        work
+    };
+    let (few, many) = (of(4), of(40));
+    assert_eq!(few, many, "as much among 11 devices as among 83");
+    assert_eq!((few.rated, few.fed), (2, 0), "the wire on L1 and the one past its breaker: {few:?}");
+}
+
 /// What is read for the power and the currents, and by what name it is said.
 const READ: [(Counted, &str); 8] = [
     (Counted::Source, "sources"),

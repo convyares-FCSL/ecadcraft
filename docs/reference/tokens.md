@@ -345,7 +345,7 @@ sheet, in `sheet.ink_2`.
 
 ## Wire colours
 
-Default wire type colours (`ecad_model::palette::wire`), changeable in Standards. A
+Colours of the wires of the potentials a project starts with (`ecad_model::palette::wire`), changeable in the potentials table. A
 two-colour wire or core is drawn in both colours: the first solid, the second laid over it as dashes.
 
 | Token | Paper | Dark |
@@ -534,7 +534,7 @@ Text sizes and weights come from the project's text styles.
 | TQ | `#14948F` | `#54D3CC` |
 | SR | `#98A0A8` | `#C9CED4` |
 
-GN, YE and BU equal the PE and 24 V wire type colours.
+GN, YE and BU equal the wire colours of PE and 24V.
 
 ## Terminal strip pages
 

@@ -67,6 +67,7 @@ fn what_a_release_left_out_is_on_its_revision() {
 fn a_potentials_choices_come_back_and_are_left_out_while_unset() {
     let before = ecad_model::ProjectSettings::default();
     let mut after = before.clone();
+    after.wiring.potentials.iter_mut().for_each(|p| p.smallest_size = None);
     let split = Supply::Ac1 { line_to_neutral: Volts(120.0), line_to_line: Some(Volts(240.0)), frequency: None };
     let p = after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "L1").unwrap();
     (p.supply, p.follows_incoming, p.checked) = (Some(split), true, false);

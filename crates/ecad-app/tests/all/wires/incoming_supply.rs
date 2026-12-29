@@ -368,7 +368,7 @@ fn an_edit_in_the_table_keeps_what_it_does_not_show() {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
         if r["name"] == "24V" {
-            let more = json!({"kind": "safety", "wire_type": "signal", "colour": "OG", "smallest_size": "18 AWG",
+            let more = json!({"kind": "safety", "wire_type": "panel", "colour": "OG", "smallest_size": "18 AWG",
                 "look": {"line_type": "dashed"}, "test_pulse": {"name": "T1", "from": "-K01"}});
             r.extend(more.as_object().unwrap().clone());
         }

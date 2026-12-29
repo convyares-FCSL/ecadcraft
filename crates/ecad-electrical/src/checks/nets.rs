@@ -1,6 +1,5 @@
 //! The wiring checks: nets, routes, conductors, pages, connection points and aids (boxes).
 
-use crate::circuits::paths::Paths;
 use ecad_model::naming::id::PotentialId;
 
 use super::*;
@@ -167,38 +166,37 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     (out, strips.nets)
 }
 
-/// The panel wires of `net` typed smaller than the minimum size of the potential that feeds it, and the nets read to
-/// find that.
+/// The panel wires of `net` typed smaller than the smallest size of the potential they would take theirs from, and the nets
+/// read to find that.
 fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
-    use crate::wires::minimum;
-    let typed = |w: &WireId| Some((*w, minimum::typed(doc, *w)?.mm2()?));
-    let typed: Vec<(WireId, f64)> = net.wires.iter().filter_map(typed).filter(|(w, _)| minimum::applies(doc, *w)).collect();
+    use crate::styles::wire::WireFrom;
+    let typed = |w: &WireId| Some((*w, doc.wires().get(w)?.size?));
+    let typed: Vec<_> = net.wires.iter().filter_map(typed).filter(|(w, _)| crate::wires::minimum::applies(doc, *w)).collect();
     if typed.is_empty() {
         return Default::default();
     }
-    let minimums = minimum::Minimums::new(doc);
-    if !minimums.any() {
-        return Default::default();
-    }
-    let (potentials, passed) = crate::circuits::supply::feeding(&Paths::new(doc), id);
-    let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
-    let row = |(w, size): (WireId, f64)| {
+    let (from, passed) = crate::styles::wire::taken_from(doc, id);
+    let least = match from {
+        Some(WireFrom::Potential(p) | WireFrom::FedBy(p)) => doc.settings().wiring.by_id(p),
+        Some(WireFrom::Hand) | None => None,
+    };
+    let Some((potential, least)) = least.and_then(|p| Some((p, p.smallest_size?))) else { return (Vec::new(), passed) };
+    let row = |(w, size): (WireId, ecad_model::objects::wire::WireSize)| {
         let (page, at) = conductor_place(doc, w, None);
-        let potential = Fill::names([About::Potential(least.potential)], doc.settings().wiring.potential_name(least.potential));
         Check {
             kind: Kind::WireUnderMinimum,
             page,
             at,
             object: Object::Wire(w),
-            said: Sentence::new("{who} is {size} mm\u{b2}; {potential} takes {least} mm\u{b2} or more")
+            said: Sentence::new("{who} is {size}; {potential} takes {least} or more")
                 .with("who", crate::circuits::RatedSubject::Wire(w).fill(doc))
-                .with("size", size.to_string())
-                .with("potential", potential)
-                .with("least", least.size.0.to_string()),
-            fix: Some(Fix::UseSize(w, least.size.0)),
+                .with("size", size.shown())
+                .with("potential", Fill::names([About::Potential(potential.id)], potential.name.to_string()))
+                .with("least", least.shown()),
+            fix: Some(Fix::UseSize(w, least)),
         }
     };
-    (typed.into_iter().filter(|(_, size)| *size < least.size.0).map(row).collect(), passed)
+    (typed.into_iter().filter(|(_, size)| size.thinner_than(&least) == Some(true)).map(row).collect(), passed)
 }
 
 /// The names of `potentials` in the order a person reads them: `L1, L3`, `24V-2, 24V-10`.

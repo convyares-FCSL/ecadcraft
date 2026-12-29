@@ -11,7 +11,7 @@
 //!   index.
 //! - **coverupd**: the second copy of a symbol placed on another page
 //!   (the first changed the legend; the second must not redraw it). **coverfirst** is the first.
-//! - **wirecat**: a wire drawn on another page and given the `dc24`
+//! - **wirecat**: a wire drawn on another page and given the `panel`
 //!   wire type (the first of that wire type changes the legend).
 
 use std::path::Path;
@@ -106,7 +106,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPages
             second.push(exec(&mut s, "place", json!({"symbol": "sel", "at": [x + 10.0, 260.0]}))?.0);
             let (_, w) = exec(&mut s, "wire", json!({"points": [[x, 250.0], [x + 15.0, 250.0]]}))?;
             let c = w.get("wire").and_then(|x| x.as_str()).unwrap_or_default().to_string();
-            wire.push(exec(&mut s, "wiretype", json!({"wire": c, "value": "dc24"}))?.0);
+            wire.push(exec(&mut s, "wiretype", json!({"wire": c, "value": "panel"}))?.0);
             for _ in 0..4 {
                 s.execute("u", &json!({})).map_err(|e| e.to_string())?;
             }

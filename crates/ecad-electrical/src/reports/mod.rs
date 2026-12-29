@@ -429,14 +429,11 @@ pub struct WireRow {
     pub wire_type: Option<(ecad_model::StyleRef, String)>,
     pub colour_own: bool,
     pub cross_section_own: bool,
-    /// What it buys, when its wire type has a part number; none for a cable's core.
+    /// What it buys, when its wire type has part numbers; none for a cable's core.
     pub part: Option<supply::WirePart>,
-    /// The wire type whose part is of its size and colour ([`crate::styles::wire::WireDraws::bought_as`]); none for a cable's
-    /// core.
-    pub bought_as: Option<ecad_model::StyleRef>,
     /// Its run length as typed.
     pub length: Option<Qty>,
-    /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
+    /// The ferrule its wire type gives its size, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
     /// The cable it is a core of, the terminal strip it is a wire bridge of or the busbar it is a run of.
     pub cable: String,

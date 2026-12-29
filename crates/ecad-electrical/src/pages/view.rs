@@ -388,6 +388,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 None => *out = PageSet::All,
             }
         }
+        // The pages of the wires that take from a potential changed so are added by what follows them ([`crate::wires::given`]).
+        Effect::Settings { before, after } if before.rewired(after).is_some() => {}
         // A title block may show a page's user field: every page has one.
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
             *out = PageSet::All;

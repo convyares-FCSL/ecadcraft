@@ -128,8 +128,7 @@ fn a_wire_is_given_values_of_its_own_in_the_draw_inspector() {
     pick(&mut h, &id, "Custom");
     type_in(&mut h, &format!("{id}.size"), "2.5");
     let d = doc(&mut h);
-    let own = On::Wire(w).values(&d).unwrap();
-    let size = ecad_model::registry::styles::field_of(&d, On::Wire(w).catalogue(), &own, "size", None).unwrap();
-    assert_eq!(size.text(), "2.5");
+    assert!(On::Wire(w).values(&d).is_some());
+    assert_eq!(d.wires()[&w].size.map(|s| s.to_string()).as_deref(), Some("2.5"), "a size is the wire's own");
     take(&h, &deltas, "custom-wire.png");
 }

@@ -89,7 +89,7 @@ fn custom_on_a_gland_and_on_a_wire() {
     let id = own(&mut h, On::Wire(w));
     assert_eq!(name(&h.doc(), On::Wire(w).catalogue(), &id), "Custom");
     let e = h.run("customtype", json!({"wire": w.hex(), "fields": {"potential": "L1"}})).unwrap_err();
-    assert!(e.contains("save them as a type"), "{e}");
+    assert!(e.contains("No field \"potential\""), "{e}");
     h.run("customtype", json!({"wire": w.hex(), "save_as": "Control 2.5"})).unwrap();
     assert!(list(&mut h, On::Wire(w)).contains(&"Control 2.5".to_string()));
 }

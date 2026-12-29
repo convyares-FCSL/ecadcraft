@@ -84,7 +84,8 @@ fn a_merged_potential_takes_its_wire_type_and_its_free_lines_along() {
     h.wire_pp(&[(0.0, 50.0), (60.0, 50.0)]).unwrap();
     let wire = *h.doc().wires().keys().next().unwrap();
     h.run("potential", json!({"wire": wire.hex(), "value": "Aux"})).unwrap();
-    h.run("setstyle", json!({"catalogue": "wire", "name": "Auxiliary", "new": true, "fields": {"potential": "Aux"}})).unwrap();
+    let auxiliary = h.run("setstyle", json!({"catalogue": "wire", "name": "Auxiliary", "new": true})).unwrap()["id"].clone();
+    h.change_potential("Aux", &json!({"wire_type": "Auxiliary", "colour": "OG"})).unwrap();
     let rows = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
     let without: Vec<_> = rows.as_array().unwrap().iter().filter(|r| r["name"] != "Aux").cloned().collect();
     // With no wire on it the line alone holds the row in the table.
@@ -94,7 +95,10 @@ fn a_merged_potential_takes_its_wire_type_and_its_free_lines_along() {
     h.run("potential", json!({"wire": wire.hex(), "value": "Aux"})).unwrap();
 
     let r = h.run("renamepotential", json!({"from": "Aux", "to": "spare", "merge": true})).unwrap();
-    assert_eq!(r["wire_type"], json!("Auxiliary"), "{r}");
+    assert_eq!(r["merged"], json!(true), "{r}");
+    let rows = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
+    let spare = rows.as_array().unwrap().iter().find(|r| r["name"] == "Spare").unwrap();
+    assert_eq!((&spare["wire_type"], &spare["colour"]), (&auxiliary, &json!("OG")), "{spare}");
     assert_eq!(kept(&mut h, free), Some("Spare".into()));
     assert_eq!(wire_potentials(&mut h), [Some("Spare".to_string())]);
 }

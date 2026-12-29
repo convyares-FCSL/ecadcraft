@@ -367,11 +367,11 @@ fn label_of(h: &mut H, page: PageId, c: ecad_model::WireId) -> Option<String> {
 }
 
 #[test]
-fn a_24v_wire_takes_the_24_v_dc_wire_type() {
+fn a_24v_wire_takes_what_its_potential_gives() {
     let (mut h, page, _) = fixture();
     let v = h.run("styles", json!({"catalogue": "wire"})).unwrap();
     let ids: Vec<&str> = v["styles"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["l", "l1", "l2", "l3", "n", "pe", "ac230_l", "ac230_n", "dc24", "dc0", "signal", "analogue"]);
+    assert_eq!(ids, ["panel"]);
     let w = wire(&mut h, 150.0, Some("24V"));
     h.run("renumberwires", json!({})).unwrap();
     let label = label_of(&mut h, page, w).unwrap();
@@ -383,7 +383,7 @@ fn a_24v_wire_takes_the_24_v_dc_wire_type() {
         "drawn blue (line colour: wire)"
     );
     let rows = h.run("wirelist", json!({})).unwrap();
-    assert!(rows.to_string().contains("24 V DC"), "{rows}");
+    assert!(rows.to_string().contains("Panel wire"), "{rows}");
     // A power wire is drawn in ink, heavier.
     let l = wire(&mut h, 170.0, Some("L1"));
     let doc = h.doc();
@@ -392,60 +392,59 @@ fn a_24v_wire_takes_the_24_v_dc_wire_type() {
 }
 
 #[test]
-fn a_wire_type_change_reaches_its_wires_but_not_an_own_colour() {
+fn a_potentials_colour_reaches_its_wires_but_not_an_own_colour() {
     let (mut h, page, _) = fixture();
     let a = wire(&mut h, 150.0, Some("24V"));
     let b = wire(&mut h, 170.0, Some("24V"));
     h.run("setprop", json!({"wire": b.hex(), "key": "colours", "value": "WH"})).unwrap();
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
+    h.change_potential("24V", &json!({"colour": "RD"})).unwrap();
     let doc = h.doc();
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&doc, a).map(|c| c.to_string()).as_deref(), Some("RD"));
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&doc, b).map(|c| c.to_string()).as_deref(), Some("WH"), "its own colour stays");
     assert!(label_of(&mut h, page, a).unwrap().ends_with(" RD"));
     let draw = styles::wire::wire_draw(&doc, b);
-    assert_eq!(draw.colour.map(|c| c.1), Some(Source::Object), "overridden");
-    // Reset: it follows the wire type again.
+    assert_eq!(draw.colour.map(|c| c.1), Some(styles::wire::WireFrom::Hand), "overridden");
+    // Reset: it follows the potential again.
     h.run("setprop", json!({"wire": b.hex(), "key": "colours", "value": null})).unwrap();
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&h.doc(), b).map(|c| c.to_string()).as_deref(), Some("RD"));
 }
 
 #[test]
-fn choosing_a_wire_type_sets_a_missing_potential_and_keeps_another() {
+fn choosing_a_wire_type_never_sets_a_potential() {
     let (mut h, _, _) = fixture();
+    let made = |h: &mut H, name: &str| {
+        let v = h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": name})).unwrap();
+        StyleRef::parse(v["id"].as_str().unwrap()).unwrap()
+    };
+    let (signal, analogue) = (made(&mut h, "signal"), made(&mut h, "analogue"));
     let a = wire(&mut h, 150.0, Some("24V"));
     let before = h.head();
-    let v = h.run("wiretype", json!({"wire": a.hex(), "value": "signal"})).unwrap();
+    h.run("wiretype", json!({"wire": a.hex(), "value": "signal"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let doc = h.doc();
-    assert_eq!(styles::wire::wire_draw(&doc, a).wire_type, Some(StyleRef::Builtin("signal".into())));
+    assert_eq!(styles::wire::wire_draw(&doc, a).wire_type, Some(signal));
     let net = doc.connectivity().net_of_conductor(a).and_then(|n| doc.connectivity().net(n)).unwrap();
     assert_eq!(ecad_model::connectivity::wiring::net_potential(&doc, net).name.as_deref(), Some("24V"), "the net keeps 24V");
-    assert!(v["message"].is_null(), "signal names no potential: {v}");
-    // A wire with no potential: the wire type's potential comes with it, in one transaction.
+    // A wire with no potential gets none with its type.
     let b = wire(&mut h, 170.0, None);
     let before = h.head();
-    h.run("wiretype", json!({"wire": b.hex(), "value": "24 V DC"})).unwrap();
+    h.run("wiretype", json!({"wire": b.hex(), "value": "Panel wire"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let doc = h.doc();
     let net = doc.connectivity().net_of_conductor(b).and_then(|n| doc.connectivity().net(n)).unwrap();
-    assert_eq!(ecad_model::connectivity::wiring::net_potential(&doc, net).name.as_deref(), Some("24V"));
-    // A net with another potential keeps it, and says so.
-    let v = h.run("wiretype", json!({"wire": a.hex(), "value": "Power L1"})).unwrap();
-    assert_eq!(v["message"], json!("Wire type set; the net keeps potential 24V."));
+    assert_eq!(ecad_model::connectivity::wiring::net_potential(&doc, net).name, None);
     // `wire {wire_type}` gives the new wire its wire type in the same transaction.
     h.points_at(&[(10.0, 190.0), (60.0, 190.0)]);
     let before = h.head();
     let r = h.run("wire", json!({"points": [[10, 190], [60, 190]], "wire_type": "analogue"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let c: ecad_model::WireId = id(&r, "wire");
-    assert_eq!(styles::wire::wire_draw(&h.doc(), c).wire_type, Some(StyleRef::Builtin("analogue".into())));
+    assert_eq!(styles::wire::wire_draw(&h.doc(), c).wire_type, Some(analogue));
 }
 
 #[test]
-fn one_wire_type_per_potential_and_a_potential_keeps_its_colour() {
+fn a_potential_keeps_its_colour() {
     let (mut h, _, _) = fixture();
-    let e = h.run("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"potential": "24V"}})).unwrap_err();
-    assert!(e.contains("24 V DC is already the default for 24V; clear it there first."), "{e}");
     let mut w = h.run("wiresettings", json!({})).unwrap();
     let pots = w["potentials"].as_array_mut().unwrap();
     pots[0]["colour"] = json!("RX");
@@ -462,12 +461,13 @@ fn a_wire_type_with_a_part_number_puts_wire_on_the_bom() {
     for y in [150.0, 160.0, 170.0] {
         wire(&mut h, y, Some("24V"));
     }
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"manufacturer_part_no": "W-05-BU"}})).unwrap();
+    let colours = json!([{"colour": "BU", "manufacturer_part_no": "W-05-BU"}]);
+    h.run("wiresize", json!({"wire_type": "Panel wire", "size": "0.5", "colours": colours})).unwrap();
     let asked = |h: &mut H| ecad_engine::checks::all(&h.doc(), 0.01).iter().any(|c| c.kind == ecad_electrical::checks::Kind::WireAllowance);
     assert!(!asked(&mut h), "the BOM lists no wire unless it is set up to");
     h.run("bomsetup", json!({"wires": "in"})).unwrap();
     assert!(asked(&mut h), "no allowance: the BOM check");
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 1.5}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": 1.5}})).unwrap();
     let bom = h.cfg(|p| p.reports().wires_and_cables());
     assert_eq!(bom.len(), 1);
     assert_eq!(bom[0].manufacturer_part_no.as_deref(), Some("W-05-BU"));

@@ -341,8 +341,7 @@ The table also reads, from the drawing and from [Power](power.md):
   lines it is the most loaded one, which it names. It says `at least` when some loads have no known current, and `over`
   or `above 80 %` as Power does; a dash when no source is drawn
   or none of its loads has a known current.
-- **Line pattern**: how its wires are drawn (continuous, dashed, dash-dot). Change it in the wire type
-  ([Styles](styles.md)).
+- **Line pattern**: how its wires are drawn (continuous, dashed, dash-dot). It is the potential's own, else its [wire type's](styles.md#wire-types).
 
 **Incoming supply**, over the table, is what feeds the project. Pick one of the usual ones (`400/230 V 3~ 50 Hz`,
 `415/240 V 3~ 50 Hz`, `480/277 V 3~ 60 Hz`, `208/120 V 3~ 60 Hz`, `230 V 1~ 50 Hz`, and the split-phase ones below) or type another and press Enter. It
@@ -372,24 +371,35 @@ It counts for the potentials that follow the incoming supply, and for `L` and `L
 supply of its own has a **Protected at** of its own in its row; it goes when that supply does. One with a device under **Fed
 by** is fed by that device, not by the incoming supply.
 
-### The smallest size of a potential's wires
+### The wire a potential takes
 
-**Smallest size** in a potential's row is the smallest size its panel wires may have, in mm² or AWG: `0.75`, `18 AWG`. Blank is no minimum.
+A potential says which wire is normally used for it: its **wire type**, its **colour** and its **smallest size**, and how its
+lines are drawn. Each wire of the potential takes them.
 
-- A wire that takes its size from its wire type is no smaller: with a type of 0.5 mm² and a minimum of 0.75 mm² it is
-  0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
-  wires already drawn too, and they go back when the minimum is cleared.
-- A size you type on a wire stays as typed. A smaller one has a row in
-  [Checks](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
-- A wire past a contact, a fuse or a breaker, with no potential of its own, goes by the potential that feeds it. With more
-  than one, the largest minimum counts.
-- Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.
+- **Type, colour and size are each on their own.** One you set on a wire by hand stays; the others still come from the
+  potential. Blank at both is blank: nothing is assumed.
+- Properties says where a value comes from: `Panel wire (from potential 24V)`.
+- **A wire past a contact, a fuse or a breaker**, with no potential of its own, takes those of the potential that feeds it:
+  `Panel wire (from L1, which feeds it)`. Fed by two potentials it takes none.
+- Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand.
+- Cable cores take none of it: a core has its cable's size and its own colour.
 
-A raised wire keeps its wire type, but is not bought by that type's part number, which is of the smaller size
-([Wires and cables on the BOM](reports.md#wires-and-cables-on-the-bom)).
+**Smallest size** in a potential's row is in mm² or AWG: `0.75`, `18 AWG`. It is the size a wire has unless you type another, and the
+smallest it may have. ECAD never makes a wire thicker by itself: a load that needs more has a row in Checks. A smaller
+size you type is kept, with a row in [Checks](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers
+the potential's. A size in AWG is not compared with one in mm².
 
-A company sets them in its standard: **Minimum wire sizes** under **Wires**, by potential name, `24V = 0.75, L1 = 1.5`. The table shows
-them, and a size typed in a row comes before them.
+A new project has a wire for each potential it starts with, all of the type **Panel wire**:
+
+| Potential | Colour | Smallest size | Drawn |
+| --- | --- | --- | --- |
+| L, L1, L2, L3 | BN, BN, BK, GY | 2.5 | ink, 0.35 mm |
+| N | BU | 2.5 | ink, 0.35 mm |
+| PE | GN/YE | 2.5 | in its colour |
+| 24V, 0V | BU | 0.5 | in its colour |
+
+A potential you add has none until you say. For now the table shows the smallest size; the wire type, colour and look are set
+[from the command line](#command-window).
 
 ### Test pulses
 
@@ -424,17 +434,17 @@ potentials**, which opens this table.
 earth](checks/nets.md#neutral-joined-to-earth)). It is marked from its row in Checks; **Clear** takes the mark away.
 
 A row that wires, or lines with a free end, carry cannot be deleted: `L1 is on 38 wires. Rename it into another
-potential, or set those wires first.` A wire type naming a row that goes is cleared in the same step.
+potential, or set those wires first.`
 
-**Renaming a potential** is one undo step. Wires, lines and wire
-types name a row by its id, so they read the new name. A wire number that starts with the old name follows it: `24V-07`
+**Renaming a potential** is one undo step. Wires and lines
+name a row by its id, so they read the new name. A wire number that starts with the old name follows it: `24V-07`
 becomes `24VDC-07`, or the next free number where that one is taken. A number typed by hand stays as typed. The command
 line says how many wires have a new number, as real ones may carry the old mark. Reference arrows named after the
 potential take the new name in the same step, on every page; an arrow with another name (a signal) keeps it. When
 arrows of another net have the new name already, the rename is refused, as it would join the two nets: rename those
 arrows first. Renaming to a name already in the table merges the two when you say so: the
-existing row stays, and the wires, lines with a free end, wire type and arrows of the other move to it (the reply says how
-many wires and arrows). Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
+existing row stays, and the wires, lines with a free end and arrows of the other move to it (the reply says how
+many wires and arrows). A wire type, colour or smallest size it has none of comes with them. Arrows of the two names are one net from then on; the command line says so. The merge is refused when those
 nets carry different potentials or have different wire numbers fixed by hand. A potential typed that the table has no row for gets its row in
 the same step.
 
@@ -639,8 +649,8 @@ nets**.
 - **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
   count then reads `15 of 37 wires`.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
-  Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
-  names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
+  Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
+  [wire type](styles.md#wire-types), by its part number, a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its
   rating found).
@@ -651,7 +661,7 @@ nets**.
   end. **Number wires** numbers the wires that have no number. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
-- **Properties** of the picked wire: Identity, Made as (its wire type gives its colour and size), Rating when
+- **Properties** of the picked wire: Identity, Made as (its wire type, colour and size), Rating when
   it has one, and Ends.
 
 ## Command window
@@ -698,7 +708,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 
 - **Leaving a potential out:** `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming
   supply (`"none"` for not chosen, `"level":"standard"` for the company's), and `wiring.incoming_protected_at` with `"32 A"`
-  what it is protected at. `wiring.minimum_sizes` with `"24V = 0.75, L1 = 1.5"` gives potentials their minimum size by name.
+  what it is protected at.
   `wiresettings {}` shows it, the usual ones and which rows follow it. `wiresettings {"potentials": [...]}` writes the whole
   table; each row is
   `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "wire_type"?, "colour"?, "smallest_size"?, "look"?, "test_pulse"?, "description"?}`

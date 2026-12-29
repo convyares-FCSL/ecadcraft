@@ -25,7 +25,7 @@ use ecad_model::objects::styles::{self as ms, MAX_STYLES_PER_CATALOGUE, StyleBod
 use ecad_model::{Document, ObjectRef, Op, PageId, Subject, Word};
 
 use ecad_model::registry::data::Registry;
-use ecad_model::registry::styles::{Catalogue, Count, Field, Reach, chosen, exists, name};
+use ecad_model::registry::styles::{Catalogue, Count, Field, Reach, chosen, exists};
 use ecad_model::registry::{Kind, Scope};
 
 use crate::CmdError;
@@ -216,13 +216,6 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
         if let Some(why) = gland::wrong_range(mm(g.diameter_from, gland::DIAMETER_FROM), mm(g.diameter_to, gland::DIAMETER_TO)) {
             return Err(CmdError::refused(why));
         }
-    }
-    // One wire type per potential.
-    if let Some(pid) = r.body.wire().and_then(|w| w.potential)
-        && let Some(other) = wire::WireDraws::new(doc).for_potential(pid).filter(|o| *o != id)
-    {
-        let p = doc.settings().wiring.potential_name(pid);
-        return Err(CmdError::refused(format!("{} is already the default for {p}; clear it there first.", name(doc, &wire::CATALOGUE, other))));
     }
     let held = ms::layer_of(doc, layer).and_then(|c| c.get(&cat.catalogue));
     if held.is_some_and(|m| !m.contains_key(id) && m.len() >= MAX_STYLES_PER_CATALOGUE) {

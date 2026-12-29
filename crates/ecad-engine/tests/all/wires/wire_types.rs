@@ -14,28 +14,34 @@ use {ecad_engine::cables::draw, ecad_engine::export::printbook};
 
 use crate::common::{H, id, pts, tmp_dir};
 use crate::styles::contracts::{
-    checks_all, checks_of, code_colour, decoded_ops, field, field_num, field_text, find_obj_mut, inject, inverses_restore, last_tx_json, num, one_tx,
-    op_names, own_id, records_round_trip, redo, refused, rows_of, s, save_and_reopen, style_row, styles, undo,
+    checks_all, checks_of, code_colour, field, field_num, field_text, inject, inverses_restore, num, one_tx, op_names, own_id, records_round_trip,
+    redo, refused, rows_of, s, save_and_reopen, style_row, styles, undo,
 };
 
 // ------------------------------------------------------------------------------- helpers
 
-/// The ten built-in wire types: id, name, potential, colour, cross-section, line colour, line
-/// weight.
-const BUILTIN: [(&str, &str, &str, &str, &str, &str, f64); 12] = [
-    ("l", "Power L", "L", "BN", "2.5", "ink", 0.35),
-    ("l1", "Power L1", "L1", "BN", "2.5", "ink", 0.35),
-    ("l2", "Power L2", "L2", "BK", "2.5", "ink", 0.35),
-    ("l3", "Power L3", "L3", "GY", "2.5", "ink", 0.35),
-    ("n", "Neutral", "N", "BU", "2.5", "ink", 0.35),
-    ("pe", "Protective earth", "PE", "GN/YE", "2.5", "wire", 0.25),
-    ("ac230_l", "230 V AC L", "", "BN", "1.5", "wire", 0.25),
-    ("ac230_n", "230 V AC N", "", "BU", "1.5", "wire", 0.25),
-    ("dc24", "24 V DC", "24V", "BU", "0.5", "wire", 0.25),
-    ("dc0", "0 V DC", "0V", "BU", "0.5", "wire", 0.25),
-    ("signal", "Signal", "", "", "0.5", "ink", 0.25),
-    ("analogue", "Analogue", "", "", "0.5", "ink", 0.25),
+/// What each potential of a new project gives its wires: colour, smallest size, line colour, line weight.
+const GIVEN: [(&str, &str, &str, &str, f64); 8] = [
+    ("L", "BN", "2.5", "ink", 0.35),
+    ("L1", "BN", "2.5", "ink", 0.35),
+    ("L2", "BK", "2.5", "ink", 0.35),
+    ("L3", "GY", "2.5", "ink", 0.35),
+    ("N", "BU", "2.5", "ink", 0.35),
+    ("PE", "GN/YE", "2.5", "wire", 0.25),
+    ("24V", "BU", "0.5", "wire", 0.25),
+    ("0V", "BU", "0.5", "wire", 0.25),
 ];
+
+/// A new wire type of the project, by its id in text.
+fn new_type(h: &mut H, name: &str, fields: Value) -> String {
+    own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": name, "fields": fields})).unwrap())
+}
+
+/// A size of wire type `of` in blue, bought by part number `part`.
+fn blue(h: &mut H, of: &str, size: &str, part: &str) {
+    let colours = json!([{"colour": "BU", "manufacturer_part_no": part}]);
+    h.run("wiresize", json!({"wire_type": of, "size": size, "colours": colours})).unwrap();
+}
 
 /// A horizontal wire at height `y` on the active page, with an optional potential.
 fn wire_at(h: &mut H, y: f64, potential: Option<&str>) -> WireId {
@@ -97,52 +103,45 @@ fn draw_wire_type(h: &mut H, c: WireId) -> Option<String> {
 
 // ------------------------------------------------------------------ the built-ins
 
-/// The twelve wire types; a 24V wire is labelled `24V-01 0.5 BU`, drawn blue, and its wire-report
-/// row shows Wire type "24 V DC".
+/// One built-in type, a panel wire with no figures. Each potential of a new project gives its wires that type, a colour, a
+/// size and a look; a 24V wire is labelled `24V-01 0.5 BU`, drawn blue, and its row in the wire report shows the type.
 #[test]
-fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
+fn one_built_in_wire_type_and_each_potential_gives_its_wires_theirs() {
     let mut h = H::numbered(0x50b_1101);
     let rows = styles(&mut h, "wire");
-    assert_eq!(rows.len(), 12, "{rows:?}");
-    let mut part_numbers = Vec::new();
-    for (id, name, pot, colour, xs, line, weight) in BUILTIN {
-        let r = rows.iter().find(|r| s(&r["id"]) == id).unwrap_or_else(|| panic!("wire type {id}"));
-        assert_eq!((s(&r["name"]), s(&r["layer"])), (name.to_string(), "builtin".to_string()), "{id}");
-        let p = field_text(r, "potential");
-        if p != pot {
-            part_numbers.push((id, format!("potential {p:?}")));
-        }
-        assert_eq!(field_text(r, "colours"), colour, "{id}");
-        assert_eq!(field_text(r, "size"), xs, "{id}");
-        assert_eq!(field_text(r, "line_colour"), line, "{id}");
-        assert!((field_num(r, "line_weight") - weight).abs() < 1e-9, "{id}");
-        assert_eq!(field_text(r, "line_type"), "continuous", "{id}");
-        assert_eq!(field_text(r, "label_rule"), "project", "{id}");
-        assert_eq!(num(&field(r, "allowance").0), Some(0.0), "{id}: built-in allowance 0 (question 5)");
-        let pn = field_text(r, "manufacturer_part_no");
-        if !pn.is_empty() {
-            part_numbers.push((id, format!("manufacturer_part_no {pn:?}")));
-        }
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let r = rows[0].clone();
+    assert_eq!((s(&r["id"]), s(&r["name"]), s(&r["layer"])), ("panel".into(), "Panel wire".into(), "builtin".into()));
+    for (key, want) in [("line_colour", "wire"), ("line_type", "continuous"), ("label_rule", "project"), ("manufacturer", ""), ("amps_are", "")] {
+        assert_eq!(field_text(&r, key), want, "{key}");
+    }
+    assert!((field_num(&r, "line_weight") - 0.25).abs() < 1e-9);
+    assert_eq!(num(&field(&r, "allowance").0), Some(0.0));
+    let page = h.first_page();
+    for (i, (name, colour, size, line, weight)) in GIVEN.into_iter().enumerate() {
+        let w = wire_at(&mut h, 100.0 + 10.0 * i as f64, Some(name));
+        let d = ecad_electrical::styles::wire::wire_draw(&h.doc(), w);
+        assert_eq!(d.wire_type.map(|t| t.text()).as_deref(), Some("panel"), "{name}");
+        assert_eq!((d.colour.unwrap().0.to_string().as_str(), d.cross_section.unwrap().0.to_string().as_str()), (colour, size), "{name}");
+        assert_eq!((d.line_colour.word(), d.line_weight), (line, weight), "{name}");
     }
     let e = ecad_drawing_style::REGISTRY.find("wire.type").expect("the choice entry");
     use ecad_model::registry::Level;
-    assert!(e.allows(Level::Standard) && e.allows(Level::Project) && e.allows(Level::Object) && !e.allows(Level::Page), "S P O");
+    assert!(e.allows(Level::Object) && ![Level::Standard, Level::Project, Level::Page].iter().any(|l| e.allows(*l)), "on a wire only");
 
-    let page = h.first_page();
     let w = wire_at(&mut h, 50.0, Some("24V"));
-    assert_eq!(label(&mut h, page, w).as_deref(), Some("24V-01  0.5  BU"));
+    assert_eq!(label(&mut h, page, w).as_deref(), Some("24V-02  0.5  BU"));
     assert_eq!(route_colour(&mut h, page, w), Some(code_colour("BU")), "drawn blue (line_colour wire)");
-    assert_eq!(draw_wire_type(&mut h, w).as_deref(), Some("dc24"), "from potential 24V");
     let row = wire_row(&mut h, w);
-    assert_eq!(s(&row["wire_type"]), "24 V DC", "{row}");
+    assert_eq!(s(&row["wire_type"]), "Panel wire", "{row}");
     let n = h.run("nets", json!({})).unwrap().to_string();
-    // No potential: no wire type, the plain look (ink, 0.25, continuous).
+    assert!(n.contains("Panel wire") || n.contains("\"panel\""), "nets carries the wire type: {n:.400}");
+    // No potential: no type, colour or size, the plain look (ink, 0.25, continuous).
     let plain = wire_at(&mut h, 80.0, None);
-    assert_eq!(draw_wire_type(&mut h, plain), None);
+    let d = ecad_electrical::styles::wire::wire_draw(&h.doc(), plain);
+    assert_eq!((d.wire_type, d.colour, d.cross_section), (None, None, None));
     assert_eq!(route_colour(&mut h, page, plain), None, "ink");
     assert!(thin(route_entity(&mut h, page, plain).common.lineweight), "today's 0.25");
-    assert!(part_numbers.is_empty(), "empty text fields read empty: {part_numbers:?}");
-    assert!(n.contains("dc24") || n.contains("24 V DC"), "nets carries the wire type: {n:.400}");
 }
 
 /// The plain wire weight: 0.25 mm, drawn ByLayer (the wire layer's weight) when nothing changes it.
@@ -150,7 +149,7 @@ fn thin(w: Lineweight) -> bool {
     matches!(w, Lineweight::ByLayer | Lineweight::Mm100(25))
 }
 
-/// Power wire types draw in ink at 0.35 mm; PE keeps its GNYE look.
+/// Mains wires draw in ink at 0.35 mm; PE keeps its GNYE look.
 #[test]
 fn power_is_ink_at_0_35_and_pe_is_green_yellow() {
     let mut h = H::new(0x50b_1102);
@@ -166,18 +165,20 @@ fn power_is_ink_at_0_35_and_pe_is_green_yellow() {
 
 // ------------------------------------------------- a wire type change, overrides
 
-/// Changing `dc24`'s colour turns every 24V wire's label and line red, except a conductor with its
-/// own `colour`; Reset (clearing it) makes it follow the wire type again.
+/// Changing 24V's colour turns every 24V wire's label and line red, except a wire with a colour of its own; Reset
+/// (clearing it) makes it follow the potential again.
 #[test]
-fn a_wire_type_colour_reaches_every_user_but_an_overridden_one() {
+fn a_potentials_colour_reaches_every_wire_but_one_with_its_own() {
     let mut h = H::numbered(0x50b_1201);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     let b = wire_at(&mut h, 40.0, Some("24V"));
     let own = wire_at(&mut h, 60.0, Some("24V"));
     h.run("setprop", json!({"wire": own.hex(), "key": "colours", "value": "VT"})).unwrap();
-    let (_, tx) = one_tx(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}}));
-    assert_eq!(op_names(&tx), ["SetStyle"], "a wire type is a style record, no new op");
+    let head = h.head();
+    h.change_potential("24V", &json!({"colour": "RD"})).unwrap();
+    assert_eq!(h.head(), head + 1);
+    assert_eq!(op_names(&crate::styles::contracts::last_tx(&mut h)), ["SetProjectSettings"], "the potentials table");
     for w in [a, b] {
         assert!(label(&mut h, page, w).is_some_and(|t| t.ends_with(" RD")), "{:?}", label(&mut h, page, w));
         assert_eq!(route_colour(&mut h, page, w), Some(code_colour("RD")));
@@ -186,7 +187,7 @@ fn a_wire_type_colour_reaches_every_user_but_an_overridden_one() {
     assert_eq!(route_colour(&mut h, page, own), Some(code_colour("VT")));
     let row = wire_row(&mut h, own);
     assert!(row.to_string().contains("VT"), "{row}");
-    // Reset: the conductor follows the wire type.
+    // Reset: the wire follows its potential.
     h.run("setprop", json!({"wire": own.hex(), "key": "colours", "value": null})).unwrap();
     assert!(label(&mut h, page, own).is_some_and(|t| t.ends_with(" RD")));
     undo(&mut h);
@@ -201,7 +202,7 @@ fn the_wire_report_shows_wire_type_and_resolved_values() {
     let mut h = H::numbered(0x50b_1202);
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let r = wire_row(&mut h, w);
-    assert_eq!((s(&r["colour"]), s(&r["cross_section"]), s(&r["wire_type"])), ("BU".into(), "0.5".into(), "24 V DC".into()), "{r}");
+    assert_eq!((s(&r["colour"]), s(&r["cross_section"]), s(&r["wire_type"])), ("BU".into(), "0.5".into(), "Panel wire".into()), "{r}");
     h.run("setprop", json!({"wire": w.hex(), "key": "size", "value": "1.5"})).unwrap();
     let r = wire_row(&mut h, w);
     assert!(s(&r["cross_section"]).contains("1.5"), "{r}");
@@ -212,12 +213,11 @@ fn the_wire_report_shows_wire_type_and_resolved_values() {
 
 // ------------------------------------------ wire types, potentials and conductors
 
-/// A wire type on one conductor of a 24V net changes only it and the net keeps 24V; on a wire with
-/// no potential, `dc24` also sets potential 24V in one transaction; on a net with another
-/// potential, the potential is never changed and the result says so.
+/// A wire type on one wire of a 24V net changes only it. It never sets a potential, nor changes one.
 #[test]
-fn wire_type_on_a_conductor_and_the_potential_rule() {
+fn a_wire_type_by_hand_is_that_wires_and_leaves_its_potential() {
     let mut h = H::numbered(0x50b_1301);
+    let (signal, analogue) = (new_type(&mut h, "Signal", json!({})), new_type(&mut h, "Analogue", json!({})));
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
     let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "wire"); // a tee: its own conductor
@@ -225,38 +225,40 @@ fn wire_type_on_a_conductor_and_the_potential_rule() {
     assert_eq!(net_potential(&mut h, b), "24V", "joined into the 24V net");
     let (_, tx) = one_tx(&mut h, "wiretype", json!({"wire": a.hex(), "value": "signal"}));
     assert!(
-        matches!(tx.ops.as_slice(), [Op::ModifyWire { id, after, .. }] if *id == a && after.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref() == Some("signal")),
+        matches!(tx.ops.as_slice(), [Op::ModifyWire { id, after, .. }] if *id == a && after.wire_type.as_ref().map(ecad_model::StyleRef::text).as_ref() == Some(&signal)),
         "{:?}",
         tx.ops
     );
-    assert_eq!(draw_wire_type(&mut h, a).as_deref(), Some("signal"));
-    assert_eq!(draw_wire_type(&mut h, b).as_deref(), Some("dc24"), "only that conductor");
+    assert_eq!(draw_wire_type(&mut h, a), Some(signal.clone()));
+    assert_eq!(draw_wire_type(&mut h, b).as_deref(), Some("panel"), "only that conductor");
     assert_eq!(net_potential(&mut h, a), "24V", "the net keeps 24V");
-    // No potential: the wire type writes it, one transaction.
+    // Its colour and size are still the potential's: each is set on its own.
+    let d = ecad_electrical::styles::wire::wire_draw(&h.doc(), a);
+    assert_eq!((d.colour_text().as_deref(), d.size_text().as_deref()), (Some("BU"), Some("0.5")));
+    // No potential: the type is all it gets.
     let c = wire_at(&mut h, 80.0, None);
-    let (_, tx) = one_tx(&mut h, "wiretype", json!({"wire": c.hex(), "value": "24 V DC"}));
-    assert!(tx.ops.len() >= 2, "wire type and potential together: {:?}", tx.ops);
-    assert_eq!(net_potential(&mut h, c), "24V");
-    assert_eq!(draw_wire_type(&mut h, c).as_deref(), Some("dc24"));
-    undo(&mut h);
-    assert_eq!(net_potential(&mut h, c), "", "one undo takes both back");
-    // Another potential is never changed.
-    let l = wire_at(&mut h, 120.0, Some("L"));
-    let (v, _) = one_tx(&mut h, "wiretype", json!({"wire": l.hex(), "value": "dc24"}));
-    assert_eq!(net_potential(&mut h, l), "L");
-    assert!(v.to_string().contains("keeps potential L"), "{v}");
+    let (_, tx) = one_tx(&mut h, "wiretype", json!({"wire": c.hex(), "value": "Panel wire"}));
+    assert_eq!(op_names(&tx), ["ModifyWire"]);
+    assert_eq!(net_potential(&mut h, c), "");
+    let d = ecad_electrical::styles::wire::wire_draw(&h.doc(), c);
+    assert_eq!((d.wire_type.map(|t| t.text()).as_deref(), d.colour, d.cross_section), (Some("panel"), None, None));
     // `net` form: every conductor of the net; `conductors` form; null clears.
     one_tx(&mut h, "wiretype", json!({"net": a.hex(), "value": "analogue"}));
-    assert_eq!((draw_wire_type(&mut h, a).as_deref(), draw_wire_type(&mut h, b).as_deref()), (Some("analogue"), Some("analogue")));
+    assert_eq!((draw_wire_type(&mut h, a), draw_wire_type(&mut h, b)), (Some(analogue.clone()), Some(analogue)));
     one_tx(&mut h, "wiretype", json!({"wires": [a.hex(), b.hex()], "value": null}));
-    assert_eq!((draw_wire_type(&mut h, a).as_deref(), draw_wire_type(&mut h, b).as_deref()), (Some("dc24"), Some("dc24")), "cleared: from potential");
+    assert_eq!(
+        (draw_wire_type(&mut h, a).as_deref(), draw_wire_type(&mut h, b).as_deref()),
+        (Some("panel"), Some("panel")),
+        "cleared: from potential"
+    );
 }
 
-/// A potential change on a net moves its unassigned conductors to the new potential's wire type, and
-/// leaves conductors with their own wire type alone.
+/// A potential change on a net moves its wires to the new potential's wire type, and leaves those with their own alone.
 #[test]
 fn a_potential_change_moves_only_unassigned_conductors() {
     let mut h = H::numbered(0x50b_1302);
+    let (signal, minus) = (new_type(&mut h, "Signal", json!({})), new_type(&mut h, "Minus", json!({})));
+    h.change_potential("0V", &json!({"wire_type": "Minus"})).unwrap();
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
@@ -264,8 +266,8 @@ fn a_potential_change_moves_only_unassigned_conductors() {
     assert_ne!(a, b, "two conductors");
     h.run("wiretype", json!({"wire": b.hex(), "value": "signal"})).unwrap();
     h.run("potential", json!({"wire": a.hex(), "value": "0V"})).unwrap();
-    assert_eq!(draw_wire_type(&mut h, a).as_deref(), Some("dc0"));
-    assert_eq!(draw_wire_type(&mut h, b).as_deref(), Some("signal"), "own wire type kept");
+    assert_eq!(draw_wire_type(&mut h, a), Some(minus));
+    assert_eq!(draw_wire_type(&mut h, b), Some(signal), "own wire type kept");
     assert!(label(&mut h, page, a).is_some_and(|t| t.starts_with("0V-")));
 }
 
@@ -274,11 +276,12 @@ fn a_potential_change_moves_only_unassigned_conductors() {
 #[test]
 fn wire_with_a_wire_type_and_the_prompt_keyword() {
     let mut h = H::new(0x50b_1303);
+    let signal = new_type(&mut h, "signal", json!({}));
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
-    let (v, _) = one_tx(&mut h, "wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "wire_type": "dc24"}));
+    let (v, _) = one_tx(&mut h, "wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "wire_type": "Panel wire"}));
     let w: WireId = id(&v, "wire");
-    assert_eq!(h.doc().wires()[&w].wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("dc24"));
-    assert_eq!(net_potential(&mut h, w), "24V", "no potential before: the wire type's is written");
+    assert_eq!(h.doc().wires()[&w].wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("panel"));
+    assert_eq!(net_potential(&mut h, w), "", "a type sets no potential");
     refused(&mut h, "wire", json!({"points": pts(&[(0.0, 40.0), (60.0, 40.0)]), "wire_type": "nope"}));
     // The typed command: the prompt names the keyword.
     h.points_at(&[(0.0, 80.0), (60.0, 80.0)]);
@@ -293,65 +296,70 @@ fn wire_with_a_wire_type_and_the_prompt_keyword() {
     h.cmdline("60,80");
     h.cmdline("");
     let d = h.doc();
-    let last = d.wires().iter().find(|(_, c)| c.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref() == Some("signal"));
+    let last = d.wires().iter().find(|(_, c)| c.wire_type.as_ref().map(ecad_model::StyleRef::text).as_ref() == Some(&signal));
     assert!(last.is_some(), "the typed wire took the wire type");
 }
 
-// ------------------------------------------------------ one default per potential
+// ------------------------------------------------------ past a contact
 
-/// A second wire type for a potential is refused when written; a file with two warns
-/// `wire-type-potential-twice` and the first by ID wins.
+/// A wire past a contact has no potential of its own: it takes type, colour and size of the one that feeds it, each only
+/// where none was set by hand; with a second feed it takes none.
 #[test]
-fn two_defaults_for_one_potential() {
+fn a_wire_past_a_contact_takes_the_wire_of_the_potential_that_feeds_it() {
+    use ecad_electrical::styles::wire::{WireFrom, wire_draw};
     let mut h = H::new(0x50b_1401);
-    let m = refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"potential": "24V"}}));
-    assert!(m.contains("already the default for 24V"), "{m}");
-    // A copy of dc24 is no potential's default (a copy drops `potential`, which one default per
-    // potential would refuse); giving it 24V is refused.
-    let other = own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Other 24", "copy_of": "dc24"})).unwrap());
-    let copied = field_text(&style_row(&mut h, "wire", &other), "potential");
-    assert!(copied.is_empty() || copied == "none", "the copy names no potential: {copied}");
-    let m = refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": other, "fields": {"potential": "24V"}}));
-    assert!(m.contains("already the default for 24V"), "{m}");
-    // A potential not in the table is allowed.
-    h.run(
-        "setstyle",
-        json!({"catalogue": "wire", "new": true, "name": "48 V AC", "copy_of": "signal", "fields": {"potential": "48V", "line_colour": "RD"}}),
-    )
-    .unwrap();
-    // Hostile: a file holding a second wire type for 24V. Built from a real record (`before` empty),
-    // taken back, then injected with the potential changed.
-    let p24 = h.doc().settings().wiring.potentials.iter().find(|p| p.name.as_str() == "24V").map(|p| p.id).expect("the 24V row");
-    h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Second 24", "copy_of": "signal", "fields": {"potential": "47V"}})).unwrap();
-    let mut tx = last_tx_json(&mut h);
-    undo(&mut h);
-    let rec = find_obj_mut(&mut tx, "body")
-        .and_then(|m| m.get_mut("body"))
-        .and_then(|b| b.get_mut("wire"))
-        .and_then(Value::as_object_mut)
-        .expect("the record's wire type");
-    // A record names a potential by its table row's id.
-    rec.insert("potential".into(), serde_json::to_value(p24).unwrap());
-    let ops = decoded_ops(&tx, &h.doc());
-    inject(&mut h, ops);
-    let w = wire_at(&mut h, 20.0, Some("24V"));
-    let rows = checks_of(&mut h, "wire-type-potential-twice");
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].to_string().contains("24V") && rows[0].to_string().to_lowercase().contains("warn"), "{}", rows[0]);
-    // The first by ID: `dc24` (a word) against `#…` — whichever sorts first is used, steadily.
-    let first = draw_wire_type(&mut h, w);
-    reproject_twice(&mut h);
-    assert_eq!(draw_wire_type(&mut h, w), first, "the same one every time");
+    let contact = |h: &mut H, x: f64, tag: &str| h.run("place", json!({"symbol": "power3", "at": [x, 100.0], "tag": tag})).unwrap();
+    contact(&mut h, 50.0, "-K01");
+    let join = |h: &mut H, points: &[(f64, f64)]| -> WireId {
+        // A contact's own points are there already, and the far end of the wire past -K01 once it is drawn.
+        let ends = [points[0], points[points.len() - 1]].into_iter().filter(|(_, y)| ![95.0, 105.0].contains(y));
+        h.points_at(&ends.filter(|p| points.len() == 2 || *p != (50.0, 60.0)).collect::<Vec<_>>());
+        id(&h.run("wire", json!({"points": pts(points)})).unwrap(), "wire")
+    };
+    let feed = join(&mut h, &[(50.0, 140.0), (50.0, 105.0)]);
+    let past = join(&mut h, &[(50.0, 95.0), (50.0, 60.0)]);
+    h.run("potential", json!({"wire": feed.hex(), "value": "L1"})).unwrap();
+    let l1 = h.doc().settings().wiring.potential("L1").unwrap().id;
+    let d = wire_draw(&h.doc(), past);
+    assert_eq!((d.wire_type.map(|t| t.text()).as_deref(), d.from), (Some("panel"), Some(WireFrom::FedBy(l1))));
+    assert_eq!(d.colour.map(|c| (c.0.to_string(), c.1)), Some(("BN".to_string(), WireFrom::FedBy(l1))));
+    assert_eq!(d.cross_section.map(|c| (c.0.to_string(), c.1)), Some(("2.5".to_string(), WireFrom::FedBy(l1))));
+    assert_eq!(d.line_weight, 0.35, "and its look");
+    assert_eq!(net_potential(&mut h, past), "", "it has no potential of its own");
+    // By hand is that one thing's only.
+    h.run("setprop", json!({"wire": past.hex(), "key": "size", "value": "4"})).unwrap();
+    let d = wire_draw(&h.doc(), past);
+    assert_eq!((d.cross_section.unwrap().1, d.colour.unwrap().1), (WireFrom::Hand, WireFrom::FedBy(l1)));
+    h.run("setprop", json!({"wire": past.hex(), "key": "size", "value": null})).unwrap();
+    // A second feed of another potential: no guess between the two.
+    contact(&mut h, 120.0, "-K02");
+    let other = join(&mut h, &[(120.0, 140.0), (120.0, 105.0)]);
+    h.run("potential", json!({"wire": other.hex(), "value": "L2"})).unwrap();
+    join(&mut h, &[(120.0, 95.0), (120.0, 60.0), (50.0, 60.0)]);
+    let d = wire_draw(&h.doc(), past);
+    assert_eq!((d.wire_type, d.from, d.colour, d.cross_section, d.line_weight), (None, None, None, None, 0.25));
+    h.check();
 }
 
-fn reproject_twice(h: &mut H) {
-    crate::styles::contracts::reproject(h);
-    crate::styles::contracts::reproject(h);
+/// A wire type that a potential takes is not deleted from under it: the potential is given another one with it.
+#[test]
+fn a_wire_type_a_potential_takes_is_replaced_when_deleted() {
+    let mut h = H::new(0x50b_1402);
+    let id = new_type(&mut h, "Auxiliary", json!({}));
+    h.change_potential("L1", &json!({"wire_type": "Auxiliary"})).unwrap();
+    let e = h.run("deletestyle", json!({"catalogue": "wire", "name": id})).unwrap_err();
+    assert_eq!(e, "Potential L1 takes Auxiliary; give replace_with.");
+    let r = h.run("deletestyle", json!({"catalogue": "wire", "name": id, "replace_with": "Panel wire"})).unwrap();
+    assert_eq!(r["moved"], json!(1), "{r}");
+    let l1 = h.doc().settings().wiring.potential("L1").unwrap().clone();
+    assert_eq!(l1.wire_type.map(|t| t.text()).as_deref(), Some("panel"));
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(h.doc().settings().wiring.potential("L1").unwrap().wire_type.clone().map(|t| t.text()), Some(id));
 }
 
 // ------------------------------------------------------------------------ the BOM
 
-/// A wire type with a part number and an allowance gives one `m` row, Qty = conductors × allowance
+/// A size with a part number, of a type with an allowance, gives one `m` row, Qty = conductors × allowance
 /// rounded up to 0.5, noted "estimate"; with allowance 0 the row has no Qty and the BOM check
 /// fires. A conductor with its own colour joins its effective row.
 #[test]
@@ -362,13 +370,14 @@ fn bom_wire_rows_and_the_allowance() {
         wire_at(&mut h, y, Some("24V"));
     }
     assert!(bom(&mut h).iter().all(|r| s(&r["unit"]) != "m"), "no part number: no wire row");
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"manufacturer_part_no": "W-05-BU", "allowance": 1.4}})).unwrap();
+    blue(&mut h, "Panel wire", "0.5", "W-05-BU");
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": 1.4}})).unwrap();
     let rows: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").collect();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(s(&rows[0]["unit"]), "m");
     assert_eq!(num(&rows[0]["qty"]), Some(4.5), "3 × 1.4 = 4.2, rounded up to 4.5: {}", rows[0]);
     assert!(rows[0].to_string().contains("estimate"), "{}", rows[0]);
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 1.5}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": 1.5}})).unwrap();
     let r = bom(&mut h).into_iter().find(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").unwrap();
     assert_eq!(num(&r["qty"]), Some(4.5));
     // An own colour: a row of its own, with no part, as the type's part is of another colour.
@@ -379,14 +388,14 @@ fn bom_wire_rows_and_the_allowance() {
     assert_eq!(metres.len(), 2, "{metres:?}");
     assert!(metres.contains(&("W-05-BU".into(), Some(4.5))) && metres.contains(&(String::new(), Some(1.5))), "{metres:?}");
     // Allowance 0: no Qty, the count in the note, and the check.
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 0}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": 0}})).unwrap();
     let r = bom(&mut h).into_iter().find(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").unwrap();
     let zero = r.clone();
     let all = checks_all(&mut h).iter().map(Value::to_string).collect::<String>();
-    assert!(all.contains("Wire length not set for 24 V DC"), "{all:.800}");
+    assert!(all.contains("Wire length not set for Panel wire"), "{all:.800}");
     // Hostile allowances are refused.
     for bad in [json!(-1), json!(101), json!("NaN"), json!(1e308)] {
-        refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": bad}}));
+        refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": bad}}));
     }
     assert_eq!(s(&zero["qty"]), "", "allowance 0 gives an empty Qty: {zero}");
 }
@@ -406,9 +415,10 @@ fn metres(h: &mut H) -> f64 {
 fn bom_wire_metres_are_each_types_own() {
     let mut h = H::new(0x50b_1503);
     list_wires(&mut h);
-    for (id, allowance) in [("dc24", 1), ("dc0", 4)] {
-        let fields = json!({"manufacturer_part_no": "W-1", "allowance": allowance, "colours": "BU", "size": "1"});
-        h.run("setstyle", json!({"catalogue": "wire", "id": id, "fields": fields})).unwrap();
+    for (potential, name, allowance) in [("24V", "Plus", 1), ("0V", "Minus", 4)] {
+        new_type(&mut h, name, json!({"allowance": allowance}));
+        blue(&mut h, name, "0.5", "W-1");
+        h.change_potential(potential, &json!({"wire_type": name})).unwrap();
     }
     wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("0V"));
@@ -420,7 +430,8 @@ fn bom_wire_metres_are_each_types_own() {
 fn a_cables_core_adds_no_wire_to_the_bom() {
     let mut h = H::new(0x50b_1504);
     list_wires(&mut h);
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"manufacturer_part_no": "W-1", "allowance": 1}})).unwrap();
+    blue(&mut h, "Panel wire", "0.5", "W-1");
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": 1}})).unwrap();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("24V"));
     assert_eq!(metres(&mut h), 2.0);
@@ -442,10 +453,12 @@ fn a_potentials_colour_is_read_back_and_a_blank_one_is_left_out() {
     }
     let r = h.run("wiresettings", json!({})).unwrap();
     let rows = r["potentials"].as_array().cloned().unwrap_or_default();
-    assert!(!rows.is_empty() && rows.iter().all(|p| p.get("colour").is_none()), "{r}");
-    one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true, "colour": "RD"}]}));
-    let r = h.run("wiresettings", json!({})).unwrap();
-    assert_eq!(r["potentials"][0]["colour"], json!("RD"));
+    assert!(!rows.is_empty() && rows.iter().all(|p| p.get("colour").is_some()), "{r}");
+    for colour in [Some("RD"), None] {
+        one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true, "colour": colour}]}));
+        let r = h.run("wiresettings", json!({})).unwrap();
+        assert_eq!(r["potentials"][0].get("colour").and_then(Value::as_str), colour);
+    }
 }
 
 /// A dashed and a dash-dot wire type print in ECAD's fine patterns, the same set as location boxes: each linetype is
@@ -456,7 +469,7 @@ fn dashed_and_dash_dot_wires_repeat_within_a_short_run() {
     let page = h.first_page();
     wire_at(&mut h, 20.0, Some("24V"));
     for word in ["dashed", "dashdot"] {
-        h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_type": word}})).unwrap();
+        h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_type": word}})).unwrap();
         let (sheet, _) = printbook::build_pending(&h.doc(), &[page], &Default::default(), 0.01, None, false).unwrap();
         let name = ecad_electrical::styles::wire::linetype(word);
         assert!(sheet.model.iter().any(|e| e.common.linetype == name), "{word}: a wire is drawn in {name}");
@@ -476,15 +489,10 @@ fn mono_prints_ink_and_colour_prints_line_colours() {
     let dc = wire_at(&mut h, 20.0, Some("24V"));
     let pw = wire_at(&mut h, 40.0, Some("L1"));
     let pe = wire_at(&mut h, 60.0, Some("PE"));
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_type": "dashed"}})).unwrap();
-    let ac = own_id(
-        &h.run(
-            "setstyle",
-            json!({"catalogue": "wire", "new": true, "name": "48 V AC", "copy_of": "signal", "fields": {"potential": "48V", "line_colour": "RD"}}),
-        )
-        .unwrap(),
-    );
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_type": "dashed"}})).unwrap();
+    let ac = new_type(&mut h, "48 V AC", json!({"line_colour": "RD"}));
     let red = wire_at(&mut h, 80.0, Some("48V"));
+    h.change_potential("48V", &json!({"wire_type": "48 V AC"})).unwrap();
     assert_eq!(draw_wire_type(&mut h, red).as_deref(), Some(ac.as_str()));
     let _ = (dc, pw, pe);
     let d = h.doc();
@@ -520,15 +528,12 @@ fn wire_type_records_and_choices_round_trip() {
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
     h.trail = vec![h.doc()];
     let a: WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "potential": "24V"})).unwrap(), "wire");
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "manufacturer_part_no": "W-05", "allowance": 2}}))
-        .unwrap();
-    let ac = own_id(
-        &h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "48 V AC", "copy_of": "signal", "fields": {"potential": "48V"}}))
-            .unwrap(),
-    );
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"allowance": 2}})).unwrap();
+    blue(&mut h, "Panel wire", "0.5", "W-05");
+    let ac = new_type(&mut h, "48 V AC", json!({}));
+    h.change_potential("0V", &json!({"wire_type": "48 V AC", "look": {"line_type": "dashed"}})).unwrap();
     h.run("wiretype", json!({"wire": a.hex(), "value": ac})).unwrap();
-    h.run("setdefault", json!({"key": "wire.type", "level": "project", "value": "signal"})).unwrap();
-    h.run("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_weight": 0.5}})).unwrap();
     let trail = h.trail.clone();
     for i in (0..trail.len() - 1).rev() {
         undo(&mut h);
@@ -558,7 +563,7 @@ fn label_rule_none_draws_no_label() {
     let mut h = H::new(0x50b_1901);
     let page = h.first_page();
     let w = wire_at(&mut h, 20.0, Some("24V"));
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"label_rule": "none"}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"label_rule": "none"}})).unwrap();
     assert_eq!(label(&mut h, page, w), None);
     let r = wire_row(&mut h, w);
     assert_eq!(s(&r["colour"]), "BU", "{r}");
@@ -597,16 +602,17 @@ fn hostile_wire_type_input_never_panics() {
     let long = "x".repeat(10_000);
     for (cmd, params) in [
         ("wiretype", json!({"wire": w.hex(), "value": long})),
-        ("wiretype", json!({"wire": w.hex(), "value": "dc\u{0}24"})),
-        ("wiretype", json!({"wire": "zz", "value": "dc24"})),
+        ("wiretype", json!({"wire": w.hex(), "value": "pan\u{0}el"})),
+        ("wiretype", json!({"wire": "zz", "value": "panel"})),
         ("wiretype", json!({"wires": (0..10_000).map(|_| w.hex()).collect::<Vec<_>>(), "value": "nope"})),
-        ("wiretype", json!({"value": "dc24"})),
-        ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": long}})),
-        ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_weight": "NaN"}})),
-        ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_weight": 1e308}})),
-        ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_colour": "PURPLISH"}})),
-        ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"potential": "x".repeat(25)}})),
-        ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"label_rule": "sometimes"}})),
+        ("wiretype", json!({"value": "panel"})),
+        ("wiresize", json!({"wire_type": "Panel wire", "size": "1", "colours": [{"colour": long}]})),
+        ("wiresize", json!({"wire_type": "Panel wire", "size": long})),
+        ("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_weight": "NaN"}})),
+        ("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_weight": 1e308}})),
+        ("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"line_colour": "PURPLISH"}})),
+        ("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"potential": "24V"}})),
+        ("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"label_rule": "sometimes"}})),
         ("wire", json!({"points": pts(&[(0.0, 90.0), (10.0, 90.0)]), "wire_type": long})),
     ] {
         refused(&mut h, cmd, params);
@@ -616,7 +622,7 @@ fn hostile_wire_type_input_never_panics() {
     for v in ["box", "#eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"] {
         let op = typed(&mut h, w, v);
         inject(&mut h, vec![op]);
-        assert_eq!(draw_wire_type(&mut h, w).as_deref(), Some("dc24"), "{v:.20}: falls to the potential's wire type");
+        assert_eq!(draw_wire_type(&mut h, w).as_deref(), Some("panel"), "{v:.20}: falls to the potential's wire type");
     }
     let _ = rows_of(h.run("styles", json!({"catalogue": "wire", "users": true})).unwrap());
 }
@@ -629,11 +635,11 @@ fn users_of_a_wire_type() {
     wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("24V"));
     let c = wire_at(&mut h, 60.0, None);
-    h.run("wiretype", json!({"wire": c.hex(), "value": "dc24"})).unwrap();
+    h.run("wiretype", json!({"wire": c.hex(), "value": "panel"})).unwrap();
     let rows = rows_of(h.run("styles", json!({"catalogue": "wire", "users": true})).unwrap());
-    let r = rows.iter().find(|r| s(&r["id"]) == "dc24").unwrap();
+    let r = rows.iter().find(|r| s(&r["id"]) == "panel").unwrap();
     assert_eq!((r["users"]["explicit"].as_u64(), r["users"]["implicit"].as_u64()), (Some(1), Some(2)), "{r}");
-    let _ = style_row(&mut h, "wire", "dc24");
+    let _ = style_row(&mut h, "wire", "panel");
 }
 
 /// A page drawn in a project with 800 wire types: each wire is drawn in its own wire type's
@@ -651,8 +657,8 @@ fn a_page_draws_its_wires_in_their_wire_types_among_800() {
             .iter()
             .enumerate()
             .map(|(i, code)| {
-                let fields = json!({"colours": code, "size": format!("{i}.5")});
-                s(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "dc24", "fields": fields}))
+                let fields = json!({"line_colour": code});
+                s(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "panel", "fields": fields}))
                     .unwrap()["id"])
             })
             .collect();
@@ -682,6 +688,7 @@ fn a_page_draws_its_wires_in_their_wire_types_among_800() {
             let w = wire_at(&mut h, f64::from(k) * 8.0, None);
             let i = k as usize * 20 + 3;
             h.run("wiretype", json!({"wire": w.hex(), "value": ids[i]})).unwrap();
+            h.run("setprop", json!({"wire": w.hex(), "key": "size", "value": "0.5"})).unwrap();
             (w, CODES[i % CODES.len()])
         })
         .collect();

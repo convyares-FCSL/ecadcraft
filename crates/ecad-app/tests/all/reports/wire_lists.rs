@@ -37,14 +37,24 @@ fn rows(d: &Document, page: PageId, kind: GenKind) -> Vec<BTreeMap<String, Strin
     laid.rows.into_iter().map(|r| names.iter().cloned().zip(r.cells).collect()).collect()
 }
 
-/// The wire types the demo's loose wires have.
-fn types_used(d: &Document) -> BTreeSet<StyleRef> {
-    let o = reports(d);
-    o.wires()
-        .iter()
-        .filter(|w| w.busbar.is_none() && d.cables_of(w.conductor).is_empty())
-        .filter_map(|w| Some(w.wire_type.as_ref()?.0.clone()))
-        .collect()
+/// Give each size and colour of wire the demo's loose wires have a part number, `WIRE-0` and on, and each of their types the
+/// `allowance`; how many there are.
+fn buy(h: &mut H, allowance: f64) -> usize {
+    let d = doc(h);
+    let o = reports(&d);
+    let mut used: BTreeMap<(StyleRef, String), BTreeSet<String>> = BTreeMap::new();
+    for w in o.wires().iter().filter(|w| w.busbar.is_none() && d.cables_of(w.conductor).is_empty()) {
+        let (id, _) = w.wire_type.as_ref().expect("a wire type");
+        used.entry((id.clone(), w.cross_section.clone().unwrap())).or_default().insert(w.colour.clone().unwrap());
+    }
+    let mut n = 0;
+    for ((id, size), colours) in used {
+        run(h, "setstyle", json!({"catalogue": "wire", "id": id.text(), "fields": {"manufacturer": "Generic", "allowance": allowance}}));
+        let colours: Vec<Value> = colours.iter().zip(n..).map(|(c, i)| json!({"colour": c, "manufacturer_part_no": format!("WIRE-{i}")})).collect();
+        n += colours.len();
+        run(h, "wiresize", json!({"wire_type": id.text(), "size": size, "colours": colours}));
+    }
+    n
 }
 
 #[test]
@@ -114,15 +124,12 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
     let (_tmp, mut h, _) = demo("wire-types");
     let p = report_page(&mut h, "Wire types");
     run(&mut h, "bomsetup", json!({"wires": "in"}));
-    let used = types_used(&doc(&mut h));
-    for (i, id) in used.iter().enumerate() {
-        let fields = json!({"manufacturer_part_no": format!("WIRE-{i}"), "manufacturer": "Generic", "allowance": 0.7 + i as f64});
-        run(&mut h, "setstyle", json!({"catalogue": "wire", "id": id.text(), "fields": fields}));
-    }
+    let used = buy(&mut h, 0.7);
     let d = doc(&mut h);
     let (bom, types) = bom_and_types(&d);
     assert_eq!(bom, types);
-    assert_eq!(bom.len(), used.len(), "every type is bought: {bom:?}");
+    assert!(used > 1);
+    assert_eq!(bom.len(), used, "every size and colour is bought: {bom:?}");
     // Every wire to cut is counted once, a cable's cores not at all.
     let listed = rows(&d, p, GenKind::Report);
     let counted: usize = listed.iter().filter_map(|r| r["Wires"].parse::<usize>().ok()).sum();
@@ -143,16 +150,11 @@ fn the_wire_types_estimate_is_what_the_bom_buys() {
 #[test]
 fn a_wire_type_with_no_allowance_has_no_estimate() {
     let (_tmp, mut h, _) = demo("wire-types-none");
-    let used = types_used(&doc(&mut h));
-    let id = used.first().expect("a wire type in use");
-    run(&mut h, "setstyle", json!({"catalogue": "wire", "id": id.text(), "fields": {"manufacturer_part_no": "WIRE-0", "allowance": 0}}));
+    buy(&mut h, 0.0);
     let d = doc(&mut h);
     let o = reports(&d);
     let types = wire_types::rows(&d, o.wires());
-    assert!(
-        types.iter().any(|r| r.manufacturer_part_no == "WIRE-0") && types.iter().all(|r| r.manufacturer_part_no != "WIRE-0" || r.estimate.is_none()),
-        "{types:?}"
-    );
+    assert!(types.iter().any(|r| r.manufacturer_part_no == "WIRE-0") && types.iter().all(|r| r.estimate.is_none()), "{types:?}");
 }
 
 #[test]

@@ -32,7 +32,7 @@ pub struct MeasuredStyles {
     pub standard_remove_ms: f64,
     pub open_ms: f64,
     pub open_styled_ms: f64,
-    /// `style` on the `dc24` wire type's colour, and `wiretype` on one net.
+    /// `style` on the `panel` wire type's colour, and `wiretype` on one net.
     pub wire_type_ms: f64,
     pub wire_type_net_ms: f64,
     pub potential_net_ms: f64,
@@ -104,13 +104,20 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
         out.style_tag_ms = median(&mut style);
         out.textstyle_ms = median(&mut text);
         out.propredraw_ms = median(&mut prop);
-        // The wire type rows.
+        // The wire rows: the colour of 24V, then a net's wire type and potential.
+        for name in ["signal", "analogue"] {
+            exec(&mut s, "setstyle", json!({"catalogue": "wire", "new": true, "name": name}))?;
+        }
         {
             let (mut cat, mut pot) = (Vec::new(), Vec::new());
             let mut wire = Vec::new();
             for i in 0..runs.max(1) {
                 let colour = if i % 2 == 0 { "RD" } else { "BU" };
-                wire.push(exec(&mut s, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": colour}}))?);
+                let mut rows = s.execute("wiresettings", &json!({})).map_err(|e| e.to_string())?["potentials"].take();
+                for r in rows.as_array_mut().into_iter().flatten().filter(|r| r["name"] == "24V") {
+                    r["colour"] = json!(colour);
+                }
+                wire.push(exec(&mut s, "wiresettings", json!({"potentials": rows}))?);
             }
             out.wire_type_ms = median(&mut wire);
             let net = project

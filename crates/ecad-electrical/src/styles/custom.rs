@@ -2,8 +2,9 @@
 //!
 //! # Semantics
 //! - The values are a style record of the project like any type's, so whatever reads a type reads them too. The record
-//!   says it is [`RecordKind::Custom`]: it has no name, is on no list, is never chosen by a rule and is no potential's
-//!   default.
+//!   says it is [`RecordKind::Custom`]: it has no name, is on no list and is never chosen by a rule.
+//! - A wire's size and colours are typed on the wire itself, and what goes by them (its amps, resistance and part number) is
+//!   in the line of that size ([`WIRE_LINE`]).
 //! - It belongs to the one object that uses it. A copied object names the same record until either is edited: the edit
 //!   gives it a record of its own first ([`crate::styles::commands::custom`]).
 //! - It goes when nothing uses it ([`follow`], a pass of every edit and merge).
@@ -109,4 +110,84 @@ pub fn follow(doc: &Document) -> Vec<Op> {
         }
     }
     out
+}
+
+/// A value of a wire with **Custom** that is not a field of a wire type: its key, its name, and the kind of text.
+pub const WIRE_LINE: [(&str, &str); 5] = [
+    ("size", "Size"),
+    ("colours", "Colours"),
+    ("manufacturer_part_no", "Manufacturer Part No"),
+    ("amps", "Amps (A)"),
+    ("resistance", "Resistance (\u{3a9}/km)"),
+];
+
+/// What wire `w` has of [`WIRE_LINE`] value `key`, as typed: the size and colours on the wire itself, the others of its size
+/// in its own values.
+pub fn wire_line_value(doc: &Document, w: WireId, key: &str) -> Option<String> {
+    let wire = doc.wires().get(&w)?;
+    let draw = super::wire::wire_draw(doc, w);
+    match key {
+        "size" => wire.size.map(|s| s.to_string()),
+        "colours" => wire.colours.as_ref().map(ToString::to_string),
+        "manufacturer_part_no" => draw.part_no(doc),
+        "amps" => draw.line(doc)?.amps.map(|a| a.0.to_string()),
+        "resistance" => draw.line(doc)?.resistance.map(|r| r.0.to_string()),
+        _ => None,
+    }
+}
+
+/// Sets the values of [`WIRE_LINE`] in `given` for wire `w`, whose own type is the record `body` is of: the wire's size and
+/// colours (as they are after it), and the line of that size.
+///
+/// # Errors
+/// A value that does not read, or a figure or part number with no size, or no colour, to be of.
+pub(crate) fn set_wire_line(
+    doc: &Document, w: WireId, given: &[(String, Option<String>)], body: &mut ecad_model::objects::styles::WireType,
+) -> Result<ecad_model::Wire, crate::CmdError> {
+    use crate::CmdError;
+    use ecad_model::geometry::units::{Amps, OhmsPerKm};
+    use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine};
+    let mut wire = doc.wires().get(&w).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?.clone();
+    let value = |key: &str| given.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_deref().map(str::trim).filter(|v| !v.is_empty()));
+    if let Some(v) = value("size") {
+        wire.size = v.map(crate::wires::minimum::read).transpose()?;
+    }
+    if let Some(v) = value("colours") {
+        wire.colours = v.map(crate::wires::minimum::read_colour).transpose()?;
+    }
+    let (part, amps, resistance) = (value("manufacturer_part_no"), value("amps"), value("resistance"));
+    if part.is_none() && amps.is_none() && resistance.is_none() {
+        return Ok(wire);
+    }
+    let draw = super::wire::wire_draw(doc, w);
+    let size = wire
+        .size
+        .or(draw.cross_section.map(|(s, _)| s))
+        .ok_or_else(|| CmdError::refused("Give the wire a size first: its figures are those of a size."))?;
+    let mut line = body.sizes.line(size).cloned().unwrap_or_else(|| SizeLine::new(size));
+    let figure = |v: Option<&str>| {
+        let read = |t: &str| ecad_model::objects::devices::reading::decimal(t).filter(|x| *x > 0.0);
+        v.map(|t| read(t).ok_or_else(|| CmdError::refused(format!("{t:?} is no number above 0.")))).transpose()
+    };
+    if let Some(v) = amps {
+        line.amps = figure(v)?.map(Amps);
+    }
+    if let Some(v) = resistance {
+        line.resistance = figure(v)?.map(OhmsPerKm);
+    }
+    if let Some(v) = part {
+        let colours = wire.colours.clone().or(draw.colour.map(|(c, _)| c));
+        let colours = colours.ok_or_else(|| CmdError::refused("Give the wire a colour first: a part number is that of a size in a colour."))?;
+        let no = v.map(ecad_model::naming::text::Text::new).transpose().map_err(|e| CmdError::refused(format!("{e}.")))?;
+        line.colours.retain(|c| c.colours != colours);
+        if no.is_some() {
+            line.colours.push(SizeColour { colours, manufacturer_part_no: no });
+        }
+    }
+    if line == SizeLine::new(size) {
+        body.sizes.remove(size);
+    } else {
+        body.sizes.put(line).map_err(|e| CmdError::refused(format!("{e}.")))?;
+    }
+    Ok(wire)
 }

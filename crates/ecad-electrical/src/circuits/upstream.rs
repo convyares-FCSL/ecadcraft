@@ -587,7 +587,7 @@ impl Parallel {
 fn conductance(doc: &Document, draws: &WireDraws, w: WireId) -> Option<f64> {
     use crate::devices::ratings::parse::cross_section;
     use crate::styles::cable;
-    let own = draws.draw(doc, w).cross_section.as_ref().and_then(|(t, _)| cross_section(t));
+    let own = draws.draw(doc, w).cross_section.and_then(|(s, _)| crate::styles::wire::area(s));
     let (size, metres) = match doc.cables_of(w).first() {
         None => (own, doc.wires().get(&w)?.length()),
         Some(k) => {

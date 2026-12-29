@@ -23,8 +23,6 @@ use ecad_electrical::wires::incoming::IncomingSetting;
 use ecad_model::Word;
 use ecad_model::connectivity::potential_names::said_by;
 use ecad_model::connectivity::wiring::PotentialKind;
-use ecad_model::geometry::units::Mm2;
-use ecad_model::objects::wire::WireSize;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
@@ -122,8 +120,6 @@ pub struct PotentialsSource {
     pub rows: Vec<PotentialSetting>,
     /// The project's incoming supply, which rows follow it, and the usual ones to pick from.
     pub incoming: IncomingSetting,
-    /// The minimum sizes the defaults give the potentials with none of their own, by name.
-    minimum_sizes: BTreeMap<String, Mm2>,
     /// The connection point marked as the neutral and earth bond.
     bond: Option<String>,
     keys: Vec<usize>,
@@ -192,14 +188,9 @@ fn amps_text(a: Option<ecad_model::geometry::units::Amps>) -> String {
     a.map(|a| ecad_electrical::devices::ratings::dataset::amps_text(a.0)).unwrap_or_default()
 }
 
-/// `0.75 mm²`, `18 AWG`: its own smallest size, else the one the defaults give it; empty for none.
-fn size_text(r: &PotentialSetting, by_default: &BTreeMap<String, Mm2>) -> String {
-    let size = r.smallest_size.or_else(|| by_default.get(r.name.as_str()).copied().map(WireSize::Mm2));
-    size.map(|s| match s {
-        WireSize::Mm2(x) => format!("{} mm\u{b2}", x.0),
-        WireSize::Awg(_) => s.to_string(),
-    })
-    .unwrap_or_default()
+/// `0.75 mm²`, `18 AWG`: its smallest size; empty for none.
+fn size_text(r: &PotentialSetting) -> String {
+    r.smallest_size.map(|s| s.shown()).unwrap_or_default()
 }
 
 fn yes_no(yes: bool) -> &'static str {
@@ -261,7 +252,7 @@ impl TableSource for PotentialsSource {
                 KIND => crate::text::label(&kind_shown(r)).to_string(),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
                 PROTECTED_AT => amps_text(r.protected_at),
-                SMALLEST_SIZE => size_text(r, &self.minimum_sizes),
+                SMALLEST_SIZE => size_text(r),
                 DESCRIPTION => said(r),
                 _ => return Cell::Empty,
             };
@@ -278,7 +269,7 @@ impl TableSource for PotentialsSource {
             KIND => Cell::Input(kind_shown(r)),
             FED_BY => Cell::Input(r.fed_by.clone().unwrap_or_default()),
             PROTECTED_AT => Cell::Input(amps_text(r.protected_at)),
-            SMALLEST_SIZE => Cell::Input(size_text(r, &self.minimum_sizes)),
+            SMALLEST_SIZE => Cell::Input(size_text(r)),
             DESCRIPTION => Cell::Input(said(r)),
             _ => Cell::Empty,
         }
@@ -925,11 +916,11 @@ impl App {
         let mut incoming = None;
         view.refresh(count, || {
             let w = self.call::<Wiresettings>(WiresettingsParams::default()).ok()?;
-            incoming = Some((w.incoming, w.minimum_sizes_by_default, w.neutral_earth_bond));
+            incoming = Some((w.incoming, w.neutral_earth_bond));
             Some(w.potentials)
         });
-        if let Some((i, sizes, bond)) = incoming {
-            (view.source.incoming, view.source.minimum_sizes, view.source.bond) = (i, sizes, bond);
+        if let Some((i, bond)) = incoming {
+            (view.source.incoming, view.source.bond) = (i, bond);
             view.table.update(&view.source, Changed::All);
         }
         // What the wire list and Power say of each potential, read again when they change.

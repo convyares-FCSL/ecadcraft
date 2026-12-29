@@ -392,14 +392,11 @@ check_kinds! {
     ValueUnread = "value-unread", Pages, Warning, "Stored value ECAD cannot use";
     /// Style records past the bounds, ignored.
     StyleLimits = "style-limits", Pages, Note, "Style records past the limits are ignored";
-    /// A wire's own wire type names no wire type (drawn without one).
+    /// A wire's own wire type, or a potential's, names no wire type (drawn without one).
     WireTypeUnknown = "wire-type-unknown", Wires, Note, "Wire type not found; drawn without one";
-    /// Two wire types name one potential (the first by ID is used).
-    WireTypePotentialTwice = "wire-type-potential-twice", Wires, Warning, "Two wire types are the default for one potential";
-    /// A wire type with a part number has no allowance: its BOM row
-    /// has no length.
-    /// A size typed on a panel wire is below the minimum size of the potential that feeds it: one row per wire.
+    /// A size typed on a panel wire is below the smallest size of its potential, or of the one that feeds it: one row per wire.
     WireUnderMinimum = "wire-under-minimum", Wires, Warning, "Wire smaller than the minimum size of its potential";
+    /// A wire type with a part number has no allowance: its BOM row has no length.
     WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
     /// A page's `page.type` names no page type.
     PageTypeUnknown = "page-type-unknown", Pages, Warning, "Page type not found; drawn as its usual type";

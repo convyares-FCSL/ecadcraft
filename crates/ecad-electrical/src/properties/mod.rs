@@ -1261,20 +1261,18 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         potential.inherited = true;
     }
     top.push(potential);
-    // What the wire has none of its own comes from its wire type.
+    // What the wire has none of its own comes from its potential.
     let draw = crate::styles::wire::wire_draw(doc, w);
-    let cat_value =
-        |v: &Option<(String, ecad_model::registry::Source)>| v.as_ref().filter(|x| x.1 != ecad_model::registry::Source::Object).map(|x| x.0.clone());
-    let type_name = draw.wire_type.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
-    let (cs_default, colour_default) = (cat_value(&draw.cross_section), cat_value(&draw.colour_text()));
+    let words = doc.settings().wiring.colour_style();
+    let size_default = draw.cross_section.map(|(s, from)| (s.to_string(), from));
+    let colour_default = draw.colour.as_ref().map(|(c, from)| (c.shown(words), *from));
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
     let rows = [
-        (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, &cs_default),
-        (crate::properties::commands::wires::COLOURS, "Colour", own_colours, &colour_default),
+        (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, size_default),
+        (crate::properties::commands::wires::COLOURS, "Colour", own_colours, colour_default),
     ];
     for (key, label, stored, default) in rows {
-        let shown = |v: &str| if key == crate::properties::commands::wires::COLOURS { doc.settings().wiring.colour(v) } else { v.to_string() };
         let mut row = Row::rw(key, label, stored.clone().unwrap_or_default());
         if key == crate::properties::commands::wires::COLOURS {
             row.choices = ecad_model::geometry::colour::ConductorColour::ALL
@@ -1283,16 +1281,12 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
                 .collect();
         }
         if stored.is_none()
-            && let (Some(d), Some(n)) = (default, &type_name)
+            && let Some((value, from)) = default
         {
-            row.value = format!("{} ({n})", shown(d));
+            let said = from.said(doc, value);
+            row.value = said.english();
+            row.says.push((row.value.clone(), said));
             row.inherited = true;
-            if let Some(p) = draw.raised_by.filter(|_| key == crate::properties::commands::wires::SIZE) {
-                let of = doc.settings().wiring.potential_name(p);
-                let said = Sentence::new("{size} (minimum size of {potential})").with("size", d.clone()).with("potential", of);
-                row.value = said.english();
-                row.says.push((row.value.clone(), said));
-            }
         }
         top.push(row);
     }

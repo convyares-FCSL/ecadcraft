@@ -14,7 +14,7 @@ fn size(t: &str) -> WireSize {
 
 /// A new wire type of the project.
 fn new_type(h: &mut H, name: &str) -> StyleRef {
-    let v = h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": name, "copy_of": "signal"})).unwrap();
+    let v = h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": name, "copy_of": "panel"})).unwrap();
     StyleRef::parse(v["id"].as_str().unwrap()).unwrap()
 }
 
