@@ -81,48 +81,48 @@
   from 298: 5406 numbers 388163.25064, words 4853A152h
   from 2A5: 38966 numbers 3700191.766181, words 904DB03Ah
 > on paper: 168616 marks, 0 lines undashed
-  from 100: 10433 numbers 2069882.080559, words 58DA5DA5h
+  from 100: 10433 numbers 2070178.693682, words 58DA5DA5h
   from 113: 329 numbers 62741.095526, words F463A70Ch
-  from 129: 16130 numbers 2673118.634443, words 813D1307h
+  from 129: 16130 numbers 2673684.820835, words 813D1307h
   from 13D: 560 numbers 101491.652171, words 91CD9C36h
-  from 150: 676 numbers 112661.918562, words 9127C0D6h
+  from 150: 676 numbers 113431.37173, words 9127C0D6h
   from 165: 1085 numbers 183347.115001, words 225206E5h
-  from 177: 2258 numbers 329064.735662, words 434C22DCh
+  from 177: 2258 numbers 329415.890305, words 434C22DCh
   from 18F: 40340 numbers 6963775.36067, words 697D6416h
-  from 1A3: 954 numbers 148837.66606, words 52D84A73h
+  from 1A3: 954 numbers 149603.854203, words 52D84A73h
   from 1B6: 63100 numbers 9098501.755446, words A0E6BE30h
-  from 1C8: 465 numbers 92475.392719, words B23E4C06h
-  from 1DE: 10250 numbers 1873910.649468, words 1870CEF5h
-  from 1F0: 15986 numbers 3744130.811743, words 61D8D5BEh
-  from 203: 414 numbers 90264.295087, words 21EBCF38h
-  from 21A: 938 numbers 154637.573842, words 67BDF2D5h
-  from 22C: 993 numbers 198518.502075, words 19AF0BEDh
-  from 23E: 2352 numbers 420890.8584, words 415DF470h
-  from 252: 972 numbers 168441.591268, words EED22E32h
+  from 1C8: 465 numbers 92916.967563, words B23E4C06h
+  from 1DE: 10250 numbers 1874193.581563, words 1870CEF5h
+  from 1F0: 15986 numbers 3744518.10144, words 61D8D5BEh
+  from 203: 414 numbers 90584.061567, words 21EBCF38h
+  from 21A: 938 numbers 155030.667648, words 67BDF2D5h
+  from 22C: 993 numbers 198835.040106, words 19AF0BEDh
+  from 23E: 2352 numbers 421266.208304, words 415DF470h
+  from 252: 972 numbers 168734.978605, words EED22E32h
   from 26A: 39642 numbers 5951880.682116, words B9E9CDA4h
-  from 27F: 63365 numbers 11535099.408794, words BA25AC8Bh
-  from 292: 886 numbers 186660.407208, words E3C64F36h
-  from 2A4: 1427030 numbers 125077925.313126, words 415CE354h
+  from 27F: 63365 numbers 11535521.322019, words BA25AC8Bh
+  from 292: 886 numbers 186939.982234, words E3C64F36h
+  from 2A4: 1427030 numbers 125107308.895286, words 415CE354h
 > on paper in black: 168616 marks, 0 lines undashed
-  from 100: 10433 numbers 1240362.351107, words 56E209A2h
+  from 100: 10433 numbers 1240658.96423, words 56E209A2h
   from 113: 329 numbers 57724.249138, words 21B632C8h
-  from 129: 16130 numbers 1753211.352814, words 4D55681Ch
+  from 129: 16130 numbers 1753777.539206, words 4D55681Ch
   from 13D: 560 numbers 73327.695931, words BA4841BAh
-  from 150: 676 numbers 68681.43774, words B3F0FB1Eh
+  from 150: 676 numbers 69450.890908, words B3F0FB1Eh
   from 165: 1085 numbers 162799.466204, words 61E29E5Ah
-  from 177: 2258 numbers 263923.691978, words AB3C26C8h
+  from 177: 2258 numbers 264274.846621, words AB3C26C8h
   from 18F: 40340 numbers 5845605.175524, words 791F5780h
-  from 1A3: 954 numbers 119563.960741, words 8122DBA0h
+  from 1A3: 954 numbers 120330.148884, words 8122DBA0h
   from 1B6: 63100 numbers 7357161.780629, words 06344748h
-  from 1C8: 465 numbers 72529.952304, words BE4EA4C1h
-  from 1DE: 10250 numbers 1294330.720396, words C1DAB0E5h
-  from 1F0: 15986 numbers 2455009.267825, words B4F12C01h
-  from 203: 414 numbers 83088.835474, words A4A64DC0h
-  from 21A: 938 numbers 127910.985023, words 3C93F64Ch
-  from 22C: 993 numbers 152124.017833, words C3A0DDE6h
-  from 23E: 2352 numbers 355368.285329, words DE643D7Ch
-  from 252: 972 numbers 138119.651326, words E22902D1h
+  from 1C8: 465 numbers 72971.527148, words BE4EA4C1h
+  from 1DE: 10250 numbers 1294613.652491, words C1DAB0E5h
+  from 1F0: 15986 numbers 2455396.557522, words B4F12C01h
+  from 203: 414 numbers 83408.601954, words A4A64DC0h
+  from 21A: 938 numbers 128304.078829, words 3C93F64Ch
+  from 22C: 993 numbers 152440.555864, words C3A0DDE6h
+  from 23E: 2352 numbers 355743.635232, words DE643D7Ch
+  from 252: 972 numbers 138413.038663, words E22902D1h
   from 26A: 39642 numbers 4878162.153671, words FAB80F64h
-  from 27F: 63365 numbers 9779182.537471, words 6E021A7Bh
-  from 292: 886 numbers 150277.122642, words 6471E1C1h
-  from 2A4: 1427030 numbers 55573276.544853, words 15732F8Eh
+  from 27F: 63365 numbers 9779604.450696, words 6E021A7Bh
+  from 292: 886 numbers 150556.697669, words 6471E1C1h
+  from 2A4: 1427030 numbers 55602660.127013, words 15732F8Eh

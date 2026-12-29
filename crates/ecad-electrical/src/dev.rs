@@ -11,6 +11,9 @@
 //! [`boxes_compared`] counts how often a box was looked at beside another box or a line while a panel layout page was drawn
 //! ([`crate::panel::labels::apart`]), or while the tags, references, wire labels and wires of any page were given their places, so
 //! a test can tell a page whose work grows with what is on it from one that compares each with every other.
+//!
+//! [`worked_out`] counts how often what a device draws, or what a source gives, was worked out: an edit works out the
+//! circuits it reaches, whatever the size of the project.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -20,6 +23,7 @@ use ecad_model::PageId;
 thread_local! {
     static TEXT_PASSES: RefCell<BTreeMap<PageId, u64>> = const { RefCell::new(BTreeMap::new()) };
     static BOXES: Cell<u64> = const { Cell::new(0) };
+    static WORKED_OUT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// One more pass over `page`'s derived texts on this thread.
@@ -40,4 +44,14 @@ pub(crate) fn count_box() {
 /// How many times this thread has looked at a box beside another box or a line.
 pub fn boxes_compared() -> u64 {
     BOXES.with(Cell::get)
+}
+
+/// One more device whose current drawn, or source whose sums, are worked out on this thread.
+pub(crate) fn count_worked_out() {
+    WORKED_OUT.with(|c| c.set(c.get() + 1));
+}
+
+/// How many times this thread has worked out what a device draws or a source gives.
+pub fn worked_out() -> u64 {
+    WORKED_OUT.with(Cell::get)
 }

@@ -142,6 +142,8 @@ pub struct Walk {
     /// Of an output's net that leads back to the net the output is fed on, that net: what is there comes by it already, so
     /// no way from the output goes through it.
     pub fed_on: BTreeMap<NetKey, NetKey>,
+    /// Its outputs, and the points it would have crossed to, on a return or an earth: it goes on there once the net is neither.
+    pub shut: BTreeSet<ConnectionPointId>,
 }
 
 impl Walk {
@@ -771,6 +773,7 @@ fn cross_to(
             continue;
         }
         if doc.not_walked(m) {
+            walk.shut.insert(x);
             continue;
         }
         at.push((t, To::Net(m, x)));
@@ -842,6 +845,7 @@ pub(super) fn walk_source(doc: &Paths<'_>, key: &SourceKey, ty: SourceType) -> W
         if !guessed {
             walk.leave_out_what_feeds_it(fed_on(doc, key, ty, &outs, &poles));
         }
+        walk.shut.extend(outs.iter().filter(|p| net(p).is_some_and(|n| doc.not_walked(n))));
     }
     walk
 }
