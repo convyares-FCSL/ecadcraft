@@ -207,11 +207,15 @@ impl Inspector {
             let (r, _) = ui.allocate_exact_size(vec2(width, HEAD_H), Sense::hover());
             ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, words, w::font(ui, ui_type::SMALL), w::text_3());
         };
+        // With no label to place, what the points go to has that column's room.
+        let placed = self.texts.as_ref().is_some_and(|t| t.rows.iter().any(|r| r.connection_point.is_some()));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
             head(ui, "", OPEN_WIDTH);
             head(ui, tr!("terminal_strips.plan.label"), LABEL_WIDTH);
-            head(ui, tr!("inspector.layout_tab.position"), PLACE_WIDTH);
+            if placed {
+                head(ui, tr!("inspector.layout_tab.position"), PLACE_WIDTH);
+            }
             head(ui, tr!("cables.list.wire"), WIRE_WIDTH);
             head(ui, tr!("inspector.points.goes_to"), GOES_WIDTH);
         });
@@ -219,7 +223,7 @@ impl Inspector {
         let mut open: Option<String> = ui.data(|x| x.get_temp(kept)).unwrap_or_default();
         for p in &d.points {
             let is_open = open.as_ref() == Some(&p.name);
-            if self.point_row(ui, p, is_open, writable, out) {
+            if self.point_row(ui, p, (is_open, placed), writable, out) {
                 open = (!is_open).then(|| p.name.clone());
             }
             if is_open {
@@ -234,8 +238,8 @@ impl Inspector {
         }
     }
 
-    /// The row of point `p`: whether its chevron was clicked.
-    fn point_row(&self, ui: &mut egui::Ui, p: &PointRow, open: bool, writable: bool, out: &mut Vec<InspectorAction>) -> bool {
+    /// The row of point `p`, `open` with its settings under it, with a column of places when `placed`: whether its chevron was clicked.
+    fn point_row(&self, ui: &mut egui::Ui, p: &PointRow, (open, placed): (bool, bool), writable: bool, out: &mut Vec<InspectorAction>) -> bool {
         // A point labelled with its sign is just that.
         let name = match p.polarity.map(Polarity::sign).filter(|s| *s != p.name) {
             Some(sign) => format!("{} ({sign})", w::ellipsis(&p.name, 4)),
@@ -276,14 +280,19 @@ impl Inspector {
                     ui.label(w::rich(ui, &name, ui_type::BODY, w::text()));
                 }
             });
-            cell(ui, PLACE_WIDTH, &mut |ui| {
-                if let Some((rep, (i, row))) = label {
-                    crate::inspector::symbol::position_box(ui, rep, i, row, PLACE_WIDTH, writable, out);
-                }
-            });
-            cell(ui, WIRE_WIDTH, &mut |ui| {
-                ui.add(egui::Label::new(w::rich(ui, &p.wire, ui_type::BODY, w::text())).truncate()).on_hover_text(&p.wire);
-            });
+            if placed {
+                cell(ui, PLACE_WIDTH, &mut |ui| {
+                    if let Some((rep, (i, row))) = label {
+                        crate::inspector::symbol::position_box(ui, rep, i, row, PLACE_WIDTH, writable, out);
+                    }
+                });
+            }
+            // A point with no wire says so across both columns.
+            if !p.wire.is_empty() || !p.goes_to.is_empty() {
+                cell(ui, WIRE_WIDTH, &mut |ui| {
+                    ui.add(egui::Label::new(w::rich(ui, &p.wire, ui_type::BODY, w::text())).truncate()).on_hover_text(&p.wire);
+                });
+            }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if p.goes_to.is_empty() {
@@ -314,7 +323,7 @@ impl Inspector {
 /// A device a point goes to: a click goes to it.
 fn goes_to(ui: &mut egui::Ui, to: &Neighbour, id: &str) -> Option<InspectorAction> {
     let (ink, sense) = if to.rep.is_some() { (w::accent_text(), Sense::click()) } else { (w::text_2(), Sense::hover()) };
-    let r = ui.add(egui::Label::new(w::rich(ui, &to.words, ui_type::BODY, ink)).truncate().sense(sense));
+    let r = ui.add(egui::Label::new(w::rich(ui, &to.words, ui_type::BODY, ink)).wrap().sense(sense));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, to.rep.is_some(), &to.words));
     ecad_widgets::prim::author_id(&r, id);
     let rep = to.rep?;

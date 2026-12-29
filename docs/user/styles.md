@@ -134,7 +134,7 @@ lies on its own wire. One with wires both ways goes by the way it is placed. The
 A text with nothing to say, such as an empty user field, prints nothing and leaves no gap.
 
 **How far they stand off** the symbol is one length, 1.5 mm from the start, in the project's unit. Set it for the project in
-**Settings ▸ Text styles ▸ Texts beside a symbol**, or for one symbol under **Texts** in Symbol properties (**Offset from the
+**Settings ▸ Text styles ▸ Texts beside a symbol**, or for one symbol under **Tag and labels** in Symbol properties (**Offset from the
 symbol**). It moves the whole block away on the side where it stands: left, right, above or below. The terminal labels and the
 rating stay, and so does a block you put somewhere by hand.
 
@@ -175,7 +175,7 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
-- The same ticks are in three places: **Symbol properties ▸ Texts** for the one symbol, **Page properties ▸ Texts
+- The same ticks are in three places: **Symbol properties ▸ Tag and labels** for the one symbol, **Page properties ▸ Texts
   shown** for every symbol of the page, and **Settings ▸ Text styles ▸ Texts beside a symbol** for the project. **Device properties ▸
   Texts shown** has them for every symbol of the device. Beside each stands where its value comes from (Built-in, Standard, Project,
   Page, Object, Symbol); click that to open it in Settings, or **Reset** to take off what is set here.
@@ -209,7 +209,7 @@ Four ways move a tag or label, and each takes one step to undo:
 - **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
-- **Symbol properties** of a selected symbol: for its tag under **Texts**, and for each label under **Connection points**, a compass of the eight anchors around
+- **Symbol properties** of a selected symbol: for its tag under **Tag and labels**, and for each label under **Connection points**, a compass of the eight anchors around
   **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
 
 The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.

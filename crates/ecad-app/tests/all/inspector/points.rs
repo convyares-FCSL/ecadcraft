@@ -93,6 +93,8 @@ fn each_point_is_one_row_that_names_what_it_goes_to() {
     h.state_mut().settings.inspector.folded.set_folded("texts", false, true);
     h.run_steps(5);
     let all = rows(&h);
+    let head = h.state().settings.inspector.device.as_ref().unwrap().symbol_words.clone();
+    assert!(all.iter().all(|p| head.matches(p.name.as_str()).count() == 1), "read once in the header too: {head}");
     let names: std::collections::BTreeSet<_> = all.iter().map(|p| &p.name).collect();
     assert_eq!(names.len(), all.len(), "each point once");
     let tags = |p: &inspector::PointRow| p.goes_to.iter().map(|n| n.words.rsplit_once(':').unwrap().0.to_string()).collect::<Vec<_>>();
@@ -125,6 +127,20 @@ fn a_points_label_is_ticked_in_its_row() {
     tick.click();
     h.run_steps(4);
     assert_eq!((texts(&h)[i].shown, head(&mut h)), (false, before + 1), "hidden, in one step");
+}
+
+/// A contact's labels are its own: the second contact of a relay ticks and places its 23 and 24, not the first one's 13 and 14.
+#[test]
+fn a_contacts_labels_are_its_own() {
+    let (_tmp, mut h, _) = demo("contact-labels");
+    points_of(&mut h, "-K01", "23");
+    let labels = |h: &H| h.state().settings.inspector.texts.as_ref().unwrap().rows[1..].iter().map(|r| (r.name.clone(), r.shown)).collect::<Vec<_>>();
+    assert_eq!(labels(&h), [("23".to_string(), true), ("24".to_string(), true)]);
+    h.get_by_id(&format!("{}.1.show", inspector::POSITION)).click();
+    h.run_steps(4);
+    assert_eq!(labels(&h), [("23".to_string(), false), ("24".to_string(), true)]);
+    // What a point goes to can always be gone to when it is drawn.
+    assert!(rows(&h).iter().flat_map(|p| &p.goes_to).all(|n| n.rep.is_some()), "{:?}", rows(&h));
 }
 
 fn over_count(h: &mut H) -> usize {

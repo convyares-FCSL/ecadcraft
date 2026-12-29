@@ -419,19 +419,35 @@ fn child_pictures_of_the_ticks() {
         };
         select_coil(&mut h);
         only(&mut h, Card::Symbol);
+        crate::reports::part_lines::run(&mut h, "fieldrule", serde_json::json!({"field": "device.user_1", "name": "Panel row"}));
         take(&mut h, "symbol");
         // A contact with its coil elsewhere, and the symbol with the most connection points, its table open and folded.
         let d = doc(&mut h);
         let k1 = d.components_tagged("-K01")[0];
-        let contact = d.representations_of(Subject::Device(k1)).map(|(id, _)| id).find(|id| *id != coil(&mut h)).expect("a contact");
-        let many = d.representations().iter().filter(|(_, r)| d.pages().contains_key(&r.page) && r.form != ecad_model::Form::Drawn);
-        let many = many.max_by_key(|(_, r)| r.connection_points.len()).map(|(id, _)| *id).expect("a symbol");
-        for (rep, name, folded) in [(contact, "contact", false), (many, "many", false), (many, "many-folded", true)] {
+        let coil = coil(&mut h);
+        let placed = || d.representations().iter().filter(|(_, r)| d.pages().contains_key(&r.page) && r.form.footprint().is_none());
+        let labels = |r: &ecad_model::Representation| {
+            r.connection_points.keys().filter_map(|t| d.connection_points().get(t)?.label.as_ref()).collect::<std::collections::BTreeSet<_>>().len()
+        };
+        let many = placed().max_by_key(|(_, r)| labels(r)).map(|(id, _)| *id).expect("a symbol");
+        let contact = placed().find(|(id, r)| r.subject == Subject::Device(k1) && **id != coil && !r.connection_points.is_empty());
+        let contact = contact.map(|(id, _)| *id).expect("a contact");
+        let g1 = d.components_tagged("-G01")[0];
+        let supply = placed().find(|(_, r)| r.subject == Subject::Device(g1)).map(|(id, _)| *id).expect("a supply");
+        let shots = [
+            (coil, "coil-points", false),
+            (contact, "contact", false),
+            (supply, "supply", false),
+            (many, "many", false),
+            (many, "many-folded", true),
+        ];
+        for (rep, name, folded) in shots {
             h.state_mut().goto_symbols(&[rep]).unwrap();
             h.run_steps(4);
             only(&mut h, Card::Symbol);
-            h.state_mut().settings.inspector.folded.set_folded("texts", false, name != "contact");
-            h.state_mut().settings.inspector.folded.set_folded("points", false, folded);
+            for (id, folds) in [("placement", true), ("contacts", true), ("texts", name != "contact"), ("points", folded)] {
+                h.state_mut().settings.inspector.folded.set_folded(id, false, folds);
+            }
             take(&mut h, name);
         }
         h.state_mut().cad.session.set_selection(Vec::new());

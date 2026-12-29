@@ -991,7 +991,7 @@ pub(crate) const SYMBOL_UPDATE: &str = "ecad.props.symbol.update";
 /// One of the selected symbol's own texts in its Texts section: its tag, or the label of one of its points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextRow {
-    /// "Tag", "Label A1".
+    /// "Tag", "A1".
     pub name: String,
     /// The point whose label it is; `None` for the tag.
     pub connection_point: Option<ecad_model::ConnectionPointId>,
@@ -1010,7 +1010,7 @@ pub struct SymbolTexts {
 }
 
 /// The Texts section of symbol `rep` of device `c`; `None` when it is not a drawable symbol.
-fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Option<SymbolTexts> {
+fn symbol_texts(doc: &ecad_model::Document, rep: RepresentationId) -> Option<SymbolTexts> {
     let r = doc.representations().get(&rep)?;
     let (def, _) = ecad_electrical::devices::tags::rep_definition(doc, r)?;
     let row = |name: String, connection_point, stored: Option<&ecad_model::TextPlace>| TextRow {
@@ -1025,13 +1025,19 @@ fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repres
     };
     let mut rows = vec![row(tr!("inspector.texts.tag").to_string(), None, r.texts.tag.as_ref())];
     let mut seen = BTreeSet::new();
-    for d in &def.connection_points {
-        let Some((t, x)) = doc.connection_points_of(c).find(|(_, x)| x.key.as_ref() == Some(&d.key)) else { continue };
-        let Some(label) = x.label.as_ref().map(ToString::to_string) else { continue };
-        if !seen.insert(label.clone()) {
-            continue;
+    // The points this symbol shows: a contact's are its own, whichever of the device's contacts it is.
+    let mut points: Vec<_> = ecad_model::connectivity::derive::shown_by(doc, r)
+        .into_iter()
+        .filter_map(|(t, _)| doc.connection_points().get(&t).and_then(|x| Some((t, x.key.as_ref()?, x.label.as_ref()?))))
+        .collect();
+    points.sort_by_cached_key(|(_, key, label)| {
+        let place = def.connection_points.iter().position(|d| d.key == **key);
+        (place.is_none(), place, ecad_electrical::references::devices::table::natural_key(label))
+    });
+    for (t, key, label) in points {
+        if seen.insert(label.to_string()) {
+            rows.push(row(label.to_string(), Some(t), r.texts.label(key)));
         }
-        rows.push(row(label, Some(t), r.texts.label(&d.key)));
     }
     Some(SymbolTexts { rep, rows })
 }
@@ -1175,7 +1181,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let texts = match what {
-        What::Device(c, Some(rep)) => symbol_texts(doc, c, rep),
+        What::Device(_, Some(rep)) => symbol_texts(doc, rep),
         _ => None,
     };
     Built {

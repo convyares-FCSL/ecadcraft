@@ -153,7 +153,9 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
         } else if dev.children.contains(&rep) {
             (tr!("inspector.details.contact").to_string(), crate::references::drawn::pins(&labels))
         } else {
-            (d.symbol_name.clone(), labels.join(", "))
+            // A terminal shows one point on several sides: its label is read once.
+            let mut seen = BTreeSet::new();
+            (d.symbol_name.clone(), labels.iter().filter(|l| seen.insert(*l)).cloned().collect::<Vec<_>>().join(", "))
         };
         d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
@@ -264,10 +266,11 @@ fn goes(doc: &Document, points: &[ConnectionPointId], deps: &mut BTreeSet<Object
     for ((c, tag), mut points) in to {
         deps.insert(ObjectRef::Device(c));
         points.sort_by_cached_key(|(_, n)| ecad_electrical::references::devices::table::natural_key(n));
-        let holds = |t: &ConnectionPointId| {
-            doc.representations_of(ecad_model::Subject::Device(c)).find(|(_, r)| r.connection_points.contains_key(t)).map(|(r, _)| r)
-        };
-        let rep = points.first().and_then(|(t, _)| holds(t)).or_else(|| ecad_electrical::symbols::reps::head(doc, c));
+        // The symbol that shows the point, else any of the device's.
+        let reps: Vec<_> = doc.representations_of(ecad_model::Subject::Device(c)).collect();
+        let shows = |r: &ecad_model::Representation, t| ecad_model::connectivity::derive::shown_by(doc, r).iter().any(|(x, _)| *x == t);
+        let shown = points.first().and_then(|(t, _)| reps.iter().find(|(_, r)| shows(r, *t)));
+        let rep = shown.or(reps.first()).map(|(id, _)| *id);
         let names: Vec<&str> = points.iter().map(|(_, n)| n.as_str()).collect();
         rows.push(Neighbour { words: format!("{tag}:{}", names.join(", ")), rep });
     }

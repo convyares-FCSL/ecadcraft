@@ -45,7 +45,7 @@ or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
-- **Texts**: a tick for each text beside the symbol: the tag, the description, the place of its coil (at a contact), the
+- **Tag and labels**: a tick for each text beside the symbol: the tag, the description, the place of its coil (at a contact), the
   manufacturer, the Manufacturer Part No, the location, the function, the pin labels, and each [user field](#user-fields) your
   project has named. The tick says whether it is drawn here; beside it stands where that comes from, and **Reset** when it is set
   here ([show and hide text](styles.md#show-and-hide-text)). Under the tag are **Tag** or **Full tag**, its **Position** and its

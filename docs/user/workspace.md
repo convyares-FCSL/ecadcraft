@@ -92,7 +92,7 @@ with no box is only read there, and what stands at its right says where it comes
   panel**, **Symbols** (a click goes to that symbol) and **Notes and attributes**, the same beside the Devices list
   ([A device](properties.md#a-device)). Wires and cables show their own fields here
   ([Wires](wires.md), [Cables](cables.md)).
-- **Symbol properties**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
+- **Symbol properties**: this drawing of it: **Placement**, **Tag and labels** (each text's On box, its position and its text
   style, and how far they stand off), the **Contact table** and **Connection points**.
 - **Check**: the checks about the page, the device and the symbol, each once.
 
