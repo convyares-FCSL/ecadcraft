@@ -115,5 +115,8 @@ fn a_supply_with_its_outputs_swapped_feeds_the_wrong_way_round() {
         let volts = run.between(plus, minus).unwrap_or_default().dc;
         assert_eq!(volts.round(), if swapped { -24.0 } else { 24.0 });
         assert_eq!(run.notices().iter().any(|n| n.what == What::Reversed), swapped, "{:?}", run.notices());
+        // It is told at the supply too.
+        let at_supply = run.notices().iter().any(|n| n.about == About::Device(Part(t.read.devices_of(psu)[0])) && n.what == What::OutputSwapped);
+        assert_eq!(at_supply, swapped, "{:?}", run.notices());
     }
 }

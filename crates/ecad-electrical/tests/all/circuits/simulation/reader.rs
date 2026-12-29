@@ -3,6 +3,7 @@
 pub(super) mod plc;
 mod polarity;
 mod unfed;
+mod values;
 
 use std::collections::BTreeMap;
 
@@ -844,6 +845,7 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
             Some(Kind::Supply(_)) => "supply",
             Some(Kind::Load(_)) => "load",
             Some(Kind::FedSensor(_)) => "fed sensor",
+            Some(Kind::Transmitter(_)) => "transmitter",
             Some(Kind::Impulse(_)) => "pulse relay",
             Some(Kind::Latching(_)) => "latching relay",
             Some(Kind::Timer(_)) => "timer",
@@ -866,15 +868,15 @@ fn every_built_in_symbol_has_its_kind() {
     }
     let counts: Vec<(&str, usize)> = by_kind.iter().map(|(k, of)| (*k, of.len())).collect();
     let want = [
-        ("PLC card", 7),
+        ("PLC card", 14),
         ("breaker", 22),
         ("coil", 10),
         ("disconnect", 2),
         ("drawing only", 4),
         ("fed sensor", 2),
         ("load", 9),
-        // The parts of a PLC that carry a value or none, and the sensors that give one.
-        ("not yet", 17),
+        // The parts of a PLC that are not tried or carry nothing, and the sensors with no signal typed yet.
+        ("not yet", 10),
         ("passthrough", 61),
         ("sensor", 10),
         ("springs back", 2),
@@ -893,7 +895,7 @@ fn every_built_in_symbol_has_its_kind() {
     assert_eq!(of("disconnect"), "isolator3 terminal_block_disconnect");
     assert_eq!(of("load"), "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim");
     assert_eq!(of("fed sensor"), "prox3 photo3");
-    assert_eq!(of("PLC card"), "di do plcdi plcdq chdi chdq chterm");
+    assert_eq!(of("PLC card"), "di do plcdi plcdq plcai plcao plcrtd chdi chdq chai chao chrtd chtc chterm");
     assert_eq!(of("sensor"), "floatno floatnc rollerno rollernc interlocknc interlockno pressureno pressurenc flowno flownc");
     assert_eq!((of("springs back"), of("stays"), of("supply")), ("pbno pbnc".into(), "sel swco".into(), "psu trafo plcps".into()));
     // What is not tried yet is a PLC or a sensor, never something else that was forgotten.

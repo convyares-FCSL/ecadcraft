@@ -2,7 +2,7 @@
 
 use ecad_electrical::circuits::simulation::model::{Card, Feed, Input, Load, Rated};
 use ecad_model::objects::devices::{Output, Sensor};
-use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, DigitalSignal, PlcType, Signal, SystemKind};
+use ecad_model::objects::plc::{ChannelGroup, DigitalSignal, PlcType, Signal, SystemKind};
 use ecad_model::objects::slot_terminals::{SlotTerminals, SupplyGroup};
 
 use super::*;
@@ -40,7 +40,7 @@ fn each_channel_is_fed_by_its_group_and_goes_back_by_its_common() {
         ends: ends.map(|l| t.at((a, l))),
         rated: Rated { volts: Some(volts), dc: Some(dc), amps: None },
     };
-    let want = Card { feed: None, inputs: vec![input(2, ["3", "M1"], 24.0, true), input(3, ["4", "M2"], 230.0, false)] };
+    let want = Card { feed: None, inputs: vec![input(2, ["3", "M1"], 24.0, true), input(3, ["4", "M2"], 230.0, false)], ..Card::default() };
     assert_eq!(as_card(d), &want, "nothing says on which of three supplies its electronics are");
     assert!(d.unknown.is_empty(), "{:?}", d.unknown);
     assert!(!t.joined(t.at((a, "A+")), t.at((a, "B+"))) && !t.joined(t.at((a, "M1")), t.at((a, "M2"))));
@@ -127,6 +127,8 @@ fn what_is_not_known_is_said_with_what_follows_and_where_to_say_it() {
         (Amps, ["current it draws", "too low", "its power"]),
         (Output, ["what voltage it gives", "gives none", "output voltage"]),
         (Time, ["Its time", "1 s", "Type its time"]),
+        (Signal, ["what its signal carries", "no value is given", "Pt100"]),
+        (Points, ["which of its points", "gives nothing", "+ and -"]),
     ] {
         let said = unknown.to_string();
         assert!(parts.iter().all(|part| said.contains(part)) && said.contains("not known") && !said.contains("  "), "{said}");
@@ -166,7 +168,7 @@ fn a_group_without_terminals_is_fed_through_the_rail() {
 }
 
 #[test]
-fn a_cpu_is_a_load_its_supply_a_supply_and_a_card_of_values_nothing() {
+fn a_cpu_is_a_load_and_its_supply_a_supply() {
     let mut b = Board::new();
     b.incoming();
     let [cpu, supply] = [K::Plccpu, K::Plcps].map(|k| b.place(1, k));
@@ -179,8 +181,6 @@ fn a_cpu_is_a_load_its_supply_a_supply_and_a_card_of_values_nothing() {
     b.carries((cpu, "L+"), "24V");
     b.carries((cpu, "M"), "0V");
     b.dc_24v();
-    let values = b.slot("-A7", card(&[(Signal::AnalogIn(AnalogSignal::Current4To20), 1)]), "");
-    b.channels(1, values);
     let t = Tested::of(b);
     let ends = ["L+", "M"].map(|l| t.at((cpu, l))).to_vec();
     let rated = Rated { volts: Some(24.0), dc: Some(true), amps: Some(0.5) };
@@ -190,7 +190,6 @@ fn a_cpu_is_a_load_its_supply_a_supply_and_a_card_of_values_nothing() {
     assert_eq!((s.output_volts, s.output_dc), (24.0, true), "by the potential it feeds");
     assert!(t.read.circuit.mains.is_empty(), "24V comes from the supply, not from outside: {:?}", t.read.circuit.mains);
     assert!(matches!(&t.doc.devices()[&supply].device_type, DeviceType::PlcSlot(m) if m.plc_type == PlcType::System(SystemKind::PowerSupply)));
-    assert_eq!((t.one(values).kind.clone(), t.one(values).unknown.as_slice()), (None, [Unknown::Kind].as_slice()));
 }
 
 #[test]

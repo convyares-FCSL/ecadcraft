@@ -68,6 +68,7 @@ pub(crate) mod miswired;
 pub mod nets;
 pub mod open_ends;
 mod reversed;
+pub(crate) use reversed::is_swapped;
 mod sentence;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};

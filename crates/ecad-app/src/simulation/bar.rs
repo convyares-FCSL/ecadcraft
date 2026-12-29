@@ -226,7 +226,7 @@ impl App {
 
     fn use_supply(&mut self) {
         let Some(typed) = self.simulation.bar.supply.clone() else { return };
-        match ecad_engine::simulation::supply::read(&typed) {
+        match ecad_electrical::devices::supply::read(&typed) {
             Ok(supply) => {
                 // As every supply is written.
                 let supply = supply.to_string();

@@ -15,7 +15,6 @@
 //! What a line, a symbol or a click means is `ecad-electrical`'s
 //! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
 
-pub mod supply;
 pub mod things;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -222,7 +221,9 @@ impl Trial {
             | Act::Sense { .. }
             | Act::Turn { .. }
             | Act::Output { .. }
-            | Act::Force { .. } => {}
+            | Act::Force { .. }
+            | Act::Set { .. }
+            | Act::ForceValue { .. } => {}
             Act::Lose(source) => {
                 if !self.lost.contains(&source) {
                     self.lost.push(source);

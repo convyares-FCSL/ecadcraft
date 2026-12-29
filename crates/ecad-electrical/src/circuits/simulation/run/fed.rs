@@ -12,6 +12,7 @@ use super::super::solve::{CLEAR_VOLTS, Solution};
 use super::Refused;
 use super::felt::{Felt, Over, Taker, across, is_dc, wrong_sort};
 use super::notices::What;
+use super::values::ValueChannels;
 
 /// Where a device is fed, and whether it has its supply.
 #[derive(Debug, Clone)]
@@ -26,6 +27,11 @@ impl FeedPart {
     pub(super) fn new(made: Option<Feed>, marked: &BTreeSet<[Point; 2]>) -> FeedPart {
         let made = made.map(|feed| Taker::new(feed.ends, feed.rated, marked));
         FeedPart { made, fed: made.is_none(), broken: None }
+    }
+
+    /// Fed as `made` says.
+    pub(super) fn by(made: Taker) -> FeedPart {
+        FeedPart { made: Some(made), fed: false, broken: None }
     }
 
     pub(super) fn is_fed(&self) -> bool {
@@ -52,8 +58,13 @@ impl FeedPart {
     /// Feels its supply. Whether it came or went.
     pub(super) fn pass(&mut self, now: &Solution, figures: &Figures) -> bool {
         let was = self.fed;
-        self.fed = self.broken.is_none() && self.made.is_none_or(|feed| feed.feeds(now, figures.pull_in));
+        self.fed = self.has_supply(now, figures);
         self.fed != was
+    }
+
+    /// Whether it has its supply at this very moment. It feels that at the next step only.
+    pub(super) fn has_supply(&self, now: &Solution, figures: &Figures) -> bool {
+        self.broken.is_none() && self.made.is_none_or(|feed| feed.feeds(now, figures.pull_in))
     }
 }
 
@@ -70,6 +81,7 @@ pub(super) struct CardPart {
     pub(super) feed: FeedPart,
     outputs: BTreeMap<u32, bool>,
     inputs: Vec<InputPart>,
+    pub(super) values: ValueChannels,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +101,7 @@ impl CardPart {
             feed: FeedPart::new(made.feed, marked),
             outputs: ways.iter().filter_map(channel).collect(),
             inputs: made.inputs.iter().map(|made| InputPart { made: *made, reads: false, forced: None }).collect(),
+            values: ValueChannels::new(made),
         }
     }
 
@@ -123,6 +136,9 @@ impl CardPart {
     }
 
     pub(super) fn force(&mut self, channel: u32, value: Option<bool>) -> Result<(), Refused> {
+        if self.values.has(channel) {
+            return if value.is_none() && self.values.let_go(channel) { Ok(()) } else { Err(Refused::NotThisKind) };
+        }
         self.inputs.iter_mut().find(|i| i.made.channel == channel).ok_or(Refused::NoSuchChannel)?.forced = value;
         Ok(())
     }

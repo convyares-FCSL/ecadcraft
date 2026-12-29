@@ -6,7 +6,7 @@
 //!   a supply gives.
 //! - Amps that are not all known are at least so much: they can be above a figure, and are never said to be below one.
 
-use super::super::model::{Device, Hand, Kind, Moves, Part, Point, Shows, Thing, Volts};
+use super::super::model::{Device, Hand, Kind, Moves, Part, Point, ReadsAt, Shows, Thing, Transmitter, ValueInput, Volts, Wired};
 use super::super::run::{About, Run, State};
 use super::{Expect, Is, Measure};
 
@@ -24,6 +24,8 @@ pub(in super::super) type Figure = (f64, bool);
 pub(super) fn can_look(run: &Run, thing: Thing, expect: Expect) -> bool {
     let is = match expect {
         Expect::Is(is) => is,
+        // It can have none at this moment.
+        Expect::Above { of: Measure::Value, .. } | Expect::Below { of: Measure::Value, .. } => return run.value(thing).is_some(),
         Expect::Above { of, .. } | Expect::Below { of, .. } => return measured(run, thing, of).is_some(),
     };
     match thing {
@@ -57,12 +59,16 @@ pub(super) fn look(run: &Run, thing: Thing, expect: Expect) -> Seen {
 }
 
 fn figure(run: &Run, thing: Thing, of: Measure, holds: impl Fn(Figure) -> bool) -> Seen {
-    let Some((value, complete)) = measured(run, thing, of) else { return Seen { holds: false, found: "nothing to measure".to_string() } };
+    let Some((value, complete)) = measured(run, thing, of) else {
+        let found = run.value(thing).filter(|_| of == Measure::Value).map_or_else(|| "nothing to measure".to_string(), |v| v.to_string());
+        return Seen { holds: false, found };
+    };
     let least = if complete { "" } else { "at least " };
     let found = match of {
         Measure::Amps => format!("{least}{value:.3} A"),
         Measure::Volts => format!("{least}{value:.1} V"),
         Measure::Speed => format!("{least}{value:.0} %"),
+        Measure::Value => run.value(thing).map_or_else(String::new, |v| v.to_string()),
     };
     Seen { holds: holds((value, complete)), found }
 }
@@ -178,6 +184,7 @@ pub(in super::super) fn measured(run: &Run, thing: Thing, of: Measure) -> Option
     let volts = |v: Option<Volts>| (v.map_or(0.0, Volts::size), true);
     let highest = |points: Vec<Point>| points.into_iter().map(|p| run.volts(p).size()).fold(0.0, f64::max);
     match (thing, of) {
+        (_, Measure::Value) => Some((run.value(thing)?.is?, true)),
         (Thing::Part(part), _) => {
             let device = run.circuit().devices.get(part.0)?;
             match of {
@@ -187,6 +194,7 @@ pub(in super::super) fn measured(run: &Run, thing: Thing, of: Measure) -> Option
                     let all = pairs.iter().map(|[a, b]| volts(run.between(*a, *b)).0).fold(0.0, f64::max);
                     (!pairs.is_empty()).then_some((all, true))
                 }
+                Measure::Value => None,
                 Measure::Speed => {
                     let Some(Kind::Load(load)) = &device.kind else { return None };
                     let speed = if let Some(State::Turning { speed, .. }) = run.state(part) { speed } else { 0.0 };
@@ -196,7 +204,14 @@ pub(in super::super) fn measured(run: &Run, thing: Thing, of: Measure) -> Option
         }
         (Thing::Input(part, channel), Measure::Volts) => {
             let Some(Kind::Card(card)) = &run.circuit().devices.get(part.0)?.kind else { return None };
-            let [a, b] = card.inputs.iter().find(|i| i.channel == channel)?.ends;
+            let of_value = |i: &ValueInput| if let ReadsAt::Ends(ends) = i.at { (i.channel == channel).then_some(ends) } else { None };
+            let digital = card.inputs.iter().find(|i| i.channel == channel).map(|i| i.ends);
+            let [a, b] = digital.or_else(|| card.value_inputs.iter().find_map(of_value))?;
+            Some(volts(run.between(a, b)))
+        }
+        (Thing::Output(part, channel), Measure::Volts) => {
+            let Some(Kind::Card(card)) = &run.circuit().devices.get(part.0)?.kind else { return None };
+            let [a, b] = card.value_outputs.iter().find(|o| o.channel == channel)?.ends;
             Some(volts(run.between(a, b)))
         }
         (Thing::Wire(id), Measure::Amps) => run.wire(id).map(|current| (current.amps(), current.complete)),
@@ -205,19 +220,20 @@ pub(in super::super) fn measured(run: &Run, thing: Thing, of: Measure) -> Option
             let lines = &run.circuit().mains.get(mains)?.lines;
             Some((highest(lines.iter().map(|l| l.point).collect()), true))
         }
-        (Thing::Output(..), _) | (Thing::Input(..), Measure::Amps | Measure::Speed) => None,
+        (Thing::Output(..) | Thing::Input(..), Measure::Amps | Measure::Speed) => None,
         (Thing::Wire(_), Measure::Speed) | (Thing::Mains(_), Measure::Amps | Measure::Speed) => None,
     }
 }
 
 fn amps(run: &Run, part: Part, device: &Device) -> Option<Figure> {
     match device.kind.as_ref()? {
-        Kind::Passthrough => None,
+        Kind::Passthrough | Kind::Transmitter(Transmitter { wired: Wired::Thermometer(_), .. }) => None,
         Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor => {
             let ways = (0..device.ways.len()).filter_map(|way| run.way(part, way)).map(|c| (c.amps(), c.complete));
             ways.max_by(|a, b| a.0.total_cmp(&b.0))
         }
         Kind::FedSensor(_)
+        | Kind::Transmitter(Transmitter { wired: Wired::Loop(_) | Wired::Fed { .. }, .. })
         | Kind::Coil(_)
         | Kind::Impulse(_)
         | Kind::Latching(_)
@@ -236,6 +252,10 @@ fn pairs(device: &Device) -> Vec<[Point; 2]> {
         Some(Kind::Latching(latching)) => vec![latching.set.ends, latching.reset.ends],
         Some(Kind::Timer(timer)) => vec![timer.coil.ends],
         Some(Kind::FedSensor(feed)) => vec![feed.ends],
+        Some(Kind::Transmitter(made)) => match &made.wired {
+            Wired::Loop(feed) | Wired::Fed { feed, .. } => vec![feed.ends],
+            Wired::Thermometer(_) => Vec::new(),
+        },
         Some(Kind::SafetyRelay(relay)) => vec![relay.feed.ends],
         Some(Kind::Card(card)) => card.feed.iter().map(|feed| feed.ends).collect(),
         Some(Kind::Supply(supply)) => vec![supply.output],

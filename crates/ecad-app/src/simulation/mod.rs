@@ -235,7 +235,7 @@ impl App {
     /// Begins to try the circuit as it is drawn, with the supply a person gave for it.
     fn start_simulation(&mut self, is_running: bool) {
         let typed = self.simulation_view().supply;
-        let incoming = typed.and_then(|s| ecad_engine::simulation::supply::read(&s).ok());
+        let incoming = typed.and_then(|s| ecad_electrical::devices::supply::read(&s).ok());
         let shows = self.simulation.shows;
         let begun = self.trial_mut(|p| {
             p.start_trial_with(&Assumed { incoming }).map(|t| {

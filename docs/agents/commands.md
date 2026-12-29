@@ -122,12 +122,14 @@ with writes off, and nothing that is assumed, pressed, cut or broken is stored. 
 resistance, times are round figures, and starting currents, leakage to earth and the program of a PLC are left out.
 
 1. Run `simulate {}`. The circuit runs as drawn for a second (`run_ms`), breakers on and nothing pressed, and `devices` has each
-   device with its `state` in words, its `volts` and its `amps` (`at_least` when something it feeds does not say what it draws).
+   device with its `state` in words, its `volts` and its `amps` (`at_least` when something it feeds does not say what it draws), and in
+   `values` what a sensor with a signal gives and each analogue channel gives or reads, with the values it `takes`.
 2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with `supply`
    (`"400/230 V 3~ 50 Hz"`, `"24 V DC"`), for this trial only, or give the project its incoming supply.
 3. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it.
 4. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
-   too low, a phase missing, plus and minus the wrong way round, a relay that chatters.
+   too low, a phase missing, plus and minus the wrong way round, a relay that chatters, a 4 to 20 mA loop that is broken, a sensor on an
+   input for another signal, an analogue output that reaches nothing.
 5. Write a test, with the names `devices` answers.
 
 Each list has at most 200 rows; `total` says how many there are, and `next` goes into `after` for the rest. The same call gives the same
@@ -147,14 +149,20 @@ with the circuit as drawn and stops at the first step that fails. `describe_comm
 | `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
 | `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
 | `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out` |
-| `{"do": "force", "what": "%I0.0", "to": 1}` | has an input of a PLC read 1 or 0; `null`: its voltage again |
+| `{"do": "force", "what": "%I0.0", "to": 1}` | has an input of a PLC read 1 or 0, an analogue one a value; `null`: what it has again |
+| `{"do": "set", "what": "-A2:AO0", "to": 5}` | sets an analogue output (V or mA), or a sensor with a signal, in the unit of its measuring range |
+| `{"do": "ramp", "what": "-A2:AO0", "to": 10, "over_ms": 3000}` | the same, evenly from where the value is |
 | `{"wait_ms": 500}` | lets time pass |
 | `{"check": "-K1", "is": "on", "within_ms": 200}` | how a thing stands: `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward`, `no_notice` |
 | `{"check": "-M1", "above": 3.5, "of": "amps"}` | a figure `above` or `below` a value: `amps`, `volts` or `speed` (percent) |
+| `{"check": "-A1:AI0", "above": 11.9}` | with no `of`, or `value`: what a sensor or an analogue output gives, or an analogue input reads |
 
 - **Times** are the circuit's own, not the clock's. A check looks at once; `within_ms` gives it so long to come true, and `for_ms` has it stay
   true for so long. A contactor takes 20 ms to pull in and a motor 1 s to run up, so a check after a press needs `within_ms`. A test takes
   at most ten minutes and goes through at most 100,000 steps.
+- **Values** begin at their low end (0 V, 4 mA, 0 bar), and one outside is refused with the range. A sensor takes the values of its measuring
+  range, a channel those of its signal; a thermometer is read in °C. An input reads what is really on its wires, so check it, and not the
+  output, to find a fault in the drawing.
 - **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`), a channel of a PLC by its address or its card (`%I0.0`,
   `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
   tells them apart, as `devices` shows.

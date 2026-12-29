@@ -7,6 +7,7 @@ mod figures;
 mod power;
 mod random;
 mod safety;
+pub(super) mod values;
 pub(super) mod whole;
 mod why;
 mod windings;
@@ -14,8 +15,8 @@ mod windings;
 use std::collections::BTreeMap;
 
 use ecad_electrical::circuits::simulation::model::{
-    Breaker, Card, Circuit, Coil, Device, Feed, Figures, Hand, Input, Kind, Load, Mains, MainsLine, Moves, Part, Point, Rated, Shows, Supply, Volts,
-    Way, Wire,
+    Breaker, Card, Circuit, Coil, Device, Feed, Figures, Hand, Input, Kind, Load, Mains, MainsLine, Moves, Part, Point, Rated, Shows, Supply, Thing,
+    Volts, Way, Wire,
 };
 use ecad_electrical::circuits::simulation::run::{About, Act, Notice, Run, Source, State, What};
 use ecad_model::{DeviceId, PotentialId, WireId};
@@ -134,7 +135,7 @@ impl Drawing {
 
     fn card(&mut self, feed: Option<Feed>, inputs: Vec<Input>, outputs: &[(&str, &str, u32)]) -> Part {
         let ways: Vec<_> = outputs.iter().map(|(a, b, channel)| (*a, *b, (false, Moves::Channel(*channel), false))).collect();
-        self.device(Some(Kind::Card(Card { feed, inputs })), &ways)
+        self.device(Some(Kind::Card(Card { feed, inputs, ..Card::default() })), &ways)
     }
 
     /// A supply from 230 V AC to 24 V DC.
@@ -146,6 +147,7 @@ impl Drawing {
             output_volts: 24.0,
             output_dc: true,
             output_amps: amps,
+            is_swapped: false,
         };
         self.device(Some(Kind::Supply(supply)), &[])
     }

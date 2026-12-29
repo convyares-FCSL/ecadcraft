@@ -14,7 +14,7 @@ use ecad_model::registry::data::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::model::{Figures, Part, Thing};
+use super::model::{Figures, Kind, Part, Thing};
 use super::names::Named;
 use super::read::{Assumed, Read, read_with};
 use super::run::Run;
@@ -38,10 +38,12 @@ const LONGEST_MS: u32 = 60_000;
 ///
 /// A test is a list of steps. Do something: `{"do": "press", "what": "-S1"}`, with `on`, `off`, `press`, `let_go`, `trip`, `reset`,
 /// `cut`, `mend`, `lose`, `give_back`, `turn` (`"to": 2`), `fail` (`"fault": "welded"`, `stuck`, `jammed`, `burnt_out`) or `force`
-/// (`"to": 1`, 0 or null). Wait: `{"wait_ms": 500}`. Check: `{"check": "-K1", "is": "on", "within_ms": 200}`, with `on`, `off`,
-/// `tripped`, `broken`, `jammed`, `forward`, `backward` or `no_notice`; or `{"check": "-M1", "above": 3.5, "of": "amps"}`, with `above`
-/// or `below` and `amps`, `volts` or `speed`. `within_ms` is how long it has to come true, `for_ms` how long it is to stay true. A
-/// contactor takes 20 ms and a motor 1 s, so a check after a press needs `within_ms`.
+/// (`"to": 1`, 0 or null). A sensor with a signal and an analogue output have a value: `{"do": "set", "what": "-A2:AO0", "to": 5}`, or
+/// `ramp` with `"over_ms": 3000`; `force` takes one on an analogue input. Wait: `{"wait_ms": 500}`. Check:
+/// `{"check": "-K1", "is": "on", "within_ms": 200}`, with `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward` or
+/// `no_notice`; or `{"check": "-M1", "above": 3.5, "of": "amps"}`, with `above` or `below` and `amps`, `volts` or `speed`, and with no `of`
+/// the value of the thing. `within_ms` is how long it has to come true, `for_ms` how long it is to stay true. A contactor takes 20 ms and a
+/// motor 1 s, so a check after a press needs `within_ms`.
 ///
 /// Things are named as on the drawing: a device `-K1`, a part of one `-X1:4`, a channel of a PLC `%I0.0` or `-A1:DI0`, a wire by its two
 /// ends `-Q1:2 to -K1:1` or its number, a mains by its first line `L1`. The program of a PLC does not run: a test sets its outputs.
@@ -127,6 +129,20 @@ pub struct DeviceRow {
     /// Something it feeds does not say what it draws: `amps` is at least this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_least: bool,
+    /// The value a sensor with a signal gives, or of each analogue channel of a PLC card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<ValueRow>,
+}
+
+/// A value, as it stands.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ValueRow {
+    /// The sensor or the channel, as a test takes it.
+    pub what: String,
+    /// With its unit (`5.2 bar`), or `no value`.
+    pub value: String,
+    /// The values it takes: `0..10 bar`.
+    pub takes: String,
 }
 
 /// What is not known of a device.
@@ -240,9 +256,25 @@ fn devices(run: &Run, names: &Named) -> Vec<DeviceRow> {
             volts: figure(Measure::Volts).map(|(volts, _)| rounded(volts, 10.0)),
             amps: amps.map(|(amps, _)| rounded(amps, 1_000.0)),
             at_least: amps.is_some_and(|(_, complete)| !complete),
+            values: values(run, names, part),
         })
     };
     by_name(names, run.circuit().devices.len()).into_iter().filter_map(row).collect()
+}
+
+/// The values of a sensor, or of the channels of a card.
+fn values(run: &Run, names: &Named, part: Part) -> Vec<ValueRow> {
+    use super::model::Names;
+    let mut things = vec![Thing::Part(part)];
+    if let Some(Kind::Card(card)) = run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()) {
+        things.extend(card.value_inputs.iter().map(|x| Thing::Input(part, x.channel)));
+        things.extend(card.value_outputs.iter().map(|x| Thing::Output(part, x.channel)));
+    }
+    let row = |thing: Thing| {
+        let (value, takes) = (run.value(thing)?, run.circuit().takes(thing)?);
+        Some(ValueRow { what: names.name(thing), value: value.to_string(), takes: takes.to_string() })
+    };
+    things.into_iter().filter_map(row).collect()
 }
 
 /// To so many parts of one.

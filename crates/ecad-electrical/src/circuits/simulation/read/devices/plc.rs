@@ -1,9 +1,9 @@
-//! The slots of a PLC: its cards with their digital channels, its CPU and couplers, its own power supply.
+//! The slots of a PLC: its cards with their digital and analogue channels, its CPU and couplers, its own power supply.
 //!
 //! # Semantics
-//! - **A slot with digital channels** is a card, on however many pages these are drawn: each output that is drawn is a way, each
-//!   input that is drawn an input, by the number the slot shows for it. A channel drawn twice is one terminal. Channels that
-//!   carry a value (analogue, IO-Link, position, measurement) are left out.
+//! - **A slot with digital or analogue channels** is a card, on however many pages these are drawn: each digital output that is drawn is a
+//!   way, each input that is drawn an input, by the number the slot shows for it. A channel drawn twice is one terminal. The analogue ones
+//!   are in [`values`]. IO-Link, position and measurement are not tried, and that is said ([`Unknown::NotTried`]).
 //! - **An output** goes from the supply of its group to its point; a relay output from the common of its contact. A group with no
 //!   terminals of its own is fed through the rail, from the slot before it that has them ([`crate::plc::rail`]).
 //! - **An input** is between its point and the common that lists it. Where that common is wired to a line, the input is worked by the
@@ -16,8 +16,10 @@
 //! - **A card is fed** between its supply and its return when it has one of each. With several supplies nothing says which of them its
 //!   electronics are on, and it counts as fed. The same is so when its return is on a line, as the common of inputs worked by the minus
 //!   is; but with its supply on a return it is connected the wrong way round.
-//! - **A CPU or a coupler** with no digital channels is a load. **The PLC's own power supply** is a supply: what is marked + and - is
+//! - **A CPU or a coupler** with no such channels is a load. **The PLC's own power supply** is a supply: what is marked + and - is
 //!   its output. Any other slot is [`Unknown::Kind`].
+
+mod values;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -176,14 +178,20 @@ impl Drawn<'_, '_> {
                 None => unknown.push(serves.map_or(Unknown::Output, |i| Unknown::Channel(i.saturating_add(first)))),
             }
         }
-        let is_digital = |i: u32| matches!(m.signal_of(i), Some(Signal::DigitalIn(_) | Signal::DigitalOut(_)));
-        let drawn = own.iter().filter_map(|t| channels::point_of(&self.source.doc, *t));
-        let digital = (0..m.channel_count()).any(is_digital) || drawn.map(|(i, _)| i).any(is_digital);
+        let is_tried = |i: u32| match m.signal_of(i) {
+            Some(Signal::DigitalIn(_) | Signal::DigitalOut(_) | Signal::AnalogIn(_) | Signal::AnalogOut(_)) => Some(true),
+            Some(Signal::IoLink | Signal::Position(_) | Signal::Measurement(_)) => Some(false),
+            None => None,
+        };
+        let drawn = own.iter().filter_map(|t| channels::point_of(&self.source.doc, *t)).map(|(i, _)| i);
+        let signals: BTreeSet<bool> = (0..m.channel_count()).chain(drawn).filter_map(is_tried).collect();
+        let (is_card, not_tried) = (signals.contains(&true), signals.contains(&false));
+        unknown.extend(not_tried.then_some(Unknown::NotTried));
         found.devices.push(match &m.plc_type {
             PlcType::System(SystemKind::PowerSupply) => self.own_supply(m, &edge),
-            _ if digital => self.card(m, &own, &edge, joins, unknown),
+            _ if is_card => self.card(m, &own, &edge, joins, &mut found.inside, unknown),
             PlcType::Cpu(_) | PlcType::Coupler => {
-                let mut unknown = Vec::new();
+                let mut unknown: Vec<Unknown> = not_tried.then_some(Unknown::NotTried).into_iter().collect();
                 match self.slot_feed(m, &edge, &mut unknown) {
                     Some(Feed { ends, rated }) => {
                         self.whole(Some(Kind::Load(Load { shows: Shows::Works, ends: ends.to_vec(), rated })), Vec::new(), unknown)
@@ -205,7 +213,7 @@ impl Drawn<'_, '_> {
             | PlcType::System(
                 SystemKind::PowerFeed | SystemKind::PotentialDistribution | SystemKind::Fusing | SystemKind::EndCap | SystemKind::Shield,
             )
-            | PlcType::Custom(_) => self.whole(None, Vec::new(), Vec::new()),
+            | PlcType::Custom(_) => self.whole(None, Vec::new(), not_tried.then_some(Unknown::NotTried).into_iter().collect()),
         });
     }
 
@@ -233,18 +241,21 @@ impl Drawn<'_, '_> {
     }
 
     fn card(
-        &self, m: &PlcSlot, own: &[ConnectionPointId], edge: &Edge<'_, '_>, joins: &mut Joins, mut unknown: Vec<Unknown>,
+        &self, m: &PlcSlot, own: &[ConnectionPointId], edge: &Edge<'_, '_>, joins: &mut Joins, inside: &mut Vec<[Point; 2]>,
+        mut unknown: Vec<Unknown>,
     ) -> (Device, Option<String>) {
         let doc = &self.source.doc;
         let first = channels::first_number(doc, self.id);
-        let mut by_channel: BTreeMap<(u32, ChannelRole), Vec<ConnectionPointId>> = BTreeMap::new();
+        let mut by_channel = values::ByChannel::new();
         for t in own {
             if let Some(at) = channels::point_of(doc, *t) {
                 by_channel.entry(at).or_default().push(*t);
             }
         }
         let (mut inputs, mut ways) = (Vec::new(), Vec::new());
-        let mut commons: BTreeSet<Vec<ConnectionPointId>> = BTreeSet::new();
+        let values = values::read(m, edge, &by_channel, first, joins, inside);
+        unknown.extend(values.unknown);
+        let mut commons = values.commons;
         for ((i, role), points) in by_channel {
             let Some(at) = points.first().copied() else { continue };
             joins.chain(self.source.all(&points));
@@ -285,7 +296,7 @@ impl Drawn<'_, '_> {
         // The commons that serve one channel are one conductor.
         commons.iter().for_each(|of| joins.chain(self.source.all(of)));
         let feed = self.slot_feed(m, edge, &mut unknown);
-        self.whole(Some(Kind::Card(Card { feed, inputs })), ways, unknown)
+        self.whole(Some(Kind::Card(Card { feed, inputs, value_inputs: values.inputs, value_outputs: values.outputs })), ways, unknown)
     }
 
     /// The power supply of a PLC: fed at its two unmarked points.

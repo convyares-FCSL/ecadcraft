@@ -134,6 +134,7 @@ impl Trial {
             | Kind::Timer(_)
             | Kind::SafetyRelay(_)
             | Kind::Card(_)
+            | Kind::Transmitter(_)
             | Kind::Supply(_)
             | Kind::Load(_) => None,
         }
@@ -155,6 +156,7 @@ impl Trial {
                 | Kind::Hand(_)
                 | Kind::Sensor
                 | Kind::FedSensor(_)
+                | Kind::Transmitter(_)
                 | Kind::Card(_)
                 | Kind::Supply(_),
             )
@@ -288,6 +290,7 @@ impl Trial {
                             | Kind::Hand(_)
                             | Kind::Sensor
                             | Kind::FedSensor(_)
+                            | Kind::Transmitter(_)
                             | Kind::Coil(_)
                             | Kind::Impulse(_)
                             | Kind::Latching(_)

@@ -9,6 +9,7 @@ use super::fed::{CardPart, FeedPart, SensorPart};
 use super::felt::{Felt, Over, Taker, across, is_enough, over, too_little, wrong_sort};
 use super::notices::{Trip, What};
 use super::safety::SafetyPart;
+use super::values::TransmitterPart;
 use super::{Fault, Refused, State, Timing};
 
 /// How many times its current a jammed motor draws.
@@ -34,6 +35,7 @@ pub(super) enum Standing {
         at: u32,
     },
     Sensor(SensorPart),
+    Transmitter(TransmitterPart),
     Breaker(BreakerPart),
     Coil(CoilPart),
     Supply(SupplyPart),
@@ -104,6 +106,7 @@ impl Standing {
             Some(Kind::Hand(Hand::SpringsBack | Hand::Stays) | Kind::Sensor) => Standing::Switch { on: false },
             Some(Kind::Hand(Hand::Turns { positions })) => Standing::Turns { positions: *positions, at: 0 },
             Some(Kind::FedSensor(feed)) => Standing::Sensor(SensorPart { feed: FeedPart::new(Some(*feed), marked), on: false }),
+            Some(Kind::Transmitter(made)) => Standing::Transmitter(TransmitterPart::new(made, marked)),
             Some(Kind::Breaker(made)) => Standing::Breaker(BreakerPart {
                 made: *made,
                 poles: device.ways.iter().enumerate().filter(|(_, w)| w.power).map(|(i, _)| i).collect(),
@@ -148,6 +151,7 @@ impl Standing {
                 | Standing::Switch { .. }
                 | Standing::Turns { .. }
                 | Standing::Sensor(_)
+                | Standing::Transmitter(_)
                 | Standing::Breaker(_)
                 | Standing::Supply(_)
                 | Standing::Load(_)
@@ -167,14 +171,39 @@ impl Standing {
             Standing::Breaker(b) => b.on,
             Standing::Coil(c) => c.pulled,
             Standing::Safety(s) => s.is_on(),
-            Standing::Unknown | Standing::Joined | Standing::Turns { .. } | Standing::Supply(_) | Standing::Load(_) | Standing::Card(_) => false,
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Turns { .. }
+            | Standing::Transmitter(_)
+            | Standing::Supply(_)
+            | Standing::Load(_)
+            | Standing::Card(_) => false,
+        }
+    }
+
+    /// What each source of a signal in it gives, in amperes or volts. None for one without its supply.
+    pub(super) fn gives(&self) -> Vec<Option<f64>> {
+        match self {
+            Standing::Transmitter(t) => vec![t.gives()],
+            Standing::Card(c) => c.values.gives().into_iter().map(|given| given.filter(|_| c.feed.is_fed())).collect(),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Breaker(_)
+            | Standing::Coil(_)
+            | Standing::Supply(_)
+            | Standing::Load(_)
+            | Standing::Safety(_) => Vec::new(),
         }
     }
 
     /// Where it is fed, if it has electronics in it.
-    fn feed(&self) -> Option<&FeedPart> {
+    pub(super) fn feed(&self) -> Option<&FeedPart> {
         match self {
             Standing::Sensor(s) => Some(&s.feed),
+            Standing::Transmitter(t) => Some(&t.feed),
             Standing::Safety(s) => Some(&s.feed),
             Standing::Card(c) => Some(&c.feed),
             Standing::Unknown
@@ -198,6 +227,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Breaker(_)
             | Standing::Supply(_)
             | Standing::Safety(_)
@@ -215,6 +245,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Breaker(_)
             | Standing::Supply(_)
             | Standing::Load(_)
@@ -236,6 +267,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Breaker(_)
             | Standing::Coil(_)
             | Standing::Supply(_)
@@ -252,7 +284,7 @@ impl Standing {
             Standing::Coil(c) => (c.fault, c.broken) = (None, None),
             Standing::Load(l) => (l.fault, l.broken) = (None, None),
             Standing::Supply(s) => s.broken = None,
-            Standing::Sensor(SensorPart { feed, .. }) => feed.mend(),
+            Standing::Sensor(SensorPart { feed, .. }) | Standing::Transmitter(TransmitterPart { feed, .. }) => feed.mend(),
             Standing::Safety(s) => s.feed.mend(),
             Standing::Card(c) => c.feed.mend(),
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => {
@@ -276,6 +308,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Breaker(_)
             | Standing::Coil(_)
             | Standing::Supply(_)
@@ -296,6 +329,7 @@ impl Standing {
             Standing::Switch { on } => on_or_off(*on),
             Standing::Turns { at, .. } => State::At { position: *at },
             Standing::Sensor(s) => on_or_off(s.on && s.feed.is_fed()),
+            Standing::Transmitter(t) => on_or_off(t.feed.is_fed()),
             Standing::Safety(s) => s.state(),
             Standing::Card(c) => on_or_off(c.feed.is_fed()),
             Standing::Breaker(b) if b.tripped.is_some() => State::Tripped,
@@ -337,6 +371,7 @@ impl Standing {
                 false
             }
             Standing::Sensor(s) => s.feed.pass(now, figures),
+            Standing::Transmitter(t) => t.feed.pass(now, figures),
             Standing::Safety(s) => s.pass(now, figures, ms),
             Standing::Card(c) => c.pass(now, figures),
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } => false,
@@ -353,6 +388,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Coil(_)
             | Standing::Load(_)
             | Standing::Safety(_)
@@ -379,6 +415,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Coil(_)
             | Standing::Load(_)
             | Standing::Safety(_)
@@ -396,6 +433,7 @@ impl Standing {
             | Standing::Switch { .. }
             | Standing::Turns { .. }
             | Standing::Sensor(_)
+            | Standing::Transmitter(_)
             | Standing::Coil(_)
             | Standing::Load(_)
             | Standing::Safety(_)
@@ -412,7 +450,10 @@ impl Standing {
             Standing::Supply(s) => &mut s.broken,
             Standing::Load(l) if l.is_open() => return false,
             Standing::Load(l) => &mut l.broken,
-            Standing::Sensor(SensorPart { feed, .. }) | Standing::Safety(SafetyPart { feed, .. }) | Standing::Card(CardPart { feed, .. }) => {
+            Standing::Sensor(SensorPart { feed, .. })
+            | Standing::Transmitter(TransmitterPart { feed, .. })
+            | Standing::Safety(SafetyPart { feed, .. })
+            | Standing::Card(CardPart { feed, .. }) => {
                 let breaks = feed.broken().is_none();
                 if breaks {
                     feed.breaks(over);
@@ -434,7 +475,9 @@ impl Standing {
             Standing::Coil(c) => c.voltages(now),
             Standing::Supply(s) => vec![s.input.felt(now)],
             Standing::Load(l) => vec![l.felt(now)],
-            Standing::Sensor(_) | Standing::Safety(_) | Standing::Card(_) => self.feed().and_then(|feed| feed.voltage(now)).into_iter().collect(),
+            Standing::Sensor(_) | Standing::Transmitter(_) | Standing::Safety(_) | Standing::Card(_) => {
+                self.feed().and_then(|feed| feed.voltage(now)).into_iter().collect()
+            }
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => Vec::new(),
         }
     }
@@ -462,6 +505,7 @@ impl Standing {
             }
             Standing::Supply(s) => {
                 out.extend(s.shut);
+                out.extend((s.gives && s.made.is_swapped).then_some(What::OutputSwapped));
                 s.broken
             }
             Standing::Load(l) => {
@@ -481,6 +525,7 @@ impl Standing {
                 c.feed.broken()
             }
             Standing::Sensor(s) => s.feed.broken(),
+            Standing::Transmitter(t) => t.feed.broken(),
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } => None,
         };
         let mut say = |what: What| {

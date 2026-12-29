@@ -32,7 +32,15 @@ fn does(action: Do) -> &'static str {
         Do::Lose => "Takes away a mains or the output of a power supply.",
         Do::GiveBack => "Gives back what was lost, or a supply that shut down.",
         Do::Fail => "Makes a fault in a device, until `mend`.",
-        Do::Force => "Has an input of a PLC read 1 or 0 whatever its voltage; null has it read its voltage again.",
+        Do::Force => {
+            "Has an input of a PLC read 1 or 0, or an analogue one a value in the unit of its signal, whatever it has; null has it read what it \
+             has again."
+        }
+        Do::Set => {
+            "Sets what a sensor with a signal senses, in the unit of its measuring range (else of its signal), or an analogue output, in mA or V. \
+             Both begin at their low end."
+        }
+        Do::Ramp => "As `set`, evenly from where it is to the value over some time.",
     }
 }
 
@@ -63,6 +71,9 @@ fn figure(of: Measure) -> &'static str {
         Measure::Amps => "What it draws, gives or carries.",
         Measure::Volts => "Between its two points, the highest of three phases; of a wire or a mains, against the return.",
         Measure::Speed => "Of a motor, in percent of its full speed.",
+        Measure::Value => {
+            "What a sensor with a signal or an analogue output gives, or an analogue input reads, in the unit it has there. The same as no `of`."
+        }
     }
 }
 
@@ -92,6 +103,9 @@ fn ms(says: &str) -> Value {
     json!({"type": "integer", "minimum": 0, "maximum": u32::MAX, "description": says})
 }
 
+/// What a figure is in.
+const FIGURE: &str = "In A, V or percent, as `of` says; without `of` in the unit of the thing's value.";
+
 /// A check that expects what `properties` say.
 fn check(says: &str, properties: [(&str, Value); 2], needed: &[&str]) -> Value {
     let mut all = json!({
@@ -113,18 +127,22 @@ impl JsonSchema for Script {
     }
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let plain = |action: &Do| !matches!(action, Do::Turn | Do::Fail | Do::Force);
+        let plain = |action: &Do| !matches!(action, Do::Turn | Do::Fail | Do::Force | Do::Set | Do::Ramp);
+        let value = || json!({"type": "number", "description": "The value, in the unit it has on the drawing."});
+        let ramp = json!({"do": {"const": Do::Ramp.word()}, "what": thing(), "to": value(), "over_ms": ms("How long it takes, in milliseconds.")});
         let of = || ("of", words(figure, |_| true));
         let than = |says: &str| json!({"type": "number", "description": says});
         let steps = [
             step("Does something to a thing.", json!({"do": words(does, plain), "what": thing()}), &["do", "what"]),
             action(Do::Turn, "to", json!({"type": "integer", "minimum": 0, "description": "The position, counted from 0."})),
             action(Do::Fail, "fault", words(fault, |_| true)),
-            action(Do::Force, "to", json!({"enum": [1, 0, null]})),
+            action(Do::Force, "to", json!({"oneOf": [value(), {"const": null}]})),
+            action(Do::Set, "to", value()),
+            step(does(Do::Ramp), ramp, &["do", "what", "to", "over_ms"]),
             step("Lets time pass.", json!({"wait_ms": ms("In milliseconds of the circuit's own time.")}), &["wait_ms"]),
             check("Looks how a thing stands.", [("is", words(stands, |_| true)), ("of", Value::Null)], &["check", "is"]),
-            check("Looks whether a figure is above a value.", [("above", than("In A, V or percent.")), of()], &["check", "above", "of"]),
-            check("Looks whether a figure is below a value.", [("below", than("In A, V or percent.")), of()], &["check", "below", "of"]),
+            check("Looks whether a figure is above a value.", [("above", than(FIGURE)), of()], &["check", "above"]),
+            check("Looks whether a figure is below a value.", [("below", than(FIGURE)), of()], &["check", "below"]),
         ];
         json_schema!({
             "type": "object",

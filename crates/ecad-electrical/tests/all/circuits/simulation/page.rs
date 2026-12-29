@@ -11,6 +11,7 @@ use ecad_electrical::symbols::StarterKey as K;
 use ecad_model::connectivity::wiring::default_potential_id;
 use ecad_model::{DeviceId, DeviceType, Document, PageId, Pt, WireId};
 
+use super::engine::values::{Loop, a_loop};
 use super::engine::whole::machine;
 use super::reader::{Board, MotorCircuit, motor};
 
@@ -280,6 +281,7 @@ fn all_can_be_done(run: &Run) {
         things.push(Thing::Part(part));
         things.extend((0..4).filter(|n| run.output(part, *n).is_some()).map(|n| Thing::Output(part, n)));
         things.extend((0..4).filter(|n| run.input(part, *n).is_some()).map(|n| Thing::Input(part, n)));
+        things.extend((0..4).flat_map(|n| [Thing::Output(part, n), Thing::Input(part, n)]).filter(|t| run.value(*t).is_some()));
     }
     for thing in things {
         let all = offers(run, thing, &BTreeSet::new());
@@ -307,6 +309,18 @@ fn whatever_is_offered_can_be_done() {
     worn.act(Act::Fail { device: t.part(m.motor), fault: Fault::BurntOut }).unwrap();
     worn.act(Act::Lose(Source::Mains(0))).unwrap();
     all_can_be_done(&worn);
+
+    let mut values = a_loop();
+    let said = |values: &Loop, thing: Thing| offers(&values.bench.run, thing, &BTreeSet::new()).iter().map(ToString::to_string).collect::<Vec<_>>();
+    let input = Thing::Input(values.card, 1);
+    all_can_be_done(&values.bench.run);
+    assert_eq!(
+        (said(&values, Thing::Part(values.sensor)), said(&values, input)),
+        (vec!["Set to 10".into()], vec!["Force to 4".to_string(), "Force to 20".into()])
+    );
+    values.bench.run.act(Act::ForceValue { device: values.card, channel: 1, to: 4.0 }).unwrap();
+    all_can_be_done(&values.bench.run);
+    assert_eq!(said(&values, input), ["Stop forcing", "Force to 20"]);
 
     let (mut bench, parts) = machine();
     bench.run.advance(100);

@@ -19,6 +19,8 @@ pub(super) struct Taker {
     pub(super) rated: Rated,
     /// They are marked + and -, the first one +.
     polarised: bool,
+    /// As [`Felt::least`].
+    least: f64,
 }
 
 /// What a device has between two of its points, and what it is made for.
@@ -27,24 +29,29 @@ pub(super) struct Felt {
     pub(super) volts: Volts,
     pub(super) rated: Rated,
     pub(super) polarised: bool,
-    /// The part of its voltage that a figure of 1 stands for: less than 1 for a motor that can be in star.
+    /// The part of its voltage that a figure of 1 stands for: less than 1 for a motor that can be in star, 0 for what shares its voltage.
     pub(super) least: f64,
 }
 
 impl Taker {
     /// `marked`: [`Circuit::polarised`](super::super::model::Circuit::polarised).
     pub(super) fn new(ends: [Point; 2], rated: Rated, marked: &BTreeSet<[Point; 2]>) -> Taker {
-        Taker { ends, rated, polarised: marked.contains(&ends) }
+        Taker { ends, rated, polarised: marked.contains(&ends), least: 1.0 }
+    }
+
+    /// It lies in a loop with something else, so any voltage will do.
+    pub(super) fn in_a_loop(self) -> Taker {
+        Taker { least: 0.0, ..self }
     }
 
     pub(super) fn felt(&self, now: &Solution) -> Felt {
-        Felt { volts: across(now, self.ends), rated: self.rated, polarised: self.polarised, least: 1.0 }
+        Felt { volts: across(now, self.ends), rated: self.rated, polarised: self.polarised, least: self.least }
     }
 
     /// Whether it can work from what it has: at least `part` of its voltage, of the right sort and the right way round.
     pub(super) fn feeds(&self, now: &Solution, part: f64) -> bool {
         let felt = self.felt(now);
-        felt.is_right() && is_enough(felt.volts, felt.rated.volts, part)
+        felt.is_right() && is_enough(felt.volts, felt.rated.volts, felt.least * part)
     }
 }
 

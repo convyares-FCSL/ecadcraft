@@ -21,7 +21,7 @@
 //! assert_eq!(script.steps[1].to_string(), "check -K1 is on within 200 ms");
 //! ```
 //!
-//! Excluded: values that are set or ramped, which come with analogue signals.
+//! Excluded: the program of a PLC. A test sets its outputs.
 
 mod json;
 pub(super) mod looks;
@@ -64,7 +64,7 @@ pub enum Step {
 }
 
 /// What is done to a thing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
     /// What fits the thing: an output of a PLC is set, a breaker switched, a sensor sensed, a button held, a supply given back.
     On,
@@ -86,9 +86,18 @@ pub enum Action {
     Fail {
         fault: Fault,
     },
-    /// Has an input of a PLC read this. `None`: its voltage again.
+    /// Has an input of a PLC read this: 1 or 0, or a value of an analogue one. `None`: what it has again.
     Force {
-        to: Option<bool>,
+        to: Option<f64>,
+    },
+    /// Sets a sensor that gives a value, or an analogue output.
+    Set {
+        to: f64,
+    },
+    /// Moves such a value from where it is to another, evenly over some time.
+    Ramp {
+        to: f64,
+        over_ms: u32,
     },
 }
 
@@ -141,6 +150,9 @@ ecad_model::word_enum! {
         Volts,
         /// Of a motor, in percent.
         Speed,
+        /// What a sensor or an analogue output gives, or an analogue input reads, in the unit it has there. A check that names no figure
+        /// looks at this.
+        Value,
     }
 }
 
@@ -185,8 +197,9 @@ pub enum Wrong {
     Stray(String),
     #[error("{}", unknown_word_message(.word, .what, .allowed))]
     Unknown { word: String, what: &'static str, allowed: &'static [&'static str] },
-    #[error("\"{0}\" is for analogue values, which cannot be tried yet")]
-    Analogue(String),
+    /// The step as a sentence, and the values its thing takes.
+    #[error("cannot {step}: it takes {takes}")]
+    Outside { step: String, takes: String },
     #[error("nothing is called {0}, or more than one thing is")]
     Name(String),
     /// The step as a sentence.

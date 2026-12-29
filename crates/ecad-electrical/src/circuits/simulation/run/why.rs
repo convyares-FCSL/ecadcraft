@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::WireId;
 
-use super::super::model::{Kind, Part, Point, Volts};
+use super::super::model::{Kind, Part, Point, Transmitter, Volts, Wired};
 use super::super::solve::CLEAR_VOLTS;
 use super::parts::Standing;
 use super::{MainsPart, Run};
@@ -56,7 +56,8 @@ impl Run {
             Kind::Coil(coil) | Kind::Impulse(coil) => net.two(coil.ends),
             Kind::Latching(latching) => net.two(latching.set.ends),
             Kind::Timer(timer) => net.two(timer.coil.ends),
-            Kind::FedSensor(feed) => net.two(feed.ends),
+            Kind::FedSensor(feed) | Kind::Transmitter(Transmitter { wired: Wired::Loop(feed) | Wired::Fed { feed, .. }, .. }) => net.two(feed.ends),
+            Kind::Transmitter(Transmitter { wired: Wired::Thermometer(_), .. }) => None,
             Kind::SafetyRelay(relay) => net.two(relay.feed.ends),
             Kind::Card(card) => net.two(card.feed?.ends),
             Kind::Supply(supply) => net.two(supply.input),

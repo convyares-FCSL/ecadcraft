@@ -12,7 +12,10 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
+
+use super::signals::Span;
 
 /// A point's number in its [`Circuit`].
 pub type Point = usize;
@@ -55,6 +58,9 @@ pub struct Circuit {
     /// The two points of a feed, a coil, a load or a supply's input that are marked + and -, the one marked + first, in the order
     /// that thing has them. It works with DC this way round only. Two points with no marks are not here: either way will do.
     pub polarised: BTreeSet<[Point; 2]>,
+    /// The points of what nothing is known of: a device with no kind, a channel of a PLC that is not tried. What a signal does that
+    /// comes to one is not known either.
+    pub not_known: BTreeSet<Point>,
 }
 
 /// One wire: a single link between two points.
@@ -161,6 +167,7 @@ pub enum Kind {
     /// A sensor with a switched output, and what feeds it. Its way goes from its plus to its output (PNP) or from its minus (NPN).
     /// Without its supply every way that moves with it is open, also one that is closed at rest.
     FedSensor(Feed),
+    Transmitter(Transmitter),
     Coil(Coil),
     /// A coil whose ways change over each time it pulls in, and stay so when it lets go.
     Impulse(Coil),
@@ -264,12 +271,88 @@ pub enum SafetyReset {
     ByHandLetGo([Point; 2]),
 }
 
-/// A PLC card with digital channels. Outputs and inputs are counted apart.
+/// A sensor that gives a value as a signal.
 #[derive(Debug, Clone, PartialEq)]
+pub struct Transmitter {
+    pub signal: AnalogSignal,
+    /// The values it can be set to. It begins at the low one.
+    pub takes: Span,
+    pub wired: Wired,
+}
+
+/// How a sensor that gives a value is wired.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Wired {
+    /// By two wires: it is fed by the loop it lies in, and lets its current through from its plus to its minus.
+    Loop(Feed),
+    /// It has a supply of its own. Its signal comes out of the first of `ends` and goes back into the second, which can be the minus of
+    /// its supply.
+    Fed { feed: Feed, ends: [Point; 2] },
+    /// It is a thermometer, which needs no supply.
+    Thermometer(Probe),
+}
+
+/// The points of a resistance thermometer or a thermocouple, or of an input for one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Probe {
+    pub points: Vec<Point>,
+    /// They are two that are marked, the first one +: it reads one way round only.
+    pub marked: bool,
+}
+
+/// A PLC card. Its channels are told apart by their numbers.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Card {
     /// `None`: nothing says where it is fed, and it counts as fed.
     pub feed: Option<Feed>,
     pub inputs: Vec<Input>,
+    /// Its analogue inputs.
+    pub value_inputs: Vec<ValueInput>,
+    /// Its analogue outputs.
+    pub value_outputs: Vec<ValueOutput>,
+}
+
+/// An analogue input of a PLC card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueInput {
+    pub channel: u32,
+    pub signal: AnalogSignal,
+    pub at: ReadsAt,
+    /// It is wired at the point for the other sort of signal: that for a current while it reads a voltage, or the other way round.
+    pub at_other_point: bool,
+}
+
+/// Where an analogue input reads.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadsAt {
+    /// A current or a voltage, from the first to the second.
+    Ends([Point; 2]),
+    Thermometer(Probe),
+}
+
+/// The points an analogue input reads at.
+pub(super) fn reads_at(input: &ValueInput) -> &[Point] {
+    match &input.at {
+        ReadsAt::Ends(ends) => ends,
+        ReadsAt::Thermometer(probe) => &probe.points,
+    }
+}
+
+/// The points the signal of a sensor is at.
+pub(super) fn signal_points(made: &Transmitter) -> &[Point] {
+    match &made.wired {
+        Wired::Loop(feed) => &feed.ends,
+        Wired::Fed { ends, .. } => ends,
+        Wired::Thermometer(probe) => &probe.points,
+    }
+}
+
+/// An analogue output of a PLC card: it gives its signal out of the first point, back into the second.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueOutput {
+    pub channel: u32,
+    pub signal: AnalogSignal,
+    pub ends: [Point; 2],
 }
 
 /// An input of a PLC card.
@@ -296,6 +379,8 @@ pub struct Supply {
     pub output_dc: bool,
     /// The most it gives, in amperes.
     pub output_amps: Option<f64>,
+    /// What is wired to its output has plus and minus the other way round.
+    pub is_swapped: bool,
 }
 
 /// What draws current and shows it.
@@ -346,6 +431,12 @@ pub enum Unknown {
     Output,
     /// Its time: it has [`Figures::timer_ms`].
     Time,
+    /// What its signal carries: no value is given or read there.
+    Signal,
+    /// Which points of a sensor are its supply, and which its signal: it gives nothing.
+    Points,
+    /// Nothing is missing: IO-Link, a position and a measurement are not tried.
+    NotTried,
 }
 
 /// What is not known, what follows from it, and where to say it.
@@ -380,6 +471,19 @@ impl fmt::Display for Unknown {
                  it feeds in the potentials table",
             ),
             Unknown::Time => f.write_str("Its time is not known, so it takes 1 s. Type its time in its Properties"),
+            Unknown::Signal => f.write_str(
+                "It is not known what its signal carries, so no value is given or read there. Choose one of the listed signals in its \
+                 Properties, as 4..20 mA, 0..10 V or Pt100",
+            ),
+            Unknown::Points => f.write_str(
+                "It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its \
+                 supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor \
+                 with two points in all gives a current",
+            ),
+            Unknown::NotTried => f.write_str(
+                "IO-Link, position and measurement signals are not part of a simulation, so nothing is given or read there. The drawing needs \
+                 no change",
+            ),
         }
     }
 }
