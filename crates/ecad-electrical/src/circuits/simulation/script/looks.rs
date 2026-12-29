@@ -21,7 +21,7 @@ pub(super) struct Seen {
 pub(in super::super) type Figure = (f64, bool);
 
 /// Whether a thing can be looked at so at all.
-pub(super) fn can_look(run: &Run, thing: Thing, expect: Expect) -> bool {
+pub(in super::super) fn can_look(run: &Run, thing: Thing, expect: Expect) -> bool {
     let is = match expect {
         Expect::Is(is) => is,
         // It can have none at this moment.
@@ -84,33 +84,20 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
         let found = if said.is_empty() { "no notice".to_string() } else { said.join("; ") };
         return Seen { holds: said.is_empty(), found };
     }
-    // Whether it is on, off or neither, and how that is said.
-    let (on, found) = match thing {
+    let on = is_on(run, thing);
+    let found = match thing {
         Thing::Part(part) => {
             let Some(state) = run.state(part) else { return Seen { holds: false, found: "nothing".to_string() } };
             return Seen { holds: is_so(state, is), found: said(state) };
         }
-        Thing::Output(part, channel) => match (output(run, thing), run.output(part, channel)) {
-            (Some(false), Some(true)) => (Some(false), "off, though it is set to 1".to_string()),
-            (on, _) => (on, on_or_off(on == Some(true))),
-        },
-        Thing::Input(part, channel) => {
-            let on = run.input(part, channel);
-            (on, on_or_off(on == Some(true)))
-        }
-        Thing::Wire(id) => {
-            let live = ends_of(run, thing).into_iter().any(|p| run.is_live(p));
-            match (run.is_cut(id), live) {
-                (true, _) if is == Is::Broken => return Seen { holds: true, found: "cut".to_string() },
-                (true, true) => (None, "cut, with a voltage at one end".to_string()),
-                (true, false) => (Some(false), "cut".to_string()),
-                (false, live) => (Some(live), on_or_off(live)),
+        Thing::Output(part, channel) if on == Some(false) && run.output(part, channel) == Some(true) => "off, though it is set to 1".to_string(),
+        Thing::Wire(id) if run.is_cut(id) => {
+            if is == Is::Broken {
+                return Seen { holds: true, found: "cut".to_string() };
             }
+            if on.is_none() { "cut, with a voltage at one end".to_string() } else { "cut".to_string() }
         }
-        Thing::Mains(mains) => {
-            let on = run.has_mains(mains);
-            (Some(on), on_or_off(on))
-        }
+        Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => on_or_off(on == Some(true)),
     };
     let holds = match is {
         Is::On => on == Some(true),
@@ -120,16 +107,30 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
     Seen { holds, found }
 }
 
+/// Whether a thing is on: a device by its state, a channel when it is 1, a wire when it has a voltage, a mains when it is there. `None`:
+/// it is neither on nor off, as a jammed motor and a cut wire with a voltage at one end, or there is no such thing.
+pub(in super::super) fn is_on(run: &Run, thing: Thing) -> Option<bool> {
+    match thing {
+        Thing::Part(part) => run.state(part)?.is_on(),
+        Thing::Output(..) => output(run, thing),
+        Thing::Input(part, channel) => run.input(part, channel),
+        Thing::Wire(id) => {
+            run.wire(id)?;
+            let live = ends_of(run, thing).into_iter().any(|p| run.is_live(p));
+            (!(live && run.is_cut(id))).then_some(live)
+        }
+        Thing::Mains(mains) => (mains < run.circuit().mains.len()).then(|| run.has_mains(mains)),
+    }
+}
+
 fn on_or_off(on: bool) -> String {
     if on { "on".to_string() } else { "off".to_string() }
 }
 
 fn is_so(state: State, is: Is) -> bool {
     match is {
-        Is::On => matches!(state, State::On | State::PulledIn | State::Lit | State::Working | State::Turning { .. }),
-        Is::Off => {
-            matches!(state, State::Off | State::Tripped | State::Broken | State::WaitsForReset | State::WaitsForFeedback | State::WaitsForChannel)
-        }
+        Is::On => state.is_on() == Some(true),
+        Is::Off => state.is_on() == Some(false),
         Is::Tripped => state == State::Tripped,
         Is::Broken => state == State::Broken,
         Is::Jammed => state == State::Jammed,

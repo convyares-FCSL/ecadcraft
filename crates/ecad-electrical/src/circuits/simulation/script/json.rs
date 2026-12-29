@@ -5,20 +5,21 @@
 //!   number of the step: a word spelt wrong must not make a check that checks nothing.
 //! - A test written is the test read. What is as usual (no notes, once, no time) is left out.
 //! - A test that is [`Given`] for a circuit is read and held against it in one go, so that whoever wrote it is told of every bad step
-//!   and every bad name at once.
+//!   and every bad name at once, of its setup too.
 
 use std::borrow::Cow;
 
 use ecad_model::naming::words::Word;
-use schemars::{JsonSchema, Schema, SchemaGenerator};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use super::super::model::{Circuit, Figures, Names};
+use super::super::model::Figures;
 use super::super::run::Run;
+use super::super::setup::{GivenSetup, Setup};
 use super::plan::plan;
-use super::{Action, Check, Expect, Is, MOST_REPEATS, MOST_STEPS, Measure, Refusal, Runner, Script, Step, Wrong, each};
+use super::{Action, Check, Expect, Ground, Is, MOST_REPEATS, MOST_STEPS, Measure, Noted, Refusal, Runner, Script, Step, TestSet, Wrong, both, each};
 
 #[derive(Serialize, Deserialize)]
 enum Format {
@@ -28,25 +29,31 @@ enum Format {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Read {
+pub(super) struct Read {
     #[serde(rename = "format")]
     _format: Format,
-    test: String,
+    pub(super) test: String,
     notes: Option<String>,
     #[serde(default = "once")]
     repeat: u32,
+    #[serde(default)]
+    setup: GivenSetup,
     steps: Vec<Value>,
 }
 
 #[derive(Serialize)]
-struct Written<'s> {
-    format: Format,
+pub(super) struct Written<'s> {
+    /// None in a file of several tests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<Format>,
     test: &'s str,
     #[serde(skip_serializing_if = "Option::is_none")]
     notes: Option<&'s str>,
     #[serde(skip_serializing_if = "is_once")]
     repeat: u32,
-    steps: &'s [Step],
+    #[serde(skip_serializing_if = "Setup::is_usual")]
+    setup: &'s Setup,
+    steps: &'s [Noted],
 }
 
 fn once() -> u32 {
@@ -64,7 +71,7 @@ impl Script {
     /// [`Refusal`] when it is no JSON of a test, or a step has something in it that is not known.
     pub fn from_json(text: &str) -> Result<Script, Refusal> {
         let read: Read = serde_json::from_str(text).map_err(|e| Refusal::NotATest(e.to_string()))?;
-        read.made(step)
+        read.script()
     }
 
     /// The test as a person reads it.
@@ -76,7 +83,11 @@ impl Script {
     }
 
     fn written(&self) -> Written<'_> {
-        Written { format: Format::One, test: &self.test, notes: self.notes.as_deref(), repeat: self.repeat, steps: &self.steps }
+        Written { format: Some(Format::One), ..self.written_in_a_set() }
+    }
+
+    pub(super) fn written_in_a_set(&self) -> Written<'_> {
+        Written { format: None, test: &self.test, notes: self.notes.as_deref(), repeat: self.repeat, setup: &self.setup, steps: &self.steps }
     }
 
     pub(super) fn may_repeat(&self) -> Result<(), Refusal> {
@@ -93,18 +104,51 @@ fn may_repeat(repeat: u32, steps: usize) -> Result<(), Refusal> {
 }
 
 impl Read {
-    /// The test, each step made by `make`.
-    fn made(self, make: impl FnMut(&Value) -> Result<Step, Wrong>) -> Result<Script, Refusal> {
-        let steps = each(&self.steps, make)?;
-        may_repeat(self.repeat, steps.len())?;
-        Ok(Script { test: self.test, notes: self.notes, repeat: self.repeat, steps })
+    /// One test of a file of several, which need not say its format.
+    pub(super) fn of_a_set(test: &Value) -> Result<Read, Refusal> {
+        let mut test = test.clone();
+        if let Value::Object(words) = &mut test {
+            words.entry("format").or_insert_with(|| Value::from("ecad-test/1"));
+        }
+        Read::deserialize(test).map_err(|e| Refusal::NotATest(e.to_string()))
+    }
+
+    /// The test as it is written, whatever circuit it is for.
+    pub(super) fn script(&self) -> Result<Script, Refusal> {
+        self.made(self.setup.read(), noted)
+    }
+
+    /// The test with this setup, each step made by `make`; or all that is wrong with either.
+    fn made(&self, setup: Result<Setup, Refusal>, make: impl FnMut(&Value) -> Result<Noted, Wrong>) -> Result<Script, Refusal> {
+        let steps = each(&self.steps, make).and_then(|steps| may_repeat(self.repeat, steps.len()).map(|()| steps));
+        let (setup, steps) = both(setup, steps)?;
+        Ok(Script { test: self.test.clone(), notes: self.notes.clone(), repeat: self.repeat, setup, steps })
+    }
+
+    /// The test ready to run on `on`, with what is given `beside` it. What neither says is as `under` has it.
+    pub(super) fn begin(&self, on: &mut dyn Ground, beside: &GivenSetup, under: &Setup) -> Result<Runner, Refusal> {
+        // With no supply that reads, which lines there are is not known, and so no name is held against the circuit.
+        let supply = match (beside.supply(), self.setup.supply()) {
+            (Ok(first), Ok(own)) => first.or(own).or(under.supply),
+            (Err(_), _) | (_, Err(_)) => both(beside.read(), self.script()).map(|_| None)?,
+        };
+        let (circuit, names) = on.with(supply);
+        let run = Run::new(circuit.clone(), Figures::default());
+        let given = beside.read_for(&run, names);
+        let script = self.made(self.setup.read_for(&run, names), |value| {
+            let noted = noted(value)?;
+            plan(&noted.step, &run, names).map(|_| noted)
+        });
+        let (given, mut script) = both(given, script)?;
+        script.setup = script.setup.over(under, names);
+        Runner::new(circuit, &given, script, names)
     }
 }
 
-/// A test as it comes in, not read yet.
+/// A test, or several, as it comes in, not read yet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Given(Value);
+pub struct Given(pub(super) Value);
 
 impl Given {
     /// `script` to be given to a command.
@@ -115,34 +159,24 @@ impl Given {
         serde_json::to_value(script.written()).map(Given)
     }
 
-    /// Reads the test and makes it ready to run on a circuit as drawn.
+    /// Reads the test and makes it ready to run, with what is given `beside` it.
     ///
     /// # Errors
-    /// [`Refusal`] when it is no test, or with every step that has something in it that is not known, names nothing, or does not fit
-    /// what it names.
-    pub fn begin(&self, circuit: &Circuit, figures: Figures, names: &dyn Names) -> Result<Runner, Refusal> {
-        let read = Read::deserialize(&self.0).map_err(|e| Refusal::NotATest(e.to_string()))?;
-        let run = Run::new(circuit.clone(), figures);
-        let script = read.made(|value| {
-            let step = step(value)?;
-            plan(&step, &run, names).map(|_| step)
-        })?;
-        Runner::new(circuit, figures, script, names)
+    /// [`Refusal`] when it is no test, or with everything in it and beside it that is not known, names nothing, or does not fit what it
+    /// names.
+    pub fn begin(&self, on: &mut dyn Ground, beside: &GivenSetup) -> Result<Runner, Refusal> {
+        Read::deserialize(&self.0).map_err(|e| Refusal::NotATest(e.to_string()))?.begin(on, beside, &Setup::default())
     }
 }
 
-/// It takes what a [`Script`] is.
+/// It takes what a [`Script`] or a [`TestSet`] is.
 impl JsonSchema for Given {
-    fn inline_schema() -> bool {
-        Script::inline_schema()
-    }
-
     fn schema_name() -> Cow<'static, str> {
-        Script::schema_name()
+        "TestOrTests".into()
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        Script::json_schema(generator)
+        json_schema!({"oneOf": [generator.subschema_for::<Script>(), generator.subschema_for::<TestSet>()]})
     }
 }
 
@@ -169,10 +203,24 @@ ecad_model::word_enum! {
 }
 
 /// The words of a step that were not read yet.
-struct Words(Map<String, Value>);
+pub(in super::super) struct Words(Map<String, Value>);
 
 impl Words {
-    fn text(&mut self, word: &'static str, needs: &'static str) -> Result<String, Wrong> {
+    /// The words of a step, or of something else that is one flat object.
+    pub(in super::super) fn of(value: &Value) -> Result<Words, Wrong> {
+        if let Value::Object(words) = value { Ok(Words(words.clone())) } else { Err(Wrong::NoObject(value.to_string())) }
+    }
+
+    pub(in super::super) fn has(&self, word: &str) -> bool {
+        self.0.contains_key(word)
+    }
+
+    /// Refuses a word that nothing has asked for.
+    pub(in super::super) fn end(self) -> Result<(), Wrong> {
+        self.0.into_iter().next().map_or(Ok(()), |(word, _)| Err(Wrong::Stray(word)))
+    }
+
+    pub(in super::super) fn text(&mut self, word: &'static str, needs: &'static str) -> Result<String, Wrong> {
         match self.0.remove(word) {
             Some(Value::String(text)) => Ok(text),
             Some(other) => Err(Wrong::Unfit { word, needs, found: other.to_string() }),
@@ -181,12 +229,12 @@ impl Words {
     }
 
     /// One of a closed set of words.
-    fn one<W: Word>(&mut self, word: &'static str, what: &'static str) -> Result<W, Wrong> {
+    pub(in super::super) fn one<W: Word>(&mut self, word: &'static str, what: &'static str) -> Result<W, Wrong> {
         let text = self.text(word, "a word")?;
         W::parse(&text).ok_or(Wrong::Unknown { word: text, what, allowed: W::WORDS })
     }
 
-    fn whole(&mut self, word: &'static str) -> Result<Option<u32>, Wrong> {
+    pub(in super::super) fn whole(&mut self, word: &'static str) -> Result<Option<u32>, Wrong> {
         let Some(value) = self.0.remove(word) else { return Ok(None) };
         let number = value.as_u64().and_then(|n| u32::try_from(n).ok());
         number.map(Some).ok_or_else(|| Wrong::Unfit { word, needs: "a whole number from 0", found: value.to_string() })
@@ -207,7 +255,7 @@ impl Words {
         }
     }
 
-    fn value(&mut self) -> Result<f64, Wrong> {
+    pub(in super::super) fn value(&mut self) -> Result<f64, Wrong> {
         self.number("to")?.ok_or(Wrong::Missing { word: "to", needs: "a value" })
     }
 
@@ -217,23 +265,25 @@ impl Words {
     }
 }
 
-fn step(value: &Value) -> Result<Step, Wrong> {
-    let Value::Object(words) = value else { return Err(Wrong::NoObject(value.to_string())) };
-    let mut words = Words(words.clone());
-    let step = if words.0.contains_key("do") {
+/// A step with its note.
+fn noted(value: &Value) -> Result<Noted, Wrong> {
+    let mut words = Words::of(value)?;
+    let note = if words.has("note") { Some(words.text("note", "a text")?) } else { None };
+    Ok(Noted { step: step(words)?, note })
+}
+
+pub(in super::super) fn step(mut words: Words) -> Result<Step, Wrong> {
+    let step = if words.has("do") {
         let action = action(&mut words)?;
         Step::Do { action, what: words.text("what", "the name of a thing")? }
     } else if let Some(ms) = words.whole("wait_ms")? {
         Step::Wait { ms }
-    } else if words.0.contains_key("check") {
+    } else if words.has("check") {
         Step::Check(check(&mut words)?)
     } else {
         return Err(Wrong::NoStep);
     };
-    match words.0.keys().next() {
-        Some(word) => Err(Wrong::Stray(word.clone())),
-        None => Ok(step),
-    }
+    words.end().map(|()| step)
 }
 
 fn action(words: &mut Words) -> Result<Action, Wrong> {
@@ -273,7 +323,7 @@ fn check(words: &mut Words) -> Result<Check, Wrong> {
 }
 
 /// A value as a person writes it: `5`, and not `5.0`.
-fn plain(value: f64) -> Value {
+pub(in super::super) fn plain(value: f64) -> Value {
     // A whole number up to here is the same as either.
     if value.fract() == 0.0 && value.abs() < 1e15 { Value::from(value as i64) } else { Value::from(value) }
 }

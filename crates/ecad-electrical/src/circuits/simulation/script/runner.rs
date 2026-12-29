@@ -13,21 +13,21 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::super::model::{Circuit, Figures, Names, Part, Thing};
-use super::super::run::{About, Act, Notice, Refused, Run, State, What};
+use super::super::run::{About, Act, EVENLY_MS, Notice, Refused, Run, What};
+use super::super::setup::Setup;
 use super::looks::{Seen, look};
-use super::plan::{Planned, plan};
-use super::{Expect, Is, Refusal, Script, each};
+use super::plan::{Planned, is_put, plan};
+use super::{Expect, Is, Refusal, Script, both, each};
 
 /// The most time a test may take in [`Runner::run_to_end`], in milliseconds of its own time: ten minutes.
 pub const LIMIT_MS: u64 = 600_000;
 /// The longest time between two looks.
 const LOOK_MS: u32 = 5;
-/// The time between two values of one that moves evenly.
-const RAMP_MS: u64 = 50;
 
 /// A test being run.
 #[derive(Debug, Clone)]
 pub struct Runner {
+    /// Its setup is all that the circuit began with.
     script: Script,
     planned: Vec<Planned>,
     run: Run,
@@ -78,6 +78,10 @@ pub struct Outcome {
     pub passed: bool,
     /// Of the circuit's own time.
     pub took_ms: u64,
+    /// How the circuit began, with what was given beside the test. Left out: as drawn, or of one of several tests as the setup of them
+    /// all has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Setup>,
     /// The steps in order, of a repeated test once for each time.
     pub steps: Vec<StepResult>,
     /// What went wrong in the circuit without a check asking for it.
@@ -105,6 +109,9 @@ pub struct StepResult {
     /// What was expected and what was found instead, or that it was not run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub found: Option<String>,
+    /// The note on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A notice that came up.
@@ -138,14 +145,19 @@ impl Called {
 }
 
 impl Runner {
-    /// A test ready to run on a circuit as drawn.
+    /// A test ready to run on `circuit`, that begins as `beside` and the test's own setup have it. Whoever read the circuit saw to the
+    /// supply that comes in.
     ///
     /// # Errors
-    /// [`Refusal`] with every step that names nothing or does not fit what it names.
-    pub fn new(circuit: &Circuit, figures: Figures, script: Script, names: &dyn Names) -> Result<Runner, Refusal> {
+    /// [`Refusal`] with everything of the setup and every step that names nothing or does not fit what it names.
+    pub fn new(circuit: &Circuit, beside: &Setup, mut script: Script, names: &dyn Names) -> Result<Runner, Refusal> {
         script.may_repeat()?;
-        let run = Run::new(circuit.clone(), figures);
-        let planned = each(&script.steps, |step| plan(step, &run, names))?;
+        script.setup = beside.over(&script.setup, names);
+        let begins = script.setup.begins(circuit, names);
+        let plain = Run::new(circuit.clone(), Figures::default());
+        let planned = each(&script.steps, |noted| plan(&noted.step, &plain, names));
+        let (begins, planned) = both(begins, planned)?;
+        let run = Run::new(circuit.clone(), begins);
         let mut runner = Runner {
             script,
             planned,
@@ -188,9 +200,15 @@ impl Runner {
 
     /// Lets so much time pass, and does the steps that come up. Once it is over, no time passes any more.
     pub fn advance(&mut self, ms: u32) {
+        self.advance_with(ms, |_| {});
+    }
+
+    /// As [`Runner::advance`], and shows how the circuit stands after the steps of each moment and after each step of time.
+    pub fn advance_with(&mut self, ms: u32, mut see: impl FnMut(&Run)) {
         let mut left = ms;
         loop {
             while !self.is_over() && self.step() {}
+            see(&self.run);
             if left == 0 || self.is_over() {
                 return;
             }
@@ -219,12 +237,7 @@ impl Runner {
 
     /// What came of it so far.
     pub fn outcome(&self) -> Outcome {
-        let not_run = |step: usize| StepResult {
-            step: self.script.steps.get(step % self.planned.len().max(1)).map(ToString::to_string).unwrap_or_default(),
-            at_ms: None,
-            ok: None,
-            found: Some("not run".to_string()),
-        };
+        let not_run = |step: usize| self.result(step, None, None, Some("not run".to_string()));
         let mut steps = self.results.clone();
         steps.extend((self.results.len()..self.all()).map(not_run));
         let told = self.told.iter().filter(|n| !self.is_asked_for(n));
@@ -233,9 +246,16 @@ impl Runner {
             test: self.script.test.clone(),
             passed: !self.failed && self.is_over(),
             took_ms: self.run.now_ms(),
+            setup: (!self.script.setup.is_usual()).then(|| self.script.setup.clone()),
             steps,
             notices: told.map(|n| Told { at_ms: n.at_ms, about: self.called.of(n.about), what: n.what.to_string() }).collect(),
         }
+    }
+
+    /// What came of a step, by its number over all repeats.
+    fn result(&self, step: usize, at_ms: Option<u64>, ok: Option<bool>, found: Option<String>) -> StepResult {
+        let noted = step.checked_rem(self.planned.len()).and_then(|i| self.script.steps.get(i));
+        StepResult { step: noted.map(|n| n.step.to_string()).unwrap_or_default(), at_ms, ok, found, note: noted.and_then(|n| n.note.clone()) }
     }
 
     /// How many steps there are with every repeat.
@@ -254,7 +274,7 @@ impl Runner {
         let over = match planned {
             Planned::Act(act) => self.act(act),
             Planned::Put { device, on } => {
-                if self.run.state(device) == Some(if on { State::On } else { State::Off }) {
+                if is_put(&self.run, device, on) {
                     Ok(())
                 } else {
                     self.act(Act::Press(device))
@@ -264,7 +284,7 @@ impl Runner {
                 let over = u64::from(over_ms);
                 let (from, last) = *self.ramp.get_or_insert((self.run.set_to(thing).unwrap_or(to), 0));
                 if ran < over {
-                    if ran < last + RAMP_MS {
+                    if ran < last + u64::from(EVENLY_MS) {
                         return false;
                     }
                     self.ramp = Some((from, ran));
@@ -314,14 +334,9 @@ impl Runner {
     /// The step it is at is over.
     fn over(&mut self, how: Result<(), Failure>) {
         self.listen();
-        let step = self.done.checked_rem(self.planned.len()).and_then(|i| self.script.steps.get(i));
         self.failed = how.is_err();
-        self.results.push(StepResult {
-            step: step.map(ToString::to_string).unwrap_or_default(),
-            at_ms: Some(self.run.now_ms()),
-            ok: Some(how.is_ok()),
-            found: how.err().map(|failure| failure.to_string()),
-        });
+        let result = self.result(self.done, Some(self.run.now_ms()), Some(how.is_ok()), how.err().map(|failure| failure.to_string()));
+        self.results.push(result);
         self.done += 1;
         self.began_ms = self.run.now_ms();
         self.true_since = None;

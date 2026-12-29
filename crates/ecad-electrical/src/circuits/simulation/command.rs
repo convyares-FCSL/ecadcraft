@@ -8,17 +8,19 @@
 //!
 //! Excluded: the format of a test ([`super::script`]).
 
+use std::collections::BTreeSet;
+
 use ecad_model::Document;
-use ecad_model::connectivity::supply::Supply;
 use ecad_model::registry::data::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::model::{Figures, Kind, Part, Thing};
+use super::model::{Kind, Moves, Names, Part, Thing};
 use super::names::Named;
-use super::read::{Assumed, Read, read_with};
+use super::read::Read;
 use super::run::Run;
-use super::script::{Given, Measure, Refusal, Runner, Script, Step, StepResult, Told, Wrong, looks};
+use super::script::{Drawing, Given, Measure, Refusal, Script, SetOutcome, Step, StepResult, Told, looks};
+use super::setup::{GivenSetup, Setup};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
@@ -28,13 +30,15 @@ const PAGE: usize = 200;
 const RUN_MS: u32 = 1_000;
 /// The longest it may.
 const LONGEST_MS: u32 = 60_000;
+/// Most notices told of one of several tests.
+const NOTICES: usize = 20;
 
 /// Tries the project's circuit without building it: what pulls in, turns and lights, what is dead, and what goes wrong. It changes
 /// nothing. With `test` it runs a test and answers each step, and whether it passed. With no test the circuit runs as drawn for
 /// `run_ms`, breakers on and nothing pressed, and each device is answered with its state, volts and amps. Either way it answers what
 /// nothing feeds (`unfed`), what the drawing does not say and what follows from that (`unknown`), and what went wrong (`notices`: a
-/// breaker that trips, a short circuit, a voltage too low, a phase missing). A good order: run it with no test, give `supply` when
-/// `unfed` names lines, read `unknown`, then write a test with the names it answers.
+/// breaker that trips, a short circuit, a voltage too low, a phase missing). A good order: run it with no test, give a `supply` in
+/// `setup` when `unfed` names lines, read `unknown`, then write a test with the names it answers.
 ///
 /// A test is a list of steps. Do something: `{"do": "press", "what": "-S1"}`, with `on`, `off`, `press`, `let_go`, `trip`, `reset`,
 /// `cut`, `mend`, `lose`, `give_back`, `turn` (`"to": 2`), `fail` (`"fault": "welded"`, `stuck`, `jammed`, `burnt_out`) or `force`
@@ -48,7 +52,13 @@ const LONGEST_MS: u32 = 60_000;
 /// Things are named as on the drawing: a device `-K1`, a part of one `-X1:4`, a channel of a PLC `%I0.0` or `-A1:DI0`, a wire by its two
 /// ends `-Q1:2 to -K1:1` or its number, a mains by its first line `L1`. The program of a PLC does not run: a test sets its outputs.
 ///
-/// Example, a pump that starts, holds itself and stops: `{"supply": "400/230 V 3~ 50 Hz", "test": {"format": "ecad-test/1", "test":
+/// `setup` says how the circuit begins: the supply that comes in, breakers that are off, figures as the time a motor runs up, and sensors
+/// that follow a device: `{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}` is a flow switch that goes on 2 s after
+/// the pump runs. A test can have a `setup` too; where both say the same thing the one beside the test is heard. Several tests in one:
+/// `{"format": "ecad-tests/1", "setup": {…}, "tests": [{"test": "a name", "steps": […]}, …]}`. Each begins anew, all are run, and
+/// `tests` answers each.
+///
+/// Example, a pump that starts, holds itself and stops: `{"setup": {"supply": "400/230 V 3~ 50 Hz"}, "test": {"format": "ecad-test/1", "test":
 /// "The pump starts, holds and stops", "steps": [{"do": "press", "what": "-S02"}, {"check": "-K01", "is": "on", "within_ms": 200},
 /// {"do": "let_go", "what": "-S02"}, {"check": "-M01", "above": 99, "of": "speed", "within_ms": 2000}, {"do": "press", "what":
 /// "-S01"}, {"check": "-K01", "is": "off", "within_ms": 200}, {"do": "let_go", "what": "-S01"}, {"check": "-M01", "is": "off",
@@ -56,14 +66,14 @@ const LONGEST_MS: u32 = 60_000;
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SimulateParams {
-    /// The test to run. Its schema lists every step. All that is wrong with it (a name nothing has, a step that does not fit its
-    /// thing) is refused at once, before anything runs.
+    /// The test to run, or several. Its schema lists every step. All that is wrong with it (a name nothing has, a step that does not
+    /// fit its thing) is refused at once, before anything runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test: Option<Given>,
-    /// The supply that comes in, for this trial only: `400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`. It stands for the project's incoming
-    /// supply; when no line follows that, for the lines in `unfed`. Left out: what the project says.
+    /// How the circuit begins, for this trial only: the supply that comes in, how devices stand, the figures that differ, and the
+    /// sensors that follow a device. Left out: as drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supply: Option<String>,
+    pub setup: Option<GivenSetup>,
     /// How long the circuit runs with no test, in milliseconds of its own time (default 1000, at most 60000). A test has its own
     /// times, so not with `test`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,21 +85,25 @@ pub struct SimulateParams {
 }
 
 /// What `simulate` found. Each list has at most 200 rows, from `after` on.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 pub struct SimulateReply {
     /// What came of the test, when there was one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<TestOutcome>,
+    /// What came of several tests, when there were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<TestsOutcome>,
     /// Each device at the end, by name; empty with a test.
     pub devices: Vec<DeviceRow>,
-    /// The line potentials that are drawn and that nothing feeds. All that is on them is dead: say what comes in with `supply`, or in
-    /// the potentials table.
+    /// The line potentials that are drawn and that nothing feeds. All that is on them is dead: say what comes in with `supply` in
+    /// `setup`, or in the potentials table.
     pub unfed: Vec<String>,
     /// What the drawing does not say, by the device it is about.
     pub unknown: Vec<UnknownRow>,
-    /// What went wrong, in the order it came up, also what was over by the end. With a test, without what its checks asked for.
+    /// What went wrong, in the order it came up, also what was over by the end. With a test, without what its checks asked for; of
+    /// several tests each has its own.
     pub notices: Vec<Told>,
-    /// How long the circuit ran, in milliseconds of its own time.
+    /// How long the circuit ran, in milliseconds of its own time, over all tests.
     pub took_ms: u64,
     /// How many rows each list has in all.
     pub total: Totals,
@@ -113,6 +127,34 @@ pub struct TestOutcome {
     pub steps: Vec<StepResult>,
 }
 
+/// What came of several tests.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct TestsOutcome {
+    /// How many passed.
+    pub passed: usize,
+    pub failed: usize,
+    /// Each test, in order.
+    pub tests: Vec<TestRow>,
+}
+
+/// What came of one of several tests. Run it alone for all its steps.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct TestRow {
+    /// Its name.
+    pub test: String,
+    pub passed: bool,
+    /// The step that failed: the test stopped there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<StepResult>,
+    /// How many steps it has, of a repeated test over all repeats.
+    pub steps: usize,
+    /// In milliseconds of the circuit's own time.
+    pub took_ms: u64,
+    /// What went wrong without a check asking for it, the first 20.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<Told>,
+}
+
 /// How a device stands.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct DeviceRow {
@@ -129,7 +171,7 @@ pub struct DeviceRow {
     /// Something it feeds does not say what it draws: `amps` is at least this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_least: bool,
-    /// The value a sensor with a signal gives, or of each analogue channel of a PLC card.
+    /// The value a sensor with a signal gives, or of each channel of a PLC card.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<ValueRow>,
 }
@@ -139,9 +181,9 @@ pub struct DeviceRow {
 pub struct ValueRow {
     /// The sensor or the channel, as a test takes it.
     pub what: String,
-    /// With its unit (`5.2 bar`), or `no value`.
+    /// With its unit (`5.2 bar`), or `no value`. Of a digital channel `1` or `0`: whether an input reads 1 and an output gives it.
     pub value: String,
-    /// The values it takes: `0..10 bar`.
+    /// The values it takes: `0..10 bar`, or `0 or 1`.
     pub takes: String,
 }
 
@@ -154,10 +196,11 @@ pub struct UnknownRow {
 }
 
 /// How many rows each list has.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Totals {
     /// Of the test.
     pub steps: usize,
+    pub tests: usize,
     pub devices: usize,
     pub unfed: usize,
     pub unknown: usize,
@@ -178,7 +221,6 @@ impl Generic for Simulate {
     const ACCESS: Access = Access::Reads;
 
     fn check(p: &SimulateParams, _: &Registry) -> Result<(), CmdError> {
-        supply(p)?;
         match p.run_ms {
             Some(_) if p.test.is_some() => Err(CmdError::input("`run_ms` is for a run with no test: a test says itself how long it waits.")),
             Some(ms) if ms > LONGEST_MS => Err(CmdError::input(format!("`run_ms` is at most {LONGEST_MS}."))),
@@ -187,60 +229,89 @@ impl Generic for Simulate {
     }
 
     fn run(p: SimulateParams, cx: &mut Cx<'_>) -> Result<Outcome<SimulateReply>, CmdError> {
-        let read = read_with(cx.doc, &Assumed { incoming: supply(&p)? });
-        let names = Named::of(cx.doc, &read);
-        let circuit = &read.circuit;
-        let mut runner = match &p.test {
-            Some(test) => test.begin(circuit, Figures::default(), &names),
-            None => Runner::new(circuit, Figures::default(), wait(p.run_ms.unwrap_or(RUN_MS)), &names),
-        }?;
-        let came = runner.run_to_end();
-        let tested = p.test.is_some();
-        let devices = if tested { Vec::new() } else { devices(runner.run(), &names) };
-        let steps = if tested { came.steps } else { Vec::new() };
-        let (unfed, unknown) = (unfed(cx.doc, &read), unknown(&read, &names));
-        let total = Totals { steps: steps.len(), devices: devices.len(), unfed: unfed.len(), unknown: unknown.len(), notices: came.notices.len() };
-
+        let setup = p.setup.unwrap_or_default();
         let after = p.after.unwrap_or(0);
-        let until = after.saturating_add(PAGE);
-        let longest = [total.steps, total.devices, total.unfed, total.unknown, total.notices].into_iter().max();
-        let outcome = tested.then(|| TestOutcome {
-            test: came.test,
-            passed: came.passed,
-            failed: steps.iter().find(|s| s.ok == Some(false)).cloned(),
-            steps: page(steps, after),
-        });
-        Ok(Outcome::answer(SimulateReply {
-            outcome,
-            devices: page(devices, after),
-            unfed: page(unfed, after),
-            unknown: page(unknown, after),
-            notices: page(came.notices, after),
-            took_ms: came.took_ms,
-            total,
-            next: longest.is_some_and(|longest| longest > until).then_some(until),
-        }))
+        let mut on = Drawing::new(cx.doc, setup.supply().ok().flatten());
+        let mut reply = match &p.test {
+            Some(test) if test.is_set() => {
+                let came = test.begin_set(&mut on, &setup)?.run_to_end(&mut on)?;
+                on.assume(came.setup.supply);
+                of_several(came)
+            }
+            Some(test) => {
+                let came = test.begin(&mut on, &setup)?.run_to_end();
+                let failed = came.steps.iter().find(|s| s.ok == Some(false)).cloned();
+                let steps = came.steps;
+                let total = Totals { steps: steps.len(), ..Totals::default() };
+                let outcome = TestOutcome { test: came.test, passed: came.passed, failed, steps };
+                SimulateReply { outcome: Some(outcome), notices: came.notices, took_ms: came.took_ms, total, ..SimulateReply::default() }
+            }
+            None => {
+                let wait = Given::of(&wait(p.run_ms.unwrap_or(RUN_MS))).map_err(|e| CmdError::input(e.to_string()))?;
+                let mut runner = wait.begin(&mut on, &setup)?;
+                let came = runner.run_to_end();
+                let devices = devices(runner.run(), on.names());
+                SimulateReply { devices, notices: came.notices, took_ms: came.took_ms, ..SimulateReply::default() }
+            }
+        };
+        (reply.unfed, reply.unknown) = (unfed(cx.doc, on.read()), unknown(on.read(), on.names()));
+        Ok(Outcome::answer(reply.page(after)))
     }
 }
 
-/// The supply a person gives for the trial.
-fn supply(p: &SimulateParams) -> Result<Option<Supply>, CmdError> {
-    let read = |text: &String| crate::devices::supply::read(text).map_err(|e| CmdError::input(format!("`supply` does not read: {e}")));
-    p.supply.as_ref().map(read).transpose()
+/// The answer of several tests.
+fn of_several(came: SetOutcome) -> SimulateReply {
+    let took_ms = came.tests.iter().map(|t| t.took_ms).sum();
+    let row = |t: super::script::Outcome| TestRow {
+        failed: t.steps.iter().find(|s| s.ok == Some(false)).cloned(),
+        steps: t.steps.len(),
+        test: t.test,
+        passed: t.passed,
+        took_ms: t.took_ms,
+        notices: t.notices.into_iter().take(NOTICES).collect(),
+    };
+    let tests: Vec<TestRow> = came.tests.into_iter().map(row).collect();
+    let total = Totals { tests: tests.len(), ..Totals::default() };
+    let tests = TestsOutcome { passed: came.passed, failed: tests.len() - came.passed, tests };
+    SimulateReply { tests: Some(tests), took_ms, total, ..SimulateReply::default() }
+}
+
+impl SimulateReply {
+    /// The rows of each list from `after` on, with how many there are in all.
+    fn page(mut self, after: usize) -> SimulateReply {
+        let Totals { steps, tests, .. } = self.total;
+        self.total =
+            Totals { steps, tests, devices: self.devices.len(), unfed: self.unfed.len(), unknown: self.unknown.len(), notices: self.notices.len() };
+        let until = after.saturating_add(PAGE);
+        let total = self.total;
+        let longest = [steps, tests, total.devices, total.unfed, total.unknown, total.notices].into_iter().max();
+        self.next = longest.is_some_and(|longest| longest > until).then_some(until);
+        if let Some(outcome) = &mut self.outcome {
+            page(&mut outcome.steps, after);
+        }
+        if let Some(several) = &mut self.tests {
+            page(&mut several.tests, after);
+        }
+        page(&mut self.devices, after);
+        page(&mut self.unfed, after);
+        page(&mut self.unknown, after);
+        page(&mut self.notices, after);
+        self
+    }
 }
 
 /// A run with no test is one that only waits.
 fn wait(ms: u32) -> Script {
-    Script { test: String::new(), notes: None, repeat: 1, steps: vec![Step::Wait { ms }] }
+    Script { test: String::new(), notes: None, repeat: 1, setup: Setup::default(), steps: vec![Step::Wait { ms }.into()] }
 }
 
-fn page<T>(all: Vec<T>, after: usize) -> Vec<T> {
-    all.into_iter().skip(after).take(PAGE).collect()
+fn page<T>(all: &mut Vec<T>, after: usize) {
+    all.drain(..after.min(all.len()));
+    all.truncate(PAGE);
 }
 
 /// The name of each part of the circuit, in the order a person reads them.
 fn by_name(names: &Named, parts: usize) -> Vec<(String, Part)> {
-    use super::model::Names;
     let mut all: Vec<(String, Part)> = (0..parts).map(|i| (names.name(Thing::Part(Part(i))), Part(i))).collect();
     all.sort_by_cached_key(|(name, part)| (crate::locations::natural_key(name), *part));
     all
@@ -262,17 +333,24 @@ fn devices(run: &Run, names: &Named) -> Vec<DeviceRow> {
     by_name(names, run.circuit().devices.len()).into_iter().filter_map(row).collect()
 }
 
-/// The values of a sensor, or of the channels of a card.
+/// The value of a sensor, or of each channel of a card in the order of their numbers, the inputs first.
 fn values(run: &Run, names: &Named, part: Part) -> Vec<ValueRow> {
-    use super::model::Names;
     let mut things = vec![Thing::Part(part)];
-    if let Some(Kind::Card(card)) = run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()) {
-        things.extend(card.value_inputs.iter().map(|x| Thing::Input(part, x.channel)));
-        things.extend(card.value_outputs.iter().map(|x| Thing::Output(part, x.channel)));
+    if let Some((device, Kind::Card(card))) = run.circuit().devices.get(part.0).and_then(|d| Some((d, d.kind.as_ref()?))) {
+        let given = device.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(n) } else { None });
+        let read = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel));
+        // An output can have several ways.
+        let given: BTreeSet<u32> = given.chain(card.value_outputs.iter().map(|x| x.channel)).collect();
+        things.extend(read.collect::<BTreeSet<u32>>().into_iter().map(|n| Thing::Input(part, n)));
+        things.extend(given.into_iter().map(|n| Thing::Output(part, n)));
     }
     let row = |thing: Thing| {
-        let (value, takes) = (run.value(thing)?, run.circuit().takes(thing)?);
-        Some(ValueRow { what: names.name(thing), value: value.to_string(), takes: takes.to_string() })
+        let what = names.name(thing);
+        if let (Some(value), Some(takes)) = (run.value(thing), run.circuit().takes(thing)) {
+            return Some(ValueRow { what, value: value.to_string(), takes: takes.to_string() });
+        }
+        let on = if thing == Thing::Part(part) { return None } else { looks::is_on(run, thing)? };
+        Some(ValueRow { what, value: u8::from(on).to_string(), takes: "0 or 1".to_string() })
     };
     things.into_iter().filter_map(row).collect()
 }
@@ -297,11 +375,8 @@ fn unfed(doc: &Document, read: &Read) -> Vec<String> {
 
 impl From<Refusal> for CmdError {
     fn from(refusal: Refusal) -> CmdError {
-        let said = format!("The test was not run: {refusal}.");
-        match refusal {
-            // Only names are wrong: whoever wrote it looks for the right ones.
-            Refusal::Steps(wrong) if wrong.iter().all(|w| matches!(w.why, Wrong::Name(_))) => CmdError::not_found("thing", said),
-            Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) | Refusal::Steps(_) => CmdError::input(said),
-        }
+        let said = format!("Nothing was run: {refusal}.");
+        // When only names are wrong, whoever wrote it looks for the right ones.
+        if refusal.is_of_names() { CmdError::not_found("thing", said) } else { CmdError::input(said) }
     }
 }

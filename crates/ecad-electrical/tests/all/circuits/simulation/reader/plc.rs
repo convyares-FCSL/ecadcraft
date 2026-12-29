@@ -1,6 +1,8 @@
 //! The slots of a PLC and the sensors with a switched output, read from their drawing.
 
-use ecad_electrical::circuits::simulation::model::{Card, Feed, Input, Load, Rated};
+use ecad_electrical::circuits::simulation::model::{Card, Feed, Figures, Input, Load, Part, Rated, Thing};
+use ecad_electrical::circuits::simulation::page::{Channel, Index, Laid, offers};
+use ecad_electrical::circuits::simulation::run::{Act, Run};
 use ecad_model::objects::devices::{Output, Sensor};
 use ecad_model::objects::plc::{ChannelGroup, DigitalSignal, PlcType, Signal, SystemKind};
 use ecad_model::objects::slot_terminals::{SlotTerminals, SupplyGroup};
@@ -68,6 +70,71 @@ fn a_card_on_two_pages_is_one_and_counts_from_its_first_channel() {
     let ends = ["L+", "M"].map(|l| t.at((a, l)));
     assert_eq!(as_card(d).feed, Some(Feed { ends, rated: Rated { volts: Some(24.0), dc: Some(true), amps: Some(2.4 / 24.0) } }));
     assert!(t.joined(ends[0], t.at((a, "V"))), "a supply out gives the supply of its channel");
+}
+
+#[test]
+fn a_channel_is_told_on_the_page_that_draws_it() {
+    let mut b = Board::new();
+    let rows = "1;signal;0\n2;signal;1\nM;common;0-1\nL+;supply in;0-1;A";
+    let a = b.slot("-A1", card(&[(OUT, 1), (IN, 1)]), rows);
+    b.channels(1, a);
+    // The output comes back to the input.
+    b.wire(1, &[(a, "1"), (a, "2")]);
+    b.arrow_to(1, "24V", (a, "L+"));
+    b.arrow_to(1, "0V", (a, "M"));
+    b.dc_24v();
+    let t = Tested::of(b);
+    let mut run = Run::new(t.read.circuit.clone(), Figures::default());
+    let part = Part(t.read.devices_of(a)[0]);
+    let laid = Laid::of(&t.doc, &t.read, &Index::of(&t.doc, &t.read), PageId(1), &[]);
+    let told = |run: &Run| {
+        let channels: Vec<Channel> = laid.symbols(run).into_iter().filter(|s| s.part == part).flat_map(|s| s.channels).collect();
+        assert!(channels.iter().all(|c| c.text.is_none()), "a digital one has its dot and no value: {channels:?}");
+        channels.iter().map(|c| (c.number, c.output, c.on, c.forced)).collect::<Vec<_>>()
+    };
+    let said = |run: &Run, thing| offers(run, thing, &Default::default()).iter().map(|o| (o.to_string(), o.on_click)).collect::<Vec<_>>();
+    let (output, input) = (Thing::Output(part, 0), Thing::Input(part, 1));
+    run.advance(20);
+    assert_eq!(told(&run), [(0, true, false, false), (1, false, false, false)]);
+    assert_eq!(said(&run, output), [("Set to 1".to_string(), true)]);
+    assert_eq!(said(&run, input), [("Force to 1".to_string(), false), ("Force to 0".to_string(), false)], "a click hides no mistake");
+    // The place of each on the page leads back to it.
+    for symbol in laid.symbols(&run).iter().filter(|s| s.part == part) {
+        for channel in &symbol.channels {
+            assert_eq!(laid.part_of(symbol.rep, channel.at), Some(if channel.output { output } else { input }));
+        }
+    }
+
+    run.act(offers(&run, output, &Default::default())[0].act).unwrap();
+    run.advance(20);
+    assert_eq!(told(&run), [(0, true, true, false), (1, false, true, false)]);
+    assert_eq!(said(&run, output), [("Set to 0".to_string(), true)]);
+    run.act(Act::Force { device: part, channel: 1, value: Some(false) }).unwrap();
+    assert_eq!(told(&run), [(0, true, true, false), (1, false, false, true)]);
+    assert_eq!(said(&run, input), [("Stop forcing".to_string(), true), ("Force to 1".to_string(), false)]);
+}
+
+#[test]
+fn a_channel_is_shown_at_its_own_point_and_never_at_a_common_or_a_supply() {
+    let mut b = Board::new();
+    // The body draws L+ and M, and each slot has one channel on a symbol of its own.
+    let slots = [(K::Plcdq, OUT), (K::Plcdi, IN)].map(|(k, signal)| {
+        let c = b.place(1, k);
+        b.set(c, |t| *t = DeviceType::PlcSlot(card(&[(signal, 1)])));
+        b.channels(1, c);
+        c
+    });
+    let t = Tested::of(b);
+    let laid = Laid::of(&t.doc, &t.read, &Index::of(&t.doc, &t.read), PageId(1), &[]);
+    let symbols = laid.symbols(&Run::new(t.read.circuit.clone(), Figures::default()));
+    for c in slots {
+        let part = Part(t.read.devices_of(c)[0]);
+        let of: Vec<_> = symbols.iter().filter(|s| s.part == part).collect();
+        let channels: Vec<&Channel> = of.iter().flat_map(|s| &s.channels).collect();
+        let (point, _) = t.doc.connection_points_of(c).find(|(_, p)| p.label.as_deref() == Some("1")).unwrap();
+        let own = ecad_model::connectivity::derive::connection_point_position(&t.doc, PageId(1), point).unwrap();
+        assert!(of.len() == 2 && matches!(channels[..], [one] if one.at.near(own, 1e-6)), "{of:?}");
+    }
 }
 
 #[test]

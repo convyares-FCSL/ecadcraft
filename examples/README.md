@@ -10,8 +10,10 @@ a template for real work, and never real or customer material. The sample projec
 
 - `demo/commands.jsonl`: one command per line. Its first lines, and [`demo.rs`](../apps/ecad-mcp/src/demo.rs), say how a line is written.
 - `demo/test-pump.json`: a test of the demo's circuit: the pump started, held, and stopped by its button and by its overload
-  relay. Give what is in it to [`simulate`](../docs/agents/commands.md#trying-the-circuit) as `test`, with the supply
-  `400/230 V 3~ 50 Hz`.
+  relay. Give what is in it to [`simulate`](../docs/agents/commands.md#trying-the-circuit) as `test`, with the setup
+  `{"supply": "400/230 V 3~ 50 Hz"}`.
+- `demo/tests-pump.json`: three tests of the same pump in one file, with the supply they share: started and stopped, the supply
+  lost while it runs, and started with its motor breaker off. Give it to `simulate` as `test` too.
 - `script/small-page.txt`: a small page as a [script](../docs/agents/scripts.md) for `ecad-mcp --script`.
 
 ## What it may depend on

@@ -6,7 +6,7 @@
 //! - It begins as drawn: breakers, disconnects and supplies on, switches at rest, nothing cut and no fault.
 //! - **Too much current:** a breaker trips after its time, or at once. Of several at the same moment one trips, and the
 //!   others begin their time again: after its time the one that is most over its rating, at once the one with the smallest
-//!   rating. A supply shuts down in the same way.
+//!   rating. Of two that are alike the one nearest the load does. A supply shuts down in the same way.
 //! - **A short circuit** trips the smallest breaker that carries it. With none that can open, the source itself shuts down.
 //! - What tripped, shut down or broke stays so until a person puts it right.
 //! - A device is named by its place in the circuit ([`Part`]).
@@ -15,17 +15,22 @@
 //! - A motor with six ends has three windings, each between its own two: in star it turns and draws a third, in delta it has its
 //!   rated current, and joined wrongly it is what that makes of it.
 //! - What a sensor senses and an analogue output gives is a value a person sets ([`values`]).
+//! - How it begins, beside the circuit as drawn, and the sensors that follow a device are told once ([`Begins`]) and hold after a reset.
 //! - A motor with a phase missing does not start, and one that loses a phase runs down: it is no picture of the hum and the heat.
 
 mod coils;
 mod fed;
 mod felt;
+mod follows;
 mod notices;
+mod order;
 mod parts;
 mod safety;
 mod values;
 mod why;
 
+pub(super) use follows::EVENLY_MS;
+pub use follows::{Begins, Follow, Then};
 pub use notices::{About, Notice, Trip, What};
 pub use why::{Open, Why};
 
@@ -37,6 +42,7 @@ use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Vol
 use super::signals::Span;
 use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, solve};
 use fed::CardPart;
+use follows::Following;
 use parts::{BreakerPart, Standing, Tripped};
 
 /// The longest step, in milliseconds.
@@ -186,6 +192,17 @@ pub enum State {
     WaitsForChannel,
 }
 
+impl State {
+    /// Whether the device is on: switched on, pulled in, lit, working or turning. `None`: it is neither on nor off.
+    pub fn is_on(self) -> Option<bool> {
+        match self {
+            State::On | State::PulledIn | State::Lit | State::Working | State::Turning { .. } => Some(true),
+            State::Off | State::Tripped | State::Broken | State::WaitsForReset | State::WaitsForFeedback | State::WaitsForChannel => Some(false),
+            State::Unknown | State::Joined | State::Jammed | State::At { .. } => None,
+        }
+    }
+}
+
 /// How far a time is that runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timing {
@@ -219,6 +236,9 @@ enum MainsPart {
 pub struct Run {
     circuit: Circuit,
     figures: Figures,
+    /// What is done to it at time 0.
+    first: Vec<Act>,
+    follows: Vec<Following>,
     wires: BTreeMap<WireId, usize>,
     /// The points with a wire, cut or not.
     wired: BTreeSet<Point>,
@@ -232,12 +252,16 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn new(circuit: Circuit, figures: Figures) -> Run {
+    /// `circuit` at time 0. The [`Figures`] alone will do for how it `begins`.
+    pub fn new(circuit: Circuit, begins: impl Into<Begins>) -> Run {
+        let Begins { figures, acts, follows } = begins.into();
         let mut run = Run {
             wires: circuit.wires.iter().enumerate().map(|(i, w)| (w.id, i)).collect(),
             wired: circuit.wires.iter().flat_map(|w| w.ends).collect(),
             circuit,
             figures,
+            first: acts,
+            follows: follows.into_iter().map(Following::new).collect(),
             now_ms: 0,
             parts: Vec::new(),
             mains: Vec::new(),
@@ -250,7 +274,7 @@ impl Run {
         run
     }
 
-    /// Everything as drawn, at time 0.
+    /// Everything as it began, at time 0.
     pub fn reset(&mut self) {
         self.now_ms = 0;
         self.parts = self.circuit.devices.iter().map(|d| Standing::new(d, &self.circuit.polarised)).collect();
@@ -258,15 +282,22 @@ impl Run {
         self.cut = vec![false; self.circuit.wires.len()];
         self.solution = Solution::default();
         self.notices.clear();
+        self.begin();
         self.settle();
     }
 
     /// Lets time pass.
     pub fn advance(&mut self, ms: u32) {
+        self.advance_with(ms, |_| {});
+    }
+
+    /// Lets time pass, and shows how everything stands after each step of it, so that what comes and goes within `ms` is seen too.
+    pub fn advance_with(&mut self, ms: u32, mut see: impl FnMut(&Run)) {
         let mut left = ms;
         while left > 0 {
             let step = left.min(STEP_MS);
             self.step(step);
+            see(self);
             left -= step;
         }
     }
@@ -295,6 +326,14 @@ impl Run {
     /// # Errors
     /// [`Refused`] when the circuit has no such thing, or it cannot be done to it.
     pub fn act(&mut self, act: Act) -> Result<(), Refused> {
+        self.perform(act)?;
+        self.by_hand(act);
+        self.settle();
+        Ok(())
+    }
+
+    /// Does `act`. The volts do not follow yet.
+    fn perform(&mut self, act: Act) -> Result<(), Refused> {
         match act {
             Act::Press(device) => self.press(device, true)?,
             Act::LetGo(device) => self.press(device, false)?,
@@ -336,7 +375,6 @@ impl Run {
             Act::Fail { device, fault } => self.part(device)?.1.fail(fault)?,
             Act::Mend(device) => self.part(device)?.1.mend()?,
         }
-        self.settle();
         Ok(())
     }
 
@@ -487,8 +525,9 @@ impl Run {
         for (device, part) in self.parts.iter_mut().enumerate() {
             changed |= part.pass(device, &self.solution, &self.figures, ms, self.now_ms);
         }
-        let due = self.parts.iter().enumerate().filter_map(|(d, p)| Some((p.is_due(d, &self.solution, &self.figures)?, d)));
-        if let Some((_, worst)) = due.max_by(|a, b| a.0.total_cmp(&b.0)) {
+        let due = self.parts.iter().enumerate().filter_map(|(d, p)| Some((d, p.is_due(d, &self.solution, &self.figures)?)));
+        let due: Vec<(usize, f64)> = due.collect();
+        if let Some(worst) = self.first_to_open(&due) {
             for (device, part) in self.parts.iter_mut().enumerate() {
                 if device == worst {
                     part.trip_after_its_time(device, &self.solution);
@@ -500,7 +539,10 @@ impl Run {
         }
         if changed {
             self.settle();
-        } else if is_first || self.notices.iter().any(|n| n.what == What::Chatters) {
+        }
+        if self.follow(ms) {
+            self.settle();
+        } else if !changed && (is_first || self.notices.iter().any(|n| n.what == What::Chatters)) {
             self.tell();
         }
     }
@@ -559,11 +601,14 @@ impl Run {
     /// Opens one thing that carries far too much. Whether there was one.
     fn clear_a_short(&mut self) -> bool {
         let shorted_supplies = (0..self.parts.len()).filter_map(|d| Some((d, self.solution.shorted_supply(d)?)));
-        let shorted_supply = shorted_supplies.min_by(|a, b| a.1.total_cmp(&b.1));
+        let shorted_supplies: Vec<(usize, f64)> = shorted_supplies.collect();
+        let least: Vec<(usize, f64)> = shorted_supplies.iter().map(|(d, amps)| (*d, 1.0 / amps)).collect();
+        let shorted_supply = self.first_to_open(&least).and_then(|first| shorted_supplies.into_iter().find(|(d, _)| *d == first));
         let shorted_mains = (0..self.mains.len()).find_map(|m| Some((m, self.solution.shorted_mains(m)?)));
         let short = [shorted_supply, shorted_mains].into_iter().flatten().map(|(_, amps)| amps).min_by(f64::total_cmp);
 
-        let mut smallest: Option<(f64, usize, Trip)> = None;
+        let mut trips: Vec<(usize, Trip)> = Vec::new();
+        let mut smallest: Vec<(usize, f64)> = Vec::new();
         for (device, part) in self.parts.iter().enumerate() {
             let Standing::Breaker(b) = part else { continue };
             let Some(rated) = b.made.rated.filter(|_| b.may_trip()) else { continue };
@@ -576,11 +621,10 @@ impl Run {
             } else {
                 continue;
             };
-            if smallest.is_none_or(|(least, _, _)| rated < least) {
-                smallest = Some((rated, device, trip));
-            }
+            trips.push((device, trip));
+            smallest.push((device, 1.0 / rated));
         }
-        if let Some((_, device, trip)) = smallest {
+        if let Some((device, trip)) = self.first_to_open(&smallest).and_then(|first| trips.into_iter().find(|(d, _)| *d == first)) {
             if let Some(Standing::Breaker(b)) = self.parts.get_mut(device) {
                 b.trip(Tripped::ByItself(trip));
             }

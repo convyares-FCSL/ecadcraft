@@ -1412,12 +1412,12 @@ pub fn is_excel(path: &str) -> bool {
 }
 
 /// Whether a spreadsheet reads the cell `s` as a formula: by how it starts.
-fn reads_as_formula(s: &str) -> bool {
+pub(crate) fn reads_as_formula(s: &str) -> bool {
     s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}'])
 }
 
 /// [`csv`], a cell that `guard` picks with a leading `'`.
-fn csv_guarding(t: &Table, guard: impl Fn(&str) -> bool) -> String {
+pub(crate) fn csv_guarding(t: &Table, guard: impl Fn(&str) -> bool) -> String {
     let cell = |s: &str| {
         let s = if guard(s) { format!("'{s}") } else { s.to_string() };
         if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }

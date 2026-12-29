@@ -2,7 +2,9 @@
 //! stands and what came of a test, and says all that is wrong with a test at once.
 
 use ecad_electrical::circuits::simulation::command::{DeviceRow, SimulateReply, ValueRow};
+use ecad_electrical::circuits::simulation::setup::Setting;
 use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_model::Word;
 use ecad_model::connectivity::derive::connection_point_position;
 use serde_json::{Value, json};
 
@@ -12,6 +14,8 @@ use crate::mcp_contracts::reader;
 const SUPPLY: &str = "400/230 V 3~ 50 Hz";
 /// The test kept with the demo.
 const PUMP: &str = include_str!("../../../../../examples/demo/test-pump.json");
+/// The file of several tests kept with it.
+const PUMP_TESTS: &str = include_str!("../../../../../examples/demo/tests-pump.json");
 
 fn on_the_demo() -> Client {
     let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
@@ -46,7 +50,7 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
     let before = c.log();
     let r = simulate(&mut c, json!({}));
     assert_eq!((r.took_ms, r.outcome, r.next), (1_000, None, None));
-    let r = simulate(&mut c, json!({"test": test(json!([{"wait_ms": 20}])), "supply": "24 V DC"}));
+    let r = simulate(&mut c, json!({"test": test(json!([{"wait_ms": 20}])), "setup": {"supply": "24 V DC"}}));
     assert!(r.outcome.is_some_and(|o| o.passed) && r.took_ms == 20);
     assert_eq!(c.log(), before);
 
@@ -55,6 +59,9 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
     let schema = d["params"].to_string();
     for word in ["press", "give_back", "burnt_out", "wait_ms", "within_ms", "for_ms", "no_notice", "speed", "ramp", "over_ms", "value", "ecad-test/1"]
     {
+        assert!(schema.contains(&format!("\"{word}\"")), "{word}: {schema}");
+    }
+    for word in ["ecad-tests/1", "tests", "note", "setup", "supply", "start", "sensors", "follows", "after_ms"].iter().chain(Setting::WORDS) {
         assert!(schema.contains(&format!("\"{word}\"")), "{word}: {schema}");
     }
 }
@@ -67,7 +74,7 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     assert_eq!(dead.unfed, ["L1", "L2", "L3"]);
     assert!(device(&dead, "-H02").state == "off" && device(&dead, "-G01").volts == Some(0.0), "{:?}", dead.devices);
 
-    let r = simulate(&mut c, json!({"supply": SUPPLY, "run_ms": 100}));
+    let r = simulate(&mut c, json!({"setup": {"supply": SUPPLY}, "run_ms": 100}));
     assert!(r.unfed.is_empty() && r.outcome.is_none() && r.notices.is_empty(), "{r:?}");
     assert_eq!((r.took_ms, r.next, r.total.devices), (100, None, r.devices.len()));
     let supply = device(&r, "-G01");
@@ -75,7 +82,7 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     assert_eq!((device(&r, "-H02").state.as_str(), device(&r, "-K01").state.as_str()), ("lit", "off"));
     let coil = r.unknown.iter().find(|u| u.device == "-K01").unwrap();
     assert!(coil.what.len() == 2 && coil.what[0].contains("rated voltage is not known"), "{coil:?}");
-    assert_eq!(simulate(&mut c, json!({"supply": SUPPLY, "run_ms": 100})), r, "the same each time");
+    assert_eq!(simulate(&mut c, json!({"setup": {"supply": SUPPLY}, "run_ms": 100})), r, "the same each time");
     assert!(c.log() == before && c.doc() == doc, "nothing is stored");
 }
 
@@ -84,7 +91,7 @@ fn the_demo_as_drawn_is_told_device_by_device() {
 fn the_example_test_of_the_demo_passes() {
     let mut c = on_the_demo();
     let pump: Value = serde_json::from_str(PUMP).unwrap();
-    let r = simulate(&mut c, json!({"test": pump, "supply": SUPPLY}));
+    let r = simulate(&mut c, json!({"test": pump, "setup": {"supply": SUPPLY}}));
     let o = r.outcome.unwrap();
     assert!(o.passed && o.failed.is_none(), "{:?}", o.failed);
     assert_eq!((o.steps.len(), r.total.steps), (pump["steps"].as_array().unwrap().len(), o.steps.len()));
@@ -96,12 +103,61 @@ fn the_example_test_of_the_demo_passes() {
     assert_eq!(r.unfed, ["L1", "L2", "L3"]);
 }
 
+/// What `examples/README.md` says of the file of tests kept with the demo.
+#[test]
+fn the_example_tests_of_the_demo_are_run_as_one() {
+    let mut c = on_the_demo();
+    let tests: Value = serde_json::from_str(PUMP_TESTS).unwrap();
+    let before = c.log();
+    let r = simulate(&mut c, json!({"test": tests}));
+    let came = r.tests.unwrap();
+    assert_eq!((came.passed, came.failed, r.total.tests), (3, 0, 3), "{came:?}");
+    assert!(r.outcome.is_none() && r.devices.is_empty() && r.unfed.is_empty(), "the supply is in the file: {:?}", r.unfed);
+    assert_eq!(r.took_ms, came.tests.iter().map(|t| t.took_ms).sum::<u64>());
+
+    // What is given beside them comes first. One that fails is told by its step, and the rest are run.
+    let r = simulate(&mut c, json!({"test": tests, "setup": {"start": [{"do": "on", "what": "-Q11"}]}}));
+    let came = r.tests.unwrap();
+    assert_eq!(came.tests.iter().map(|t| t.passed).collect::<Vec<_>>(), [true, true, false]);
+    let failed = came.tests[2].failed.as_ref().unwrap();
+    assert_eq!(failed.step, "check -M01 is off for 1000 ms");
+    let r = simulate(&mut c, json!({"test": tests, "setup": {"start": [{"do": "trip", "what": "-F11"}]}}));
+    assert_eq!(r.tests.unwrap().passed, 0, "nothing starts with the overload relay tripped");
+    assert_eq!(c.log(), before);
+
+    let mut wrong = tests.clone();
+    wrong["tests"][1]["steps"][0]["what"] = json!("-S99");
+    let (kind, said) = refused(&mut c, json!({"test": wrong}));
+    assert_eq!(kind, json!("not_found"));
+    assert!(said.contains("The supply is lost while it runs") && said.contains("nothing is called -S99"), "{said}");
+}
+
+/// The pump of the demo with a flow switch that is told to follow it.
+#[test]
+fn a_setup_is_told_beside_a_run() {
+    let mut c = on_the_demo();
+    c.exec("newpage", json!({"title": "Flow"}));
+    c.exec("place", json!({"symbol": "flowno", "at": [300.0, 60.0], "tag": "B02"}));
+    let setup = json!({
+        "supply": SUPPLY,
+        "start": [{"do": "press", "what": "-S02"}],
+        "figures": {"motor_runs_up_ms": 2000},
+        "sensors": [{"sensor": "-B02", "follows": "-M01", "after_ms": 500, "then": "on"}],
+    });
+    let r = simulate(&mut c, json!({"setup": setup, "run_ms": 300}));
+    assert_eq!((device(&r, "-K01").state.as_str(), device(&r, "-B02").state.as_str()), ("pulled in", "off"));
+    let r = simulate(&mut c, json!({"setup": setup, "run_ms": 1_000}));
+    assert_eq!(device(&r, "-B02").state, "on");
+    let speed: f64 = device(&r, "-M01").state.trim_start_matches("turning forward at ").trim_end_matches(" %").parse().unwrap();
+    assert!((40.0..60.0).contains(&speed), "half way up after a second: {speed}");
+}
+
 /// The example in the command's own help is one that works.
 #[test]
 fn the_example_in_the_help_passes() {
     let mut c = on_the_demo();
     let help = ecad_engine::commands::help_of("simulate");
-    let example = help.split('`').find(|part| part.starts_with(r#"{"supply""#)).unwrap_or_else(|| panic!("{help}"));
+    let example = help.split('`').find(|part| part.starts_with(r#"{"setup": {"supply""#)).unwrap_or_else(|| panic!("{help}"));
     let r = simulate(&mut c, serde_json::from_str(example).unwrap());
     let o = r.outcome.unwrap();
     assert!(o.passed, "{:?}", o.failed);
@@ -124,7 +180,9 @@ fn all_that_is_wrong_with_a_test_is_said_at_once() {
     for (params, part) in [
         (json!({"test": 5}), "this is not a test"),
         (json!({"test": {"steps": []}}), "this is not a test"),
-        (json!({"supply": "a lot"}), "`supply` does not read"),
+        (json!({"setup": {"supply": "a lot"}}), "supply: it does not read"),
+        (json!({"setup": {"figures": {"timer_ms": 0}}}), "it takes 1..3600000 ms"),
+        (json!({"supply": SUPPLY}), "`supply` is not a parameter"),
         (json!({"run_ms": 60_001}), "at most 60000"),
         (json!({"test": test(json!([])), "run_ms": 5}), "no test"),
         (json!({"speed": 5}), "`speed` is not a parameter"),
@@ -158,7 +216,7 @@ fn wrong_way_round(c: &mut Client) -> (Vec<String>, Vec<String>) {
     let rows = checks["checks"].as_array().unwrap().iter().map(|r| r["text"].as_str().unwrap().to_string());
     let tag = |said: &str| said.split([' ', ':']).next().unwrap_or_default().to_string();
     let mut checked: Vec<String> = rows.map(|said| tag(&said)).collect();
-    let r = simulate(c, json!({"supply": "24 V DC"}));
+    let r = simulate(c, json!({"setup": {"supply": "24 V DC"}}));
     let mut tried: Vec<String> = r.notices.into_iter().filter(|n| n.what.contains("the wrong way round")).map(|n| n.about).collect();
     checked.sort();
     tried.sort();
@@ -205,6 +263,26 @@ fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
     assert_eq!(wrong_way_round(&mut c), want(["-A02", "-P02", "-Y02"]));
 }
 
+/// The digital channels of a card are told with it, as the analogue ones are.
+#[test]
+fn a_card_tells_what_each_of_its_channels_reads() {
+    let mut c = writer(0x51_0003);
+    let placed = c.exec("place", json!({"symbol": "plcdi", "at": [60.0, 150.0], "tag": "A01"}));
+    let card = placed["device"].as_str().unwrap().to_string();
+    c.exec("place", json!({"symbol": "chdi", "at": [140.0, 60.0], "device": "-A01"}));
+    for (label, potential) in [("L+", "24V"), ("M", "0V")] {
+        let [x, y] = point(&mut c, &card, label);
+        c.exec("place", json!({"symbol": "terminal_block", "at": [x, y + 25.0], "tag": "X91"}));
+        c.exec("wire", json!({"points": [[x, y + 25.0], [x, y]], "potential": potential}));
+    }
+    let r = simulate(&mut c, json!({"setup": {"supply": "24 V DC"}}));
+    let input = device_values(&r, "-A01")[0].clone();
+    assert_eq!((input.value.as_str(), input.takes.as_str()), ("0", "0 or 1"));
+    let start = json!([{"do": "force", "what": input.what, "to": 1}]);
+    let r = simulate(&mut c, json!({"setup": {"supply": "24 V DC", "start": start}}));
+    assert_eq!(device_values(&r, "-A01")[0], ValueRow { value: "1".to_string(), ..input });
+}
+
 /// A pressure transmitter in a loop with an analogue input, tried as an agent does it.
 #[test]
 fn a_value_goes_from_a_transmitter_to_an_analogue_input() {
@@ -233,7 +311,7 @@ fn a_value_goes_from_a_transmitter_to_an_analogue_input() {
     let from = point(&mut c, &tx, "-");
     c.exec("wire", json!({"points": [from, [from[0], 100.0], [to.x, 100.0], [to.x, to.y]]}));
 
-    let r = simulate(&mut c, json!({"supply": "24 V DC"}));
+    let r = simulate(&mut c, json!({"setup": {"supply": "24 V DC"}}));
     assert!(r.notices.is_empty(), "{:?}", r.notices);
     let sensor = &device_values(&r, "-B01")[0];
     assert_eq!((sensor.what.as_str(), sensor.value.as_str(), sensor.takes.as_str()), ("-B01", "0 bar", "0..10 bar"));
@@ -244,10 +322,10 @@ fn a_value_goes_from_a_transmitter_to_an_analogue_input() {
         {"do": "ramp", "what": "-B01", "to": 10, "over_ms": 3000}, {"check": input, "above": 19.9},
         {"do": "force", "what": input, "to": 4}, {"check": input, "below": 4.1}
     ]);
-    let r = simulate(&mut c, json!({"supply": "24 V DC", "test": test(steps)}));
+    let r = simulate(&mut c, json!({"setup": {"supply": "24 V DC"}, "test": test(steps)}));
     assert!(r.outcome.as_ref().is_some_and(|o| o.passed) && r.took_ms == 3_020, "{r:?}");
     let steps = json!([{"do": "set", "what": "-B01", "to": 12}, {"do": "set", "what": input, "to": 5}]);
-    let (kind, said) = refused(&mut c, json!({"supply": "24 V DC", "test": test(steps)}));
+    let (kind, said) = refused(&mut c, json!({"setup": {"supply": "24 V DC"}, "test": test(steps)}));
     assert_eq!(kind, json!("needs_value"));
     assert!(said.contains("step 1: cannot set -B01 to 12: it takes 0..10 bar") && said.contains("step 2: cannot set"), "{said}");
 }

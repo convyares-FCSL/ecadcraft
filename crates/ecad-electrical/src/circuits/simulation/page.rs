@@ -24,7 +24,7 @@ use ecad_model::connectivity::wiring::net_potential;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Form, ItemKind, NetKey, PageId, PotentialId, Primitive, Pt, RepresentationId, RouteId};
 use ecad_model::{Representation, Subject, WireId};
 
-use super::model::{Device, Kind, Moves, Part, Point, Thing, Way, reads_at, signal_points};
+use super::model::{Device, Kind, Moves, Part, Point, Thing, reads_at, signal_points};
 use super::read::{Is, Read};
 use super::run::{About, Run, State};
 use super::solve::signals::{Source, sources};
@@ -563,17 +563,14 @@ fn points_of(device: &Device) -> BTreeSet<Point> {
     out
 }
 
-/// The end of `way` that no other way of `ways` has: the output of a PLC card, and not what feeds it. Either when that tells nothing.
-fn own_ends(ways: &[Way], way: &Way) -> Vec<Point> {
-    let shared = |p: &Point| ways.iter().filter(|w| w.ends.contains(p)).count() > 1;
-    let own: Vec<Point> = way.ends.iter().copied().filter(|p| !shared(p)).collect();
-    if own.is_empty() { way.ends.to_vec() } else { own }
-}
-
 /// What symbol `id` of `device` stands for: each part of it that it draws, and else the device as a whole.
 fn stood(doc: &Document, read: &Read, id: RepresentationId, r: &Representation, device: DeviceId, at: Box2) -> Vec<Stood> {
     let shown = crate::references::devices::classify::connection_point_points(doc, device, r);
     let place: BTreeMap<Point, Pt> = shown.iter().filter_map(|(t, p): &(ConnectionPointId, Pt)| Some((read.point_of(*t)?, *p))).collect();
+    // The points of channels, and not the supply or the common they share.
+    let is_channel = |t: ConnectionPointId| crate::plc::channels::point_of(doc, t).is_some();
+    let of_channels = shown.iter().filter(|(t, _)| is_channel(*t)).filter_map(|(t, p)| Some((read.point_of(*t)?, *p)));
+    let of_channels: BTreeMap<Point, Pt> = of_channels.collect();
     let parts = read.devices_of(device);
     let of = |i: usize| {
         let device = read.circuit.devices.get(i)?;
@@ -583,13 +580,13 @@ fn stood(doc: &Document, read: &Read, id: RepresentationId, r: &Representation, 
         let mut channels: Vec<(u32, bool, Pt)> = Vec::new();
         for way in &device.ways {
             if let Moves::Channel(n) = way.moves
-                && let Some(p) = own_ends(&device.ways, way).iter().find_map(|p| place.get(p))
+                && let Some(p) = way.ends.iter().find_map(|p| of_channels.get(p))
             {
                 channels.push((n, true, *p));
             }
         }
         if let Some(Kind::Card(card)) = &device.kind {
-            let first = |points: &[Point]| points.iter().find_map(|p| place.get(p)).copied();
+            let first = |points: &[Point]| points.iter().find_map(|p| of_channels.get(p)).copied();
             channels.extend(card.inputs.iter().filter_map(|x| Some((x.channel, false, first(&x.ends)?))));
             // The last of its points can be the common of all.
             channels.extend(card.value_outputs.iter().filter_map(|x| Some((x.channel, true, first(&x.ends[..1])?))));

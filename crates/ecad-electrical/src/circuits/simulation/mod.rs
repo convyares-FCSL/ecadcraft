@@ -9,6 +9,8 @@
 //!   a [`model::Unknown`], and a device with no kind lets nothing through.
 //! - Trying it changes nothing in the project. Switch positions, cut wires and faults are never stored with it.
 //! - The rules know no clock: the caller hands them each step of time.
+//! - Beside the drawing a person can give a [`setup::Setup`], build tests of it ([`script`]) and watch things over time
+//!   ([`record::Record`]).
 //!
 //! Excluded: how it looks on the page, and the program that runs in a PLC.
 
@@ -18,7 +20,9 @@ pub mod model;
 pub mod names;
 pub mod page;
 pub mod read;
+pub mod record;
 pub mod run;
 pub mod script;
+pub mod setup;
 pub mod signals;
 pub mod solve;

@@ -82,7 +82,7 @@ impl fmt::Display for Is {
 }
 
 impl Measure {
-    pub(super) fn unit(self) -> &'static str {
+    pub fn unit(self) -> &'static str {
         match self {
             Measure::Amps => "A",
             Measure::Volts => "V",
