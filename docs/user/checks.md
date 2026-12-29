@@ -388,6 +388,7 @@ calculate is in [circuits.md](circuits.md).
 | [The cover's symbol legend does not show every symbol](checks/pages.md#the-covers-symbol-legend-does-not-show-every-symbol) | `cover-legend-cut` | Note |
 | [The cover's notes are past 40 notes of 400 characters; the rest are not shown](checks/pages.md#the-covers-notes-are-past-40-notes-of-400-characters-the-rest-are-not-shown) | `cover-notes-cut` | Warning |
 | [A value is cut in the title block](checks/pages.md#a-value-is-cut-in-the-title-block) | `title-value-cut` | Note |
+| [Text prints over other text, a wire or an arrow](checks/pages.md#text-prints-over-other-text-a-wire-or-an-arrow) | `text-over` | Warning |
 | [Title block fields this build cannot fill](checks/pages.md#title-block-fields-this-build-cannot-fill) | `title-binding-unknown` | Note |
 | [Page sheet differs from its frame's; the frame wins](checks/pages.md#page-sheet-differs-from-its-frames-the-frame-wins) | `frame-sheet-differs` | Warning |
 | [Style not found; drawn without it](checks/pages.md#style-not-found-drawn-without-it) | `style-unknown` | Note |

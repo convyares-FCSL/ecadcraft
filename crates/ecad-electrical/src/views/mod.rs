@@ -244,6 +244,8 @@ pub struct Work {
     pub slots: u64,
     /// Nets whose minimum wire size was looked for again.
     pub fed: u64,
+    /// Pages whose texts were held against what they print over again.
+    pub texts: u64,
 }
 
 impl std::ops::Sub for Work {
@@ -260,6 +262,7 @@ impl std::ops::Sub for Work {
             walked: self.walked - before.walked,
             slots: self.slots - before.slots,
             fed: self.fed - before.fed,
+            texts: self.texts - before.texts,
         }
     }
 }
@@ -510,6 +513,16 @@ impl Views {
         }
     }
 
+    /// Bring the Checks rows about what a page's texts print over up to date, for at most `most` of the pages behind. Whether
+    /// none is behind now.
+    pub fn catch_up_texts(&mut self, doc: &Document, most: usize) -> bool {
+        let Some(view) = self.checks.get_mut() else { return true };
+        let before = view.model().texts_read();
+        let done = view.read_texts(doc, &self.inputs, most);
+        self.work.texts += view.model().texts_read() - before;
+        done
+    }
+
     /// The rating results, built on their first show (with the load tree their current from Power
     /// comes from, if not kept yet) and kept after that.
     pub fn rating(&mut self, doc: &Document) -> &crate::circuits::kept::Kept {
@@ -542,6 +555,7 @@ impl Views {
             }
         }
         self.catch_up(doc);
+        self.catch_up_texts(doc, usize::MAX);
         self.check_pages(doc);
         static NONE: std::sync::LazyLock<Checks> = std::sync::LazyLock::new(Checks::default);
         self.checks.get().map_or(&NONE, ChecksView::model)
@@ -570,6 +584,7 @@ impl Views {
     pub fn mark_checks(&mut self, doc: &Document) -> bool {
         self.checks_mark = None;
         self.catch_up(doc);
+        self.catch_up_texts(doc, usize::MAX);
         let Some(view) = self.checks.get_mut() else { return false };
         view.model_mut().mark();
         true
@@ -579,6 +594,7 @@ impl Views {
     /// read, so it costs what the change did, whatever the size of the project. `None` when the list is not built.
     pub fn moved_checks(&mut self, doc: &Document) -> Option<Moved> {
         self.catch_up(doc);
+        self.catch_up_texts(doc, usize::MAX);
         self.checks.get_mut().map(|v| v.model_mut().moved())
     }
 
@@ -680,8 +696,15 @@ impl Views {
         let inputs = Inputs { engine: &self.inputs, frame_page: self.frame.shown().map(|(p, _)| p) };
         let mut changes = Changes::default();
         // Stage 1: the indexes.
-        merge(&mut changes, self.references.update(after, references, &inputs));
-        merge(&mut changes, self.connectors.update(after, connectors, &inputs));
+        let (mut references, connectors) = (self.references.update(after, references, &inputs), self.connectors.update(after, connectors, &inputs));
+        if self.follows() {
+            references.pages.union(connectors.pages.clone());
+            for noted in std::iter::once(&mut self.after).chain(&mut self.building) {
+                noted.checks.note_references(&references.pages);
+            }
+        }
+        merge(&mut changes, references);
+        merge(&mut changes, connectors);
         // Stage 2: pages.
         merge(&mut changes, self.pages.update(after, pages, &inputs));
         changes.named = self.pages.take_named();

@@ -7,6 +7,7 @@ pub mod frames;
 pub mod front;
 pub mod generated;
 pub mod page_types;
+pub mod printed_texts;
 pub(crate) mod tree_view;
 pub mod undo;
 pub(crate) mod view;

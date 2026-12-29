@@ -1085,6 +1085,9 @@ impl App {
         if p.read(&mut self.cad.session, |p, _| p.warm.running()).is_ok_and(|n| n > 0) {
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
+        if p.read(&mut self.cad.session, |p, _| p.texts_are_behind()).unwrap_or(false) {
+            ctx.request_repaint();
+        }
     }
 
     /// Bring what is shown up to date with the project: the Checks list and its count take in the rows that changed (its
@@ -1106,6 +1109,9 @@ impl App {
                 p.pump_reports();
             }
             p.catch_up();
+            while inline && p.texts_are_behind() {
+                p.catch_up();
+            }
             if !checks.building {
                 checks.sync(serial, p);
                 if let Some(wires) = wires {

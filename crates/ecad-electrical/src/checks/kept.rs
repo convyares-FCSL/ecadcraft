@@ -67,6 +67,10 @@ pub struct Checks {
     enclosures: BTreeMap<LocationId, LocationId>,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
+    /// The pages whose texts are still to be held against what they print over.
+    texts_behind: BTreeSet<PageId>,
+    /// How many pages' texts were, since the list was built.
+    texts_read: u64,
     /// What changed since [`Checks::mark`], while the list is marked.
     marked: Option<Marked>,
     /// What changed since [`Checks::follow`], for the window's copy of the rows; none: it was never taken from this list.
@@ -161,6 +165,8 @@ impl Checks {
         for page in doc.pages().keys() {
             ch.set(Key::Page(*page), page_checks(doc, *page, m));
         }
+        ch.texts_behind = doc.pages().keys().copied().collect();
+        ch.read_texts(doc, m, usize::MAX);
         for h in stored::holders(doc) {
             ch.set(Key::Stored(h), stored::rows(&mut places, h, registry));
         }
@@ -310,6 +316,29 @@ impl Checks {
             doc.connection_points_of(c).filter_map(|(t, _)| conn.net_of_connection_point(t)).collect()
         };
         self.set_traced(Key::Miswired(c), (rows, nets));
+    }
+
+    /// Hold the texts of at most `most` of the pages behind against what they print over. Whether none is left.
+    pub fn read_texts(&mut self, doc: &Document, m: &dyn Look, most: usize) -> bool {
+        for _ in 0..most {
+            let Some(page) = self.texts_behind.pop_first() else { break };
+            let on = doc.pages().contains_key(&page) && !self.off.contains(&page);
+            let rows = if on { super::text_over::on_page(doc, page, m) } else { Vec::new() };
+            self.texts_read += u64::from(on);
+            self.set(Key::Texts(page), rows);
+            self.revision += 1;
+        }
+        self.texts_behind.is_empty()
+    }
+
+    /// Whether the texts of every page were held against what they print over.
+    pub fn texts_are_read(&self) -> bool {
+        self.texts_behind.is_empty()
+    }
+
+    /// How many pages had their texts read, since the list was built.
+    pub fn texts_read(&self) -> u64 {
+        self.texts_read
     }
 
     /// Set the rows of the loads whose volt drop from the supply was read.
@@ -485,6 +514,7 @@ impl Checks {
                 read_again: self.read_again + built.read_again,
                 wires_read: self.wires_read + built.wires_read,
                 load_drops_read: self.load_drops_read + built.load_drops_read,
+                texts_read: self.texts_read + built.texts_read,
                 marked,
                 ..built
             };
@@ -659,10 +689,7 @@ impl Checks {
         }
         // The own rows of the pages the re-checked wires are on, and of the pages
         // that had a row (a wire removed or recoloured there).
-        let mut pages: BTreeSet<PageId> = self
-            .keys_in(Key::Page(PageId(0))..=Key::Page(PageId(u128::MAX)))
-            .filter_map(|k| if let Key::Page(p) = k { Some(p) } else { None })
-            .collect();
+        let mut pages: BTreeSet<PageId> = BTreeSet::new();
         for c in &scope.wires {
             pages.extend(crate::wires::routes::wire_pages(doc, *c));
         }
@@ -673,6 +700,16 @@ impl Checks {
         for w in renumbered.iter().filter_map(|n| conn.net(*n)).flat_map(|n| &n.wires) {
             pages.extend(crate::wires::routes::wire_pages(doc, *w));
         }
+        // A label that moved or reads otherwise may print over something.
+        self.texts_behind.extend(&pages);
+        // A row says the wire of a net with no number by a point of the net.
+        for w in changed.iter().filter_map(|n| conn.net(*n)).filter(|n| n.numbers.is_empty()).flat_map(|n| &n.wires) {
+            let with_rows = crate::wires::routes::wire_pages(doc, *w).into_iter().filter(|p| self.by_key.contains_key(&Key::Texts(*p)));
+            self.texts_behind.extend(with_rows.collect::<Vec<_>>());
+        }
+        pages.extend(
+            self.keys_in(Key::Page(PageId(0))..=Key::Page(PageId(u128::MAX))).filter_map(|k| if let Key::Page(p) = k { Some(p) } else { None }),
+        );
         if scope.labels {
             pages.extend(doc.pages().keys());
         }
@@ -735,6 +772,7 @@ impl Checks {
             self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));
         }
         self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc);
+        self.texts_behind.extend(scope.pages_of_texts(doc));
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);
         self.set_unnumbered();
         self.revision += 1;
