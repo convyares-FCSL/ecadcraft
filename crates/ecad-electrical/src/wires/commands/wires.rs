@@ -699,7 +699,7 @@ pub(crate) fn wire_settings(
             if let Some(problem) = r.supply.as_ref().and_then(|s| s.problem()) {
                 return Err(CmdError::refused(format!("{name}: {problem}")));
             }
-            let supply = if r.follows_incoming { wires::incoming::followed(&name, r.supply, incoming)? } else { r.supply };
+            let supply = if r.follows_incoming { wires::incoming::followed(&name, r.kind, r.supply, incoming)? } else { r.supply };
             if r.protected_at.is_some() && (r.follows_incoming || supply.is_none()) {
                 return Err(CmdError::refused(if r.follows_incoming {
                     format!("{name} follows the incoming supply, and is protected at what that is. Give it a supply of its own first.")

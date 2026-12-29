@@ -134,20 +134,22 @@ pub struct PotentialsSource {
 }
 
 /// Each kind with its name (an English key), in the order they are offered.
-const KINDS: [(PotentialKind, &str); 9] = [
+const KINDS: [(PotentialKind, &str); 10] = [
     (PotentialKind::Phase, en!("settings.potentials.phase")),
     (PotentialKind::Neutral, en!("printed.neutral")),
     (PotentialKind::DcPlus, en!("settings.potentials.dc_plus")),
     (PotentialKind::DcMinus, en!("settings.potentials.dc_minus")),
     (PotentialKind::Dc0V, en!("settings.potentials.dc_0v")),
     (PotentialKind::Earth, en!("settings.potentials.earth")),
+    (PotentialKind::Pen, en!("settings.potentials.pen")),
     (PotentialKind::Control, en!("inspector.rating.control")),
     (PotentialKind::Signal, en!("plc.detail.signal")),
     (PotentialKind::Safety, en!("plc.list.safety")),
 ];
 
 /// Kind's choices, the empty one for none.
-const KIND_NAMES: &[&str] = &["", KINDS[0].1, KINDS[1].1, KINDS[2].1, KINDS[3].1, KINDS[4].1, KINDS[5].1, KINDS[6].1, KINDS[7].1, KINDS[8].1];
+const KIND_NAMES: &[&str] =
+    &["", KINDS[0].1, KINDS[1].1, KINDS[2].1, KINDS[3].1, KINDS[4].1, KINDS[5].1, KINDS[6].1, KINDS[7].1, KINDS[8].1, KINDS[9].1];
 
 /// What Kind says when none is typed.
 pub const KIND_BLANK: &str = en!("settings.potentials.kind_not_set");
@@ -243,7 +245,7 @@ impl TableSource for PotentialsSource {
                 let text = amps_text(self.incoming.protected_at.filter(|_| r.follows_incoming));
                 return if text.is_empty() { dash() } else { Cell::Read { text, go: false } };
             }
-            FROM if r.supply.is_none() && !r.follows_incoming && r.kind == Some(PotentialKind::Earth) => return dash(),
+            FROM if r.supply.is_none() && r.kind == Some(PotentialKind::Earth) => return dash(),
             _ => {}
         }
         if !self.writable {
@@ -459,8 +461,8 @@ impl Potentials {
                 KIND => {
                     let k = KINDS.iter().find(|(_, name)| name.eq_ignore_ascii_case(v)).map(|(k, _)| *k);
                     row.kind = Some(k.ok_or_else(|| AppError::refused(tr!("settings.potentials.pick_a_kind")))?);
-                    // An earth is at 0 V, unless a person says that it follows the supply.
-                    if row.kind == Some(PotentialKind::Earth) && r.kind != row.kind {
+                    // An earth is at 0 V: it does not follow the supply.
+                    if row.kind == Some(PotentialKind::Earth) {
                         row.follows_incoming = None;
                     }
                 }
@@ -622,7 +624,7 @@ impl Potentials {
             // The voltage the name says goes with the kind it says.
             let said = said_by(&name);
             let supply = said.supply.filter(|_| kind == said.kind).map(SupplyInput::Fields);
-            let follows_incoming = (said.follows_incoming && kind == said.kind).then_some(true);
+            let follows_incoming = (kind == Some(PotentialKind::Pen)).then_some(true);
             rows.push(PotentialRowParam { name, numbered: Some(true), kind, supply, follows_incoming, ..PotentialRowParam::default() });
             Ok(())
         });

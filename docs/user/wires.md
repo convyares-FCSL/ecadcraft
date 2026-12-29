@@ -314,7 +314,8 @@ nets are numbered, and, when typed:
   | **DC +** | The positive side of a DC supply: `24V` |
   | **DC −** | The negative side of a DC supply: `-10V`. Its volts have their minus, against the 0 V |
   | **DC 0 V** | Carries a DC supply's current back: `0V` |
-  | **Earth** | `PE`. One that follows the incoming supply carries the neutral's current too: `PEN` |
+  | **Earth** | Protective or functional earth: `PE`. It carries no load current and follows no supply |
+  | **PEN (earth and neutral)** | Earth and neutral in one conductor: `PEN`. It carries the neutral's current too |
   | **Control** | Feeds a control circuit |
   | **Signal** | Carries a signal: in no load list and no volt drop, and never a source |
   | **Safety** | Feeds a safety circuit. It can say its [test pulse](#test-pulses) |
@@ -324,7 +325,7 @@ nets are numbered, and, when typed:
   no kind, so a `0V` shared by two power supplies never puts one supply's loads under the other. A new project's table has
   `L`, `L1`–`L3` as phase, `24V` as DC +, `N` as neutral, `0V` as DC 0 V and `PE` as earth.
   A new potential takes what its name says, here or typed on a wire: `24V`, `+24` and `24V-2` are DC + at 24 V DC, `-10V` is DC − at
-  -10 V DC, `0V` a DC 0 V, `N` a neutral, `L1` a phase, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a phase
+  -10 V DC, `0V` a DC 0 V, `N` a neutral, `L1` a phase, `PE` an earth, `PEN` a PEN. Above 60 V only a sign or `DC` makes it DC, so `230V` is a phase
   with no supply. It is only filled in: change the kind and the supply as you like, or clear them. Another name says nothing.
 - **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without reference
@@ -702,7 +703,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   table; each row is
   `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "wire_type"?, "colour"?, "smallest_size"?, "look"?, "test_pulse"?, "description"?}`
   (`fed_by` is a tag such as `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out;
-  `"checked": false` leaves the potential out of the checks. `kind` is `phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`,
+  `"checked": false` leaves the potential out of the checks. `kind` is `phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`,
   `control`, `signal` or `safety`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
   `test_pulse` is `{"name": "T1", "from"?: "-K3"}`, on a safety potential only.
 - **Test pulses:** `testpulse {"device":"-K3","point":"S11","use":"gives","name":"T1"}`,

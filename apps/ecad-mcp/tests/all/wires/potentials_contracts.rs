@@ -146,6 +146,7 @@ fn a_potential_follows_is_left_out_and_is_split_phase_by_wiresettings() {
     assert_eq!(row(&v, "L1")["supply"]["line_to_neutral"], json!(230.0));
     for (name, edit, word) in [
         ("L1", json!({"supply": "400/230 V 3~", "follows_incoming": true}), "follows_incoming"),
+        ("PE", json!({"follows_incoming": true}), "earth"),
         ("L1", json!({"supply": {"system": "ac1", "line_to_neutral": 240, "line_to_line": 120}, "follows_incoming": false}), "line"),
     ] {
         let rows = table_with(&mut c, name, |r| r.as_object_mut().unwrap().extend(edit.as_object().unwrap().clone()));
@@ -154,12 +155,13 @@ fn a_potential_follows_is_left_out_and_is_split_phase_by_wiresettings() {
         assert!(m.contains(word), "{m}");
         assert_eq!(c.log().len(), before, "nothing changed");
     }
-    // An earth that follows the incoming supply carries the neutral's current too: that is how a PEN is said.
-    let pe = |c: &mut crate::mcp_contracts::Client| c.doc().settings().wiring.potentials.iter().find(|p| p.name.as_str() == "PE").cloned().unwrap();
-    let plain = pe(&mut c);
-    assert!(plain.is_earth_only() && !plain.is_pen() && !plain.goes_back());
-    let rows = table_with(&mut c, "PE", |r| r["follows_incoming"] = json!(true));
-    c.exec("wiresettings", json!({"potentials": rows}));
-    let pen = pe(&mut c);
-    assert!(pen.is_pen() && pen.goes_back() && !pen.is_earth_only() && !pen.may_feed());
+    // A PEN is a kind of its own: it follows, and carries the neutral's current back.
+    let rows = table_with(&mut c, "PE", |r| {
+        r["kind"] = json!("pen");
+        r["follows_incoming"] = json!(true);
+    });
+    let v = c.exec("wiresettings", json!({"potentials": rows}));
+    assert_eq!((&row(&v, "PE")["kind"], &row(&v, "PE")["supply"]["line_to_neutral"]), (&json!("pen"), &json!(230.0)));
+    let kind = c.doc().settings().wiring.potential("PE").and_then(|p| p.kind).unwrap();
+    assert!(kind == PotentialKind::Pen && kind.goes_back() && kind.is_earth() && !kind.feeds());
 }

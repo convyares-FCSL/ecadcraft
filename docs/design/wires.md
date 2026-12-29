@@ -39,11 +39,12 @@ the figures from that type; "Which one wins" and "What reads which figure" below
 | --- | --- |
 | Phase, DC +, DC −, Control, Safety | Feed loads. Whether one is AC or DC is its supply's to say |
 | Neutral, DC 0 V | Carry the current back |
-| Earth | Is earth |
+| Earth | Is earth: it carries no load current, and follows no supply |
+| PEN | Is earth and carries the current back, as a neutral does |
 | Signal | In no load list and no volt drop, never a source |
 
 - The volts of a DC − are signed, against the return.
-- A PEN is an earth that follows the incoming supply. It is earth and carries the current back.
+- A PEN is said by the person. A potential made with the name `PEN` starts as one; nothing else makes one of an earth.
 - The stored order of the potentials is the phase order. A list sorted on screen never changes it.
 - A potential with volts but no **Fed by** is no source where something drawn leads to it, such as 24 V behind a safety relay.
 

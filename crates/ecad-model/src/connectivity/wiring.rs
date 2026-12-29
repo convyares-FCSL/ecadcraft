@@ -179,20 +179,9 @@ pub struct PotentialDef {
 pub type PotentialText = crate::naming::text::Text<255>;
 
 impl PotentialDef {
-    /// Whether it is an earth that is the neutral too (a PEN, IEC 60445): an earth on the incoming supply. It carries load
-    /// current back as a neutral does; every other earth carries none.
-    pub fn is_pen(&self) -> bool {
-        self.kind == Some(PotentialKind::Earth) && self.follows_incoming
-    }
-
-    /// Whether it is an earth that carries no load current: every one but a PEN.
-    pub fn is_earth_only(&self) -> bool {
-        self.kind == Some(PotentialKind::Earth) && !self.follows_incoming
-    }
-
-    /// Whether it carries current back to its supply: by its kind, or as a PEN.
+    /// Whether it carries current back to its supply, by its kind.
     pub fn goes_back(&self) -> bool {
-        self.kind.is_some_and(PotentialKind::goes_back) || self.is_pen()
+        self.kind.is_some_and(PotentialKind::goes_back)
     }
 
     /// Whether it feeds, as far as is known: its kind does, or it has none.
@@ -216,8 +205,10 @@ crate::word_enum! {
         /// It carries a DC supply's current back (`0V`).
         #[strum(serialize = "dc_0v")]
         Dc0V,
-        /// Protective or functional earth (`PE`).
+        /// Protective or functional earth (`PE`): it carries no load current.
         Earth,
+        /// Protective earth and neutral in one conductor (`PEN`, IEC 60445): earth, and it carries an AC supply's current back.
+        Pen,
         /// It feeds a control circuit.
         Control,
         /// It carries a signal: in no load list and no volt drop, and never a source.
@@ -232,13 +223,18 @@ impl PotentialKind {
     pub fn feeds(self) -> bool {
         match self {
             PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety => true,
-            PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Signal => false,
+            PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal => false,
         }
     }
 
-    /// Whether it carries current back to its supply: a neutral or a DC 0 V.
+    /// Whether it carries current back to its supply: a neutral, a DC 0 V or a PEN.
     pub fn goes_back(self) -> bool {
-        matches!(self, PotentialKind::Neutral | PotentialKind::Dc0V)
+        matches!(self, PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Pen)
+    }
+
+    /// Whether it is earth: a protective or functional one, or a PEN.
+    pub fn is_earth(self) -> bool {
+        matches!(self, PotentialKind::Earth | PotentialKind::Pen)
     }
 }
 
@@ -418,7 +414,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDe
         prefix: Some(prefix),
         numbered,
         supply: said.supply,
-        follows_incoming: said.follows_incoming,
+        follows_incoming: said.kind == Some(PotentialKind::Pen),
         checked: true,
         name_at_ends: false,
         kind: said.kind,

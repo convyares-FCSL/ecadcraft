@@ -112,7 +112,7 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
                 }
             }
             PotentialKind::Neutral | PotentialKind::Dc0V => Level::Return,
-            PotentialKind::Earth | PotentialKind::Signal => return None,
+            PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal => return None,
         };
         if found.as_ref().is_some_and(|f| f.1 != level) {
             return None;

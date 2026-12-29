@@ -346,8 +346,8 @@ pub struct PotentialRowParam {
     /// Absent: not known. It is the potential's own, also when it is the same as the project's incoming supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
-    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth that
-    /// follows it is a PEN, the neutral too. Absent: its supply is its own.
+    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth
+    /// (`kind` `earth`) never follows it; a PEN (`pen`) may. Absent: its supply is its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows_incoming: Option<bool>,
     /// false: left out of the checks on supplies and joins (short circuits, voltage, volt drop). Absent: checked.

@@ -8,7 +8,6 @@ use super::{grid::*, joined::*, places::*};
 
 /// The net checks of net `id`, and the other nets read to tell.
 pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
-    use ecad_model::connectivity::wiring::PotentialKind as P;
     let mut out = Vec::new();
     let first = net.first_conductor();
     let (page, at) = first.map_or((None, None), |c| conductor_place(doc, c, None));
@@ -27,7 +26,7 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     }
     // Returns and earths joined are often meant (two supplies' 0V, an earthed 0V): a note.
     let returns = !joined.is_empty()
-        && joined.iter().all(|n| doc.settings().wiring.potential(n).and_then(|p| p.kind).is_some_and(|k| k.goes_back() || k == P::Earth));
+        && joined.iter().all(|n| doc.settings().wiring.potential(n).and_then(|p| p.kind).is_some_and(|k| k.goes_back() || k.is_earth()));
     // Neutral on earth, by an arrow's name or by wires alone.
     let bonds = Bonds::of(doc);
     let bonded = |on: &BTreeSet<PotentialId>| !shorts(doc, on) && neutral_and_earth(on.iter().filter_map(|p| w.by_id(*p)));
@@ -222,7 +221,7 @@ fn shorts(doc: &Document, potentials: &BTreeSet<PotentialId>) -> bool {
     use ecad_model::connectivity::wiring::PotentialKind as P;
     let w = &doc.settings().wiring;
     let kinds: BTreeSet<P> = potentials.iter().filter_map(|p| w.potential(&w.potential_name(*p))?.kind).collect();
-    kinds.iter().any(|k| k.feeds()) && kinds.iter().any(|k| k.goes_back() || *k == P::Earth)
+    kinds.iter().any(|k| k.feeds()) && kinds.iter().any(|k| k.goes_back() || k.is_earth())
 }
 
 /// The row of net `net`, whose wires or arrows (`by_arrow`) put neutral and earth on one conductor among `potentials`, at the

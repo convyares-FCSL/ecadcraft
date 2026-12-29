@@ -13,8 +13,8 @@
 //!   protective device ahead of it, which is on no page. Wires and cables from it, up to the first protective device drawn,
 //!   are sized for that in full ([`protected`]). A potential with a supply of its own has its own
 //!   (`PotentialDef::protected_at`).
-//! - An earth is at 0 V: it is never given the supply. One that a person says follows it is a PEN, the neutral too
-//!   ([`PotentialDef::is_pen`]); a row made with the name `PEN` starts so.
+//! - An earth is at 0 V: it is never given the supply and never follows it. What is typed on it is kept. A PEN is
+//!   the neutral too ([`PotentialKind::Pen`]): it is given the supply as a neutral is.
 //!
 //! Excludes: reading the typed text ([`crate::devices::supply::read`]), and what a supply means for a wire
 //! ([`crate::circuits::supply`]).
@@ -141,11 +141,10 @@ pub(crate) fn protected_at(doc: &Document) -> (Option<Amps>, Source) {
 }
 
 /// Whether `p` is fed by the incoming supply: it follows it, or would start to once one is chosen, as a row of a mains name
-/// with no supply does. Of the earths only one named `PEN` does.
+/// or a PEN with no supply does. An earth never is.
 fn on_incoming(p: &PotentialDef) -> bool {
-    let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str())) && p.kind != Some(PotentialKind::Earth);
-    let pen = || ecad_model::connectivity::potential_names::said_by(p.name.as_str()).follows_incoming;
-    p.follows_incoming || (p.supply.is_none() && (mains || pen()))
+    let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
+    p.kind != Some(PotentialKind::Earth) && (p.follows_incoming || (p.supply.is_none() && (mains || p.kind == Some(PotentialKind::Pen))))
 }
 
 /// What the supply of potential `p` is protected at, and which supply that is; none when it is not typed. One that a device
@@ -162,8 +161,15 @@ pub(crate) fn protected(doc: &Document, p: &PotentialDef) -> Option<(Upstream, A
 /// The supply of a row given as following the incoming supply `incoming`, `typed` being the supply given with it.
 ///
 /// # Errors
-/// A typed supply that is another one, in words.
-pub(crate) fn followed(name: &PotentialName, typed: Option<Supply>, incoming: Option<Supply>) -> Result<Option<Supply>, CmdError> {
+/// An earth, or a typed supply that is another one, in words.
+pub(crate) fn followed(
+    name: &PotentialName, kind: Option<PotentialKind>, typed: Option<Supply>, incoming: Option<Supply>,
+) -> Result<Option<Supply>, CmdError> {
+    if kind == Some(PotentialKind::Earth) {
+        return Err(CmdError::refused(format!(
+            "{name} is an earth, at 0 V: it does not follow the incoming supply. If it is the neutral too, its kind is PEN."
+        )));
+    }
     if typed.is_some() && typed != incoming {
         return Err(CmdError::refused(format!(
             "{name} is given a supply and `follows_incoming`: leave `supply` out to follow the incoming supply, or `follows_incoming` for one of its own."

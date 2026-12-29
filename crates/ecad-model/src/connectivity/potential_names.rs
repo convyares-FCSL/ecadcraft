@@ -3,8 +3,7 @@
 //! # Semantics
 //! - It fills in a potential when it is made ([`said_by`]) and is never asked again: what is stored is what counts, and a
 //!   person changes it freely.
-//! - `L`, `L1`, `L2` and `L3` are phases, `N` a neutral, `PE`, `FE` and `PEN` earths (IEC 60445). A `PEN` is the neutral
-//!   too, so it follows the incoming supply.
+//! - `L`, `L1`, `L2` and `L3` are phases, `N` a neutral, `PE` and `FE` earths, `PEN` a PEN (IEC 60445).
 //! - A voltage (`24V`, `+24`, `-10V`, `24V DC`, `24V1`) is DC + of that voltage, DC − with a minus, and 0 V is DC 0 V. One
 //!   with no sign and no `DC` above 60 V (`230V`) is a phase of a voltage not known, as it is AC more often than not, and so
 //!   is one that says `AC`.
@@ -25,8 +24,6 @@ pub struct Said {
     pub kind: Option<PotentialKind>,
     /// The supply of a DC potential.
     pub supply: Option<Supply>,
-    /// It is on the incoming supply: a `PEN`.
-    pub follows_incoming: bool,
 }
 
 /// What the potential's name `name` says.
@@ -46,7 +43,7 @@ pub fn said_by(name: &str) -> Said {
         "L" | "L1" | "L2" | "L3" => return kind(PotentialKind::Phase),
         "N" => return kind(PotentialKind::Neutral),
         "PE" | "FE" => return kind(PotentialKind::Earth),
-        "PEN" => return Said { follows_incoming: true, ..kind(PotentialKind::Earth) },
+        "PEN" => return kind(PotentialKind::Pen),
         _ => {}
     }
     let Some((volts, dc)) = voltage(&name) else { return Said::default() };
@@ -113,11 +110,10 @@ mod tests {
             ("l2", (Some(PotentialKind::Phase), None)),
             ("N", (Some(PotentialKind::Neutral), None)),
             ("PE", (Some(PotentialKind::Earth), None)),
-            ("PEN", (Some(PotentialKind::Earth), None)),
+            ("PEN", (Some(PotentialKind::Pen), None)),
         ] {
             let said = said_by(name);
             assert_eq!((said.kind, said.supply.map(|s| s.to_string())), want, "{name}");
-            assert_eq!(said.follows_incoming, name == "PEN", "{name}");
         }
     }
 

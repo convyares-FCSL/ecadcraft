@@ -594,7 +594,7 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
+  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
   potential's, `from` left out when not said) and `description`, what a person says of it (1 to 255 characters on one line).
   `look` is the parts of a wire type's `look` it has of its own. The rows are in phase order, `L1` before `L2`: a list
   sorted on screen never changes it. `follows_incoming` is `true`

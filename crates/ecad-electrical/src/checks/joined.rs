@@ -106,7 +106,7 @@ impl<'a> Bonds<'a> {
 /// Whether `potentials` have a neutral and an earth.
 pub(super) fn neutral_and_earth<'a>(potentials: impl IntoIterator<Item = &'a PotentialDef>) -> bool {
     let kinds: BTreeSet<PotentialKind> = potentials.into_iter().filter_map(|p| p.kind).collect();
-    kinds.contains(&PotentialKind::Neutral) && kinds.contains(&PotentialKind::Earth)
+    kinds.contains(&PotentialKind::Neutral) && kinds.iter().any(|k| k.is_earth())
 }
 
 /// A net's connection points in parts, each with the potentials its wires and arrows name.
@@ -266,7 +266,7 @@ fn joins_as(p: &PotentialDef) -> Option<Joins> {
     match p.kind {
         Some(PotentialKind::Neutral) => Some(Joins::Neutral),
         Some(PotentialKind::Dc0V) => Some(Joins::Dc0V),
-        Some(PotentialKind::Earth) => Some(Joins::Earth),
+        Some(PotentialKind::Earth | PotentialKind::Pen) => Some(Joins::Earth),
         Some(PotentialKind::Signal) => None,
         Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety) => {
             Some(Joins::Line)
