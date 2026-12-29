@@ -23,8 +23,6 @@
 "print.date" = "no"
 "print.current_clouds" = "no"
 "tags.sub.separator" = "space"
-"tags.location" = "full"
-"tags.function" = "full"
 "tags.box_shows" = "both"
 "tags.form" = "tag"
 "revisions.page.order" = "newest"

@@ -51,7 +51,7 @@ pub const LOOSE_END_PX: f32 = 7.0;
 /// The marker of a meaning.
 pub const fn marker(meaning: Meaning) -> Marker {
     let (shape, size_px) = match meaning {
-        Meaning::Sheet | Meaning::Ink | Meaning::Ink2 | Meaning::Grid => (Shape::None, None),
+        Meaning::Sheet | Meaning::Ink | Meaning::Ink2 | Meaning::Grid | Meaning::Place => (Shape::None, None),
         Meaning::ConnectionPoint => (Shape::Ring, Some(CONNECTION_POINT_PX)),
         Meaning::WireEndAttached => (Shape::Dot, Some(WIRE_END_ATTACHED_PX)),
         Meaning::LooseEnd => (Shape::Square, Some(LOOSE_END_PX)),

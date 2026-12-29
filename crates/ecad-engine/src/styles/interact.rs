@@ -291,8 +291,7 @@ impl TextPlace {
 
     /// The text `of` symbol `rep`, picked at `at`, held to slide straight: with a tag go the lines under it.
     fn slide_of(s: &Session, rep: RepresentationId, of: TextOf, at: ecad_model::Pt) -> Option<Slide> {
-        let block = |x: TextOf| matches!(x, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo);
-        let with = |x: TextOf| x == of || (block(x) && block(of));
+        let with = |x: TextOf| x == of || (x.in_tag_block() && of.in_tag_block());
         let drawn: Vec<Handle> = s.doc().ok()?.model.iter().filter(|e| e.kind.text().is_some()).map(|e| e.handle).collect();
         read(s, |p, page| {
             let doc = p.ledger.document();

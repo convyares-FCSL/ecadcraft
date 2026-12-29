@@ -63,7 +63,7 @@ fn a_new_project_draws_tags_bold_and_labels_small() {
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     let bold_lw = fonts.bold_lineweight.map_or(Lineweight::ByLayer, Lineweight::Mm100);
-    assert_eq!(drawn(&mut h, page, &tag), vec![(2.0, STYLE_BOLD.to_string(), bold_lw)]);
+    assert_eq!(drawn(&mut h, page, &tag), vec![(2.5, STYLE_BOLD.to_string(), bold_lw)]);
     // A coil's connection point labels: 1.8 mm, regular.
     for l in ["A1", "A2"] {
         assert_eq!(drawn(&mut h, page, l), vec![(1.8, STYLE_REGULAR.to_string(), Lineweight::ByLayer)], "{l}");
@@ -120,8 +120,8 @@ fn textstyle_redraws_the_open_page_in_one_transaction() {
     h.cmdline("u");
     h.cmdline("u");
     let doc = h.doc();
-    assert_eq!(ecad_drawing_style::text::text_style(&doc, TextKind::Tag).height, 2.0);
-    assert_eq!(drawn(&mut h, page, &tag)[0].0, 2.0);
+    assert_eq!(ecad_drawing_style::text::text_style(&doc, TextKind::Tag).height, 2.5);
+    assert_eq!(drawn(&mut h, page, &tag)[0].0, 2.5);
     assert_eq!(drawn(&mut h, page, &tag)[0].1, STYLE_BOLD);
 }
 
@@ -462,7 +462,7 @@ fn fixtures_build_and_store_no_text_keys() {
 // ---------------------------------------------------------------------------------------------
 // Text styles
 
-/// A project with no `text.*` keys: tags 2.0 mm bold, connection point labels 1.5 mm,
+/// A project with no `text.*` keys: tags 2.5 mm bold, connection point labels 1.5 mm,
 /// location labels 1.5 mm, in `ECAD-BOLD` / `Standard`; the stroke-font fallback draws bold with
 /// lineweight 0.35 mm; ten adjacent strip terminals show their tag once, on the leftmost.
 #[test]
@@ -480,7 +480,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 
     for rep in [rc, rn] {
         let t = row_of(&rows, rep, "tag");
-        assert_eq!(num(&t["height"]), 2.0, "{t}");
+        assert_eq!(num(&t["height"]), 2.5, "{t}");
         assert_eq!(t["weight"], "bold", "{t}");
         assert!(shown(t), "{t}");
     }
@@ -501,13 +501,14 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     let first = rep_of_connection_point(&mut h, page, terms[0]);
     assert_eq!(shown_x01[0]["representation"], first.hex(), "the leftmost carries the tag");
 
-    // The drawing: tags in ECAD-BOLD at 2.0, labels in Standard at 1.5, location 1.5.
+    // The drawing: tags in ECAD-BOLD at 2.5, labels in Standard at 1.5, location 1.5.
     let ts = h.run("textstyle", json!({})).unwrap();
     let stroke = ts["drawn_with"] == "stroke";
     // `install` registers the sheet font, so the page draws in it.
     assert_eq!(ts["drawn_with"], "Barlow Semi Condensed", "{ts}");
-    for (t, common) in drawn_value(&mut h, page, "-K01") {
-        assert_eq!(t.height, 2.0);
+    let tags = drawn_value(&mut h, page, "-K01");
+    assert_eq!(tags.iter().filter(|(t, _)| t.height == 2.5).count(), 1, "{tags:?}");
+    for (t, common) in tags {
         assert!(t.style.eq_ignore_ascii_case("ECAD-BOLD"), "{t:?}");
         if stroke {
             assert_eq!(common.lineweight, Lineweight::Mm100(35), "bold in the stroke font: lineweight 0.35");
@@ -532,10 +533,10 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
 
 /// The defaults table: (kind, height, weight, shown).
 const DEFAULTS: &[(&str, f64, &str, &str)] = &[
-    ("tag", 2.0, "bold", "yes"),
+    ("tag", 2.5, "bold", "yes"),
     ("point_label", 1.8, "regular", "yes"),
-    ("description", 2.0, "regular", "no"),
-    ("manufacturer_part_no", 1.5, "regular", "no"),
+    ("description", 2.0, "regular", "yes"),
+    ("manufacturer_part_no", 1.5, "regular", "yes"),
     ("continuation_name", 1.5, "regular", "yes"),
     ("reference", 1.5, "regular", "yes"),
     ("wire_label", 1.5, "regular", "yes"),
@@ -611,7 +612,7 @@ fn hostile_stored_values_give_the_default() {
         inject(&mut f.h, vec![set_project_prop(key, &value, before)], f.page, f.other);
         let v = f.h.run("textstyle", json!({})).unwrap();
         let tag = textstyle_kind(&v, "tag");
-        assert_eq!(num(&tag["height"]), 2.0, "{key}={value:.40}: {tag}");
+        assert_eq!(num(&tag["height"]), 2.5, "{key}={value:.40}: {tag}");
         assert_eq!(tag["weight"], "bold", "{key}={value:.40}: {tag}");
         assert_eq!(v["drawn_with"], clean["drawn_with"], "{key}={value:.40}: a hostile font falls back");
         let rows = texts_json(&mut f.h, f.page);
@@ -685,10 +686,11 @@ fn one_transaction_per_change_and_the_page_redraws() {
     assert_eq!(tag_field(&mut f.h, "weight").as_deref(), Some("regular"));
     let tag = textstyle_kind(&v, "tag");
     assert_eq!((num(&tag["height"]), tag["weight"].clone(), tag["default"].clone()), (3.0, json!("regular"), json!(false)));
-    for (t, _) in drawn_value(&mut f.h, f.page, "-K01") {
-        assert_eq!(t.height, 3.0, "the open page redraws");
-        assert!(t.style.eq_ignore_ascii_case("Standard"), "{t:?}");
-    }
+    // The title of the contact table has its own style.
+    let tags = |f: &mut C, height: f64, style: &str| {
+        drawn_value(&mut f.h, f.page, "-K01").iter().filter(|(t, _)| t.height == height && t.style.eq_ignore_ascii_case(style)).count()
+    };
+    assert_eq!(tags(&mut f, 3.0, "Standard"), f.r1.len(), "the open page redraws");
     // The same values: nothing written.
     let head = f.h.head();
     let again = f.h.run("textstyle", json!({"kind": "tag", "height": 3, "weight": "regular"})).unwrap();
@@ -696,10 +698,7 @@ fn one_transaction_per_change_and_the_page_redraws() {
     // Undo restores both.
     f.h.cmdline("u");
     assert_eq!(model_parts(&f.h.doc()), model_parts(&before));
-    for (t, _) in drawn_value(&mut f.h, f.page, "-K01") {
-        assert_eq!(t.height, 2.0);
-        assert!(t.style.eq_ignore_ascii_case("ECAD-BOLD"));
-    }
+    assert_eq!(tags(&mut f, 2.5, "ECAD-BOLD"), f.r1.len());
     f.h.run("redo", Value::Null).unwrap();
     assert_eq!(tag_field(&mut f.h, "weight").as_deref(), Some("regular"));
     // `null` removes a field (back to default).
@@ -823,27 +822,21 @@ fn levels_symbol_device_page_project_narrowest_wins() {
     f.h.check();
 }
 
-/// Description and part number are hidden by default and shown under the tag when switched
-/// on; continuation names are hidden by default.
+/// Description and part number are shown under the tag from the start.
 #[test]
-fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
+fn description_and_part_number_stack_under_the_tag() {
     let mut f = fixture_c(0x7031_0502);
     f.h.run("setprop", json!({"device": f.k1.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
     f.h.run("partset", json!({"device": f.k1.hex(), "manufacturer": "Maker", "manufacturer_part_no": "LC1D09"})).unwrap();
-    let rows = texts_json(&mut f.h, f.page);
-    assert!(rows.iter().filter(|r| r["kind"] == "description" || r["kind"] == "manufacturer_part_no").all(|r| !shown(r)), "{rows:?}");
-    assert!(drawn_value(&mut f.h, f.page, "Pump contactor").is_empty());
-    one_tx(&mut f.h, "showtext", json!({"kind": "description", "show": "on", "device": f.k1.hex()}));
-    one_tx(&mut f.h, "showtext", json!({"kind": "manufacturer_part_no", "show": "on", "device": f.k1.hex()}));
     let rows = texts_json(&mut f.h, f.page);
     let tag = row_of(&rows, f.r1[0], "tag");
     let desc = row_of(&rows, f.r1[0], "description");
     let part = row_of(&rows, f.r1[0], "manufacturer_part_no");
     assert!(shown(desc) && shown(part), "{desc} {part}");
     assert_eq!(desc["value"], "Pump contactor");
-    assert_eq!(part["value"], "LC1D09");
-    // The description prints the same size as the tag.
-    assert_eq!(num(&desc["height"]), num(&tag["height"]));
+    assert_eq!(part["value"], "Maker LC1D09");
+    let heights = [tag, desc, part].map(|r| num(&r["height"]));
+    assert_eq!(heights, [2.5, 2.0, 1.5], "the tag is the largest, then the description");
     // Stacked under the tag: each line lower than the one before, the same justification.
     assert!(at(desc).1 < at(tag).1 && at(part).1 < at(desc).1, "{tag} {desc} {part}");
     assert_eq!(desc["justify"], tag["justify"]);
@@ -993,6 +986,9 @@ fn hidden_text_is_still_data() {
     for kind in ["tag", "point_label", "description", "manufacturer_part_no", "table_header"] {
         one_tx(&mut f.h, "showtext", json!({"kind": kind, "show": "off"}));
     }
+    for key in ["text.manufacturer.show", "text.device_location.show", "text.function.show"] {
+        one_tx(&mut f.h, "setdefault", json!({"key": key, "value": "no"}));
+    }
     assert!(texts_json(&mut f.h, f.page).iter().all(|r| !shown(r)));
     assert!(drawn_value(&mut f.h, f.page, "-K01").is_empty(), "nothing drawn");
     assert_eq!(reads(&mut f.h), before, "lists, reports and checks unchanged");
@@ -1063,71 +1059,46 @@ fn show_hidden(h: &mut H, on: bool) {
 // ---------------------------------------------------------------------------------------------
 // Placement
 
-/// A vertical contact's tag takes candidate 1 (left, top); with a wire through that
-/// box it moves to the next free candidate, clear of the wire.
+/// An upright contact's tag is at its left, its right edge towards the symbol, and stays there with a wire through it.
 #[test]
-fn a_tag_on_a_wire_moves_to_the_next_free_candidate() {
+fn a_tag_stays_left_of_its_symbol_with_a_wire_through_it() {
     let mut h = H::new(0x7031_0901);
     let page = h.first_page();
     let n = place(&mut h, "no", (100.0, 150.0));
     let rn = rep_of(&mut h, &n);
     let rows = texts_json(&mut h, page);
     let t = row_of(&rows, rn, "tag");
-    assert_eq!(t["justify"], "RT", "candidate 1 of a vertical symbol: left, top, right-justified: {t}");
-    assert_eq!(t["overlaps"], json!(false));
-    let b1 = bx(t);
-    assert!(b1.1.0 < 100.0, "left of the symbol: {t}");
-    // A free wire through the middle of that box, ending short of the symbol.
-    let y = (b1.0.1 + b1.1.1) / 2.0;
-    h.run("wire", json!({"points": pts(&[(b1.0.0 - 10.0, y), (b1.1.0 + 0.4, y)])})).unwrap();
+    assert_eq!((&t["justify"], &t["overlaps"]), (&json!("RT"), &json!(false)), "{t}");
+    let b = bx(t);
+    assert!(b.1.0 < 100.0, "left of the symbol: {t}");
+    let y = (b.0.1 + b.1.1) / 2.0;
+    h.run("wire", json!({"points": pts(&[(b.0.0 - 10.0, y), (b.1.0 + 0.4, y)])})).unwrap();
     let rows = texts_json(&mut h, page);
-    let t2 = row_of(&rows, rn, "tag");
-    let b2 = bx(t2);
-    assert_ne!(b2, b1, "moved off the wire: {t2}");
-    assert_eq!(t2["overlaps"], json!(false), "{t2}");
-    let wire_box = ((b1.0.0 - 10.0, y - 0.3), (b1.1.0 + 0.4, y + 0.3));
-    assert!(!overlap(b2, wire_box), "clear of the wire and its 0.3 mm: {t2}");
-    assert_eq!(t2["moved"], json!(false));
+    let after = row_of(&rows, rn, "tag");
+    assert_eq!((bx(after), &after["moved"]), (b, &json!(false)), "{after}");
     h.check();
 }
 
-/// Neighbouring tags never overlap when a free candidate exists: contacts 10 mm apart
-/// in a row, and a horizontal row of coils.
+/// Every symbol of a row has its tag in the same place beside it, upright or level.
 #[test]
-fn neighbouring_tags_do_not_overlap() {
+fn every_symbol_of_a_row_has_its_tag_in_the_same_place() {
     let mut h = H::new(0x7031_0902);
     let page = h.first_page();
-    for i in 0..6 {
-        place(&mut h, "no", (100.0 + 10.0 * f64::from(i), 150.0));
-    }
-    for i in 0..4 {
-        h.run("place", json!({"symbol": "coil", "at": [100.0 + 30.0 * f64::from(i), 60.0], "rotation": 90})).unwrap();
-    }
+    let mut rows_of = |turn: i32, y: f64| -> Vec<(f64, RepresentationId)> {
+        (0..4)
+            .map(|i| {
+                let x = 100.0 + 10.0 * f64::from(i);
+                let v = h.run("place", json!({"symbol": "no", "at": [x, y], "rotation": turn})).unwrap();
+                (x, rep_of(&mut h, &v))
+            })
+            .collect()
+    };
+    let (upright, level) = (rows_of(0, 150.0), rows_of(90, 60.0));
     let rows = texts_json(&mut h, page);
-    let tags: Vec<&Value> = rows.iter().filter(|r| r["kind"] == "tag" && shown(r)).collect();
-    assert_eq!(tags.len(), 10);
-    for (i, a) in tags.iter().enumerate() {
-        assert_eq!(a["overlaps"], json!(false), "{a}");
-        for b in &tags[i + 1..] {
-            assert!(!overlap(bx(a), bx(b)), "{a} overlaps {b}");
-        }
-        // Nor any connection point label.
-        for l in of_kind(&rows, "point_label").into_iter().filter(|l| shown(l)) {
-            assert!(!overlap(bx(a), bx(l)), "{a} overlaps label {l}");
-        }
+    for row in [upright, level] {
+        let off: Vec<(f64, f64)> = row.iter().map(|(_, r)| at(row_of(&rows, *r, "tag"))).zip(&row).map(|(p, (x, _))| (p.0 - x, p.1)).collect();
+        assert!(off.iter().all(|p| near(*p, off[0])), "{off:?}");
     }
-    // Horizontal symbols: candidate 1 above the box, centred. (A tag block is drawn as
-    // top-justified lines, so the row reports `CT`; the place is checked on the box.)
-    let coil_tags: Vec<&&Value> = tags.iter().filter(|r| at(r).1 > 55.0 && at(r).1 < 90.0).collect();
-    assert_eq!(coil_tags.len(), 4, "{coil_tags:?}");
-    for t in coil_tags {
-        let (lo, hi) = bx(t);
-        let cx = (lo.0 + hi.0) / 2.0;
-        assert!((0..4).any(|i| (cx - (100.0 + 30.0 * f64::from(i))).abs() < 1e-6), "centred on its coil: {t}");
-        assert!(lo.1 > 60.0, "above the coil: {t}");
-        assert!(t["justify"].as_str().is_some_and(|j| j.starts_with('C')), "{t}");
-    }
-    h.check();
 }
 
 /// Placement does not depend on the order the symbols were made (reading order rule).
@@ -1159,6 +1130,8 @@ fn placement_does_not_depend_on_op_order() {
 fn a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
     let mut f = fixture_c(0x7031_1001);
     let rep = f.r1[1];
+    // With the coil's place at the contact's other side, the tag is the whole of the block.
+    f.h.run("setdefault", json!({"key": "text.place.side", "value": "across"})).unwrap();
     let v = one_tx(&mut f.h, "textplace", json!({"representation": rep.hex(), "kind": "tag", "at": [165, 215], "justify": "lb"}));
     assert_eq!(v["changed"], json!(true), "{v}");
     assert!(last_label(&mut f.h).starts_with("Place tag"), "{}", last_label(&mut f.h));
@@ -1592,7 +1565,7 @@ fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
         ("text.run.align", 1.0),
         ("text.run.gap", 15.0),
         ("text.tag.gap", 0.6),
-        ("text.line_pitch", 1.25),
+        ("text.line_pitch", 1.4),
         ("text.wire_clearance", 0.3),
         ("text.bold_stroke_weight", 0.35),
     ] {

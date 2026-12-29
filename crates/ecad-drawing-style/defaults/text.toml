@@ -11,11 +11,11 @@
 "text.tag.show.strip" = "first"
 "text.tag.show.plc" = "first"
 "text.point_label.show" = "yes"
-"text.description.show" = "no"
-"text.manufacturer_part_no.show" = "no"
-"text.manufacturer.show" = "no"
-"text.device_location.show" = "no"
-"text.function.show" = "no"
+"text.description.show" = "yes"
+"text.manufacturer_part_no.show" = "yes"
+"text.manufacturer.show" = "yes"
+"text.device_location.show" = "differs"
+"text.function.show" = "differs"
 "text.place.side" = "under"
 "text.continuation_name.show" = "yes"
 "text.reference.show" = "yes"
@@ -34,14 +34,14 @@ weight = "regular"
 colour = "none"
 
 [styles.text.tag]
-height = 2.0
+height = 2.5
 weight = "bold"
 
 [styles.text.point_label]
 height = 1.8
 weight = "regular"
 
-# A symbol's description and rating print the same size as its tag (about 2.75 mm on paper).
+# A symbol's description and rating print smaller than its tag, and larger than the small lines under them.
 [styles.text.description]
 height = 2.0
 weight = "regular"

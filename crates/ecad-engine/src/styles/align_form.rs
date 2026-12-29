@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_canvas::doc::{Entity, Handle};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
-use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::styles::commands::align::{Aligntags, AligntagsParams, Plan, TagAt, Tags, Way};
 use ecad_model::{Document, Primitive, Pt, RepresentationId, Subject, Word};
 
@@ -50,8 +49,7 @@ fn hit(doc: &Document, map: &HandleMap, tags: &Tags, h: Handle) -> Option<Hit> {
         return tags.on_line(rep).find(|t| t.place.or(t.leg) == number).map(Hit::Tag);
     }
     if let Some((rep, of)) = map.tag_text_of(h) {
-        let block = matches!(of, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo);
-        return block.then_some(Hit::Tag(TagAt::device(rep)));
+        return of.in_tag_block().then_some(Hit::Tag(TagAt::device(rep)));
     }
     let Some(Mapped::Item(i)) = map.get(h) else { return None };
     let (rep, r) = doc.representation_of_item(i)?;

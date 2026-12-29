@@ -13,7 +13,9 @@ use crate::defaults::text as d;
 use crate::text::{default_family, kind_font, own_style, own_style_of, style_of, text_shown, text_style, text_style_at};
 use ecad_model::LengthUnit;
 use ecad_model::document::sheet::{Margins, SheetSpec, height_mm};
-use ecad_model::look::{FrameBlock, FrameDraw, FrameText, OwnStyle, Shown, TextDraw, TextKind, TextMetrics, TextStyle, TextTarget};
+use ecad_model::look::{
+    FrameBlock, FrameDraw, FrameText, OwnStyle, PlaceSide, Shown, SmallLines, TextDraw, TextKind, TextMetrics, TextStyle, TextTarget,
+};
 use ecad_model::objects::styles::text::Weight;
 use ecad_model::registry::Scope;
 use ecad_model::{PageId, StyleRef};
@@ -42,6 +44,14 @@ impl<M: TextMetrics> ecad_model::look::Look for FontLook<M> {
 
     fn shown(&self, doc: &Document, target: TextTarget, kind: TextKind) -> Shown {
         text_shown(doc, target, kind)
+    }
+
+    fn small_lines(&self, doc: &Document, target: TextTarget, first: bool) -> SmallLines {
+        crate::text::small_lines(doc, target, first)
+    }
+
+    fn place_side(&self, doc: &Document) -> PlaceSide {
+        ecad_model::registry::resolve(doc, &d::PLACE_SIDE, Scope::project()).choice().unwrap_or_default()
     }
 
     fn frame_text(&self, doc: &Document) -> FrameText {

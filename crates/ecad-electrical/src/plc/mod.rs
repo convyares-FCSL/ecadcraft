@@ -592,7 +592,6 @@ pub fn caption_text(
         },
         shown,
         moved: false,
-        overlaps: false,
     })
 }
 
@@ -837,7 +836,6 @@ pub(crate) fn channel_texts(
             },
             shown,
             moved: false,
-            overlaps: false,
         });
     };
     // Shown or hidden as its own kind of text (`text.channel_number.show`, applied by the caller), apart from the pins.

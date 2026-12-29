@@ -40,17 +40,20 @@ cable's end, and for **Move to…** and **Merge into…** in Devices ▸ Structu
 A symbol in a box, or on a page, of its own location shows no location: on a page of `+CP1`, everything in
 `+CP1` reads `-K01`. The same goes for the function. The box decides where the symbol is in one; else its page does.
 
-Where they differ, the tag says so: a contact of `-K01` (`=F1+CP1`) drawn on a page whose function is `=F2` and
-location `+CP2` reads `=F1+CP1-K01`. How much it says is the project's choice, in Settings ▸ Tags and numbering:
-**Location on the drawing's tags** and **Function on the drawing's tags**, each one of
+Where they differ, the symbol says so on the last line beside it, the location and then the function: a contact of
+`-K01` (`=F1+CP1`) drawn on a page whose function is `=F2` and location `+CP2` has `+CP1 =F1` there. It is the full
+designation, `+SITE+ROOM+CP1`.
+
+A project can print them in the tag instead, in Settings ▸ Tags and numbering, **Tag at a symbol**:
 
 | Choice | A device in `+SITE+ROOM+CP1`, drawn elsewhere |
 | --- | --- |
-| `full` (the default) | `+SITE+ROOM+CP1-K01` |
-| `local` | its own level only: `+CP1-K01` |
-| `none` | never a location: `-K01` |
+| `tag` (the start value) | `-K01`, with `+SITE+ROOM+CP1` on its last line |
+| `full` | `+SITE+ROOM+CP1-K01`, and no line for it |
 
-Typed: `setdefault {"key": "tags.location", "value": "local"}`, and `tags.function` for the function. Box labels,
+Typed: `setdefault {"key": "tags.form", "value": "full"}`. Whether each is printed at all is a choice of its own:
+`text.device_location.show` and `text.function.show`, each `differs` (the start value), `yes` (also where the page or box
+says the same) or `no`. Only what is printed changes, never where a device is. Box labels,
 title blocks, lists, reports and the card you see over a symbol always give the whole of it.
 
 ## Levels

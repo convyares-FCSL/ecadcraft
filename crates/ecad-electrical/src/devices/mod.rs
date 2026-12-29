@@ -17,6 +17,7 @@
 //!
 //! This module builds ops and words; it commits nothing and holds no UI.
 
+pub(crate) mod beside;
 pub mod commands;
 pub mod device_list;
 pub mod hover;
