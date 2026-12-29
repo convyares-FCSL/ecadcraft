@@ -75,7 +75,7 @@ impl TableSource for List {
 }
 
 /// The name of a test, or that it has none.
-pub(super) fn named(name: &str) -> &str {
+pub(in crate::simulation) fn named(name: &str) -> &str {
     if name.trim().is_empty() { tr!("simulation.tests.unnamed") } else { name }
 }
 

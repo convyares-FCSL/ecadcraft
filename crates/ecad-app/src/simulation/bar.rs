@@ -1,15 +1,17 @@
 //! The line over the page of a trial: that it runs and since when, what went wrong and why, what nothing feeds with a field for the
-//! supply, how a test goes, and what a click does.
+//! supply, what is dead because nothing says what a device does, how a test goes, and what a click does.
 
 use ecad_electrical::circuits::simulation::model::Thing;
+use ecad_electrical::circuits::simulation::read::Behind;
+use ecad_electrical::circuits::simulation::setup::kinds::can_be;
 use ecad_engine::Project;
 use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::things::Happened;
-use ecad_model::{PageId, Pt};
+use ecad_model::{DeviceId, PageId, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::prim;
-use ecad_widgets::tokens::{line, radius, size, space, ui_type};
+use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use super::paint::is_strong;
@@ -29,7 +31,7 @@ const TEST: &str = "ecad.simulation.line.test";
 pub(crate) const SUPPLY: &str = "ecad.simulation.supply";
 /// Most of what else is wrong listed under the pointer.
 const LISTED: usize = 20;
-/// Most potentials named in the line.
+/// Most potentials, and most dead devices, named in the line.
 const NAMED: usize = 5;
 
 /// One thing that is wrong, as the line says it.
@@ -102,6 +104,30 @@ impl Said {
     }
 }
 
+/// A device that nothing is known of, with what is dead only because of it.
+#[derive(Debug, Clone)]
+pub(crate) struct Dead {
+    device: DeviceId,
+    name: String,
+    behind: Vec<String>,
+    /// A kind can be given to it.
+    can_give: bool,
+}
+
+/// What of the drawing is dead because of devices that nothing is known of, from the supply on.
+pub(crate) fn dead(p: &Project, t: &Trial) -> Vec<Dead> {
+    let named = |b: &Behind| {
+        let device = t.run().circuit().devices.get(b.device.0)?.id;
+        Some(Dead {
+            device,
+            name: t.name(Thing::Part(b.device)),
+            behind: b.dead.iter().map(|part| t.name(Thing::Part(*part))).collect(),
+            can_give: !can_be(p.ledger.document(), device).is_empty(),
+        })
+    };
+    t.read().behind.iter().filter_map(named).collect()
+}
+
 /// The line between frames.
 #[derive(Debug, Default)]
 pub(crate) struct Bar {
@@ -111,6 +137,8 @@ pub(crate) struct Bar {
     refused: Option<String>,
     /// The field is open though a supply is assumed: to give another.
     is_changing: bool,
+    /// What is dead since the trial began, until a person has read it.
+    pub(crate) dead: Vec<Dead>,
 }
 
 /// What a person asked of the line.
@@ -119,6 +147,9 @@ enum Asked {
     Change,
     GoTo(Option<(PageId, Pt)>),
     Run,
+    Give(DeviceId),
+    /// What is dead was read.
+    Read,
 }
 
 impl App {
@@ -171,6 +202,8 @@ impl App {
             Some(Asked::Change) => self.simulation.bar.is_changing = true,
             Some(Asked::GoTo(place)) => self.go_to_simulated(place),
             Some(Asked::Use) => self.use_supply(),
+            Some(Asked::Give(device)) => self.open_kind(device),
+            Some(Asked::Read) => self.simulation.bar.dead.clear(),
             None => {}
         }
     }
@@ -251,6 +284,10 @@ impl App {
             }
             return (used || entered).then_some(Asked::Use);
         }
+        let is_free = !self.simulation.is_cutting && !self.simulation.now.is_testing;
+        if let Some(first) = bar.dead.first().filter(|_| is_free) {
+            return self.line_of_dead(ui, first);
+        }
         if !unfed.is_empty() {
             words(ui, &tr!("simulation.line.unfed_still", lines = named(unfed)), ui_type::BODY, s.text);
         } else if self.simulation.is_cutting {
@@ -269,6 +306,35 @@ impl App {
                     asked = Some(Asked::Change);
                 }
             }
+        });
+        asked
+    }
+
+    /// Says what is dead because of the `first` device that nothing is known of, with the way to say what it is.
+    fn line_of_dead(&self, ui: &mut egui::Ui, first: &Dead) -> Option<Asked> {
+        let s = ecad_widgets::SHELL;
+        let all = &self.simulation.bar.dead;
+        let says = |of: &Dead| tr!("simulation.line.dead", name = of.name.clone(), dead = named(&of.behind));
+        let mut asked = None;
+        // The buttons first, so that a long list is cut and not they.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add(prim::IconButton::new(Icon::Close, tr!("simulation.line.dead_read"))).clicked() {
+                asked = Some(Asked::Read);
+            }
+            if first.can_give && ui.add(prim::Button::new(tr!("simulation.kind.give")).kind(prim::Kind::Primary).small()).clicked() {
+                asked = Some(Asked::Give(first.device));
+            }
+            let font = |style| ecad_widgets::fonts::font(ui.ctx(), style);
+            let (small, body) = (font(ui_type::BODY), font(ui_type::BODY_EMPHASIS));
+            if all.len() > 1 {
+                let rest = all.iter().skip(1).take(LISTED).map(says).collect::<Vec<_>>().join("\n");
+                let more = tr!("simulation.line.more", n = all.len() - 1);
+                ui.add(egui::Label::new(RichText::new(more).font(small).color(ecad_widgets::color(s.text_2)))).on_hover_text(rest);
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let shown = ui.add(egui::Label::new(RichText::new(says(first)).font(body).color(ecad_widgets::color(s.text))).truncate());
+                ecad_widgets::live::announce_new(&shown.ctx, LINE, &says(first));
+            });
         });
         asked
     }

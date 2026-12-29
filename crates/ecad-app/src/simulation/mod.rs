@@ -7,6 +7,7 @@
 //!   stays. While there is one the engine refuses every change of the project.
 //! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
 //!   selected and nothing is drawn.
+//! - What a device does that the drawing does not say it of is given by a person ([`kind`]).
 //! - The line over the page ([`bar`]) says what goes on; the right panel ([`panel`]) has **Operate** and **Watch** ([`lists`])
 //!   and a test built step by step ([`script`]); the [`graph`] at the foot of the page has what things did over time.
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
@@ -15,6 +16,7 @@
 
 pub(crate) mod bar;
 pub mod graph;
+pub(crate) mod kind;
 pub mod lists;
 mod load;
 pub(crate) mod looks;
@@ -101,6 +103,8 @@ pub struct Simulation {
     pub(crate) graph: graph::Graph,
     /// Large, and moved with the rest: on the heap.
     pub(crate) manage: Box<manage::Manage>,
+    /// The form of a kind, while it is open.
+    giving: Option<Box<kind::Giving>>,
     /// What was clicked on the page last.
     last: Option<Thing>,
     lists: lists::Lists,
@@ -136,6 +140,7 @@ impl Default for Simulation {
             script: Default::default(),
             graph: Default::default(),
             manage: Default::default(),
+            giving: None,
             last: None,
             lists: Default::default(),
             scene: None,
@@ -246,6 +251,7 @@ impl App {
         self.read_kept();
         self.manage_goes_on(ctx);
         self.ask_about_tests(ctx);
+        self.give_a_kind(ctx);
         if self.simulation.is_on && !there {
             // The project ended it: another state of it is shown, or another project.
             self.forget_simulation();
@@ -355,6 +361,9 @@ impl App {
                 self.simulation.kinds.clone_from(&setup.kinds);
                 self.simulation.began = self.simulation_view().setup;
                 self.simulation.serial += 1;
+                // What the last one did makes room for this one.
+                self.simulation.graph.over = None;
+                self.simulation.bar.dead = self.trial(bar::dead).unwrap_or_default();
                 self.read_simulation();
                 self.check_script();
             }
@@ -363,8 +372,12 @@ impl App {
         }
     }
 
-    /// Ends the trial.
+    /// Ends the trial. What the graph has of it stays until the next one begins.
     pub(crate) fn stop_simulation(&mut self) {
+        let rows = self.simulation_view().graph;
+        if let Some(over) = self.trial(|_, t| t.recorded(&rows)) {
+            self.simulation.graph.over = over;
+        }
         self.trial_mut(Project::stop_trial);
         self.forget_simulation();
     }
@@ -382,6 +395,7 @@ impl App {
             script: script::Editor { at: None, ..was.script },
             graph: was.graph,
             manage: was.manage,
+            giving: was.giving,
             ..Default::default()
         };
         self.simulation.bar.supply = was.bar.supply;
@@ -511,6 +525,6 @@ static NO_COLOURS: BTreeMap<PotentialId, Color> = BTreeMap::new();
 
 /// `own`, and those of `under` for what `own` does not speak of.
 fn kinds_over(own: &[GivenKind], under: &[GivenKind]) -> Vec<GivenKind> {
-    let more = under.iter().filter(|kind| !own.iter().any(|o| o.of == kind.of));
+    let more = under.iter().filter(|given| !own.iter().any(|o| kind::is_same(&o.of, &given.of)));
     own.iter().chain(more).cloned().collect()
 }

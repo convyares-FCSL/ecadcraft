@@ -9,6 +9,7 @@ use eframe::egui::{PointerButton, Rect, Role, pos2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use super::kind::{RELAY, STOP};
 use super::script::PUMP;
 use super::stage::{BREAKER, START, Stage, WIRE};
 use crate::canvas::mouse::shot;
@@ -393,4 +394,115 @@ impl Stage {
         let n = at.len() as f64;
         [at.iter().map(|p| p.x).sum::<f64>() / n, at.iter().map(|p| p.y).sum::<f64>() / n]
     }
+}
+
+/// The form of a kind for a safety relay, an emergency stop, a selector and a load, how its contacts are tried, what is dead without it, and
+/// what was given.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_a_kind_that_is_given() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::new(theme);
+        let others = s.own_page();
+        let page = s.safety_page();
+        s.enter();
+        s.show(page);
+        s.run_fed();
+        s.aside();
+        s.take(&to, &format!("80-dead-behind-it-{name}"));
+        s.click_with(RELAY, PointerButton::Secondary);
+        s.wait(2);
+        s.take(&to, &format!("81-right-click-{name}"));
+        s.h.get_by_role_and_label(Role::Row, "Give it a kind\u{2026}").click();
+        s.wait(2);
+        s.take(&to, &format!("82-relay-proposed-one-point-missing-{name}"));
+        s.pick("Reset, 2", "S12");
+        s.take(&to, &format!("83-relay-right-at-rest-{name}"));
+        s.h.get_by_label("In").click();
+        s.wait(1);
+        s.take(&to, &format!("84-relay-right-in-{name}"));
+        s.pick("Contact 1, point 2", "24");
+        s.pick("Feedback loop, 1", "41");
+        s.take(&to, &format!("85-relay-wrong-{name}"));
+        s.pick("Feedback loop, 1", "\u{2014}");
+        s.pick("Contact 1, point 2", "14");
+        s.h.get_by_role_and_label(Role::Button, "Use").click();
+        s.wait(2);
+        s.open_form(STOP);
+        s.take(&to, &format!("86-emergency-stop-{name}"));
+        s.h.get_by_role_and_label(Role::Button, "Use").click();
+        s.wait(2);
+        s.click([95.0, 200.0]);
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("87-it-runs-{name}"));
+        s.show(others);
+        s.open_form([100.0, 170.0]);
+        s.h.get_by_label("Selector with positions").click();
+        s.wait(1);
+        s.h.get_by_label("Its positions").click();
+        s.wait(1);
+        s.h.get_by_label("Its positions").type_text("3");
+        s.wait(1);
+        for (n, position) in [(0, "1"), (1, "2")] {
+            s.h.get_all_by_role_and_label(Role::CheckBox, position).nth(n).unwrap().click();
+            s.wait(1);
+        }
+        s.take(&to, &format!("88-selector-{name}"));
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.wait(1);
+        s.open_form([200.0, 170.0]);
+        s.h.get_by_label("Other load").click();
+        s.wait(1);
+        s.take(&to, &format!("89-load-{name}"));
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.wait(1);
+        s.tab(ecad_app::shell::Tab::Manage);
+        s.aside();
+        s.take(&to, &format!("90-given-kinds-{name}"));
+    }
+}
+
+/// The graph after Stop.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_the_graph_after_stop() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::DARK, "dark"), (Theme::LIGHT, "light")] {
+        let mut s = Stage::new(theme);
+        s.page("Control");
+        s.enter();
+        s.run_fed();
+        s.add_to_graph(START, "Add to graph: on or off");
+        s.add_to_graph(super::graph::COIL, "Add to graph: on or off");
+        s.wait(10);
+        s.click(START);
+        s.wait(35);
+        s.press_ribbon(SimulationRun::Stop);
+        let first = s.on_graph("-S02", 1_000.0, 0.0);
+        s.click_graph(first);
+        s.aside();
+        s.wait(1);
+        s.take(&to, &format!("91-graph-after-stop-{name}"));
+    }
+}
+
+/// The form in the smallest window.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_a_kind_in_a_small_window() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    let mut s = Stage::new(Theme::LIGHT);
+    let page = s.safety_page();
+    s.enter();
+    s.show(page);
+    s.run_fed();
+    s.open_form(RELAY);
+    s.h.set_size(eframe::egui::vec2(900.0, 560.0));
+    s.wait(2);
+    s.take(&to, "92-relay-in-the-smallest-window");
 }

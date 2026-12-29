@@ -21,6 +21,7 @@
 
 pub mod batch;
 pub mod drawn;
+pub mod given;
 pub mod graph;
 pub mod results;
 pub mod tests;

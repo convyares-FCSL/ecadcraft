@@ -9,10 +9,13 @@
 //! - Nothing of it is in the project: it is the window's own state on this computer.
 
 mod form;
+mod given;
 pub(crate) mod results;
 mod settings;
 mod step_table;
 mod tests_part;
+
+pub(super) use tests_part::named;
 
 use std::sync::Arc;
 use std::time::Duration;

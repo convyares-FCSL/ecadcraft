@@ -222,13 +222,13 @@ impl Stage {
         page
     }
 
-    fn arrow_over(&mut self, page: PageId, name: &str, tag: &str, label: &str, y: f64) {
+    pub(super) fn arrow_over(&mut self, page: PageId, name: &str, tag: &str, label: &str, y: f64) {
         let to = self.pin(page, tag, label);
         self.run("place", json!({"symbol": "continuation", "at": [to[0], y], "rotation": 180, "name": name}));
         self.run("wire", json!({"points": [[to[0], y], to]}));
     }
 
-    fn arrow_under(&mut self, page: PageId, name: &str, tag: &str, label: &str, y: f64) {
+    pub(super) fn arrow_under(&mut self, page: PageId, name: &str, tag: &str, label: &str, y: f64) {
         let from = self.pin(page, tag, label);
         self.run("place", json!({"symbol": "continuation", "at": [from[0], y], "name": name}));
         self.run("wire", json!({"points": [from, [from[0], y]]}));

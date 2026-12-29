@@ -5,10 +5,11 @@ use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::page::{Box2, Offer};
 use ecad_electrical::circuits::simulation::record::Shown;
 use ecad_electrical::circuits::simulation::run::{Act, Open, Why};
+use ecad_electrical::circuits::simulation::setup::kinds::can_be;
 use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
-use ecad_model::{PageId, Pt};
+use ecad_model::{DeviceId, PageId, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
 use ecad_widgets::prim::{self, Button};
@@ -56,6 +57,9 @@ struct Under {
     has_more: bool,
     /// What the drawing does not say of it, and what follows.
     unknown: Vec<String>,
+    /// The device it is, and whether nothing says what that does.
+    device: Option<DeviceId>,
+    is_grey: bool,
 }
 
 /// The list a right-click opened.
@@ -69,6 +73,8 @@ struct Menu {
     /// What of it can be put on the graph and is not there.
     graph: Vec<Shown>,
     is_off: bool,
+    /// The device whose kind can be given, and whether one is given already.
+    give: Option<(DeviceId, bool)>,
     why: Option<Reason>,
     /// The values it takes, the one being typed, and why it was refused.
     takes: Option<Span>,
@@ -80,7 +86,16 @@ struct Menu {
 #[derive(Debug, Clone)]
 struct Reason {
     says: String,
-    open: Vec<(String, Option<(PageId, Pt)>)>,
+    open: Vec<Between>,
+}
+
+/// One thing that is open on the way.
+#[derive(Debug, Clone)]
+struct Between {
+    name: String,
+    place: Option<(PageId, Pt)>,
+    /// It is a device that nothing is known of, and that a kind can be given to.
+    give: Option<DeviceId>,
 }
 
 /// What the mouse does between frames.
@@ -122,6 +137,7 @@ enum Chosen {
     Graph(Shown),
     Why,
     GoTo(Option<(PageId, Pt)>),
+    Give(DeviceId),
 }
 
 impl App {
@@ -201,14 +217,18 @@ impl App {
                 let Thing::Part(part) = thing else { return false };
                 matches!(t.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()), Some(Kind::Passthrough))
             };
+            let of = if let Thing::Part(part) = thing { t.run().circuit().devices.get(part.0) } else { None };
+            let is_grey = of.is_some_and(|d| d.kind.is_none());
             Under {
                 thing,
                 at,
+                device: of.map(|d| d.id),
+                is_grey,
                 name: t.name(thing),
                 words: p.trial_words(thing),
                 reading: t.reading(thing).filter(|_| !joins(thing)).map(|r| words::reading(&r)),
                 click: click.map(|o| words::offer(o, t.takes(thing).as_ref())),
-                has_more: offers.len() > usize::from(click.is_some()) || t.answers(thing),
+                has_more: offers.len() > usize::from(click.is_some()) || t.answers(thing) || is_grey,
                 unknown,
             }
         })
@@ -277,7 +297,12 @@ impl App {
         self.simulation.last = Some(thing);
         let on_list = |list: List| view.own(list).is_none() && self.simulation.lists.of(list).iter().any(|r| r.thing == thing);
         let (can_operate, can_watch) = (can_operate && !on_list(List::Operate), can_watch && !on_list(List::Watch));
-        self.simulation.mouse.menu = Some(Menu { at, under, offers, can_operate, can_watch, graph, is_off, why: None, takes, typed, refused: None });
+        let of = under.device.filter(|device| self.can_give(*device));
+        let kinds = self.simulation.kinds.clone();
+        let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
+        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
+        let menu = Menu { at, under, offers, can_operate, can_watch, graph, is_off, give, why: None, takes, typed, refused: None };
+        self.simulation.mouse.menu = Some(menu);
     }
 
     /// Puts `thing` on a list, which is a person's own from then on.
@@ -315,7 +340,10 @@ impl App {
                         if words.is_empty() { name } else { format!("{name}  {words}") }
                     }
                 };
-                (name, p.trial_open_place(o, near))
+                let part = if let Open::NotKnown(part) = o { Some(part) } else { None };
+                let device = part.and_then(|part| t.run().circuit().devices.get(part.0)).map(|d| d.id);
+                let give = device.filter(|device| !can_be(p.ledger.document(), *device).is_empty());
+                Between { name, place: p.trial_open_place(o, near), give }
             };
             Some(Reason { says: says.to_string(), open: open.into_iter().map(named).collect() })
         })
@@ -386,13 +414,30 @@ impl App {
                     match &menu.why {
                         Some(why) => {
                             prim::body(ui, &why.says, false);
-                            for (name, place) in &why.open {
+                            for Between { name, place, give } in &why.open {
+                                let go = |ui: &mut egui::Ui| place.is_some() && link(ui, tr!("cables.manager.go_to")).clicked();
+                                let Some(device) = give else {
+                                    ui.horizontal(|ui| {
+                                        ui.set_min_height(size::CONTROL);
+                                        if go(ui) {
+                                            chosen = Some(Chosen::GoTo(*place));
+                                        }
+                                        prim::body(ui, name, false);
+                                    });
+                                    continue;
+                                };
+                                // What is done about it stands under its name.
+                                ui.add_space(space::S);
+                                ui.add(egui::Label::new(name.as_str()).wrap());
                                 ui.horizontal(|ui| {
                                     ui.set_min_height(size::CONTROL);
-                                    if place.is_some() && link(ui, tr!("cables.manager.go_to")).clicked() {
+                                    ui.spacing_mut().item_spacing.x = space::L;
+                                    if go(ui) {
                                         chosen = Some(Chosen::GoTo(*place));
                                     }
-                                    prim::body(ui, name, false);
+                                    if link(ui, tr!("simulation.kind.give")).clicked() {
+                                        chosen = Some(Chosen::Give(*device));
+                                    }
                                 });
                             }
                         }
@@ -444,6 +489,10 @@ impl App {
                 self.simulation.mouse.menu = None;
                 self.go_to_simulated(place);
             }
+            Some(Chosen::Give(device)) => {
+                self.simulation.mouse.menu = None;
+                self.open_kind(device);
+            }
             None => {}
         }
     }
@@ -480,6 +529,12 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
             ui.separator();
         }
     };
+    // A device that lets nothing through is of no use until it has a kind: that comes first.
+    let give = menu.give.filter(|_| menu.under.is_grey);
+    rule(ui, give.is_some());
+    if let Some((device, _)) = give.filter(|_| row(ui, tr!("simulation.kind.give"))) {
+        chosen = Some(Chosen::Give(device));
+    }
     rule(ui, menu.is_off);
     if menu.is_off && row(ui, tr!("simulation.why_off")) {
         chosen = Some(Chosen::Why);
@@ -512,6 +567,11 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
         if row(ui, &words) {
             chosen = Some(Chosen::Graph(*shown));
         }
+    }
+    let change = menu.give.filter(|_| !menu.under.is_grey);
+    rule(ui, change.is_some());
+    if let Some((device, _)) = change.filter(|_| row(ui, tr!("simulation.kind.change"))) {
+        chosen = Some(Chosen::Give(device));
     }
     chosen
 }

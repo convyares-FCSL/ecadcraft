@@ -12,7 +12,7 @@ use ecad_electrical::circuits::simulation::read::{Assumed, read_given, wrong_kin
 use ecad_electrical::circuits::simulation::record::{Shown, shown_of};
 use ecad_electrical::circuits::simulation::run::Run;
 use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, Wrong, steps_for};
-use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
+use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, can_be};
 use ecad_electrical::circuits::simulation::setup::{Setup, WrongSetup};
 use ecad_electrical::devices::tags;
 use ecad_model::connectivity::supply::Supply;
@@ -48,6 +48,8 @@ pub struct Grey {
     pub symbol: String,
     /// What the drawing does not say, and where to say it.
     pub missing: Vec<Unknown>,
+    /// A person can say what it does.
+    pub can_give: bool,
 }
 
 impl std::fmt::Debug for Drawn {
@@ -61,6 +63,10 @@ impl Drawn {
     pub fn new(doc: Arc<Document>, supply: Option<Supply>, kinds: &[GivenKind]) -> Drawn {
         let read = read_given(&doc, &Assumed { incoming: supply }, kinds);
         Drawn { named: Named::of(&doc, &read), run: Run::new(read.circuit, Figures::default()), doc, supply, kinds: kinds.to_vec() }
+    }
+
+    pub(super) fn doc(&self) -> &Document {
+        &self.doc
     }
 
     pub fn names(&self) -> &dyn Names {
@@ -132,7 +138,8 @@ impl Drawn {
             let name = tags::tag_shown_of(&self.doc, d.id).unwrap_or_else(|| self.named.name(Thing::Part(Part(i))));
             let symbol = tags::symbol_name(&self.doc, d.id).unwrap_or_default();
             let missing = d.unknown.clone();
-            out.push(Grey { device: d.id, name, words: tags::description(&self.doc, d.id), symbol, missing });
+            let can_give = !can_be(&self.doc, d.id).is_empty();
+            out.push(Grey { device: d.id, name, words: tags::description(&self.doc, d.id), symbol, missing, can_give });
         }
         out
     }

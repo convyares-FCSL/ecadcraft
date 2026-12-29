@@ -283,18 +283,22 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
 }
 
-/// Draw definition `d` fitted in `rect` in `ink`; `marks`: its points and slots too (hover).
-pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: Color32, marks: Option<(Color32, Color32)>) {
+/// Where definition `d` is on the screen when it is fitted in `rect`. `None`: there is no room for it.
+pub(crate) fn fitted(rect: Rect, d: &Definition) -> Option<crate::sketch::Place> {
     let (lo, hi) = symbols::graphics::bounds(d);
     let (w, h) = ((hi.x - lo.x).max(5.0), (hi.y - lo.y).max(5.0));
     let s = ((rect.width() as f64) / w).min((rect.height() as f64) / h).min(8.0);
-    if !s.is_finite() || s <= 0.0 {
-        return;
-    }
     let c = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
-    let at = |q: Pt| pos2(rect.center().x + ((q.x - c.x) * s) as f32, rect.center().y - ((q.y - c.y) * s) as f32);
+    let origin = pos2(rect.center().x - (c.x * s) as f32, rect.center().y + (c.y * s) as f32);
+    (s.is_finite() && s > 0.0).then_some(crate::sketch::Place { origin, scale: s as f32 })
+}
+
+/// Draw definition `d` fitted in `rect` in `ink`; `marks`: its points and slots too (hover).
+pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: Color32, marks: Option<(Color32, Color32)>) {
+    let Some(place) = fitted(rect, d) else { return };
+    let s = f64::from(place.scale);
+    let at = |q: Pt| place.to_screen(q);
     let st = Stroke::new(((0.35 * s) as f32).clamp(1.0, 2.0), ink);
-    let place = crate::sketch::Place { origin: at(Pt::new(0.0, 0.0)), scale: s as f32 };
     for g in &d.graphics {
         match g {
             Primitive::Text { at: a, height, value, .. } => {

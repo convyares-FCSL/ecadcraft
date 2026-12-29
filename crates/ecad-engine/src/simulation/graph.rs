@@ -5,8 +5,11 @@
 //! - A row is kept by what the project keeps of its thing ([`GraphRow`]), so that the next trial finds it again.
 //! - **A row is thinned, and no pulse is lost** ([`trace`]): of more changes than there is room for, the least and the most stay.
 //! - What is not known is a gap.
+//! - A trial that is over leaves what its rows did ([`Recorded`]), to be read, measured and saved as before ([`Graphed`]).
 //!
 //! Excluded: how the panel looks and what the mouse does there.
+
+use std::collections::BTreeSet;
 
 use craft_image_codecs::{ChannelLayout, EncodeOptions, Format, Image, encode};
 use ecad_canvas::doc::color::{Color, Rgb};
@@ -15,6 +18,7 @@ use ecad_canvas::geom::{PolyVertex, Vec2};
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::record::{Change, Record, Row, Shown, shown_of};
 use ecad_electrical::circuits::simulation::script::Measure;
+use ecad_electrical::reports::{Cell, Table, csv};
 use ecad_model::Pt;
 use serde::{Deserialize, Serialize};
 
@@ -49,11 +53,6 @@ impl Trial {
         shown_of(self.run(), thing)
     }
 
-    /// What the rows did since each was added.
-    pub fn record(&self) -> &Record {
-        &self.record
-    }
-
     /// Has the record these rows and no other. One that is new begins now; one whose thing the drawing has no more is left out.
     pub fn follow_rows(&mut self, rows: &[GraphRow]) {
         let wanted: Vec<(Thing, Shown)> = rows.iter().filter_map(|r| Some((self.thing_of(&r.thing)?, r.shown()))).collect();
@@ -70,10 +69,14 @@ impl Trial {
         record.take(run);
     }
 
-    /// The row of the record that `row` stands for.
-    pub fn row_of(&self, row: &GraphRow) -> Option<&Row> {
-        let thing = self.thing_of(&row.thing)?;
-        self.record.rows().iter().find(|r| r.thing == thing && r.shown == row.shown())
+    /// What `rows` did, to be kept when the trial is over. `None`: nothing was recorded of them.
+    pub fn recorded(&self, rows: &[GraphRow]) -> Option<Recorded> {
+        let place = |row: &GraphRow| {
+            let of = self.row_of(row)?;
+            Some((row.clone(), self.record.rows().iter().position(|r| (r.thing, r.shown) == (of.thing, of.shown))?))
+        };
+        let places: Vec<(GraphRow, usize)> = rows.iter().filter_map(place).collect();
+        (!places.is_empty()).then(|| Recorded { record: self.record.clone(), places })
     }
 
     /// Looks at the circuit as it stands now, where something is recorded.
@@ -88,6 +91,68 @@ impl Trial {
     pub(super) fn record_anew(&mut self) {
         let Trial { record, run, test, .. } = self;
         record.reset(test.as_ref().map_or(&*run, |t| t.run()));
+    }
+}
+
+/// What the rows of a graph did: of a trial, or of one that is over.
+pub trait Graphed {
+    /// What the rows did since each was added.
+    fn record(&self) -> &Record;
+
+    /// The row of the record that `row` stands for.
+    fn row_of(&self, row: &GraphRow) -> Option<&Row>;
+
+    /// `rows` as CSV, a column for each in this order, else as [`Record::to_csv`] has it.
+    fn csv(&self, rows: &[GraphRow], excel_safe: bool) -> String {
+        let rows: Vec<&Row> = rows.iter().filter_map(|row| self.row_of(row)).collect();
+        let times: BTreeSet<u64> = rows.iter().flat_map(|r| r.between(0, u64::MAX)).map(|c| c.at_ms).collect();
+        let plain = |text: String| Cell { text, flag: None, said: None };
+        let cell = |row: &&Row, ms: u64| {
+            let is = row.at(ms).filter(|c| !c.at_least).and_then(|c| c.is);
+            plain(is.map(|v| v.to_string()).unwrap_or_default())
+        };
+        let line = |ms: u64| std::iter::once(plain(ms.to_string())).chain(rows.iter().map(|r| cell(r, ms))).collect();
+        let table = |rows_of: Vec<Vec<Cell>>| Table {
+            headers: vec![""; rows.len() + 1],
+            rows: rows_of,
+            names: std::iter::once("time (ms)".to_string()).chain(rows.iter().map(|r| r.title())).map(Some).collect(),
+            units: Vec::new(),
+        };
+        // Only a name can be a formula: a figure below nothing is none. So the names are written guarded, and the figures as they are.
+        let names = csv(&table(Vec::new()), excel_safe);
+        let whole = csv(&table(times.into_iter().map(line).collect()), false);
+        let figures = whole.strip_prefix(csv(&table(Vec::new()), false).as_str()).unwrap_or_default();
+        names + figures
+    }
+}
+
+impl Graphed for Trial {
+    fn record(&self) -> &Record {
+        &self.record
+    }
+
+    fn row_of(&self, row: &GraphRow) -> Option<&Row> {
+        let thing = self.thing_of(&row.thing)?;
+        self.record.rows().iter().find(|r| r.thing == thing && r.shown == row.shown())
+    }
+}
+
+/// What the rows of a trial did that is over.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recorded {
+    record: Record,
+    /// Where each row is in the record.
+    places: Vec<(GraphRow, usize)>,
+}
+
+impl Graphed for Recorded {
+    fn record(&self) -> &Record {
+        &self.record
+    }
+
+    fn row_of(&self, row: &GraphRow) -> Option<&Row> {
+        let (_, place) = self.places.iter().find(|(kept, _)| kept == row)?;
+        self.record.rows().get(*place)
     }
 }
 

@@ -8,11 +8,11 @@
 //! - A click sets the first cursor, the next the second, a third begins again. Near a change of the row clicked, else of any row, the
 //!   cursor stands on the change.
 //! - The rows are asked for the time shown only.
+//! - After **Stop** the lines stay as they were until the next Run, to be read, measured and saved.
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::record::{Row, Shown};
-use ecad_engine::simulation::Trial;
-use ecad_engine::simulation::graph::{GraphRow, SHOT_LINE, Shot, ShotRow, height, mark_every, range, seconds, trace};
+use ecad_engine::simulation::graph::{GraphRow, Graphed, Recorded, SHOT_LINE, Shot, ShotRow, height, mark_every, range, seconds, trace};
 use ecad_engine::simulation::tests::{write_bytes, write_file};
 use ecad_model::palette::Color;
 use ecad_text_macros::tr;
@@ -85,6 +85,8 @@ pub(crate) struct Graph {
     failed: Option<String>,
     /// The trial and the rows the record has.
     follows: Option<(u64, Vec<GraphRow>)>,
+    /// What the rows did in the trial that was stopped last.
+    pub(super) over: Option<Recorded>,
 }
 
 impl Default for Graph {
@@ -99,6 +101,7 @@ impl Default for Graph {
             dragged: None,
             failed: None,
             follows: None,
+            over: None,
         }
     }
 }
@@ -172,7 +175,7 @@ fn cursor_inks() -> [Color; 2] {
 }
 
 /// The rows as they are over `time`, on lines `width` wide.
-fn lines(t: &Trial, rows: &[GraphRow], time: [u64; 2], width: f64, cursors: [Option<u64>; 2]) -> Vec<Line> {
+fn lines(t: &dyn Graphed, rows: &[GraphRow], time: [u64; 2], width: f64, cursors: [Option<u64>; 2]) -> Vec<Line> {
     let now = t.record().now_ms();
     let line = |(place, kept): (usize, &GraphRow)| {
         let row = t.row_of(kept)?;
@@ -205,6 +208,14 @@ fn nearest(row: &Row, ms: u64) -> Option<(u64, u64)> {
 }
 
 impl App {
+    /// Reads what the rows did: of the trial, or of the one that was stopped last. `None`: there is neither.
+    fn graphed<R>(&mut self, f: impl FnOnce(&dyn Graphed) -> R) -> Option<R> {
+        if self.simulation.is_on {
+            return self.trial(|_, t| f(t));
+        }
+        self.simulation.graph.over.as_ref().map(|over| f(over))
+    }
+
     /// The part of `clear` that the graph leaves.
     pub(crate) fn clear_of_graph(&self, clear: Rect) -> Rect {
         let graph = &self.simulation.graph;
@@ -245,7 +256,8 @@ impl App {
         let done = match file {
             GraphFile::Csv => {
                 // As every CSV of the program: no cell is read as a formula.
-                let text = self.trial(|_, t| t.record().to_csv(true));
+                let rows = self.simulation_view().graph;
+                let text = self.graphed(|t| t.csv(&rows, true));
                 text.map(|text| write_file(path, &text))
             }
             GraphFile::Picture => self.graph_shot().map(|shot| shot.png().and_then(|png| write_bytes(path, &png))),
@@ -258,7 +270,7 @@ impl App {
         let rows = self.simulation_view().graph;
         let (cursors, time) = (self.simulation.graph.cursors, self.graph_time()?);
         let time = [time[0].max(0.0) as u64, time[1].ceil() as u64];
-        let made = self.trial(|_, t| lines(t, &rows, time, SHOT_LINE, cursors))?;
+        let made = self.graphed(|t| lines(t, &rows, time, SHOT_LINE, cursors))?;
         let row = |l: Line| {
             let [first, second] = l.at;
             ShotRow { name: l.name, what: l.what, values: [l.now, first, second], range: l.range, lines: l.lines }
@@ -268,7 +280,7 @@ impl App {
 
     /// The time shown, from and to.
     fn graph_time(&mut self) -> Option<[f64; 2]> {
-        let now = self.trial(|_, t| t.run().now_ms())? as f64;
+        let now = self.graphed(|t| t.record().now_ms())? as f64;
         let graph = &self.simulation.graph;
         let to = graph.back_to.map_or(now, |to| to.min(now)).max(graph.span_ms);
         Some([to - graph.span_ms, to])
@@ -346,10 +358,14 @@ impl App {
     /// The line over the rows: what the cursors say, and the buttons.
     fn graph_head(&self, ui: &mut egui::Ui) -> Option<Did> {
         let mut did = None;
-        let has_rows = self.simulation.is_on && self.simulation.graph.follows.as_ref().is_some_and(|(_, rows)| !rows.is_empty());
+        let is_on = self.simulation.is_on;
+        let has_rows = is_on && self.simulation.graph.follows.as_ref().is_some_and(|(_, rows)| !rows.is_empty()) || self.has_stopped_lines();
         ui.horizontal(|ui| {
             ui.set_min_height(size::CONTROL);
             prim::heading(ui, tr!("simulation.graph.title"));
+            if !is_on && has_rows {
+                prim::badge(ui, tr!("simulation.graph.stopped"), Tone::Warning).on_hover_text(tr!("simulation.graph.stopped_how"));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(IconButton::new(Icon::Close, tr!("simulation.graph.hide"))).clicked() {
                     did = Some(Did::Close);
@@ -394,7 +410,7 @@ impl App {
         let right = all.right() - CROSS_W - VALUE_W * values as f32;
         let across = Across { left: all.left() + NAME_W, right, from, to };
         let time = across.whole();
-        let made = self.trial(|_, t| lines(t, &rows, time, f64::from(across.right - across.left), cursors)).unwrap_or_default();
+        let made = self.graphed(|t| lines(t, &rows, time, f64::from(across.right - across.left), cursors)).unwrap_or_default();
         self.wheel_on_graph(ui, Rect::from_x_y_ranges(across.left..=across.right, all.y_range()), &across);
         let mut dragged = self.simulation.graph.dragged;
         let (mut did, mut mouse) = (None, Mouse::default());
@@ -448,7 +464,7 @@ impl App {
     }
 
     fn mouse_on_graph(&mut self, mouse: &Mouse, across: &Across, made: &[Line]) {
-        let now = self.trial(|_, t| t.run().now_ms()).unwrap_or(0);
+        let now = self.graphed(|t| t.record().now_ms()).unwrap_or(0);
         if mouse.dragged_ms != 0.0 {
             let to = across.to - mouse.dragged_ms;
             let graph = &mut self.simulation.graph;
@@ -466,7 +482,7 @@ impl App {
         let rows = self.simulation_view().graph;
         let own = made.iter().filter(|l| l.place == place);
         let others = made.iter().filter(|l| l.place != place);
-        let snapped = self.trial(|_, t| {
+        let snapped = self.graphed(|t| {
             let edge = |l: &Line| nearest(t.row_of(rows.get(l.place)?)?, at).filter(|(off, _)| *off <= near);
             own.filter_map(edge).min().or_else(|| others.filter_map(edge).min()).map(|(_, ms)| ms)
         });
@@ -477,6 +493,13 @@ impl App {
             [Some(first), None] => [Some(first), Some(at)],
             [None, _] | [Some(_), Some(_)] => [Some(at), None],
         };
+    }
+}
+
+impl App {
+    /// Whether the graph shows the lines of a trial that was stopped.
+    fn has_stopped_lines(&self) -> bool {
+        !self.simulation.is_on && self.simulation.graph.over.is_some()
     }
 }
 

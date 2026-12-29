@@ -109,10 +109,10 @@ impl App {
                     place
                 }
                 (Some(place), Some(Choice::Leave)) => place,
-                // It is the same.
+                // It is the same, with the settings under it: a file has it.
                 (Some(place), None) => {
                     if let Some(entry) = editor.tests.get_mut(place) {
-                        entry.kept.saved |= entry.script == test;
+                        entry.kept.saved = true;
                     }
                     place
                 }

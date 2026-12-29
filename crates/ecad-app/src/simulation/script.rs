@@ -251,6 +251,7 @@ impl App {
         s.step_ms = view.step_ms.unwrap_or(STEP_MS);
         s.shows = view.shows.unwrap_or_default();
         s.manage.forget();
+        (s.giving, s.graph.over) = (None, None);
         self.read_results();
     }
 
@@ -373,9 +374,17 @@ impl App {
     /// Writes the test, what came of it, or all of them, as the file at `path`.
     pub fn save_test(&mut self, kept: Kept, path: &str) {
         let settings = self.simulation_view().setup;
+        // One test goes out with what it needs of the settings, so that it does elsewhere what it does here.
+        let reading = if kept == Kept::Test { self.drawn() } else { None };
         let editor = &self.simulation.script;
         let text = match kept {
-            Kept::Test => editor.script().to_json(),
+            Kept::Test => match reading {
+                Some(reading) => reading.drawn.over(editor.script(), &settings).to_json(),
+                None => {
+                    self.simulation.script.failed = Some(tr!("simulation.manage.busy").to_string());
+                    return;
+                }
+            },
             Kept::All => {
                 let tests: Vec<Script> = editor.tests.iter().map(|t| t.script.clone()).collect();
                 let twice = twice(&tests);

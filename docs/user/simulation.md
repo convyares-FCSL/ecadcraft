@@ -11,6 +11,9 @@ has no key, because Ctrl+0 already gives the interface its own size again.
 **Live** is the page with the circuit working on it. **Manage** has [the settings](#settings), [every test](#the-tests-of-a-project) and
 [what came of them](#results).
 
+Is part of your own drawing pale and dead? Then a symbol of your own does not say what it does:
+[Tell it what your own symbols are](#tell-it-what-your-own-symbols-are).
+
 ## Try the demo project
 
 1. Open the demo project, choose **Simulation** and open the page **Control**.
@@ -33,7 +36,7 @@ The same can be written down once and tried again after every change: [A test, s
 | **Run**, **Pause** | Let the time of the circuit go on, or stand still. You can work the circuit while it is paused |
 | **Step** | Pause, and go on for 20 ms: what a contactor takes to pull in. Another time can be set in Manage |
 | **Reset** | Everything as drawn again, at time 0 |
-| **Stop** | End the trial |
+| **Stop** | End the trial. The lines of the graph stay to be read |
 | **Speed** | How fast the circuit goes: ×0.1 to see a contactor pull in, ×10 to get past a long timer. The line over the page says it when it is not ×1 |
 | **Cut wire** | While it is lit a click cuts a wire, or mends one that is cut. Esc ends it |
 | **Supply lost** | Tick a supply to take it away, and take the tick off to give it back |
@@ -41,8 +44,7 @@ The same can be written down once and tried again after every change: [A test, s
 | **Flow**, **Potentials**, **Volts and amps** | What the page shows |
 | **Graph** | What things did over time, at the foot of the page: [The graph](#the-graph) |
 
-While a circuit is tried the drawing can't be changed, by you or by an agent. Leaving the workspace ends the trial. Nothing of it is ever
-kept in the project.
+While a circuit is tried the drawing can't be changed, by you or by an agent. Leaving the workspace ends the trial.
 
 ## What the page shows
 
@@ -57,7 +59,7 @@ kept in the project.
 | A small box beside a sensor or a PLC channel | The value it gives or reads, with its unit. **no value**: it has no supply, or its loop is open. A blue ring: you forced it |
 | A cross in a red ring | The wire is cut there. Where its number is in the way the cross stands beside the wire, with a stroke through it |
 | A red box that flashes | It tripped or broke. The line over the page says why, with **Go to** when it is on another page |
-| A symbol that is pale | Nothing says what it does in a circuit, so nothing flows through it. Point at it to read what is missing |
+| A symbol that is pale | Nothing says what it does in a circuit, so nothing flows through it. Point at it to read what is missing, or [give it a kind](#tell-it-what-your-own-symbols-are) |
 
 A box that would cover a tag, a symbol or another line is left out. Zoom in and it finds room, or point at the line.
 
@@ -70,11 +72,40 @@ A box that would cover a tag, a symbol or another line is left out. Zoom in and 
   **Why is it off?** with what is open on the way to it. An input of a PLC is forced only from this list.
 - **Set to…** in that list, or **Force to…** for an analogue input, takes a value: type it and press Enter.
 
+## Tell it what your own symbols are
+
+A built-in symbol says what it does: a coil, a breaker, a lamp. A symbol of your own does not, and neither does a built-in one that you
+changed. It is pale, nothing flows through it, and all that is behind it is dead. When a trial begins the line over the page says so once: "-K3:
+nothing says what it does. Behind it is dead: -K1, -K2".
+
+Say what it is, once for each symbol. For a safety relay:
+
+1. Press **Run**, and give the supply if the line asks for it.
+2. Right-click the pale relay and choose **Give it a kind…**, the first line of the list. The same button is in the line over the page, under **Why
+   is it off?** of a device behind it, and in **Manage ▸ Settings ▸ Not part of the simulation**.
+3. **What is it?** has what the device can be, the likeliest first. Leave it on **Safety relay**.
+4. The fields are filled in from the marks of its points: A1 and A2 where it is fed, S11-S12 and S21-S22 its channels, S34 its reset, 13-14 a
+   contact that is open at rest. What is filled in like that has a small ring until you change it. Check it against the data sheet.
+5. Fill in what is missing. It is said at its field, in red, and **Use** waits for it. Many relays have one marked point for the reset, S34; pick
+   the point that its button brings there, often S12.
+6. Under **Try it** press **In**: the contacts that are joined then are green on the symbol. At rest the others are.
+7. Choose whether it is for **every device with this symbol** or only for this one, and press **Use**. The trial begins again.
+8. Do the same with the emergency stop: **Switch or emergency stop**, with its contacts closed at rest.
+9. Press the reset button. The relay is in, and the contactors behind it follow.
+
+- **A figure you leave out** is the one typed on the device. Where there is none it works at any voltage, and its amps are left out.
+- **A selector:** type how many positions it has, and tick for each contact the positions it is closed in. They are counted from 0.
+- **To change it,** right-click the device and choose **Change its kind…**, or press **Change…** in **Manage ▸
+  Settings ▸ Given kinds**. **Take off** makes the device pale again.
+- **A test can bring kinds of its own.** The form says so, with **Take over into the settings** to have them for every trial.
+- What you give one device comes before what you give its symbol.
+
+A card of a PLC is known from its slot, and needs none of this.
+
 ## Operate and Watch
 
 The panel at the right has what you work and what answers. Both follow the page shown until you change them. Add things with a
-right-click on the page and take them off with ✕: that list is then yours, on every page, and is there next time. **Follow the page** gives
-the page's own list back.
+right-click on the page and take them off with ✕: that list is then yours, on every page. **Follow the page** gives the page's own list back.
 
 - **Operate:** a switch for what stays as it is put, **Trip** beside it for what can trip, **Press** for a push button, and the positions
   of what turns. A sensor that gives a value and an analogue output have a slider from one end of their range to the other, and a field to
@@ -108,9 +139,9 @@ on?
   now.
 - **A click** sets the first cursor, the next the second, a third begins again. Near a change it stands on the change.
 - Drag a name to move its row, and take it off with ✕. Drag the upper edge to make the graph higher.
-- **Save as CSV…** writes every change of every row, **Save as picture…** what you see.
+- **Save as CSV…** writes every change of every row, in the order they stand. **Save as picture…** writes what you see.
 
-The rows are kept for you and are there next time. What they did is gone when the trial ends, and begins again with **Reset**.
+After **Stop** the lines stay, to be read, measured and saved, and the graph says that the circuit is not running. **Run** and **Reset** begin them anew.
 
 ## A test, step by step
 
@@ -135,13 +166,11 @@ Try it on the demo project. Its test is `examples/demo/test-pump.json`.
   right the test stays as it was. An agent runs the same text with `simulate`. A test can say
   what comes in (`"setup": { "supply": "230 V 1~ 50 Hz" }`): the page is then fed with that.
 - **Result:** when each step was done, what was found where one failed, and what else went wrong meanwhile.
-- **Load…** and **Save…** read and write the test as a file; under **Result**, **Save result…** writes what came of it.
+- **Load…** puts the test of a file beside those you have, and **Save…** writes the test as a file, with what it needs of the Settings, so that it does
+  the same for someone else. Under **Result**, **Save result…** writes what came of it.
 
 While a test runs the page can't be worked by hand; **Stop test** ends it where it is. Pause, Step and Speed work as ever. It stops at the
 first step that fails.
-
-Your tests are kept for you on this computer, and are there next time. **Load…** puts the test of a file beside those you have. Nothing of
-them is in the project: save them to a file to give them to someone else.
 
 ## The tests of a project
 
@@ -161,7 +190,7 @@ Try it on the demo project. Its tests are in `examples/demo/tests-pump.json`.
   contactor, take a supply away.
 - **Drag a row** to move a step, or use **Move up** and **Move down**.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
-- **Save…** writes the test, **Save all…** all of them with the Settings in one file.
+- **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
 
 Loading a file asks where it has another test by a name you have: **Replace** yours, **Keep both**, or **Leave it** as it is. It says so when no
 file has yours. Deleting a test that no file has asks too.
@@ -175,7 +204,9 @@ otherwise it says so, with **Begin again**.
 - **At the start:** breakers are on and nothing is pressed, but for what you list here. Pick a device by its name, and what it does.
 - **Sensors that follow a device:** a flow switch that goes on 2 s after its pump runs, and off when it stands. Pick the sensor and the device.
   A sensor that gives a value goes to the value you type.
-- **Not part of the simulation:** each device nothing is known of, its symbol, and what is missing. **Go to** shows it on its page.
+- **Not part of the simulation:** each device nothing is known of, its symbol, and what is missing. **Go to** shows it on its page, and **Give it a
+  kind…** says [what it is](#tell-it-what-your-own-symbols-are).
+- **Given kinds:** what you said that devices are, and what the open test says, each with how many devices it is for.
 - **The figures it works with:** how long a contactor takes, when a breaker trips. Each has the usual figure beside it, and **Usual again**
   brings it back.
 
@@ -187,13 +218,17 @@ drawing was changed since. Pick one to read its steps and what was found. The la
 **Compare with** an earlier run says what is different: which tests now fail, now pass, fail elsewhere, are new or are gone. Do that after a
 change of the drawing.
 
-**Save result…** writes it as a file. Results are kept on this computer, not in the project.
+**Save result…** writes it as a file.
 
 ## The supply
 
 Where the project says what comes in, nothing is asked. Type it in Wiring ▸ Potentials, or set the incoming supply in Settings, and it is
-known to the drawing too. What you type in the line over the page is only for trying the circuit: it is kept for you on this computer and
-never in the project. Click **Fed with…** in the line to give another.
+known to the drawing too. What you type in the line over the page is only for trying the circuit. Click **Fed with…** in the line to give another.
+
+## What is kept, and where
+
+Nothing of the simulation is in the project. Your lists, the rows of the graph, the settings with the supply and the given kinds, your tests and
+their results are kept for you on this computer, for each project, and are there next time. To give a test to someone else, save it to a file.
 
 ## What it does not do
 

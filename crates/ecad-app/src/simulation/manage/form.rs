@@ -407,9 +407,10 @@ impl Form {
 /// `setup` in one line: `400/230 V 3~ 50 Hz, turn off -Q11, coil_pulls_in_ms 40 ms`. `None`: it says nothing.
 pub(super) fn summary(setup: &Setup) -> Option<String> {
     let supply = setup.supply.map(|s| tr!("simulation.settings.supply_is", supply = s.to_string()));
+    let kinds = setup.kinds.iter().map(crate::simulation::kind::words::given);
     let start = setup.start.iter().map(ToString::to_string);
     let sensors = setup.sensors.iter().map(ToString::to_string);
     let figures = setup.figures.iter().map(|(s, value)| format!("{} {} {}", s.word().replace('_', " "), words::number(*value), s.unit()));
-    let all: Vec<String> = supply.into_iter().chain(start).chain(sensors).chain(figures).collect();
+    let all: Vec<String> = supply.into_iter().chain(kinds).chain(start).chain(sensors).chain(figures).collect();
     (!all.is_empty()).then(|| all.join(", "))
 }

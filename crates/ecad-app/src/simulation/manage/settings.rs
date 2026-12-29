@@ -1,5 +1,5 @@
-//! **Settings**: what the project's trials and tests begin with, how fast time goes, what the page shows, and the devices nothing is known
-//! of.
+//! **Settings**: what the project's trials and tests begin with, how fast time goes, what the page shows, the devices nothing is known of, and
+//! the kinds that were given.
 //!
 //! # Semantics
 //! - The setup holds for the next Run and, under what a test says itself, for every test. A trial that began with another says so, with the
@@ -28,9 +28,11 @@ use crate::workspace::panels::Stack;
 const NAME: ColumnId = ColumnId(0);
 const SYMBOL: ColumnId = ColumnId(1);
 const MISSING: ColumnId = ColumnId(2);
-/// The column of what is done to a device, wide enough for another button beside the one that is there.
+/// The column of what is done to a device.
 const DO: ColumnId = ColumnId(3);
-const DO_W: f32 = 190.0;
+const DO_W: f32 = 200.0;
+/// The place of its button for a kind.
+const GIVE: usize = 1;
 const STEP_W: f32 = 90.0;
 /// The widest the two columns are together, and the narrowest that there are two.
 const WIDEST: f32 = 1500.0;
@@ -60,7 +62,10 @@ impl TableSource for Greys {
             NAME => Cell::Text(if at.words.is_empty() { at.name.clone() } else { format!("{}  {}", at.name, at.words) }),
             SYMBOL => Cell::read(at.symbol.clone()),
             MISSING => Cell::read(missing(at)),
-            DO => Cell::Buttons(vec![tr!("cables.manager.go_to").to_string()]),
+            DO => {
+                let give = at.can_give.then(|| tr!("simulation.kind.give").to_string());
+                Cell::Buttons(std::iter::once(tr!("cables.manager.go_to").to_string()).chain(give).collect())
+            }
             _ => Cell::Empty,
         }
     }
@@ -81,6 +86,7 @@ pub(crate) struct Settings {
     step: Option<String>,
     greys: Greys,
     greys_table: Table<DeviceId>,
+    pub(super) given: super::given::Given,
     of: Option<Arc<Reading>>,
 }
 
@@ -97,6 +103,7 @@ impl Default for Settings {
             step: None,
             greys: Greys { cols, keys: Vec::new(), rows: Vec::new() },
             greys_table: plain_table("ecad.simulation.greys", "greys", en!("simulation.settings.all_known")),
+            given: super::given::Given::default(),
             of: None,
         }
     }
@@ -130,7 +137,7 @@ impl App {
         }
         let room = ui.available_rect_before_wrap();
         let mut set = None;
-        let mut go = None;
+        let (mut go, mut give) = (None, None);
         crate::inspector::in_scroll(ui, room, "ecad.simulation.settings", |ui| {
             let wide = (ui.available_width() - space::M).min(WIDEST);
             ui.set_width(wide);
@@ -167,11 +174,13 @@ impl App {
                 let s = &mut self.simulation.manage.settings;
                 for event in low_table(ui, &mut s.greys_table, &s.greys) {
                     match event {
+                        TableEvent::Button { key, index: GIVE, .. } => give = Some(key),
                         TableEvent::Button { key, .. } | TableEvent::Open(key) => go = Some(key),
                         TableEvent::Selected(_) | TableEvent::GoTo { .. } | TableEvent::Commit { .. } | TableEvent::Export(_) => {}
                     }
                 }
             });
+            card(&mut second, tr!("simulation.kind.given"), tr!("simulation.kind.given_how"), |ui| self.given_kinds(ui, reading));
             card(&mut second, tr!("simulation.settings.figures"), tr!("simulation.settings.figures_how"), |ui| {
                 set = self.simulation.manage.settings.form.figures(ui).or(set.take());
             });
@@ -183,6 +192,9 @@ impl App {
         }
         if let Some(device) = go {
             self.go_to_drawn(device);
+        }
+        if let Some(device) = give {
+            self.open_kind(device);
         }
     }
 
