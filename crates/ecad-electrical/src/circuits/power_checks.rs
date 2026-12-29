@@ -459,7 +459,21 @@ impl Rows<'_> {
             out.push(Check { kind: Kind::PowerNoLoadData, page: None, at: None, object: Object::None, said, fix: None });
         }
         let checked = |name: &str| doc.settings().wiring.potential(name).is_none_or(|p| p.checked);
-        for (name, nets) in self.tree.unfed.iter().filter(|(name, _)| checked(name)) {
+        let mut unfed = self.tree.unfed.clone();
+        // The nets with a load are counted there; these have only breakers and supplies.
+        let conn = doc.connectivity();
+        let with_load = |n: ecad_model::NetKey| {
+            let owner = |t: &ecad_model::ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.device());
+            conn.net(n).is_some_and(|net| net.connection_points.iter().filter_map(owner).any(|c| load_tree::is_load(doc, c)))
+        };
+        for ((_, start), why) in &self.tree.not_given {
+            if let Unreached::Potential(name) = why
+                && !with_load(*start)
+            {
+                *unfed.entry(name.clone()).or_default() += 1;
+            }
+        }
+        for (name, nets) in unfed.iter().filter(|(name, _)| checked(name)) {
             // Fed by a device that is there but feeds nothing: name it rather than ask for one.
             let not_source = doc
                 .settings()
