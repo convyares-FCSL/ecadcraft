@@ -40,7 +40,11 @@
     "checks.which.signal_from_to": "{from} to {to}",
     "checks.which.and_n_more_signals": "and {n} more",
     "checks.which.first_and_second_are_not_joined_this_signal": "{first} and {second} are not joined, so this signal between the two supplies has no way back: {signals}",
-    "checks.which.first_and_second_are_not_joined_these_signals": "{first} and {second} are not joined, so these signals between the two supplies have no way back: {signals}"
+    "checks.which.first_and_second_are_not_joined_these_signals": "{first} and {second} are not joined, so these signals between the two supplies have no way back: {signals}",
+    "checks.kind.second_cpu": "Two CPUs in one PLC node",
+    "checks.which.node_has_n_cpus": "{node} has {n} CPUs: {cpus}",
+    "plc.list.the_node_has_a_cpu_already": "This node has a CPU already, {cpu}.",
+    "plc.list.add_another_cpu": "Add another CPU"
   },
   "fr": {
     "inspector.levels.checks_on_selection": "Vérifications sur la sélection",
@@ -83,7 +87,11 @@
     "checks.which.signal_from_to": "{from} vers {to}",
     "checks.which.and_n_more_signals": "et {n} de plus",
     "checks.which.first_and_second_are_not_joined_this_signal": "{first} et {second} ne sont pas reliés : ce signal entre les deux alimentations n'a pas de retour : {signals}",
-    "checks.which.first_and_second_are_not_joined_these_signals": "{first} et {second} ne sont pas reliés : ces signaux entre les deux alimentations n'ont pas de retour : {signals}"
+    "checks.which.first_and_second_are_not_joined_these_signals": "{first} et {second} ne sont pas reliés : ces signaux entre les deux alimentations n'ont pas de retour : {signals}",
+    "checks.kind.second_cpu": "Deux CPU dans un nœud d'API",
+    "checks.which.node_has_n_cpus": "{node} a {n} CPU : {cpus}",
+    "plc.list.the_node_has_a_cpu_already": "Ce nœud a déjà une CPU, {cpu}.",
+    "plc.list.add_another_cpu": "Ajouter une autre CPU"
   },
   "de": {
     "inspector.levels.checks_on_selection": "Prüfungen zur Auswahl",
@@ -126,6 +134,10 @@
     "checks.which.signal_from_to": "{from} nach {to}",
     "checks.which.and_n_more_signals": "und {n} weitere",
     "checks.which.first_and_second_are_not_joined_this_signal": "{first} und {second} sind nicht verbunden, daher hat dieses Signal zwischen den beiden Versorgungen keinen Rückweg: {signals}",
-    "checks.which.first_and_second_are_not_joined_these_signals": "{first} und {second} sind nicht verbunden, daher haben diese Signale zwischen den beiden Versorgungen keinen Rückweg: {signals}"
+    "checks.which.first_and_second_are_not_joined_these_signals": "{first} und {second} sind nicht verbunden, daher haben diese Signale zwischen den beiden Versorgungen keinen Rückweg: {signals}",
+    "checks.kind.second_cpu": "Zwei CPUs in einem SPS-Knoten",
+    "checks.which.node_has_n_cpus": "{node} hat {n} CPUs: {cpus}",
+    "plc.list.the_node_has_a_cpu_already": "Dieser Knoten hat bereits eine CPU, {cpu}.",
+    "plc.list.add_another_cpu": "Weitere CPU hinzufügen"
   }
 }

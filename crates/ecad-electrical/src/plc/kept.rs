@@ -385,6 +385,23 @@ impl Plc {
         if node.cpu == node.id {
             self.address_checks(doc, node, &mut out);
         }
+        let mut cpus: Vec<&SlotData> =
+            self.naming.get(&g).into_iter().flatten().filter_map(|c| self.slots.get(c)).filter(|s| s.ty == SlotKind::Cpu).collect();
+        cpus.sort_by_key(|s| (s.slot_number.is_none(), s.slot_number, s.id));
+        if let Some(second) = cpus.get(1) {
+            let tags: Vec<&str> = cpus.iter().map(|s| s.tag.as_str()).collect();
+            out.push(Check {
+                kind: Kind::SecondCpu,
+                page: second.page,
+                at: None,
+                object: Object::Device(second.id),
+                said: Sentence::new("{node} has {n} CPUs: {cpus}")
+                    .with("node", Fill::name(About::Device(node.id), node.tag.clone()))
+                    .with("n", cpus.len())
+                    .with("cpus", Fill::names(cpus.iter().map(|s| About::Device(s.id)), tags.join(", "))),
+                fix: None,
+            });
+        }
         for (s, mut slots) in by_slot {
             if slots.len() < 2 {
                 continue;

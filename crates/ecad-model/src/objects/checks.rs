@@ -321,6 +321,8 @@ check_kinds! {
     DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
     /// Two slots with one number in a node.
     SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
+    /// A node with more than one CPU.
+    SecondCpu = "second-cpu", Plc, Warning, "Two CPUs in one PLC node";
     /// A slot naming a node that is not in the project.
     NodeMissing = "node-missing", Plc, Warning, "Slot names a node that is not in the project";
     /// A slot with a number its node does not have (or in a node but with no number).

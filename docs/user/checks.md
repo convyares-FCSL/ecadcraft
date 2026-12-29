@@ -341,6 +341,7 @@ calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | [Slot number given twice in one node](checks/plc.md#slot-number-given-twice-in-one-node) | `slot-twice` | Error |
+| [Two CPUs in one PLC node](checks/plc.md#two-cpus-in-one-plc-node) | `second-cpu` | Warning |
 | [Slot names a node that is not in the project](checks/plc.md#slot-names-a-node-that-is-not-in-the-project) | `node-missing` | Warning |
 | [Slot number its node does not have](checks/plc.md#slot-number-its-node-does-not-have) | `slot-range` | Warning |
 | [PLC slots in no node](checks/plc.md#plc-slots-in-no-node) | `no-node` | Note, count |
