@@ -76,6 +76,9 @@ pub struct Display {
     /// The connection points' rings over the page (View ▸ Points). Display only, never printed. On when a
     /// project is opened.
     pub show_points: bool,
+    /// How far, in millimetres, a symbol placed by hand looks for points to be wired to in line; `None` when it joins
+    /// nothing. The user's own setting, which the window hands over; `None` when a project is opened.
+    pub join_in_line: Option<f64>,
     /// Where this user's cable views are remembered ([`crate::cables::views::Settings`]).
     pub view_settings: crate::cables::views::Settings,
     /// Whether [`crate::cables::views::NOT_REMEMBERED`] was said in this session.
@@ -161,6 +164,8 @@ pub(crate) struct Indexes {
     pub(crate) tag_high: ecad_electrical::devices::tags::TagHigh,
     /// The use index of the project's list of functions and locations.
     pub(crate) designation_uses: ecad_electrical::locations::designations::Uses,
+    /// The page a symbol is being placed on, filed by where its things are.
+    pub(crate) facing: crate::wires::in_line::KeptPage,
 }
 
 /// What a connector being built is given besides the answers to the prompts.

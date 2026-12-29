@@ -25,6 +25,7 @@ use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::next_symbol::labels_joining;
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
+use ecad_electrical::wires::facing::Facing;
 use ecad_electrical::wires::in_line::{Body, stands_in_earth};
 
 /// The answer of a symbol search that found nothing: Place Symbol goes back to asking for a symbol and offers none, so
@@ -271,10 +272,28 @@ impl Place {
         Placement { origin: pt(at), rotation: Radians::from(Degrees(f64::from(self.rotation))), mirror: self.mirror, scale: 1.0 }
     }
 
-    /// [`Self::placement`] at the cursor: a terminal or a connector pin over a wire lies along it, as the click will place it.
+    /// [`Self::placement`] at the cursor, as the click will place it: a terminal or a connector pin over a wire lies along
+    /// it, and a PLC channel or a slot's own symbol goes onto the line of its slot's cells.
     fn shown_placement(&self, s: &Session, cursor: Vec2) -> Placement {
         let pl = self.placement(cursor);
-        let pin = ecad_electrical::connectors::is_pin_starter(self.symbol());
+        let sym = self.symbol();
+        let cell = ecad_electrical::plc::channels::cell_type(sym).is_some();
+        let of_slot = ecad_electrical::plc::node::SlotKind::of_symbol(sym).is_some() || sym.kind == ecad_electrical::symbols::Kind::SlotTerminal;
+        if self.project.is_none() && (cell || (of_slot && self.join.is_some())) {
+            return read(s, |p, page| {
+                let doc = p.ledger.document();
+                if cell {
+                    return Ok(ecad_electrical::plc::channels::cell_placement(doc, page, self.join, sym, pl, false).0);
+                }
+                let mut on = pl;
+                if let Some(slot) = self.join {
+                    ecad_electrical::plc::channels::snap_to_slot_line(doc, slot, page, sym, &mut on, false);
+                }
+                Ok(on)
+            })
+            .unwrap_or(pl);
+        }
+        let pin = ecad_electrical::connectors::is_pin_starter(sym);
         if self.project.is_some() || !(pin || self.symbol().kind == ecad_electrical::symbols::Kind::TerminalBlock) {
             return pl;
         }
@@ -293,26 +312,30 @@ impl Place {
         .unwrap_or(pl)
     }
 
-    /// What the next click wires in line: the wire a terminal or a pin lands on, or those the symbol stands on.
+    /// What the next click wires in line: the wire a terminal or a pin lands on, or those the symbol stands on, and the
+    /// points it faces.
     fn meets(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
         use ecad_electrical::symbols::Kind;
         let sym = self.symbol();
         let lands = self.project.is_none() && (sym.kind == Kind::TerminalBlock || ecad_electrical::connectors::is_pin_starter(sym));
         // A channel and a connector half find their wires by rules of their own.
         let in_line = self.project.is_some() || matches!(sym.kind, Kind::Contact { .. } | Kind::ChangeOver | Kind::Fixed { .. } | Kind::SlotTerminal);
-        if !matches!(self.stage, Stage::Point | Stage::Symbol) || !in_range(cursor) || !(lands || in_line) {
+        if !matches!(self.stage, Stage::Point | Stage::Symbol) || !in_range(cursor) {
             return None;
         }
-        let pl = self.placement(cursor);
+        let (pl, shown) = (self.placement(cursor), self.shown_placement(s, cursor));
         let def = self.definition()?;
         read(s, |p, page| {
             let doc = p.ledger.document();
-            if lands {
-                return Ok(Meets::landing(doc, page, pl.origin));
-            }
             let of = self.join.and_then(|c| doc.devices().get(&c)).map_or(&def.device_type, |d| &d.device_type);
-            let body = Body::of_definition(def, &pl, stands_in_earth(of));
-            Ok(Meets::on_page(doc, page, &[body], |_| false))
+            let meets = if lands {
+                Meets::landing(doc, page, pl.origin)
+            } else if in_line {
+                Meets::on_page(doc, page, &[Body::of_definition(def, &pl, stands_in_earth(of))], |_| false)
+            } else {
+                Meets::default()
+            };
+            Ok(meets.and_across(p, page, &Facing::of_definition(def, of, &shown)))
         })
         .ok()
     }
@@ -461,6 +484,7 @@ impl Place {
             pin: self.picked().map(str::to_string),
             node,
             slot_number,
+            join_in_line: read(s, |p, _| Ok(p.display.join_in_line)).ok().flatten(),
             ..PlaceParams::at(pt(at))
         };
         let r = crate::commands::call::<crate::devices::commands::Place>(s, params).map_err(|e| other(e.to_string()))?;
@@ -478,6 +502,9 @@ impl Place {
             PlaceReply::Continuation(_) | PlaceReply::Definition(_) => (String::new(), Vec::new(), false, false, Vec::new(), false),
         };
         let component = r.component();
+        // The wires drawn to the points it faces are counted in the same line, the last one said being the one shown.
+        let across = ecad_electrical::wires::cut_words::in_line_said(r.joined_in_line().len());
+        let and = across.as_deref().map(|w| format!(" {w}")).unwrap_or_default();
         if landed {
             if joined {
                 self.join = component;
@@ -485,10 +512,13 @@ impl Place {
         } else if joined {
             let pages: Vec<String> = pages.iter().map(usize::to_string).collect();
             let pages = if pages.len() == 1 { format!("page {}", pages.join(", ")) } else { format!("pages {}", pages.join(", ")) };
-            s.echo(format!("Added {name} {} to {tag} (now on {pages}).", labels.join("/")));
+            s.echo(format!("Added {name} {} to {tag} (now on {pages}).{and}", labels.join("/")));
             self.join = component;
         } else if !slot_placed {
-            s.echo(format!("Placed {tag} ({name}) with connection points {}.", labels.join(", ")));
+            s.echo(format!("Placed {tag} ({name}) with connection points {}.{and}", labels.join(", ")));
+        }
+        if let Some(words) = across.filter(|_| landed || (slot_placed && !joined)) {
+            s.echo(words);
         }
         // A typed tag and offer name one device; the next click makes a new one with the next number.
         self.tag = None;

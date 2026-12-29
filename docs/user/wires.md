@@ -50,6 +50,26 @@ type, size and potential, and it is one step to undo.
 An agent gets the same: the reply to `place` has the wires cut in `cut`, or the reason in `not_cut`; that of `wire` and `multiwire`
 has the symbols in `through` and `not_through`.
 
+**Join in line.** Place a symbol so that a free connection point of it is straight across from a free one of another symbol, level or
+upright, and the two are wired: a contactor placed under a three-pole breaker gets three wires. The wires are shown dashed before you
+click, and the line beside the pointer says how many; after the click the line at the top counts them. The symbol and its wires are one step to
+undo, and the wires get their number, type and potential as any you draw.
+
+- The two points have to be exactly in line, face each other and be no further apart than the distance in
+  **Settings ▸ Appearance ▸ Longest wire joined in line**: 80 mm to start with, typed in the project's length unit, from 5 to 500 mm.
+- Each pole joins by itself: one with something in its way stays open, and the others are wired.
+- A symbol, a wire or another connection point between the two is in the way. A text is not, and neither is the edge of a location box or
+  an outline.
+- Never joined: two terminals or two connectors; PE to anything but PE; two different potentials, or a plus to a minus; the outputs of two
+  supplies or protective devices; the far side of a load, such as a coil's A2, to a contact, a protective device or another load. A
+  terminal is wired at the two sides across its row only.
+- Moving, copying or pasting a symbol draws no new wire, and neither does a reference arrow.
+- **Join in line** in the bottom bar turns it on and off. It is on to start with, and both the switch and the distance are kept for you, not in
+  the project.
+
+An agent's `place` joins nothing unless it gives `join_in_line`, the distance in millimetres; `joined_in_line` in the reply has each
+wire, its two connection points and their names.
+
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins

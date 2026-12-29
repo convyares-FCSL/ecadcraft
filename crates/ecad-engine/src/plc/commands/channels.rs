@@ -80,23 +80,17 @@ pub(crate) fn place_channel(
         } else {
             join(doc, slot, starter, named, &BTreeSet::new(), &BTreeSet::new())?
         };
-        let mut pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        // A cell placed near the line of its slot's cells joins it: [`snap_to_slot_line`].
-        if !new {
-            snap_to_slot_line(doc, slot, page, starter, &mut pl, params.rotation.is_none());
-        }
-        // On a wire: its first point lands there, the symbol shifted onto it.
-        let landing = first_point(starter, &pl).and_then(|q| ecad_electrical::wires::placing::landing_point(doc, page, q).map(|on| (q, on)));
-        if let Some((q, on)) = &landing {
-            pl.origin = Pt::new(pl.origin.x + on.at.x - q.x, pl.origin.y + on.at.y - q.y);
-        }
+        let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let (pl, landing) = cell_placement(doc, page, (!new).then_some(slot), starter, pl, params.rotation.is_none());
         let cell = plan_cell(&mut p.ids, page, style, def, starter, slot, &j, pl, &mut ops)?;
         let mut wire = None;
-        if let (Some((_, on)), Some((_, t0, _, _))) = (landing, cell.connection_points.first()) {
+        if let (Some(on), Some((_, t0, _, _))) = (landing, cell.connection_points.first()) {
             let land = ecad_electrical::connectors::plan_land(doc, &mut p.ids, on, *t0)?;
             wire = Some(land.route);
             ops.extend(land.ops);
         }
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut ops)?;
+        let doc = p.ledger.document();
         // Its supply and shield stand after it, and the terminals it shares after those.
         if !new {
             rules::draw_beside(doc, &mut p.ids, page, &plain, slot, (j.index, starter, &pl), &mut ops)?;
@@ -137,37 +131,12 @@ pub(crate) fn place_channel(
             symbol: starter.key.to_string(),
             connection_points,
             message,
+            joined_in_line: ecad_electrical::wires::cut_words::in_line(p.ledger.document(), &across),
             proposed,
         })
     })?;
     s.echo(placed.message.clone());
     Ok(placed)
-}
-
-/// A cell or slot body placed near the line of its slot's cells on `page` goes onto that line, so the slot keeps one
-/// frame; with no rotation given (`turn`) it also stands as that line's pieces do.
-pub(crate) fn snap_to_slot_line(
-    doc: &ecad_model::Document, slot: DeviceId, page: ecad_model::PageId, starter: &Starter, pl: &mut Placement, turn: bool,
-) {
-    use ecad_electrical::plc::draw::Stand;
-    let runs = ecad_electrical::plc::draw::runs_of_slot(doc, slot, page);
-    let tries: Vec<Stand> = if turn { vec![Stand::of(pl), Stand::BOTTOM] } else { vec![Stand::of(pl)] };
-    let mut best: Option<(f64, Stand, f64, Pt)> = None;
-    for stand in tries {
-        let trial = Placement { rotation: stand.rotation, mirror: stand.mirror, ..*pl };
-        let Some(q) = first_point(starter, &trial) else { continue };
-        let dir = if (Degrees::from(stand.rotation).0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
-        for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
-            let d = (r.top - q.y).abs();
-            if best.is_none_or(|b| d < b.0) {
-                best = Some((d, stand, r.top, q));
-            }
-        }
-    }
-    if let Some((_, stand, y, q)) = best {
-        (pl.rotation, pl.mirror) = (stand.rotation, stand.mirror);
-        pl.origin.y += y - q.y;
-    }
 }
 
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in

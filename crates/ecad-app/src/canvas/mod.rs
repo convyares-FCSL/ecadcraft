@@ -168,6 +168,13 @@ fn apply_preferences(t: &mut App) {
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.show_points = points);
     }
+    // How far a symbol placed looks for points to be joined to is this person's own setting.
+    let join = t.shell.state.join_in_line.then_some(t.shell.state.join_in_line_mm);
+    if let Some(p) = t.project.clone()
+        && p.read(&mut t.cad.session, |p, _| p.display.join_in_line != join).unwrap_or(false)
+    {
+        let _ = p.configure(&mut t.cad.session, |p| p.display.join_in_line = join);
+    }
     // Wire order and hidden text are the project's own view, and how its T's are drawn its own setting: a command changes them, whoever runs
     // it.
     let project = t.project.clone();

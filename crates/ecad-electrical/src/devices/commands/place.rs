@@ -260,6 +260,19 @@ impl PlaceReply {
         }
     }
 
+    /// The wires drawn straight across to the points it faces.
+    pub fn joined_in_line(&self) -> &[InLineWire] {
+        match self {
+            PlaceReply::Symbol(x) => &x.joined_in_line,
+            PlaceReply::Continuation(_) => &[],
+            PlaceReply::Level(x) => &x.joined_in_line,
+            PlaceReply::Channel(x) => &x.joined_in_line,
+            PlaceReply::Half(x) => &x.joined_in_line,
+            PlaceReply::ProjectSymbol(x) => &x.joined_in_line,
+            PlaceReply::Definition(x) => &x.joined_in_line,
+        }
+    }
+
     /// The message the place said, if any.
     pub fn message(&self) -> Option<&str> {
         match self {
@@ -299,6 +312,19 @@ pub struct CutWire {
     pub route: RouteId,
     /// The wire as it was, by its number or its ends.
     pub wire: String,
+}
+
+/// A wire drawn straight across from a placed symbol to a point it faces.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct InLineWire {
+    /// Its line.
+    pub route: RouteId,
+    /// The symbol's connection point.
+    pub from: ConnectionPointId,
+    /// The connection point it faces.
+    pub to: ConnectionPointId,
+    /// The two points in words (`-K1:1 to -Q1:2`).
+    pub words: String,
 }
 
 /// `place` of a starter symbol.
@@ -345,6 +371,9 @@ pub struct PlacedSymbol {
     /// What to tell the person, for a slot in a node or a terminal block on a wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The wires drawn straight across to the points it faces, where `join_in_line` asked for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_in_line: Vec<InLineWire>,
     /// What the place proposed for function and location.
     #[serde(flatten)]
     pub proposed: Proposed,
@@ -405,6 +434,9 @@ pub struct PlacedLevel {
     pub split: Option<Split>,
     /// What to tell the person.
     pub message: String,
+    /// The wires drawn straight across to the points it faces, where `join_in_line` asked for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_in_line: Vec<InLineWire>,
     /// What the place proposed for function and location.
     #[serde(flatten)]
     pub proposed: Proposed,
@@ -446,6 +478,9 @@ pub struct PlacedChannel {
     pub connection_points: Vec<ChannelPoint>,
     /// What to tell the person.
     pub message: String,
+    /// The wires drawn straight across to the points it faces, where `join_in_line` asked for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_in_line: Vec<InLineWire>,
     /// What the place proposed for function and location.
     #[serde(flatten)]
     pub proposed: Proposed,
@@ -489,6 +524,9 @@ pub struct PlacedHalf {
     pub split: Vec<Split>,
     /// What to tell the person.
     pub message: String,
+    /// The wires drawn straight across to the points it faces, where `join_in_line` asked for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_in_line: Vec<InLineWire>,
     /// What the place proposed for function and location.
     #[serde(flatten)]
     pub proposed: Proposed,
@@ -518,6 +556,9 @@ pub struct PlacedProjectSymbol {
     /// Why the symbol is not wired into a wire it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_cut: Option<String>,
+    /// The wires drawn straight across to the points it faces, where `join_in_line` asked for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_in_line: Vec<InLineWire>,
     /// What the place proposed for function and location.
     #[serde(flatten)]
     pub proposed: Proposed,
@@ -540,4 +581,7 @@ pub struct PlacedDefinition {
     /// Why the symbol is not wired into a wire it stands on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_cut: Option<String>,
+    /// The wires drawn straight across to the points it faces, where `join_in_line` asked for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_in_line: Vec<InLineWire>,
 }
