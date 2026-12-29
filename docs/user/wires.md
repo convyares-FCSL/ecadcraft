@@ -88,9 +88,16 @@ line, and cannot be erased or moved on its own. Hovering the line says which wir
   for all of them.
 - A point that has all the wires it takes is passed over where the lines leave another way.
 
-Moving a symbol keeps the order while its lines meet the others in the same places in the same order. Drawing one more line, or moving a
-T past the middle of a line, can turn a wire or two next to it. A wire that still joins the same two points keeps its number, its
-length and what you typed.
+**When the order is kept, and when it is worked out again.** Moving something never changes the wires. While the lines of a net end
+at the same points and meet each other in the same places in the same order, its wires stay as they are: their order, their numbers
+and what you typed. That holds however you move it (**Scoot**, **Grab**, **Move**, **Align**, **Tidy wires**, turning or mirroring a
+symbol) and wherever its page goes in the book. Reference arrows that are joined count as one place, wherever each one stands.
+
+The order is worked out again, for the whole net, when what the lines meet changes: a line, a T or a connection point is added or
+taken away, or a T goes past another one on its line. Where the lines alone leave it open, as with two ends equally far out, what
+stands on the earlier page, then higher, then further left comes first. A wire that still joins the same two points keeps its number, its length and what
+you typed. So after a move the order can be another than for the same lines drawn anew; **Automatic**, below, gives the one the
+lines give as they stand now.
 
 **Seeing the order, and choosing another.** **Wire order** (Draw ▸ Wire) numbers each device of a net of
 three or more in the order it is wired in, as in the picture; `1>3` is the third, wired from the first. It is a view: nothing is
@@ -219,7 +226,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
 
 **Scoot** slides what stands on wires along them, up and down or left and right: a device, a terminal, a reference arrow, a
 cable's mark or a wire's number. The wires on both sides grow and shrink with it. No connection, wire number or wire order
-changes, and no wire bends.
+changes, however far it goes, and no wire bends.
 
 - Click **Scoot** on the ribbon, beside **Move**, or type `scoot` in the search, and click the thing. With it selected, or from its
   right-click, it is held at once. Scoot is the left slot of the wheel of a device, a cable, a terminal, a tag and a wire's number; on that of
@@ -230,7 +237,6 @@ changes, and no wire bends.
 - A device with several poles goes along all its wires together, and several selected things go together too.
 - It stops before a corner, a junction, or the next symbol, connection point or cable's mark; a bar across the wires shows where on
   each side. It does not come to rest on a wire that is not its own.
-  It also stops before a junction on its wire would be nearer to the wire's other end, as that would change the order of the wires.
 - A device with wires leaving both up and sideways cannot slide. Use **Grab**, which draws its wires again. A symbol locked in
   place stays.
 - A number placed by hand keeps its place where its wire still reaches there, and else goes to the nearest place on it. A number the

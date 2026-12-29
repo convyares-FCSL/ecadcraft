@@ -49,6 +49,7 @@ pub mod source;
 pub mod supply;
 pub mod wire_order;
 pub mod wire_run;
+mod wire_shape;
 mod wire_walk;
 pub mod wiring;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};

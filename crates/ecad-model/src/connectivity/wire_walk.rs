@@ -21,8 +21,9 @@
 //! - **How many a point takes** ([`super::wire_order::accepts`]): a point with room for one wire only, beside those its
 //!   other lines bring, is linked to the nearest point in the walk that has room, and the walk goes past it. A point gets
 //!   more than it takes only where the lines leave no other way.
-//! - It depends on the lines alone: not on when each was drawn, nor on which way. Moving something changes the order only
-//!   where it changes what the lines meet, which end of a line another lands nearer to, or a tie.
+//! - It depends on the lines alone: not on when each was drawn, nor on which way. It also goes by where they stand on the
+//!   page, for a tie and for the end of a line another lands nearer to, so it is asked for only when what the lines meet has
+//!   changed ([`super::wire_shape`]).
 //!
 //! The cost is n log n for a net of n lines.
 
@@ -36,7 +37,7 @@ use crate::naming::id::{ConnectionPointId, DeviceId, PageId, RouteId, WireId};
 use crate::objects::route::{Route, RouteEnd};
 
 /// Places along a line nearer than this are one.
-const NEAR: f64 = 1e-6;
+pub(super) const NEAR: f64 = 1e-6;
 
 /// A net's wires in the order they are met, each from the point met first, and which points a line joins without
 /// passing another.
