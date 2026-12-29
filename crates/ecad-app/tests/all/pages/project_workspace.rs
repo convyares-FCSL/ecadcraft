@@ -300,10 +300,12 @@ fn the_device_editor_is_read_only_while_a_revision_is_open() {
     h.state_mut().panel.devices.selected = Some(c);
     h.state_mut().panel.devices.table.selection.set([c]);
     h.run_steps(6);
-    assert!(!h.get_by_label("Tag field").accesskit_node().is_disabled(), "the live project: editable");
+    // A value that is only read is words, not a field.
+    let typed = |h: &H| h.get_by_id("ecad.props.device.tag").accesskit_node().role() == egui::accesskit::Role::TextInput;
+    assert!(typed(&h), "the live project: editable");
     h.state_mut().panel.revision = Some("Rev A".into());
     h.run_steps(6);
-    assert!(h.get_by_label("Tag field").accesskit_node().is_disabled(), "a revision is open: read only");
+    assert!(!typed(&h), "a revision is open: read only");
 }
 
 /// A field the project renames (Settings ▸ Checks) labels the device editor's box and heads the Wires tab's
@@ -327,19 +329,20 @@ fn a_renamed_field_labels_the_device_editor_and_heads_the_wires_column() {
         h.run_steps(6);
     };
     editor(&mut h);
-    assert!(h.query_by_label("Description field").is_some(), "its own word first");
+    let named = |h: &H| h.get_by_id("ecad.props.device.description").accesskit_node().label().unwrap_or_default();
+    assert_eq!(named(&h), "Description", "its own word first");
     assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
 
     ok(&mut h, r#"fieldrule {"field": "device.description", "name": "Benennung"}"#);
     ok(&mut h, r#"fieldrule {"field": "wire.number", "name": "Ader-Nr"}"#);
     editor(&mut h);
-    assert!(h.query_by_label("Benennung field").is_some() && h.query_by_label("Description field").is_none(), "the project's name");
+    assert_eq!(named(&h), "Benennung", "the project's name");
     let t = titles(&mut h);
     assert!(t.iter().any(|t| t == "Ader-Nr") && !t.iter().any(|t| t == "Wire number"), "{t:?}");
 
     ok(&mut h, r#"fieldrule {"field": "device.description", "reset": true}"#);
     ok(&mut h, r#"fieldrule {"field": "wire.number", "reset": true}"#);
     editor(&mut h);
-    assert!(h.query_by_label("Description field").is_some(), "reset: its own word again");
+    assert_eq!(named(&h), "Description", "reset: its own word again");
     assert!(titles(&mut h).iter().any(|t| t == "Wire number"));
 }

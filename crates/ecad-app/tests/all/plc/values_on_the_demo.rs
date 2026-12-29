@@ -215,6 +215,8 @@ fn a_drawn_channels_properties_set_its_range_and_its_safety() {
     };
     select(&mut h, ai);
     let notes = ecad_app::inspector::section_name("notes");
+    h.get_by_id(&notes).scroll_to_me();
+    h.run_steps(5);
     h.get_by_id(&notes).click();
     h.run_steps(5);
     take(&h, &deltas, "values-properties.png");

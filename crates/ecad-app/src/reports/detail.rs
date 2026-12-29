@@ -16,6 +16,20 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
             ..Detail::default()
         });
     }
+    // A row that counts devices' parts shows how many each takes, which is typed here.
+    if let Some(b) = &t.panel.devices.store.bought {
+        return Some(Detail {
+            title: b.name.clone(),
+            subtitle: b.manufacturer.clone(),
+            sections: vec![Section {
+                title: tr!("reports.detail.each_device_takes"),
+                hint: b.lines.len().to_string(),
+                bought: Some(b.clone()),
+                ..Section::default()
+            }],
+            ..Detail::default()
+        });
+    }
     let rep = crate::reports::list::REPORTS.get(k)?;
     let r = t.dialogs.reports.as_ref()?;
     // Counted when the copy is taken, not each frame.

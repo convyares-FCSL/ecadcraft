@@ -225,7 +225,7 @@ layout is drawn.
 
 A fan, a filter fan, a heater, an air conditioner or a heat exchanger is a device like any other: place its symbol (a motor for a
 fan, the heater, or [one you make](devices.md) for the rest), give it its tag, its part and the enclosure's location, and put it on the
-panel. Then say what it is in its Properties, under **Rating and datasheet ▸ Cooling or heating**, and type its figures from the datasheet:
+panel. Then say what it is in its Properties, under **On the panel ▸ Cooling or heating**, and type its figures from the datasheet:
 
 | Cooling or heating | Figures | What counts |
 | --- | --- | --- |

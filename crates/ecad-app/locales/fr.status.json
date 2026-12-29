@@ -2947,10 +2947,6 @@
     "en": "Save as a kit",
     "status": "draft"
   },
-  "devices.detail.the_tag_is_provisional": {
-    "en": "The tag is provisional.",
-    "status": "draft"
-  },
   "devices.list.fixed": {
     "en": "Fixed",
     "status": "draft"
@@ -3791,10 +3787,6 @@
     "en": "Jumper bar",
     "status": "draft"
   },
-  "inspector.device.lines_qty": {
-    "en": "{lines} · qty",
-    "status": "draft"
-  },
   "inspector.device.no_checks_on_tag": {
     "en": "No checks on {tag}",
     "status": "draft"
@@ -3897,10 +3889,6 @@
   },
   "inspector.layout_tab.drawn_in_the_symbol_s_own": {
     "en": "Drawn in the symbol's own line and colour. Nothing is set here.",
-    "status": "draft"
-  },
-  "inspector.layout_tab.every_symbol_of_tag": {
-    "en": "Every symbol of {tag}",
     "status": "draft"
   },
   "inspector.layout_tab.every_text_already_follows_the_standard": {
@@ -4073,10 +4061,6 @@
   },
   "inspector.objects": {
     "en": "Objects",
-    "status": "draft"
-  },
-  "inspector.open_its_row_in_project_devices": {
-    "en": "Open its row in Project ▸ Devices",
     "status": "draft"
   },
   "inspector.page.edit": {

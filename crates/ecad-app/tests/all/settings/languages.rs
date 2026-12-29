@@ -893,8 +893,9 @@ fn a_parts_field_names_read_at_one_size_in_every_language() {
         for c in [Card::Page, Card::Symbol, Card::Checks] {
             h.state_mut().shell.state.card_open.close(c);
         }
-        h.state_mut().settings.inspector.folded.set_folded("identity", false, true);
+        h.state_mut().settings.inspector.folded.set_folded("rating", false, true);
         h.run_steps(6);
+        crate::reports::part_lines::more(&mut h, 0);
         let size = |id: &str| {
             let name = ecad_app::text::scope(language, || ecad_app::text::by_id(id));
             let mut out = Vec::new();

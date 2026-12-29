@@ -37,7 +37,12 @@
     "devices.type.plc_node": "PLC node",
     "settings.sheets.type_letters": "What a type letter stands for",
     "settings.sheets.letter_stands_for": "{letter} stands for",
-    "library.details.contactors_and_relays": "Contactors and relays"
+    "library.details.contactors_and_relays": "Contactors and relays",
+    "inspector.device.more": "More",
+    "inspector.device.on_the_panel": "On the panel",
+    "references.drawn.footprint": "panel footprint",
+    "reports.detail.each_device_takes": "Each device takes",
+    "inspector.fields.speed": "{value} rpm"
   },
   "fr": {
     "pages.browser.move_to_folder": "Déplacer vers le dossier",
@@ -77,7 +82,12 @@
     "devices.type.plc_node": "Nœud d'automate",
     "settings.sheets.type_letters": "Signification d'une lettre de type",
     "settings.sheets.letter_stands_for": "{letter} signifie",
-    "library.details.contactors_and_relays": "Contacteurs et relais"
+    "library.details.contactors_and_relays": "Contacteurs et relais",
+    "inspector.device.more": "Plus",
+    "inspector.device.on_the_panel": "Dans l'armoire",
+    "references.drawn.footprint": "empreinte dans l'armoire",
+    "reports.detail.each_device_takes": "Chaque appareil prend",
+    "inspector.fields.speed": "{value} tr/min"
   },
   "de": {
     "pages.browser.move_to_folder": "In Ordner verschieben",
@@ -117,6 +127,11 @@
     "devices.type.plc_node": "SPS-Knoten",
     "settings.sheets.type_letters": "Bedeutung eines Kennbuchstabens",
     "settings.sheets.letter_stands_for": "{letter} steht für",
-    "library.details.contactors_and_relays": "Schütze und Relais"
+    "library.details.contactors_and_relays": "Schütze und Relais",
+    "inspector.device.more": "Mehr",
+    "inspector.device.on_the_panel": "Im Schaltschrank",
+    "references.drawn.footprint": "Platz im Schaltschrank",
+    "reports.detail.each_device_takes": "Je Betriebsmittel",
+    "inspector.fields.speed": "{value} 1/min"
   }
 }

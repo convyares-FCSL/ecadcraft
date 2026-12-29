@@ -307,7 +307,7 @@ quantity_value!(
     crate::objects::devices::power_supply::volt_amps
 );
 quantity_value!(Mm2, FieldType::CrossSection, ["mm²" => 1.0, "mm2" => 1.0], "a cross-section, such as 2.5 mm²", |v: Mm2| v.to_string());
-quantity_value!(Rpm, FieldType::Speed, ["rpm" => 1.0, "1/min" => 1.0], "a speed, such as 1450 rpm", |v: Rpm| v.to_string());
+quantity_value!(Rpm, FieldType::Speed, ["rpm" => 1.0, "1/min" => 1.0, "tr/min" => 1.0], "a speed, such as 1450 rpm", |v: Rpm| v.to_string());
 quantity_value!(Percent, FieldType::Percent, ["%" => 1.0], "a percentage, such as 91 %", |v: Percent| v.to_string());
 
 /// A power factor: a number more than 0 and at most 1.

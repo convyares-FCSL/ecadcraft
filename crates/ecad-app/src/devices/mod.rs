@@ -1,6 +1,5 @@
 //! Devices.
 
-pub(crate) mod detail;
 pub mod list;
 pub(crate) mod network;
 pub mod panel;

@@ -358,7 +358,7 @@ pub struct DevicesPanel {
 }
 
 /// The field a Properties row edits, for its display name.
-fn field_of(key: &str) -> Option<ecad_model::objects::fields::FieldId> {
+pub(crate) fn field_of(key: &str) -> Option<ecad_model::objects::fields::FieldId> {
     use ecad_model::objects::fields::FieldId as F;
     match key {
         "description" => Some(F::DeviceDescription),
@@ -1004,7 +1004,7 @@ impl DevicesPanel {
 
     /// The refusal of a tag edit with its ways: Swap first, then the same
     /// device, then the next free tag.
-    fn clash_box(&mut self, ui: &mut egui::Ui, out: &mut Vec<Action>) {
+    pub(crate) fn clash_box(&mut self, ui: &mut egui::Ui, out: &mut Vec<Action>) {
         let Some((msg, offer)) = self.error.clone() else { return };
         let (text, accent) = (ecad_widgets::color(ecad_widgets::SHELL.text), ecad_widgets::color(ecad_widgets::SHELL.accent));
         ui.add(egui::Label::new(RichText::new(&msg).small().color(ui.visuals().warn_fg_color)).wrap());

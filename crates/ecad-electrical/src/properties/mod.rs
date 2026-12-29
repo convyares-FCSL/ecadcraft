@@ -172,13 +172,17 @@ pub struct Row {
 /// row not placed here, is a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DevicePlace {
-    /// Tag, function, location (with its overrides), description and the symbol's type.
+    /// Tag, description, location (with its overrides) and function.
     Identity,
+    /// The device it is a part of, and its name there.
+    PartOf,
     /// Manufacturer and part number.
     Parts,
-    /// The datasheet values: size, mounting, door cut-out and a terminal strip's pitch.
-    Datasheet,
-    /// The contacts the device offers, beside where it is drawn.
+    /// What it is rated for and what it takes: its rating's fields, the current it draws, its inrush, its diversity group.
+    Rating,
+    /// What it is on the panel: size, shape, terminals, mounting, door cut-out, a terminal strip's pitch, and its heat.
+    Panel,
+    /// Beside where it is drawn: the contacts the device offers, and the selected symbol's type.
     Drawn,
     /// Read rows the tab shows from its own copy of the device (this symbol, where it is, its coil
     /// or contacts).
@@ -502,8 +506,8 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device that goes through a door or a wall and, on a terminal strip, `pitch`; then its power values, those that
-/// apply to its group ([`power_rows`]).
+/// its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device
+/// that goes through a door or a wall and, on a terminal strip, `pitch`; then its heat ([`heat_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
     use ecad_model::objects::panel::{CutOutShape, Mounting};
@@ -536,8 +540,8 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
         rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
-    rows.extend(power_rows(doc, id, d));
-    rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
+    rows.extend(heat_rows(d));
+    rows.into_iter().map(|r| Row { place: DevicePlace::Panel, ..r }).collect()
 }
 
 /// What the front of `devices` is like: their shape, while each has a size, and the terminals along its edges.
@@ -561,7 +565,7 @@ fn shape_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
         let mut each = all.iter().map(value);
         let first = each.next().unwrap_or_default();
         let varies = each.any(|v| v != first);
-        Row { varies, place: DevicePlace::Datasheet, ..Row::rw(key, label, if varies { "*varies*".into() } else { first }) }
+        Row { varies, place: DevicePlace::Panel, ..Row::rw(key, label, if varies { "*varies*".into() } else { first }) }
     };
     let mut shape = row("shape", "Shape", &|s| kind(s).label().to_string());
     shape.choices = ShapeKind::ALL.iter().map(|k| k.label().to_string()).collect();
@@ -611,23 +615,43 @@ fn terminal_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
             varies,
             inherited: line.auto && !varies,
             below: missing.map(|labels| Sentence::new("Not placed: {labels}").with("labels", labels)),
-            place: DevicePlace::Datasheet,
+            place: DevicePlace::Panel,
             ..Row::rw(key, TERMINALS.get(n)?, if varies { "*varies*".into() } else { line.typed() })
         })
     };
     EDGES.iter().enumerate().filter_map(row).collect()
 }
 
-/// A device's power value rows: Heat loss and Cooling or heating on every device; Current drawn only on a
+/// A device's heat rows: Heat loss and Cooling or heating, with the figures of the kind chosen.
+fn heat_rows(d: &ecad_model::Device) -> Vec<Row> {
+    use ecad_model::objects::power::{Climate, ClimateKind};
+    let p = &d.datasheet.power;
+    let mut rows = vec![Row::rw("heat_loss", "Heat loss (W)", p.heat_loss.map(|w| power_number(w.0)).unwrap_or_default())];
+    let mut kind = Row::rw("climate", "Cooling or heating", p.climate.as_ref().map(|c| c.kind().label().to_string()).unwrap_or_default());
+    kind.choices = ClimateKind::ALL.iter().map(|k| k.label().to_string()).collect();
+    rows.push(kind);
+    if let Some(c) = &p.climate {
+        if let Climate::Custom { name, .. } = c {
+            rows.push(Row::rw("climate_name", "Name", name.as_ref().map(ToString::to_string).unwrap_or_default()));
+        }
+        rows.extend(c.figures().iter().map(|f| Row::rw(f.word(), climate_label(*f), c.figure(*f).map(power_number).unwrap_or_default())));
+    }
+    rows
+}
+
+/// A power value as its row shows it.
+fn power_number(v: f64) -> String {
+    crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0)
+}
+
+/// What a device takes from its supply or gives, beside its rating: Current drawn only on a
 /// device that draws from a supply and has no current field of its own (a PLC slot, a general device: a
 /// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Inrush on loads, motors and power supplies; Boost
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::DeviceType as T;
-    use ecad_model::Word as _;
     use ecad_model::objects::devices::Operator;
-    use ecad_model::objects::power::{Climate, ClimateKind};
-    let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
+    let n = power_number;
     let p = &d.datasheet.power;
     // A current drawn of its own: a device that draws from a supply and has no current in its rating.
     let current_drawn = match &d.device_type {
@@ -639,7 +663,7 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
     let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
     let load = crate::circuits::load_tree::is_load(doc, id);
-    let mut rows = vec![Row::rw("heat_loss", "Heat loss (W)", p.heat_loss.map(|w| n(w.0)).unwrap_or_default())];
+    let mut rows = Vec::new();
     if current_drawn {
         rows.push(Row::rw("current_drawn", "Current drawn (A)", p.current_drawn.map(|a| n(a.0)).unwrap_or_default()));
     }
@@ -651,15 +675,6 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
         let derating = p.derating.map(|x| format!("{}C {}%/K", n(x.from.0), n(x.slope.0))).unwrap_or_default();
         rows.push(Row::rw("derating", "Derating", derating));
     }
-    let mut kind = Row::rw("climate", "Cooling or heating", p.climate.as_ref().map(|c| c.kind().label().to_string()).unwrap_or_default());
-    kind.choices = ClimateKind::ALL.iter().map(|k| k.label().to_string()).collect();
-    rows.push(kind);
-    if let Some(c) = &p.climate {
-        if let Climate::Custom { name, .. } = c {
-            rows.push(Row::rw("climate_name", "Name", name.as_ref().map(ToString::to_string).unwrap_or_default()));
-        }
-        rows.extend(c.figures().iter().map(|f| Row::rw(f.word(), climate_label(*f), c.figure(*f).map(n).unwrap_or_default())));
-    }
     if load {
         let mut g = Row::rw("diversity_group", "Diversity group", p.diversity_group.as_ref().map(ToString::to_string).unwrap_or_default());
         g.choices = doc.settings().power.groups.iter().map(|x| x.name.to_string()).collect();
@@ -669,7 +684,7 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
             rows.push(Row::ro("on_at_once", "On at once", on.on.shown()));
         }
     }
-    rows
+    rows.into_iter().map(|r| Row { place: DevicePlace::Rating, ..r }).collect()
 }
 
 /// What the field of figure `f` of a cooler or heater is called.
@@ -688,15 +703,15 @@ fn climate_label(f: ecad_model::objects::power::ClimateFigure) -> &'static str {
 /// The registry key of the project's location box style.
 const LOCATION_STYLE_KEY: &str = "location.style";
 
-/// The device properties in the order the Device tab shows them: Identity (tag, function,
-/// location with its overrides, description), then Parts (manufacturer, part number). The same keys as
+/// The device properties in the order the device's panel shows them: Identity (tag, description,
+/// location with its overrides, function), then Parts (manufacturer, part number). The same keys as
 /// [`crate::devices::PROPERTIES`], whose order the Devices list keeps.
 /// A page's folder when it sits at the top level of the book.
 pub const TOP_LEVEL: &str = "(top level)";
 
-pub const DEVICE_TAB: [&str; 6] = ["tag", "function", "location", "description", "manufacturer", "manufacturer_part_no"];
+pub const DEVICE_TAB: [&str; 6] = ["tag", "description", "location", "function", "manufacturer", "manufacturer_part_no"];
 
-/// The key of the read row giving the selected symbol's type ([`DevicePlace::Identity`]).
+/// The key of the read row giving the selected symbol's type ([`DevicePlace::Drawn`]).
 pub const REP_TYPE_KEY: &str = "rep_type";
 
 pub fn device_section(
@@ -704,6 +719,11 @@ pub fn device_section(
     symbol: Option<ecad_model::RepresentationId>,
 ) -> Section {
     let one = devices.len() == 1;
+    // With no symbol selected, a function or location is offered from where the device is first drawn.
+    let context = symbol.or_else(|| {
+        let c = devices.first().copied().filter(|_| one)?;
+        crate::symbols::reps::head(doc, c).or_else(|| doc.representations_of(Subject::Device(c)).next().map(|(r, _)| r))
+    });
     let mut rows = Vec::new();
     for key in DEVICE_TAB {
         let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
@@ -746,7 +766,7 @@ pub fn device_section(
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
             (r.choices, r.entries) = tags(doc, key);
             if !varies && r.value.is_empty() {
-                r.proposal = proposal(doc, a, symbol);
+                r.proposal = proposal(doc, a, context);
             }
         }
         rows.push(r);
@@ -757,9 +777,9 @@ pub fn device_section(
         {
             use crate::devices::commands::sub_part::{PART_NAME_KEY, PART_OF_KEY};
             let of = d.part_of.as_ref().map(|p| crate::devices::tags::tag_words(doc, p.device)).unwrap_or_default();
-            rows.push(Row { place: DevicePlace::Identity, ..Row::rw(PART_OF_KEY, "Part of", of) });
+            rows.push(Row { place: DevicePlace::PartOf, ..Row::rw(PART_OF_KEY, "Part of", of) });
             if let Some(p) = &d.part_of {
-                rows.push(Row { place: DevicePlace::Identity, ..Row::rw(PART_NAME_KEY, "Name there", p.name.to_string()) });
+                rows.push(Row { place: DevicePlace::PartOf, ..Row::rw(PART_NAME_KEY, "Name there", p.name.to_string()) });
             }
         }
         // The overrides: a connector's halves; a non-strip device's
@@ -802,7 +822,7 @@ pub fn device_section(
             rows.push(Row { place: DevicePlace::Shown, ..this });
             // The symbol's part in its device, from its definition, in words.
             let rep_type = crate::symbols::reps::part_words(crate::symbols::reps::rep_type(doc, r)).to_string();
-            rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
+            rows.push(Row { place: DevicePlace::Drawn, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
             let book = Book::of(doc);
             let grid = ecad_model::document::sheet::Grid::of(doc, r.page);
             let at = r
@@ -843,6 +863,11 @@ pub fn device_section(
         }
         _ => {}
     }
+    if let (true, Some(c)) = (one, devices.first().copied())
+        && let Some(d) = doc.devices().get(&c)
+    {
+        rows.extend(power_rows(doc, c, d));
+    }
     Section {
         title,
         kind: SectionKind::Device,
@@ -880,7 +905,7 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             "" => f.label.to_string(),
             unit => format!("{} ({unit})", f.label),
         };
-        let mut r = Row::rw(&key, &label, value);
+        let mut r = Row { place: DevicePlace::Rating, ..Row::rw(&key, &label, value) };
         if group == DeviceGroup::Sensor {
             r.choices = shown_choices(f, &d.device_type);
         }

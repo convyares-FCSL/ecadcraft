@@ -136,9 +136,9 @@ fn links(doc: &Document, c: DeviceId, deps: &mut BTreeSet<ObjectRef>) -> Vec<Lin
     rows
 }
 
-/// Build the details of device `c` with symbol `rep` selected, adding what they read to `deps`.
-pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &[TextKind], deps: &mut BTreeSet<ObjectRef>) -> DeviceDetails {
-    let mut d = DeviceDetails { component: Some(c), rep: Some(rep), ..DeviceDetails::default() };
+/// Build the details of device `c` with symbol `rep` of it selected, if one is, adding what they read to `deps`.
+pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, kinds: &[TextKind], deps: &mut BTreeSet<ObjectRef>) -> DeviceDetails {
+    let mut d = DeviceDetails { component: Some(c), rep, ..DeviceDetails::default() };
     d.tag = ecad_electrical::devices::tags::tag_words(doc, c);
     d.description = doc.devices().get(&c).and_then(|x| x.description.as_ref()).map(|t| t.to_string()).unwrap_or_default();
     d.standard = doc.standard().map_or_else(|| "IEC".to_string(), |s| s.header.name.to_string());
@@ -147,7 +147,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     let place_of = |places: &mut ecad_electrical::references::devices::places::Places<'_>, r: &ecad_model::Representation| {
         places.text(r.page, ecad_electrical::references::devices::classify::anchor(doc, r))
     };
-    if let Some(r) = doc.representations().get(&rep) {
+    if let Some((rep, r)) = rep.and_then(|rep| Some((rep, doc.representations().get(&rep)?))) {
         deps.insert(ObjectRef::Page(r.page));
         d.symbol_name = ecad_electrical::devices::tags::rep_definition(doc, r)
             .map_or_else(|| tr!("inspector.details.drawn_symbol").to_string(), |(d, _)| crate::text::label(&d.name).to_string());
@@ -193,13 +193,12 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     // Connections: each connection point, its net's wire number and the other points on it, and whether it is
     // drawn on the selected symbol.
     let conn = doc.connectivity();
-    let on_rep: BTreeSet<ConnectionPointId> = doc
-        .representations()
-        .get(&rep)
+    let on_rep: BTreeSet<ConnectionPointId> = rep
+        .and_then(|r| doc.representations().get(&r))
         .map(|r| ecad_model::connectivity::derive::connection_point_positions(doc, r.page))
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, r, _)| *r == rep)
+        .filter(|(_, r, _)| Some(*r) == rep)
         .map(|(t, _, _)| t)
         .collect();
     let mut points: Vec<(ConnectionPointId, String)> =

@@ -350,7 +350,7 @@ fn a_device_gets_a_picture_in_its_panel_and_loses_it_again() {
         h.get_by_id(id).click();
         h.run_steps(4);
     };
-    press(&mut h, &ecad_app::inspector::section_name(images::SECTION));
+    crate::inspector::device_sections_on_the_demo::add(&mut h, images::SECTION);
     press(&mut h, images::ADD);
     crate::common::get_by_key(&h, "Nameplate").click();
     h.run_steps(4);
