@@ -727,7 +727,6 @@
   "Go to reference": "commands.actions.go_to_reference",
   "Go to strip plan": "commands.actions.go_to_strip_plan",
   "Go to target": "commands.actions.go_to_target",
-  "Go to the check": "inspector.checks_tab.go_to_the_check",
   "Go to the open end": "checks.panel.go_to_the_open_end",
   "Grid": "library.builder.grid",
   "Grid label": "settings.text_styles.grid_label",

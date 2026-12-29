@@ -1473,7 +1473,10 @@ fn check_card(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: crate::checks::li
 
 /// [`show`] for the row `key` (Draw's one selected cable shows the Cables detail so).
 pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selected>) {
-    if let Some(Selected::Check(k)) = key {
+    // The list last shown keeps its row picked while a tab that is no list shows another object.
+    if let Some(Selected::Check(k)) = key
+        && t.shell.state.tab() == crate::shell::Tab::Checks
+    {
         check_card(t, ui, rect, k);
         return;
     }

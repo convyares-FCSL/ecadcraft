@@ -6,3 +6,4 @@
 - Beside a list the right panel is headed by what it shows, such as Potential, Enclosure or Revision, and no longer by Page.
 - The right panel stays open beside a list in a narrow window, where only its head stood and a click on it did nothing.
 - A command left running ends when you leave the page, and a hidden page takes no keys. A refusal names the command that is running.
+- The check beside Release ▸ Checks has **Go to its page** in words, and is gone when you go to Panels ▸ Panels.
