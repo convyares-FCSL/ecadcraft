@@ -1,5 +1,6 @@
 {
   "en": {
+    "cmd.plcplace": "Place PLC Slot",
     "shell.plc.new_node": "New node",
     "shell.plc.new_slot": "New slot",
     "shell.plc.no_node": "No node",
@@ -9,7 +10,6 @@
     "shell.plc.page_n": "Page {pages}",
     "shell.plc.points_to_place": "{points} to place",
     "shell.plc.nothing_to_draw": "Nothing to draw",
-    "shell.plc.points": "Points",
     "shell.plc.to": "to",
     "shell.plc.of_n": "of {n}",
     "shell.plc.first_point": "First point",
@@ -29,6 +29,7 @@
     "prompt.plc.tool.what_starts_the_new_node": "What starts the new node"
   },
   "fr": {
+    "cmd.plcplace": "Placer un emplacement d'automate",
     "shell.plc.new_node": "Nouveau nœud",
     "shell.plc.new_slot": "Nouvel emplacement",
     "shell.plc.no_node": "Aucun nœud",
@@ -38,7 +39,6 @@
     "shell.plc.page_n": "Page {pages}",
     "shell.plc.points_to_place": "{points} à placer",
     "shell.plc.nothing_to_draw": "Rien à dessiner",
-    "shell.plc.points": "Points",
     "shell.plc.to": "à",
     "shell.plc.of_n": "sur {n}",
     "shell.plc.first_point": "Premier point",
@@ -58,6 +58,7 @@
     "prompt.plc.tool.what_starts_the_new_node": "Ce qui commence le nouveau nœud"
   },
   "de": {
+    "cmd.plcplace": "SPS-Steckplatz platzieren",
     "shell.plc.new_node": "Neuer Knoten",
     "shell.plc.new_slot": "Neuer Steckplatz",
     "shell.plc.no_node": "Kein Knoten",
@@ -67,7 +68,6 @@
     "shell.plc.page_n": "Seite {pages}",
     "shell.plc.points_to_place": "{points} zu platzieren",
     "shell.plc.nothing_to_draw": "Nichts zu zeichnen",
-    "shell.plc.points": "Punkte",
     "shell.plc.to": "bis",
     "shell.plc.of_n": "von {n}",
     "shell.plc.first_point": "Erster Punkt",

@@ -266,7 +266,7 @@ impl App {
         let index = |t: &str| t.trim().parse::<u32>().ok().and_then(|n| n.checked_sub(first)).filter(|i| *i <= last);
         let has_left = |(a, b): (u32, u32)| next.slot.missing.iter().any(|i| (a..=b).contains(i));
         let mut wrong = false;
-        row(ui, tr!("shell.plc.points"), |ui| {
+        row(ui, tr!("shell.toggles.points"), |ui| {
             for (id, name, value) in [(FROM, tr!("shell.plc.first_point"), a), (TO, tr!("shell.plc.last_point"), b)] {
                 let to = id == TO;
                 if to {
