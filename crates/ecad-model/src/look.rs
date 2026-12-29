@@ -270,6 +270,138 @@ impl Shown {
 /// run unless something narrower says otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RunRule {
+crate::word_enum! {
+    /// How [`ShownText`] is said to be shown: yes, no, on the first symbol of each run (a tag), or where it is another one than
+    /// the symbol's page or box says (a location, a function).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ShowAs {
+        Yes,
+        No,
+        First,
+        Differs,
+    }
+}
+
+impl ShowAs {
+    /// The value typed in a box, as [`Shown::from_input`] reads it, or `differs`.
+    pub fn from_input(text: &str) -> Option<ShowAs> {
+        <Self as Word>::parse(text.trim()).or_else(|| Shown::from_input(text).map(ShowAs::from))
+    }
+
+    /// Its words in the panels.
+    pub fn label(self) -> &'static str {
+        match self {
+            ShowAs::Yes => Shown::On.label(),
+            ShowAs::No => Shown::Off.label(),
+            ShowAs::First => Shown::First.label(),
+            ShowAs::Differs => "Where it differs",
+        }
+    }
+}
+
+impl From<Shown> for ShowAs {
+    fn from(s: Shown) -> ShowAs {
+        match s {
+            Shown::On => ShowAs::Yes,
+            Shown::Off => ShowAs::No,
+            Shown::First => ShowAs::First,
+        }
+    }
+}
+
+crate::word_enum! {
+    /// A text that can be turned on and off, at a symbol, a device, a wire, a cable, a page or in the project. Its word is the
+    /// key word in `text.<word>.show` and the commands.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ShownText {
+        /// A device tag beside a symbol.
+        Tag,
+        /// A device's description under its tag.
+        Description,
+        /// Where a contact's coil is, or where a reference goes to.
+        Reference,
+        /// A device's manufacturer.
+        Manufacturer,
+        /// A device's manufacturer part number.
+        ManufacturerPartNo,
+        /// A device's location beside its symbol.
+        DeviceLocation,
+        /// A device's function beside its symbol.
+        Function,
+        /// A connection point label (`A1`, `13`, strip `1`).
+        PointLabel,
+        /// A continuation's name.
+        ContinuationName,
+        /// A location box's `+A1`.
+        #[strum(serialize = "location")]
+        LocationLabel,
+        /// Wire labels.
+        WireLabel,
+        /// A contact table's title.
+        TableHeader,
+        /// A PLC channel's number.
+        ChannelNumber,
+        /// A cable's length beside its text cable.
+        CableLength,
+    }
+}
+
+impl ShownText {
+    /// The texts at a symbol, in the order they stand beside it, then its pin labels.
+    pub const AT_SYMBOL: [ShownText; 8] = [
+        ShownText::Tag,
+        ShownText::Description,
+        ShownText::Reference,
+        ShownText::Manufacturer,
+        ShownText::ManufacturerPartNo,
+        ShownText::DeviceLocation,
+        ShownText::Function,
+        ShownText::PointLabel,
+    ];
+
+    /// The kind whose text style it is drawn in.
+    pub fn kind(self) -> TextKind {
+        match self {
+            ShownText::Tag => TextKind::Tag,
+            ShownText::Description => TextKind::Description,
+            ShownText::Reference => TextKind::Reference,
+            ShownText::Manufacturer | ShownText::ManufacturerPartNo | ShownText::DeviceLocation | ShownText::Function => TextKind::ManufacturerPartNo,
+            ShownText::PointLabel => TextKind::PointLabel,
+            ShownText::ContinuationName => TextKind::ContinuationName,
+            ShownText::LocationLabel => TextKind::LocationLabel,
+            ShownText::WireLabel => TextKind::WireLabel,
+            ShownText::TableHeader => TextKind::TableHeader,
+            ShownText::ChannelNumber => TextKind::ChannelNumber,
+            ShownText::CableLength => TextKind::CableLength,
+        }
+    }
+
+    /// The registry key of whether it is shown.
+    pub fn show_key(self) -> String {
+        format!("text.{}.show", self.word())
+    }
+
+    /// Words for it in labels and echoes: `tag`, `connection point labels`…
+    pub fn words(self) -> &'static str {
+        match self {
+            ShownText::Manufacturer => "manufacturer",
+            ShownText::DeviceLocation => "location",
+            ShownText::Function => "function",
+            other => other.kind().words(),
+        }
+    }
+
+    /// Its name in the panels: `Tag`, `Pin labels`…
+    pub fn shown_name(self) -> String {
+        match self {
+            ShownText::Manufacturer => "Manufacturer".to_string(),
+            ShownText::DeviceLocation => "Location".to_string(),
+            ShownText::Function => "Function".to_string(),
+            other => other.kind().shown_name(),
+        }
+    }
+}
+
     /// Any other symbol.
     #[default]
     None,

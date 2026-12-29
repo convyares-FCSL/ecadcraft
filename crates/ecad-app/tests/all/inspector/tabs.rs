@@ -174,6 +174,15 @@ fn the_symbol_reads_the_placement_and_sets_the_texts_and_contact_table() {
     h.run_steps(4);
     let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.show").cloned().unwrap();
     assert_ne!(row.value, "Hidden");
+    // Every other text of the symbol has a tick, and the tag its form; a coil has no place of a coil to show.
+    for kind in ["description", "manufacturer", "manufacturer_part_no", "device_location", "function", "point_label"] {
+        assert!(h.query_by_id(&format!("ecad.inspector.text.{kind}.show")).is_some(), "{kind}");
+    }
+    assert!(h.query_by_id("ecad.inspector.text.reference.show").is_none());
+    h.get_by_id("ecad.inspector.text.tag.form.full tag").click();
+    h.run_steps(4);
+    let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.form").cloned().unwrap();
+    assert_eq!((row.value.as_ref(), row.from), ("full", ecad_model::registry::Source::Symbol));
     // The contact table under the coil: Right sets it on the device.
     h.get_by_id(&format!("{}.right", ecad_app::inspector::CONTACT_TABLE)).click();
     h.run_steps(4);
@@ -395,4 +404,37 @@ fn the_contact_table_selected_shows_its_own_settings_in_the_symbol_card() {
     h.run_steps(4);
     let k1 = h.state().settings.inspector.device.as_ref().and_then(|d| d.component).unwrap();
     assert!(!ecad_electrical::references::devices::parse::descriptions_shown(&doc(&mut h), k1));
+}
+
+/// Pictures of the ticks in Symbol properties, Page properties and Settings, in the folder `ECAD_TICKS_SHOTS` names.
+#[test]
+#[ignore = "run by hand with ECAD_TICKS_SHOTS set: writes pictures"]
+fn child_pictures_of_the_ticks() {
+    let Some(out) = std::env::var_os("ECAD_TICKS_SHOTS").map(std::path::PathBuf::from) else { return };
+    let deltas = crate::canvas::mouse::Deltas::default();
+    let (_tmp, mut h, _one) = harness(Some(deltas.clone()));
+    h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::DARK);
+    for (w, tall) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        h.set_size(vec2(w, tall));
+        let take = |h: &mut H, name: &str| {
+            h.run_steps(6);
+            let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(format!("ticks-{name}-{w}x{tall}.png")));
+        };
+        select_coil(&mut h);
+        only(&mut h, Card::Symbol);
+        take(&mut h, "symbol");
+        h.state_mut().cad.session.set_selection(Vec::new());
+        h.state_mut().settings.inspector.folded = Default::default();
+        h.run_steps(4);
+        only(&mut h, Card::Page);
+        h.get_by_id(&ecad_app::inspector::section_name("page-texts")).click();
+        take(&mut h, "page");
+        h.state_mut().settings.inspector.folded = Default::default();
+        for (section, name) in [(ecad_app::settings::Section::TextStyles, "settings"), (ecad_app::settings::Section::References, "contacts")] {
+            crate::pages::project_panel::project_settings(&mut h, section);
+            take(&mut h, name);
+            h.state_mut().close_settings();
+            h.run_steps(2);
+        }
+    }
 }

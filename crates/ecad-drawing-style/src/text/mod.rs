@@ -80,6 +80,27 @@ pub fn show_entry(kind: TextKind) -> Option<&'static Entry> {
     }
 }
 
+/// The registry entry of whether `text` is shown.
+pub fn shown_entry(text: ecad_model::look::ShownText) -> &'static Entry {
+    use ecad_model::look::ShownText as S;
+    match text {
+        S::Tag => &d::TAG_SHOW,
+        S::Description => &d::DESCRIPTION_SHOW,
+        S::Reference => &d::REFERENCE_SHOW,
+        S::Manufacturer => &d::MANUFACTURER_SHOW,
+        S::ManufacturerPartNo => &d::PART_NUMBER_SHOW,
+        S::DeviceLocation => &d::DEVICE_LOCATION_SHOW,
+        S::Function => &d::FUNCTION_SHOW,
+        S::PointLabel => &d::POINT_LABEL_SHOW,
+        S::ContinuationName => &d::CONTINUATION_NAME_SHOW,
+        S::LocationLabel => &d::LOCATION_SHOW,
+        S::WireLabel => &d::WIRE_LABEL_SHOW,
+        S::TableHeader => &d::TABLE_HEADER_SHOW,
+        S::ChannelNumber => &d::CHANNEL_NUMBER_SHOW,
+        S::CableLength => &d::CABLE_LENGTH_SHOW,
+    }
+}
+
 /// The style of `kind` in this project: its text style (the project's `text.<kind>.style`, else
 /// the standard's, else the kind's built-in style) and that style's fields. The
 /// wire label's height is `settings.wiring.label_height`. Never fails; a hostile stored
@@ -242,14 +263,22 @@ pub(crate) fn kind_font(doc: &Document, kind: TextKind) -> Option<&str> {
 }
 
 /// Whether a text of `kind` on `target` is shown: the narrowest level that has a
-/// value wins (symbol, device or conductor, page, project); then what its symbol starts with ([`TextSet`]); then, for a
+/// Whether what `r` was read from is `target`'s own: the symbol, or its device. A symbol on the dotted line shows no text for
+/// what its page or the project says, as its other symbol says it already.
+fn holds(target: TextTarget, r: &ecad_model::registry::Resolved<'_>) -> bool {
+    use ecad_model::registry::Source;
+    target.set != TextSet::Linked || matches!(r.from, Source::Symbol | Source::Object)
+}
+
+/// value wins (symbol, device or conductor, page, project; for a symbol on the dotted line the first two); then what its
+/// symbol starts with ([`TextSet`]); then, for a
 /// tag with a run rule, the project's `text.tag.show.strip` / `.plc`, and for a description with one once per run; then
 /// the built-in. Kinds with no visibility entry are always `On`. Never fails.
 pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> Shown {
     let Some(entry) = crate::text::show_entry(kind) else { return Shown::On };
     let r = ecad_model::registry::resolve(doc, entry, target.scope());
     let unsaid = r.from == ecad_model::registry::Source::Builtin;
-    if unsaid && target.set == TextSet::Linked && matches!(kind, TextKind::Tag | TextKind::Description | TextKind::Reference) {
+    if !holds(target, &r) && matches!(kind, TextKind::Tag | TextKind::Description | TextKind::Reference) {
         return Shown::Off;
     }
     let shown = <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default();
@@ -270,13 +299,13 @@ pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> 
 }
 
 /// Which small lines the symbol `target` shows: for each, the narrowest level that has a value wins (symbol, device, page,
-/// project); with none, a contact with a coil to point to, a symbol on the dotted line and one that is not the `first` of
+/// project; for a symbol on the dotted line the first two); with none, a contact with a coil to point to, a symbol on the dotted line and one that is not the `first` of
 /// its run show none, and any other symbol the built-in.
 pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> SmallLines {
     let starts_with_none = target.set != TextSet::Full || (target.run != RunRule::None && !first);
     let said = |entry: &'static Entry| {
         let r = ecad_model::registry::resolve(doc, entry, target.scope());
-        (r.from != ecad_model::registry::Source::Builtin || !starts_with_none).then_some(r)
+        (!starts_with_none || (r.from != ecad_model::registry::Source::Builtin && holds(target, &r))).then_some(r)
     };
     let flag = |entry| said(entry).is_some_and(|r| r.flag());
     SmallLines {
@@ -291,8 +320,8 @@ pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> Sm
 /// its coil: a place that differs from its page's is said on both.
 fn place_shown(doc: &Document, target: TextTarget, first: bool, entry: &'static Entry) -> ShownPlace {
     let r = ecad_model::registry::resolve(doc, entry, target.scope());
-    let none = target.set == TextSet::Linked || (target.run != RunRule::None && !first);
-    if none && r.from == ecad_model::registry::Source::Builtin { ShownPlace::No } else { r.choice().unwrap_or_default() }
+    let none = !holds(target, &r) || (target.run != RunRule::None && !first && r.from == ecad_model::registry::Source::Builtin);
+    if none { ShownPlace::No } else { r.choice().unwrap_or_default() }
 }
 
 // ---------------------------------------------------------------- Fonts

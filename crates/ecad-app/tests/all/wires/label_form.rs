@@ -146,7 +146,7 @@ fn a_tag_is_drawn_alone_until_the_project_asks_for_the_full_tag() {
     let bare = tags(&mut h);
     assert!(bare.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "the tag alone from the start: {bare:?}");
     assert!(bare.iter().any(|t| t == "-K01"), "{bare:?}");
-    run(&mut h, "setdefault", json!({"key": "tags.form", "value": "full"}));
+    run(&mut h, "setdefault", json!({"key": "text.tag.form", "value": "full"}));
     let full = tags(&mut h);
     assert!(full.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "{full:?}");
 }

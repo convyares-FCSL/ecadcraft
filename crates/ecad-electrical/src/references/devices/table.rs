@@ -345,7 +345,7 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
     let value = places.text(h.page, anchor(doc, h));
     let r = doc.representations().get(&rep)?;
     let target = crate::devices::beside::target(doc, dev.component, rep, r, &mut places.beside);
-    if r.texts.reference.is_none() && look.shown(doc, target, REF) == ecad_model::look::Shown::Off {
+    if look.shown(doc, target, REF) == ecad_model::look::Shown::Off {
         return None;
     }
     let part = |at: Pt, value, halign, valign, turn: ecad_model::TextTurn| Part {

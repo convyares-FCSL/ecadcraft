@@ -40,11 +40,13 @@ or for anything else the symbol's name (`Power supply L, N, PE, +, -`):
 
 - the symbol and its library update;
 - **Placement**: position, rotation and mirror, read from the drawing;
-- **Texts**: for each text (the tag, the pin labels, the description, the Manufacturer Part No) its **On** box, its
-  **Position** and its size as a text style ([styles.md](styles.md)). The position is one box that names
+- **Tag and labels**: a tick for each text beside the symbol: the tag, the description, the place of its coil (at a contact), the manufacturer, the
+  Manufacturer Part No, the location, the function and the pin labels. The tick says whether it is drawn here; beside it stands where that
+  comes from, and **Reset** when it is set here ([show and hide text](styles.md#show-and-hide-text)). Under the tag are **Tag** or **Full
+  tag**, its **Position** and its size as a text style ([styles.md](styles.md)). The position is one box that names
   where the text is now: `Auto` (the symbol's place), one of the eight places around it (`Above right`), or
   `Moved by hand` after you drag it away from them. Click it to pick another place. Under the pin labels,
-  each labelled point has its own On box and Position. **Reset to standard** clears what is set here;
+  each labelled point has its own tick and Position. **Reset to standard** clears what is set here;
 - **Connections**: each connection point of this symbol, its wire and what else is on that wire;
 - **Connection points** (folded): how many wires each point **Takes** ([wires.md](wires.md)) and, on a power supply or a
   transformer, its **Side**: Supply side, Output or Not set ([power.md](power.md)).
@@ -76,7 +78,8 @@ Click empty paper (nothing selected). **Page** opens with **This page**, the sam
 
 Each change is one step of undo. Then come groups that start folded, on the pages they apply to:
 
-- **Texts shown**: which texts of the symbols this page shows, on a page you draw.
+- **Texts shown**: a tick for each text beside the page's symbols, and Tag or Full tag, on a page you draw. Beside each stands where it comes
+  from, and **Reset** when the page sets it.
 - **Wires and references** and **Contact tables and PLC**: which of their texts it shows, on a page you draw.
 - **Terminal plan**: how a terminal plan is drawn and what it shows, on a terminal plan.
 - **Frame**: the frame style, on every page; on a generated page also its title block, with **Edit…** to its page type.

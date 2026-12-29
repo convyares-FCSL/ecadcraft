@@ -149,6 +149,7 @@ fn bug_3_a_located_tag_keeps_a_separator_with_the_tag_dash_off() {
         let mut h = H::new(9103);
         let page = h.first_page();
         h.run("projectprops", json!({"tag_dash": dash})).unwrap();
+        h.run("setdefault", json!({"key": "text.tag.form", "level": "project", "value": "full"})).unwrap();
         let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
         h.run("setprop", json!({"device": k.hex(), "key": "location", "value": "X1"})).unwrap();
         let bare = tag(&h.doc(), k);

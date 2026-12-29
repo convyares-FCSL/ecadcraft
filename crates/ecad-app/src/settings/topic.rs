@@ -159,6 +159,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
         egui::ScrollArea::vertical().id_salt(("ecad.topic.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(MAX_W));
             if sec == Section::TextStyles {
+                default_rows(t, ui, "beside", tr!("settings.topic.beside_a_symbol"), |e| crate::inspector::ticks::rank(e.key));
+                ui.add_space(space::XL);
                 ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
                 ui.add_space(space::S);
             }
@@ -208,21 +210,24 @@ enum Do {
 /// The topic's defaults as a card: one row each, its value (typed; Enter or Apply sets the project's), the level it
 /// comes from, Reset when the project sets it, and the link to its chain in Standards.
 pub(crate) fn defaults(t: &mut App, ui: &mut egui::Ui, sec: Section) {
-    default_rows(t, ui, sec.name(), |e| topic_of(e) == Some(sec));
+    // The texts beside a symbol have a card of their own, above.
+    let above = |e: &Entry| sec == Section::TextStyles && crate::inspector::ticks::rank(e.key).is_some();
+    default_rows(t, ui, sec.name(), tr!("library.details.defaults"), |e| (topic_of(e) == Some(sec) && !above(e)).then_some(0));
 }
 
-/// The defaults `of` picks as such a card; `id` keeps its grid apart.
-pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn(&Entry) -> bool) {
+/// The defaults `rank` gives a place as such a card, in that order; `id` keeps its grid apart.
+pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, title: &str, rank: impl Fn(&Entry) -> Option<usize>) {
     crate::settings::standards::sync(t);
     let writable = t.project_open() && !t.header().read_only;
-    let rows: Vec<(&'static Entry, String, Source)> = crate::settings::standards_list::entries()
-        .filter(|e| of(e))
+    let mut rows: Vec<(&'static Entry, String, Source)> = crate::settings::standards_list::entries()
+        .filter(|e| rank(e).is_some())
         .filter_map(|e| {
             let src = &t.settings.standards.defaults;
             let k = src.key_of(e.key)?;
             Some((e, src.value(k)?.to_string(), src.from(k)?))
         })
         .collect();
+    rows.sort_by_key(|(e, _, _)| rank(e));
     if rows.is_empty() {
         return;
     }
@@ -231,7 +236,7 @@ pub(crate) fn default_rows(t: &mut App, ui: &mut egui::Ui, id: &str, of: impl Fn
     let view = &mut t.settings.topic;
     crate::settings::card(
         ui,
-        tr!("library.details.defaults"),
+        title,
         |ui| {
             ui.label(egui::RichText::new(tr!("settings.topic.defaults_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
         },

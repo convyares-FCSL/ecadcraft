@@ -177,19 +177,19 @@ ecad_model::word_enum! {
 
 /// What a symbol prints of its device's designation ([`TagForm`]).
 pub static TAG_FORM: Entry = Entry {
-    key: "tags.form",
+    key: "text.tag.form",
     label: "Tag at a symbol",
     group: "Tags",
 
     kind: Kind::Choice(<TagForm as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
+    levels: &[Level::Standard, Level::Project, Level::Page, Level::Object],
     project: ProjectSource::Property,
 };
 
-/// What a symbol of `doc` prints of its device's designation.
-pub(crate) fn tag_form(doc: &ecad_model::Document) -> TagForm {
-    ecad_model::registry::resolve(doc, &TAG_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+/// What the symbol `at` prints of its device's designation: its own choice, its device's, its page's, else the project's.
+pub(crate) fn tag_form(doc: &ecad_model::Document, at: ecad_model::registry::Scope) -> TagForm {
+    ecad_model::registry::resolve(doc, &TAG_FORM, at).choice().unwrap_or_default()
 }
 
 /// What the labels of the location boxes show ([`ecad_model::objects::aid::BoxShows`]), where a box does not say its own.

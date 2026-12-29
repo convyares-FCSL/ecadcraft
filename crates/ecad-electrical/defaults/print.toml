@@ -23,7 +23,7 @@
 "print.current_clouds" = "no"
 "tags.sub.separator" = "space"
 "tags.box_shows" = "both"
-"tags.form" = "tag"
+"text.tag.form" = "tag"
 "revisions.page.order" = "newest"
 "print.date_format" = "iso"
 "print.language" = "english"

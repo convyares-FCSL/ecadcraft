@@ -43,6 +43,7 @@ pub mod shapes;
 pub mod slash_picker;
 pub(crate) mod symbol;
 pub mod texts;
+pub(crate) mod ticks;
 pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
@@ -327,7 +328,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         if let Some(v) = &panel_view {
                             panel_page::show(t, ui, v, writable, full);
                         } else {
-                            device::page_fields(ui, &mut cx!(), generated.is_none(), &mut acts);
+                            device::page_fields(ui, &mut cx!(), &mut acts);
                             if let Some(v) = &generated {
                                 page::show(t, ui, v, writable, full);
                             }
@@ -411,7 +412,7 @@ pub(crate) fn page_head(
     insp.folded.begin(state.card_open.auto_collapse, &state.pinned_sections);
     let full = ui.max_rect().x_range();
     let mut cx = Cx { sh: &mut sh, insp, writable, fixes: false, full, panel_out: Vec::new() };
-    device::page_fields(ui, &mut cx, false, out);
+    device::page_fields(ui, &mut cx, out);
     page_fields::groups(ui, &mut cx, false, out);
     insp.folded.end();
     if state.pinned_sections != insp.folded.pinned {
@@ -566,6 +567,10 @@ pub struct Row {
     pub key: &'static str,
     pub label: String,
     pub value: String,
+    /// Of a text that is shown or not: whether it is, on what is selected.
+    pub on: bool,
+    /// It is shown only where it is not the page's or the box's.
+    pub differs: bool,
     pub from: Source,
     /// The level and object this row sets, when the value is set here.
     pub here: Option<(Level, Target)>,
@@ -845,11 +850,36 @@ pub struct Inspector {
 /// The kinds of a symbol's own texts.
 const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo];
 
+/// Where a row's value comes from (a click opens Settings there), and Reset where it is set here.
+fn origin(ui: &mut egui::Ui, row: &Row, writable: bool, out: &mut Vec<InspectorAction>) {
+    if writable
+        && row.overridden_here()
+        && let Some((level, target)) = row.here
+    {
+        let r = ui.small_button(tr!("inspector.reset"));
+        ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.reset.{}", row.key));
+        if r.clicked() {
+            out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
+        }
+    }
+    let source = crate::settings::standards_list::source_word(row.from);
+    let badge = ecad_widgets::prim::badge(ui, source, crate::settings::standards_list::source_tone(row.from));
+    let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
+    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, source));
+    ecad_widgets::prim::author_id(&b, &format!("ecad.origin.{}", row.key));
+    if b.on_hover_text(tr!("inspector.where_this_value_comes_from_open")).clicked() {
+        out.push(InspectorAction::Standards(row.key));
+    }
+}
+
 /// A value as the inspector shows it: a show word in words, else as the Standards table.
 fn shown(doc: &ecad_model::Document, e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
         return match <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default() {
+            _ if r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs) => {
+                crate::text::label(ecad_model::look::ShowAs::Differs.label()).into()
+            }
             Shown::Off => tr!("inspector.layout_tab.hidden").into(),
             Shown::First => tr!("inspector.shown_on_the_first_of_each").into(),
             Shown::On => tr!("inspector.shown_on_the_page").into(),
@@ -995,9 +1025,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             deps.insert(ObjectRef::Device(c));
             let mut es: Vec<&'static Entry> = Vec::new();
             // A Style row per text kind, chosen for the device.
-            for k in SYMBOL_KINDS {
-                es.push(ecad_drawing_style::text::style_entry(k));
-                es.extend(ecad_drawing_style::text::show_entry(k));
+            es.extend(SYMBOL_KINDS.map(ecad_drawing_style::text::style_entry));
+            es.extend(ticks::entries());
+            if let Some(r) = doc.representations().get(&rep) {
+                deps.insert(ObjectRef::Page(r.page));
             }
             let starter = doc
                 .devices()
@@ -1021,8 +1052,19 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             (Scope { conductor: Some(w), ..Scope::project() }, es, Some((Level::Object, Target::Wire(w))))
         }
     };
+    // What a symbol's texts come to: a contact, a symbol on the dotted line and a place that is the page's own show fewer.
+    let ticks: Option<BTreeMap<String, bool>> = match what {
+        What::Symbol(_, rep) => {
+            let on = ecad_electrical::devices::beside::shown_at(doc, rep, &ecad_engine::styles::draw::LOOK);
+            Some(on.into_iter().map(|(t, on)| (t.show_key(), on)).collect())
+        }
+        _ => None,
+    };
+    let at_symbol = |e: &Entry| ecad_model::look::ShownText::AT_SYMBOL.iter().any(|t| ecad_drawing_style::text::shown_entry(*t).key == e.key);
     let rows = entries
         .into_iter()
+        // A text the symbol cannot have (the place of its coil, at a coil) has no row.
+        .filter(|e| ticks.as_ref().is_none_or(|t| t.contains_key(e.key) || !at_symbol(e)))
         .map(|e| {
             let r = ecad_model::registry::resolve(doc, e, scope);
             // A style choice is set on the device (its component), not on one symbol.
@@ -1040,6 +1082,8 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             Row {
                 key: e.key,
                 label: e.label.to_string(),
+                differs: r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs),
+                on: ticks.as_ref().and_then(|t| t.get(e.key).copied()).unwrap_or_else(|| ecad_model::naming::words::flag(r.word()) != Some(false)),
                 value,
                 from: r.from,
                 here: target.filter(|(l, _)| e.allows(*l)),
@@ -1256,24 +1300,7 @@ impl Inspector {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(default_label(&row.label)).small().color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if writable
-                        && row.overridden_here()
-                        && let Some((level, target)) = row.here
-                    {
-                        let r = ui.small_button(tr!("inspector.reset"));
-                        ecad_widgets::prim::author_id(&r, &format!("ecad.inspector.reset.{}", row.key));
-                        if r.clicked() {
-                            out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
-                        }
-                    }
-                    let source = crate::settings::standards_list::source_word(row.from);
-                    let badge = ecad_widgets::prim::badge(ui, source, crate::settings::standards_list::source_tone(row.from));
-                    let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, source));
-                    ecad_widgets::prim::author_id(&b, &format!("ecad.origin.{}", row.key));
-                    if b.on_hover_text(tr!("inspector.where_this_value_comes_from_open")).clicked() {
-                        out.push(InspectorAction::Standards(row.key));
-                    }
+                    origin(ui, row, writable, out);
                 });
             });
             // Line two: the value, set here (a field or a list) or read (grey, goes to Standards).

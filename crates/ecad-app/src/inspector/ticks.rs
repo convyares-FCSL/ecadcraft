@@ -1,0 +1,128 @@
+//! The texts of a symbol or a page, each with its tick, where that is set, and Reset where it is set here. The Symbol and
+//! Page cards draw the same rows; the project's are on Settings ▸ Text styles, with the same defaults.
+
+use super::{Cx, Inspector, InspectorAction, Row, setdefault_line};
+use crate::inspector::widgets as w;
+use ecad_electrical::defaults::print::{TAG_FORM, TagForm};
+use ecad_model::Word;
+use ecad_model::look::ShownText;
+use ecad_text_macros::tr;
+use ecad_widgets::prim;
+use ecad_widgets::tokens::{space, ui_type};
+use eframe::egui;
+
+/// The defaults of these rows: whether each text is shown, and whether the tag is printed with its function and location.
+pub(super) fn entries() -> impl Iterator<Item = &'static ecad_model::registry::Entry> {
+    ShownText::AT_SYMBOL.into_iter().map(ecad_drawing_style::text::shown_entry).chain([&TAG_FORM])
+}
+
+/// A text's name in the language shown.
+pub(crate) fn name(text: ShownText) -> &'static str {
+    match text {
+        ShownText::Tag => tr!("cables.editor.tag"),
+        ShownText::Description => tr!("cables.editor.description"),
+        ShownText::Reference => tr!("inspector.texts.reference"),
+        ShownText::PointLabel => tr!("inspector.layout_tab.pin_labels"),
+        ShownText::ContinuationName => tr!("inspector.texts.reference_name"),
+        ShownText::Manufacturer => crate::text::label("Manufacturer"),
+        ShownText::ManufacturerPartNo => crate::text::label(ecad_model::objects::fields::FieldId::ManufacturerPartNo.label()),
+        ShownText::DeviceLocation => crate::text::label("Location"),
+        ShownText::Function => crate::text::label("Function"),
+        _ => tr!("commands.actions.text"),
+    }
+}
+
+impl Inspector {
+    fn row_of(&self, key: &str) -> Option<&Row> {
+        self.rows.iter().find(|r| r.key == key)
+    }
+
+    /// The tick of `text`: `beside` draws what else its line holds, from the right, left of where the value comes from.
+    pub(super) fn tick(
+        &self, ui: &mut egui::Ui, text: ShownText, writable: bool, out: &mut Vec<InspectorAction>,
+        beside: impl FnOnce(&mut egui::Ui, &mut Vec<InspectorAction>),
+    ) {
+        let Some(row) = self.row_of(ecad_drawing_style::text::shown_entry(text).key) else { return };
+        ui.horizontal(|ui| {
+            ui.set_min_height(w::FIELD_H);
+            let mut on = row.on;
+            let set = row.here.filter(|_| writable);
+            let r = ui.add_enabled_ui(set.is_some(), |ui| prim::Checkbox::new(&mut on, name(text)).show(ui)).inner;
+            prim::author_id(&r, &format!("ecad.inspector.{}", row.key));
+            let changed = r.changed() || on != row.on;
+            r.on_hover_text(&row.value);
+            if let Some((level, target)) = set.filter(|_| changed) {
+                let word = ecad_model::naming::words::flag_word(on);
+                out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(word))));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                super::origin(ui, row, writable, out);
+                beside(ui, out);
+            });
+        });
+        self.refused(ui, row.key);
+    }
+
+    /// Under the tag: whether it is printed alone or with its function and location.
+    pub(super) fn tag_form(&self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<InspectorAction>) {
+        let Some(row) = self.row_of(TAG_FORM.key) else { return };
+        ui.horizontal(|ui| {
+            ui.add_space(space::L);
+            let set = row.here.filter(|_| writable);
+            let mut at = usize::from(row.value == TagForm::Full.word());
+            let words = [tr!("cables.editor.tag"), tr!("inspector.texts.full_tag")];
+            let id = format!("ecad.inspector.{}", row.key);
+            let picked = ui.add_enabled_ui(set.is_some(), |ui| prim::Segmented::new(&mut at, &words).name(&id).show(ui)).inner.clicked;
+            if let (Some(_), Some((level, target)), Some(word)) = (picked, set, TagForm::WORDS.get(at)) {
+                out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(word))));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| super::origin(ui, row, writable, out));
+        });
+        self.refused(ui, row.key);
+    }
+
+    /// The refusal of the last change of `key`, under its row.
+    pub(super) fn refused(&self, ui: &mut egui::Ui, key: &str) {
+        if let Some(e) = self.errors.get(key) {
+            ui.label(w::rich(ui, e, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+        }
+    }
+}
+
+/// The place of the default `key` among the texts beside a symbol; `None` for any other.
+pub(crate) fn rank(key: &str) -> Option<usize> {
+    match key {
+        k if k == TAG_FORM.key => Some(1),
+        k => ShownText::AT_SYMBOL.iter().position(|t| ecad_drawing_style::text::shown_entry(*t).key == k).map(|i| 2 * i),
+    }
+}
+
+/// Whether the default `key` is on the Page card's Texts shown.
+pub(super) fn is_text(key: &str) -> bool {
+    key == TAG_FORM.key || on_page().any(|t| ecad_drawing_style::text::shown_entry(t).key == key)
+}
+
+fn on_page() -> impl Iterator<Item = ShownText> {
+    ShownText::AT_SYMBOL.into_iter().chain([ShownText::ContinuationName])
+}
+
+/// The Page card's Texts shown: what the page's symbols print unless one says otherwise.
+pub(super) fn on_a_page(ui: &mut egui::Ui, cx: &mut Cx<'_>, folded: &mut w::Folds, out: &mut Vec<InspectorAction>) {
+    let insp = &*cx.insp;
+    let on = on_page().filter(|t| insp.row_of(ecad_drawing_style::text::shown_entry(*t).key).is_some_and(|r| r.on)).count();
+    let all = on_page().count();
+    let summary = if on == all { tr!("inspector.texts.all_on").to_string() } else { tr!("inspector.texts.some_on", on = on.to_string()) };
+    w::section(ui, folded, cx.full, "page-texts", tr!("inspector.device.texts_shown"), &summary, true, |ui| {
+        for text in on_page() {
+            insp.tick(ui, text, cx.writable, out, |ui, _| {
+                // On, but by itself: only where it is not the page's or the box's.
+                if let Some(r) = insp.row_of(ecad_drawing_style::text::shown_entry(text).key).filter(|r| r.differs) {
+                    ui.label(w::rich(ui, &r.value, ui_type::SMALL, w::text_2()));
+                }
+            });
+            if text == ShownText::Tag {
+                insp.tag_form(ui, cx.writable, out);
+            }
+        }
+    });
+}
