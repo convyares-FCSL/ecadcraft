@@ -73,6 +73,9 @@ pub struct StrippartParams {
     /// Where the BOM lists it (null: as its default says, else with the parts).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
+    /// The sizes of wire a terminal's clamp takes, `0.14-4`, `26-12 AWG` or both with a comma between (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub wire_sizes: Option<Option<String>>,
     /// Clear the whole own line before the fields given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
@@ -110,6 +113,9 @@ pub struct StrippartReply {
     pub pack_size: Option<String>,
     /// Where the BOM lists it, when that was chosen.
     pub on_bom: Option<ecad_model::objects::parts::OnBom>,
+    /// The sizes of wire a terminal's clamp takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire_sizes: Option<String>,
     /// The fields taken from the default (the project's; a jumper bar's: the strip's jumper part; a terminal's: its type's).
     pub inherited: Vec<String>,
     pub changed: bool,
@@ -190,6 +196,9 @@ pub(super) fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, Cmd
     if let Some(v) = p.on_bom {
         line.on_bom = v;
     }
+    if let Some(v) = &p.wire_sizes {
+        line.wire_sizes = crate::reports::bom::parse_wire_sizes(v.as_deref().unwrap_or_default())?;
+    }
     Ok(line)
 }
 
@@ -234,6 +243,7 @@ fn reply(doc: &Document, owner: Owner, slot: &Slot<'_>, changed: bool) -> Stripp
         qty: line.qty.map(|q| q.to_string()),
         pack_size: (!line.pack_size.is_empty()).then(|| line.pack_size.to_string()),
         on_bom: line.on_bom,
+        wire_sizes: line.wire_sizes.map(|r| r.to_string()),
         inherited,
         changed,
         message,

@@ -14,7 +14,7 @@ level) in **Show**, and **Columns** and
 ## What Power reads
 
 - **Potentials** ([Wires](wires.md), "The potentials table"): each potential's supply (`24 V DC`), its
-  kind (line, neutral, return or earth) and, where a potential has more than one supply, the device that feeds
+  kind ([one of nine](wires.md#the-potentials-table)) and, where a potential has more than one supply, the device that feeds
   it.
 - **A device's power values**, part of its datasheet values: heat loss (W, at rated load), current drawn (A, for
   a device that draws from a supply and has no current in its rating: a PLC slot, a general device; a
@@ -81,7 +81,7 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   name for it, once that common is drawn, and never by `L+`. An NPN sensor sinks its load's current, which counts where the load is fed.
 - The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
   the breaker, and in every source above it.
-- Return and earth potentials (`0V`, `N`, `PE`) are never walked.
+- Neutral, DC 0 V, earth and signal potentials (`N`, `0V`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
   three-pole breaker) loads each of them.
 - A potential drawn on another page with no reference arrow to its supply is fed by the potential's

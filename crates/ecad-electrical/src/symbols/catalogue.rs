@@ -26,12 +26,12 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         | Kind::CableMark => &[],
     };
     let group = match kind {
-        Kind::Contact { .. } | Kind::ChangeOver => SymbolGroup::Contacts,
-        Kind::TerminalBlock => SymbolGroup::Terminals,
-        Kind::Channel(_) | Kind::SlotTerminal => SymbolGroup::Plc,
-        Kind::ConnectorHalf { .. } | Kind::CableMark => SymbolGroup::Connectors,
-        Kind::Tagless => SymbolGroup::References,
-        Kind::Fixed { .. } => SymbolGroup::Other,
+        Kind::Contact { .. } | Kind::ChangeOver => SymbolFamily::Contacts,
+        Kind::TerminalBlock => SymbolFamily::Terminals,
+        Kind::Channel(_) | Kind::SlotTerminal => SymbolFamily::Plc,
+        Kind::ConnectorHalf { .. } | Kind::CableMark => SymbolFamily::Connectors,
+        Kind::Tagless => SymbolFamily::References,
+        Kind::Fixed { .. } => SymbolFamily::Other,
     };
     Starter { key, name, aliases, kind, id, group, quiet: Quiet::None, poles, either_way: false }
 }
@@ -52,7 +52,7 @@ impl Starter {
         Starter { poles, ..self }
     }
 
-    pub(super) const fn of(self, group: SymbolGroup) -> Starter {
+    pub(super) const fn of(self, group: SymbolFamily) -> Starter {
         Starter { group, ..self }
     }
 
@@ -109,12 +109,12 @@ const PIN_P: &[&str] = &["plug pin", "male pin", "connector pin", "connector"];
 
 /// A connector body: a head, every pin quiet (prefix `X`, `defaults::symbols`).
 const fn conn(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
-    st(key, name, aliases, HEAD, id).of(SymbolGroup::Connectors).quiet_at(Quiet::All)
+    st(key, name, aliases, HEAD, id).of(SymbolFamily::Connectors).quiet_at(Quiet::All)
 }
 
 /// A mating connector half or pin: every pin quiet.
 const fn half(key: StarterKey, name: &'static str, aliases: &'static [&'static str], side: Side, id: DefinitionId) -> Starter {
-    st(key, name, aliases, Kind::ConnectorHalf { side }, id).of(SymbolGroup::Connectors).quiet_at(Quiet::All)
+    st(key, name, aliases, Kind::ConnectorHalf { side }, id).of(SymbolFamily::Connectors).quiet_at(Quiet::All)
 }
 
 const S: Side = Side::Socket;
@@ -142,28 +142,28 @@ const fn pc(n: u128) -> DefinitionId {
 
 /// A PLC slot body: a head (prefix `A`, `defaults::symbols`).
 const fn slot(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
-    st(key, name, aliases, HEAD, id).of(SymbolGroup::Plc)
+    st(key, name, aliases, HEAD, id).of(SymbolFamily::Plc)
 }
 
 /// The catalogue, in table order. A definition ID is never
 /// reused or changed once it has been on `dev`.
 pub const STARTERS: &[Starter] = &[
-    st(K::Coil, "Contactor / relay coil", &["coil", "relay", "contactor"], HEAD, def_id(1)).of(SymbolGroup::Actuators).either_way(),
+    st(K::Coil, "Contactor / relay coil", &["coil", "relay", "contactor"], HEAD, def_id(1)).of(SymbolFamily::Actuators).either_way(),
     st(K::No, "NO contact", &["make", "normally open", "contact"], Kind::Contact { make: true }, def_id(2)),
     st(K::Nc, "NC contact", &["break", "normally closed", "contact"], Kind::Contact { make: false }, def_id(3)),
-    st(K::Power3, "Power contacts, 3-pole", &["main contacts", "contactor"], PART, def_id(4)).of(SymbolGroup::Contacts).with_poles(POWER3),
-    st(K::Mcb1, "MCB 1-pole", &["breaker", "circuit breaker"], HEAD, def_id(5)).of(SymbolGroup::Protection),
-    st(K::Mcb2, "MCB 2-pole", &["breaker", "circuit breaker"], HEAD, def_id(6)).of(SymbolGroup::Protection),
-    st(K::Fuse, "Fuse", &["fuse"], HEAD, def_id(7)).of(SymbolGroup::Protection),
-    st(K::Psu, "Power supply", &["psu", "ac/dc"], HEAD, def_id(8)).of(SymbolGroup::Supplies),
+    st(K::Power3, "Power contacts, 3-pole", &["main contacts", "contactor"], PART, def_id(4)).of(SymbolFamily::Contacts).with_poles(POWER3),
+    st(K::Mcb1, "MCB 1-pole", &["breaker", "circuit breaker"], HEAD, def_id(5)).of(SymbolFamily::Protection),
+    st(K::Mcb2, "MCB 2-pole", &["breaker", "circuit breaker"], HEAD, def_id(6)).of(SymbolFamily::Protection),
+    st(K::Fuse, "Fuse", &["fuse"], HEAD, def_id(7)).of(SymbolFamily::Protection),
+    st(K::Psu, "Power supply", &["psu", "ac/dc"], HEAD, def_id(8)).of(SymbolFamily::Supplies),
     st(K::Pbno, "Push button, NO", &["push", "button", "start"], Kind::Contact { make: true }, def_id(9)),
     st(K::Pbnc, "Push button, NC", &["push", "button", "stop"], Kind::Contact { make: false }, def_id(10)),
     st(K::Sel, "Selector switch, 2-position", &["selector", "switch"], Kind::Contact { make: true }, def_id(11)),
-    st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).of(SymbolGroup::Signals).either_way(),
-    st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)).of(SymbolGroup::Actuators),
-    st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)).of(SymbolGroup::Actuators),
-    st(K::Motordc, "Motor, DC", &["motor", "dc motor"], HEAD, def_id(23)).of(SymbolGroup::Actuators),
-    st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)).of(SymbolGroup::Supplies),
+    st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).of(SymbolFamily::Signals).either_way(),
+    st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)).of(SymbolFamily::Actuators),
+    st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)).of(SymbolFamily::Actuators),
+    st(K::Motordc, "Motor, DC", &["motor", "dc motor"], HEAD, def_id(23)).of(SymbolFamily::Actuators),
+    st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)).of(SymbolFamily::Supplies),
     st(K::TerminalBlock, "Terminal", &["terminal", "clamp"], Kind::TerminalBlock, def_id(16)),
     // A protective-earth terminal; it joins a strip like `connection_point`.
     st(K::TerminalBlockPe, "PE terminal", &["pe terminal", "earth terminal"], Kind::TerminalBlock, def_id(21)),
@@ -173,62 +173,62 @@ pub const STARTERS: &[Starter] = &[
     st(K::ContinuationFilled, "Reference arrow, filled head", &["continuation", "arrow", "filled", "link"], Kind::Tagless, def_id(22)),
     // ---- Contacts and protection.
     st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
-        .of(SymbolGroup::Contacts),
-    st(K::Swco, "Switch, change-over", &["change-over", "switch", "toggle"], Kind::ChangeOver, cp(2)).of(SymbolGroup::Contacts),
-    st(K::Power1, "Power contact, 1-pole", &["main contacts", "contactor", "1-pole"], PART, cp(19)).with_poles(POWER1).of(SymbolGroup::Contacts),
-    st(K::Power2, "Power contacts, 2-pole", &["main contacts", "contactor", "2-pole"], PART, cp(20)).with_poles(POWER2).of(SymbolGroup::Contacts),
-    st(K::Power4, "Power contacts, 4-pole", &["main contacts", "contactor", "4-pole"], PART, cp(3)).with_poles(POWER4).of(SymbolGroup::Contacts),
-    st(K::Rcbo2, "RCBO, 1P+N", &["rcbo", "residual current", "breaker", "protection"], HEAD, cp(4)).of(SymbolGroup::Protection),
-    st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(SymbolGroup::Protection),
-    st(K::Rcd4, "RCD, 4-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(6)).of(SymbolGroup::Protection),
-    st(K::Ssrin, "SSR input", &["ssr", "solid state relay", "relay"], HEAD, cp(7)).of(SymbolGroup::Contacts),
+        .of(SymbolFamily::Contacts),
+    st(K::Swco, "Switch, change-over", &["change-over", "switch", "toggle"], Kind::ChangeOver, cp(2)).of(SymbolFamily::Contacts),
+    st(K::Power1, "Power contact, 1-pole", &["main contacts", "contactor", "1-pole"], PART, cp(19)).with_poles(POWER1).of(SymbolFamily::Contacts),
+    st(K::Power2, "Power contacts, 2-pole", &["main contacts", "contactor", "2-pole"], PART, cp(20)).with_poles(POWER2).of(SymbolFamily::Contacts),
+    st(K::Power4, "Power contacts, 4-pole", &["main contacts", "contactor", "4-pole"], PART, cp(3)).with_poles(POWER4).of(SymbolFamily::Contacts),
+    st(K::Rcbo2, "RCBO, 1P+N", &["rcbo", "residual current", "breaker", "protection"], HEAD, cp(4)).of(SymbolFamily::Protection),
+    st(K::Rcd2, "RCD, 2-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(5)).of(SymbolFamily::Protection),
+    st(K::Rcd4, "RCD, 4-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(6)).of(SymbolFamily::Protection),
+    st(K::Ssrin, "SSR input", &["ssr", "solid state relay", "relay"], HEAD, cp(7)).of(SymbolFamily::Contacts),
     // One normally-open power pole: the output switches its load as a contactor's main contact does, so it has a
     // reference to the input as every contact has to its coil.
-    st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).with_poles(SSR_OUT).of(SymbolGroup::Contacts),
-    st(K::FuseTerminalBlock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(SymbolGroup::Protection),
-    st(K::Fusebank4, "Fuse bank, 4-way", FUSE_BANK, HEAD, cp(10)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank6, "Fuse bank, 6-way", FUSE_BANK, HEAD, cp(11)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank8, "Fuse bank, 8-way", FUSE_BANK, HEAD, cp(12)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank10, "Fuse bank, 10-way", FUSE_BANK, HEAD, cp(13)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Fusebank12, "Fuse bank, 12-way", FUSE_BANK, HEAD, cp(14)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).with_poles(SSR_OUT).of(SymbolFamily::Contacts),
+    st(K::FuseTerminalBlock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(SymbolFamily::Protection),
+    st(K::Fusebank4, "Fuse bank, 4-way", FUSE_BANK, HEAD, cp(10)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank6, "Fuse bank, 6-way", FUSE_BANK, HEAD, cp(11)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank8, "Fuse bank, 8-way", FUSE_BANK, HEAD, cp(12)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank10, "Fuse bank, 10-way", FUSE_BANK, HEAD, cp(13)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Fusebank12, "Fuse bank, 12-way", FUSE_BANK, HEAD, cp(14)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     // ---- Power circuit switchgear: the main isolator, breakers and the motor's protection.
-    st(K::Isolator3, "Switch-disconnector, 3-pole", ISOLATOR, HEAD, cp(15)).of(SymbolGroup::Protection),
-    st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(SymbolGroup::Protection),
-    st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(SymbolGroup::Protection),
-    st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(SymbolGroup::Protection),
+    st(K::Isolator3, "Switch-disconnector, 3-pole", ISOLATOR, HEAD, cp(15)).of(SymbolFamily::Protection),
+    st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(SymbolFamily::Protection),
+    st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(SymbolFamily::Protection),
+    st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(SymbolFamily::Protection),
     // ---- Electronic circuit protectors: whole, or the feed with each channel where its load is.
-    st(K::Ecp2, "Electronic circuit protector, 2 channels", PROTECTOR, HEAD, cp(21)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Ecp4, "Electronic circuit protector, 4 channels", PROTECTOR, HEAD, cp(22)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Ecp8, "Electronic circuit protector, 8 channels", PROTECTOR, HEAD, cp(23)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Ecpfeed, "Electronic circuit protector, feed", PROTECTOR, HEAD, cp(24)).of(SymbolGroup::Protection).quiet_at(Quiet::AllBut(&["L+"])),
-    st(K::Ecpchannel, "Electronic circuit protector, channel", PROTECTOR, PART, cp(25)).of(SymbolGroup::Protection).quiet_at(Quiet::All),
-    st(K::Ecpreset, "Electronic circuit protector, reset input", PROTECTOR, PART, cp(26)).of(SymbolGroup::Protection).quiet_at(Quiet::All),
+    st(K::Ecp2, "Electronic circuit protector, 2 channels", PROTECTOR, HEAD, cp(21)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecp4, "Electronic circuit protector, 4 channels", PROTECTOR, HEAD, cp(22)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecp8, "Electronic circuit protector, 8 channels", PROTECTOR, HEAD, cp(23)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecpfeed, "Electronic circuit protector, feed", PROTECTOR, HEAD, cp(24)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecpchannel, "Electronic circuit protector, channel", PROTECTOR, PART, cp(25)).of(SymbolFamily::Protection).quiet_at(Quiet::All),
+    st(K::Ecpreset, "Electronic circuit protector, reset input", PROTECTOR, PART, cp(26)).of(SymbolFamily::Protection).quiet_at(Quiet::All),
     // ---- Sensors and field devices.
-    st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(SymbolGroup::Sensors),
-    st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(SymbolGroup::Sensors),
-    st(K::Floatnc, "Float switch, NC", &["float", "level", "sensor"], Kind::Contact { make: false }, sa(3)).of(SymbolGroup::Sensors),
+    st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(SymbolFamily::Sensors),
+    st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(SymbolFamily::Sensors),
+    st(K::Floatnc, "Float switch, NC", &["float", "level", "sensor"], Kind::Contact { make: false }, sa(3)).of(SymbolFamily::Sensors),
     st(K::Rollerno, "Position switch with roller, NO", &["roller", "limit", "position", "sensor"], Kind::Contact { make: true }, sa(4))
-        .of(SymbolGroup::Sensors),
+        .of(SymbolFamily::Sensors),
     st(K::Rollernc, "Position switch with roller, NC", &["roller", "limit", "position", "sensor"], Kind::Contact { make: false }, sa(5))
-        .of(SymbolGroup::Sensors),
+        .of(SymbolFamily::Sensors),
     st(K::Interlocknc, "Interlock switch, NC", &["interlock", "guard", "safety", "door switch", "sensor"], Kind::Contact { make: false }, sa(6))
-        .of(SymbolGroup::Sensors),
+        .of(SymbolFamily::Sensors),
     st(K::Interlockno, "Interlock switch, NO", &["interlock", "guard", "safety", "sensor"], Kind::Contact { make: true }, sa(7))
-        .of(SymbolGroup::Sensors),
-    st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolGroup::Actuators).either_way(),
-    st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolGroup::Actuators).either_way(),
-    st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(SymbolGroup::Sensors),
-    st(K::Pressureno, "Pressure switch, NO", &["pressure", "pressostat", "sensor"], Kind::Contact { make: true }, sa(12)).of(SymbolGroup::Sensors),
-    st(K::Pressurenc, "Pressure switch, NC", &["pressure", "pressostat", "sensor"], Kind::Contact { make: false }, sa(13)).of(SymbolGroup::Sensors),
-    st(K::Flowno, "Flow switch, NO", &["flow", "sensor"], Kind::Contact { make: true }, sa(14)).of(SymbolGroup::Sensors),
-    st(K::Flownc, "Flow switch, NC", &["flow", "sensor"], Kind::Contact { make: false }, sa(15)).of(SymbolGroup::Sensors),
-    st(K::Photo3, "Photoelectric sensor, 3-wire PNP", &["photoelectric", "light", "optical", "sensor"], HEAD, sa(16)).of(SymbolGroup::Sensors),
-    st(K::Pressuretx, "Pressure transmitter, 2-wire", &["pressure", "transducer", "4-20 mA", "sensor"], HEAD, sa(17)).of(SymbolGroup::Sensors),
-    st(K::Flowtx, "Flow transmitter, 2-wire", &["flow", "meter", "4-20 mA", "sensor"], HEAD, sa(18)).of(SymbolGroup::Sensors),
-    st(K::Leveltx, "Level transmitter, 2-wire", &["level", "4-20 mA", "sensor"], HEAD, sa(19)).of(SymbolGroup::Sensors),
-    st(K::Gastx, "Gas detector, 3-wire", &["gas", "leak", "hydrogen", "sensor"], HEAD, sa(20)).of(SymbolGroup::Sensors),
-    st(K::Rtd3, "Resistance thermometer, 3-wire", &["rtd", "pt100", "temperature", "sensor"], HEAD, sa(21)).of(SymbolGroup::Sensors),
-    st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(SymbolGroup::Actuators),
+        .of(SymbolFamily::Sensors),
+    st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolFamily::Actuators).either_way(),
+    st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolFamily::Actuators).either_way(),
+    st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(SymbolFamily::Sensors),
+    st(K::Pressureno, "Pressure switch, NO", &["pressure", "pressostat", "sensor"], Kind::Contact { make: true }, sa(12)).of(SymbolFamily::Sensors),
+    st(K::Pressurenc, "Pressure switch, NC", &["pressure", "pressostat", "sensor"], Kind::Contact { make: false }, sa(13)).of(SymbolFamily::Sensors),
+    st(K::Flowno, "Flow switch, NO", &["flow", "sensor"], Kind::Contact { make: true }, sa(14)).of(SymbolFamily::Sensors),
+    st(K::Flownc, "Flow switch, NC", &["flow", "sensor"], Kind::Contact { make: false }, sa(15)).of(SymbolFamily::Sensors),
+    st(K::Photo3, "Photoelectric sensor, 3-wire PNP", &["photoelectric", "light", "optical", "sensor"], HEAD, sa(16)).of(SymbolFamily::Sensors),
+    st(K::Pressuretx, "Pressure transmitter, 2-wire", &["pressure", "transducer", "4-20 mA", "sensor"], HEAD, sa(17)).of(SymbolFamily::Sensors),
+    st(K::Flowtx, "Flow transmitter, 2-wire", &["flow", "meter", "4-20 mA", "sensor"], HEAD, sa(18)).of(SymbolFamily::Sensors),
+    st(K::Leveltx, "Level transmitter, 2-wire", &["level", "4-20 mA", "sensor"], HEAD, sa(19)).of(SymbolFamily::Sensors),
+    st(K::Gastx, "Gas detector, 3-wire", &["gas", "leak", "hydrogen", "sensor"], HEAD, sa(20)).of(SymbolFamily::Sensors),
+    st(K::Rtd3, "Resistance thermometer, 3-wire", &["rtd", "pt100", "temperature", "sensor"], HEAD, sa(21)).of(SymbolFamily::Sensors),
+    st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(SymbolFamily::Actuators),
     // ---- Connector bodies; halves only, mating is M1 1.11.
     // The mating halves are connector halves, version 2.
     half(K::Socket2, "Socket, 2-pin", SOCKET, S, cn(1)),
@@ -263,8 +263,8 @@ pub const STARTERS: &[Starter] = &[
     half(K::Pins, "Connector socket pin", PIN_S, S, cn(29)),
     half(K::Pinp, "Connector plug pin", PIN_P, P, cn(30)),
     // ---- Cable marks, drawn on a cable's cores with `cablemark` (never a device).
-    st(K::Twist, "Twisted pair", &["twisted pair", "twist", "pair", "cable"], Kind::CableMark, cn(31)).of(SymbolGroup::Connectors),
-    st(K::Screen, "Cable screen", &["screen", "shield", "screened", "shielded", "cable"], Kind::CableMark, cn(32)).of(SymbolGroup::Connectors),
+    st(K::Twist, "Twisted pair", &["twisted pair", "twist", "pair", "cable"], Kind::CableMark, cn(31)).of(SymbolFamily::Connectors),
+    st(K::Screen, "Cable screen", &["screen", "shield", "screened", "shielded", "cable"], Kind::CableMark, cn(32)).of(SymbolFamily::Connectors),
     // ---- PLC slot bodies; channels join as `di`/`do`.
     slot(K::Plccpu, "PLC CPU", &["plc", "cpu", "controller", "card"], pc(1)),
     slot(K::Plcps, "PLC power supply", &["plc", "power", "card"], pc(2)),
@@ -323,7 +323,7 @@ pub const STARTERS: &[Starter] = &[
     cell(K::Chiol, "PLC IO-Link port", &["plc", "io-link", "iol", "port", "channel"], Wiring::Iol, pc(17)),
     // ---- A supply, a common or a shield of a slot, beside its channels.
     st(K::Chterm, "PLC slot terminal", &["plc", "slot", "terminal", "common", "supply", "shield"], Kind::SlotTerminal, pc(19))
-        .of(SymbolGroup::Plc)
+        .of(SymbolFamily::Plc)
         .quiet_at(Quiet::All),
 ];
 

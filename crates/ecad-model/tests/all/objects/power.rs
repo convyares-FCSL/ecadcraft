@@ -141,12 +141,12 @@ fn project_settings_merge_a_group_and_a_potentials_row_apart() {
     let (plan, _) = three_way(
         base,
         |d| settings_op(d, |s| potential(s, "24V").kind = Some(PotentialKind::Earth)),
-        |d| settings_op(d, |s| potential(s, "24V").kind = Some(PotentialKind::Return)),
+        |d| settings_op(d, |s| potential(s, "24V").kind = Some(PotentialKind::Dc0V)),
     );
     assert_eq!(plan.conflicts.len(), 1, "{:?}", plan.conflicts);
     let c = &plan.conflicts[0];
     assert!(c.what.ends_with("potential 24V · kind"), "{}", c.what);
-    assert_eq!((c.target.as_str(), c.source.as_str()), ("earth", "return"));
+    assert_eq!((c.target.as_str(), c.source.as_str()), ("earth", "dc_0v"));
 }
 
 #[test]
@@ -164,6 +164,7 @@ fn a_connection_points_role_conflict_shows_the_roles() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     let base = vec![Op::CreateDevice { id: d, device: Device::default() }, Op::AddConnectionPoint { id: p, connection_point: cp.clone() }];

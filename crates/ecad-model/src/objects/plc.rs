@@ -782,6 +782,9 @@ pub struct Channel {
     /// Stated not to be used: nothing is to be wired to it, and its checks are quiet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_used: bool,
+    /// The test pulse it gives or expects, when a person has said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<crate::objects::test_pulse::PointPulse>,
 }
 
 impl Channel {

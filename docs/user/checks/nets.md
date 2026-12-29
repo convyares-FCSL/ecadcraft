@@ -453,7 +453,7 @@ potential and the types.
 it. A minimum is often set for strength or by a customer's specification, so a thinner wire can be refused even where it
 carries the current.
 
-**The rule.** The size typed on a panel wire, or among its **Custom** values, is compared with the **Minimum size** of
+**The rule.** The size typed on a panel wire, or among its **Custom** values, is compared with the **Smallest size** of
 its potential. A wire with no potential of its own, such as the one between a contact and a coil, goes by the potential
 that feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than
 one, the largest minimum counts.
@@ -468,7 +468,7 @@ row.
 **To put it right.** **Use the larger size** sets the minimum on the wire. Or clear its size, and it takes its wire
 type's, no smaller than the minimum. Ignore the row when the smaller wire is meant.
 
-**Settings.** **Minimum size** in **Wiring ▸ Potentials**, and **Minimum wire sizes** in the project's defaults or the
+**Settings.** **Smallest size** in **Wiring ▸ Potentials**, and **Minimum wire sizes** in the project's defaults or the
 company's standard ([Wires](../wires.md#the-smallest-size-of-a-potentials-wires)). Blank is no minimum.
 
 ## Wire length not set (set an allowance in Standards)

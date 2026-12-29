@@ -101,6 +101,7 @@ impl P {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -125,6 +126,7 @@ impl P {
             not_used: false,
             heading: None,
             seat: None,
+            test_pulse: None,
             role: None,
         };
         self.commit(vec![Op::CreateAid { id: a, aid }, Op::AddConnectionPoint { id: t, connection_point }]);

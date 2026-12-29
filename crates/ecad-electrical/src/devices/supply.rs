@@ -105,7 +105,7 @@ fn traced_from(doc: &Paths<'_>, points: impl IntoIterator<Item = ConnectionPoint
     let ids: BTreeSet<ecad_model::PotentialId> =
         named().flat_map(|n| n.potentials.keys().copied().chain(ecad_model::connectivity::wiring::net_potential(doc, n).id)).collect();
     // In the table's order.
-    let supplied = wiring.potentials.iter().filter(|p| p.kind != Some(PotentialKind::Earth) && ids.contains(&p.id));
+    let supplied = wiring.potentials.iter().filter(|p| !matches!(p.kind, Some(PotentialKind::Earth | PotentialKind::Signal)) && ids.contains(&p.id));
     let supplied = supplied.filter_map(|p| Some((p.name.to_string(), p.supply?)));
     let mut fed: Option<Fed> = None;
     let mut one = !back.made;
@@ -296,7 +296,7 @@ pub(crate) fn motor_of(doc: &Document, c: DeviceId) -> Option<&Motor> {
 
 /// Whether a typed supply is 0 V: that potential is a return, which has no voltage of its own.
 pub(crate) fn is_zero(text: &str) -> bool {
-    text.trim_start().starts_with(['0', '+', '-']) && ecad_model::connectivity::potential_names::said_by(text).kind == Some(PotentialKind::Return)
+    text.trim_start().starts_with(['0', '+', '-']) && ecad_model::connectivity::potential_names::said_by(text).kind == Some(PotentialKind::Dc0V)
 }
 
 /// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC`, `-15 V DC` (`3ph`, `1ph`,

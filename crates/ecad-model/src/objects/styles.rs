@@ -28,6 +28,7 @@ pub mod page;
 pub mod rating;
 pub mod text;
 pub mod wire;
+pub mod wire_sizes;
 
 pub use crate::objects::slot_terminals::PlcPart;
 pub use cable::CableType;

@@ -218,7 +218,7 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
         .filter(|s| {
             s.key.word() == q
                 || s.name.to_lowercase().contains(&q)
-                || s.group.said_by(&q)
+                || super::groups::said_by(s.group, &q)
                 || s.aliases.iter().any(|a| a.contains(q.as_str()))
                 || (!bare.is_empty() && s.prefix().eq_ignore_ascii_case(bare))
         })
@@ -236,6 +236,6 @@ pub fn search_finds(d: &Definition, query: &str) -> bool {
     said(&d.name)
         || d.defaults.key.as_ref().is_some_and(|k| said(k.as_str()))
         || d.defaults.aliases.iter().any(|a| said(a.as_str()))
-        || SymbolGroup::of(d).said_by(&q)
+        || crate::symbols::groups::said_by(crate::symbols::groups::family_of(d), &q)
         || d.defaults.prefix.as_ref().is_some_and(|p| !bare.is_empty() && p.as_str().trim_start_matches('-').eq_ignore_ascii_case(bare))
 }

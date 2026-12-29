@@ -12,7 +12,7 @@ use ecad_model::{
     RouteId, Style, StyleRef, Wire, WireId,
 };
 
-use super::nets::{NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
+use super::nets::{self, NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
 use super::order::WireRun;
 use crate::error::{CmdError, msg};
 use crate::wires;
@@ -613,12 +613,16 @@ pub(crate) struct PotentialRow {
     pub fed_by: Option<ecad_model::DeviceId>,
     /// What its own supply is protected at.
     pub protected_at: Option<ecad_model::geometry::units::Amps>,
-    /// The smallest size of its panel wires.
-    pub minimum_size: Option<ecad_model::geometry::units::Mm2>,
+    /// The wire type, colour and size its wires take.
+    pub wire_type: Option<ecad_model::StyleRef>,
+    pub colours: Option<ecad_model::objects::wire::Colours>,
+    pub smallest_size: Option<ecad_model::objects::wire::WireSize>,
+    /// What it says of its lines over its wire type.
+    pub look: ecad_model::objects::styles::wire::LineLook,
+    /// The test pulse its nets carry.
+    pub test_pulse: Option<ecad_model::objects::test_pulse::TestPulse>,
     /// What a person says of it; empty: nothing.
     pub description: String,
-    /// A colour or cross-section was given (they belong to wire types now).
-    pub colours: bool,
 }
 
 /// A change to the wiring settings: what is `None` stays.
@@ -686,10 +690,6 @@ pub(crate) fn wire_settings(
         let mut rows = Vec::new();
         let mut names = BTreeSet::new();
         for r in table {
-            // Colours and cross-sections are wire types' now.
-            if r.colours {
-                return Err(CmdError::refused(msg::WIRE_TYPE_COLOURS));
-            }
             let name = wiring::valid_value("potential", Some(r.name.trim()))
                 .map_err(|e| CmdError::refused(e.to_string()))?
                 .ok_or(CmdError::input("every potential needs a `name`"))?;
@@ -699,13 +699,19 @@ pub(crate) fn wire_settings(
             if let Some(problem) = r.supply.as_ref().and_then(|s| s.problem()) {
                 return Err(CmdError::refused(format!("{name}: {problem}")));
             }
-            let supply = if r.follows_incoming { wires::incoming::followed(&name, r.kind, r.supply, incoming)? } else { r.supply };
+            let supply = if r.follows_incoming { wires::incoming::followed(&name, r.supply, incoming)? } else { r.supply };
             if r.protected_at.is_some() && (r.follows_incoming || supply.is_none()) {
                 return Err(CmdError::refused(if r.follows_incoming {
                     format!("{name} follows the incoming supply, and is protected at what that is. Give it a supply of its own first.")
                 } else {
                     format!("{name} has no supply of its own: type it first, then what it is protected at.")
                 }));
+            }
+            if r.test_pulse.is_some() && r.kind != Some(wiring::PotentialKind::Safety) {
+                return Err(CmdError::refused(format!("{name} is no safety potential: only one of those has a test pulse.")));
+            }
+            if r.look.line_weight.is_some_and(|w| !crate::styles::wire::LINE_WEIGHTS.contains(&w.0)) {
+                return Err(CmdError::refused(format!("{name}: a line weight is 0.13 to 2.11 mm.")));
             }
             // A row kept by name keeps its id; a new one takes one made from its name.
             let mut table = w.clone();
@@ -720,7 +726,11 @@ pub(crate) fn wire_settings(
                 kind: r.kind,
                 fed_by: r.fed_by,
                 protected_at: r.protected_at,
-                minimum_size: r.minimum_size,
+                wire_type: r.wire_type.clone(),
+                colours: r.colours.clone(),
+                smallest_size: r.smallest_size,
+                look: r.look.clone(),
+                test_pulse: r.test_pulse.clone(),
                 description: Some(r.description.trim())
                     .filter(|d| !d.is_empty())
                     .map(wiring::PotentialText::new)
@@ -942,7 +952,14 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 name_at_ends: p.name_at_ends,
                 kind: p.kind,
                 protected_at: p.protected_at,
-                minimum_size: p.minimum_size,
+                wire_type: p.wire_type.as_ref().map(ecad_model::StyleRef::text),
+                colour: p.colours.clone(),
+                smallest_size: p.smallest_size,
+                look: p.look.clone(),
+                test_pulse: p.test_pulse.as_ref().map(|t| nets::PulseParam {
+                    name: t.name.to_string(),
+                    from: t.from.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
+                }),
                 description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })

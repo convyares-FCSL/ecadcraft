@@ -122,7 +122,7 @@ fn own_supply(h: &mut H) -> (PageId, CableId) {
     for r in rows.as_array_mut().unwrap() {
         r.as_object_mut().unwrap().retain(|_, v| !v.is_null());
     }
-    let more = ["2L1", "2L2", "2L3"].map(|name| json!({"name": name, "prefix": "", "kind": "line", "supply": "400/230 V 3~ 50 Hz"}));
+    let more = ["2L1", "2L2", "2L3"].map(|name| json!({"name": name, "prefix": "", "kind": "dc_plus", "supply": "400/230 V 3~ 50 Hz"}));
     rows.as_array_mut().unwrap().extend(more);
     run(h, "wiresettings", json!({"potentials": rows}));
     board_on(h, false, ["2L1", "2L2", "2L3"])

@@ -145,10 +145,12 @@ impl PartialEq for Row {
     }
 }
 
-/// The defaults Settings shows: the registry's, but for what is set in Publish.
+/// The defaults Settings shows: the registry's, but for what is set in Publish and what no drawing reads yet.
 pub(crate) fn entries() -> impl Iterator<Item = &'static Entry> {
-    let in_publish = |e: &Entry| ecad_electrical::defaults::print::IN_PUBLISH.iter().any(|p| p.key == e.key);
-    ecad_drawing_style::REGISTRY.entries().filter(move |e| !in_publish(e))
+    use ecad_drawing_style::defaults::text::NOT_DRAWN_YET;
+    use ecad_electrical::defaults::print::IN_PUBLISH;
+    let elsewhere = |e: &Entry| IN_PUBLISH.iter().chain(NOT_DRAWN_YET).any(|p| p.key == e.key);
+    ecad_drawing_style::REGISTRY.entries().filter(move |e| !elsewhere(e))
 }
 
 fn row(doc: &Document, entry: &'static Entry) -> Row {

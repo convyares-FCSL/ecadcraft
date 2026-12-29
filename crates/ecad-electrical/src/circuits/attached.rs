@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ecad_model::connectivity::wiring::{self, PotentialKind};
+use ecad_model::connectivity::wiring::{self, PotentialDef};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
 use super::incoming::{Entry, Incoming};
@@ -156,7 +156,7 @@ pub(super) struct Kept {
 fn line_name(doc: &Document, n: NetKey) -> Option<String> {
     let name = wiring::net_potential(doc, doc.connectivity().net(n)?).name?;
     let def = doc.settings().wiring.potential(&name);
-    let is_line = !matches!(def.and_then(|p| p.kind), Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth));
+    let is_line = def.is_none_or(PotentialDef::may_feed);
     is_line.then(|| def.map_or(name.clone(), |p| p.name.to_string()))
 }
 

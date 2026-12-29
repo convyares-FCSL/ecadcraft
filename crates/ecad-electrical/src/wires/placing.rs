@@ -56,6 +56,7 @@ pub fn plan_tagless(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });

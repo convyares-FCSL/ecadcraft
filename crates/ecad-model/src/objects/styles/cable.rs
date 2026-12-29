@@ -245,7 +245,7 @@ pub struct CableVoltage {
 
 /// A stored rated voltage that breaks [`CableVoltage`]'s rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a cable's rated voltage is more than 0 V, to earth not above between conductors")]
+#[error("a rated voltage is more than 0 V, to earth not above between conductors")]
 pub struct NotACableVoltage;
 
 /// A stored [`CableVoltage`], before its rule is checked.

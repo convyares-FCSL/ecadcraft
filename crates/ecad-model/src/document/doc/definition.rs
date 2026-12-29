@@ -179,16 +179,23 @@ pub enum SymbolDefaultError {
 }
 
 crate::word_enum! {
-    /// What kind of symbol a project's symbol is: the type the symbol lists group it by. `Basic` says no more than none given:
-    /// the symbol is then listed with the built-in it was drawn from. `Other` is for one that fits none of the types.
+    /// What kind of symbol a symbol is, in the order the symbol lists show the kinds: the lists group by it. `Other` is for
+    /// one that fits none of the others.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum SymbolFamily {
-        Basic,
         Contacts,
-        Protection,
-        Sensors,
+        /// Coils and what a circuit drives: motors, valves, heaters.
         Actuators,
+        Protection,
+        /// Power supplies and transformers.
+        Supplies,
+        Sensors,
+        /// Signals and lamps.
+        Signals,
+        Terminals,
         Connectors,
+        /// Reference arrows.
+        References,
         Plc,
         Other,
     }

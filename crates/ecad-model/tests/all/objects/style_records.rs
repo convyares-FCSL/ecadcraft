@@ -3,7 +3,7 @@
 //! field or a value in a form it does not store, and cannot be filed under another catalogue.
 
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::styles::wire::{Insulation, LineColour};
+use ecad_model::objects::styles::wire::{Insulation, LineColour, LineLook};
 use ecad_model::objects::styles::{StyleBody, WireType};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Author, Ledger, Op, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
@@ -14,8 +14,7 @@ fn earth() -> WireType {
         size: WireSize::parse("6"),
         colours: Colours::parse("GN/YE"),
         insulation: Some(Insulation::Pvc),
-        line_colour: Some(LineColour::Wire),
-        line_weight: Some(Mm(0.35)),
+        look: LineLook { line_colour: Some(LineColour::Wire), line_weight: Some(Mm(0.35)), ..LineLook::default() },
         ..WireType::default()
     }
 }
@@ -38,7 +37,7 @@ fn a_wire_type_with_an_unknown_field_or_word_does_not_read() {
     let cases = [
         ("an unknown field", serde_json::json!({"colour": "BU"})),
         ("an unknown insulation", serde_json::json!({"insulation": "paper"})),
-        ("a colour not in its stored form", serde_json::json!({"line_colour": "blue"})),
+        ("a colour not in its stored form", serde_json::json!({"look": {"line_colour": "blue"}})),
         ("text with a hidden character", serde_json::json!({"potential": "P\u{200b}E"})),
     ];
     for (what, patch) in cases {

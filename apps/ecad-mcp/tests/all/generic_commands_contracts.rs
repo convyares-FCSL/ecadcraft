@@ -300,6 +300,8 @@ const DEVICES: &[(&str, Params)] = &[
     }),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("pointheading", |_, f| json!({"device": f.coil, "points": ["A1", "A2"], "heading": "Supply"})),
+    ("wiresize", |_, _| json!({"wire_type": "l1", "size": "2.5", "amps": 24, "colours": [{"colour": "BK", "manufacturer_part_no": "W-25"}]})),
+    ("testpulse", |_, f| json!({"device": f.coil, "point": "A1", "use": "gives", "name": "T1"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     // Fed from below: the other way round from how the breaker is made.
     ("poles", |c, _| {

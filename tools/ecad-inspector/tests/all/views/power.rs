@@ -34,7 +34,7 @@ fn power_values_are_shown_raw_and_readable() {
     let mut settings_after = settings_before.clone();
     settings_after.power.groups.push(DiversityGroup { name: Text::new("Valves").unwrap(), on: OnAtOnce::Count(4) });
     if let Some(p) = settings_after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
-        p.kind = Some(PotentialKind::Line);
+        p.kind = Some(PotentialKind::DcPlus);
         p.fed_by = Some(g);
     }
     let mut enclosure = Enclosure::new(loc, Size3::new(800.0, 1200.0, 300.0), Size2::new(730.0, 1130.0));
@@ -65,6 +65,7 @@ fn power_values_are_shown_raw_and_readable() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: Some(PointRole::Supply),
     };
     l.commit(
@@ -123,7 +124,7 @@ fn power_values_are_shown_raw_and_readable() {
     let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
     for want in [
-        "\"kind\":\"line\"",
+        "\"kind\":\"dc_plus\"",
         &format!("\"fed_by\":\"{}\"", g.hex()),
         "\"groups\":[{\"name\":\"Valves\",\"on\":{\"count\":4}}]",
         "\"heat_loss\":12",
