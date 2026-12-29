@@ -158,6 +158,14 @@ fn kind_rows(holds: Holds, doc: &ecad_model::Document, book: &Book, reports: &[(
 }
 
 impl App {
+    /// The page the page well's + adds after: the open page, or the page it added there last while that one waits in the other
+    /// workspace, so pages added one after another stand in the order they were added.
+    pub(crate) fn new_page_goes_after(&self) -> Option<PageId> {
+        let open = self.panel.active?;
+        let last = self.shell.waits_behind.filter(|(front, last)| *front == open && self.panel.rows().iter().any(|r| r.id == *last));
+        Some(last.map_or(open, |(_, last)| last))
+    }
+
     /// Open the picker at `anchor`: after `after` (the open page) or last in `folder`.
     pub fn open_new_page_picker(&mut self, anchor: Option<Pos2>, above: bool, after: Option<PageId>, folder: Option<FolderId>) {
         let Some(p) = self.project.clone() else { return };
@@ -240,10 +248,17 @@ impl App {
             _ => {}
         }
         let after_number = pk.after.and_then(|a| self.panel.rows().iter().find(|x| x.id == a).map(|x| x.number.clone()));
+        // Forgotten by the page well once another page is in front, as `page` itself is when its workspace is the one shown.
+        let open = self.panel.active.filter(|_| pk.after.is_some());
         if location {
+            let had: Vec<PageId> = self.panel.rows().iter().map(|x| x.id).collect();
             // The command echoes what it added; a location that has its page opens it.
             match self.run_value("newpage", v) {
-                Ok(_) => self.refresh_panel(),
+                Ok(res) => {
+                    self.refresh_panel();
+                    let made = ecad_engine::commands::reply::new_page(&res).map(|r| r.page).filter(|p| !had.contains(p));
+                    self.shell.waits_behind = open.zip(made);
+                }
                 Err(e) => self.cad.session.echo(e.to_string()),
             }
             return;
@@ -265,6 +280,7 @@ impl App {
                 let page = reply.map(|r| r.page);
                 if let Some(page) = page {
                     self.refresh_panel();
+                    self.shell.waits_behind = open.map(|open| (open, page));
                     self.panel.start_rename(page);
                 }
             }

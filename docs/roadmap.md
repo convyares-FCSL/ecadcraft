@@ -187,7 +187,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | DRW-55 | A symbol prints its description, its manufacturer and part number, its location and its function beside its tag, all on from the start, each with a tick to turn it off. The tag is the largest, then the description, then the others in one size. The place of its coil or its contacts prints in red, under the description or on the other side. Looked at first as a picture of a full A3 page at its printed size. Design first. Stores | The description and the part number are off to start with; the manufacturer, the location and the function cannot be shown | Owner |
 | WIR-99 | A cable drawn with its cores fanned out keeps its look, with the name in a box on the trunk, and is right at any number of cores and any distance: where the cores fan in and out, each core's label is centred on its core and all stand in one line, and the trunk meets the middle | With an odd number of cores the label box stands in line with the middle core | Owner |
 | SYM-33 | A terminal's label stands in the same place in the symbol builder and on the page | Inside the box in one, outside it in the other | Audit |
-| REP-37 | Report pages go into the book in the order they were ticked | Ticked in order, they went in as 1, 3, 4, 2 | Audit |
+| REP-37 W | Pages added one after another go into the book in the order they were added ([how](user/pages.md#add-rename-number-and-move-pages)) | Built. The order was lost where a page waits in the other workspace: a report added in Panels, a panel page added in Draw | Audit |
 
 **What the window says and does**
 
