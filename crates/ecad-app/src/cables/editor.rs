@@ -61,7 +61,7 @@ pub struct Copy {
     pub plans: BTreeMap<CableField, String>,
     /// The gland types (ID text, name); each end's Select has them after *chosen by rule* and *no gland*.
     pub gland_types: Vec<(String, String)>,
-    /// Each end's gland, cabinet then field.
+    /// Each end's gland, From then To.
     pub glands: [GlandCopy; 2],
     pub shield: usize,
     pub shield_hint: &'static str,
@@ -230,7 +230,7 @@ pub struct Editor {
     pub focus_tag: bool,
     /// The name being typed for a new cable type (after **New type…**, or a name no type has typed in the Cables table).
     pub new_type: Option<String>,
-    /// What is being typed under each **Custom**: the cable's type, then its two glands, cabinet first.
+    /// What is being typed under each **Custom**: the cable's type, then its two glands, From first.
     pub custom: [custom_type::State; 3],
 }
 
@@ -548,13 +548,13 @@ pub fn show(
     for (i, side) in Side::BOTH.into_iter().enumerate() {
         let (label, name, f, l) = match side {
             Side::From => (
-                tr!("cables.editor.cabinet_end"),
+                tr!("cables.list.from"),
                 "ecad.project.detail.cable.end.from",
                 "ecad.project.detail.cable.end.from.function",
                 "ecad.project.detail.cable.end.from.location",
             ),
             Side::To => (
-                tr!("cables.editor.field_end"),
+                tr!("cables.list.to"),
                 "ecad.project.detail.cable.end.to",
                 "ecad.project.detail.cable.end.to.function",
                 "ecad.project.detail.cable.end.to.location",

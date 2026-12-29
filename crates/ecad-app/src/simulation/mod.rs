@@ -35,6 +35,7 @@ use std::time::Duration;
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::Project;
 use ecad_engine::simulation::{NotDone, STEP_MS, Shows, Trial};
 use ecad_model::connectivity::supply::Supply;
@@ -74,6 +75,8 @@ pub struct Simulation {
     supply: Option<Supply>,
     /// The setup of the project when the trial began.
     began: Setup,
+    /// What it was told of devices the drawing says nothing of.
+    kinds: Vec<GivenKind>,
     /// Counts the trials.
     serial: u64,
     /// What is shown on the page, also for the next trial.
@@ -117,6 +120,7 @@ impl Default for Simulation {
             is_on: false,
             supply: None,
             began: Setup::default(),
+            kinds: Vec::new(),
             serial: 0,
             shows: Shows::default(),
             at: None,
@@ -322,9 +326,13 @@ impl App {
         }
     }
 
-    /// Begins to try the circuit as it is drawn, set up as the project's settings have it.
+    /// Begins to try the circuit as it is drawn, set up as the project's settings have it. What these do not say of the supply and of devices
+    /// is as the test that is open has it.
     fn start_simulation(&mut self, is_running: bool) {
-        let setup = self.simulation_view().setup;
+        let settings = self.simulation_view().setup;
+        let test = &self.simulation.script.script().setup;
+        let kinds = kinds_over(&settings.kinds, &test.kinds);
+        let setup = Setup { supply: settings.supply.or(test.supply), kinds, ..settings };
         self.start_simulation_with(is_running, &setup);
     }
 
@@ -344,6 +352,7 @@ impl App {
                 self.forget_simulation();
                 self.simulation.is_on = true;
                 self.simulation.supply = setup.supply;
+                self.simulation.kinds.clone_from(&setup.kinds);
                 self.simulation.began = self.simulation_view().setup;
                 self.simulation.serial += 1;
                 self.read_simulation();
@@ -499,3 +508,9 @@ impl App {
 }
 
 static NO_COLOURS: BTreeMap<PotentialId, Color> = BTreeMap::new();
+
+/// `own`, and those of `under` for what `own` does not speak of.
+fn kinds_over(own: &[GivenKind], under: &[GivenKind]) -> Vec<GivenKind> {
+    let more = under.iter().filter(|kind| !own.iter().any(|o| o.of == kind.of));
+    own.iter().chain(more).cloned().collect()
+}

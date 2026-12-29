@@ -180,6 +180,9 @@ pub(super) fn keyboard(app: &mut CadApp, ctx: &egui::Context) {
     if framework::window_cancel_pending(ctx) {
         events.push(Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     }
+    if app.hidden {
+        events.retain(|e| matches!(e, Event::Key { key: Key::Escape, .. }));
+    }
     if app.session.space_is_text() {
         ask_for_text(app, ctx);
     } else {

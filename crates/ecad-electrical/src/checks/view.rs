@@ -7,6 +7,8 @@
 //! those are checked again ([`Checks::update`]); a numbering or potentials setting, or a change to the pages with checks
 //! off, builds the list again. The rating rows follow the rating results ([`RatingView`]), the Power and Heat rows the load
 //! tree ([`PowerView`]), both caught up just before, and the PLC rows the PLC model.
+//! The rows about texts that print over something are read page by page after that ([`Checks::read_texts`]): the window reads a few
+//! pages a frame, a command's reply all that are behind.
 //! The rows about the generated pages are set when the reports are brought up to date ([`Checks::set_pages`]).
 
 use ecad_model::Document;
@@ -45,6 +47,11 @@ impl ChecksView {
     /// The kept list, to mark it or read what moved since ([`Checks::mark`]).
     pub fn model_mut(&mut self) -> &mut Checks {
         &mut self.model
+    }
+
+    /// Bring the rows about texts of at most `most` pages up to date; whether none is behind ([`Checks::read_texts`]).
+    pub(crate) fn read_texts(&mut self, doc: &Document, engine: &EngineInputs, most: usize) -> bool {
+        self.model.read_texts(doc, &*engine.look, most)
     }
 
     /// Which pictures are lost, as the engine found.

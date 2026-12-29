@@ -93,6 +93,9 @@ fn in_any_order(seed: u64, drain: bool) {
         // Another line on the net leaves them as they are.
         r.h.wire_pp(&[(40.0, 90.0), (40.0, 50.0)]).unwrap();
         wrong.extend(r.wrong().into_iter().map(|w| format!("{cables:?} slashed {order:?}, a line more: {w}")));
+        // Every core has its line, so Checks has nothing to say of the wire list.
+        let short = r.h.run("checks", json!({"kinds": ["wire-list-short"]})).unwrap();
+        assert_eq!(short["checks"], json!([]), "{cables:?} slashed {order:?}");
         r.h.check();
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));

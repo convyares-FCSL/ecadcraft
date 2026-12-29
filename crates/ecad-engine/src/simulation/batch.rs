@@ -34,10 +34,9 @@ impl Batch {
     /// # Errors
     /// [`Refusal`] with everything in it that the drawing does not have or take.
     pub fn one(mut ground: Drawn, script: &Script, settings: &Setup) -> Result<Batch, Refusal> {
-        let supply = script.setup.supply.or(settings.supply);
-        ground.with(supply);
+        ground.check_test(script, settings)?;
         let whole = ground.over(script, settings);
-        let (circuit, names) = ground.with(supply);
+        let (circuit, names) = ground.with(whole.setup.supply, &whole.setup.kinds);
         let runner = Runner::new(circuit, &Setup::default(), whole, names)?;
         Ok(Batch { ground, set: None, runner: Some(runner), names: vec![script.test.clone()], done: 0 })
     }

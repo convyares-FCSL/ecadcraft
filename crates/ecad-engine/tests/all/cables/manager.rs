@@ -273,7 +273,7 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
     let rows = checks_of(&mut h, "cable-end-off-plan");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0]["text"].as_str().unwrap();
-    assert!(t.contains("field end is planned +FIELD but drawn at +JB1"), "{t}");
+    assert!(t.contains("To end is planned +FIELD but drawn at +JB1"), "{t}");
     // Use the drawing: that end's plan becomes the drawn location.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"location": "+JB1"}}})).unwrap();
     assert!(checks_of(&mut h, "cable-end-off-plan").is_empty());
@@ -316,6 +316,44 @@ fn removing_a_core_follows_one_rule() {
     }
     for (label, want) in [("2", Ok(())), ("GNYE", Err(CoreKept::Earth)), ("9", Err(CoreKept::NotOffered))] {
         assert_eq!(mark_spare_check(&d, typed, label), want, "{label} of the typed cable");
+    }
+}
+
+/// A cable runs From the end its first core's wire is met at first on the page, whatever the tags are and whichever way the line was
+/// clicked: the strip -X2 above the motor -M1 is at From, and stays there under another tag.
+#[test]
+fn a_cables_ends_go_by_the_drawing_and_never_by_the_tags() {
+    for up in [false, true] {
+        let mut h = H::new(5913);
+        let top = id::<DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "device");
+        let low = id::<DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "device");
+        for (d, tag, location) in [(top, "-X2", "+CP1"), (low, "-M1", "+FIELD")] {
+            h.run("setprop", json!({"device": d.hex(), "key": "tag", "value": tag})).unwrap();
+            h.run("setlocation", json!({"device": d.hex(), "value": location})).unwrap();
+        }
+        let doc = h.doc();
+        let points = ecad_model::connectivity::derive::connection_point_positions(&doc, h.first_page());
+        let pos = |d: DeviceId| {
+            let (rep, _) = doc.representations_of(ecad_model::Subject::Device(d)).next().unwrap();
+            points.iter().find(|(_, r, _)| *r == rep).unwrap().2
+        };
+        let (a, b) = (pos(top), pos(low));
+        let mut line = vec![(a.x, a.y), (a.x, 0.0), (b.x, 0.0), (b.x, b.y)];
+        if up {
+            line.reverse();
+        }
+        h.run("wire", json!({"points": pts(&line)})).unwrap();
+        let v = h.run("cableslash", json!({"from": [a.x - 5.0, a.y / 2.0], "to": [a.x + 5.0, a.y / 2.0]})).unwrap();
+        let k: CableId = id(&v, "cable");
+        let ends = |h: &mut H| {
+            let row = h.run("cablelist", json!({})).unwrap()["rows"][0].clone();
+            (row["from_devices"][0].as_str().unwrap_or_default().to_string(), row["to_devices"][0].as_str().unwrap_or_default().to_string())
+        };
+        assert_eq!(ends(&mut h), ("-X02".into(), "-M01".into()), "drawn upwards: {up}");
+        h.run("setprop", json!({"device": low.hex(), "key": "tag", "value": "-A1"})).unwrap();
+        assert_eq!(ends(&mut h), ("-X02".into(), "-A01".into()), "a tag moves no end");
+        h.run("cableedit", json!({"cable": k.hex(), "swap_ends": true})).unwrap();
+        assert_eq!(ends(&mut h), ("-A01".into(), "-X02".into()), "and Swap ends turns it round");
     }
 }
 
@@ -832,7 +870,7 @@ fn a_cable_not_drawn_with_plans_raises_no_off_plan_row() {
     assert!(checks_of(&mut h, "cable-end-off-plan").is_empty());
 }
 
-/// The field end planned `+CAB1` (as the cabinet end) but drawn at `+JB1`: that end differs from
+/// The To end planned `+CAB1` (as the From end) but drawn at `+JB1`: that end differs from
 /// its own plan, so it warns, even though another end is drawn at `+CAB1`.
 #[test]
 fn an_end_drawn_off_its_own_plan_warns_even_when_the_other_end_matches_that_plan() {
@@ -841,8 +879,8 @@ fn an_end_drawn_off_its_own_plan_warns_even_when_the_other_end_matches_that_plan
     let k = new_cable_json(&mut h, json!({"from": {"location": "+CAB1"}, "to": {"location": "+CAB1"}}));
     slash_across(&mut h, (x - 5.0, y), (x + 5.0, y), Some(k)).unwrap();
     let rows = checks_of(&mut h, "cable-end-off-plan");
-    assert_eq!(rows.len(), 1, "the field end is drawn at +JB1, planned +CAB1: {rows:?}");
-    assert!(text(&rows[0]).contains("field end"), "{rows:?}");
+    assert_eq!(rows.len(), 1, "the To end is drawn at +JB1, planned +CAB1: {rows:?}");
+    assert!(text(&rows[0]).contains("To end"), "{rows:?}");
 }
 
 /// Each end's plan has a function too: a drawn end whose device's function differs from that
@@ -856,8 +894,8 @@ fn an_end_drawn_off_its_planned_function_warns() {
     let k = new_cable_json(&mut h, json!({"from": {"location": "+CAB1", "function": "=PUMP"}, "to": {"location": "+JB1", "function": "=PUMP"}}));
     slash_across(&mut h, (x - 5.0, y), (x + 5.0, y), Some(k)).unwrap();
     let rows = checks_of(&mut h, "cable-end-off-plan");
-    assert_eq!(rows.len(), 1, "the field end's device is =FAN, planned =PUMP: {rows:?}");
-    assert!(text(&rows[0]).contains("field end"), "{rows:?}");
+    assert_eq!(rows.len(), 1, "the To end's device is =FAN, planned =PUMP: {rows:?}");
+    assert!(text(&rows[0]).contains("To end"), "{rows:?}");
 }
 
 // ---------------------------------------------------------------- not drawn severity
@@ -1369,7 +1407,7 @@ fn the_picker_lists_not_drawn_first_matches_marked_then_drawn() {
     wires(&mut h, 1);
     let elsewhere: CableId = id(&slash_across(&mut h, (-5.0, 25.0), (5.0, 25.0), None).unwrap(), "cable");
     h.activate(p1);
-    // Not drawn: -W10 plans nothing, -W11 plans its field end at +CAB1, -W12 its cabinet end.
+    // Not drawn: -W10 plans nothing, -W11 plans its To end at +CAB1, -W12 its From end.
     let a = new_cable_json(&mut h, json!({"tag": "-W10"}));
     let b = new_cable_json(&mut h, json!({"tag": "-W11", "to": {"location": "+CAB1"}}));
     let c = new_cable_json(&mut h, json!({"tag": "-W12", "from": {"location": "+CAB1"}, "cable_type": "Synth 4G1"}));

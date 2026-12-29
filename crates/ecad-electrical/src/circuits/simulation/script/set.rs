@@ -8,13 +8,12 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::connectivity::supply::Supply;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::super::model::Figures;
 use super::super::run::Run;
-use super::super::setup::{GivenSetup, Setup};
+use super::super::setup::{Basis, GivenSetup, Setup};
 use super::json::{Read, Written};
 use super::{Given, Ground, Outcome, Refusal, Runner, Script, both};
 
@@ -148,13 +147,16 @@ impl Given {
     /// it names.
     pub fn begin_set(&self, on: &mut dyn Ground, beside: &GivenSetup) -> Result<SetRunner, Refusal> {
         let set = read(&self.0)?;
-        let supply = match (beside.supply(), set.setup.supply()) {
-            (Ok(first), Ok(shared)) => first.or(shared),
-            (Err(_), _) | (_, Err(_)) => both(both(beside.read(), set.setup.read()), set.each(Read::script)).map(|_| None)?,
+        let basis = match (beside.basis(on), set.setup.basis(on)) {
+            (Some(first), Some(shared)) => first.over(shared),
+            (None, _) | (_, None) => {
+                let setups = both(beside.read_on(on), set.setup.read_on(on));
+                both(setups, set.each(Read::script)).map(|_| Basis::default())?
+            }
         };
-        let setup = shared(on, supply, beside, &set.setup);
+        let setup = shared(on, &basis, beside, &set.setup);
         // A test is no worse for what is wrong with the setup of them all.
-        let least = Setup { supply, ..Setup::default() };
+        let least = Setup { supply: basis.supply, kinds: basis.kinds, ..Setup::default() };
         let (above, under) = if let Ok(setup) = &setup { (beside, setup) } else { (&GivenSetup::default(), &least) };
         let tests = set.each(|test| test.begin(on, above, under).map(|_| ()));
         let (setup, _) = both(setup, tests)?;
@@ -163,8 +165,8 @@ impl Given {
 }
 
 /// The setup of them all with what is beside it, held against the circuit.
-fn shared(on: &mut dyn Ground, supply: Option<Supply>, beside: &GivenSetup, own: &GivenSetup) -> Result<Setup, Refusal> {
-    let (circuit, names) = on.with(supply);
+fn shared(on: &mut dyn Ground, basis: &Basis, beside: &GivenSetup, own: &GivenSetup) -> Result<Setup, Refusal> {
+    let (circuit, names) = on.with(basis.supply, &basis.kinds);
     let run = Run::new(circuit.clone(), Figures::default());
     let (beside, own) = both(beside.read_for(&run, names), own.read_for(&run, names))?;
     let setup = beside.over(&own, names);

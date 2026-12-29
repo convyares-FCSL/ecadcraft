@@ -61,7 +61,24 @@ fn it_runs_with_writes_off_and_says_what_it_takes() {
     {
         assert!(schema.contains(&format!("\"{word}\"")), "{word}: {schema}");
     }
-    for word in ["ecad-tests/1", "tests", "note", "setup", "supply", "start", "sensors", "follows", "after_ms"].iter().chain(Setting::WORDS) {
+    for word in [
+        "ecad-tests/1",
+        "tests",
+        "note",
+        "setup",
+        "supply",
+        "kinds",
+        "safety_relay",
+        "channels",
+        "by_hand_let_go",
+        "start",
+        "sensors",
+        "follows",
+        "after_ms",
+    ]
+    .iter()
+    .chain(Setting::WORDS)
+    {
         assert!(schema.contains(&format!("\"{word}\"")), "{word}: {schema}");
     }
 }
@@ -80,8 +97,8 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     let supply = device(&r, "-G01");
     assert_eq!((supply.state.as_str(), supply.volts), ("on", Some(24.0)));
     assert_eq!((device(&r, "-H02").state.as_str(), device(&r, "-K01").state.as_str()), ("lit", "off"));
-    let coil = r.unknown.iter().find(|u| u.device == "-K01").unwrap();
-    assert!(coil.what.len() == 2 && coil.what[0].contains("rated voltage is not known"), "{coil:?}");
+    let sensor = r.unknown.iter().find(|u| u.device == "-B01").unwrap();
+    assert!(sensor.what.len() == 1 && sensor.what[0].contains("current it draws is not known"), "{sensor:?}");
     assert_eq!(simulate(&mut c, json!({"setup": {"supply": SUPPLY}, "run_ms": 100})), r, "the same each time");
     assert!(c.log() == before && c.doc() == doc, "nothing is stored");
 }
@@ -332,4 +349,61 @@ fn a_value_goes_from_a_transmitter_to_an_analogue_input() {
 
 fn device_values<'r>(r: &'r SimulateReply, name: &str) -> &'r [ValueRow] {
     &device(r, name).values
+}
+
+/// A device with a symbol of the project's own between the supply and a lamp: what it can be is asked, and the answer given back.
+#[test]
+fn what_nothing_is_known_of_is_asked_and_can_be_given() {
+    let mut c = writer(0x51_0004);
+    let point = |key: &str, x: f64, y: f64| json!({"key": key, "label": key, "at": [x, y]});
+    c.exec(
+        "symbolnew",
+        json!({
+            "name": "Box relay", "key": "kbox", "defaults": {"prefix": "K"},
+            "slots": [{"text": "tag", "at": [-6.0, 0.0], "h": "right", "v": "middle"}],
+            "graphics": [{"kind": "polyline", "vertices": [[-5.0, -5.0], [20.0, -5.0], [20.0, 5.0], [-5.0, 5.0]], "closed": true}],
+            "points": [point("A1", 0.0, 10.0), point("A2", 0.0, -10.0), point("13", 15.0, 10.0), point("14", 15.0, -10.0)],
+        }),
+    );
+    let relay = c.exec("place", json!({"symbol": "kbox", "at": [60.0, 200.0], "tag": "K01"}))["device"].as_str().unwrap().to_string();
+    c.exec("place", json!({"symbol": "kbox", "at": [200.0, 200.0], "tag": "K02"}));
+    let lamp = c.exec("place", json!({"symbol": "lamp", "at": [75.0, 150.0], "tag": "H01"}))["device"].as_str().unwrap().to_string();
+    for (hex, label, potential, out) in
+        [(&relay, "A1", "24V", 25.0), (&relay, "13", "24V", 25.0), (&relay, "A2", "0V", -25.0), (&lamp, "X2", "0V", -25.0)]
+    {
+        let [x, y] = self::point(&mut c, hex, label);
+        c.exec("place", json!({"symbol": "terminal_block", "at": [x, y + out], "tag": "X91"}));
+        c.exec("wire", json!({"points": [[x, y + out], [x, y]], "potential": potential}));
+    }
+    let (from, to) = (self::point(&mut c, &relay, "14"), self::point(&mut c, &lamp, "X1"));
+    c.exec("wire", json!({"points": [from, to], "potential": "24V"}));
+    let before = c.log();
+
+    let r = simulate(&mut c, json!({"setup": {"supply": "24 V DC"}}));
+    let h = device(&r, "-H01");
+    assert!(h.state == "off" && h.why.as_deref().is_some_and(|w| w.contains("-K01")), "{h:?}");
+    let [row] = r.behind.as_slice() else { panic!("{:?}", r.behind) };
+    assert_eq!((row.device.as_str(), row.dead.as_slice(), row.more), ("-K01", ["-H01".to_string()].as_slice(), 0));
+    let [asked] = r.kinds.as_slice() else { panic!("one example of a symbol: {:?}", r.kinds) };
+    assert_eq!((asked.symbol.as_deref(), asked.device.as_str(), asked.devices), (Some("kbox"), "-K01", 2));
+    assert_eq!((asked.points.join(" "), asked.can_be[0].word()), ("13 14 A1 A2".to_string(), "relay"));
+    let proposal = asked.proposal.clone().unwrap();
+    assert_eq!(proposal, json!({"symbol": "kbox", "is": "relay", "coil": ["A1", "A2"], "ways": [{"pole": "no", "points": ["13", "14"]}]}));
+
+    let given = |kinds: Value| json!({"supply": "24 V DC", "kinds": kinds});
+    let r = simulate(&mut c, json!({"setup": given(json!([proposal]))}));
+    assert_eq!((device(&r, "-H01").state.as_str(), device(&r, "-K01").state.as_str()), ("lit", "pulled in"));
+    assert!(r.behind.is_empty() && r.kinds.is_empty());
+    // In a test, and for one device by its name.
+    let of_one = json!([{"device": "-K01", "is": "button", "ways": [{"pole": "no", "points": ["13", "14"]}]}]);
+    let steps = json!([{"check": "-H01", "is": "off"}, {"do": "press", "what": "-K01"}, {"check": "-H01", "is": "on", "within_ms": 50}]);
+    let mut own = test(steps);
+    own["setup"] = given(of_one);
+    let r = simulate(&mut c, json!({"test": own, "setup": given(json!([proposal]))}));
+    assert!(r.outcome.is_some_and(|o| o.passed), "a kind of the device comes before that of its symbol");
+    let wrong = json!([{"device": "-K01", "is": "relay"}, {"symbol": "nobox", "is": "load", "points": ["1", "2"]}]);
+    let (kind, said) = refused(&mut c, json!({"setup": given(wrong)}));
+    assert_eq!(kind, json!("needs_value"));
+    assert!(said.contains("kinds 1: \"coil\" is missing") && said.contains("kinds 2: nothing in the circuit is drawn with"), "{said}");
+    assert_eq!(c.log(), before, "nothing is stored");
 }

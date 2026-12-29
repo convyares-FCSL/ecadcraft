@@ -13,7 +13,7 @@
 //! drawing them (ecad-canvas `pictures` and `render`).
 
 pub mod commands;
-mod data;
+pub(crate) mod data;
 pub mod draw;
 pub(crate) mod interact;
 pub mod shrink;

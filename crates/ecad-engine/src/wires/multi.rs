@@ -11,6 +11,7 @@ use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point};
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::wires::commands::connect::EndParam;
+use ecad_electrical::wires::commands::through::Through;
 use ecad_electrical::wires::multi::hold::Look;
 use ecad_electrical::wires::multi::plan::{self, Common};
 use ecad_electrical::wires::multi::set::{Draft, Drawn};
@@ -29,6 +30,7 @@ use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, 
 use crate::project::Project;
 use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use crate::wires::commands::{Attached, JoinedEnd};
+use crate::wires::in_line::Meets;
 
 // ---------------------------------------------------------------- the choices
 
@@ -122,6 +124,9 @@ pub struct MultiwireReply {
     pub wires: Vec<SetWire>,
     /// How far the second is from the first.
     pub spacing: f64,
+    /// The symbols they run through.
+    #[serde(flatten)]
+    pub through: Through,
 }
 impl Reply for MultiwireReply {}
 
@@ -170,7 +175,9 @@ impl Command for Multiwire {
             }
             let given = plan::given(doc, &potentials, [&drawn.start, &drawn.end]);
             let common = Common { page, style: plain_style(p), tolerance: p.tolerance, quiet: &quiet, max_points: MAX_WIRE_POINTS };
-            let (ops, plans) = plan::plan(doc, &mut p.ids, &common, &drawn.wires, &given)?;
+            let (mut ops, plans) = plan::plan(doc, &mut p.ids, &common, &drawn.wires, &given)?;
+            let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, &ops)?;
+            ops.extend(through.ops.iter().cloned());
             p.apply_edit(pg, "multiwire", "Multi-wire", ops)?;
             let doc = p.ledger.document();
             let wires = plans
@@ -189,7 +196,7 @@ impl Command for Multiwire {
                     }
                 })
                 .collect();
-            Ok(MultiwireReply { wires, spacing: drawn.spacing })
+            Ok(MultiwireReply { wires, spacing: drawn.spacing, through: ecad_electrical::wires::cut_words::through(doc, &through) })
         })
     }
 }
@@ -326,6 +333,7 @@ impl Multi {
                     n => format!(", {n} ends connected"),
                 };
                 s.echo(format!("{} wires drawn{ends}.", r.wires.len()));
+                ecad_electrical::wires::cut_words::through_said(&r.through).into_iter().for_each(|m| s.echo(m));
                 self.ended = path.last().copied();
                 self.restart(s);
             }
@@ -448,6 +456,29 @@ impl Multi {
         }
     }
 
+    /// The wires with their next click at `cursor`.
+    fn paths(&self, s: &Session, cursor: Vec2) -> Option<Drawn> {
+        if self.points.is_empty() || !in_range(cursor) {
+            return None;
+        }
+        let to = Self::target(s, cursor);
+        if self.points.last().is_some_and(|l| l.near(to.at, 1e-9)) {
+            return Self::with(s, |draft, turn, _| draft.draw(&self.points, &self.turns, None, turn, true)).filter(|_| self.points.len() > 1);
+        }
+        self.drawn(s, to, cursor)
+    }
+
+    /// The symbols the wires run through with their next click at `cursor`.
+    fn through(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
+        let drawn = self.paths(s, cursor)?;
+        read(s, |p, page| {
+            let given = potentials(p).unwrap_or_default();
+            let paths = drawn.wires.into_iter().enumerate().map(|(i, w)| (w, given.get(i).cloned().flatten())).collect();
+            Ok(Meets::drawn(p.ledger.document(), page, paths))
+        })
+        .ok()
+    }
+
     /// What the pointer is over: where each wire of the set would start or end, once a click there takes more than one.
     fn over(&self, s: &Session, cursor: Vec2) -> Option<(Hold, String)> {
         let to = Self::target(s, cursor);
@@ -532,26 +563,23 @@ impl Interactive for Multi {
     }
     /// Every wire of the set, as a click there would draw it.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        if self.points.is_empty() || !in_range(cursor) {
-            return Vec::new();
-        }
-        let to = Self::target(s, cursor);
-        let here = self.points.last().is_some_and(|l| l.near(to.at, 1e-9));
-        let drawn = if here {
-            Self::with(s, |draft, turn, _| draft.draw(&self.points, &self.turns, None, turn, true)).filter(|_| self.points.len() > 1)
-        } else {
-            self.drawn(s, to, cursor)
-        };
         let legs = |w: &Vec<Pt>| w.windows(2).filter_map(|x| if let [a, b] = x { Some(line_kind(*a, *b)) } else { None }).collect::<Vec<_>>();
-        drawn.map(|d| d.wires.iter().flat_map(legs).collect()).unwrap_or_default()
+        self.paths(s, cursor).map(|d| d.wires.iter().flat_map(legs).collect()).unwrap_or_default()
     }
     fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
-        self.over(s, cursor).map(|(_, text)| Says { text, refused: false })
+        let through = self.through(s, cursor).and_then(|m| m.says());
+        if through.as_ref().is_some_and(|t| t.refused) {
+            return through;
+        }
+        self.over(s, cursor).map(|(_, text)| Says { text, refused: false }).or(through)
     }
-    /// A ring on each place a click would take.
+    /// A ring on each place a click would take, and what the wires run through.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
-        let (Some((on, _)), Some(px)) = (self.over(s, cursor), pixel(s)) else { return Vec::new() };
-        let taken = on.at.iter().zip(&on.on).filter(|(_, m)| **m != Met::Free);
-        taken.map(|(p, _)| preview_entity(s, ring_kind(*p, RING_PX, px), ATTACHED_ACI)).collect()
+        let mut out = self.through(s, cursor).map(|m| m.shown(s)).unwrap_or_default();
+        if let (Some((on, _)), Some(px)) = (self.over(s, cursor), pixel(s)) {
+            let taken = on.at.iter().zip(&on.on).filter(|(_, m)| **m != Met::Free);
+            out.extend(taken.map(|(p, _)| preview_entity(s, ring_kind(*p, RING_PX, px), ATTACHED_ACI)));
+        }
+        out
     }
 }

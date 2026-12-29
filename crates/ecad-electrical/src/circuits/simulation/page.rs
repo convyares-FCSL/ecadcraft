@@ -24,7 +24,8 @@ use ecad_model::connectivity::wiring::net_potential;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Form, ItemKind, NetKey, PageId, PotentialId, Primitive, Pt, RepresentationId, RouteId};
 use ecad_model::{Representation, Subject, WireId};
 
-use super::model::{Device, Kind, Moves, Part, Point, Thing, reads_at, signal_points};
+use super::gaps::points_of;
+use super::model::{Kind, Moves, Part, Point, Thing, reads_at};
 use super::read::{Is, Read};
 use super::run::{About, Run, State};
 use super::solve::signals::{Source, sources};
@@ -531,36 +532,6 @@ fn box_of(doc: &Document, device: DeviceId, r: &Representation) -> Option<Box2> 
     let corners = ecad_model::geometry::geom::extents(&drawn).into_iter().flat_map(|(lo, hi)| [lo, hi]);
     let points = crate::references::devices::classify::connection_point_points(doc, device, r).into_iter().map(|(_, p)| p);
     Box2::round(corners.chain(points))
-}
-
-/// Every point of the circuit that `device` lies on.
-fn points_of(device: &Device) -> BTreeSet<Point> {
-    let mut out: BTreeSet<Point> = device.ways.iter().flat_map(|w| w.ends).collect();
-    out.extend(drawing(device).into_iter().flat_map(|(_, pairs)| pairs).flatten());
-    match &device.kind {
-        Some(Kind::Supply(supply)) => out.extend(supply.input.into_iter().chain(supply.output)),
-        Some(Kind::SafetyRelay(relay)) => out.extend([Some(relay.channel), relay.second, relay.feedback].into_iter().flatten().flatten()),
-        Some(Kind::Transmitter(made)) => out.extend(signal_points(made)),
-        Some(Kind::Card(card)) => {
-            out.extend(card.value_outputs.iter().flat_map(|x| x.ends));
-            out.extend(card.value_inputs.iter().flat_map(reads_at));
-        }
-        Some(
-            Kind::Passthrough
-            | Kind::Disconnect
-            | Kind::Breaker(_)
-            | Kind::Hand(_)
-            | Kind::Sensor
-            | Kind::FedSensor(_)
-            | Kind::Coil(_)
-            | Kind::Impulse(_)
-            | Kind::Latching(_)
-            | Kind::Timer(_)
-            | Kind::Load(_),
-        )
-        | None => {}
-    }
-    out
 }
 
 /// What symbol `id` of `device` stands for: each part of it that it draws, and else the device as a whole.

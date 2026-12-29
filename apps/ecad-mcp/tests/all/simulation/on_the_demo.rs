@@ -132,23 +132,14 @@ fn the_pump_of_the_demo_starts_holds_and_stops() {
 
 #[test]
 fn what_the_demo_does_not_say_is_known() {
-    use Unknown::{Amps, Rating, Volts};
     on_the_demo(|doc| {
         let read = read_with(doc, &INCOMING);
         let names = Named::of(doc, &read);
         let devices = read.circuit.devices.iter().enumerate();
         let unknown: BTreeMap<String, Vec<Unknown>> =
             devices.filter(|(_, d)| !d.unknown.is_empty()).map(|(i, d)| (names.name(Thing::Part(Part(i))), d.unknown.clone())).collect();
-        let want: [(&str, &[Unknown]); 7] = [
-            ("-B01", &[Volts, Amps]),
-            ("-H01", &[Volts, Amps]),
-            ("-H02", &[Volts, Amps]),
-            ("-K01", &[Volts, Amps]),
-            ("-M01", &[Volts, Amps]),
-            ("-Q02", &[Rating]),
-            ("-Q03", &[Rating]),
-        ];
-        assert_eq!(unknown, want.into_iter().map(|(n, u)| (n.to_string(), u.to_vec())).collect());
+        // Every device has its ratings; what the level sensor draws is not typed.
+        assert_eq!(unknown, BTreeMap::from([("-B01".to_string(), vec![Unknown::Amps])]));
         assert!(read.circuit.devices.iter().all(|d| d.kind.is_some()));
         // Every thing of it has a name of its own, that leads back to it.
         let parts = (0..read.circuit.devices.len()).map(|i| Thing::Part(Part(i)));

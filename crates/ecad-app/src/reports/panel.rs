@@ -277,8 +277,6 @@ impl Reports {
         if self.cables_shown {
             let count = p.change_count();
             self.cables.sync_colours(p.ledger.document(), count);
-            // The Details pane's Checks tab.
-            self.cables.sync_checks(p, count);
         }
         self.has_standard = p.ledger.document().standard().is_some();
     }
@@ -905,12 +903,11 @@ impl PrintBook {
         let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
         PrintbookParams {
             scope: Some(scope),
-            set: None,
             path: Some(self.path.clone()),
             colour: Some(Said(colour)),
             lineweights: Some(self.lineweights),
             text_weight: Some(self.text_weight()),
-            date: None,
+            ..PrintbookParams::default()
         }
     }
 

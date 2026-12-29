@@ -115,8 +115,8 @@ impl<T: Send + 'static> Whole<T> {
 }
 
 /// Free `old` on a thread of its own: a model of a large project is very many small pieces, and giving them back takes
-/// far longer than the edit that made it old. Where no thread can be started it is freed here.
-fn free_apart<T: Send + 'static>(old: Option<T>) {
+/// far longer than what made it old. Where no thread can be started it is freed here.
+pub fn free_apart<T: Send + 'static>(old: Option<T>) {
     if let Some(old) = old {
         let _ = std::thread::Builder::new().name("ecad-free".into()).spawn(move || drop(old));
     }
@@ -187,11 +187,11 @@ struct After {
 
 impl After {
     /// `plc`: whether the PLC model is among what they reach in `doc` ([`crate::plc::kept::touched`]).
-    fn note(&mut self, doc: &Document, effects: &Effects<'_>, plc: bool) {
+    fn note(&mut self, doc: &Document, effects: &Effects<'_>, phase: Phase, plc: bool) {
         self.checks.note_plc(plc);
         for effect in effects {
             self.rating.note(doc, effect);
-            self.power.note(doc, effect);
+            self.power.note(doc, effect, phase == Phase::After);
             self.checks.note(doc, effect);
         }
     }
@@ -244,6 +244,8 @@ pub struct Work {
     pub slots: u64,
     /// Nets whose minimum wire size was looked for again.
     pub fed: u64,
+    /// Pages whose texts were held against what they print over again.
+    pub texts: u64,
 }
 
 impl std::ops::Sub for Work {
@@ -260,6 +262,7 @@ impl std::ops::Sub for Work {
             walked: self.walked - before.walked,
             slots: self.slots - before.slots,
             fed: self.fed - before.fed,
+            texts: self.texts - before.texts,
         }
     }
 }
@@ -510,6 +513,16 @@ impl Views {
         }
     }
 
+    /// Bring the Checks rows about what a page's texts print over up to date, for at most `most` of the pages behind. Whether
+    /// none is behind now.
+    pub fn catch_up_texts(&mut self, doc: &Document, most: usize) -> bool {
+        let Some(view) = self.checks.get_mut() else { return true };
+        let before = view.model().texts_read();
+        let done = view.read_texts(doc, &self.inputs, most);
+        self.work.texts += view.model().texts_read() - before;
+        done
+    }
+
     /// The rating results, built on their first show (with the load tree their current from Power
     /// comes from, if not kept yet) and kept after that.
     pub fn rating(&mut self, doc: &Document) -> &crate::circuits::kept::Kept {
@@ -542,6 +555,7 @@ impl Views {
             }
         }
         self.catch_up(doc);
+        self.catch_up_texts(doc, usize::MAX);
         self.check_pages(doc);
         static NONE: std::sync::LazyLock<Checks> = std::sync::LazyLock::new(Checks::default);
         self.checks.get().map_or(&NONE, ChecksView::model)
@@ -570,6 +584,7 @@ impl Views {
     pub fn mark_checks(&mut self, doc: &Document) -> bool {
         self.checks_mark = None;
         self.catch_up(doc);
+        self.catch_up_texts(doc, usize::MAX);
         let Some(view) = self.checks.get_mut() else { return false };
         view.model_mut().mark();
         true
@@ -579,6 +594,7 @@ impl Views {
     /// read, so it costs what the change did, whatever the size of the project. `None` when the list is not built.
     pub fn moved_checks(&mut self, doc: &Document) -> Option<Moved> {
         self.catch_up(doc);
+        self.catch_up_texts(doc, usize::MAX);
         self.checks.get_mut().map(|v| v.model_mut().moved())
     }
 
@@ -630,7 +646,7 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut pending.frame);
         pending.plc = crate::plc::kept::touched(before, &effects);
         if self.follows() {
-            pending.after.get_or_insert_default().note(before, &effects, pending.plc);
+            pending.after.get_or_insert_default().note(before, &effects, Phase::Before, pending.plc);
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut pending.tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut pending.devices);
@@ -662,7 +678,7 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut frame);
         let plc = plc || crate::plc::kept::touched(after, &effects);
         if let Some(mut noted) = noted {
-            noted.note(after, &effects, plc);
+            noted.note(after, &effects, Phase::After, plc);
             if let Some(building) = &mut self.building {
                 building.extend(noted.clone());
             }
@@ -680,8 +696,15 @@ impl Views {
         let inputs = Inputs { engine: &self.inputs, frame_page: self.frame.shown().map(|(p, _)| p) };
         let mut changes = Changes::default();
         // Stage 1: the indexes.
-        merge(&mut changes, self.references.update(after, references, &inputs));
-        merge(&mut changes, self.connectors.update(after, connectors, &inputs));
+        let (mut references, connectors) = (self.references.update(after, references, &inputs), self.connectors.update(after, connectors, &inputs));
+        if self.follows() {
+            references.pages.union(connectors.pages.clone());
+            for noted in std::iter::once(&mut self.after).chain(&mut self.building) {
+                noted.checks.note_references(&references.pages);
+            }
+        }
+        merge(&mut changes, references);
+        merge(&mut changes, connectors);
         // Stage 2: pages.
         merge(&mut changes, self.pages.update(after, pages, &inputs));
         changes.named = self.pages.take_named();
@@ -726,7 +749,7 @@ impl Views {
         if raised.is_some() {
             self.raised = Raised::build(doc);
         }
-        self.references.check(doc).into_iter().chain(power).chain(raised).collect()
+        self.references.check(doc).into_iter().chain(self.connectors.check(doc)).chain(power).chain(raised).collect()
     }
 
     /// Open, reload, branch switch: rebuild every kept view from `doc`.

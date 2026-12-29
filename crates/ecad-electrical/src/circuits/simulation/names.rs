@@ -131,8 +131,16 @@ impl Named {
     }
 }
 
+/// The one device that is called `name`, whatever part of the circuit it is. `None`: none is, or several are.
+pub(super) fn device_called(doc: &Document, name: &str) -> Option<DeviceId> {
+    let name = key(name);
+    let is_called = |c: &DeviceId| device_names(doc, *c).into_iter().chain(tags::tag_printed_of(doc, *c)).any(|n| key(&n) == name);
+    let mut found = doc.devices().keys().copied().filter(is_called);
+    found.next().filter(|_| found.next().is_none())
+}
+
 /// What device `c` can be called.
-fn device_names(doc: &Document, c: DeviceId) -> Vec<String> {
+pub(super) fn device_names(doc: &Document, c: DeviceId) -> Vec<String> {
     let words = tags::holder_words(doc, c);
     let Some(tag) = tags::tag_shown_of(doc, c) else { return vec![words] };
     let place = [crate::locations::resolve_function(doc, c), crate::locations::resolve(doc, c)].into_iter().filter_map(|x| x.value);

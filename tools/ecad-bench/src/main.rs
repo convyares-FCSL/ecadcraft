@@ -34,7 +34,7 @@ fn main() -> ExitCode {
     }
     // Only the connector rows (connplace, connpins, connside, pinlabel) on one version 2
     // file.
-    // `--write <tier> <lean|churned> <file>`: write one generated project, to time a part on.
+    // `--write <tier> <lean|churned|rich|supplied> <file>`: write one generated project, to time a part on.
     if let [flag, name, variant, file] = args.as_slice()
         && flag == "--write"
     {
@@ -42,6 +42,7 @@ fn main() -> ExitCode {
             let v = match variant.as_str() {
                 "lean" => ecad_bench::Variant::Lean,
                 "churned" => ecad_bench::Variant::Churned,
+                "supplied" => ecad_bench::Variant::Supplied,
                 "rich" => return ecad_bench::rich::write_rich(t, std::path::Path::new(file)).map_err(|e| e.to_string()),
                 other => return Err(format!("unknown variant {other}")),
             };
@@ -191,8 +192,21 @@ fn main() -> ExitCode {
             Ok(t) => {
                 println!(
                     "sources {}, loads {}, tree {:.2} ms, budget {:.2} ms, heat {:.2} ms, rows {:.2} ms, setprop heat loss {:.2} ms, \
-                     pointrole on a source {:.2} ms, setprop location {:.2} ms",
-                    t.sources, t.loads, t.tree_ms, t.budget_ms, t.heat_ms, t.rows_ms, t.load_current_ms, t.net_ms, t.location_ms
+                     pointrole on a source {:.2} ms, setprop location {:.2} ms, \
+                     a lamp placed {:.2} ms, changed {:.2} ms, a push button placed {:.2} ms, changed {:.2} ms",
+                    t.sources,
+                    t.loads,
+                    t.tree_ms,
+                    t.budget_ms,
+                    t.heat_ms,
+                    t.rows_ms,
+                    t.load_current_ms,
+                    t.net_ms,
+                    t.location_ms,
+                    t.lamp.place_ms,
+                    t.lamp.change_ms,
+                    t.button.place_ms,
+                    t.button.change_ms
                 );
                 ExitCode::SUCCESS
             }

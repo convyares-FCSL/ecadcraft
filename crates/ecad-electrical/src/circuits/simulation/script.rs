@@ -222,7 +222,7 @@ impl Refusal {
     pub fn is_of_names(&self) -> bool {
         match self {
             Refusal::Steps(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_))),
-            Refusal::Setup(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_))),
+            Refusal::Setup(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::NoSymbol(_))),
             Refusal::Tests(wrong) => wrong.iter().all(|(_, why)| why.is_of_names()),
             Refusal::Several(wrong) => wrong.iter().all(Refusal::is_of_names),
             Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) | Refusal::Twice(_) | Refusal::TooManyTests(_) => false,
@@ -279,6 +279,22 @@ pub enum Wrong {
     Order { low: &'static str, high: &'static str },
     #[error("{0}")]
     Supply(String),
+    /// Of a kind that is given.
+    #[error("give \"{one}\" or \"{other}\", one of the two")]
+    OneOf { one: &'static str, other: &'static str },
+    #[error("{0} is given twice")]
+    TwiceGiven(String),
+    /// A way by its points, and a movement its device does not have.
+    #[error("{way} cannot move {moves}: a {is} has nothing like that")]
+    MovesNot { way: String, moves: &'static str, is: &'static str },
+    #[error("nothing in the circuit is drawn with a symbol called {0}")]
+    NoSymbol(String),
+    #[error("{device} has no point {point}, or more than one")]
+    NoPoint { device: String, point: String },
+    #[error("{0} is a slot of a PLC: what it is is known from the slot")]
+    IsSlot(String),
+    #[error("{device}: {why}")]
+    OfDevice { device: String, why: Box<Wrong> },
 }
 
 impl fmt::Display for WrongStep {

@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::script::{MOST_TESTS, Outcome, Refusal, Script, Step, TestSet};
 use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_engine::Project;
 use ecad_engine::export::dxf;
 use ecad_engine::simulation::{STEP_MS, Trial, tests};
 use ecad_text_macros::tr;
@@ -327,12 +328,18 @@ impl App {
     /// Says at each step what the circuit tried does not have or take.
     pub(super) fn check_script(&mut self) {
         let (script, settings) = (self.simulation.script.script().clone(), self.simulation_view().setup);
-        let checked = match self.trial(|_, t| t.check_test(&t.over(&script, &settings))) {
+        let on_trial = |p: &Project, t: &Trial| {
+            let whole = t.over(&script, &settings);
+            (p.wrong_kinds(&whole.setup.kinds), t.check_test(&whole))
+        };
+        let checked = match self.trial(on_trial) {
             Some(checked) => Some(checked),
-            None if self.manage_shown() => self.drawn().map(|d| d.drawn.check_test(&script, &settings)),
+            None if self.manage_shown() => self.drawn().map(|d| d.drawn.check_test(&script, &settings)).map(|checked| (Vec::new(), checked)),
             None => None,
         };
-        self.simulation.script.wrong = checked.and_then(Result::err).map(|e| wrongs(&e)).unwrap_or_default();
+        let (kinds, checked) = checked.unwrap_or((Vec::new(), Ok(())));
+        let steps = checked.err().map(|e| wrongs(&e)).unwrap_or_default();
+        self.simulation.script.wrong = kinds.into_iter().map(|why| Wrong { step: None, why }).chain(steps).collect();
     }
 
     pub(super) fn add_step(&mut self, step: Step) {
@@ -402,13 +409,17 @@ impl App {
     pub fn run_test(&mut self) {
         let settings = self.simulation_view().setup;
         let script = self.simulation.script.script().clone();
-        // A test that says what comes in is tried with that.
-        match script.setup.supply.or(settings.supply) {
-            Some(supply) if self.simulation.supply != Some(supply) => {
-                self.start_simulation_with(true, &Setup { supply: Some(supply), ..settings.clone() });
-            }
-            _ if !self.simulation.is_on => self.start_simulation(true),
-            Some(_) | None => {}
+        let test = &script.setup;
+        // A test that says what comes in, or what a device is, is tried with that.
+        let (supply, kinds) = (test.supply.or(settings.supply), super::kinds_over(&test.kinds, &settings.kinds));
+        let is_so = self.simulation.is_on && self.simulation.kinds == kinds && (supply.is_none() || self.simulation.supply == supply);
+        if !is_so {
+            self.start_simulation_with(true, &Setup { supply, kinds, ..settings.clone() });
+        }
+        self.check_script();
+        if !self.simulation.script.wrong.is_empty() {
+            self.simulation.script.tab = Tab::Steps;
+            return;
         }
         self.simulation.held = None;
         self.simulation.mouse.close();

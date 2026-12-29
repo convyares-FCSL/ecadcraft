@@ -213,7 +213,8 @@ impl App {
         let (pressed, released, at) = ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.interact_pos()));
         let Some(xf) = self.cad.canvas.xf else { return };
         if pressed {
-            let idle = self.cad.session.running.is_none();
+            // A grip under the pointer is what is dragged, also where a wire's number stands beside it.
+            let idle = self.cad.session.running.is_none() && self.shell.grip_drag.is_none();
             self.shell.number_drag = at.filter(|at| idle && self.on_page(ctx, *at)).and_then(|at| {
                 let h = self.cad.session.pick_candidates(xf.to_world(at)).first().copied().filter(|h| self.is_wire_number(&[*h]))?;
                 Some(NumberDrag { number: h, from: at, moving: false })

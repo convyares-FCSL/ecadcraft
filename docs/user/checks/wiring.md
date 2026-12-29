@@ -62,6 +62,27 @@ ignore the row with the reason.
 
 **Settings.** None of its own.
 
+## Coil with one side open
+
+**What it means.** One side of a relay's or contactor's coil is wired and the other is not. No current can flow, so it never pulls in
+and nothing it switches works.
+
+**The rule.** The coil, or the input of a solid-state relay, has a wire or a line on one side and nothing on the other. The two sides are
+A1 and A2, or the two ends of each coil of a device with more (B1 and B2). The row is at the open side.
+
+**Exceptions.** No row when the open side is marked **not used** ([Wires](../wires.md#draw-a-wire)), or when its symbol joins it inside to
+a point that is wired.
+
+**What it leaves out.** A coil with nothing on either side: it is still being drawn, and its points are listed as [Connection point not
+connected](nets.md#connection-point-not-connected). A lamp, a valve or another load with one side open is listed there too.
+
+**Fine.** -K05 with 24V switched to A1 and 0V on A2. **Not fine.** The 0V wire was forgotten: `-K05:A2 has no wire and the other side of the
+coil, A1, has: it can never pull in`.
+
+**To put it right.** Draw the wire to the point the row names.
+
+**Settings.** None of its own.
+
 ## Supply that goes nowhere
 
 **What it means.** A supply is wired to one side of a pole, and nothing is on the other. A phase, or a whole circuit,
@@ -174,3 +195,37 @@ device with its + on 24V and its - on 48V is reversed too, and so is one with it
 
 **Settings.** **Has polarity** for a device, in **Properties ▸ Symbol ▸ Connection points**; the signs are the symbol's.
 **Kind** and **Supply** are in **Wiring ▸ Potentials**.
+
+## Signal between supplies with no common 0 V
+
+**What it means.** A signal runs between two devices on two supplies, and the 0 V of the two are joined nowhere. The
+current of the signal has no way back to the supply it came from, so a PLC input reads nothing from a sensor that works.
+
+**The rule.** Each signal of a PLC slot is followed through terminals, plugs, contacts, fuses and breakers to what it
+ends at: a sensor, an output of another slot, a general device with a point marked -, and for an output a coil, a lamp or
+another load. The 0 V of each end is the potential of **Kind** return its - comes to; of a channel it is the channel's own
+return point where one is wired, else the common that serves it, else the slot's -. A row comes when the two are different
+potentials and nothing in the project joins them: no wire, terminal, jumper bar, plug, fuse or breaker, no power supply
+with a - on both, and no earth that both are bonded to.
+
+All the signals between the same two supplies are one row, which names up to six of them and how many more there are.
+
+**Exceptions.** The names of the potentials play no part: 0V and M are one where they are joined, and two where they are not.
+
+**What it leaves out.**
+
+- A device whose - has no wire, or comes to no named potential: its supply is not known. Name the 0 V of each supply to
+  have its signals checked.
+- A channel whose common is not drawn, and a slot fed only through its node's supply.
+- A volt-free contact, such as a push button, fed from the + of another supply.
+- A relay output, a thermocouple and a resistance thermometer, which have no supply of their own.
+- Signals on a neutral, and a potential left out of the checks.
+
+**Fine.** -B01 is on 24V2 and 0V2, the input slot -A1 on 24V and 0V, and a wire joins 0V2 to 0V at the terminals. **Not
+fine.** The same without that wire: `0V and 0V2 are not joined, so this signal between the two supplies has no way back:
+-B01:4 to -A1:1`.
+
+**To put it right.** Join the two 0 V at one place, feed both devices from one supply, or put a relay or an isolator between
+them where the supplies are kept apart on purpose.
+
+**Settings.** None of its own. **Kind** is in **Wiring ▸ Potentials**.

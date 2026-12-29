@@ -270,13 +270,13 @@ impl TableSource for CablesSource {
 
 pub const CORE: ColumnId = ColumnId(0);
 pub const COLOUR: ColumnId = ColumnId(1);
-pub(crate) const CABINET: ColumnId = ColumnId(2);
+pub(crate) const FROM_END: ColumnId = ColumnId(2);
 pub const WIRE: ColumnId = ColumnId(3);
-pub const FIELD: ColumnId = ColumnId(4);
+pub const TO_END: ColumnId = ColumnId(4);
 pub const STATUS: ColumnId = ColumnId(5);
-/// The core size, the wire beyond the field end, and the Spare tick.
+/// The core size, the wire beyond the To end, and the Spare tick.
 pub const SIZE: ColumnId = ColumnId(6);
-pub(crate) const FIELD_WIRE: ColumnId = ColumnId(7);
+pub(crate) const TO_END_WIRE: ColumnId = ColumnId(7);
 pub(crate) const UNUSED: ColumnId = ColumnId(8);
 /// The group a core belongs to: its pair or triple in a grouped offer (`4x2x0.25`).
 pub const GROUP: ColumnId = ColumnId(9);
@@ -292,7 +292,7 @@ pub struct CoresSource {
     cols: Vec<Column>,
     pub rows: ReportRows,
     /// The selected cable's cable type colours, in core order; its core size; per
-    /// row, the wire beyond the field end; the cores marked Spare.
+    /// row, the wire beyond the To end; the cores marked Spare.
     pub colours: Vec<String>,
     pub size: String,
     /// Per core label: the core's size (its own, else its offer's, else its cable type's) and its group.
@@ -377,10 +377,10 @@ impl Default for CoresSource {
                 Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(110.0)),
                 Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(90.0)),
                 Column::set(GROUP.0, en!("cables.list.pair_or_group"), Width::Initial(110.0)),
-                Column::read(CABINET.0, en!("cables.editor.cabinet_end"), Width::Initial(280.0)),
+                Column::read(FROM_END.0, en!("cables.list.from"), Width::Initial(280.0)),
                 Column::read(WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
-                Column::read(FIELD.0, en!("cables.editor.field_end"), Width::Initial(280.0)),
-                Column::read(FIELD_WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
+                Column::read(TO_END.0, en!("cables.list.to"), Width::Initial(280.0)),
+                Column::read(TO_END_WIRE.0, en!("cables.list.wire"), Width::Initial(120.0)),
                 Column::read(STATUS.0, en!("cables.list.status"), Width::Initial(150.0)),
                 Column::read(DRAIN.0, en!("cables.list.drain"), Width::Initial(80.0)),
                 Column::read(UNUSED.0, en!("cables.list.spare"), Width::Remainder),
@@ -408,9 +408,9 @@ impl ReportColumns for CoresSource {
     fn from(&self, col: ColumnId) -> From {
         match col {
             CORE => From::Header(CoreColumn::Core.header()),
-            // Each end's wire follows the cabinet end, as From and To do ([`CoresSource::end_wires`]).
+            // Each end's wire follows its end ([`CoresSource::end_wires`]).
             WIRE => From::Derived,
-            FIELD => From::Header(CoreColumn::To.header()),
+            TO_END => From::Header(CoreColumn::To.header()),
             _ => From::Derived,
         }
     }
@@ -424,14 +424,14 @@ impl ReportColumns for CoresSource {
                 s if s.is_empty() => dash(),
                 s => Cell::Text(tr!("cables.list.size_mm", size = s)),
             },
-            // An unwired offered core has no cabinet end (it is open, not "spare").
-            (CABINET, Some(CoreState::Spare)) => Cell::Empty,
-            (CABINET, _) => Cell::Text(self.rows.text(k, CoreColumn::From.header())),
+            // An unwired offered core has no From end (it is open, not "spare").
+            (FROM_END, Some(CoreState::Spare)) => Cell::Empty,
+            (FROM_END, _) => Cell::Text(self.rows.text(k, CoreColumn::From.header())),
             (WIRE, _) => {
                 let w = self.end_wires(k).0;
                 if w.is_empty() { Cell::Empty } else { Cell::Text(w) }
             }
-            (FIELD_WIRE, _) => {
+            (TO_END_WIRE, _) => {
                 let w = self.end_wires(k).1;
                 if w.is_empty() { Cell::Empty } else { Cell::Text(w) }
             }
@@ -510,8 +510,6 @@ pub struct CablesView {
     /// The three panels: their order and which are folded.
     pub(crate) stack: crate::workspace::panels::Stack,
     pub detail_tab: usize,
-    pub cable_checks: Vec<(ecad_electrical::checks::Check, String)>,
-    checks_of: Option<(CableId, u64)>,
 }
 
 impl Default for CablesView {
@@ -546,8 +544,6 @@ impl Default for CablesView {
             pages: Pages::default(),
             stack: crate::workspace::panels::Stack::new(3),
             detail_tab: 0,
-            cable_checks: Vec::new(),
-            checks_of: None,
         }
     }
 }
@@ -762,35 +758,6 @@ impl CablesView {
         self.selected_typed = selected.and_then(|k| doc.cables().get(&k)).is_some_and(|x| x.cable_type.is_some());
     }
 
-    /// The selected cable's Checks rows (the kept list's rows about it),
-    /// read again only when the selection or the project's change count changed.
-    pub(crate) fn sync_checks(&mut self, p: &mut ecad_engine::project::Project, count: u64) {
-        let selected = self.selected().and_then(|k| self.ids.get(k).copied());
-        let want = selected.map(|k| (k, count));
-        if want == self.checks_of {
-            return;
-        }
-        self.checks_of = want;
-        self.cable_checks.clear();
-        let Some(k) = selected else { return };
-        let rows: Vec<ecad_electrical::checks::Check> =
-            p.checks().rows().filter(|c| c.object == ecad_electrical::checks::Object::Cable(k)).cloned().collect();
-        let doc = p.ledger.document();
-        let style = doc.settings().reference_style();
-        let mut rows = ecad_electrical::checks::sort(doc, rows);
-        rows.truncate(200);
-        self.cable_checks = rows
-            .into_iter()
-            .map(|c| {
-                let place = match (c.page, c.at) {
-                    (Some(pg), Some(at)) => ecad_model::connectivity::wiring::place(doc, pg, at).map(|x| x.text(style)).unwrap_or_default(),
-                    _ => String::new(),
-                };
-                (c, place)
-            })
-            .collect();
-    }
-
     /// The selected cable as drawn.
     pub fn drawing(&self, k: usize) -> crate::cables::view::Drawing {
         let rows = &self.source.rows;
@@ -809,7 +776,7 @@ impl CablesView {
                 wire: self.cores.end_wires(*i).0,
                 from: if self.cores.state(*i) == Some(CoreState::Spare) { String::new() } else { c.text(*i, CoreColumn::From.header()) },
                 to: c.text(*i, CoreColumn::To.header()),
-                field_wire: self.cores.end_wires(*i).1,
+                to_wire: self.cores.end_wires(*i).1,
                 unused: self.cores.is_unused(*i),
             })
             .collect();

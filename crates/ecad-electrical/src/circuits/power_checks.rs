@@ -15,7 +15,8 @@
 //! reach them ([`touches`]): a page, representation, device, continuation, symbol, property, setting, standard, style,
 //! the project's lists or an enclosure; a connection point, wire or route through the tree.
 //! Every other effect (a layer, a drawn item, a cable's own fields, a version, a folder, a loose part, a
-//! panel item, a background drawing, a device link) does nothing. The sums over the kept tree are cheap: only the tree is kept.
+//! panel item, a background drawing, a device link) does nothing. The sums are those kept with the tree; the rows of every
+//! source and every enclosure are made from them each time.
 
 use std::collections::BTreeSet;
 
@@ -24,7 +25,7 @@ use ecad_model::document::effect::Effect;
 use ecad_model::{DeviceId, Document, Subject};
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind, Object, Sentence};
-use crate::circuits::budget::{Budget, CurrentFrom, Options};
+use crate::circuits::budget::{self, Budget, CurrentFrom, Options};
 use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType, Unreached};
 use crate::panel::heat::EnclosureBudget;
 
@@ -96,6 +97,11 @@ pub fn checks(doc: &Document) -> Vec<Check> {
 
 /// Every Power and Heat row of the project, with its load tree `tree`.
 pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
+    checks_of(doc, tree, None)
+}
+
+/// [`checks_with`], from `sums`, those of `tree` before derating by the project's own starts, when they are kept.
+pub(crate) fn checks_of(doc: &Document, tree: &LoadTree, sums: Option<&Budget>) -> Vec<Check> {
     let mut out = Vec::new();
     power_lacks_supply_side(doc, &mut out);
     ignored_rows(doc, &mut out);
@@ -105,7 +111,8 @@ pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
         return out;
     }
     let opts = Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() };
-    let (budget, heat) = crate::circuits::budget::derated(doc, tree, opts);
+    let sums = sums.cloned().unwrap_or_else(|| budget::budget(doc, tree, opts, &|_| None));
+    let (budget, heat) = budget::derated_from(doc, tree, sums);
     if !tree.sources.is_empty() {
         power_rows(doc, tree, &budget, &mut out);
     }
@@ -433,7 +440,10 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     }
     let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
     for p in doc.settings().wiring.potentials.iter().filter(|p| {
-        p.checked && p.supply.is_none() && !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) && fed.contains(p.name.as_str())
+        p.checked
+            && p.supply.is_none()
+            && !matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth))
+            && fed.contains(p.name.as_str())
     }) {
         out.push(Check {
             kind: Kind::PowerNoSupply,

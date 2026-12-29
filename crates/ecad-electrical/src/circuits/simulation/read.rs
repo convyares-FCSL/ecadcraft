@@ -14,12 +14,16 @@
 //! - **Which way round** a device is to be connected is told for those that have a polarity only ([`Circuit::polarised`]), by the rule
 //!   Checks has for one that is reversed.
 //! - **Potentials** ([`potentials`]): the mains, and a potential drawn again fed from where it is made.
+//! - **What a person gives** of a device ([`GivenKind`]) comes before what the drawing says ([`read_given`]): it goes in where the device is
+//!   made, so that nothing after it knows the difference.
+//! - **What stands in the way** is told ([`Read::behind`]): each device that nothing is known of, with what is dead only because of it.
 //! - **What nothing feeds** is told ([`Read::unfed`]). A supply can be assumed for a trial ([`read_with`]); it is never assumed by
 //!   itself, and never kept in the project.
 //! - A device drawn only on pages without checks and references (Plain ones), or with no connection points, is left out.
 //!
 //! Excluded: what the circuit does ([`super::solve`], [`super::run`]).
 
+mod behind;
 mod devices;
 mod potentials;
 
@@ -30,8 +34,11 @@ use ecad_model::connectivity::{bridged, wire_order};
 use ecad_model::objects::route::RouteEnd;
 use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, PotentialId, Pt, RouteId, WireId};
 
-use super::model::{Circuit, Point, Wire};
+use super::model::{Circuit, Device, Part, Point, Wire};
+use super::script::Wrong;
+use super::setup::kinds::GivenKind;
 use crate::circuits::paths::Paths;
+pub use behind::Behind;
 
 /// What a point of the circuit is in the drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,6 +67,8 @@ pub struct Read {
     /// assumed for them, and no device makes them. All that is on them is dead, and what they lead to: a line past a breaker of one
     /// of them is not listed.
     pub unfed: Vec<PotentialId>,
+    /// The devices that nothing is known of and that have something dead behind them, from the supply on.
+    pub behind: Vec<Behind>,
     /// Which part of its device each of [`Circuit::devices`] is.
     parts: Vec<Option<String>>,
     by_point: BTreeMap<ConnectionPointId, Point>,
@@ -132,6 +141,16 @@ type Place = (usize, i64, i64);
 /// Hundredths of a millimetre: nearer than that is one place.
 fn place(page: usize, at: Pt) -> Place {
     (page, (-at.y * 100.0).round() as i64, (at.x * 100.0).round() as i64)
+}
+
+impl<'d> Source<'d> {
+    fn of(doc: &'d Document) -> Source<'d> {
+        Source {
+            doc: Paths::new(doc),
+            points: doc.connection_points().keys().enumerate().map(|(i, t)| (*t, i)).collect(),
+            pages: doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect(),
+        }
+    }
 }
 
 impl Source<'_> {
@@ -217,11 +236,19 @@ pub fn read(doc: &Document) -> Read {
 
 /// The circuit of `doc` with what is `assumed` for a trial.
 pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
-    let source = Source {
-        doc: Paths::new(doc),
-        points: doc.connection_points().keys().enumerate().map(|(i, t)| (*t, i)).collect(),
-        pages: doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect(),
-    };
+    read_given(doc, assumed, &[])
+}
+
+/// All that is wrong with `kinds` given for `doc`: what one is missing, a name or a point that is not there. Each with the place of its kind among
+/// them, from 0.
+pub fn wrong_kinds(doc: &Document, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
+    if kinds.is_empty() { Vec::new() } else { devices::wrong_kinds(&Source::of(doc), kinds) }
+}
+
+/// The circuit of `doc` with what is `assumed` for a trial, and with the devices that `kinds` are given for as these have it. One that is
+/// wrong ([`wrong_kinds`]) changes nothing.
+pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Read {
+    let source = Source::of(doc);
     let mut joins = Joins::default();
     let mut circuit = Circuit::default();
     let mut points: Vec<Is> = doc.connection_points().keys().map(|t| Is::Point(*t)).collect();
@@ -237,7 +264,7 @@ pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
         circuit.wires.push(Wire { id: *id, ends });
     }
 
-    let mut found = devices::read(&source, &mut joins);
+    let mut found = devices::read(&source, kinds, &mut joins);
     // The parts of one device stay in their order.
     found.devices.sort_by_cached_key(|(d, _)| source.first_place(d.id));
     for (t, x) in doc.connection_points() {
@@ -256,7 +283,6 @@ pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
     let mut parts = Vec::new();
     for (d, _) in &found.devices {
         circuit.polarised.extend(devices::polarised(&source, d, &points));
-        circuit.not_known.extend(devices::not_known(&source, d));
     }
     for (i, (d, part)) in found.devices.into_iter().enumerate() {
         by_device.entry(d.id).or_default().push(i);
@@ -264,8 +290,14 @@ pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
         parts.push(part);
     }
 
+    for (id, of) in &by_device {
+        let parts: Vec<(Part, &Device)> = of.iter().filter_map(|i| Some((Part(*i), circuit.devices.get(*i)?))).collect();
+        circuit.not_known.extend(devices::not_known(&source, &parts, found.given.contains(id)));
+    }
+
     let potentials::Found { by_potential, unfed } = potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut joins);
     circuit.joins = joins.0.into_iter().collect();
     circuit.points = points.len();
-    Read { circuit, points, unfed, parts, by_point: source.points, by_potential, by_wire, by_device }
+    let behind = behind::behind(&circuit);
+    Read { circuit, points, unfed, behind, parts, by_point: source.points, by_potential, by_wire, by_device }
 }

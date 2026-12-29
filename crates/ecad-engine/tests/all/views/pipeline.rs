@@ -378,12 +378,13 @@ fn a_view_out_of_step_is_reported_and_rebuilt() {
     assert!(h.p(|p| p.reference().verify(p.ledger.document()).is_err()), "the kept reference index is out of step");
     h.run("wire", json!({"points": crate::common::pts(&[(300.0, 300.0), (350.0, 300.0)])})).unwrap();
     let events: Vec<_> = h.p(|p| p.events.events().filter(|e| e.kind == EventKind::IndexRebuilt).cloned().collect());
-    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events.len(), 2, "one for each index: {events:?}");
     assert!(events[0].message.contains("reference index was out of step"), "{events:?}");
+    assert!(events[1].message.contains("connectors kept are not the document's"), "{events:?}");
     assert_eq!(h.p(|p| p.connectors().clone()), h.p(|p| connectors::Index::build(p.ledger.document())));
     h.p(|p| p.reference().verify(p.ledger.document())).unwrap();
     h.run("wire", json!({"points": crate::common::pts(&[(300.0, 320.0), (350.0, 320.0)])})).unwrap();
-    assert_eq!(h.p(|p| p.events.count(EventKind::IndexRebuilt)), 1, "nothing more to repair");
+    assert_eq!(h.p(|p| p.events.count(EventKind::IndexRebuilt)), 2, "nothing more to repair");
 }
 
 // ---------------------------------------------------------------- the frame
@@ -403,7 +404,7 @@ fn the_frame_view_follows_its_update_map() {
     let doc = h.doc();
     let metrics = ecad_model::look::FixedWidth;
     let look = ecad_drawing_style::text::fonts::FontLook(metrics);
-    let input = FrameInput::with(&doc, first, &ecad_model::document::book::Book::of(&doc), &look, look.frame_text(&doc));
+    let input = FrameInput::with(&doc, first, ecad_model::document::book::Book::of(&doc), &look, look.frame_text(&doc));
     let index = |p: PageId| doc.page_order().iter().position(|x| *x == p).unwrap();
     let page = |p: PageId| doc.pages()[&p].clone();
     let retitle = |p: PageId| Op::ModifyPage { id: p, before: page(p), after: Page { title: PageTitle::new("Other").unwrap(), ..page(p) } };
@@ -455,7 +456,7 @@ fn frame_stale_after(doc: &Document, page: PageId, ops: &[Op]) -> bool {
     let input = FrameInput::with(
         doc,
         page,
-        &ecad_model::document::book::Book::of(doc),
+        ecad_model::document::book::Book::of(doc),
         &ecad_drawing_style::text::fonts::FontLook(metrics),
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(doc),
     );
@@ -534,7 +535,7 @@ fn a_dropped_pending_leaves_the_frame_alone() {
     let input = FrameInput::with(
         &doc,
         page,
-        &ecad_model::document::book::Book::of(&doc),
+        ecad_model::document::book::Book::of(&doc),
         &ecad_drawing_style::text::fonts::FontLook(metrics),
         ecad_drawing_style::text::fonts::FontLook(metrics).frame_text(&doc),
     );

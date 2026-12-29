@@ -205,7 +205,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             }
         }
         if moves && scope.book_before.is_none() {
-            scope.book_before = Some(ecad_model::document::book::Book::of(doc).positions);
+            scope.book_before = Some(ecad_model::document::book::Book::of(doc).positions.clone());
         }
     }
 
@@ -214,7 +214,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
         // Pages whose book position changed: only their symbols' places and order may differ; a
         // rename in place or an append moves none.
         if let Some(before) = book_before {
-            let after = ecad_model::document::book::Book::of(doc).positions;
+            let after = &ecad_model::document::book::Book::of(doc).positions;
             for (p, i) in &before {
                 if after.get(p) != Some(i) {
                     on_page(doc, *p, &mut touch.devices);

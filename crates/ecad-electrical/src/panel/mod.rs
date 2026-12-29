@@ -32,6 +32,7 @@
 //!
 //! This module records nothing and draws nothing; the engine draws the page on [`LAYER`].
 
+pub(crate) mod busbar_rails;
 pub mod checks;
 pub mod commands;
 pub mod depth;

@@ -3,8 +3,8 @@
 //! # Semantics
 //! - One page per sheet, at its paper's size; the sheet's window is centred on it, at the sheet's scale. A page holds only
 //!   what lies on its own sheet.
-//! - Lines are strokes, not pictures. Text is text in its embedded font (it can be selected and searched); a font
-//!   whose licence forbids embedding, or that cannot be embedded, is drawn as outlines.
+//! - Lines are strokes, not pictures. Text is text in its embedded font (it can be selected and searched), a line of it
+//!   written in one piece; a font whose licence forbids embedding, or that cannot be embedded, is drawn as outlines.
 //! - An image is in the file once, however many sheets show it: a JPEG as its own bytes, a PNG with what is seen
 //!   through. It keeps its colours in black too, unless the pictures are to be grey, and lies under everything else.
 //! - Each drawing layer is a PDF layer a reader can switch off.
@@ -26,6 +26,7 @@ use ecad_canvas::doc::{BlockBoundsCache, Drawing, Entity, Picture, extent_bounds
 use ecad_canvas::fonts::{Face, SubsetEmbedding};
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build_entities};
+use ecad_canvas::text::PlacedGlyph;
 use kr::annotation::{Annotation, LinkAnnotation, Target};
 use kr::destination::XyzDestination;
 use kr::geom::{PathBuilder, Point, Rect, Size, Transform};
@@ -45,6 +46,9 @@ use super::printbook::Sheet;
 use crate::ProjectError;
 use ecad_model::document::sheet::paper_mm;
 
+/// The furthest a character may stand past the end of the one before it, or back over it, in ems, and still be written in one
+/// piece with it: a space between two words, or letters drawn closer.
+const GAP_EM: f64 = 1.0;
 /// Points per millimetre.
 const PT: f64 = 72.0 / 25.4;
 /// Longest chord error of a curve on paper, in millimetres: a button's edge shows no corners, close up either.
@@ -394,7 +398,8 @@ impl Fonts {
     fn of(&mut self, t: &PlotText) -> Option<Font> {
         let face = &t.glyph.face;
         let key = (face.bytes().as_ptr() as usize, face.index());
-        if !self.on {
+        // The box of a missing character has nothing to say.
+        if !self.on || t.glyph.id == 0 {
             return None;
         }
         if let Some((_, font)) = self.by_data.get(&key) {
@@ -436,7 +441,7 @@ fn sheet(
     let mut surface = page.surface();
     // Up is up, as in the drawing.
     surface.push_transform(&Transform::from_row(1.0, 0.0, 0.0, -1.0, 0.0, height));
-    let mut pen = Pen { s: &mut surface, lines: None, layer: None };
+    let mut pen = Pen { s: &mut surface, lines: None, text: None, layer: None };
     let drawn = lists.iter().try_for_each(|list| draw(&mut pen, view, list, &layers, shared));
     surface.pop();
     surface.finish();
@@ -448,7 +453,7 @@ fn sheet(
 }
 
 fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, layers: &BTreeMap<u32, OcgId>, shared: &mut Shared) -> Result<(), Failure> {
-    let texts: HashMap<u32, &PlotText> = list.texts.iter().filter(|t| t.glyph.id != 0).map(|t| (t.mark, t)).collect();
+    let texts: HashMap<u32, &PlotText> = list.texts.iter().map(|t| (t.mark, t)).collect();
     let sheet = Bounds2::new(Vec2::ZERO, view.paper);
     let (under, over): (Vec<_>, Vec<_>) = (0u32..).zip(&list.marks).partition(|(_, m)| m.kind == Kind::Picture);
     for (i, mark) in under.into_iter().chain(over) {
@@ -479,8 +484,14 @@ fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, layers: &BTreeMa
                 let Some(c) = pts.first() else { continue };
                 pen.fill(&[&[(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| *c + Vec2::new(x, y))], ink);
             }
-            _ => match texts.get(&i).and_then(|t| Some((*t, shared.fonts.of(t)?))) {
-                Some((t, font)) => pen.glyph(t, font, view, ink),
+            _ => match texts.get(&i) {
+                Some(t) => match shared.fonts.of(t) {
+                    Some(font) => pen.glyph(&t.glyph, font, view, ink),
+                    None => {
+                        let outlines = t.glyph.outlines().into_iter().map(|o| o.into_iter().map(|p| view.at(p)).collect::<Vec<_>>());
+                        pen.fill(&outlines.collect::<Vec<_>>().iter().map(Vec::as_slice).collect::<Vec<_>>(), ink);
+                    }
+                },
                 None => pen.fill(&pts.as_chunks::<3>().0.iter().map(|t| t.as_slice()).collect::<Vec<_>>(), ink),
             },
         }
@@ -488,10 +499,43 @@ fn draw(pen: &mut Pen<'_, '_>, view: &View, list: &DisplayList, layers: &BTreeMa
     pen.layer(None)
 }
 
-/// Draws on one page. Lines of one ink that follow each other are one path.
+/// Characters written in one piece: one font, size and ink, along one baseline.
+struct Run {
+    ink: Ink,
+    font: Font,
+    /// The character that starts it: where it stands, its axes and its face.
+    first: PlacedGlyph,
+    /// The transform of the first character: one em along each of its axes.
+    place: Transform,
+    glyphs: Vec<KrillaGlyph>,
+    text: String,
+    /// How far along the last character starts, and how far it reaches, in ems.
+    last: (f64, f64),
+}
+
+impl Run {
+    /// How far along the baseline `g` starts, in ems, when it goes on from the last character.
+    fn next(&self, g: &PlacedGlyph, ink: Ink) -> Option<f64> {
+        let f = &self.first;
+        let (x, by) = (f.x, g.origin - f.origin);
+        let long = x.dot(x);
+        // Each character's axes are worked out where it stands, so those of one line differ in their last digits.
+        let alike = |a: Vec2, b: Vec2| (a - b).dot(a - b) <= long * 1e-12;
+        // What says nothing would read as one with the character before it.
+        if self.ink != ink || f.face != g.face || !alike(f.x, g.x) || !alike(f.y, g.y) || g.says.is_empty() || self.text.is_empty() {
+            return None;
+        }
+        let (along, off) = (by.dot(x) / long, (x.x * by.y - x.y * by.x) / long);
+        let gap = along - self.last.1;
+        (off.abs() < 1e-4 && gap.abs() <= GAP_EM && along > self.last.0).then_some(along)
+    }
+}
+
+/// Draws on one page. Lines of one ink that follow each other are one path, and characters of one line one piece of text.
 struct Pen<'a, 'b> {
     s: &'a mut Surface<'b>,
     lines: Option<(Ink, PathBuilder)>,
+    text: Option<Run>,
     layer: Option<OcgId>,
 }
 
@@ -500,8 +544,10 @@ fn fill_of(rgb: Rgb) -> Fill {
 }
 
 fn trace(pb: &mut PathBuilder, pts: &[Vec2]) {
+    // To a thousandth of a point: finer than any printer, and shorter to write.
+    let near = |v: f64| ((v * 1000.0).round() / 1000.0) as f32;
     for (i, p) in pts.iter().enumerate() {
-        let (x, y) = (p.x as f32, p.y as f32);
+        let (x, y) = (near(p.x), near(p.y));
         if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
     }
 }
@@ -524,7 +570,15 @@ impl Pen<'_, '_> {
         Ok(())
     }
 
+    /// Writes the characters or draws the lines held so far.
     fn flush(&mut self) {
+        if let Some(run) = self.text.take() {
+            self.s.push_transform(&run.place);
+            self.s.set_stroke(None);
+            self.s.set_fill(Some(fill_of(run.ink.rgb)));
+            self.s.draw_glyphs(Point::from_xy(0.0, 0.0), &run.glyphs, run.font, &run.text, 1.0, false);
+            self.s.pop();
+        }
         let Some((ink, path)) = self.lines.take().and_then(|(ink, pb)| Some((ink, pb.finish()?))) else { return };
         self.s.set_fill(None);
         self.s.set_stroke(Some(Stroke {
@@ -552,7 +606,7 @@ impl Pen<'_, '_> {
             self.fill(&[&ring], ink);
             return;
         }
-        if self.lines.as_ref().is_some_and(|(open, _)| *open != ink) {
+        if self.text.is_some() || self.lines.as_ref().is_some_and(|(open, _)| *open != ink) {
             self.flush();
         }
         let (_, pb) = self.lines.get_or_insert_with(|| (ink, PathBuilder::new()));
@@ -588,22 +642,38 @@ impl Pen<'_, '_> {
         self.s.pop();
     }
 
-    /// Write one glyph as text: at size 1, placed by its own axes (one em along each).
-    fn glyph(&mut self, t: &PlotText, font: Font, view: &View, ink: Ink) {
-        self.flush();
-        let g = &t.glyph;
+    /// Write one character as text: at size 1, placed by its own axes (one em along each), or after the ones before it on its
+    /// line.
+    fn glyph(&mut self, g: &PlacedGlyph, font: Font, view: &View, ink: Ink) {
         let ((a, b), (c, d), at) = (view.along(g.x), view.along(g.y), view.at(g.origin));
         // Squashed flat: nothing to see.
         if a * d - b * c == 0.0 {
             return;
         }
-        let text = g.says.as_str();
-        let glyphs = [KrillaGlyph::new(GlyphId::new(g.id), 0.0, 0.0, 0.0, 0.0, 0..text.len(), None)];
-        self.s.push_transform(&Transform::from_row(a, b, -c, -d, at.x as f32, at.y as f32));
-        self.s.set_stroke(None);
-        self.s.set_fill(Some(fill_of(ink.rgb)));
-        self.s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, text, 1.0, false);
-        self.s.pop();
+        let wide = g.face.glyph(g.id).advance / 1000.0;
+        let one = |text: std::ops::Range<usize>| KrillaGlyph::new(GlyphId::new(g.id), wide as f32, 0.0, 0.0, 0.0, text, None);
+        if let Some(run) = &mut self.text
+            && let Some(along) = run.next(g, ink)
+        {
+            if let Some(before) = run.glyphs.last_mut() {
+                before.x_advance = (along - run.last.0) as f32;
+            }
+            let from = run.text.len();
+            run.text.push_str(&g.says);
+            run.glyphs.push(one(from..run.text.len()));
+            run.last = (along, along + wide);
+            return;
+        }
+        self.flush();
+        self.text = Some(Run {
+            ink,
+            font,
+            first: g.clone(),
+            place: Transform::from_row(a, b, -c, -d, at.x as f32, at.y as f32),
+            glyphs: vec![one(0..g.says.len())],
+            text: g.says.clone(),
+            last: (0.0, wide),
+        });
     }
 }
 

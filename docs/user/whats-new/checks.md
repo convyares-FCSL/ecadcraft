@@ -1,5 +1,6 @@
 ## Checks
 
+- A check picked in the list is shown in the panel at the right, with its fixes.
 - **Draw ▸ Check ▸ Next** and **Previous** step through the checks, each shown at its place; F4 and F3 do the same in every workspace.
 - **Draw ▸ Check ▸ This page** lists the checks of the page shown.
 - Turn off any check for the project or the company standard in Settings ▸ Checks.

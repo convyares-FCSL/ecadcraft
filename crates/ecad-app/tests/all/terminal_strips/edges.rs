@@ -51,7 +51,7 @@ fn a_terminals_wires_stop_at_its_circle_and_it_offers_four_sides() {
         }
         circles.push((centre, radius, r.page));
     }
-    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
+    assert_eq!(circles.len(), 4, "-X02 is drawn as four terminals");
     for route in doc.routes().values() {
         for w in route.points.windows(2) {
             for (centre, radius, page) in &circles {
@@ -72,14 +72,15 @@ const STRIP_PLAN: &[&str] = &[
     "-X01 2.1 c1[] c2[-Q01:3 L2-01]",
     "-X01 3.1 c1[] c2[-Q01:5 L3-01]",
     "-X01 4.1 c1[] c2[-Q02:3 N-02]",
-    "-X01 5.1 c1[] c2[-G01:PE PE]",
+    "-X01 5.1 c1[] c2[-G01:PE PE/-X02:4  -W01 GNYE]",
     "-X02 1.1 c1[-F11:2  -W01 1] c2[-M01:U1 L1-06]",
     "-X02 2.1 c1[-F11:4  -W01 2] c2[-M01:V1 L2-05]",
     "-X02 3.1 c1[-F11:6  -W01 3] c2[-M01:W1 L3-05]",
+    "-X02 4.1 c1[-X01:5  -W01 GNYE] c2[-M01:PE PE]",
 ];
 const WIRE_LIST: &[&str] = &[
     // -W01's cores carry no number (the demo does not number cores): they are one row with none.
-    ": -F11:2 -F11:4 -F11:6 -X02:1 -X02:2 -X02:3 | -W01 core 1 -W01 core 2 -W01 core 3",
+    ": -F11:2 -F11:4 -F11:6 -X01:5 -X02:1 -X02:2 -X02:3 -X02:4 | -W01 core 1 -W01 core 2 -W01 core 3 -W01 core GNYE",
     "0V-01: -G01:- -H01:X2 -H02:X2 -K01:A2",
     "24V-01: -G01:+ -K01:31 -Q03:1",
     "24V-02: -K01:23 -Q03:2 -S01:11",
@@ -106,11 +107,10 @@ const WIRE_LIST: &[&str] = &[
     "L3-05: -M01:W1 -X02:3",
     "N-01: -G01:N -Q02:4",
     "N-02: -Q02:3 -X01:4",
-    "PE: -G01:PE -X01:5",
+    "PE: -G01:PE -M01:PE -X01:5 -X02:4",
 ];
 const CHECKS: &[&str] = &[
     "cable-no-length -W01",
-    "core-open -W01 GNYE",
     "function-unused -K01 is =PUMP, but none of its symbols is in =PUMP",
     "no-part +CP1's enclosure",
     "no-part -B01",
@@ -123,17 +123,8 @@ const CHECKS: &[&str] = &[
     "no-part -S02",
     "no-part rail 1 on +CP1",
     "no-part trunking 1 on +CP1",
-    "no-rating -B01 has no rating",
-    "no-rating -H01 has no rating",
-    "no-rating -H02 has no rating",
-    "no-rating -K01 has no rating",
-    "no-rating -M01 has no rating",
-    "no-rating -Q02 has no rating",
-    "no-rating -Q03 has no rating",
-    "power-load-missing -G01 has no load whose current is known; not checked against its capacity of 5 A",
-    "power-load-missing -Q11 has no load whose current is known; not checked against its capacity of 4 A",
-    "power-no-capacity -Q03 has loads but no rated current",
-    "power-no-load-data 5 loads under sources have no current and no power",
+    "power-load-missing -Q02 has no load whose current is known; not checked against its capacity of 6 A",
+    "power-no-load-data 1 load under a source has no current and no power",
     "power-no-supply L1 has no supply typed; power on its nets gives no current",
     "power-no-supply L2 has no supply typed; power on its nets gives no current",
     "power-no-supply L3 has no supply typed; power on its nets gives no current",
@@ -150,15 +141,14 @@ const CHECKS: &[&str] = &[
     "required-blank 15 devices have no Function",
     "required-blank 2 terminal strips' terminals have no Manufacturer",
     "required-blank 2 terminal strips' terminals have no Manufacturer Part No",
-    "required-blank 3 wires have no Colours",
-    "required-blank 3 wires have no Size",
     "required-blank 4 locations and functions have no Description",
+    "required-blank 4 wires have no Colours",
+    "required-blank 4 wires have no Size",
     "required-blank 6 parts have no Qty",
     "required-blank 6 parts have no Unit",
     "unconnected -B01:1",
     "unconnected -B01:3",
     "unconnected -B01:4",
-    "unconnected -M01:PE",
     "voltdrop-missing Cables with no volt drop, no length: 1",
     "voltdrop-missing Cables with no volt drop, no supply typed for the potential: 1",
 ];
@@ -226,7 +216,7 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
     let (_tmp, mut t) = demo_app("strip-line");
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
-    t.cad.run("jumperbar", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-3"})).unwrap();
+    t.cad.run("jumperbar", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-4"})).unwrap();
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let mut circles = Vec::new();
     for (_, r) in doc.representations_of(Subject::Device(x02)) {
@@ -239,7 +229,7 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
         };
         circles.push((pl.apply(centre), r.page));
     }
-    assert_eq!(circles.len(), 3, "-X02 is drawn as three terminals");
+    assert_eq!(circles.len(), 4, "-X02 is drawn as four terminals");
     let page = circles[0].1;
     let (lo, hi) = circles.iter().fold((f64::MAX, f64::MIN), |(lo, hi), (c, _)| (lo.min(c.x), hi.max(c.x)));
     let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
@@ -363,12 +353,21 @@ fn a_jumper_bar_drawn_in_two_places_shows_two_stubs_and_no_line_between() {
     let x02 = doc.devices().keys().copied().find(|c| ecad_electrical::devices::tags::tag_of(&doc, *c) == Some("-X02")).expect("-X02");
     let page = doc.representations_of(Subject::Device(x02)).next().expect("-X02 drawn").1.page;
     t.show_page(page).unwrap();
-    // A fourth position of -X02, drawn away from its row.
-    t.cad.run("place", json!({"symbol": "terminal_block", "at": [150, 120], "device": x02})).unwrap();
-    t.cad.run("jumperbar", json!({"strip": serde_json::to_value(x02).unwrap(), "positions": "1-4"})).unwrap();
+    // Three positions of a strip in a row, and a fourth drawn away from them.
+    let mut strip = Value::Null;
+    for at in [[250, 240], [255, 240], [260, 240], [330, 120]] {
+        let of = if strip.is_null() {
+            json!({"symbol": "terminal_block", "at": at, "tag": "X09"})
+        } else {
+            json!({"symbol": "terminal_block", "at": at, "device": strip})
+        };
+        strip = t.cad.run("place", of).unwrap()["device"].clone();
+    }
+    let x09: ecad_model::DeviceId = serde_json::from_value(strip.clone()).unwrap();
+    t.cad.run("jumperbar", json!({"strip": strip, "positions": "1-4"})).unwrap();
     let doc = t.project().unwrap().clone().read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
     let mut centres: Vec<Pt> = doc
-        .representations_of(Subject::Device(x02))
+        .representations_of(Subject::Device(x09))
         .filter_map(|(_, r)| {
             let (def, pl) = ecad_electrical::devices::tags::rep_definition(&doc, r)?;
             def.graphics.iter().find_map(|g| match g {
@@ -378,7 +377,7 @@ fn a_jumper_bar_drawn_in_two_places_shows_two_stubs_and_no_line_between() {
         })
         .collect();
     centres.sort_by(|a, b| a.x.total_cmp(&b.x));
-    assert_eq!(centres.len(), 4, "-X02 drawn four times");
+    assert_eq!(centres.len(), 4, "-X09 drawn four times");
     let (row_end, far) = (centres[2], centres[3]);
     let parts = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc, page);
     assert!(parts.iter().all(|p| (p.a.y - p.b.y).abs() < 1e-6), "every piece is level: {parts:?}");

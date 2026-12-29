@@ -16,11 +16,12 @@ use serde_json::{Map, Value, json};
 use super::super::model::Names;
 use super::super::run::{Run, Then};
 use super::super::script::plan::plan;
-use super::super::script::{Refusal, Words, Wrong, plain, read_step, schema};
-use super::{Follower, Setting, Setup, WrongSetup, is_a_start};
+use super::super::script::{Ground, Refusal, Words, Wrong, plain, read_step, schema};
+use super::kinds::{self, GivenKind};
+use super::{Basis, Follower, Setting, Setup, WrongSetup, is_a_start};
 
 /// The parts of a setup, by their words.
-const PARTS: [&str; 4] = ["supply", "start", "figures", "sensors"];
+const PARTS: [&str; 5] = ["supply", "kinds", "start", "figures", "sensors"];
 
 ecad_model::word_enum! {
     /// Where a sensor with a contact or a switched output goes.
@@ -55,6 +56,9 @@ impl Serialize for Setup {
         let mut map = to.serialize_map(None)?;
         if let Some(supply) = self.supply {
             map.serialize_entry("supply", &supply.to_string())?;
+        }
+        if !self.kinds.is_empty() {
+            map.serialize_entry("kinds", &self.kinds.iter().map(GivenKind::to_value).collect::<Vec<_>>())?;
         }
         if !self.start.is_empty() {
             map.serialize_entry("start", &self.start)?;
@@ -142,6 +146,48 @@ impl GivenSetup {
         self.held_against(None)
     }
 
+    /// The setup as it is written, with all that is wrong with its kinds on this drawing.
+    pub(in super::super) fn read_on(&self, on: &dyn Ground) -> Result<Setup, Refusal> {
+        let mut wrong = held(on, &self.kinds(&mut Vec::new()));
+        match self.read() {
+            Ok(setup) if wrong.is_empty() => return Ok(setup),
+            Ok(_) => {}
+            Err(Refusal::Setup(more)) => wrong.extend(more),
+            Err(other) => return Err(other),
+        }
+        Err(Refusal::Setup(wrong))
+    }
+
+    /// What it says of what the circuit is. `None`: something in that is wrong, by itself or on this drawing.
+    pub(in super::super) fn basis(&self, on: &dyn Ground) -> Option<Basis> {
+        let mut wrong = Vec::new();
+        let kinds = self.kinds(&mut wrong);
+        (wrong.is_empty() && held(on, &kinds).is_empty())
+            .then_some(Basis { supply: self.supply().ok()?, kinds: kinds.into_iter().map(|(_, kind)| kind).collect() })
+    }
+
+    /// The kinds that read, each with its place. What is wrong with the others goes to `wrong`.
+    fn kinds(&self, wrong: &mut Vec<WrongSetup>) -> Vec<(usize, GivenKind)> {
+        let word = "kinds";
+        let all = match self.0.get(word) {
+            None => return Vec::new(),
+            Some(Value::Array(all)) => all,
+            Some(other) => {
+                wrong.push(WrongSetup { at: word.to_string(), why: Wrong::Unfit { word, needs: "a list", found: other.to_string() } });
+                return Vec::new();
+            }
+        };
+        let mut out: Vec<(usize, GivenKind)> = Vec::new();
+        for (i, value) in all.iter().enumerate() {
+            let at = || format!("{word} {}", i + 1);
+            match kinds::read(value) {
+                Ok(kind) => out.push((i, kind)),
+                Err(all) => wrong.extend(all.into_iter().map(|why| WrongSetup { at: at(), why })),
+            }
+        }
+        out
+    }
+
     /// The setup for this circuit, or all that is wrong with it there.
     pub(in super::super) fn read_for(&self, run: &Run, names: &dyn Names) -> Result<Setup, Refusal> {
         self.held_against(Some((run, names)))
@@ -168,6 +214,7 @@ impl GivenSetup {
             Ok(supply) => setup.supply = supply,
             Err(why) => wrong.push(WrongSetup { at: "supply".to_string(), why }),
         }
+        setup.kinds = self.kinds(&mut wrong).into_iter().map(|(_, kind)| kind).collect();
         setup.start = listed(parts, "start", &mut wrong, |value| {
             let step = read_step(Words::of(value)?)?;
             is_a_start(&step)?;
@@ -193,6 +240,13 @@ impl GivenSetup {
         });
         if wrong.is_empty() { Ok(setup) } else { Err(Refusal::Setup(wrong)) }
     }
+}
+
+/// All that does not fit the drawing in `kinds`, each told by its place in the setup.
+fn held(on: &dyn Ground, kinds: &[(usize, GivenKind)]) -> Vec<WrongSetup> {
+    let plain: Vec<GivenKind> = kinds.iter().map(|(_, kind)| kind.clone()).collect();
+    let place = |i: usize| kinds.get(i).map_or(i, |(place, _)| *place) + 1;
+    on.wrong_kinds(&plain).into_iter().map(|(i, why)| WrongSetup { at: format!("kinds {}", place(i)), why }).collect()
 }
 
 /// Each of a list made by `make`. What is wrong goes to `wrong`.
@@ -251,6 +305,12 @@ impl JsonSchema for GivenSetup {
                     "type": "string",
                     "description": "The supply that comes in: `400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`. It stands for the project's incoming \
                         supply; when no line follows that, for the lines that nothing feeds. Left out: what the project says.",
+                },
+                "kinds": {
+                    "type": "array",
+                    "description": "What devices are where the drawing does not say it (`unknown` names them), or says it wrong. It comes before \
+                        what is drawn. Points are named by their labels on the drawing.",
+                    "items": kinds::schema(),
                 },
                 "start": {
                     "type": "array",

@@ -826,8 +826,10 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
         if row.clamps.len() < clamp {
             row.clamps.resize_with(clamp, Vec::new);
         }
-        for (w, end) in doc.ends_at(t) {
-            let Some(cond) = doc.wires().get(&w) else { continue };
+        // In the net's wire order, so the same drawing reads the same however its wires are kept.
+        let mut landed: Vec<_> = doc.ends_at(t).into_iter().filter_map(|(w, end)| Some((w, end, doc.wires().get(&w)?))).collect();
+        landed.sort_by_key(|(w, _, cond)| (cond.net_order, *w));
+        for (w, end, cond) in landed {
             let far_end = match end {
                 End::A => End::B,
                 End::B => End::A,

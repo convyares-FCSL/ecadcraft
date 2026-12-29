@@ -17,9 +17,10 @@ use serde::{Deserialize, Serialize};
 
 use super::model::{Kind, Moves, Names, Part, Thing};
 use super::names::Named;
-use super::read::Read;
-use super::run::Run;
+use super::read::{Behind, Read};
+use super::run::{Open, Run};
 use super::script::{Drawing, Given, Measure, Refusal, Script, SetOutcome, Step, StepResult, Told, looks};
+use super::setup::kinds::{self, KindName, Of};
 use super::setup::{GivenSetup, Setup};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
@@ -32,13 +33,19 @@ const RUN_MS: u32 = 1_000;
 const LONGEST_MS: u32 = 60_000;
 /// Most notices told of one of several tests.
 const NOTICES: usize = 20;
+/// Most devices told that are dead behind one.
+const DEAD: usize = 20;
+/// How many of the kinds a device can be are told.
+const LIKELIEST: usize = 5;
 
 /// Tries the project's circuit without building it: what pulls in, turns and lights, what is dead, and what goes wrong. It changes
 /// nothing. With `test` it runs a test and answers each step, and whether it passed. With no test the circuit runs as drawn for
 /// `run_ms`, breakers on and nothing pressed, and each device is answered with its state, volts and amps. Either way it answers what
 /// nothing feeds (`unfed`), what the drawing does not say and what follows from that (`unknown`), and what went wrong (`notices`: a
 /// breaker that trips, a short circuit, a voltage too low, a phase missing). A good order: run it with no test, give a `supply` in
-/// `setup` when `unfed` names lines, read `unknown`, then write a test with the names it answers.
+/// `setup` when `unfed` names lines, read `unknown` and `behind`, then write a test with the names it answers. What nothing says the
+/// function of lets nothing through: `behind` has what is dead because of it, and `kinds` a proposal for each such symbol. Show it to your
+/// person, complete it, and give it back in `kinds` of `setup`.
 ///
 /// A test is a list of steps. Do something: `{"do": "press", "what": "-S1"}`, with `on`, `off`, `press`, `let_go`, `trip`, `reset`,
 /// `cut`, `mend`, `lose`, `give_back`, `turn` (`"to": 2`), `fail` (`"fault": "welded"`, `stuck`, `jammed`, `burnt_out`) or `force`
@@ -100,6 +107,11 @@ pub struct SimulateReply {
     pub unfed: Vec<String>,
     /// What the drawing does not say, by the device it is about.
     pub unknown: Vec<UnknownRow>,
+    /// The devices that nothing says what they do, each with what is dead only because of it, from the supply on.
+    pub behind: Vec<BehindRow>,
+    /// One example of each symbol whose devices nothing says what they do, with a kind to look over, change and give back in `kinds` of
+    /// `setup`. It is a proposal from the labels of the points: ask the person before you use it.
+    pub kinds: Vec<KindRow>,
     /// What went wrong, in the order it came up, also what was over by the end. With a test, without what its checks asked for; of
     /// several tests each has its own.
     pub notices: Vec<Told>,
@@ -171,6 +183,9 @@ pub struct DeviceRow {
     /// Something it feeds does not say what it draws: `amps` is at least this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_least: bool,
+    /// Why it has no supply, when that is a device that nothing says what it does: the way goes through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
     /// The value a sensor with a signal gives, or of each channel of a PLC card.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<ValueRow>,
@@ -195,6 +210,40 @@ pub struct UnknownRow {
     pub what: Vec<String>,
 }
 
+/// What is dead because of a device that nothing says what it does.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct BehindRow {
+    /// Nothing says what this one does.
+    pub device: String,
+    /// So these, which it stands before, have no supply or no way back: the first 20.
+    pub dead: Vec<String>,
+    /// How many there are beyond those.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub more: usize,
+}
+
+fn is_none(more: &usize) -> bool {
+    *more == 0
+}
+
+/// A symbol that nothing says anything of, and what its devices can be.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct KindRow {
+    /// Its name, as `symbol` of a kind takes it. Left out: a device to be told by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    /// One device that is drawn with it, and how many there are.
+    pub device: String,
+    pub devices: usize,
+    /// The labels of its points.
+    pub points: Vec<String>,
+    /// What it can be, the likeliest first.
+    pub can_be: Vec<KindName>,
+    /// The likeliest one as far as the labels say it. What they do not say is not in it: add that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<serde_json::Value>,
+}
+
 /// How many rows each list has.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Totals {
@@ -204,6 +253,8 @@ pub struct Totals {
     pub devices: usize,
     pub unfed: usize,
     pub unknown: usize,
+    pub behind: usize,
+    pub kinds: usize,
     pub notices: usize,
 }
 
@@ -235,7 +286,7 @@ impl Generic for Simulate {
         let mut reply = match &p.test {
             Some(test) if test.is_set() => {
                 let came = test.begin_set(&mut on, &setup)?.run_to_end(&mut on)?;
-                on.assume(came.setup.supply);
+                on.assume(came.setup.supply, &came.setup.kinds);
                 of_several(came)
             }
             Some(test) => {
@@ -255,6 +306,7 @@ impl Generic for Simulate {
             }
         };
         (reply.unfed, reply.unknown) = (unfed(cx.doc, on.read()), unknown(on.read(), on.names()));
+        (reply.behind, reply.kinds) = (behind(on.read(), on.names()), kinds_asked(cx.doc, on.read(), on.names()));
         Ok(Outcome::answer(reply.page(after)))
     }
 }
@@ -280,11 +332,19 @@ impl SimulateReply {
     /// The rows of each list from `after` on, with how many there are in all.
     fn page(mut self, after: usize) -> SimulateReply {
         let Totals { steps, tests, .. } = self.total;
-        self.total =
-            Totals { steps, tests, devices: self.devices.len(), unfed: self.unfed.len(), unknown: self.unknown.len(), notices: self.notices.len() };
+        self.total = Totals {
+            steps,
+            tests,
+            devices: self.devices.len(),
+            unfed: self.unfed.len(),
+            unknown: self.unknown.len(),
+            behind: self.behind.len(),
+            kinds: self.kinds.len(),
+            notices: self.notices.len(),
+        };
         let until = after.saturating_add(PAGE);
         let total = self.total;
-        let longest = [steps, tests, total.devices, total.unfed, total.unknown, total.notices].into_iter().max();
+        let longest = [steps, tests, total.devices, total.unfed, total.unknown, total.behind, total.kinds, total.notices].into_iter().max();
         self.next = longest.is_some_and(|longest| longest > until).then_some(until);
         if let Some(outcome) = &mut self.outcome {
             page(&mut outcome.steps, after);
@@ -295,6 +355,8 @@ impl SimulateReply {
         page(&mut self.devices, after);
         page(&mut self.unfed, after);
         page(&mut self.unknown, after);
+        page(&mut self.behind, after);
+        page(&mut self.kinds, after);
         page(&mut self.notices, after);
         self
     }
@@ -327,10 +389,19 @@ fn devices(run: &Run, names: &Named) -> Vec<DeviceRow> {
             volts: figure(Measure::Volts).map(|(volts, _)| rounded(volts, 10.0)),
             amps: amps.map(|(amps, _)| rounded(amps, 1_000.0)),
             at_least: amps.is_some_and(|(_, complete)| !complete),
+            why: why(run, names, part),
             values: values(run, names, part),
         })
     };
     by_name(names, run.circuit().devices.len()).into_iter().filter_map(row).collect()
+}
+
+/// What nothing is known of on the way to `part`, when that is why it has no supply.
+fn why(run: &Run, names: &Named, part: Part) -> Option<String> {
+    let why = run.why_off(part)?;
+    let through = why.open().iter().filter_map(|open| if let Open::NotKnown(device) = open { Some(names.name(Thing::Part(*device))) } else { None });
+    let through: Vec<String> = through.collect();
+    (!through.is_empty()).then(|| format!("the way goes through {}, and nothing says what that does", through.join(" and ")))
 }
 
 /// The value of a sensor, or of each channel of a card in the order of their numbers, the inputs first.
@@ -367,6 +438,38 @@ fn unknown(read: &Read, names: &Named) -> Vec<UnknownRow> {
         (!what.is_empty()).then_some(UnknownRow { device, what })
     };
     by_name(names, devices.len()).into_iter().filter_map(row).collect()
+}
+
+fn behind(read: &Read, names: &Named) -> Vec<BehindRow> {
+    let name = |part: &Part| names.name(Thing::Part(*part));
+    let row = |b: &Behind| {
+        let mut dead: Vec<String> = b.dead.iter().map(name).collect();
+        dead.sort_by_cached_key(|name| crate::locations::natural_key(name));
+        let more = dead.len().saturating_sub(DEAD);
+        dead.truncate(DEAD);
+        BehindRow { device: name(&b.device), dead, more }
+    };
+    read.behind.iter().map(row).collect()
+}
+
+/// One row for each symbol with devices that have no kind, by the first of these.
+fn kinds_asked(doc: &Document, read: &Read, names: &Named) -> Vec<KindRow> {
+    let mut out: Vec<(Of, KindRow)> = Vec::new();
+    for (device, part) in by_name(names, read.circuit.devices.len()) {
+        let Some(c) = read.circuit.devices.get(part.0).filter(|d| d.kind.is_none()).map(|d| d.id) else { continue };
+        let can_be = kinds::can_be(doc, c);
+        let (Some(likeliest), Some(of)) = (can_be.first(), kinds::named(doc, c)) else { continue };
+        if let Some((_, row)) = out.iter_mut().find(|(met, _)| met.is(&of)) {
+            row.devices += 1;
+            continue;
+        }
+        let symbol = if let Of::Symbol(name) = &of { Some(name.clone()) } else { None };
+        let mut points: Vec<String> = doc.connection_points_of(c).filter_map(|(_, x)| Some(x.label.as_ref()?.to_string())).collect();
+        points.sort_by_cached_key(|label| crate::locations::natural_key(label));
+        let proposal = kinds::proposal(doc, c, *likeliest).map(|kind| kind.to_value());
+        out.push((of, KindRow { symbol, device, devices: 1, points, can_be: can_be.into_iter().take(LIKELIEST).collect(), proposal }));
+    }
+    out.into_iter().map(|(_, row)| row).collect()
 }
 
 fn unfed(doc: &Document, read: &Read) -> Vec<String> {

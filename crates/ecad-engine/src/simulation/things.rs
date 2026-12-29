@@ -408,6 +408,7 @@ impl Project {
                 let points = points_at(&trial.read, ends.into_iter());
                 self.point_place(&points, near).or_else(|| self.trial_place(Thing::Part(device), near))
             }
+            Open::NotKnown(device) => self.trial_place(Thing::Part(device), near),
         }
     }
 
@@ -416,6 +417,7 @@ impl Project {
         let Some(trial) = self.trial() else { return String::new() };
         match open {
             Open::Wire(wire) => trial.name(Thing::Wire(wire)),
+            Open::NotKnown(device) => trial.name(Thing::Part(device)),
             Open::Way { device, way } => {
                 let name = trial.name(Thing::Part(device));
                 let doc = self.ledger.document();

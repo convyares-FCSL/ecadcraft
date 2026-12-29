@@ -17,17 +17,22 @@
 //! | any op that changes a net | the open lines and the wires with a row on it, named by it; its connection points with a row, or with nothing on them when it has no wire |
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
+//! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
+//! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
 //! | the same | the device connected the wrong way round: at the devices touched, and at those whose last trace visited a net it changed |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
+//! | a cable's cores or tag | the nets of its cores, whose rows name each core with no line in the wire list ([`cable_lines`]) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
+//! | a device link made or removed; a symbol of a device | also the devices linked to it and its sub-parts, whose contacts its coil may work |
 //! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table), or the default `wiring.minimum_sizes` | every net (rare and explicit) |
+//! | `SetProjectSettings` marking the neutral and earth bond, or that point made or deleted | the nets with neutral on earth, and those of the marked points |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
@@ -35,8 +40,10 @@
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
 //! | the wire label settings, a text style, a wire type | every page's own rows |
+//! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
-//! | pages, layers, versions | nothing (page texts are worked out when shown) |
+//! | what is drawn on a page, or a value a text on it shows | that page's texts that print over something ([`text_over`]); every page for a style, a setting or a project default |
+//! | pages, layers, versions | nothing else (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
 
@@ -57,8 +64,10 @@ use ecad_model::look::Look;
 
 mod between_enclosures;
 pub(crate) mod bought;
+mod cable_lines;
 pub mod cables;
 pub mod choice;
+pub mod coils;
 pub(crate) mod devices;
 mod grid;
 pub mod images;
@@ -67,14 +76,18 @@ pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
 pub mod open_ends;
+mod passes_point;
 mod reversed;
 pub(crate) use reversed::is_swapped;
 mod sentence;
+pub mod shown;
+mod signals;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
 pub mod stored;
+mod text_over;
 pub(crate) mod view;
 pub mod words_check;
 
@@ -103,6 +116,24 @@ pub enum Object {
     /// A rail, trunking run, cut-out or dimension.
     PanelItem(ecad_model::PanelItemId),
     None,
+}
+
+impl Object {
+    /// The object by its id; `None` for a row that points at nothing.
+    pub fn about(self) -> Option<About> {
+        match self {
+            Object::Wire(x) => Some(About::Wire(x)),
+            Object::Route(x) => Some(About::Route(x)),
+            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
+            Object::Device(x) => Some(About::Device(x)),
+            Object::Aid(x) => Some(About::Aid(x)),
+            Object::Reference(x) => Some(About::Symbol(x)),
+            Object::Cable(x) => Some(About::Cable(x)),
+            Object::Enclosure(x) => Some(About::Enclosure(x)),
+            Object::PanelItem(x) => Some(About::PanelItem(x)),
+            Object::None => None,
+        }
+    }
 }
 
 /// What a fix button on a row does.
@@ -148,6 +179,9 @@ pub enum Fix {
     MoveTable(DeviceId),
     /// **Make main symbol**: `mainsymbol` on this additional main symbol.
     MainSymbol(ecad_model::RepresentationId),
+    /// **This is the bond**: mark this connection point as the project's neutral and earth bond (`wiresettings
+    /// neutral_earth_bond`).
+    MarkBond(ConnectionPointId),
     /// **Renumber…** opens this page's number field.
     RenumberPage(PageId),
     /// **Move to next free** (the level drawn twice, to the next position of its type
@@ -263,18 +297,7 @@ impl Check {
     /// reports (`docs/design/checks.md`). Names, places and page numbers are no part of it.
     pub fn finding(&self) -> Finding {
         let (mut about, mut facts) = (Vec::new(), Vec::new());
-        about.extend(match self.object {
-            Object::Wire(x) => Some(About::Wire(x)),
-            Object::Route(x) => Some(About::Route(x)),
-            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
-            Object::Device(x) => Some(About::Device(x)),
-            Object::Aid(x) => Some(About::Aid(x)),
-            Object::Reference(x) => Some(About::Symbol(x)),
-            Object::Cable(x) => Some(About::Cable(x)),
-            Object::Enclosure(x) => Some(About::Enclosure(x)),
-            Object::PanelItem(x) => Some(About::PanelItem(x)),
-            Object::None => None,
-        });
+        about.extend(self.object.about());
         self.said.state(&mut about, &mut facts);
         // A row about a page and nothing on it.
         if about.is_empty() {
@@ -304,6 +327,11 @@ impl Check {
             // Joined on a terminal strip: where, and what is joined.
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
+            | Kind::NothingWorksIt
+            | Kind::SecondCoil
+            | Kind::CoilOpen
+            | Kind::SignalNoReturn
+            | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
@@ -319,11 +347,14 @@ impl Check {
             | Kind::FolderRunsOverlap
             | Kind::CoverLegendCut
             | Kind::TitleValueCut
+            | Kind::TextOver
             | Kind::TitleBindingUnknown
             | Kind::FrameSheetDiffers
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
+            | Kind::WireListShort
             | Kind::WireBetweenEnclosures
+            | Kind::PassesPoint
             | Kind::NoGland
             | Kind::GlandUnsuited
             | Kind::CableBadValue
@@ -344,6 +375,7 @@ impl Check {
             | Kind::PlateTooBig
             | Kind::DimensionOrphan
             | Kind::BusbarOffRail
+            | Kind::BusbarTwoRails
             | Kind::PanelNoteNotShown
             | Kind::LooseAndDrawn
             | Kind::ConnectorPartTwice
@@ -406,11 +438,13 @@ impl Check {
         }
     }
 
-    /// Book order: severity, then page, then position (top to bottom, left to right).
-    pub fn order_key(&self, order: &HashMap<PageId, usize>) -> (Severity, usize, i64, i64, Kind, Object) {
+    /// Book order: severity, then page, then position (top to bottom, left to right). The notes of one kind stand together,
+    /// in book order among themselves.
+    pub fn order_key(&self, order: &HashMap<PageId, usize>) -> (Severity, Option<Kind>, usize, i64, i64, Kind, Object) {
         let page = self.page.and_then(|p| order.get(&p).copied()).unwrap_or(usize::MAX);
         let (y, x) = self.at.map_or((0, 0), |a| ((-a.y * 1000.0) as i64, (a.x * 1000.0) as i64));
-        (self.severity(), page, y, x, self.kind, self.object)
+        let severity = self.severity();
+        (severity, (severity == Severity::Note).then_some(self.kind), page, y, x, self.kind, self.object)
     }
 
     /// The row as `checks` answers it; `places` as for [`Check::locator`].
@@ -538,8 +572,12 @@ pub enum Key {
     Reversed(DeviceId),
     /// A protective device whose poles are not marked ([`crate::symbols::poles`]).
     Poles(DeviceId),
-    /// A motor whose rating does not suit its supply ([`crate::devices::supply`]).
-    MotorSupply(DeviceId),
+    /// A device whose rating does not suit its supply ([`crate::devices::supply`]).
+    Supply(DeviceId),
+    /// A slot's signals between two supplies ([`signals`]): no rows of its own, but the nets they were read from.
+    Signals(DeviceId),
+    /// The rows of the supplies such signals run between.
+    SignalReturns,
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -550,6 +588,8 @@ pub enum Key {
     Project,
     /// A page's dash budget.
     Page(PageId),
+    /// The texts of a page that print over something ([`text_over`]).
+    Texts(PageId),
     /// The style rows (unknown styles, old settings, limits).
     Styles,
     /// The rows about the generated pages (a table grown over another page's number, a cover's cut legend, an order typed
@@ -567,6 +607,8 @@ pub enum Key {
     Panel,
     /// What meets inside an enclosure with its door shut.
     InDepth(ecad_model::EnclosureId),
+    /// The comb busbars laid in an enclosure that also join devices on another rail ([`crate::panel::busbar_rails`]).
+    BusbarRails(ecad_model::EnclosureId),
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
     /// The images whose picture is lost ([`images`]).
@@ -658,6 +700,77 @@ fn changes_every_label(effect: &Effect<'_>) -> bool {
         || matches!(effect, Effect::Standard { .. })
 }
 
+/// Whether `effect` can change what any text of the project reads, how large it is or where it stands.
+fn changes_every_text(effect: &Effect<'_>) -> bool {
+    use ecad_model::naming::keys::Area;
+    // A default of the connectors is drawn on no page, or on those of its connectors.
+    matches!(effect, Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.area != Area::Connector)
+        || matches!(effect, Effect::Settings { .. } | Effect::Style { .. } | Effect::Standard { .. })
+        // An arrow and the rows of a contact table are drawn from a definition too, not only a device.
+        || matches!(effect, Effect::Definition { before: Some(_), .. })
+}
+
+/// The pages `effect` draws on or takes something from, the page it changes a value of, and the pages of the PLC slots that say
+/// what it changes.
+fn pages_drawn_on(doc: &Document, effect: &Effect<'_>) -> Vec<PageId> {
+    use crate::locations::designations::{Aspect, changed_entries, inherited_key};
+    use crate::plc::terminals::pages_naming;
+    match effect {
+        Effect::Item { id, before, after } => {
+            let of = doc.representation_of_item(*id).map(|(_, r)| pages_naming(doc, r)).unwrap_or_default();
+            before.iter().chain(after.iter()).map(|i| i.page).chain(of).collect()
+        }
+        Effect::Rep { before, after, .. } => {
+            before.iter().chain(after.iter()).flat_map(|r| pages_naming(doc, r).into_iter().chain([r.page])).collect()
+        }
+        Effect::Device { id, before: Some(b), after: Some(a) } if crate::plc::is_plc(b) || crate::plc::is_plc(a) => {
+            crate::plc::pages_modified(doc, None, *id, b, a)
+        }
+        Effect::Prop { object: ObjectRef::Device(c), key, after, .. } => crate::plc::pages_touched(doc, None, *c, key.raw, *after),
+        // What a page is in is left out of its tags.
+        Effect::Designation { .. } => {
+            let mut out = Vec::new();
+            for a in Aspect::ALL {
+                let changed = changed_entries(doc, effect, a);
+                if !changed.is_empty() {
+                    out.extend(doc.pages().keys().copied().filter(|p| inherited_key(doc, *p, a).is_some_and(|k| changed.contains(&k))));
+                }
+            }
+            out
+        }
+        Effect::Route { before, after, .. } => before.iter().chain(after.iter()).map(|r| r.page).collect(),
+        Effect::Page { id, .. } | Effect::Prop { object: ObjectRef::Page(id), .. } => vec![*id],
+        Effect::Aid { id, .. } => doc.representations_of(Subject::Aid(*id)).map(|(_, r)| r.page).collect(),
+        // Seen by the devices, wires and cables they name ([`Scope::pages_of_texts`]).
+        Effect::Device { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::DeviceLink { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Wire { .. }
+        | Effect::Cable { .. }
+        | Effect::Prop { .. }
+        | Effect::Project { .. } => Vec::new(),
+        // Every page ([`changes_every_text`]).
+        Effect::Definition { .. } | Effect::Settings { .. } | Effect::Style { .. } | Effect::Standard { .. } => Vec::new(),
+        // A folder's page numbers are read in the references ([`Scope::note_references`]).
+        Effect::Folder { .. } => Vec::new(),
+        // No text of a drawn page.
+        Effect::Layer { .. }
+        | Effect::Version { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => Vec::new(),
+    }
+}
+
 /// The subjects a transaction could change (see the module's update map).
 #[derive(Debug, Clone, Default)]
 pub struct Scope {
@@ -681,8 +794,14 @@ pub struct Scope {
     cables: BTreeSet<ecad_model::CableId>,
     /// Pages with a line changed, their slashes' cables already in `cables`.
     slash_pages: BTreeSet<PageId>,
+    /// Pages with a device's symbol changed.
+    symbol_pages: BTreeSet<PageId>,
     /// What every wire label of the project looks like: the pages' own rows measure them.
     labels: bool,
+    /// Pages with something drawn, moved or taken away, or with a value of their own changed.
+    text_pages: BTreeSet<PageId>,
+    /// A setting or a style any text of the project may follow.
+    all_texts: bool,
     /// Wires with another number, which the whole of their nets shows.
     renumbered: BTreeSet<WireId>,
     /// The style rows (`crate::styles::checks::touches`).
@@ -691,7 +810,10 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
-    /// The enclosures to look into again for what meets with the door shut (`crate::panel::checks::in_depth`).
+    /// The neutral and earth bond: every net with a row about neutral on earth.
+    bond: bool,
+    /// The enclosures to look into again for what meets with the door shut and for busbars on two rails
+    /// (`crate::panel::checks::in_depth`).
     in_depth: BTreeSet<ecad_model::EnclosureId>,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
@@ -719,6 +841,7 @@ impl Scope {
     pub fn extend(&mut self, other: Scope) {
         self.all |= other.all;
         self.relocate |= other.relocate;
+        self.bond |= other.bond;
         self.nodes.extend(other.nodes);
         self.old_nets.extend(other.old_nets);
         self.numbers.extend(other.numbers);
@@ -730,7 +853,10 @@ impl Scope {
         self.cable_references.extend(other.cable_references);
         self.cables.extend(other.cables);
         self.slash_pages.extend(other.slash_pages);
+        self.symbol_pages.extend(other.symbol_pages);
         self.labels |= other.labels;
+        self.text_pages.extend(other.text_pages);
+        self.all_texts |= other.all_texts;
         self.renumbered.extend(other.renumbered);
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
@@ -759,7 +885,7 @@ impl Scope {
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
             Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
-            Key::InDepth(e) => _ = self.in_depth.insert(e),
+            Key::InDepth(e) | Key::BusbarRails(e) => _ = self.in_depth.insert(e),
             Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),
@@ -768,13 +894,16 @@ impl Scope {
             Key::Enclosure(e) => _ = self.bought.enclosures.insert(e),
             Key::Cores(k) => _ = self.bought.cables.insert(k),
             Key::Boxes(p) => _ = self.bought.boxes.insert(p),
+            Key::Texts(p) => _ = self.text_pages.insert(p),
             // Traced rows and rating rows are read again by their key ([`kept::Checks::update`]); the others name no
             // location or function, or are read again whenever the list is.
             Key::Miswired(_)
             | Key::DeadEnd(_)
             | Key::Reversed(_)
             | Key::Poles(_)
-            | Key::MotorSupply(_)
+            | Key::Supply(_)
+            | Key::Signals(_)
+            | Key::SignalReturns
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary
@@ -806,6 +935,29 @@ impl Scope {
         }
     }
 
+    /// The pages whose references read otherwise.
+    pub(crate) fn note_references(&mut self, pages: &ecad_model::document::view::PageSet) {
+        match pages.as_option() {
+            Some(pages) => self.text_pages.extend(pages),
+            None => self.all_texts = true,
+        }
+    }
+
+    /// The pages on which some text may read otherwise or stand elsewhere, on `doc`, the state after the changes: those drawn
+    /// on, and those that show a device, a cable, an arrow or a wire that changed.
+    fn pages_of_texts(&self, doc: &Document) -> BTreeSet<PageId> {
+        if self.all_texts {
+            return doc.pages().keys().copied().collect();
+        }
+        let shown = |s: Subject| doc.representations_of(s).map(|(_, r)| r.page);
+        let mut out = self.text_pages.clone();
+        out.extend(self.devices.iter().flat_map(|c| shown(Subject::Device(*c))));
+        out.extend(self.aids.iter().flat_map(|a| shown(Subject::Aid(*a))));
+        out.extend(self.cables.iter().flat_map(|k| shown(Subject::Cable(*k))));
+        out.extend(self.wires.iter().flat_map(|w| wires::routes::wire_pages(doc, *w)));
+        out
+    }
+
     /// Add the rows of the PLC model when `reached`: some effect changes it ([`crate::plc::kept::touched`]).
     pub(crate) fn note_plc(&mut self, reached: bool) {
         self.bought.plc |= reached;
@@ -818,6 +970,8 @@ impl Scope {
         use ecad_model::Node;
         self.styles |= crate::styles::checks::touches(effect);
         self.labels |= changes_every_label(effect);
+        self.all_texts |= changes_every_text(effect);
+        self.text_pages.extend(pages_drawn_on(doc, effect));
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         crate::panel::checks::in_depth(doc, effect, &mut self.in_depth);
@@ -854,6 +1008,7 @@ impl Scope {
             // Added, removed, or both (a relabel).
             Effect::ConnectionPoint { id, before, after } => {
                 self.connection_points.insert(*id);
+                self.bond |= doc.settings().wiring.neutral_earth_bond == Some(*id) && before.is_some() != after.is_some();
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 self.node(doc, Node::ConnectionPoint(*id));
                 self.wires.extend(doc.ends_at(*id).into_iter().map(|(w, _)| w));
@@ -954,6 +1109,7 @@ impl Scope {
             Effect::Cable { id: k, before, after } => {
                 // A new or deleted cable, or its tag (the orphan row's words).
                 self.cable_references.insert(*k);
+                cable_lines::touched(*before, *after).for_each(|n| self.node(doc, n));
                 // The cable's own rows, and every holder of the tags it had or has.
                 self.cables.insert(*k);
                 // The devices at whose network ports it is or was.
@@ -990,6 +1146,7 @@ impl Scope {
                     self.routes.insert(on);
                     self.node(doc, Node::Route(on));
                 }
+                cable_lines::led_by(doc, *id).for_each(|n| self.node(doc, n));
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
                 // A slash on its page may meet it, or miss it, now.
@@ -1026,6 +1183,12 @@ impl Scope {
                     self.devices.extend(crate::references::devices::read::placed_tables(doc));
                 }
                 let (b, a) = (&before.wiring, &after.wiring);
+                if b.neutral_earth_bond != a.neutral_earth_bond {
+                    self.bond = true;
+                    for t in b.neutral_earth_bond.iter().chain(&a.neutral_earth_bond) {
+                        self.node(doc, Node::ConnectionPoint(*t));
+                    }
+                }
                 if b.scheme != a.scheme || b.digits != a.digits || b.unclassified_prefix != a.unclassified_prefix || b.potentials != a.potentials {
                     self.all = true;
                 } else if before.sheet != after.sheet
@@ -1074,12 +1237,12 @@ impl Scope {
                     }
                 }
             }
-            // The motor voltage tolerance: every motor is checked again.
+            // The voltage tolerance: every device with a rated voltage is checked again.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
                 if key.raw == crate::defaults::rating::SUPPLY_TOLERANCE.key =>
             {
                 self.relocate = true;
-                self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
+                self.devices.extend(doc.devices().iter().filter(|(_, d)| crate::devices::supply::is_compared(&d.device_type)).map(|(c, _)| *c));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
@@ -1102,7 +1265,8 @@ impl Scope {
             | Effect::Folder { .. }
             | Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Project | ObjectRef::Standard, .. } => self.relocate = true,
             // No check or report reads a device link yet.
-            Effect::DeviceLink { .. } => {}
+            // An auxiliary block's contacts are worked by the device it is linked to.
+            Effect::DeviceLink { before, after, .. } => self.devices.extend(before.iter().chain(after.iter()).flat_map(|l| [l.a, l.b])),
             // A box's values are a context for the devices on its pages; a
             // continuation's names join nets.
             Effect::Aid { id, before, after } => {
@@ -1165,6 +1329,11 @@ impl Scope {
             // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
+            }
+            // A PLC part's terminals say what the channels of its slots return to.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::PlcPart, .. } => {
+                let slot = |d: &ecad_model::Device| matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_));
+                self.devices.extend(doc.devices().iter().filter(|(_, d)| slot(d)).map(|(c, _)| *c));
             }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
@@ -1273,8 +1442,13 @@ impl Scope {
                 }
             }
             Subject::Device(c) => {
+                // The page's lines may pass its points.
+                self.symbol_pages.insert(r.page);
                 // Its points moved: the routes landing on them may now be drawn away.
                 self.component(doc, c);
+                // Its coil works the contacts of its sub-parts and of an auxiliary block linked to it.
+                self.devices.extend(doc.all_sub_parts_of(c));
+                self.devices.extend(doc.links_of(c).map(|(_, l)| l.other(c)));
                 // Inside the device, the symbol may join a point it shows to those with its label: their nets may be others.
                 let labels: BTreeSet<_> = r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref()).collect();
                 for (t, x) in doc.connection_points_of(c) {
@@ -1323,8 +1497,8 @@ impl Listed {
     /// Each list in book order.
     pub fn sort(&mut self, doc: &Document) {
         let order = book_order(doc);
-        self.open.sort_by_key(|c| c.order_key(&order));
-        self.ignored.sort_by_key(|r| r.check.order_key(&order));
+        self.open.sort_by_cached_key(|c| c.order_key(&order));
+        self.ignored.sort_by_cached_key(|r| r.check.order_key(&order));
     }
 
     /// What the open rows do not say of `doc`: how many rows are ignored, which checks are off, and which

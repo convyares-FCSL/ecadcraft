@@ -4,6 +4,9 @@
 //! - **The kind** is the stored type's ([`DeviceType`]), and how a hand switch works that of its built-in symbol
 //!   ([`super::super::kinds`]). A device of no type is [`Unknown::Kind`]. The slots of a PLC are in [`plc`], the sensors that give a value
 //!   in [`sensor`].
+//! - **A device drawn with a built-in switch** is worked by hand as that is, whatever type it stores: a main switch stored as a relay is a
+//!   switch. So is a push button.
+//! - **A kind that a person gives** comes before all that ([`given`]).
 //! - **A sensor with a PNP or an NPN output** gives its plus or its minus at the one point of it that is neither. It is taken as open
 //!   at rest: whether it is a normally closed one is not stored. One with more outputs, or with a contact drawn as well, does not say
 //!   which of them moves how: that is [`Unknown::Contact`].
@@ -15,6 +18,7 @@
 //!   the one marked -. Of two that are marked, the one marked + comes first, and what is wired to them changes nothing in that.
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
 
+mod given;
 mod plc;
 mod sensor;
 
@@ -22,19 +26,23 @@ use std::collections::BTreeSet;
 
 use ecad_model::connectivity::jumper_bars;
 use ecad_model::connectivity::supply::Supply as Fed;
-use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potential};
+use ecad_model::connectivity::wiring::{PotentialDef, net_potential};
 use ecad_model::geometry::units::{Current, RatedVoltage};
 use ecad_model::objects::devices::{
-    BlockFunction, Control, MotorKind, Operator, Output, Phases, PoleKind, PowerSupply, Protection, ProtectionKind, TripCurve,
+    BlockFunction, Control, Motor, MotorKind, Operator, Output, Phases, PoleKind, PowerSupply, Protection, ProtectionKind, Switching, TripCurve,
 };
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointRole, Polarity, Subject};
 
+use super::super::gaps::points_of;
 use super::super::kinds::{self, Worked};
-use super::super::model::{Breaker, Coil, Device, Feed, Kind, Load, Moves, Point, Rated, Shows, Supply, Unknown, Way, Wired};
+use super::super::model::{Breaker, Coil, Device, Feed, Kind, Load, Moves, Part, Point, Rated, Shows, Supply, Unknown, Way, Wired};
+use super::super::setup::kinds::GivenKind;
+use super::potentials::{is_said_line, is_said_return};
 use super::{Is, Joins, Source};
 use crate::circuits::{budget, trace};
 use crate::symbols::Starter;
 use crate::terminal_strips::terminal_blocks;
+pub(super) use given::wrong_kinds;
 
 /// The devices, each with the part of its device it is when it is not all of it.
 #[derive(Default)]
@@ -44,6 +52,8 @@ pub(super) struct Found {
     pub(super) opened: BTreeSet<ConnectionPointId>,
     /// The pairs of points joined inside a slot of a PLC, from the one that is fed.
     pub(super) inside: Vec<[Point; 2]>,
+    /// The devices whose kind a person gave.
+    pub(super) given: BTreeSet<DeviceId>,
 }
 
 /// A fuse trips at once from this many times its rating, and a motor breaker.
@@ -61,12 +71,19 @@ fn at_once(c: TripCurve) -> f64 {
     }
 }
 
-/// Every device of the drawing.
-pub(super) fn read(source: &Source<'_>, joins: &mut Joins) -> Found {
+/// Every device of the drawing, with these `kinds` given.
+pub(super) fn read(source: &Source<'_>, kinds: &[GivenKind], joins: &mut Joins) -> Found {
     let mut found = Found::default();
-    for (c, d) in source.doc.devices() {
+    let kinds = given::Kinds::of(source, kinds);
+    for c in source.doc.devices().keys() {
         let Some(x) = Drawn::of(source, *c) else { continue };
-        match &d.device_type {
+        if let Some((device, inside)) = kinds.for_device(&x).and_then(|kind| x.given(kind).ok()) {
+            inside.into_iter().for_each(|[a, b]| joins.join(a, b));
+            found.devices.push((device, None));
+            found.given.insert(*c);
+            continue;
+        }
+        match &x.is {
             DeviceType::TerminalStrip(_) => x.strip(joins, &mut found),
             DeviceType::Connector(_) => x.connector(joins, &mut found),
             DeviceType::Busbar(_) => found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new())),
@@ -84,8 +101,7 @@ pub(super) fn read(source: &Source<'_>, joins: &mut Joins) -> Found {
             DeviceType::PowerSupply(p) => found.devices.push(x.supply(p, joins)),
             DeviceType::Motor(m) => {
                 let phases = if m.kind == MotorKind::ThreePhase { 3 } else { 2 };
-                let volts = Volts { size: m.rated_voltage.map(|v| v.0), dc: Some(m.kind == MotorKind::Dc) };
-                x.load(Shows::Turns, phases, volts, &mut found);
+                x.load(Shows::Turns, phases, motor_volts(m), &mut found);
             }
             DeviceType::Load(l) => {
                 let phases = if l.phases == Some(Phases::Three) { 3 } else { 2 };
@@ -114,6 +130,21 @@ impl Volts {
     }
 }
 
+fn motor_volts(m: &Motor) -> Volts {
+    Volts { size: m.rated_voltage.map(|v| v.0), dc: Some(m.kind == MotorKind::Dc) }
+}
+
+/// What a device that stores `stored` is, drawn with `symbols`: a switch worked by hand when all it is drawn with is that
+/// ([`kinds::worked`]), but for the contacts of other devices.
+fn type_of(stored: &DeviceType, symbols: &[Symbol]) -> DeviceType {
+    let is_worked = |s: &Symbol| s.starter.is_some_and(|x| kinds::worked(x.key).is_some());
+    let is_contact = |s: &Symbol| s.starter.is_some_and(|x| !x.poles.is_empty());
+    if symbols.iter().any(is_worked) && symbols.iter().all(|s| is_worked(s) || is_contact(s)) {
+        return DeviceType::Switching(Switching { operator: Operator::Manual, ..Switching::default() });
+    }
+    stored.clone()
+}
+
 /// One symbol of a device, with its points in the order the symbol has them.
 struct Symbol {
     starter: Option<&'static Starter>,
@@ -125,6 +156,8 @@ struct Symbol {
 struct Drawn<'s, 'd> {
     source: &'s Source<'d>,
     id: DeviceId,
+    /// What it stores that it is, or else what its symbol is.
+    is: DeviceType,
     symbols: Vec<Symbol>,
 }
 
@@ -141,7 +174,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
                 continue;
             }
             symbols.push(Symbol {
-                starter: crate::devices::tags::rep_starter(doc, r),
+                starter: kinds::built_in_of(doc, r),
                 part: crate::symbols::reps::rep_type(doc, r),
                 points: crate::devices::merge::shown_connection_points(doc, id, r).into_iter().map(|(t, _)| t).collect(),
             });
@@ -154,7 +187,8 @@ impl<'s, 'd> Drawn<'s, 'd> {
             let points = doc.connection_points_of(id).map(|(t, _)| t).collect();
             symbols.push(Symbol { starter: None, part: PartRole::Head, points });
         }
-        Some(Drawn { source, id, symbols })
+        let is = type_of(&doc.devices().get(&id)?.device_type, &symbols);
+        Some(Drawn { source, id, is, symbols })
     }
 
     /// Whether `s` draws contacts and not the device itself. A pole of a protective device can be drawn as a contact: its
@@ -169,7 +203,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
     }
 
     fn protects(&self) -> bool {
-        matches!(self.source.doc.devices().get(&self.id).map(|d| &d.device_type), Some(DeviceType::Protection(_)))
+        matches!(self.is, DeviceType::Protection(_))
     }
 
     /// The points of its symbols that are no contacts, without its earth, each once.
@@ -273,11 +307,35 @@ impl<'s, 'd> Drawn<'s, 'd> {
 
     /// Its figures at `volts`; what is not known is added to `unknown`.
     fn rated(&self, volts: Volts, unknown: &mut Vec<Unknown>) -> Rated {
+        let volts = if volts.size.is_some() { volts } else { self.typed_volts().unwrap_or(volts) };
         let (amps, from) = budget::current_alone(&self.source.doc, self.id, None);
         let amps = (!from.is_missing()).then_some(amps);
         unknown.extend(volts.size.is_none().then_some(Unknown::Volts));
         unknown.extend(amps.is_none().then_some(Unknown::Amps));
         Rated { volts: volts.size, dc: volts.dc, amps }
+    }
+
+    /// The voltage typed on the device for what it draws, whatever its symbol says it is.
+    fn typed_volts(&self) -> Option<Volts> {
+        let rated = match &self.source.doc.devices().get(&self.id)?.device_type {
+            DeviceType::Switching(s) => match &s.operator {
+                Operator::Coil(k) | Operator::SolidState(k) => k.voltage,
+                Operator::Manual => None,
+            },
+            DeviceType::Load(l) => l.rated_voltage,
+            DeviceType::Indicator(i) => i.rated_voltage,
+            DeviceType::Sensor(s) => s.supply,
+            DeviceType::Motor(m) => return Some(motor_volts(m)).filter(|v| v.size.is_some()),
+            DeviceType::PowerSupply(_)
+            | DeviceType::Protection(_)
+            | DeviceType::TerminalStrip(_)
+            | DeviceType::Connector(_)
+            | DeviceType::PlcNode(_)
+            | DeviceType::PlcSlot(_)
+            | DeviceType::Busbar(_)
+            | DeviceType::General => None,
+        };
+        rated.map(|v| Volts::rated(Some(v)))
     }
 
     // ---- What passes a current on.
@@ -402,7 +460,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let doc = &self.source.doc;
         // The block it leads with says how it is worked, else the first that does.
         let lead = crate::symbols::reps::lead(doc, self.id).and_then(|r| doc.representations().get(&r));
-        let lead = lead.and_then(|r| kinds::worked(crate::devices::tags::rep_starter(doc, r)?.key));
+        let lead = lead.and_then(|r| kinds::worked(kinds::built_in_of(doc, r)?.key));
         let worked = lead.or_else(|| self.symbols.iter().find_map(|s| kinds::worked(s.starter?.key)));
         let kind = worked.map(|w| match w {
             Worked::Hand(h) => Kind::Hand(h),
@@ -477,8 +535,8 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let mut unknown = Vec::new();
         if let [a, b] = outputs.as_slice()
             && !is_marked([self.polarity(*a), self.polarity(*b)])
-            && self.potential(*a).is_some_and(|p| p.kind == Some(PotentialKind::Return))
-            && !self.potential(*b).is_some_and(|p| p.kind == Some(PotentialKind::Return))
+            && self.potential(*a).is_some_and(is_said_return)
+            && !self.potential(*b).is_some_and(is_said_return)
         {
             outputs.reverse();
         }
@@ -490,7 +548,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         let Some(output_ends) = self.source.both([*a, *b]) else { return self.moving(None, unknown, Moves::WithDevice) };
         // What it gives, else what the potential it feeds is typed as.
         let fed = || {
-            let to_return = [a, b].iter().any(|t| self.potential(**t).is_some_and(|p| p.kind == Some(PotentialKind::Return)));
+            let to_return = [a, b].iter().any(|t| self.potential(**t).is_some_and(is_said_return));
             Some(match [a, b].iter().find_map(|t| self.potential(**t)?.supply)? {
                 Fed::Dc { nominal } => (nominal.0.abs(), true),
                 Fed::Ac1 { line_to_neutral, line_to_line, .. } if !to_return => (line_to_line.unwrap_or(line_to_neutral).0, false),
@@ -579,41 +637,33 @@ pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[
     pairs
 }
 
-/// The points of device `d` that nothing is known of: all but its earth when it has no kind, and of a card those of the channels it is not
-/// told of.
-pub(super) fn not_known(source: &Source<'_>, d: &Device) -> Vec<Point> {
+/// Of the device that `parts` are, each with its place in the circuit, the points that nothing is known of, and the part they are told of:
+/// all but its earth when it has no kind; those of a contact or a signal that is not known; of a card those of the channels it is not told
+/// of; and what a kind that is `given` says nothing of.
+pub(super) fn not_known(source: &Source<'_>, parts: &[(Part, &Device)], given: bool) -> Vec<(Point, Part)> {
     let doc = &source.doc;
-    let points = || doc.connection_points_of(d.id);
-    match &d.kind {
-        None => points().filter(|(_, x)| !x.protective_earth).filter_map(|(t, _)| source.at(t)).collect(),
-        Some(Kind::Card(card)) => {
-            let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(n) } else { None });
-            let inputs = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel));
-            let known: BTreeSet<u32> = outputs.chain(inputs).chain(card.value_outputs.iter().map(|x| x.channel)).collect();
-            let first = crate::plc::channels::first_number(doc, d.id);
-            let is_other = |t: &ConnectionPointId| {
-                let channel = crate::plc::channels::point_of(doc, *t).map(|(i, _)| i.saturating_add(first));
-                channel.is_some_and(|channel| !known.contains(&channel))
-            };
-            points().map(|(t, _)| t).filter(is_other).filter_map(|t| source.at(t)).collect()
-        }
-        Some(
-            Kind::Passthrough
-            | Kind::Disconnect
-            | Kind::Breaker(_)
-            | Kind::Hand(_)
-            | Kind::Sensor
-            | Kind::FedSensor(_)
-            | Kind::Transmitter(_)
-            | Kind::Coil(_)
-            | Kind::Impulse(_)
-            | Kind::Latching(_)
-            | Kind::Timer(_)
-            | Kind::SafetyRelay(_)
-            | Kind::Supply(_)
-            | Kind::Load(_),
-        ) => Vec::new(),
+    let Some((first, device)) = parts.first() else { return Vec::new() };
+    let id = device.id;
+    let points = || doc.connection_points_of(id).filter(|(_, x)| !x.protective_earth);
+    if let Some((part, _)) = parts.iter().find(|(_, d)| d.kind.is_none()) {
+        return points().filter_map(|(t, _)| Some((source.at(t)?, *part))).collect();
     }
+    if let Some(Kind::Card(card)) = &device.kind {
+        let outputs = device.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(n) } else { None });
+        let inputs = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel));
+        let known: BTreeSet<u32> = outputs.chain(inputs).chain(card.value_outputs.iter().map(|x| x.channel)).collect();
+        let number = crate::plc::channels::first_number(doc, id);
+        let is_other = |t: &ConnectionPointId| {
+            let channel = crate::plc::channels::point_of(doc, *t).map(|(i, _)| i.saturating_add(number));
+            channel.is_some_and(|channel| !known.contains(&channel))
+        };
+        return points().map(|(t, _)| t).filter(is_other).filter_map(|t| Some((source.at(t)?, *first))).collect();
+    }
+    let lacks = |d: &Device| d.unknown.iter().any(|u| matches!(u, Unknown::Contact | Unknown::Points));
+    let told_of = parts.iter().find(|(_, d)| lacks(d)).or_else(|| parts.first().filter(|(_, d)| given && d.kind != Some(Kind::Passthrough)));
+    let Some((part, _)) = told_of else { return Vec::new() };
+    let known: BTreeSet<Point> = parts.iter().flat_map(|(_, d)| points_of(d)).collect();
+    points().filter_map(|(t, _)| source.at(t)).filter(|p| !known.contains(p)).map(|p| (p, *part)).collect()
 }
 
 /// A breaker rated `rated`, and what is not known of it.

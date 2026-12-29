@@ -12,8 +12,8 @@
 //! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
 //!   when time passed. While nothing changed the same [`Picture`] comes back.
 //!
-//! - A trial can be set up with what the drawing does not say ([`Setup`]): the supply that comes in, how devices stand at the start, other
-//!   figures, sensors that follow a device. That is never stored in the project.
+//! - A trial can be set up with what the drawing does not say ([`Setup`]): the supply that comes in, what a device is, how devices stand at
+//!   the start, other figures, sensors that follow a device. That is never stored in the project.
 //! - What the things of a [`graph`] do is recorded at every step.
 //!
 //! What a line, a symbol or a click means is `ecad-electrical`'s
@@ -33,11 +33,12 @@ use ecad_canvas::doc::{Drawing, entity_bounds};
 use ecad_electrical::circuits::simulation::model::{Part, Thing};
 use ecad_electrical::circuits::simulation::names::Named;
 use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
-use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_with};
+use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_given, wrong_kinds};
 use ecad_electrical::circuits::simulation::record::Record;
 use ecad_electrical::circuits::simulation::run::{Act, Begins, Refused, Run, Source};
 use ecad_electrical::circuits::simulation::script::{Outcome, Refusal};
 use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_model::{PageId, Pt, WireId};
 use serde::{Deserialize, Serialize};
@@ -140,7 +141,7 @@ pub struct Trial {
 
 impl Trial {
     fn of(doc: &ecad_model::Document, setup: &Setup) -> Result<Trial, Refusal> {
-        let read = read_with(doc, &Assumed { incoming: setup.supply });
+        let read = read_given(doc, &Assumed { incoming: setup.supply }, &setup.kinds);
         let named = Named::of(doc, &read);
         let begins = setup.begins(&read.circuit, &named)?;
         Ok(Trial {
@@ -324,13 +325,19 @@ impl Project {
     /// [`Project::start_trial`] set up as `setup` says.
     ///
     /// # Errors
-    /// As [`Project::start_trial`]; the setup names or does something that the circuit does not have or take.
+    /// As [`Project::start_trial`]; the setup names or does something that the circuit does not have or take. A kind with something wrong
+    /// ([`Project::wrong_kinds`]) is left out.
     pub fn start_trial_with(&mut self, setup: &Setup) -> Result<&mut Trial, ProjectError> {
         if self.display.revision_view.is_some() {
             return Err(ProjectError::refused(PAST));
         }
         let trial = Trial::of(self.ledger.document(), setup).map_err(|why| ProjectError::refused(why.to_string()))?;
         Ok(self.display.trial.insert(Box::new(trial)))
+    }
+
+    /// All that is wrong with `kinds` for this drawing, in words.
+    pub fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<String> {
+        wrong_kinds(self.ledger.document(), kinds).into_iter().map(|(place, why)| format!("kinds {}: {why}", place + 1)).collect()
     }
 
     /// Ends the trial. Nothing of it stays.

@@ -688,6 +688,7 @@ impl Op {
                 doc.index.page(*id, page, Delta::Add);
                 doc.pages.insert(*id, page.clone());
                 doc.page_order.insert(*index, *id);
+                doc.book.forget();
             }
             Op::RemovePage { id, page, index } => {
                 if doc.page_order.get(*index) != Some(id) {
@@ -698,6 +699,7 @@ impl Op {
                     doc.index.page(*id, &old, Delta::Remove);
                 }
                 doc.page_order.remove(*index);
+                doc.book.forget();
             }
             Op::ModifyPage { id, before, after } => {
                 holds(&doc.pages, *id, before, "page", checked)?;
@@ -705,6 +707,9 @@ impl Op {
                     return Err(pre(format!(
                         "page {id}: a page's kind is set when it is made (a panel layout page's scale and the report a report page shows may change)"
                     )));
+                }
+                if before.folder != after.folder {
+                    doc.book.forget();
                 }
                 if let Some(old) = doc.pages.insert(*id, after.clone()) {
                     doc.index.page(*id, &old, Delta::Remove);
@@ -1111,6 +1116,7 @@ impl Op {
                 doc.index.folder(*id, folder, Delta::Add);
                 doc.folders.insert(*id, folder.clone());
                 doc.folder_order.insert(*index, *id);
+                doc.book.forget();
             }
             Op::RemoveFolder { id, folder, index } => {
                 if doc.folder_order.get(*index) != Some(id) {
@@ -1121,6 +1127,7 @@ impl Op {
                     doc.index.folder(*id, &old, Delta::Remove);
                 }
                 doc.folder_order.remove(*index);
+                doc.book.forget();
             }
             Op::ModifyFolder { id, before, after } => {
                 holds(&doc.folders, *id, before, "folder", checked)?;
@@ -1128,6 +1135,7 @@ impl Op {
                     doc.index.folder(*id, &old, Delta::Remove);
                 }
                 doc.index.folder(*id, after, Delta::Add);
+                doc.book.forget();
             }
             Op::SetStyle { layer, catalogue, id, before, after } => {
                 let cats = match layer {

@@ -2,6 +2,7 @@
 //!
 //! # Semantics
 //! - **The supply** that comes in where the drawing does not say it ([`Assumed`](super::read::Assumed)).
+//! - **What a device is** where the drawing does not say it ([`kinds::GivenKind`]), for one device or for all with a symbol.
 //! - **How devices stand at the start,** each as the step of a test that puts it so: a breaker off, a switch in its second position, an
 //!   output at 1, a sensor at 5 bar.
 //! - **The figures** a simulation works with ([`Setting`]), only those that are to differ, each within a range that makes sense.
@@ -26,6 +27,7 @@
 
 mod figures;
 mod json;
+pub mod kinds;
 
 pub use figures::Setting;
 pub use json::GivenSetup;
@@ -38,6 +40,8 @@ use ecad_model::connectivity::supply::Supply;
 use super::model::{Circuit, Names, Thing};
 use super::run::{Act, Begins, Follow, Run, Then};
 use super::script::plan::{Planned, is_put, plan};
+use kinds::GivenKind;
+
 use super::script::{Action, Expect, Is, Refusal, Step, Wrong, looks};
 
 /// What a person gives beside the drawing.
@@ -45,11 +49,30 @@ use super::script::{Action, Expect, Is, Refusal, Step, Wrong, looks};
 pub struct Setup {
     /// What comes in where nothing feeds a line. `None`: what the drawing says.
     pub supply: Option<Supply>,
+    /// What devices are where the drawing does not say it, or says it wrong.
+    pub kinds: Vec<GivenKind>,
     /// Steps that do something and take no time.
     pub start: Vec<Step>,
     /// In the unit of each.
     pub figures: BTreeMap<Setting, f64>,
     pub sensors: Vec<Follower>,
+}
+
+/// The part of a setup that says what the circuit is. The rest says how it begins.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(super) struct Basis {
+    pub(super) supply: Option<Supply>,
+    pub(super) kinds: Vec<GivenKind>,
+}
+
+impl Basis {
+    /// This one with what `under` says of the things it is silent about.
+    pub(super) fn over(mut self, under: Basis) -> Basis {
+        self.supply = self.supply.or(under.supply);
+        let more: Vec<GivenKind> = under.kinds.into_iter().filter(|kind| !self.kinds.iter().any(|own| own.of.is(&kind.of))).collect();
+        self.kinds.extend(more);
+        self
+    }
 }
 
 /// A sensor that follows a device. It reads as a sentence.
@@ -135,6 +158,10 @@ impl Setup {
         *self == Setup::default()
     }
 
+    pub(super) fn basis(&self) -> Basis {
+        Basis { supply: self.supply, kinds: self.kinds.clone() }
+    }
+
     /// This setup with what `under` says of the things this one is silent about.
     #[must_use]
     pub fn over(&self, under: &Setup, names: &dyn Names) -> Setup {
@@ -143,15 +170,17 @@ impl Setup {
             self.start.iter().any(|s| matches!(s, Step::Do { what: own, .. } if is_same(names, own, what)))
         };
         let follows = |f: &Follower| self.sensors.iter().any(|own| is_same(names, &own.sensor, &f.sensor));
+        let Basis { supply, kinds } = self.basis().over(under.basis());
         Setup {
-            supply: self.supply.or(under.supply),
+            supply,
+            kinds,
             start: under.start.iter().filter(|s| !is_started(s)).chain(&self.start).cloned().collect(),
             figures: under.figures.iter().chain(&self.figures).map(|(setting, value)| (*setting, *value)).collect(),
             sensors: under.sensors.iter().filter(|f| !follows(f)).chain(&self.sensors).cloned().collect(),
         }
     }
 
-    /// What a run on `circuit` begins with. Its supply is for whoever reads the drawing.
+    /// What a run on `circuit` begins with. Its supply and its kinds are for whoever reads the drawing.
     ///
     /// # Errors
     /// [`Refusal::Setup`] with all that names nothing, does not fit what it names, or is outside its range.

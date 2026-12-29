@@ -101,12 +101,18 @@ pub(crate) struct Server {
 }
 
 pub(crate) fn server(port: u16, write: bool, name: &str) -> Server {
+    server_in(port, write, name, None)
+}
+
+/// [`server`], which may write files in `folder`.
+fn server_in(port: u16, write: bool, name: &str, folder: Option<PathBuf>) -> Server {
     let (tx, req_rx) = channel::<Value>();
     let (rep_tx, rx) = channel::<Value>();
     let name = name.to_string();
     std::thread::spawn(move || {
         let opts = Options { write, agent: Some(name) };
         let mut s = EcadMcp::connect(port, false, ecad_mcp::opener(None, false, write), opts).unwrap();
+        s.set_roots(ecad_canvas::file_access::AutomationRoots::new(folder.as_deref(), folder.as_deref()).unwrap()).unwrap();
         for msg in req_rx {
             if msg == json!("mode") {
                 let m = s.mode().map_or("none", Mode::word);
@@ -345,6 +351,26 @@ fn read_only_access_or_a_server_without_write_refuses_every_change_and_save() {
     assert!(b.refused(&mut h, "save", json!({})).contains("read-only"));
     assert!(b.ok(&mut h, "ecad_history", json!({}))["count"].as_u64().is_some());
     assert_eq!(log_len(&mut h), before);
+}
+
+#[test]
+fn the_pdf_of_the_windows_project_goes_to_the_servers_write_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, port) = live_app();
+    let mut a = server_in(port, true, "tester", Some(dir.path().into()));
+    a.exec(&mut h, "wire", wire(0.0));
+    assert_eq!(a.mode(), "bridged");
+    let target = dir.path().join("book.pdf");
+    let path = target.to_string_lossy().into_owned();
+    let v = a.exec(&mut h, "printbook", json!({"path": path}));
+    assert_eq!((&v["files"][0]["path"], &v["files"][0]["data"]), (&json!(path), &Value::Null), "{v}");
+    assert!(std::fs::read(&target).unwrap().starts_with(b"%PDF"));
+    assert!(a.exec_refused(&mut h, "printbook", json!({"path": path})).contains("replace: true"));
+    // Read only in the window is read only here too.
+    h.state_mut().agent.pref.mode = ecad_engine::agent::access::Mode::Read;
+    let other = dir.path().join("other.pdf");
+    a.exec_refused(&mut h, "printbook", json!({"path": other.to_string_lossy()}));
+    assert!(!other.exists());
 }
 
 // ---------- the busy rule ----------

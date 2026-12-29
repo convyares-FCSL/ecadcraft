@@ -307,6 +307,7 @@ impl App {
             let named = |o: Open| {
                 let name = match o {
                     Open::Wire(wire) => tr!("simulation.why.cut", name = t.name(Thing::Wire(wire))),
+                    Open::NotKnown(device) => tr!("simulation.why.not_known", name = t.name(Thing::Part(device))),
                     Open::Way { device, .. } => {
                         let thing = Thing::Part(device);
                         let words = p.trial_words(thing);

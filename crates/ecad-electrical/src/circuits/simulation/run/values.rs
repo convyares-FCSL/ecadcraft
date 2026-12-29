@@ -416,7 +416,7 @@ impl Web {
                 beside.entry(b).or_default().push((a, source));
             }
         }
-        let not_known = circuit.not_known.iter().filter_map(|p| run.solution.node(*p)).filter(|n| !poles.contains(n)).collect();
+        let not_known = circuit.not_known.keys().filter_map(|p| run.solution.node(*p)).filter(|n| !poles.contains(n)).collect();
         Web { poles, not_known, beside }
     }
 

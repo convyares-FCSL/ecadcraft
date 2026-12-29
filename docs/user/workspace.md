@@ -37,11 +37,18 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 | **Simulation** | The pages of Draw with the circuit working on them, what to operate and watch, a graph, and tests ([Simulation](simulation.md)) |
 
-Draw and Panels each show their own pages, and each keeps the one you had open there. ECAD never changes workspace by itself: pick a
-page of the other one in the Browser or the bottom bar and it waits there, with a line that says so (`Page 3 is open in Panels
-(Ctrl+6).`). PgUp, PgDn and the arrows in the bottom bar step through the pages of the workspace you are in. **Go to**, a link and
-Search commands do take you to the workspace of what they show, and Alt+Left goes back. With no page of its own open, a
-workspace says so, and how to open or add one.
+ECAD never changes workspace by itself, and a page opens where you are. Pick a panel layout page in the Browser or the bottom bar while
+you are in Draw and it opens in Draw; Draw's tools that do not apply to it are greyed, and their hover says where its own are
+(`This is a panel layout page. Its tools are in Panels (Ctrl+6).`). A drawn page opens in Panels the same way. The next and the previous
+check (F4 and F3), a page you add, undo and an agent stay where you are too.
+
+What names a workspace takes you there: the switcher and its keys, **Go to**, a link and Search commands; Alt+Left goes back. Ctrl+1 shows
+the last drawn page you had open, and Ctrl+6 the last panel layout page. With none, the workspace says so, and how to open or add one.
+PgUp, PgDn and the arrows in the bottom bar step through the drawn pages in Draw and the panel layout pages in Panels.
+
+A command that runs ends when you leave its page: for another workspace, back, or a tab without the page. While the page is hidden it takes
+no keys, so Ctrl+C and Ctrl+V in a list are the list's own. An edit refused because a command runs names it
+(`Wire is still running: finish or cancel it first`).
 
 Simulation shows the pages of Draw. Leaving it ends the trial that runs there. Library, Release ▸ Publish and Simulation keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
@@ -83,7 +90,8 @@ at (`v0.3.0 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
 
-Four panels show what is selected, top to bottom ([The panels](panels.md)):
+Four panels show what is selected, top to bottom ([The panels](panels.md)). A value in a box can be typed or picked there; a value
+with no box is only read there, and what stands at its right says where it comes from, such as `from the drawing`:
 
 - **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how
@@ -101,7 +109,7 @@ With nothing selected for a panel it says so in one line (`No device selected`).
 [Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
 panels on its side fold, so it has their room)
 ([Agent access](agent-access.md#the-agent-panel)). `]` folds the panels on the right and `[` those on the left; pressed again,
-each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)).
+each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)). Beside a list **Device** is always open, in a narrow window too.
 
 The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 
@@ -128,7 +136,9 @@ Release ▸ **Checks** is one too.
 
 - A list's head has its filter and chips, and its counts; while a filter is on, Devices counts what
   it shows of all (`4 of 11 devices`). A filter that hides every row says `Nothing matches the filter.`
-- **View ▸ Split** opens the page beside the list; press it again to close it. View is the last tab of every workspace.
+- View is the last tab of every workspace.
+- The panel at the right is headed by what it shows: **Potential**, **Enclosure**, **Revision**, **Symbol**. In a list with several
+  kinds of row it is headed by the kind picked, and by nothing until you pick one.
 - Click a row: Properties shows that item only, with where it is drawn (a go-to), its own
   checks and its sections. Devices keeps the property editor (Tag, Description, Manufacturer, Manufacturer Part
   number…), which runs the same commands as editing on the page.
@@ -188,7 +198,8 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 ## Limits
 
 - Accounts are not built yet.
-- The Browser's **Delete** removes generated pages and pages holding only a background.
+- The Browser's **Delete** takes any page with everything drawn on it, without asking, except a panel layout page, which
+  asks about its enclosure ([Pages](pages.md#add-rename-number-and-move-pages)). Undo brings the page back.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

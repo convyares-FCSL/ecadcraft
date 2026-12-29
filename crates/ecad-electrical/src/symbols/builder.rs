@@ -405,7 +405,7 @@ impl Generic for Symbolimpact {
         let pages: BTreeSet<PageId> = i.rows.iter().map(|r| r.page).collect();
         let book = ecad_model::document::book::Book::of(doc);
         let mut places = crate::references::devices::places::Places::new(doc);
-        let mut rows: Vec<rules::ImpactRow> = i.rows.iter().map(|r| rules::impact_row(r, doc, &book, &mut places)).collect();
+        let mut rows: Vec<rules::ImpactRow> = i.rows.iter().map(|r| rules::impact_row(r, doc, book, &mut places)).collect();
         rows.sort_by_cached_key(|r| (book.position(r.page), natural_key(&r.tag), natural_key(&r.place)));
         Ok(Outcome::answer(ImpactReply {
             name: content.name.clone(),

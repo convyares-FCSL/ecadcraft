@@ -117,7 +117,7 @@ pub enum BomEntry {
     Gland {
         /// The cable.
         cable: CableId,
-        /// Its end: `from` (the cabinet end) or `to` (the field end).
+        /// Its end: `from` or `to`.
         end: String,
     },
     /// The ferrules on the wires of a wire type.

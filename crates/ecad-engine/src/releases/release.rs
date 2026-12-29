@@ -1016,7 +1016,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             fill_rows(&rows.open, limit, &mut v);
             v = v.finish(&then);
         } else if let Some((mut rows, order)) = pending {
-            rows.sort_by_key(|c| c.order_key(&order));
+            rows.sort_by_cached_key(|c| c.order_key(&order));
             fill_rows(&rows, limit, &mut v);
         }
         v

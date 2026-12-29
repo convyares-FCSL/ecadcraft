@@ -191,6 +191,35 @@ fn shape(ops: &[Op]) -> Vec<String> {
         .collect()
 }
 
+/// How many times drawing the first page works out the book order, with `cables` cables going on from it to a second page.
+fn books_for_a_page_of(cables: u32) -> u64 {
+    let mut h = H::new(SEED + 1);
+    let supply = h.first_page();
+    let field: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
+    h.activate(supply);
+    for i in 0..cables {
+        let y = f64::from(i) * 20.0;
+        for dy in [0.0, 5.0] {
+            h.run("wire", json!({"points": [[0.0, y + dy], [60.0, y + dy]]})).unwrap();
+        }
+        let slash = json!({"from": [28, y - 3.0], "to": [32, y + 8.0], "tag": format!("C{}", i + 1)});
+        let cable: CableId = id(&h.run("cableslash", slash).unwrap(), "cable");
+        h.run("addreference", json!({"cable": cable.hex(), "direction": "to", "at": [65.0, y + 2.5]})).unwrap();
+        h.reference_end(cable, field, (20.0, y + 2.5));
+    }
+    let doc = h.doc();
+    assert_eq!(markers_on_page(&doc, supply, &ecad_engine::styles::draw::LOOK).len(), cables as usize);
+    let before = ecad_model::document::book::books_built();
+    project_page(&doc, supply, &Drawing::default(), &HandleMap::default(), None).unwrap();
+    ecad_model::document::book::books_built() - before
+}
+
+/// The labels of a page's cable references share one book order, however many cables go on from it.
+#[test]
+fn a_page_works_out_the_book_order_once_for_all_its_cable_references() {
+    assert_eq!(books_for_a_page_of(2), books_for_a_page_of(6));
+}
+
 // ---------------------------------------------------------------- continuing a cable
 
 /// `addreference` is one transaction with its ops in order: the reference and its named points,

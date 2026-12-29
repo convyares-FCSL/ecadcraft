@@ -145,3 +145,34 @@ fn another_part_and_a_supplier_of_the_old_one_are_never_mixed() {
     let part = device(&mut h, "-K01").main.unwrap();
     assert_eq!((part.manufacturer_part_no(), part.supplier_part_no()), (Some("CT-12A"), None));
 }
+
+/// The one question a merge asks about `tag`: the values it names, main's side and the branch's.
+fn asked_of(h: &mut H, tag: &str) -> (String, String, String) {
+    let all = asked(h);
+    let [(_, c)] = all.as_slice() else { panic!("one question: {all:#?}") };
+    let word = |k: &str| c[k].as_str().unwrap_or_default().to_string();
+    let (_, what) = c["text"].as_str().unwrap().split_once(&format!("{tag} \u{b7} ")).unwrap_or_else(|| panic!("names {tag}: {c}"));
+    (what.to_string(), word("main"), word("branch"))
+}
+
+/// Both sides set one rating: the question names it, with the value of each side.
+#[test]
+fn a_question_about_a_rating_names_it_and_shows_both_values() {
+    let (_tmp, mut h) = demo("rating");
+    let set = |value: &str| ("setprop", json!({"device": "-Q11", "key": "rating.current_range", "value": value}));
+    forked(&mut h, &[set("4–6.3 A")], &[set("6.3–10 A")]);
+    let (what, main, branch) = asked_of(&mut h, "-Q11");
+    assert_eq!((what.as_str(), main.as_str(), branch.as_str()), ("Current setting range", "6.3–10 A", "4–6.3 A"));
+}
+
+/// Each side set another rating of one device: one question, which names every value that is not alike.
+#[test]
+fn a_question_about_two_ratings_names_both_on_each_side() {
+    let (_tmp, mut h) = demo("ratings");
+    let set = |key: &str, value: &str| ("setprop", json!({"device": "-Q11", "key": key, "value": value}));
+    forked(&mut h, &[set("rating.current_range", "4–6.3 A")], &[set("rating.trip_class", "20")]);
+    let (what, main, branch) = asked_of(&mut h, "-Q11");
+    assert_eq!(what, "Current setting range, Trip class");
+    assert!(main.contains("Trip class class 20") && branch.contains("Current setting range 4–6.3 A"), "{main} | {branch}");
+    assert_ne!(main, branch);
+}

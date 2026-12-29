@@ -910,8 +910,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     }
 
     movement(cx, &mut t, &fresh_route_ends, &stay.points)?;
-    // A symbol put on a line's end, T or corner is joined there.
+    // A symbol put on a line is joined to it.
     let joined = ecad_electrical::wires::dropped::join(cx.ledger, cx.ids, cx.page, &t.ops).map_err(|e| ProjectError::refused(e.to_string()))?;
+    t.notes.extend(ecad_electrical::wires::cut_words::said(cx.ledger.document(), &joined));
+    let joined = joined.ops;
     if !joined.is_empty() {
         t.amended.extend(joined.iter().filter_map(|op| if let Op::ModifyItem { id, .. } = op { cx.map.item(*id) } else { None }));
         t.ops.extend(joined);

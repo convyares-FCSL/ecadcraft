@@ -2,17 +2,18 @@
 //!
 //! # Semantics
 //! - It is of the project as it was when it was read, whatever is changed after. Whoever keeps it reads it again then.
-//! - It is a [`Ground`] for tests: with another supply coming in the drawing is read again.
+//! - It is a [`Ground`] for tests: with another supply coming in, or other kinds given, the drawing is read again.
 
 use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Kind, Names, Part, Thing, Unknown};
 use ecad_electrical::circuits::simulation::names::Named;
-use ecad_electrical::circuits::simulation::read::{Assumed, read_with};
+use ecad_electrical::circuits::simulation::read::{Assumed, read_given, wrong_kinds};
 use ecad_electrical::circuits::simulation::record::{Shown, shown_of};
 use ecad_electrical::circuits::simulation::run::Run;
-use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, steps_for};
-use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, Wrong, steps_for};
+use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
+use ecad_electrical::circuits::simulation::setup::{Setup, WrongSetup};
 use ecad_electrical::devices::tags;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::{DeviceId, Document};
@@ -21,6 +22,8 @@ use ecad_model::{DeviceId, Document};
 pub struct Drawn {
     doc: Arc<Document>,
     supply: Option<Supply>,
+    /// What a person says devices are.
+    kinds: Vec<GivenKind>,
     named: Named,
     /// The circuit at rest.
     run: Run,
@@ -54,10 +57,10 @@ impl std::fmt::Debug for Drawn {
 }
 
 impl Drawn {
-    /// `doc` with this supply coming in where it does not say one.
-    pub fn new(doc: Arc<Document>, supply: Option<Supply>) -> Drawn {
-        let read = read_with(&doc, &Assumed { incoming: supply });
-        Drawn { named: Named::of(&doc, &read), run: Run::new(read.circuit, Figures::default()), doc, supply }
+    /// `doc` with this supply coming in where it does not say one, and devices of these kinds.
+    pub fn new(doc: Arc<Document>, supply: Option<Supply>, kinds: &[GivenKind]) -> Drawn {
+        let read = read_given(&doc, &Assumed { incoming: supply }, kinds);
+        Drawn { named: Named::of(&doc, &read), run: Run::new(read.circuit, Figures::default()), doc, supply, kinds: kinds.to_vec() }
     }
 
     pub fn names(&self) -> &dyn Names {
@@ -139,6 +142,7 @@ impl Drawn {
     /// # Errors
     /// [`Refusal::Setup`] with all that is wrong with it.
     pub fn check_setup(&self, setup: &Setup) -> Result<(), Refusal> {
+        self.check_kinds(&setup.kinds)?;
         setup.begins(self.run.circuit(), &self.named).map(|_| ())
     }
 
@@ -147,7 +151,19 @@ impl Drawn {
     /// # Errors
     /// [`Refusal`] with every step, and every part of the setup, that it does not.
     pub fn check_test(&self, script: &Script, settings: &Setup) -> Result<(), Refusal> {
-        Runner::new(self.run.circuit(), &Setup::default(), self.over(script, settings), &self.named).map(|_| ())
+        let whole = self.over(script, settings);
+        self.check_kinds(&whole.setup.kinds)?;
+        if (whole.setup.supply, &whole.setup.kinds) != (self.supply, &self.kinds) {
+            let other = Drawn::new(self.doc.clone(), whole.setup.supply, &whole.setup.kinds);
+            return Runner::new(other.run.circuit(), &Setup::default(), whole, &other.named).map(|_| ());
+        }
+        Runner::new(self.run.circuit(), &Setup::default(), whole, &self.named).map(|_| ())
+    }
+
+    fn check_kinds(&self, kinds: &[GivenKind]) -> Result<(), Refusal> {
+        let wrong: Vec<WrongSetup> =
+            wrong_kinds(&self.doc, kinds).into_iter().map(|(place, why)| WrongSetup { at: format!("kinds {}", place + 1), why }).collect();
+        if wrong.is_empty() { Ok(()) } else { Err(Refusal::Setup(wrong)) }
     }
 
     /// `script` with `settings` under its own setup.
@@ -157,10 +173,14 @@ impl Drawn {
 }
 
 impl Ground for Drawn {
-    fn with(&mut self, supply: Option<Supply>) -> (&Circuit, &dyn Names) {
-        if supply != self.supply {
-            *self = Drawn::new(self.doc.clone(), supply);
+    fn with(&mut self, supply: Option<Supply>, kinds: &[GivenKind]) -> (&Circuit, &dyn Names) {
+        if supply != self.supply || kinds != self.kinds {
+            *self = Drawn::new(self.doc.clone(), supply, kinds);
         }
         (self.run.circuit(), &self.named)
+    }
+
+    fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
+        wrong_kinds(&self.doc, kinds)
     }
 }

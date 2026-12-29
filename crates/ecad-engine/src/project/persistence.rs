@@ -4,6 +4,7 @@ use crate::ProjectError;
 use crate::file::ProjectFileError;
 use crate::project::autosave::Standing;
 use crate::project::*;
+use ecad_electrical::wires::in_line::Body;
 
 /// Injected failures for tests (never set in normal use).
 #[derive(Debug, Clone, Default)]
@@ -116,6 +117,8 @@ pub(crate) struct ClipSnapshot {
     pub source: crate::translate::ClipPage,
     pub page: PageId,
     pub map: HandleMap,
+    /// The devices' symbols put there.
+    pub symbols: Vec<Body>,
 }
 
 impl Project {
@@ -199,7 +202,8 @@ impl Project {
         self.storage.baseline = ledger.head();
         let pages: Vec<PageId> = doc.page_order().to_vec();
         let cables: BTreeSet<CableId> = doc.cables().keys().copied().collect();
-        self.ledger = ledger;
+        let shown = std::mem::replace(&mut self.ledger, ledger);
+        ecad_electrical::views::free_apart(Some(shown));
         self.derived.rebuild(self.ledger.document());
         self.indexes.tag_high = ecad_electrical::devices::tags::TagHigh::starting_at(tag_high);
         self.catch_up_tags();

@@ -409,7 +409,7 @@ mod tests {
         assert_eq!(text_shown(&doc, plain, TextKind::Tag), Shown::On);
         assert_eq!(text_shown(&doc, strip, TextKind::Tag), Shown::First);
         assert_eq!(text_shown(&doc, plain, TextKind::Description), Shown::Off);
-        assert_eq!(text_shown(&doc, plain, TextKind::ContinuationName), Shown::Off);
+        assert_eq!(text_shown(&doc, plain, TextKind::ContinuationName), Shown::On);
         assert_eq!(text_shown(&doc, plain, TextKind::Grid), Shown::On);
         // A project-wide tag rule overrides the run rule; `first` is refused for other kinds.
         doc.edit_parts(|parts| {

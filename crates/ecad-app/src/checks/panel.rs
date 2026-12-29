@@ -9,8 +9,10 @@
 //! that appeared or went; this tab is its host until the shell places it.
 
 use ecad_text_macros::tr;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use ecad_electrical::checks::{About, shown::Shown};
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
@@ -215,6 +217,8 @@ pub struct ChecksPanel {
     /// (project serial, change count, filter, the language shown) the copy was taken at: a row is known by its words, so a
     /// new language copies it again.
     seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
+    /// The project the notes were opened in: another one starts with them closed.
+    opened_in: Option<u64>,
     /// What the table does not show yet: it is brought up to date when it is drawn.
     unshown: Option<ecad_widgets::table::Changed<CheckKey>>,
     /// Kinds unticked in Show (kept for the session).
@@ -246,7 +250,14 @@ pub struct ChecksPanel {
     /// What the last copy did to the table (tests).
     pub last_change: Option<ecad_widgets::table::Changed<CheckKey>>,
     asking: Option<Asking>,
+    /// How many times the project's rows changed: what was read from them is of that number.
+    changed: u64,
+    /// What was found on what the panels show, and the project's serial, its change count and `changed` it is of.
+    found: ((u64, u64, u64), BTreeMap<Vec<About>, Arc<Vec<Row>>>),
 }
+
+/// How many answers of [`ChecksPanel::on`] are kept: more than the panels on the screen at once.
+const FOUND_KEPT: usize = 16;
 
 impl Default for ChecksPanel {
     fn default() -> Self {
@@ -254,6 +265,7 @@ impl Default for ChecksPanel {
         table.empty = crate::text::label(NO_PROBLEMS);
         Self {
             seen: None,
+            opened_in: None,
             unshown: None,
             hidden: BTreeSet::new(),
             page: None,
@@ -270,6 +282,8 @@ impl Default for ChecksPanel {
             table,
             last_change: None,
             asking: None,
+            changed: 0,
+            found: Default::default(),
         }
     }
 }
@@ -278,6 +292,31 @@ impl ChecksPanel {
     /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
         self.source.open_rows()
+    }
+
+    /// How many times the project's rows changed.
+    pub(crate) fn changed(&self) -> u64 {
+        self.changed
+    }
+
+    /// The project's open rows about `of`, in book order, the worst first; read again only after a change.
+    pub(crate) fn on(&mut self, serial: u64, p: &ecad_engine::Project, of: &[About]) -> crate::checks::Found {
+        let Some(kept) = p.kept_checks() else { return crate::checks::Found { reading: true, ..Default::default() } };
+        let key = (serial, p.change_count(), self.changed);
+        if self.found.0 != key || self.found.1.len() >= FOUND_KEPT {
+            self.found = (key, BTreeMap::new());
+        }
+        if let Some(rows) = self.found.1.get(of) {
+            return crate::checks::Found { reading: false, rows: rows.clone() };
+        }
+        let doc = p.ledger.document();
+        let shown = Shown::new(doc, of.iter().copied());
+        let checks = ecad_electrical::checks::sort(doc, kept.rows().filter(|c| shown.has(doc, c)).cloned().collect());
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        let rows = checks.into_iter().map(|check| Row { locator: check.locator(&mut places), check, ignored: None });
+        let rows = Arc::new(rows.collect::<Vec<_>>());
+        self.found.1.insert(of.to_vec(), rows.clone());
+        crate::checks::Found { reading: false, rows }
     }
 
     /// The page whose checks alone are listed.
@@ -328,6 +367,9 @@ impl ChecksPanel {
         if p.kept_checks().is_none() {
             return;
         }
+        if self.opened_in.replace(serial).is_some_and(|s| s != serial) {
+            self.table.view.close_own();
+        }
         let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == self.hidden && *l == language);
         let count = p.change_count();
         let followed = p.follow_checks().filter(|_| same_view);
@@ -339,6 +381,7 @@ impl ChecksPanel {
         {
             return;
         }
+        self.changed += 1;
         let p: &ecad_engine::Project = p;
         let doc = p.ledger.document();
         // The page listed may have another number or title now, or be gone.
@@ -499,6 +542,7 @@ impl ChecksPanel {
             (Fix::PlaceMates(c, side), _) => Action::PlaceMates(c, side),
             (Fix::MoveTable(_), _) => Action::MoveTable(Box::new(r.check.clone())),
             (Fix::MainSymbol(rep), _) => Action::RunLine(format!("mainsymbol {{\"representation\": \"{}\"}}", rep.hex())),
+            (Fix::MarkBond(t), _) => Action::RunLine(format!("wiresettings {{\"neutral_earth_bond\": \"{}\"}}", t.hex())),
             (Fix::RenumberPage(page), _) => Action::RenumberPage(page),
             // Use its usual type, Reset, Remove.
             (Fix::Page(f), _) => Action::RunLine(f.line()),
@@ -529,11 +573,11 @@ impl ChecksPanel {
         !self.building && self.rows().iter().any(|r| r.check.page.is_some())
     }
 
-    /// The checks a step goes through: the open rows with a place on a page, in the order the table shows them. All of them
-    /// in book order when what the table shows has none.
+    /// The checks a step goes through: the open rows with a place on a page, in the order the table lists them, those of a
+    /// closed row of notes too. All of them in book order when what the table shows has none.
     fn stops(&self) -> Vec<CheckKey> {
         let stop = |k: &CheckKey| self.source.row(*k).is_some_and(|r| r.ignored.is_none() && r.check.page.is_some());
-        let shown: Vec<CheckKey> = self.table.view.visible_keys().into_iter().filter(stop).collect();
+        let shown: Vec<CheckKey> = self.table.view.listed_keys().into_iter().filter(stop).collect();
         if shown.is_empty() { self.source.all_keys().iter().copied().filter(stop).collect() } else { shown }
     }
 
@@ -563,6 +607,7 @@ impl ChecksPanel {
         let key = *stops.get(i)?;
         self.at = Some((key, i));
         self.selected = self.source.place(key);
+        self.table.view.open_own(&self.source, &[key]);
         self.table.reveal(&[key]);
         let r = self.source.row(key)?;
         Some(Step { check: r.check.clone(), n: i + 1, count, words: row_label(r) })

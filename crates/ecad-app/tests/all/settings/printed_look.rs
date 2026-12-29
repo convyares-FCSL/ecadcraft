@@ -46,9 +46,8 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("wiring.junction_dot", Section::Wires, "1", "1.5"),
 ];
 
-/// The demo has no logo, and no cable or second jumper bar at its strip: these change nothing there.
-const NOT_IN_THE_DEMO: &[&str] =
-    &["front.cover.logo_width", "strippage.jumper_bar_gap", "strippage.cable_gap", "strippage.cable_box_width", "strippage.cable_box_height"];
+/// The demo has no logo, and no second jumper bar or cable at a strip: these change nothing there.
+const NOT_IN_THE_DEMO: &[&str] = &["front.cover.logo_width", "strippage.jumper_bar_gap", "strippage.cable_gap"];
 
 /// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page.
 fn drawn(d: &Document) -> BTreeMap<PageId, Vec<String>> {

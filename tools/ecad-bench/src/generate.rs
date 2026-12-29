@@ -86,6 +86,8 @@ pub enum Variant {
     /// The lean project plus connectors, PLC nodes, terminal strips, a cover page, ratings and
     /// contacts ([`crate::rich`]). Not part of [`Variant::BOTH`]: the tiers' tables stay as they were.
     Rich,
+    /// The lean project plus supplies that feed breakers and loads ([`crate::supplied`]). Not part of [`Variant::BOTH`].
+    Supplied,
 }
 
 impl Variant {
@@ -96,6 +98,7 @@ impl Variant {
             Variant::Lean => "lean",
             Variant::Churned => "churned",
             Variant::Rich => "rich",
+            Variant::Supplied => "supplied",
         }
     }
 }
@@ -346,6 +349,9 @@ pub fn added_wire(doc: &Document, ids: &mut IdAllocator) -> Result<Vec<Op>, Stri
 pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
     if variant == Variant::Rich {
         return crate::rich::generate_rich(tier).map_err(|e| e.to_string());
+    }
+    if variant == Variant::Supplied {
+        return crate::supplied::generate_supplied(tier);
     }
     let p_count = tier.pages;
     let shape_err = || {

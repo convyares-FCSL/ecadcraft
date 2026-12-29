@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use ecad_electrical::circuits::simulation::script::TestSet;
 use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::simulation::batch::Batch;
 use ecad_engine::simulation::drawn::{Drawn, Grey, Listed};
 use ecad_model::connectivity::supply::Supply;
@@ -63,8 +64,8 @@ pub(crate) struct Reading {
     pub(super) grey: Vec<Grey>,
 }
 
-/// What a [`Reading`] is of: the project, how many changes it had, and the supply that comes in.
-type Of = (String, u64, Option<Supply>);
+/// What a [`Reading`] is of: the project, how many changes it had, the supply that comes in, and what a person says devices are.
+type Of = (String, u64, Option<Supply>, Vec<GivenKind>);
 
 /// Manage between frames.
 #[derive(Default)]
@@ -160,17 +161,17 @@ impl App {
     /// The drawing as it is now, read again where it changed. `None`: no project is open, or it is busy.
     pub(super) fn drawn(&mut self) -> Option<Arc<Reading>> {
         let key = self.project_key()?;
-        let supply = self.simulation_view().setup.supply;
+        let Setup { supply, kinds, .. } = self.simulation_view().setup;
         let project = self.project.clone()?;
         let head = project.read(&mut self.cad.session, |p, _| p.ledger.head()).ok()?;
-        let of = (key, head, supply);
+        let of = (key, head, supply, kinds);
         if let Some((was, reading)) = &self.simulation.manage.reading
             && *was == of
         {
             return Some(reading.clone());
         }
         let doc = project.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()?;
-        let reading = Arc::new(Reading::new(Drawn::new(doc, supply)));
+        let reading = Arc::new(Reading::new(Drawn::new(doc, supply, &of.3)));
         self.simulation.manage.reading = Some((of, reading.clone()));
         Some(reading)
     }
@@ -283,7 +284,7 @@ impl App {
         self.simulation.manage.refused = None;
         let settings = self.simulation_view().setup;
         let Some(key_head) = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.shared()).ok()) else { return };
-        let drawn = Drawn::new(key_head, settings.supply);
+        let drawn = Drawn::new(key_head, settings.supply, &settings.kinds);
         let editor = &self.simulation.script;
         let begun = if all {
             // One with no steps has nothing to run.

@@ -511,7 +511,7 @@ fn numbers(h: &mut H) -> Vec<String> {
 }
 
 fn order(h: &mut H) -> Vec<PageId> {
-    Book::of(&h.doc()).order
+    Book::of(&h.doc()).order.clone()
 }
 
 /// The page's resolved type (its own `page.type`, else its generated kind's, else Schematic),
@@ -883,7 +883,7 @@ fn num_renumber_skips_continuation_numbers() {
     let b = Book::of(&d);
     for p in &b.order {
         let n = b.number(&d, *p);
-        let c = ecad_electrical::pages::generated::continuation_of(&d, &b, &n, None);
+        let c = ecad_electrical::pages::generated::continuation_of(&d, b, &n, None);
         assert!(c.is_none_or(|(owner, _)| owner == *p), "page {p}'s number {n} is a continuation number of {c:?}");
     }
     let mut seen = std::collections::BTreeSet::new();

@@ -1041,10 +1041,31 @@ pub struct Untitled {
     lock: Option<WriterLock>,
 }
 
+impl Untitled {
+    /// Where its journal is.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 impl Drop for Untitled {
     fn drop(&mut self) {
         release_settings_lock(self.lock.take());
     }
+}
+
+/// Offer the work in the journal at `path` in the settings folder no more: the journal is kept there under another name,
+/// which this gives.
+///
+/// # Errors
+/// Another session has it open, or it could not be renamed.
+pub fn let_go(path: &Path) -> std::io::Result<PathBuf> {
+    let LockAttempt::Acquired { lock, .. } = WriterLock::try_acquire(path, &writer())? else {
+        return Err(std::io::ErrorKind::ResourceBusy.into());
+    };
+    let kept = journal::set_aside(path, journal::LET_GO);
+    release_settings_lock(Some(lock));
+    kept
 }
 
 /// Let go of the lock of a journal in the settings folder and delete its lock file.
@@ -1079,11 +1100,7 @@ pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
             release_settings_lock(Some(lock));
             continue;
         }
-        let read = header.and_then(|h| {
-            let start = Header::untitled(h.project);
-            let head = journal::FileHead { project: h.project, branch: start.branch, seq: 0, chain: start.base_chain, names: Names::default() };
-            journal::read(&path, &head)
-        });
+        let read = header.and_then(|h| journal::read_untitled(&path, h.project));
         match read {
             Ok(Some(f)) if !f.txs.is_empty() => found.push(Untitled { path: path.clone(), found: f, lock: Some(lock) }),
             Ok(Some(f)) => {

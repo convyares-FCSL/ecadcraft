@@ -109,7 +109,7 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
                 Some(Supply::Dc { nominal }) => Level::Dc(nominal.0),
                 Some(Supply::Ac1 { .. } | Supply::Ac3 { .. }) | None => Level::Unknown,
             },
-            PotentialKind::Return => Level::Return,
+            PotentialKind::Neutral | PotentialKind::Return => Level::Return,
             PotentialKind::Earth => return None,
         };
         if found.as_ref().is_some_and(|f| f.1 != level) {

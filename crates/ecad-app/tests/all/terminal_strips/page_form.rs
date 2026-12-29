@@ -27,20 +27,19 @@ fn texts(h: &H) -> Vec<Drawn> {
         .collect()
 }
 
-/// The colour indexes of the lines on the sheet shown, and whether any text has a colour of its own.
-fn colours(h: &H) -> (Vec<u8>, bool) {
-    let Ok(d) = h.state().cad.session.doc() else { return (Vec::new(), false) };
+/// The colour indexes of the lines on the sheet shown, and the texts with a colour of their own.
+fn colours(h: &H) -> (Vec<u8>, Vec<String>) {
+    let Ok(d) = h.state().cad.session.doc() else { return (Vec::new(), Vec::new()) };
     let lines = d.model.iter().filter(|e| matches!(e.kind, EntityKind::Line(_))).filter_map(|e| match e.common.color {
         Color::Index(i) => Some(i),
         _ => None,
     });
     // The strip's own texts (the frame's are the frame style's colour).
-    let text = d.model.iter().any(|e| {
-        e.common.layer == ecad_electrical::pages::generated::LAYER
-            && matches!(e.kind, EntityKind::Text(_))
-            && matches!(e.common.color, Color::Index(_))
+    let texts = d.model.iter().filter_map(|e| match (&e.kind, e.common.color) {
+        (EntityKind::Text(t), Color::Index(_)) if e.common.layer == ecad_electrical::pages::generated::LAYER => Some(t.value.clone()),
+        _ => None,
     });
-    (lines.collect(), text)
+    (lines.collect(), texts.collect())
 }
 
 /// The demo with a new graphic strip page: its folder (removed when it is dropped), the harness and the page.
@@ -52,7 +51,7 @@ fn strip_page(tag: &str) -> (tempfile::TempDir, H, PageId) {
     (tmp, h, page)
 }
 
-/// Show the sheet of `page` that draws strip `strip` (its tag); `None` when no sheet does.
+/// Show the sheet of `page` that draws strip `strip` (its tag, first in the sheet's title); `None` when no sheet does.
 fn show_strip(h: &mut H, page: PageId, strip: &str) -> Option<usize> {
     for i in 0..8 {
         h.state_mut().show_page(page).ok()?;
@@ -60,7 +59,7 @@ fn show_strip(h: &mut H, page: PageId, strip: &str) -> Option<usize> {
             return None;
         }
         h.run_steps(4);
-        if texts(h).iter().any(|t| t.value == strip) {
+        if texts(h).iter().any(|t| t.value.ends_with(')') && t.value.split(' ').next() == Some(strip)) {
             return Some(i);
         }
     }
@@ -68,7 +67,7 @@ fn show_strip(h: &mut H, page: PageId, strip: &str) -> Option<usize> {
 }
 
 /// -W01 lands on -X02's clamp 1 (from the panel), and -X02's clamp 2 goes on as plain wires: the cable's tag is drawn
-/// above the strip, never below it, and -X01 (no cable) has no cable box.
+/// above the strip, never below it. Its earth core leaves -X01 on clamp 2: there it is below.
 #[test]
 fn a_cable_is_drawn_on_the_clamp_its_cores_land_on() {
     let (_tmp, mut h, page) = strip_page("strip-cable-side");
@@ -79,7 +78,10 @@ fn a_cable_is_drawn_on_the_clamp_its_cores_land_on() {
     assert!(!cable.is_empty(), "-W01's box is drawn");
     assert!(cable.iter().all(|y| *y > band), "above the strip, on clamp 1's side: {cable:?} vs {band}");
     show_strip(&mut h, page, "-X01").expect("-X01's sheet");
-    assert!(!texts(&h).iter().any(|t| t.value.starts_with("-W01")), "no cable on -X01");
+    let t = texts(&h);
+    let band = t.iter().find(|t| t.value == "-X01").map(|t| t.y).expect("the strip's tag");
+    let cable: Vec<f64> = t.iter().filter(|t| t.value.starts_with("-W01")).map(|t| t.y).collect();
+    assert!(!cable.is_empty() && cable.iter().all(|y| *y < band), "below the strip, on clamp 2's side: {cable:?} vs {band}");
 }
 
 /// Each of -W01's cores at -X02 is named by its colour, from its cable type in core order.
@@ -100,8 +102,13 @@ fn each_core_lead_names_its_core_colour() {
     assert!(!landed.is_empty(), "-W01's type names its cores' colours");
     show_strip(&mut h, page, "-X02").expect("-X02's sheet");
     let t = texts(&h);
+    // `GNYE` prints as `GN/YE`.
     for c in &landed {
-        assert!(t.iter().any(|x| &x.value == c), "{c} is drawn: {:?}", t.iter().map(|x| &x.value).collect::<Vec<_>>());
+        assert!(
+            t.iter().any(|x| x.value.replace('/', "") == c.replace('/', "")),
+            "{c} is drawn: {:?}",
+            t.iter().map(|x| &x.value).collect::<Vec<_>>()
+        );
     }
 }
 
@@ -109,12 +116,16 @@ fn each_core_lead_names_its_core_colour() {
 #[test]
 fn a_pe_position_is_green_and_yellow_and_its_text_is_ink() {
     let (_tmp, mut h, page) = strip_page("strip-pe");
+    let field = crate::pages::project_panel::doc(&mut h).page_order()[3];
+    h.state_mut().show_page(field).unwrap();
+    h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "at": [250, 240], "tag": "X09"})).unwrap();
     show_strip(&mut h, page, "-X01").expect("-X01's sheet");
     let (lines, coloured_text) = colours(&h);
     assert!(lines.contains(&3) && lines.contains(&2), "green and yellow strokes: {lines:?}");
-    assert!(!coloured_text, "text in ink");
-    show_strip(&mut h, page, "-X02").expect("-X02's sheet");
-    assert!(!colours(&h).0.contains(&3), "-X02 has no PE position, so no green");
+    // The one mark is the cable's length, not typed yet.
+    assert!(coloured_text.iter().all(|t| t == "?"), "text in ink: {coloured_text:?}");
+    show_strip(&mut h, page, "-X09").expect("-X09's sheet");
+    assert!(!colours(&h).0.contains(&3), "-X09 has no PE position, so no green");
 }
 
 /// The strip page as Print Book prints it: in colour PE keeps its green and yellow (the yellow is no missing-value mark

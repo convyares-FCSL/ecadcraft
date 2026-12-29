@@ -37,9 +37,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    // Every file the server touches lies in the automation roots. The agent's commands name no file (file and
-    // document commands are refused to agents), so the files are the project, what saving writes beside it, and the drawings of
-    // panels from 3D, read by their fixed names under the read root. The project is checked here, before it is opened.
+    // Every file the server touches lies in the automation roots: the project, what saving writes beside it, the drawings of
+    // panels from 3D, read by their fixed names under the read root, and the PDF `printbook` writes under the write root, the one file
+    // an agent's command names. The project is checked here, before it is opened.
     let read_root = roots.0.clone();
     let roots = match file_access::AutomationRoots::new(Some(std::path::Path::new(&roots.0)), Some(std::path::Path::new(&roots.1))) {
         Ok(r) => r,
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)) {
+        if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)).and_then(|()| server.set_roots(roots.clone())) {
             eprintln!("ecad-mcp: {e}");
             return ExitCode::FAILURE;
         }
@@ -113,7 +113,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)) {
+    if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)).and_then(|()| server.set_roots(roots.clone())) {
         eprintln!("ecad-mcp: {e}");
         return ExitCode::FAILURE;
     }

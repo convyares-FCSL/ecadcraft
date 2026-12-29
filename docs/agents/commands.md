@@ -126,11 +126,15 @@ resistance, times are round figures, and starting currents, leakage to earth and
    `values` what a sensor with a signal gives and each channel of a PLC card gives or reads, with the values it `takes`.
 2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with
    `"setup": {"supply": "400/230 V 3~ 50 Hz"}` (or `"24 V DC"`), for this trial only, or give the project its incoming supply.
-3. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it.
-4. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
+3. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it. A device that
+   nothing says what it does lets nothing through, and nothing is live behind it because of a name on its wires. `behind` has each such
+   device with what is `dead` only because of it, and a dead device says in `why` which one its way goes through.
+4. `kinds` has one example of each symbol of such devices: its points, what it `can_be`, the likeliest first, and a `proposal` made from the
+   marks of its points. Show it to your person, complete it, and [give it back](#what-a-device-is).
+5. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
    too low, a phase missing, plus and minus the wrong way round, a relay that chatters, a 4 to 20 mA loop that is broken, a sensor on an
    input for another signal, an analogue output that reaches nothing.
-5. Write a test, with the names `devices` answers.
+6. Write a test, with the names `devices` answers.
 
 Each list has at most 200 rows; `total` says how many there are, and `next` goes into `after` for the rest. The same call gives the same
 answer each time.
@@ -183,6 +187,7 @@ when it is as usual. Nothing of it is stored in the project.
 | Part | Says |
 | --- | --- |
 | `"supply": "400/230 V 3~ 50 Hz"` | what comes in: it stands for the project's incoming supply, or, when no line follows that, for the lines in `unfed` |
+| `"kinds": [{"symbol": "estop_2nc", "is": "switch", "ways": […]}]` | what devices are where the drawing does not say it, [below](#what-a-device-is) |
 | `"start": [{"do": "off", "what": "-Q1"}]` | how devices stand at the start, as steps that take no time: a breaker `off`, a switch `on` or at a position, an output `on`, a sensor `set` to 5 |
 | `"figures": {"motor_runs_up_ms": 3000}` | the figures that are to differ, below |
 | `"sensors": [{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}]` | a sensor that follows a device: a flow switch that goes on 2 s after the pump began to run, and off when it stands |
@@ -196,6 +201,45 @@ when it is as usual. Nothing of it is stored in the project.
   `input_off_percent` (20.833) of an input's voltage. Each has a range, and a value outside it is refused with that.
 - **Where a test and the call both say the same thing,** of the same device or figure, the call is heard.
 
+### What a device is
+
+An own symbol, or an edited copy of a built-in one, does not say what its device does. `kinds` in `setup` says it for a trial, for every device
+with a symbol (`"symbol": "safety_relay_31"`, the name that `kinds` in the answer has) or for one (`"device": "-K3"`). One for a device comes
+before one for its symbol, and both before what is drawn. Nothing of it is stored in the project.
+
+```json
+{ "kinds": [
+  { "symbol": "safety_relay_31", "is": "safety_relay", "supply": ["A1", "A2"], "channels": [["S11", "S12"], ["S21", "S22"]],
+    "reset": ["S12", "S34"], "voltage": "24 V DC",
+    "ways": [ { "pole": "no", "points": ["13", "14"] }, { "pole": "no", "points": ["23", "24"] }, { "pole": "nc", "points": ["41", "42"] } ] },
+  { "symbol": "estop_2nc", "is": "switch",
+    "ways": [ { "pole": "nc", "points": ["11", "12"] }, { "pole": "nc", "points": ["21", "22"] } ] } ] }
+```
+
+| `is` | Needs | Takes too |
+| --- | --- | --- |
+| `passthrough` | `joins`, a list of points for each group | |
+| `disconnect`, `residual_current_device`, `button` (springs back), `switch` (stays), `sensor` | `ways` | |
+| `breaker` | `ways` | `rated_amps`, `curve` (`b`, `c`, `d`, `k`, `z`) |
+| `fuse`, `overload_relay` | `ways` | `rated_amps` |
+| `selector` | `positions`, `ways` with `closed_in` | |
+| `switched_sensor` | `supply`, `ways` from its plus (PNP) or its minus (NPN) to its output | `voltage`, `amps` or `watts` |
+| `transmitter` | `signal`, and `supply`, or of a thermometer `points` | `output`, `range`, `voltage`, `amps` or `watts` |
+| `relay`, `pulse_relay` | `coil` | `ways`, `voltage`, `amps` or `watts` |
+| `latching_relay` | `set`, `reset` | `ways`, `voltage`, `amps` or `watts` |
+| `timer` | `coil`, `timing` (`on_delay`, `off_delay`, `pulse`, `flashing`) | `time_ms`, `ways`, `voltage`, `amps` or `watts` |
+| `safety_relay` | `supply`, one or two `channels`, `ways`, and `reset` or `"resets": "by_itself"` | `resets` (`by_hand`, else `by_hand_let_go`), `feedback`, `time_ms` of delayed outputs, `voltage`, `amps` or `watts` |
+| `power_supply` | `input`, `output` | `gives`, `rated_amps`, `voltage` of its input, `ways` |
+| `lamp`, `motor`, `load` | `points`: two, three phases, or of a motor both ends of three windings | `voltage`, `amps` or `watts` |
+
+- **Points** are the labels on the drawing, of a pair with a plus and a minus the plus first.
+- **A way** has its `pole`, `no` (open at rest), `nc` (closed) or `co` (a change-over), and its `points`: of a change-over the common, the closed
+  side and the open side. `"power": true` is a main pole. `moves` is left out for one that moves with its device, else `on_trip`, `never` (the main
+  poles of an overload relay) or `after_its_time`. `closed_in` has the positions of a selector, from 0.
+- **Ways that are left out** are the contacts drawn with built-in symbols. A figure that is left out is the one typed on the device.
+- **All that is wrong is said at once:** a kind without what it needs, a word that does not belong to it, a point that is not there or is named
+  twice. A slot of a PLC is known from the slot, and cannot be given.
+
 ### Several tests
 
 One file can have several tests, with the setup they share. No two have the same name, and there are at most 200:
@@ -207,7 +251,7 @@ One file can have several tests, with the setup they share. No two have the same
 
 Give it as `test`. Each begins anew, and one that fails does not stop the rest. `tests` in the answer has how many `passed` and `failed`, and
 for each test whether it passed, the step that `failed`, and its first 20 `notices`; run one alone for all its steps. What one test's own
-`setup` says comes before the shared one. `unfed` and `unknown` are told with the shared one.
+`setup` says comes before the shared one. `unfed`, `unknown`, `behind` and `kinds` are told with the shared one.
 [`examples/demo/tests-pump.json`](../../examples/demo/tests-pump.json) is one for the demo project.
 
 ## Report rows

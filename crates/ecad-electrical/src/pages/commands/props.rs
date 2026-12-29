@@ -398,7 +398,7 @@ impl Generic for Pageprops {
         // A panel layout page's answer names the notes it has no room for.
         let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
         if !change.writes() && !view.writes() && p.user.is_none() {
-            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)))));
+            return Ok(Outcome::answer(with_notes(doc, page_reply(doc, Book::of(doc), page, cx.derived.reports_of(doc, page)))));
         }
         change.mode = proposal_mode(p.proposal);
         // A typed number may be one of the sheets a report page has now.
@@ -413,11 +413,11 @@ impl Generic for Pageprops {
             with_page(doc, page, &mut plan.ops, |x| x.user = user);
         }
         if plan.ops.is_empty() {
-            let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)) };
+            let reply = PageReply { changed: Some(false), ..page_reply(doc, Book::of(doc), page, cx.derived.reports_of(doc, page)) };
             return Ok(Outcome::answer(with_notes(doc, reply)));
         }
         Ok(props_outcome(doc, "Page properties", plan, stepped, &mut cx.state, move |doc, views| {
-            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, &Book::of(doc), page, views.reports_of(doc, page)) })
+            with_notes(doc, PageReply { changed: Some(true), ..page_reply(doc, Book::of(doc), page, views.reports_of(doc, page)) })
         }))
     }
 }

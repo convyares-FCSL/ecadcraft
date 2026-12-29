@@ -8,7 +8,7 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 
 ## Make a cable with a slash
 
-1. Press **C** (or **Cable ▸ Cable slash**). The prompt says
+1. Press **C** (or **Cable** under Draw ▸ Schematic ▸ **Cable**). The prompt says
    `Specify first point of cable slash or [Cable]:`.
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).
@@ -107,7 +107,7 @@ moves along its own part. The short piece from the joint down to the pin belongs
 a longer line; drawn as a line by itself, it names one of the two. A slash takes the core that runs where it crosses the line.
 
 **What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
-points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there.
+points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there. Checks says which: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
 
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
 it.
@@ -172,7 +172,7 @@ nothing typed leaves a label as it was; a single `.` clears it. `u` undoes one l
 
 A core label is free text of at most 32 characters; duplicates in one cable are allowed. ECAD never
 numbers cores itself or checks them against colours. In traditional view a label sits just past
-the slash; in fan view at the start of each tail, before the wire number.
+the slash; in fan view on its own core, between the bend and the wire number.
 
 Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 `cablecore {"cable":"<id>","cores":["1","2",null]}` sets every core at once, in member order.
@@ -182,6 +182,8 @@ Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 A cable is shown **traditional** (every wire, and the slash) or as a **fan**: a label box (tag,
 type) on a thick trunk that joins a thick spine at each end, a curved bend where each
 wire leaves the spine, and a thin tail to each wire end with its core label and wire number.
+Each core's label is centred on its core, in a gap in the line, and all of an end stand in one line. On upright cores
+they read across when there is room between the cores, otherwise along them. The trunk meets the middle of the cores.
 
 - Switch with the cable wheel's **Cable view**, or Ctrl+Space **Cable view** and a click on the cable.
   With several objects selected it switches every cable they name: if all are fans they all go
@@ -273,7 +275,7 @@ are on the ribbon.
    cable is (`YSLY-JZ 7G1.5`) is its cable type: type the name as the **Cable type** and ECAD makes one, with the
    cores the name says.
 4. **Assign** (or the Checks row) switches to Draw on the page whose location matches the planned
-   cabinet end and starts the slash with the selected cable picked. The crossed wires become its cores
+   From end and starts the slash with the selected cable picked. The crossed wires become its cores
    in order (`-> 3 wires onto -W03 (1, 2, 3)`); more wires than free cores is refused. Esc writes nothing.
 5. **Remove** takes what you clicked last. A core picked in **Cores** of a cable with no cable type leaves
    the cable's cores, the cable stays: the core goes from the list (`BN, BK, GY` → `BN, GY`; a count becomes
@@ -377,8 +379,9 @@ Typed: `importlist {"path": "C:/lists/cables.xlsx", "kind": "cables", "dry_run":
 
 A cable has two ends, From and To, each the devices its cores land on at that end; the cable lists show each end
 as its location and those devices. A core can be drawn either way round, so its wire's direction does not decide:
-the cable remembers the device at its From end (**Swap ends** writes it; with none stored, the device whose tag sorts
-first is at From), and every other core is placed by the devices it lands on. If one end reaches more than one place, **Cable cores do not run
+the cable remembers the device at its From end (**Swap ends** writes it), and every other core is placed by the devices it lands on. Until somebody swaps the
+ends, From is the end planned as From, else the end the first core's wire is drawn from: the end nearer what feeds it, or with nothing
+feeding it the one higher on the page, then the one further left. A tag never decides it. If one end reaches more than one place, **Cable cores do not run
 between the same two places** is raised: a cable has two ends.
 
 ## A core moved away from its cable
@@ -418,8 +421,8 @@ hover, Properties and the cable list all read that one list.
 
 - Only straight two-point slashes; one cable per slash.
 - Moving a wire does not change the cables it is in ([what is said](#a-core-moved-away-from-its-cable)). Deleting a cable's last wire leaves an empty cable.
-- The fan's tails (at least 20) and bends (2.5) are fixed drawing units; the trunk's corners are
-  sharp.
+- The fan's tails are at least 20 mm, and shorter where its two ends are near each other; its bends are 2.5 mm. Ends too
+  near for a trunk between them are drawn traditional. The trunk's corners are sharp.
 - One gland for each end: a gland that takes several cables is not known.
 
 ## The Cables workspace
@@ -434,7 +437,8 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
   their cells. **Cable type** is one of the project's cable types, by name (the demo has three, `H07RN-F 3G1.5`,
   `H07RN-F 4G1.5` and `H07RN-F 5G2.5`); a name that is no cable type is refused, and a new one is made in
   **Settings ▸ Standards ▸ Cable types**. A click on a column's
-  heading sorts every cable by it, whatever page is shown. The table shows a page at a time,
+  heading sorts every cable by it, whatever page is shown. **Its page** shows a cable's first drawing in the book, as a click on a
+  row of Checks about the cable does. The table shows a page at a time,
   ten cables at first, with the page numbers under it; **…** ▸ **5**, **10**, **15**
   or **20 a page** sets how many, and fewer leaves more room for the cores.
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour

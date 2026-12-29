@@ -16,7 +16,24 @@ pub(crate) struct Drawn {
 
 impl Drawn {
     pub(crate) fn new(tag: &str) -> Drawn {
-        let (tmp, mut h, _) = demo(tag);
+        let (tmp, h, _) = demo(tag);
+        Self::on(tmp, h)
+    }
+
+    /// As [`Drawn::new`], in a window whose pictures can be saved.
+    pub(super) fn pictured(tag: &str, deltas: crate::canvas::mouse::Deltas) -> Drawn {
+        let tmp = tempfile::Builder::new().prefix(&format!("ecad-drawn-{tag}-")).tempdir().unwrap();
+        ecad_app::canvas::register_sheet_faces();
+        let path = super::ui::demo_file(tmp.path());
+        let mut h = crate::shell::look::window(1920.0, 1080.0, deltas);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(3);
+        Self::on(tmp, h)
+    }
+
+    fn on(tmp: tempfile::TempDir, mut h: H) -> Drawn {
         let before = doc(&mut h).page_order().to_vec();
         h.state_mut().cad.run("newpage", json!({"type": "schematic"})).unwrap();
         let page = doc(&mut h).page_order().iter().find(|p| !before.contains(p)).copied().unwrap();

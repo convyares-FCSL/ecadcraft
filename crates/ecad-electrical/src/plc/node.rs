@@ -318,6 +318,26 @@ pub fn has_cpu(doc: &Document, r: DeviceId) -> bool {
     edit::node_of(doc, r).is_some() && doc.plc_slots(r).any(|c| edit::slot_of(doc, c).is_some_and(|m| m.plc_type.is_cpu()))
 }
 
+/// The CPUs in node `r`, by their slot numbers.
+pub fn cpus_in(doc: &Document, r: DeviceId) -> Vec<DeviceId> {
+    let mut v: Vec<(Option<u32>, DeviceId)> =
+        doc.plc_slots(r).filter(|c| edit::slot_of(doc, *c).is_some_and(|m| m.plc_type.is_cpu())).map(|c| (slot_number_of(doc, c), c)).collect();
+    v.sort_unstable_by_key(|(n, c)| (n.is_none(), *n, *c));
+    v.into_iter().map(|(_, c)| c).collect()
+}
+
+/// What to tell the person when slot `c` is a CPU in a node that has another: ` -N01 has 2 CPUs now: -K01, -K02.`, after
+/// what was done. Empty when it is not.
+pub fn second_cpu_words(doc: &Document, c: DeviceId) -> String {
+    let NodeRef::Node(r) = node_ref(doc, c) else { return String::new() };
+    let cpus = cpus_in(doc, r);
+    if cpus.len() < 2 || !cpus.contains(&c) {
+        return String::new();
+    }
+    let tag = |c: DeviceId| crate::devices::tags::tag_words(doc, c);
+    format!(" {} has {} CPUs now: {}.", tag(r), cpus.len(), cpus.iter().map(|c| tag(*c)).collect::<Vec<_>>().join(", "))
+}
+
 /// What node `r` names as its CPU: `Missing` when it is not a node with a CPU. A node with a CPU of its own is controlled
 /// by that one, whatever it names.
 pub fn cpu_ref(doc: &Document, r: DeviceId) -> NodeRef {

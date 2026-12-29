@@ -18,6 +18,8 @@ pub(crate) use list::when_words;
 mod new_project;
 mod samples;
 
+use std::path::PathBuf;
+
 use ecad_engine::samples::{ListError, Sample};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{self, TextEntry};
@@ -61,6 +63,11 @@ pub const STAR: &str = "ecad.home.star.";
 /// The strip after a crash, its words and its button.
 pub const PUT_BACK: &str = "ecad.home.put_back";
 pub const PUT_BACK_OPEN: &str = "ecad.home.put_back.open";
+/// The notice about projects that never had a file, its cross, and one project's name and cross in it (with its place).
+pub const UNFILED: &str = "ecad.home.unfiled";
+pub const UNFILED_CLOSE: &str = "ecad.home.unfiled.close";
+pub const UNFILED_OPEN: &str = "ecad.home.unfiled.open.";
+pub const UNFILED_LET_GO: &str = "ecad.home.unfiled.let_go.";
 /// A sample's two buttons, before its name.
 pub const LOOK_ROUND: &str = "ecad.home.sample.open.";
 pub const USE_SAMPLE: &str = "ecad.home.sample.use.";
@@ -160,8 +167,10 @@ enum Do {
     TakeOff(String),
     FindFile(String),
     DailyCopy(String),
-    /// Open the kept work of a project that never had a file.
-    Unfiled,
+    /// Open the kept work of a project that never had a file, let go of it, or close the notice about them.
+    Unfiled(PathBuf),
+    LetGo(PathBuf, String),
+    CloseUnfiled,
     LookRound(Sample),
     UseSample(Sample),
     QuickStart,
@@ -268,7 +277,9 @@ impl App {
             Do::TakeOff(path) => self.take_off_list(&path),
             Do::FindFile(path) => self.choose_file(crate::shell::pick::PickFor::FindProject(path)),
             Do::DailyCopy(path) => self.offer_copies_of(&path),
-            Do::Unfiled => self.open_unfiled(),
+            Do::Unfiled(journal) => self.open_unfiled(journal),
+            Do::LetGo(journal, name) => self.ask_sure(crate::shell::sure::Act::LetGo { journal, name }),
+            Do::CloseUnfiled => self.recents.without_file_closed = true,
             Do::LookRound(sample) => {
                 self.shell.home.open = false;
                 self.files.pending_open = Some(sample.path.to_string_lossy().into_owned());

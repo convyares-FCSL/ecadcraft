@@ -31,6 +31,7 @@ use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PageId, PanelItemId
 
 use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
+use crate::panel::busbar_rails;
 use crate::panel::depth::{self, Other, Thing};
 use crate::panel::geometry::{Rect, SAME_MM, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
@@ -193,8 +194,8 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     }
 }
 
-/// The enclosures whose depth rows `effect` may change: one changed, or something that stands on it was moved, sized or named
-/// otherwise. All of them for a setting that names devices or draws pages in another way.
+/// The enclosures whose rows of their own (depth, [`crate::panel::busbar_rails`]) `effect` may change: one changed, or something that
+/// stands on it, or that a busbar laid on it joins, was moved, sized or named otherwise. All of them for a setting that names devices or draws pages in another way.
 pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::collections::BTreeSet<EnclosureId>) {
     use ecad_model::{ObjectRef, Subject};
     if doc.enclosures().is_empty() && !matches!(effect, Effect::Enclosure { .. }) {
@@ -209,10 +210,16 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
                 out.extend(doc.pages().get(&r.page).and_then(|p| p.kind.enclosure()));
                 if let Subject::Device(d) = r.subject {
                     out.extend(stands_on(doc, d));
+                    if matches!(r.form, ecad_model::Form::Footprint(_)) {
+                        out.extend(busbar_rails::joining(doc, d));
+                    }
                 }
             }
         }
-        Effect::Device { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => out.extend(stands_on(doc, *id)),
+        Effect::Device { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => {
+            out.extend(stands_on(doc, *id));
+            out.extend(busbar_rails::joining(doc, *id));
+        }
         // The runs of a busbar say what it lies across.
         Effect::Wire { before, after, .. } => {
             out.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar).filter_map(|d| stands_on(doc, d)));

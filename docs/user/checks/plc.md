@@ -22,6 +22,26 @@ refuses a number that is taken when you type it, so this comes from a merge or a
 
 **Settings.** None of its own.
 
+## Two CPUs in one PLC node
+
+**What it means.** The node has more than one CPU. A node is run by one: a second is most often a new PLC that was put in a node that
+was there, and then its slots and addresses are counted with the wrong CPU.
+
+**The rule.** The slots of PLC type CPU in each node are counted. A node with two or more is one row, at the second by slot number, which
+names them all.
+
+The **PLC** screen asks before it adds the second, when CPU is picked for a slot of a node that has one. Place Symbol gives a CPU a node of
+its own. A command that puts one in the node is done, and its reply says how many CPUs the node has now.
+
+**What it leaves out.** CPUs in different nodes, and a CPU in no node. A bus coupler is no CPU.
+
+**Fine.** -N01 with one CPU and -N02 with another. **Not fine.** Both in -N01: `-N01 has 2 CPUs: -N01S00, -N01S05`.
+
+**To put it right.** Give the second its own node (**Node**, in Properties). For a redundant pair, or a second CPU that is meant to share
+the node, [ignore the row](../checks.md#ignoring-a-row).
+
+**Settings.** None of its own.
+
 ## Slot names a node that is not in the project
 
 **What it means.** The slot says which node it is in, and there is no such node. It has no automatic addresses and is on no node page.

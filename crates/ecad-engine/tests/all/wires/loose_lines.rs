@@ -2,7 +2,7 @@
 //! terminal block workflow. A line drawn from a device's point into free space carries no wire; Place
 //! Terminals across it lands a terminal block on the line, splitting it: the piece from the device to the
 //! terminal block lands at both ends and becomes a wire, the piece beyond stays loose (no wire, a
-//! `no-wire-yet` row). Drawing on from the loose end to a second device's point forms the second
+//! `open-end` row). Drawing on from the loose end to a second device's point forms the second
 //! wire. Driven through the commands' JSON forms.
 
 use std::collections::BTreeSet;
@@ -14,9 +14,9 @@ use crate::common::{H, ends_by_terminal, id, terminal_of};
 
 const SEED: u64 = 0x72_d7;
 
-/// The `no-wire-yet` rows of the checks.
-fn no_wire_yet(h: &mut H) -> Vec<Value> {
-    let v = h.run("checks", json!({"kinds": ["no-wire-yet"]})).unwrap();
+/// The rows of the checks about lines that end on nothing.
+fn loose(h: &mut H) -> Vec<Value> {
+    let v = h.run("checks", json!({"kinds": ["open-end", "loose-wire"]})).unwrap();
     v["checks"].as_array().cloned().unwrap_or_default()
 }
 
@@ -33,12 +33,12 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
     let a = h.points_at(&[(0.0, 0.0)])[0];
     let b = h.points_at(&[(120.0, 0.0)])[0];
 
-    // 1. A line from -A's point into free space: a route, no wire, one no-wire-yet row.
+    // 1. A line from -A's point into free space: a route, no wire, one row.
     let v = h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap();
     assert!(v["wire"].is_null(), "a line with a free end carries no wire: {v}");
     let line: RouteId = id(&v, "route");
     assert!(h.doc().wires().is_empty());
-    assert_eq!(no_wire_yet(&mut h).len(), 1);
+    assert_eq!(loose(&mut h).len(), 1);
     h.check();
 
     // 2. Place Terminals across the loose line: one transaction, one terminal on the route.
@@ -62,7 +62,7 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
     assert!(pieces.iter().any(|(r, _)| *r == line), "the line keeps its id on one piece: {pieces:?}");
     // The landed piece is a wire (both its ends land); the piece beyond is not.
     assert_eq!(wire_ends(&mut h), BTreeSet::from([BTreeSet::from([a, t])]), "one wire, -A to the terminal");
-    let rows = no_wire_yet(&mut h);
+    let rows = loose(&mut h);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["object"], json!({"route": beyond.hex()}), "the piece beyond: {rows:?}");
     assert_eq!(rows[0]["at"], json!([60.0, 0.0]), "at its free end: {rows:?}");
@@ -74,7 +74,7 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
     let v = h.run("wire", json!({"points": [[60, 0], [120, 0]]})).unwrap();
     assert_eq!(h.head(), head + 1, "one commit: {v}");
     assert_eq!(wire_ends(&mut h), BTreeSet::from([BTreeSet::from([a, t]), BTreeSet::from([t, b])]), "-A to the terminal, the terminal to -B");
-    assert!(no_wire_yet(&mut h).is_empty(), "every line lands at both ends");
+    assert!(loose(&mut h).is_empty(), "every line lands at both ends");
     let doc = h.doc();
     // The terminal's sides are one net (its own bridge), so the wires either side are one net.
     let c = doc.connectivity();
@@ -101,6 +101,6 @@ fn a_symbol_placed_on_a_free_line_end_connects_it() {
     let a1 = doc.connection_points_of(coil).find(|(_, p)| p.label.as_ref().is_some_and(|l| *l == "A1")).map(|(t, _)| t).unwrap();
     assert_eq!(doc.routes()[&line].ends, [RouteEnd::Point(a), RouteEnd::Point(a1)], "the free end landed on A1");
     assert_eq!(wire_ends(&mut h), BTreeSet::from([BTreeSet::from([a, a1])]), "the line carries a wire");
-    assert!(no_wire_yet(&mut h).is_empty());
+    assert!(loose(&mut h).is_empty());
     h.check();
 }
