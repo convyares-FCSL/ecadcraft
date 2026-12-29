@@ -19,6 +19,8 @@ fn coils_on_page_one(h: &mut H) {
     ok(h, r#"place {"symbol":"coil","at":[150,140],"tag":"K09"}"#);
     ok(h, r#"place {"symbol":"coil","at":[180,140],"tag":"K10"}"#);
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [100, 110], "p2": [200, 190]})).unwrap();
+    // The tool card stands clear of where the wires are drawn.
+    h.state_mut().shell.state.tool_card.spot = ecad_app::shell::tool_card::Spot::TopRight;
     h.run_steps(3);
 }
 
@@ -127,37 +129,26 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
 }
 
-/// While a line is being drawn, Potential offers the project's potentials in the tool card's list; picking
+/// While a line is being drawn, the tool card's Potential offers the project's potentials; picking
 /// `24V` there gives the wire being drawn 24V.
 #[test]
 fn a_potential_is_picked_from_the_list_while_drawing() {
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
     let (_tmp, mut h, _) = demo("b2chips");
     coils_on_page_one(&mut h);
     let before = doc(&mut h).wires().keys().copied().collect();
     button(&mut h, "Wire (W)");
     clicks(&mut h, &[(150.0, 135.0)]);
-    // The Potential chip stays where it was when the pointer moves onto it from the page.
-    let potential_chip =
-        |h: &H| h.query_all_by_label("Potential").rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
-    let still = potential_chip(&h);
+    // The line stays where it was when the pointer moves onto it from the page.
+    let line = |h: &H| h.get_by_id("ecad.wire.card.potential").rect();
+    let still = line(&h);
     crate::common::pointer_to(&mut h, still.center());
-    assert_eq!(potential_chip(&h), still, "the chip stays under the mouse");
-    // The intent line's chips: its keywords, shown in its text, and the last buttons of their name (the ribbon,
-    // above it, may have a button of the same name).
-    let chip = |h: &H, label: &str| h.state().intent_text().split_whitespace().any(|w| w == label);
-    let click_chip = |h: &mut H, label: &str| {
-        let at = h.query_all_by_label(label).rfind(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button).unwrap().rect();
-        crate::common::click(h, at.center());
-    };
-    assert!(chip(&h, "Potential"), "Potential is offered while drawing: {}", h.state().intent_text());
-    click_chip(&mut h, "Potential");
-    assert!(prompt(&h).starts_with("Potential for new wires"), "{}", prompt(&h));
-    for p in ["auto", "24V", "0V", "L1"] {
-        assert!(chip(&h, p), "{p} is offered: {}", h.state().intent_text());
-    }
-    h.get_by_id("ecad.tool_card.options").click();
+    assert_eq!(line(&h), still, "the line stays under the mouse");
+    crate::common::click(&mut h, still.center());
     h.run_steps(4);
+    for p in ["Auto", "24V", "0V", "L1"] {
+        assert!(h.query_all_by_label(p).next().is_some(), "{p} is offered");
+    }
     h.get_by_label("24V").click();
     h.run_steps(4);
     clicks(&mut h, &[(180.0, 135.0)]);

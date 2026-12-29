@@ -130,6 +130,7 @@ impl Project {
                 tag_high: ecad_electrical::devices::tags::TagHigh::default(),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
                 facing: Default::default(),
+                obstacles: Default::default(),
             },
             defaults: super::parts::Defaults::default(),
             asks: super::parts::AppAsks {
@@ -254,6 +255,7 @@ impl Project {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(tag_high),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
                 facing: Default::default(),
+                obstacles: Default::default(),
             },
             defaults: super::parts::Defaults::default(),
             asks: super::parts::AppAsks {
@@ -455,6 +457,7 @@ impl Project {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(std::mem::take(&mut o.tag_high)),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
                 facing: Default::default(),
+                obstacles: Default::default(),
             },
             defaults: super::parts::Defaults::default(),
             asks: super::parts::AppAsks {

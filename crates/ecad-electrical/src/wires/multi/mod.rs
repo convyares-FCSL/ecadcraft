@@ -6,6 +6,8 @@
 //! - A set that starts or ends on a device's connection points, or on wires, takes those and the next ones in order, and
 //!   their spacing ([`hold`]). Only a set between two empty places uses the spacing typed.
 //! - How it runs round what is in its way is [`super::router`]'s, asked for the set as a whole ([`set`]).
+//! - Which potential of the project each wire takes is worked out from the kinds and the order they are stored with
+//!   ([`takes`]).
 //! - What is drawn is ordinary wires, planned one after the other by [`super::joining::plan_wire`] ([`plan`]).
 //!
 //! Excludes: the tool and its strip (the engine's and the app's), and any check of what was drawn.
@@ -14,13 +16,11 @@ pub mod hold;
 pub mod lay;
 pub mod plan;
 pub mod set;
+pub mod takes;
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use ecad_model::Document;
-use ecad_model::connectivity::potential_names::said_by;
-use ecad_model::connectivity::supply::Supply;
-use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
+use ecad_model::connectivity::wiring::PotentialKind;
 
 pub use hold::{Hold, Met};
 pub use set::Set;
@@ -53,141 +53,87 @@ impl Turn {
 
 ecad_model::word_enum! {
     /// Which wires a set has.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
     pub enum Wires {
         #[default]
         #[strum(serialize = "3P")]
         ThreePhase,
-        #[strum(serialize = "3P+N")]
-        ThreePhaseN,
-        #[strum(serialize = "3P+N+PE")]
-        ThreePhaseNPe,
-        #[strum(serialize = "1P+N")]
-        OnePhaseN,
-        #[strum(serialize = "1P+N+PE")]
-        OnePhaseNPe,
+        #[strum(serialize = "1P")]
+        OnePhase,
         #[strum(serialize = "DC")]
         Dc,
         /// Any number of wires, whose potentials are those of what they meet.
-        Other,
+        Control,
     }
 }
 
 ecad_model::word_enum! {
-    /// One of the potentials a set is made of.
+    /// What one wire of a set is, in the order the wires are drawn.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum Part {
-        /// The three lines of one three-phase supply.
-        Phases,
-        /// One line.
-        Phase,
-        Neutral,
-        Earth,
+    pub enum Conductor {
+        #[strum(serialize = "L1")]
+        L1,
+        #[strum(serialize = "L2")]
+        L2,
+        #[strum(serialize = "L3")]
+        L3,
+        #[strum(serialize = "N")]
+        N,
+        #[strum(serialize = "PE")]
+        Pe,
+        #[strum(serialize = "+")]
         Plus,
+        #[strum(serialize = "0")]
+        Zero,
+        #[strum(serialize = "-")]
         Minus,
     }
 }
 
-/// Which potential was chosen for a part, where the project has several: by the first wire's name.
-pub type Chosen = BTreeMap<Part, String>;
-
-impl Wires {
-    /// What it is made of, in the order the wires are drawn; empty for [`Wires::Other`].
-    pub fn parts(self) -> &'static [Part] {
+impl Conductor {
+    /// The kind of potential it takes.
+    pub fn kind(self) -> PotentialKind {
         match self {
-            Wires::ThreePhase => &[Part::Phases],
-            Wires::ThreePhaseN => &[Part::Phases, Part::Neutral],
-            Wires::ThreePhaseNPe => &[Part::Phases, Part::Neutral, Part::Earth],
-            Wires::OnePhaseN => &[Part::Phase, Part::Neutral],
-            Wires::OnePhaseNPe => &[Part::Phase, Part::Neutral, Part::Earth],
-            Wires::Dc => &[Part::Plus, Part::Minus],
-            Wires::Other => &[],
+            Conductor::L1 | Conductor::L2 | Conductor::L3 => PotentialKind::Phase,
+            Conductor::N => PotentialKind::Neutral,
+            Conductor::Pe => PotentialKind::Earth,
+            Conductor::Plus => PotentialKind::DcPlus,
+            Conductor::Zero => PotentialKind::Dc0V,
+            Conductor::Minus => PotentialKind::DcMinus,
         }
     }
 
-    /// How many wires it is; `other` for [`Wires::Other`].
-    pub fn count(self, other: usize) -> usize {
+    /// The name a new potential for it starts with, where practice has one: that of a DC line is its voltage.
+    pub fn usual_name(self) -> &'static str {
         match self {
-            Wires::Other => other.clamp(2, MAX_WIRES),
-            named => named.parts().iter().map(|p| p.wires()).sum(),
+            Conductor::Plus | Conductor::Minus => "",
+            Conductor::Zero => "0V",
+            ac => ecad_model::Word::word(ac),
         }
-    }
-
-    /// The potentials picked for the parts the project has several of, as they are read; empty when nothing was picked.
-    pub fn picked(self, doc: &Document, chosen: &Chosen) -> Vec<String> {
-        let one = |part: &Part| {
-            let first = chosen.get(part)?;
-            let offers = part.offers(doc);
-            let of = offers.iter().find(|o| o.first() == Some(first)).filter(|_| offers.len() > 1)?;
-            Some(of.join(" "))
-        };
-        self.parts().iter().filter_map(one).collect()
-    }
-
-    /// Each wire's potential, in order: `None` for one the project has no potential for, and for every wire of
-    /// [`Wires::Other`].
-    ///
-    /// # Errors
-    /// The first part the project has several potentials for with none of them in `chosen`.
-    pub fn potentials(self, doc: &Document, other: usize, chosen: &Chosen) -> Result<Vec<Option<String>>, Part> {
-        let mut out: Vec<Option<String>> = Vec::new();
-        for part in self.parts() {
-            let mut offers = part.offers(doc);
-            // The neutral of the same supply as the lines: 1N beside 1L1.
-            if *part == Part::Neutral
-                && offers.len() > 1
-                && let Some(stem) =
-                    out.first().and_then(|x| x.as_deref()).map(|l| l.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('L'))
-                && let Some(same) = offers.iter().find(|o| o.first().is_some_and(|n| n.strip_suffix('N') == Some(stem))).cloned()
-            {
-                offers = vec![same];
-            }
-            let of = match (offers.as_slice(), chosen.get(part)) {
-                ([], _) => vec![None; part.wires()],
-                ([one], _) => one.iter().cloned().map(Some).collect(),
-                (many, was) => match many.iter().find(|o| was.is_some_and(|w| o.first() == Some(w))) {
-                    Some(o) => o.iter().cloned().map(Some).collect(),
-                    None => return Err(*part),
-                },
-            };
-            out.extend(of);
-        }
-        if self == Wires::Other {
-            out = vec![None; self.count(other)];
-        }
-        Ok(out)
     }
 }
 
-impl Part {
-    fn wires(self) -> usize {
-        if self == Part::Phases { 3 } else { 1 }
+impl Wires {
+    /// The wires it can have, in the order they are drawn; none for [`Wires::Control`].
+    pub fn conductors(self) -> &'static [Conductor] {
+        use Conductor::{L1, L2, L3, Minus, N, Pe, Plus, Zero};
+        match self {
+            Wires::ThreePhase => &[L1, L2, L3, N, Pe],
+            Wires::OnePhase => &[L1, L2, N, Pe],
+            Wires::Dc => &[Plus, Zero, Minus],
+            Wires::Control => &[],
+        }
     }
 
-    /// The project's potentials that may be this, in the table's order: each as the names of its wires.
-    pub fn offers(self, doc: &Document) -> Vec<Vec<String>> {
-        let rows = &doc.settings().wiring.potentials;
-        let kind = |p: &PotentialDef| p.kind.or_else(|| said_by(p.name.as_str()).kind);
-        let feeds = |p: &PotentialDef| kind(p).is_some_and(PotentialKind::feeds);
-        let dc = |p: &PotentialDef| matches!(p.supply.or_else(|| said_by(p.name.as_str()).supply), Some(Supply::Dc { .. }));
-        if self == Part::Phases {
-            let row = |name: String| doc.settings().wiring.potential(&name).map(|p| p.name.to_string());
-            return rows
-                .iter()
-                .filter_map(|p| {
-                    let stem = p.name.as_str().strip_suffix('1').filter(|s| s.to_uppercase().ends_with('L'))?;
-                    Some(vec![p.name.to_string(), row(format!("{stem}2"))?, row(format!("{stem}3"))?])
-                })
-                .collect();
-        }
-        let is = |p: &&PotentialDef| match self {
-            Part::Phases => false,
-            Part::Phase => feeds(p) && !dc(p),
-            Part::Neutral => kind(p) == Some(PotentialKind::Neutral),
-            Part::Earth => kind(p) == Some(PotentialKind::Earth),
-            Part::Plus => feeds(p) && dc(p) && kind(p) != Some(PotentialKind::DcMinus),
-            Part::Minus => kind(p) == Some(PotentialKind::Dc0V),
+    /// Those it has until others are chosen.
+    pub fn usual(self) -> BTreeSet<Conductor> {
+        use Conductor::{L1, L2, L3, N, Pe, Plus, Zero};
+        let of: &[Conductor] = match self {
+            Wires::ThreePhase => &[L1, L2, L3, Pe],
+            Wires::OnePhase => &[L1, N, Pe],
+            Wires::Dc => &[Plus, Zero],
+            Wires::Control => &[],
         };
-        rows.iter().filter(is).map(|p| vec![p.name.to_string()]).collect()
+        of.iter().copied().collect()
     }
 }

@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::connectivity::wiring::{self, Scheme};
 use ecad_model::geometry::colour::ColourWords;
 use ecad_model::{
-    ConnectionPointId, Document, End, IdAllocator, Ledger, NetData, NetKey, Noun, ObjectRef, Op, PageId, Placement, ProjectSettings, Pt, RouteEnd,
-    RouteId, Style, StyleRef, Wire, WireId,
+    ConnectionPointId, Document, End, IdAllocator, NetData, NetKey, Noun, ObjectRef, Op, PageId, Placement, ProjectSettings, Pt, RouteEnd, RouteId,
+    Style, StyleRef, Wire, WireId,
 };
 
 use super::nets::{self, NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
@@ -854,35 +854,6 @@ pub fn join_wires(doc: &Document, page: PageId, at: Pt, quiet: &[Pt], max_points
         edits.set_end(*r, *e, RouteEnd::On { route, at: place });
     }
     Ok(Joined::Tee { ops: edits.ops(), route, landed: landing.len(), at: place })
-}
-
-/// `wire`: the plan for drawing `input`, with `wire_type` (an ID or a name), when
-/// given, on the wires the drawn route carries.
-///
-/// # Semantics
-/// With a wire type, the commit's wire rewrite (`ecad_model::connectivity::wire_order::rewrite`) is run here on
-/// the document as the drawn route leaves it and its ops are part of the plan, so the wire type can be set on
-/// the wires it makes; the commit's own rewrite then finds nothing left to do. The wires are read once with
-/// [`Ledger::with_applied_and_rewrite`], on the live document, which is left as it was: nothing is copied.
-///
-/// # Errors
-/// The route does not work (too many points…); no such wire type; the model refused the ops.
-pub fn wire(
-    ledger: &mut Ledger, ids: &mut IdAllocator, input: wires::joining::WireInput<'_>, wire_type: Option<&str>,
-) -> Result<wires::joining::WirePlan, CmdError> {
-    let doc = ledger.document();
-    let mut plan = wires::joining::plan_wire(doc, ids, input)?;
-    if let Some(c) = wire_type {
-        let id = crate::styles::find(doc, &crate::styles::wire::CATALOGUE, c)?;
-        let route = plan.route;
-        let (rewritten, more) = ledger.with_applied_and_rewrite(&plan.ops, |after, rewritten| {
-            let carried = wires::routes::wires_of_route(after, route);
-            wire_type_ops(after, &carried, Some(&id)).map(|more| (rewritten.to_vec(), more))
-        })??;
-        plan.ops.extend(rewritten);
-        plan.ops.extend(more);
-    }
-    Ok(plan)
 }
 
 /// The `setprop` rules for a conductor or a continuation: `Ok(Some(value))` to write

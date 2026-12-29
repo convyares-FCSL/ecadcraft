@@ -103,7 +103,11 @@ pub const CONFIGURE: &[(&str, &str)] = &[
         "one end or two, the description and the direction of the next reference, each a parameter of its command; reads the ends that wait",
     ),
     ("shell/terminal_card.rs", "the choices Terminal places with, each a parameter of its command; a new strip's tag an agent sets by a rename"),
-    ("shell/wire_set.rs", "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing and turn"),
+    ("shell/wire_card.rs", "the choices Wire draws with, each a parameter of its command: potential, type, colour and size"),
+    (
+        "shell/wire_set.rs",
+        "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing, turn, potentials, type, colour and size",
+    ),
 ];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.

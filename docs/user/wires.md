@@ -24,6 +24,10 @@ Press **W** (or **Wire** on the ribbon). W always starts Wire. The tool stays on
    side of a contact) and a new wire starts there, so a rung is drawn device by device. To link two points of one
    symbol, start a wire on the first: double-click the point reached to drop its start, then click the two points.
 
+**Its potential and wire type.** The tool's [card](drawing.md#the-tool-card) has **Potential**, with the colour and size it brings
+beside it. **Auto** leaves it to the net the wire lands on. **Wire type**, **Colour** and **Size** are by hand when you set them there, as for
+[several wires](#several-wires-at-once), and stay for the next wire until you change them.
+
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
 given terminal blocks, but carries no wire yet: Checks lists **Open end**, or **Loose wire** when neither end is
@@ -145,17 +149,29 @@ comes back when the wire goes.
 **Multi-wire**, beside Wire in Draw ▸ Home, draws several parallel wires in one go. Search finds it by "three phase",
 "bus" or "parallel" too. Its [card](drawing.md#the-tool-card) has what to draw, a line for each setting, and each can be changed while you draw:
 
-- **Wires**: **3P**, **3P+N**, **3P+N+PE**, **1P+N**, **1P+N+PE** or **DC** set how many wires there are and give each its potential
-  from the project's own, in order. When the project has several to choose from, it asks once, with the potentials as buttons; click
-  the ones it shows to choose again. **Other** takes a number from 2 to 64 and leaves the potentials to what the wires meet.
-- **Spacing**: how far apart they are in an empty place. Type any distance, slide it in steps of 2.5 mm, or click 5, 10 or 20 mm. A new project starts
+- **Wires**: **3 phase** with a tick for each of L1, L2, L3, N and PE; **1 phase** with L1, L2, N and PE; **DC** with +, 0 and −; or
+  **Control**, where you type how many, from 2 to 64. At least two stay ticked.
+- **Spacing**: how far apart they are in an empty place. Type any distance, or slide it in steps of 2.5 mm. A new project starts
   at 10 mm: the setting **Spacing of several wires** (`wire.set_spacing`).
 - **Corners**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
   cross at the turn. **F** changes over while you draw, for the corners from there on.
+- **Potential**: a line for each wire ticked, with the colour and size its potential brings beside it. ECAD goes by the kind of each
+  potential and the order of the list in **Settings ▸ Potentials**, never by its name. Where one fits it is filled in. Where several
+  fit, the line says how many: pick one, and the phases after it are filled in from there, in their order. Where the project has none, take
+  **Add a new one…** and type its name: it is added with the wires, in the same step of undo. **None**, or a line you leave open, draws
+  that wire without one. Control wires take the potential of what they meet.
+- **Wire type**, **Colour** and **Size**: they come from the potential. What you set here instead is by hand on every wire of the set, and
+  the line says **by hand**; empty a box to go back. What neither gives stays blank.
+
+The wires show in their own colours and at their spacing from the first click, in the order of the card, and a change on the card shows
+at once. A wire that starts or ends on one that has a potential already shows that one's colour.
+
+What is by hand is kept on a wire between two connection points. A line with a free end has no wire yet, so it cannot keep it, and the line
+at the top says so.
 
 Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A click
 on a connection point or on another wire finishes them there, and a double-click or Enter where you are, level. Esc takes back the last
-click, and ends the tool once none is left. The choices are there again the next time.
+click, and ends the tool once none is left. The project's choices are there again the next time you take the tool.
 
 - **On a connection point**, the wires take that point and the next ones of the device in order, at their own spacing: the poles of a
   breaker, or the channels of a PLC slot. With more wires than points the rest are free beside them, and the line says so before you click.
@@ -690,8 +706,11 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 - `pointwires {"device": "-X01", "point": "PE", "wires": 6}` says how many wires a point takes, and
   `pointnotused {"device": "-K01", "point": "14"}` marks one that stays empty (`"not_used": false` takes the mark off).
 
-- **Several wires at once:** `multiwire {"points":[[30,250],[230,250]],"kind":"3P+N+PE"}`; `wires`, `potentials`, `spacing` and
-  `turn` (`lanes` or `first_stays`) say the rest.
+- **Several wires at once:** `multiwire {"points":[[30,250],[230,250]],"kind":"DC","conductors":["+","0","-"]}`. `kind` is `3P` (L1, L2, L3
+  and PE unless `conductors` says otherwise), `1P` (L1, N and PE), `DC` (+ and 0) or `control` with `wires`. Where several potentials
+  fit, the call is refused with their names: give `potentials`, one for each wire (null: none). `add_potentials`
+  (`[{"name":"-15V","kind":"dc_minus"}]`) adds them in the same step. `wire_type`, `colour` and `size` are by hand; `spacing` and `turn`
+  (`lanes` or `first_stays`) say the rest. `wire` takes `potential`, `wire_type`, `colour` and `size`.
 
 - **Which points are + and -:** `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go
   back).

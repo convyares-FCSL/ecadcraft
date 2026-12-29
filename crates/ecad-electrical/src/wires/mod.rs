@@ -36,6 +36,7 @@
 //!
 //! This module reads the document and plans ops; it commits nothing itself.
 
+pub mod by_hand;
 pub mod commands;
 pub mod cut_words;
 pub mod dropped;

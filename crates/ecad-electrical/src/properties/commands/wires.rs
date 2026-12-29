@@ -6,7 +6,6 @@
 
 use ecad_model::naming::tag::TAG_KEY;
 use ecad_model::naming::words::Word;
-use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, ObjectRef, Op, Wire, WireId};
 
 use crate::error::{CmdError, msg};
@@ -211,19 +210,12 @@ pub(crate) fn wire_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
     } else if key == SIZE {
         after.size = match value {
             None => None,
-            Some(v) => Some(WireSize::parse(v).ok_or_else(|| {
-                CmdError::refused(format!("{:?} is not a wire size: give mm\u{b2} (2.5) or a gauge (18 AWG).", crate::cables::clip(v)))
-            })?),
+            Some(v) => Some(crate::wires::by_hand::size(v)?),
         };
     } else {
         after.colours = match value {
             None => None,
-            Some(v) => Some(Colours::parse(v).ok_or_else(|| {
-                CmdError::refused(format!(
-                    "{:?} is not a colour list: give 1 to 3 IEC 60757 colours (BU, GN/YE, BLK, Brown).",
-                    crate::cables::clip(v)
-                ))
-            })?),
+            Some(v) => Some(crate::wires::by_hand::colours(v)?),
         };
     }
     Ok(modify(c, w, after))

@@ -131,8 +131,8 @@ const PICTURES: &[Picture] = &[
     page("wires-multi", Project::Demo, |s| {
         s.new_page();
         s.run("place", json!({"symbol": "mcb3", "at": [100, 170], "tag": "Q91"}));
-        s.run("multiwire", json!({"points": [[40, 215], [150, 215]], "kind": "3P+N+PE", "spacing": 5}));
-        s.run("multiwire", json!({"points": [[95, 215], [95, 180]], "kind": "3P", "spacing": 5}));
+        s.run("multiwire", json!({"points": [[40, 215], [150, 215]], "potentials": ["L1", "L2", "L3", "N", "PE"], "spacing": 5}));
+        s.run("multiwire", json!({"points": [[95, 215], [95, 180]], "potentials": ["L1", "L2", "L3"], "spacing": 5}));
         s.crop([50.0, 157.0], [140.0, 222.0])
     }),
     page("references-contact-table", Project::Demo, |s| {

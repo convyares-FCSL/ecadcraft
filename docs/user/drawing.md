@@ -83,6 +83,7 @@ There is one card for every tool, always in the same place.
 - **Enter** and **Cancel** are there when there is an answer to confirm; **Enter** does the same as the key. **Cancel** and the **×** end the tool.
 - **Options**: two to four are buttons side by side; more are a list. Each has its full name, and the letters typed for it at the prompt stay as
   they are.
+- **Wire** and **Multi-wire** have the potential, wire type, colour and size of what you draw next ([Wires](wires.md#several-wires-at-once)).
 - **Typing** goes to the tool without a click into the card: the field shows what you type. Click into a field to change its text.
 
 ## Notes and texts

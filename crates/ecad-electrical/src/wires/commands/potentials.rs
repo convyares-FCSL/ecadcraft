@@ -366,23 +366,35 @@ pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(PotentialId, 
     if let Some(p) = settings.wiring.potential(name) {
         return Ok((p.id, None));
     }
+    let mut after = settings.clone();
+    let row = new_row(&after.wiring, name, None)?;
+    let id = row.id;
+    after.wiring.potentials.push(row);
+    Ok((id, Some(Op::SetProjectSettings { before: settings.clone(), after })))
+}
+
+/// The row of a new potential named `name`: of `kind`, or of the one its name says where that is left out.
+///
+/// # Errors
+/// A name that does not read as a potential.
+fn new_row(table: &wiring::WiringSettings, name: &str, kind: Option<wiring::PotentialKind>) -> Result<wiring::PotentialDef, CmdError> {
     let pname = wiring::valid_value("potential", Some(name.trim()))
         .map_err(|e| CmdError::refused(e.to_string()))?
         .ok_or(CmdError::input("a potential needs a name"))?;
-    let id = settings.wiring.new_potential_id(pname.as_str());
     let prefix = wiring::valid_value("prefix", Some(&format!("{pname}-"))).ok().flatten();
     let said = ecad_model::connectivity::potential_names::said_by(pname.as_str());
-    let mut after = settings.clone();
-    after.wiring.potentials.push(wiring::PotentialDef {
-        id,
+    let kind = kind.or(said.kind);
+    Ok(wiring::PotentialDef {
+        id: table.new_potential_id(pname.as_str()),
         name: pname,
         prefix,
         numbered: true,
-        supply: said.supply,
-        follows_incoming: said.kind == Some(ecad_model::connectivity::wiring::PotentialKind::Pen),
+        // The voltage the name says goes with the kind it says.
+        supply: said.supply.filter(|_| kind == said.kind),
+        follows_incoming: kind == Some(wiring::PotentialKind::Pen),
         checked: true,
         name_at_ends: false,
-        kind: said.kind,
+        kind,
         fed_by: None,
         protected_at: None,
         wire_type: None,
@@ -391,6 +403,22 @@ pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(PotentialId, 
         look: Default::default(),
         test_pulse: None,
         description: None,
-    });
-    Ok((id, Some(Op::SetProjectSettings { before: settings.clone(), after })))
+    })
+}
+
+/// The op that adds the potentials `rows` to the table, each of its kind; `None` with none to add.
+///
+/// # Errors
+/// A name that does not read as a potential, or that a potential has already.
+pub fn add(doc: &Document, rows: &[(&str, wiring::PotentialKind)]) -> Result<Option<Op>, CmdError> {
+    let before = doc.settings();
+    let mut after = before.clone();
+    for (name, kind) in rows {
+        if let Some(p) = after.wiring.potential(name) {
+            return Err(CmdError::refused(format!("There is a potential {} already.", p.name)));
+        }
+        let row = new_row(&after.wiring, name, Some(*kind))?;
+        after.wiring.potentials.push(row);
+    }
+    Ok((!rows.is_empty()).then(|| Op::SetProjectSettings { before: before.clone(), after }))
 }
