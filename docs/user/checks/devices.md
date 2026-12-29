@@ -184,6 +184,29 @@ second main symbol makes one of those, so this comes from a merge only.
 
 **Settings.** None of its own.
 
+## A second coil under one tag
+
+**What it means.** The coil of one relay or contactor is drawn twice. Most often the second coil belongs to another device and was given
+a tag that was taken: the drawing then says that one contactor does the work of two, the BOM has one too few, and the contacts of both
+hang under one coil.
+
+**The rule.** A coil is drawn as an [additional main symbol](../devices.md#additional-main-symbols) of a relay or contactor and shows the
+same connection points as another of its coils (A1 and A2 again). One row for the device, at the second coil; it says where each is.
+
+**Exceptions.** No row for a coil with connection points of its own: the set and reset coils of a latching relay, or the two coils of a
+reversing contactor in one body, drawn as A1–A2 and B1–B2.
+
+**What it leaves out.** Other symbols drawn more than once, such as a CPU, an earth bar or a heater and its sensor. Two coils of which
+neither is the additional one: that is [A device with two heads](#a-device-with-two-heads).
+
+**Fine.** -K05 with its coil at 101/B3. **Not fine.** A coil at 107/C2 given the tag -K05 too: `-K05 has its coil drawn 2 times (101/B3,
+107/C2): is one of them another device's?`.
+
+**To put it right.** Give the second coil a tag of its own, or delete the one that is a repeat. When the device truly has two coils, or its
+coil is shown again on purpose, **Ignore** the row and say why: it stays ignored until another coil is drawn.
+
+**Settings.** None of its own.
+
 ## Additional main symbol without a main symbol
 
 **What it means.** The device's main symbol was deleted, and the ones drawn beside it are left. Its contacts and references have nothing

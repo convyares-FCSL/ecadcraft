@@ -107,6 +107,10 @@ drawn apart from its node, an earth bar drawn at several points. Place the secon
 device's tag (typed at the place prompt, or `place {"symbol": …, "tag": "-E01"}`): it becomes an **additional main symbol** of that device, and the
 command line says so.
 
+A second **coil** is asked about first: `-K05 has a coil already, at 101/B3. Is this a second coil of -K05? [Yes/Choose another]`. Enter
+is **Choose another**, which goes back to the tag. After **Yes** the coil is drawn, the next click makes a new device, and Checks has a
+row until you say it is right ([A second coil under one tag](checks/devices.md#a-second-coil-under-one-tag)).
+
 - The device stays one device: one tag, one BOM line. Its contacts, contact table, references and
   numbering stay with the main symbol.
 - A connection point label the device already has is the **same point**, shown again: an earth bar's

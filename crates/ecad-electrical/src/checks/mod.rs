@@ -60,7 +60,7 @@ mod between_enclosures;
 pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
-mod coils;
+pub mod coils;
 pub(crate) mod devices;
 mod grid;
 pub mod images;
@@ -314,6 +314,7 @@ impl Check {
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
             | Kind::NothingWorksIt
+            | Kind::SecondCoil
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize

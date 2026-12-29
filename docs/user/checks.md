@@ -228,6 +228,7 @@ right**: each topic says what it does not see.
 | [Symbol tied to multiple functions](checks/devices.md#symbol-tied-to-multiple-functions) | `symbol-tied-functions` | Error |
 | [Function or location no longer in the list](checks/devices.md#function-or-location-no-longer-in-the-list) | `designation-missing` | Warning |
 | [A device with two heads](checks/devices.md#a-device-with-two-heads) | `two-heads` | Warning |
+| [A second coil under one tag](checks/devices.md#a-second-coil-under-one-tag) | `second-coil` | Warning |
 | [Additional main symbol without a main symbol](checks/devices.md#additional-main-symbol-without-a-main-symbol) | `additional-alone` | Warning |
 | [Contacts that nothing works](checks/devices.md#contacts-that-nothing-works) | `nothing-works-it` | Warning |
 | [Busbar not drawn](checks/devices.md#busbar-not-drawn) | `busbar-not-drawn` | Note |

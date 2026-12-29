@@ -234,6 +234,8 @@ check_kinds! {
     DesignationMissing = "designation-missing", Devices, Warning, "Function or location no longer in the list";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Devices, Warning, "A device with two heads";
+    /// A coil drawn again under a tag that has one.
+    SecondCoil = "second-coil", Devices, Warning, "A second coil under one tag";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
     AdditionalAlone = "additional-alone", Devices, Warning, "Additional main symbol without a main symbol";
     /// A relay, contactor or solid-state relay with contacts drawn and no coil or input.

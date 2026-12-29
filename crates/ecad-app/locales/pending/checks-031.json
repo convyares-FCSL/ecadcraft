@@ -12,7 +12,9 @@
     },
     "checks.kind.nothing_works_it": "Contacts that nothing works",
     "checks.which.who_has_contacts_but_no_coil": "{who} has contacts but no coil: nothing drawn works them",
-    "checks.which.who_has_contacts_but_no_input": "{who} has contacts but no input: nothing drawn works them"
+    "checks.which.who_has_contacts_but_no_input": "{who} has contacts but no input: nothing drawn works them",
+    "checks.kind.second_coil": "A second coil under one tag",
+    "checks.which.who_has_its_coil_drawn_n_times": "{who} has its coil drawn {n} times ({places}): is one of them another device's?"
   },
   "fr": {
     "inspector.levels.checks_on_selection": "Vérifications sur la sélection",
@@ -27,7 +29,9 @@
     },
     "checks.kind.nothing_works_it": "Contacts que rien n'actionne",
     "checks.which.who_has_contacts_but_no_coil": "{who} a des contacts mais pas de bobine : rien de dessiné ne les actionne",
-    "checks.which.who_has_contacts_but_no_input": "{who} a des contacts mais pas d'entrée : rien de dessiné ne les actionne"
+    "checks.which.who_has_contacts_but_no_input": "{who} a des contacts mais pas d'entrée : rien de dessiné ne les actionne",
+    "checks.kind.second_coil": "Une deuxième bobine sous un même repère",
+    "checks.which.who_has_its_coil_drawn_n_times": "La bobine de {who} est dessinée {n} fois ({places}) : l'une d'elles est-elle celle d'un autre appareil ?"
   },
   "de": {
     "inspector.levels.checks_on_selection": "Prüfungen zur Auswahl",
@@ -42,6 +46,8 @@
     },
     "checks.kind.nothing_works_it": "Kontakte ohne Betätigung",
     "checks.which.who_has_contacts_but_no_coil": "{who} hat Kontakte, aber keine Spule: nichts Gezeichnetes betätigt sie",
-    "checks.which.who_has_contacts_but_no_input": "{who} hat Kontakte, aber keinen Eingang: nichts Gezeichnetes betätigt sie"
+    "checks.which.who_has_contacts_but_no_input": "{who} hat Kontakte, aber keinen Eingang: nichts Gezeichnetes betätigt sie",
+    "checks.kind.second_coil": "Eine zweite Spule unter einem Kennzeichen",
+    "checks.which.who_has_its_coil_drawn_n_times": "Die Spule von {who} ist {n}-mal gezeichnet ({places}): gehört eine davon zu einem anderen Betriebsmittel?"
   }
 }

@@ -81,3 +81,54 @@ fn a_block_worked_by_another_devices_coil_has_no_row() {
     d.run("erase", json!({"handles": [item.hex()]}));
     assert_eq!(d.rows(Kind::NothingWorksIt).len(), 3);
 }
+
+/// A second coil given a tag that has one: a row, which a person who means it ignores.
+#[test]
+fn a_second_coil_under_one_tag_is_a_row_until_it_is_taken_away_or_said_to_be_right() {
+    let mut d = Drawn::new("second-coil");
+    assert_eq!(d.rows(Kind::SecondCoil), Vec::<String>::new(), "the demo has one coil a device");
+    d.place("coil", "K86", [100.0, 200.0]);
+    d.place("no", "K86", [130.0, 200.0]);
+    assert!(d.rows(Kind::SecondCoil).is_empty());
+    let again = d.place("coil", "K86", [160.0, 200.0]);
+    assert_eq!(again["additional"], json!(true));
+    let rows = d.rows(Kind::SecondCoil);
+    assert!(
+        matches!(rows.as_slice(), [r] if r.starts_with("-K86 has its coil drawn 2 times (") && r.ends_with("): is one of them another device's?")),
+        "{rows:?}"
+    );
+    let open = |d: &mut Drawn| d.run("checks", json!({"kinds": ["second-coil"], "limit": 10}))["checks"].as_array().unwrap().clone();
+    let finding = open(&mut d)[0]["finding"].clone();
+    d.run("ignorecheck", json!({"finding": finding, "reason": "The coil is shown again beside the safety relay"}));
+    assert!(open(&mut d).is_empty(), "said to be right");
+    // A third is another question.
+    d.place("coil", "K86", [190.0, 200.0]);
+    assert_eq!(open(&mut d).len(), 1);
+    for _ in 0..3 {
+        d.run("u", json!({}));
+    }
+    assert_eq!(d.rows(Kind::SecondCoil), Vec::<String>::new());
+}
+
+/// A latching relay's reset coil has points of its own, and a heater's sensor is no coil.
+#[test]
+fn a_coil_with_points_of_its_own_and_a_part_drawn_apart_have_no_row() {
+    let mut d = Drawn::new("latching");
+    let coil = ecad_electrical::symbols::catalogue::by_key("coil").unwrap().id.hex();
+    d.run(
+        "symbolnew",
+        json!({
+            "name": "Reset coil", "key": "resetcoil", "from": coil,
+            "graphics": [{"kind": "polyline", "vertices": [[-5, -2], [5, -2], [5, 2], [-5, 2]], "closed": true}],
+            "points": [{"key": "B1", "label": "B1", "at": [0, 5]}, {"key": "B2", "label": "B2", "at": [0, -5]}],
+            "slots": [{"text": "tag", "at": [-8, 0]}],
+            "defaults": {"prefix": "K"},
+        }),
+    );
+    let k = d.place("coil", "K87", [100.0, 200.0]);
+    let reset = d.place("resetcoil", "K87", [140.0, 200.0]);
+    assert_eq!((device(&reset), reset["additional"].clone()), (device(&k), json!(true)));
+    d.place("heater", "E87", [200.0, 200.0]);
+    d.place("tc", "E87", [240.0, 200.0]);
+    assert_eq!(d.rows(Kind::SecondCoil), Vec::<String>::new());
+}
