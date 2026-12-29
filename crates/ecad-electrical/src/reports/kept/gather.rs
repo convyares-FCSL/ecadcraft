@@ -142,8 +142,9 @@ impl ReportModels {
         let draw = cx.draws.draw(doc, w);
         let cross_section = draw.size_text();
         let colour = draw.colour_text();
-        let colour_own = draw.colour.as_ref().is_some_and(|v| v.1 == WireFrom::Hand);
-        let cross_section_own = draw.cross_section.as_ref().is_some_and(|v| v.1 == WireFrom::Hand);
+        let own = !ecad_model::connectivity::wiring::is_core(doc, w);
+        let of_type = draw.wire_type.is_some().then(|| draw.from.unwrap_or(WireFrom::Hand));
+        let taken = [of_type, draw.colour.as_ref().map(|v| v.1), draw.cross_section.map(|v| v.1)].map(|f| f.filter(|_| own));
         let wire_type = draw.wire_type.clone().map(|id| {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
@@ -178,8 +179,7 @@ impl ReportModels {
             colour,
             potential,
             wire_type,
-            colour_own,
-            cross_section_own,
+            taken,
             part,
             length: cond.length.map(|l| Qty(l.0)),
             ferrule: None,

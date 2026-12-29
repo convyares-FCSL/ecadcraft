@@ -104,8 +104,11 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
 /// Where a value nobody typed on the object comes from: a datasheet value is worked out, any other is the project's.
 fn origin(row: &Row) -> &'static str {
     match row.place {
+        _ if row.by_hand => tr!("wires.taken.by_hand"),
         _ if !row.inherited => "",
         DevicePlace::Panel => crate::text::label("auto"),
+        // A wire's says in its value which potential it is from.
+        _ if ["size", "colours"].contains(&row.key.as_str()) => "",
         _ => tr!("inspector.device.from_project"),
     }
 }
@@ -128,6 +131,22 @@ pub(crate) fn text_label(row: &Row) -> String {
         ecad_electrical::properties::RowKind::Text(k, _) => k.shown_name(),
         ecad_electrical::properties::RowKind::Value => row.label.clone(),
     }
+}
+
+/// The stable id of the link that gives a wire's own value `key` back to its potential.
+pub fn give_back_id(key: &str) -> String {
+    format!("ecad.inspector.{key}.give_back")
+}
+
+/// The link under a wire's own value that gives it back to its potential; whether it was clicked.
+pub(crate) fn give_back(ui: &mut egui::Ui, key: &str) -> bool {
+    let row = ui.horizontal(|ui| {
+        ui.add_space(w::LABEL_W);
+        let r = ecad_widgets::control::link(ui, tr!("wires.taken.give_back"));
+        ecad_widgets::prim::author_id(&r, &give_back_id(key));
+        r.clicked()
+    });
+    row.inner
 }
 
 /// Whether `r` is a wire's own type, which is in its Wire section.
@@ -160,6 +179,9 @@ fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, with_texts: bool, ou
                 arrow_symbol(ui, insp, sh, s, row, out);
             } else if s.kind != SectionKind::Page || !page_fields::choice(ui, insp, &row.key, writable, out) {
                 fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
+                if row.by_hand && writable && give_back(ui, &row.key) {
+                    sh.edits.extend(s.target.clone().map(|t| (t, row.key.clone(), None)));
+                }
             }
         }
         if s.kind == SectionKind::Wire {

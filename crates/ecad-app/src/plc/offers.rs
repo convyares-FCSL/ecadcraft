@@ -44,7 +44,7 @@ pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
             group: group(g).into(),
             text: type_words(&t),
             value: word.into(),
-            swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| h.shown()),
+            swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| (h.shown(), None)),
         })
         .collect();
     PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), typed: None }
@@ -83,7 +83,7 @@ pub(crate) fn kinds(colours: &Colours, now: Option<ChannelKind>) -> PickList {
             let text = crate::text::label(ecad_electrical::plc::signals::kind_name(*k));
             let code = kind_code(*k);
             let text = if ty.body().is_some() { format!("{code} \u{b7} {text}") } else { text.to_string() };
-            PickItem { group: String::new(), text, value: code.into(), swatch: colours.hue(ty).map(|h| h.shown()) }
+            PickItem { group: String::new(), text, value: code.into(), swatch: colours.hue(ty).map(|h| (h.shown(), None)) }
         })
         .collect();
     PickList { items, own: own().filter(|_| now != Some(ChannelKind::IoLink)), find: tr!("plc.offers.find_a_channel_type").into(), typed: None }

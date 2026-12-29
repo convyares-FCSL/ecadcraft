@@ -481,8 +481,8 @@ fn a_wires_properties_show_and_edit_its_net() {
     assert!(pot.value == "24V (reference)" && pot.inherited, "{pot:?}");
     let cs = row(&v, "size");
     // They are its potential's.
-    assert!(cs.value == "0.5 (from potential 24V)" && cs.inherited, "{cs:?}");
-    assert_eq!(row(&v, "colours").value, "BU (from potential 24V)");
+    assert!(cs.value == "0.5 (from 24V)" && cs.inherited, "{cs:?}");
+    assert_eq!(row(&v, "colours").value, "BU (from 24V)");
     assert!(row(&v, "net").value.starts_with("1 wire"), "{v:?}");
     let target = v.sections[0].target.clone().unwrap();
     // Each edit through the line the panel sends.
@@ -506,7 +506,7 @@ fn a_wires_properties_show_and_edit_its_net() {
     let c = row(&view(&mut h, a), "colours");
     assert!(c.value == "RD" && !c.inherited, "{c:?}");
     send(&mut h, "colours", None);
-    assert_eq!(row(&view(&mut h, a), "colours").value, "BU (from potential 0V)", "empty returns to the default");
+    assert_eq!(row(&view(&mut h, a), "colours").value, "BU (from 0V)", "empty returns to the default");
     // Joining b into a's net elsewhere changes a's Net block; the change meets its dependencies.
     let v = view(&mut h, a);
     let n = h.p(|p| p.change_count());

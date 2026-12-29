@@ -385,13 +385,17 @@ lines are drawn. Each wire of the potential takes them.
 
 - **Type, colour and size are each on their own.** One you set on a wire by hand stays; the others still come from the
   potential. Blank at both is blank: nothing is assumed.
-- Properties says where a value comes from: `Panel wire (from potential 24V)`.
+- Properties and Wiring ▸ Wires say for each where it comes from: `Panel wire (from 24V)`, or `1 mm² (by hand)` for one of the
+  wire's own.
+- **To give one back to the potential:** in Properties, **Take its potential's** under the value; in Wiring ▸ Wires, open the cell
+  (Enter, F2 or a double-click) and pick it at the top of the list. The same lists set another by hand. From the command line:
+  `setprop` with `"value": null` for `size` and `colours`, and `wiretype` with `"value": null`.
 - **A wire past a contact, a fuse or a breaker**, with no potential of its own, takes those of the potential that feeds it:
   `Panel wire (from L1, which feeds it)`. Fed by two potentials it takes none.
 - Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand. ECAD asks first and says how
   many: `24V: 40 wires on 6 pages change from 0.5 to 0.75 mm². 3 set by hand stay.` The wires past a contact, a fuse or a breaker are
   counted too. **Yes** changes them, in one step to undo; **No** leaves everything as it was. Where no wire would change it asks nothing.
-- It asks when you type a **Smallest size**, when you merge a potential into one with another wire, and when you delete a wire type a
+- It asks when you pick a wire type, a colour, a size or a line, when you merge a potential into one with another wire, and when you delete a wire type a
   potential takes and pick another in its place. If the project is changed by an agent or another window while it asks, **Yes** does
   nothing and says so: make the change again.
 - A command, also an agent's, asks nothing and answers with the same numbers, as `rewired`.
@@ -411,8 +415,23 @@ A new project has a wire for each potential it starts with, all of the type **Pa
 | PE | GN/YE | 2.5 | in its colour |
 | 24V, 0V | BU | 0.5 | in its colour |
 
-A potential you add has none until you say. For now the table shows the smallest size; the wire type, colour and look are set
-[from the command line](#command-window).
+A potential you add has none until you say.
+
+**To say which wire it takes:** Wiring ▸ Potentials, pick the potential, and in Properties open **Its wires**. The wire type, the
+colour and the line are picked in the table's own cells too.
+
+| | What you pick from |
+| --- | --- |
+| **Wire type** | The project's wire types, or none |
+| **Colour** | The colours the wire type has in that size first, then every other one. **Custom** takes any mix, such as `BU/WH` |
+| **Smallest size** | The sizes of the wire type, or any you type |
+| **Line pattern** | Continuous, dashed or dash-dot |
+| **Line thickness** | From 0.13 to 2 mm, or any you type |
+| **Line colour** | Black, the wire's own colour, or one colour |
+| **Labels**, **Label place** | One per net, every wire or none; above the line or in it |
+
+A part of the line left blank is as the wire type has it, and the row says so: `from Panel wire`, `from the project`, or `built-in`
+where neither says one. The first item of each list makes it blank again.
 
 ### Test pulses
 
@@ -422,7 +441,11 @@ that it **expects** one. The pulse has a name (`T1`) and the device it comes fro
 device. `T1` of `-K3` and `T1` of `-K5` are two pulses. A safety potential can say its pulse too, for a circuit whose output is
 not drawn.
 
-Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. For now a pulse is set
+**A safety potential's pulse** is picked in Wiring ▸ Potentials, in Properties under **Its wires**: none, one the project already has,
+or one you type (`T1`, or `T1, -K3` with the device that sends it). Where an output drawn on the potential gives the pulse, that one is
+shown as from the drawing, and nothing is stored.
+
+Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. For now the pulse of a point or a channel is set
 [from the command line](#command-window) only, no panel shows it and no check compares two of them.
 
 ### Leaving a potential out
@@ -432,7 +455,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Smallest size, Kind (picked from the list above or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Wire type, Colour, Smallest size, Line pattern, Name at open ends (a toggle), Kind (picked from the list above or
 `none`, which is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -661,8 +684,8 @@ nets**.
   `24V · 9` (its name and how many wires); its arrow folds it. The wires with none come last.
 - **Search** looks in all the wire list's columns, shown or not (a cable's name finds its cores), and in Rating and Status. The
   count then reads `15 of 37 wires`.
-- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
-  Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
+- **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size and
+  Wire type (each with [where it comes from](#the-wire-a-potential-takes), and picked here), Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule of its size in its
   [wire type](styles.md#wire-types), by its part number, a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its

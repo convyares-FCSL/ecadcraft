@@ -613,6 +613,7 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
         place: crate::properties::DevicePlace::Notes,
         says: Vec::new(),
         below: None,
+        by_hand: false,
     };
     if let Some(own) = edit::node_of(doc, c) {
         let (first, n) = node::slot_range(doc, c);
@@ -889,6 +890,7 @@ pub(crate) fn channel_rows(
         place: crate::properties::DevicePlace::Notes,
         says: Vec::new(),
         below: None,
+        by_hand: false,
     };
     rows.push(row(format!("plc.channel#{i}"), "Channel", (i + first).to_string(), false, false));
     let own = edit::slot_of(doc, c).and_then(|m| m.channel(i));

@@ -4,11 +4,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_app::settings::potentials::{MERGE, NAME, SMALLEST_SIZE};
+use ecad_app::inspector::give_back_id;
+use ecad_app::settings::potential_wire::{LABELS, LINE_COLOUR, TEST_PULSE, THICKNESS, author};
+use ecad_app::settings::potentials::{COLOUR, KIND, LINE, MERGE, NAME, SMALLEST_SIZE, WIRE_TYPE};
 use ecad_app::shell::sure::{DIALOG, NO, YES};
 use ecad_electrical::styles::wire::{WireDraw, WireDraws};
-use ecad_model::{PageId, WireId};
-use ecad_widgets::table::ColumnId;
+use ecad_model::connectivity::wiring::PotentialDef;
+use ecad_model::geometry::units::Mm;
+use ecad_model::{PageId, WireId, Word};
+use ecad_widgets::table::{Cell, ColumnId, TableSource as _};
 use eframe::egui::Key;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
@@ -17,6 +21,7 @@ use super::protected_incoming::{potential, with_potentials};
 use super::rating::H;
 use super::volt_drop::{demo, run};
 use super::ways_to_a_load::{contact, lamp, line};
+use crate::cables::worst_line::pin;
 use crate::canvas::mouse::{Deltas, doc, head};
 use crate::common::{ById, has_key};
 
@@ -223,4 +228,273 @@ fn counting_reads_the_potentials_own_wires() {
     line(h, &[[200.0, 250.0], [240.0, 250.0]], Some("24V")).unwrap();
     potential(h, "24V", &json!({"description": "Control"})).unwrap();
     assert_eq!(counted(h) - before, 2 * own, "a wire drawn, and another field");
+}
+
+/// The potential `name` picked in Wiring ▸ Potentials, with Properties beside the table.
+fn picked(h: &mut H, name: &str) {
+    h.state_mut().open_potentials();
+    h.run_steps(6);
+    let p = &mut h.state_mut().settings.potentials;
+    let k = p.source.rows.iter().position(|r| r.name.as_str() == name).unwrap();
+    p.table.selection.click(k);
+    h.run_steps(4);
+}
+
+/// `value` picked for part `col` in the panel of the potential picked.
+fn pick(h: &mut H, col: ColumnId, value: &str) {
+    h.get_by_id(&author(col)).click();
+    h.run_steps(3);
+    h.get_by_id(&format!("{}.{value}", author(col))).click();
+    h.run_steps(4);
+}
+
+/// A value of the person's own typed for part `col`.
+fn own(h: &mut H, col: ColumnId, value: &str) {
+    h.get_by_id(&author(col)).click();
+    h.run_steps(3);
+    h.get_by_id(&format!("{}.find", author(col))).type_text(value);
+    h.run_steps(2);
+    h.get_by_id(&format!("{}.own", author(col))).click();
+    h.run_steps(4);
+}
+
+fn row(h: &mut H, name: &str) -> PotentialDef {
+    doc(h).settings().wiring.potential(name).unwrap().clone()
+}
+
+/// The panel's picks (docs/user/wires.md, "The wire a potential takes"): its type, its colour and its look each ask first,
+/// and Yes is one step.
+#[test]
+fn the_type_colour_and_look_picked_in_the_panel_ask_first() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    circuit(h);
+    let id = run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Control wire"}))["id"].as_str().unwrap().to_string();
+    picked(h, "24V");
+    for (col, value) in [(WIRE_TYPE, id.as_str()), (COLOUR, "OG"), (LINE, "dashed"), (THICKNESS, "0.7 mm"), (LINE_COLOUR, "ink"), (LABELS, "none")] {
+        let (before, was) = (head(h), drawn(h));
+        pick(h, col, value);
+        assert!(has_key(h, DIALOG), "{value}: it asks");
+        assert_eq!(head(h), before, "{value}: asking records nothing");
+        answer(h, NO);
+        assert_eq!((head(h), changed(h, &was)), (before, (0, 0)), "{value}: No");
+        pick(h, col, value);
+        answer(h, YES);
+        assert_eq!(head(h), before + 1, "{value}: one step");
+        assert!(changed(h, &was).0 > 2, "{value}: its wires follow");
+    }
+    let r = row(h, "24V");
+    assert_eq!(r.wire_type.as_ref().map(ecad_model::StyleRef::text), Some(id));
+    assert_eq!(r.colours.as_ref().map(ToString::to_string).as_deref(), Some("OG"));
+    let look = (r.look.line_type.map(Word::word), r.look.line_weight, r.look.line_colour.map(|c| c.word()), r.look.label_rule.map(Word::word));
+    assert_eq!(look, (Some("dashed"), Some(Mm(0.7)), Some("ink"), Some("none")));
+    // The one that holds already changes nothing.
+    let before = head(h);
+    pick(h, COLOUR, "OG");
+    assert!(!has_key(h, DIALOG) && head(h) == before);
+    // Blank again, and the table says where the pattern comes from.
+    pick(h, LINE, "");
+    answer(h, YES);
+    assert_eq!(row(h, "24V").look.line_type, None);
+    let s = &h.state().settings.potentials.source;
+    let k = s.rows.iter().position(|r| r.name.as_str() == "24V").unwrap();
+    assert_eq!(s.cell(k, LINE), Cell::Input("continuous (from Control wire)".into()), "where a blank one comes from");
+}
+
+/// A colour and a size the wire type does not have stay possible, and a value that is none is said beside the picks.
+#[test]
+fn a_value_of_ones_own_is_typed_in_the_panel() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    with_potentials(h, "", &json!({}), &[json!({"name": "SPARE"})]).unwrap();
+    picked(h, "SPARE");
+    own(h, COLOUR, "BU/WH");
+    own(h, SMALLEST_SIZE, "4");
+    own(h, THICKNESS, "0,6");
+    let r = row(h, "SPARE");
+    let own_values = (r.colours.map(|c| c.to_string()), r.smallest_size.map(|s| s.to_string()), r.look.line_weight);
+    assert_eq!(own_values, (Some("BU/WH".into()), Some("4".into()), Some(Mm(0.6))));
+    let before = head(h);
+    own(h, THICKNESS, "thick");
+    assert_eq!(head(h), before);
+    assert!(h.query_all_by_label_contains("thick is not a thickness in mm").next().is_some());
+}
+
+/// A safety potential's test pulse: none, one said in the project, or one typed. No other kind has one, and a potential
+/// that is safety no more keeps none.
+#[test]
+fn a_safety_potentials_test_pulse_is_picked_in_the_panel() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let of = |name: &str| json!({"name": name, "kind": "safety"});
+    let known = json!({"name": "T1"});
+    with_potentials(h, "", &json!({}), &[of("S1"), json!({"name": "S2", "kind": "safety", "test_pulse": known}), json!({"name": "PLAIN"})]).unwrap();
+    picked(h, "PLAIN");
+    assert!(!has_key(h, &author(TEST_PULSE)));
+    picked(h, "S1");
+    pick(h, TEST_PULSE, "T1");
+    assert_eq!(row(h, "S1").test_pulse.map(|p| p.name.to_string()).as_deref(), Some("T1"));
+    pick(h, TEST_PULSE, "");
+    assert_eq!(row(h, "S1").test_pulse, None);
+    own(h, TEST_PULSE, "T7");
+    assert_eq!(row(h, "S1").test_pulse.map(|p| p.name.to_string()).as_deref(), Some("T7"));
+    typed(h, "S1", KIND, "Control");
+    assert_eq!(row(h, "S1").test_pulse, None);
+}
+
+/// Where an output drawn on the potential gives its pulse, the panel shows that one, offers no pick and stores nothing.
+#[test]
+fn a_test_pulse_an_output_gives_is_shown_and_not_stored() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    with_potentials(h, "", &json!({}), &[json!({"name": "S1", "kind": "safety"})]).unwrap();
+    let page: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Safety"}))["page"].clone()).unwrap();
+    run(h, "openpage", json!({"page": page.hex()}));
+    let k = contact(h, page, "K96", [70.0, 200.0]);
+    let x1 = lamp(h, page, "H96", [70.0, 140.0], "1");
+    line(h, &[k[1], x1], Some("S1")).unwrap();
+    run(h, "testpulse", json!({"device": "-K96", "point": "14", "use": "gives", "name": "T9"}));
+    picked(h, "S1");
+    assert!(h.query_all_by_label_contains("T9 of -K96").next().is_some() || h.query_all_by_value("T9 of -K96").next().is_some());
+    assert!(!has_key(h, &author(TEST_PULSE)));
+    assert_eq!(row(h, "S1").test_pulse, None);
+}
+
+/// The wire selected on its page, with Properties beside it.
+fn selected(h: &mut H, w: WireId) {
+    let page = *ecad_electrical::wires::routes::wire_pages(&doc(h), w).iter().next().unwrap();
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
+    h.state_mut().show_page(page).unwrap();
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Device);
+    h.run_steps(4);
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let item = p
+        .read(&mut t.cad.session, |p, _| {
+            let (item, _) = ecad_model::connectivity::derive::route_on_page(p.ledger.document(), w, page).unwrap();
+            p.pages[&page].map.item(item).unwrap()
+        })
+        .unwrap();
+    t.cad.session.set_selection(vec![item]);
+    h.run_steps(6);
+}
+
+/// Cell `col` of wire `w` in Wiring ▸ Wires.
+fn cell(h: &mut H, w: WireId, col: ColumnId) -> String {
+    super::rating::show(h, ecad_app::shell::ListsView::Wires);
+    let s = &h.state().dialogs.reports.as_ref().unwrap().wires.source;
+    let k = s.ids.iter().position(|x| *x == w).unwrap();
+    match s.cell(k, col) {
+        Cell::Input(t) | Cell::Text(t) | Cell::Colour(_, t) => t,
+        c => panic!("{c:?}"),
+    }
+}
+
+/// `value` picked in cell `col` of wire `w` by the words of its row in the list.
+fn pick_in_wires(h: &mut H, w: WireId, col: ColumnId, words: &str) {
+    super::rating::show(h, ecad_app::shell::ListsView::Wires);
+    let v = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
+    let k = v.source.ids.iter().position(|x| *x == w).unwrap();
+    v.table.go_to(&v.source, &[k]);
+    assert!(v.table.start_edit(&v.source, k, col));
+    h.run_steps(4);
+    h.get_by_label(words).click();
+    h.run_steps(4);
+}
+
+/// Each of a wire's type, colour and size says where it comes from, in Wiring ▸ Wires and in Properties
+/// (docs/user/wires.md, "The wire a potential takes"); one by hand is given back by mouse and by command.
+#[test]
+fn a_wire_says_where_each_value_comes_from_and_gives_one_back() {
+    use ecad_app::wires::list::{COLOUR, SIZE, WIRE_TYPE};
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let (past, by_hand) = circuit(h);
+    let of = |h: &mut H, w: WireId| [WIRE_TYPE, COLOUR, SIZE].map(|c| cell(h, w, c));
+    assert_eq!(of(h, by_hand), ["Panel wire (from 24V)", "BU (from 24V)", "1 mm\u{b2} (by hand)"]);
+    let fed = ["Panel wire (from 24V, which feeds it)", "BU (from 24V, which feeds it)", "0.5 mm\u{b2} (from 24V, which feeds it)"];
+    assert_eq!(of(h, past), fed);
+
+    // In the table: given back, then another by hand.
+    let back = "Take its potential's";
+    let before = head(h);
+    pick_in_wires(h, by_hand, SIZE, back);
+    assert_eq!((head(h), cell(h, by_hand, SIZE).as_str()), (before + 1, "0.5 mm\u{b2} (from 24V)"));
+    let id = run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Control wire"}))["id"].as_str().unwrap().to_string();
+    pick_in_wires(h, by_hand, WIRE_TYPE, "Control wire");
+    assert_eq!(cell(h, by_hand, WIRE_TYPE), "Control wire (by hand)");
+    pick_in_wires(h, by_hand, COLOUR, "OG");
+    assert_eq!(cell(h, by_hand, COLOUR), "OG (by hand)");
+
+    // In Properties: a link under each value by hand, and none under one that is its potential's.
+    selected(h, by_hand);
+    assert!(!has_key(h, &give_back_id("size")));
+    let shown = |h: &H| h.state().settings.inspector.rows.iter().find(|r| r.key == "wire.type").map(|r| r.value.clone());
+    assert_eq!(shown(h).as_deref(), Some("Control wire (by hand)"));
+    for key in ["colours", "wire.type"] {
+        h.get_by_id(&give_back_id(key)).scroll_to_me();
+        h.run_steps(6);
+        h.get_by_id(&give_back_id(key)).click();
+        h.run_steps(6);
+        assert!(!has_key(h, &give_back_id(key)), "{key}");
+    }
+    assert_eq!(shown(h).as_deref(), Some("Panel wire (from 24V)"));
+    let given = ["Panel wire (from 24V)", "BU (from 24V)", "0.5 mm\u{b2} (from 24V)"];
+    assert_eq!(of(h, by_hand), given);
+
+    // By command.
+    run(h, "wiretype", json!({"wire": by_hand.hex(), "value": id}));
+    run(h, "setprop", json!({"wire": by_hand.hex(), "key": "colours", "value": "OG"}));
+    assert_eq!(of(h, by_hand)[..2], ["Control wire (by hand)", "OG (by hand)"]);
+    run(h, "wiretype", json!({"wire": by_hand.hex(), "value": null}));
+    run(h, "setprop", json!({"wire": by_hand.hex(), "key": "colours", "value": null}));
+    assert_eq!(of(h, by_hand), given);
+}
+
+/// Pictures of the potential's panel and of three wires, to `$ECAD_TESTER_SHOTS` when it is set.
+#[test]
+fn pictures_of_a_potentials_wire_and_where_a_wires_values_come_from() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = demo(deltas.clone());
+    let h = &mut h;
+    let (_, by_hand) = circuit(h);
+    // Past the breaker -Q96, which L1 feeds.
+    let page = *doc(h).page_order().last().unwrap();
+    run(h, "place", json!({"symbol": "mcb1", "at": [230.0, 200.0], "tag": "Q96"}));
+    let q = ["1", "2"].map(|l| pin(h, page, "Q96", l));
+    let ends = [[q[0][0], 250.0], [q[1][0], 140.0]];
+    for at in ends {
+        run(h, "place", json!({"symbol": "terminal_block", "at": at}));
+    }
+    line(h, &[ends[0], q[0]], Some("L1")).unwrap();
+    let fed = line(h, &[q[1], ends[1]], None).unwrap();
+    let safety = json!({"name": "S1", "kind": "safety", "test_pulse": {"name": "T1"}});
+    with_potentials(h, "", &json!({}), &[safety]).unwrap();
+    for (w, tall) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        h.set_size(eframe::egui::vec2(w, tall));
+        let take = |h: &mut H, name: &str| {
+            h.run_steps(6);
+            let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(format!("{name}-{w}x{tall}.png")));
+        };
+        for name in ["24V", "S1"] {
+            picked(h, name);
+            take(h, &format!("potential-{name}"));
+        }
+        picked(h, "24V");
+        h.get_by_id(&author(COLOUR)).click();
+        take(h, "potential-24V-colour");
+        h.key_press(Key::Escape);
+        selected(h, by_hand);
+        take(h, "wire-by-hand");
+        selected(h, fed);
+        take(h, "wire-past-a-breaker");
+        h.get_by_id("ecad.inspector.style.wire.type").scroll_to_me();
+        take(h, "wire-past-a-breaker-type");
+        let _ = cell(h, by_hand, ecad_app::wires::list::SIZE);
+        let v = &mut h.state_mut().dialogs.reports.as_mut().unwrap().wires;
+        let k = v.source.ids.iter().position(|x| *x == by_hand).unwrap();
+        v.table.go_to(&v.source, &[k]);
+        take(h, "wires");
+    }
 }
