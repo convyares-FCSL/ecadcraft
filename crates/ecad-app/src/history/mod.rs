@@ -1,5 +1,6 @@
 //! History.
 
+pub mod days;
 pub mod lines;
 pub mod merge_dialog;
 pub mod panel;
