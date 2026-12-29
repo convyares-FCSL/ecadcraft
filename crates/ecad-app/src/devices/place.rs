@@ -140,6 +140,7 @@ impl App {
             self.cad.session.cancel();
         }
         self.shell.tools.placing.symbol = symbol;
+        self.shell.tools.placing.own = None;
         let answers = [Input::Keyword(ecad_engine::devices::ONE_SYMBOL.into()), Input::Text(d.hex()), Input::Text(key.to_string())];
         let r =
             self.cad.session.start("place").and_then(|()| answers.into_iter().try_for_each(|a| self.cad.session.input(a))).map_err(|e| e.to_string());

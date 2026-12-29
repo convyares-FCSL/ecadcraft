@@ -22,8 +22,8 @@ use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
 use crate::circuits::RatedSubject;
 use crate::circuits::kept::Kept;
-use crate::circuits::load_tree::LoadTree;
 use crate::circuits::paths::Paths;
+use crate::circuits::power_checks::Rows;
 use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use ecad_model::look::Look;
@@ -112,7 +112,7 @@ impl Checks {
     /// The whole list, computed from scratch (open, reload, first show), its rating rows from the
     /// kept rating results `rating`, its Power and Heat rows from the load tree `power`.
     pub fn build_with(
-        doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &LoadTree,
+        doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, rating: &Kept, power: &PowerView,
         plc: &crate::plc::kept::Plc,
     ) -> Self {
         let mut ch = Checks { off: ecad_model::document::sheet::checks_off_pages(doc), choice: Choice::of(doc), ..Checks::default() };
@@ -181,8 +181,8 @@ impl Checks {
             ch.set(Key::Rating(r.subject), crate::circuits::rows::rows(doc, r));
         }
         ch.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, rating));
-        ch.set_load_drops(crate::circuits::load_drop::all(doc, power, rating));
-        ch.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power));
+        ch.set_load_drops(crate::circuits::load_drop::all(doc, power.tree(), rating));
+        ch.set_power(&mut places, power, true, &BTreeSet::new());
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
         ch.read_bought(doc, super::bought::Scope::build(), &BTreeSet::new(), plc);
@@ -353,6 +353,33 @@ impl Checks {
         }
     }
 
+    /// Set the Power and Heat rows that the last update of `power` reached, and those of `devices`; or every one.
+    fn set_power(&mut self, places: &mut Places<'_>, power: &PowerView, all: bool, devices: &BTreeSet<DeviceId>) {
+        let (doc, rows, reached) = (places.doc(), power.rows(), power.reached_rows());
+        let all = all || reached.all;
+        if !all && !reached.any() && devices.is_empty() {
+            return;
+        }
+        let keys = if all {
+            let had = self.keys_in(Key::PowerOf(DeviceId(0))..=Key::PowerOf(DeviceId(u128::MAX)));
+            let had = had.chain(self.keys_in(Key::Heat(EnclosureId(0))..=Key::Heat(EnclosureId(u128::MAX))));
+            had.chain(Rows::every_key(doc)).collect()
+        } else {
+            rows.keys(reached, devices)
+        };
+        for key in keys {
+            let made = match key {
+                Key::PowerOf(c) => rows.of_device(places, c),
+                Key::Heat(e) => rows.of_enclosure(doc, e),
+                _ => continue,
+            };
+            if !made.is_empty() || self.by_key.contains_key(&key) {
+                self.set(key, made);
+            }
+        }
+        self.set(Key::Power, rows.of_project(doc));
+    }
+
     /// How many loads had their volt drop from the supply read, since the list was built.
     pub fn load_drops_read(&self) -> u64 {
         self.load_drops_read
@@ -508,7 +535,7 @@ impl Checks {
             let lost = std::mem::take(&mut self.lost);
             let marked = self.take_mark();
             let pages = marked.as_ref().map_or_else(|| self.by_key.get(&Key::ReportPages), |m| m.rows.get(&Key::ReportPages)).cloned();
-            let built = Checks::build_with(doc, tol, m, registry, kept, power.tree(), plc);
+            let built = Checks::build_with(doc, tol, m, registry, kept, power, plc);
             *self = Checks {
                 revision: self.revision + 1,
                 changed: self.changed + 1,
@@ -778,9 +805,7 @@ impl Checks {
         if scope.panel {
             self.set(Key::PartViews, crate::panel::from_3d::rows::lost_views(doc, &self.lost));
         }
-        if scope.power || power.reached() {
-            self.set(Key::Power, crate::circuits::power_checks::checks_of(doc, power.tree(), power.sums(doc)));
-        }
+        self.set_power(&mut places, power, scope.power, &scope.devices);
         self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc);
         self.texts_behind.extend(scope.pages_of_texts(doc));
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);

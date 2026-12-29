@@ -418,6 +418,8 @@ pub struct ShellState {
     pub wire_set: ecad_engine::wires::multi::Choice,
     /// Where the tool card stands and how large it is.
     pub tool_card: crate::shell::tool_card::Kept,
+    /// The person's favourite symbols, in every project, in the order they were added.
+    pub favourites: Vec<ecad_model::naming::prefix::SymbolId>,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -529,6 +531,7 @@ impl Default for ShellState {
             last_export: Default::default(),
             wire_set: Default::default(),
             tool_card: Default::default(),
+            favourites: Vec::new(),
             bar_drag: None,
             right_tab: RightTab::Device,
             companion: None,

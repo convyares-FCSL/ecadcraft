@@ -192,7 +192,7 @@ pub struct NewParams {
     /// Groups of point keys joined inside the device (absent: as the symbol it is made from joins them).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
-    /// The definition it is copied from (a built-in).
+    /// The definition it is copied from (a built-in, or a symbol of the project).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<DefinitionId>,
 }

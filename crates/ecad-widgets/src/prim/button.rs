@@ -125,6 +125,7 @@ pub struct IconButton<'a> {
     icon: Icon,
     label: &'a str,
     selected: bool,
+    soft: bool,
     tool: bool,
     disabled: Option<&'a str>,
     look: Look,
@@ -132,11 +133,16 @@ pub struct IconButton<'a> {
 
 impl<'a> IconButton<'a> {
     pub fn new(icon: Icon, label: &'a str) -> Self {
-        Self { icon, label, selected: false, tool: false, disabled: None, look: Look::Auto }
+        Self { icon, label, selected: false, soft: false, tool: false, disabled: None, look: Look::Auto }
     }
     /// Drawn selected (the active tool or mode): accent ground, white icon.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+    /// Selected, it is lit softly: one of a few beside each other of which several are on at a time.
+    pub fn soft(mut self) -> Self {
+        self.soft = true;
         self
     }
     /// The tool strip's size: a 36 px square with a 20 px icon (else 28 px with 16 px).
@@ -170,6 +176,8 @@ impl Widget for IconButton<'_> {
                 (enabled && self.look.hovered(&response), enabled && self.look.pressed(&response), self.look.focused(&response));
             let (fill, ink) = if !enabled {
                 (None, s.text_3)
+            } else if self.selected && self.soft {
+                (Some(s.accent_soft), s.accent_text)
             } else if self.selected {
                 (Some(s.accent), s.on_accent)
             } else if pressed {

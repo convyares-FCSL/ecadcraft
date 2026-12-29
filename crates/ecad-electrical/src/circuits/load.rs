@@ -111,7 +111,9 @@ impl Past {
 
 /// What the load tree says of each net: the current drawn through it, whether that is all of it, and the supply its
 /// loads are connected to; and what each device draws.
-#[derive(Debug, Clone, Default, PartialEq)]
+///
+/// It is as large as the project, so it cannot be cloned: a change is followed in place.
+#[derive(Debug, Default, PartialEq)]
 pub struct NetLoads {
     past: BTreeMap<NetKey, Past>,
     /// Of each net of several wires, what each wire of it carries. A wire that is not there may carry all the net does.
@@ -583,6 +585,33 @@ pub(super) struct Reach {
     pub(super) back: Touched,
 }
 
+/// What an update made another of the currents.
+#[derive(Debug, Default)]
+pub(super) struct Changed {
+    /// The nets of which something else is said, or of a wire on them.
+    pub(super) nets: BTreeSet<NetKey>,
+    /// The wires that are the return of something else, or that another current comes back by.
+    pub(super) back: BTreeSet<WireId>,
+    /// The devices that draw another current.
+    pub(super) drawn: BTreeSet<DeviceId>,
+    /// An enclosure has another temperature inside.
+    pub(super) inside: bool,
+}
+
+impl Changed {
+    pub(super) fn extend(&mut self, other: Changed) {
+        self.nets.extend(other.nets);
+        self.back.extend(other.back);
+        self.drawn.extend(other.drawn);
+        self.inside |= other.inside;
+    }
+
+    /// What `now` has other than `was`, both gone through: for what is worked out whole.
+    pub(super) fn between(doc: &Document, now: &NetLoads, was: &NetLoads) -> Changed {
+        Changed { nets: now.changed(doc, was), back: now.returns.changed(&was.returns), drawn: now.redrawn(was), inside: now.inside != was.inside }
+    }
+}
+
 impl NetLoads {
     /// The currents of `tree` on `doc`, diversity applied.
     pub fn of(doc: &Document, tree: &LoadTree) -> NetLoads {
@@ -602,17 +631,23 @@ impl NetLoads {
         (loads, sums)
     }
 
-    /// The currents of `tree` on `doc` after a change that reaches `reach`, these and `sums` being those before it. The
-    /// temperatures are left as they are.
-    pub(super) fn follow(&self, doc: &Document, tree: &LoadTree, links: &Links, sums: &mut Sums, reach: &Reach) -> NetLoads {
-        self.clone().work_out(doc, tree, links, sums, Some(reach)).0
+    /// The currents of `tree` on `doc` after a change that reaches `reach`, these and `sums` being those before it, and what
+    /// is another. The temperatures are left as they are.
+    pub(super) fn follow(self, doc: &Document, tree: &LoadTree, links: &Links, sums: &mut Sums, reach: &Reach) -> (NetLoads, Changed) {
+        let mut changed = Changed::default();
+        let (loads, _) = self.work_out(doc, tree, links, sums, Some((reach, &mut changed)));
+        (loads, changed)
     }
 
-    /// The currents of `tree`, and `sums`: all of them, or what `reach` names, the rest being as it is here.
-    fn work_out(self, doc: &Document, tree: &LoadTree, links: &Links, sums: &mut Sums, reach: Option<&Reach>) -> (NetLoads, usize) {
+    /// The currents of `tree`, and `sums`: all of them, or what the reach names, the rest being as it is here; with that, what
+    /// is another is told.
+    fn work_out(self, doc: &Document, tree: &LoadTree, links: &Links, sums: &mut Sums, reach: Option<(&Reach, &mut Changed)>) -> (NetLoads, usize) {
+        let (reach, mut changed) = reach.unzip();
         let doc = &Paths::new(doc);
         let conn = doc.connectivity();
-        let opts = Options::default();
+        let opts = Options::of(doc);
+        // What there was of all that is taken out here.
+        let mut was = NetLoads::default();
         let NetLoads { mut past, mut wires, mut at_once, mut beside, together, mut partial_sources, mut drawn, returns, mut inside } = self;
         if reach.is_none() {
             sums.side_by_side = above_a_shared_load(tree);
@@ -632,14 +667,14 @@ impl NetLoads {
                     known.remove(k);
                 }
                 for n in &r.nets {
-                    past.remove(n);
-                    wires.remove(n);
+                    was.past.extend(past.remove_entry(n));
+                    was.wires.extend(wires.remove_entry(n));
                     for w in conn.net(*n).into_iter().flat_map(|net| &net.wires) {
-                        beside.remove(w);
+                        was.beside.extend(beside.remove_entry(w));
                     }
                 }
                 for w in &r.wires {
-                    beside.remove(w);
+                    was.beside.extend(beside.remove_entry(w));
                 }
             }
         }
@@ -745,7 +780,11 @@ impl NetLoads {
             Some(r) => r.devices.iter().copied().chain(r.sources.iter().map(|k| k.device)).collect(),
         };
         for d in again {
-            match drawn_by(doc, links, b, d) {
+            let now = drawn_by(doc, links, b, d);
+            if let Some(changed) = changed.as_deref_mut().filter(|_| drawn.get(&d) != now.as_ref()) {
+                changed.drawn.insert(d);
+            }
+            match now {
                 Some(draws) => drop(drawn.insert(d, draws)),
                 None => drop(drawn.remove(&d)),
             }
@@ -762,14 +801,18 @@ impl NetLoads {
                 let mut touched = r.wires.clone();
                 touched.extend(nets.iter().filter_map(|n| conn.net(*n)).flat_map(|net| &net.wires));
                 for w in &touched {
-                    at_once.remove(w);
+                    was.at_once.extend(at_once.remove_entry(w));
                 }
                 at_once.extend(at_once::of(doc, tree, links, &mut directions, Some(&nets)));
-                (returns.follow(doc, tree, links, &draws, &r.back), Some(touched))
+                let (returns, back) = returns.follow(doc, tree, links, &draws, &r.back);
+                if let Some(changed) = changed.as_deref_mut() {
+                    changed.back = back;
+                }
+                (returns, Some(touched))
             }
         };
         let mut out = NetLoads { past, wires, at_once, beside, together, partial_sources, drawn, returns, inside };
-        out.run_together(doc, touched);
+        was.together = out.run_together(doc, touched.clone());
         let on_one = |w: &WireId| reach.is_none() || doc.connectivity().net_of_conductor(*w).is_some_and(|n| on(&n));
         for (key, walk) in &sources {
             for (wires, reached) in flows.read(key).map(|(ways, _)| directions.beside(ways, walk)).unwrap_or_default() {
@@ -783,6 +826,9 @@ impl NetLoads {
                 out.can_carry(doc, wires.into_iter().filter(on_one), &p);
             }
         }
+        if let (Some(changed), Some(r), Some(touched)) = (changed, reach, touched) {
+            changed.nets = out.other_nets(doc, &was, &r.nets, touched);
+        }
         let steps = flows.steps + doc.looked_at();
         let new: Vec<_> = std::mem::take(&mut flows.known).into_iter().map(|((k, nets), p)| (k.clone(), nets, p)).collect();
         for (k, nets, p) in new {
@@ -793,14 +839,16 @@ impl NetLoads {
 
     /// Find the panel wires that run together, one for each line of an AC supply of three lines or two, from one device to another
     /// ([`NetLoads::together`]), again: all of them, or those that run beside one of `touched`. Only those of which all is known, with a single-phase load past one of them.
-    fn run_together(&mut self, doc: &Paths<'_>, touched: Option<BTreeSet<WireId>>) {
+    /// Those taken out for it.
+    fn run_together(&mut self, doc: &Paths<'_>, touched: Option<BTreeSet<WireId>>) -> BTreeMap<WireId, Arc<[WireId]>> {
+        let mut was = BTreeMap::new();
         let device = |t| doc.connection_points().get(&t).and_then(|x| x.device());
         let between = |x: &ecad_model::Wire| if let [Some(a), Some(b)] = x.ends.map(device) { Some([a.min(b), a.max(b)]) } else { None };
         let mut runs: BTreeMap<[DeviceId; 2], Vec<WireId>> = BTreeMap::new();
         if let Some(mut touched) = touched {
             for w in touched.clone() {
                 for x in self.together.get(&w).cloned().iter().flat_map(|run| run.iter()) {
-                    self.together.remove(x);
+                    was.extend(self.together.remove_entry(x));
                     touched.insert(*x);
                 }
             }
@@ -847,6 +895,30 @@ impl NetLoads {
             }
         }
         self.together.extend(out);
+        was
+    }
+
+    /// The nets of which something else is said than `was`, which has what there was of all that may be: what is past `nets`,
+    /// and what is said of the wires `touched`, of those on `nets` and of those it names itself.
+    fn other_nets(&self, doc: &Document, was: &NetLoads, nets: &BTreeSet<NetKey>, touched: BTreeSet<WireId>) -> BTreeSet<NetKey> {
+        let conn = doc.connectivity();
+        let net = |w: &WireId| conn.net_of_conductor(*w);
+        let wires_of = |n: &NetKey| conn.net(*n).into_iter().flat_map(|x| x.wires.iter().copied());
+        let mut out: BTreeSet<NetKey> =
+            nets.iter().filter(|n| self.past.get(n) != was.past.get(n) || self.wires.get(n) != was.wires.get(n)).copied().collect();
+        let mut wires = touched;
+        wires.extend(nets.iter().flat_map(wires_of));
+        wires.extend(was.beside.keys().chain(was.at_once.keys()));
+        let other = |w: &&WireId| self.beside.get(w) != was.beside.get(w) || self.at_once.get(w) != was.at_once.get(w);
+        out.extend(wires.iter().filter(other).filter_map(net));
+        // A wire's volt drop reads the wires that run with it.
+        let mut with: BTreeSet<WireId> = out.iter().flat_map(wires_of).collect();
+        with = with.iter().filter_map(|w| self.together.get(w)).flat_map(|run| run.iter().copied()).collect();
+        let runs = wires.iter().chain(was.together.keys());
+        let beside: BTreeSet<&WireId> = runs.chain(wires.iter().filter_map(|w| self.together.get(w)).flat_map(|run| run.iter())).collect();
+        with.extend(beside.into_iter().filter(|w| self.together.get(w) != was.together.get(w)));
+        out.extend(with.iter().filter_map(net));
+        out
     }
 
     /// The wires that carry the lines of the supply of `s`, a panel wire, together with it.
@@ -918,8 +990,8 @@ impl NetLoads {
     }
 
     /// The same currents with the temperatures `inside`.
-    pub(super) fn with_temperatures(&self, inside: BTreeMap<LocationId, f64>) -> NetLoads {
-        NetLoads { inside, ..self.clone() }
+    pub(super) fn with_temperatures(self, inside: BTreeMap<LocationId, f64>) -> NetLoads {
+        NetLoads { inside, ..self }
     }
 
     /// What each wire on the way back to a supply is the return of.
@@ -950,7 +1022,7 @@ impl NetLoads {
     }
 
     /// The nets of which `self` and `other` say something different.
-    pub fn changed(&self, doc: &Document, other: &NetLoads) -> Vec<NetKey> {
+    fn changed(&self, doc: &Document, other: &NetLoads) -> BTreeSet<NetKey> {
         let nets: BTreeSet<NetKey> = self.past.keys().chain(other.past.keys()).copied().collect();
         let on = |w: &WireId| self.beside.get(w) != other.beside.get(w) || self.at_once.get(w) != other.at_once.get(w);
         let beside = |n: &NetKey| doc.connectivity().net(*n).is_some_and(|net| net.wires.iter().any(on));
@@ -964,7 +1036,7 @@ impl NetLoads {
             .filter_map(|(w, _)| net(w))
             .collect();
         out.extend(with);
-        out.into_iter().collect()
+        out
     }
 
     /// Whether device `c` is one that draws a current.
@@ -978,7 +1050,7 @@ impl NetLoads {
     }
 
     /// The devices whose current `self` and `other` have different.
-    pub fn redrawn(&self, other: &NetLoads) -> BTreeSet<DeviceId> {
+    fn redrawn(&self, other: &NetLoads) -> BTreeSet<DeviceId> {
         let all = self.drawn.keys().chain(other.drawn.keys());
         all.filter(|c| self.drawn.get(c) != other.drawn.get(c)).copied().collect()
     }

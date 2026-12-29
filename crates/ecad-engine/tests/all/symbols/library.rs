@@ -13,6 +13,7 @@ use common::{H, id};
 use ecad_electrical::checks::Kind as CheckKind;
 use ecad_electrical::checks::Object;
 use ecad_electrical::symbols::catalogue::STARTERS;
+use ecad_electrical::symbols::groups::SymbolGroup;
 use ecad_electrical::symbols::{self, STARTER_LIBRARY};
 use ecad_engine::Persistence;
 use ecad_model::Document;
@@ -59,11 +60,11 @@ fn embeds(ops: &[Op]) -> usize {
     ops.iter().filter(|o| matches!(o, Op::EmbedDefinition { .. })).count()
 }
 
-/// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
+/// The symbols beyond the catalogue's first block and the level terminal blocks (0x500), with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
     // PLC channel cells and a slot's terminals join slots (`plc_contracts`).
     let alone = |s: &&symbols::Starter| ecad_electrical::plc::channels::cell_type(s).is_none() && s.kind != symbols::Kind::SlotTerminal;
-    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).filter(alone).collect()
+    STARTERS.iter().filter(|s| !matches!((s.id.0 >> 8) & 0xff, 0 | 5)).filter(alone).collect()
 }
 
 #[test]
@@ -1491,7 +1492,7 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
     for f in SymbolFamily::ALL {
         assert!(refused.contains(f.word()), "the refusal lists {}: {refused}", f.word());
     }
-    let no = STARTERS.iter().find(|s| s.family == SymbolFamily::Contacts).expect("a contact starter");
+    let no = STARTERS.iter().find(|s| s.group == SymbolGroup::Contacts).expect("a contact starter");
     let mut copy = content("My contact", "mycontact", None);
     copy["from"] = json!(no.id.hex());
     h.run("symbolnew", copy).unwrap();

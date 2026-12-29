@@ -4299,16 +4299,8 @@
     "en": "About this symbol",
     "status": "draft"
   },
-  "library.browser.actuators": {
-    "en": "Actuators",
-    "status": "draft"
-  },
   "library.browser.all_symbols": {
     "en": "All symbols",
-    "status": "draft"
-  },
-  "library.browser.basic": {
-    "en": "Basic",
     "status": "draft"
   },
   "library.browser.built_in_list": {
@@ -7627,10 +7619,6 @@
     "en": "Added page {number} ({name}) after {n}.",
     "status": "draft"
   },
-  "shell.placing.as_t_iec_built_in": {
-    "en": "as {t} · IEC built-in",
-    "status": "draft"
-  },
   "shell.placing.browse_the_library": {
     "en": "Browse the library",
     "status": "draft"
@@ -7643,16 +7631,8 @@
     "en": "Change symbol",
     "status": "draft"
   },
-  "shell.placing.count_of_total": {
-    "en": "{count} of {total}",
-    "status": "draft"
-  },
   "shell.placing.find_a_symbol": {
     "en": "Find a symbol",
-    "status": "draft"
-  },
-  "shell.placing.find_a_symbol_tag_or_family": {
-    "en": "Find a symbol, tag or family",
     "status": "draft"
   },
   "shell.placing.new_device": {
@@ -7673,10 +7653,6 @@
   },
   "shell.placing.tag_letter_sym_sym2": {
     "en": "tag letter {sym} · {sym2}",
-    "status": "draft"
-  },
-  "shell.placing.this_panel_places_by_search_for": {
-    "en": "This panel places by search. For categories, filters and previews:",
     "status": "draft"
   },
   "shell.reports": {
