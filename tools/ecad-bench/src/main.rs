@@ -191,8 +191,21 @@ fn main() -> ExitCode {
             Ok(t) => {
                 println!(
                     "sources {}, loads {}, tree {:.2} ms, budget {:.2} ms, heat {:.2} ms, rows {:.2} ms, setprop heat loss {:.2} ms, \
-                     pointrole on a source {:.2} ms, setprop location {:.2} ms",
-                    t.sources, t.loads, t.tree_ms, t.budget_ms, t.heat_ms, t.rows_ms, t.load_current_ms, t.net_ms, t.location_ms
+                     pointrole on a source {:.2} ms, setprop location {:.2} ms, \
+                     a lamp placed {:.2} ms, changed {:.2} ms, a push button placed {:.2} ms, changed {:.2} ms",
+                    t.sources,
+                    t.loads,
+                    t.tree_ms,
+                    t.budget_ms,
+                    t.heat_ms,
+                    t.rows_ms,
+                    t.load_current_ms,
+                    t.net_ms,
+                    t.location_ms,
+                    t.lamp.place_ms,
+                    t.lamp.change_ms,
+                    t.button.place_ms,
+                    t.button.change_ms
                 );
                 ExitCode::SUCCESS
             }
