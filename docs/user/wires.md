@@ -42,7 +42,8 @@ type, size and potential, and it is one step to undo.
 - A symbol with one connection point there has both parts of the wire on that point.
 - A PE wire is never cut, unless by a terminal or a connector.
 - Where it can't be done the pointer says why, the symbol is placed all the same, and the wire stays whole: it is a PE wire, another
-  wire joins inside the symbol, two wires cross on one point, or the wire has a point of the symbol on one side only. Checks then
+  wire joins inside the symbol, two wires cross on one point, the wire has a point of the symbol on one side only, or the wire ends on another point of the symbol, which stays
+  where you put it. Checks then
   has the row [Wire runs through a symbol without connecting to it](checks/nets.md#wire-runs-through-a-symbol-without-connecting-to-it).
 - A reference arrow is not wired into a straight piece: put it on the end of a line.
 

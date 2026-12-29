@@ -5,12 +5,13 @@ use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, capture_says, line_kind, preview_entity, ring_kind};
-use crate::wires::in_line::{Meets, through_said};
+use crate::wires::in_line::Meets;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
+use ecad_electrical::wires::cut_words::through_said;
 use ecad_model::Pt;
 use serde_json::{Value, json};
 

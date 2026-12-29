@@ -225,7 +225,6 @@ impl Command for Wire {
             let mut plan = rules::wire(&mut p.ledger, &mut p.ids, input, wire_type.as_deref())?;
             let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
             plan.ops.extend(through.ops.iter().cloned());
-            stop_at(&mut plan.attached, &through);
             let numbers = NumbersBefore::of(p.ledger.document(), &plan.ops);
             p.apply_edit(pg, "wire", "Wire", std::mem::take(&mut plan.ops))?;
             let doc = p.ledger.document();
@@ -243,18 +242,9 @@ impl Command for Wire {
                 removed: plan.removed.clone(),
                 tees: plan.tees.iter().map(|(at, x)| Tee { at: Point(*at), route: *x }).collect(),
                 kept_number: numbers.kept(doc),
-                through: crate::wires::in_line::through(doc, &through),
+                through: ecad_electrical::wires::cut_words::through(doc, &through),
             })
         })
-    }
-}
-
-/// The ends in `attached` that stop at the near side of a symbol are on the point there.
-pub(crate) fn stop_at(attached: &mut [(ecad_model::End, ConnectionPointId)], joined: &ecad_electrical::wires::dropped::Joined) {
-    for (_, t) in attached {
-        if let Some((_, now)) = joined.ends.iter().find(|(was, _)| was == t) {
-            *t = *now;
-        }
     }
 }
 

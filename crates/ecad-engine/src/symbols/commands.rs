@@ -201,8 +201,8 @@ pub(crate) fn place_project_key(
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
         let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
         plan.ops.append(&mut on_wires.ops);
-        let cut = crate::wires::in_line::cut_wires(p.ledger.document(), &on_wires);
-        let on_wires_said = crate::wires::in_line::said(p.ledger.document(), &on_wires);
+        let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
+        let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
         let label = if plan.additional.is_some() {
             format!("Add main symbol to {}", plan.tag)
@@ -241,7 +241,7 @@ pub(crate) fn place_project_key(
             additional: plan.additional.is_some(),
             connection_points,
             cut,
-            not_cut: crate::wires::in_line::not_cut(&on_wires),
+            not_cut: ecad_electrical::wires::cut_words::not_cut(&on_wires),
             proposed,
         }))
     })

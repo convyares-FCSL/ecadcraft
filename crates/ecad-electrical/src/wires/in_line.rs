@@ -34,6 +34,8 @@ pub enum Why {
     JoinedInside,
     /// Two lines pass one connection point.
     Crossing,
+    /// The line ends on a connection point there: whoever drew it chose that point.
+    EndsThere,
 }
 
 impl Why {
@@ -44,6 +46,7 @@ impl Why {
             Why::NoPoint => "Not wired in: the wire has a connection point on one side of the symbol only",
             Why::JoinedInside => "Not wired in: another wire joins the wire inside the symbol",
             Why::Crossing => "Not wired in: two wires pass the same connection point",
+            Why::EndsThere => "Not wired in: the wire ends on another connection point there",
         }
     }
 }
@@ -83,13 +86,16 @@ impl Body {
         for g in graphics {
             match g {
                 Primitive::Line { a, b } => {
-                    (lead(*a, *b), lead(*b, *a));
-                    (cover(*a), cover(*b));
+                    lead(*a, *b);
+                    lead(*b, *a);
+                    cover(*a);
+                    cover(*b);
                 }
                 Primitive::Polyline { vertices, closed, .. } => {
                     vertices.iter().for_each(|p| cover(*p));
                     if let (false, [a, b, ..], [.., d, c]) = (*closed, vertices.as_slice(), vertices.as_slice()) {
-                        (lead(*a, *b), lead(*c, *d));
+                        lead(*a, *b);
+                        lead(*c, *d);
                     }
                 }
                 Primitive::Circle { center, radius } | Primitive::Arc { center, radius, .. } => {
@@ -198,15 +204,19 @@ pub struct Line {
     pub points: Vec<Pt>,
     /// Where other lines join it.
     pub tees: Vec<Pt>,
+    /// Whether each end is on a connection point: it was put there, so it stays there.
+    pub landed: [bool; 2],
 }
 
 impl Line {
     /// Line `r` of `doc`.
     pub fn of(doc: &Document, r: RouteId) -> Option<Line> {
-        let points = doc.routes().get(&r)?.points.clone();
+        let route = doc.routes().get(&r)?;
+        let points = route.points.clone();
+        let landed = route.ends.map(|e| e.point().is_some());
         let ends = doc.tees_of(r).filter_map(|t| doc.routes().get(&t)).flat_map(|t| t.ends);
         let tees = ends.filter_map(|e| if let RouteEnd::On { route, at } = e { (route == r).then_some(at) } else { None }).collect();
-        Some(Line { points, tees })
+        Some(Line { points, tees, landed })
     }
 }
 
@@ -287,6 +297,8 @@ struct Hit {
     before: usize,
     after: usize,
     on: On,
+    /// The end of the line it is at was on a connection point already.
+    landed: bool,
 }
 
 /// What symbols do to lines: by the places of both in the lists given.
@@ -387,7 +399,8 @@ fn hits(bodies: &[Body], lines: &[Line], skip: impl Fn(usize, usize) -> bool) ->
                 } else {
                     On::Straight
                 };
-                here.push(Hit { point: *point, along: start + a.dist(q), before: segment, after: segment, on });
+                let landed = (from && segment == 0 && line.landed[0]) || (to && segment == last && line.landed[1]);
+                here.push(Hit { landed, point: *point, along: start + a.dist(q), before: segment, after: segment, on });
             }
             start += a.dist(b);
         }
@@ -445,6 +458,9 @@ fn cuts(body: &Body, line: &Line, hits: &[Hit], earth: impl Fn() -> bool) -> Res
             .filter(|(i, h)| h.on == On::Straight && !used.contains(i))
             .map(|(_, h)| Cut::At { point: h.point, segment: h.before }),
     );
+    if let Some(h) = hits.iter().find(|h| h.landed && h.on == On::End) {
+        wrong = Some((h.point, Why::EndsThere));
+    }
     let stands = !out.is_empty() || hits.iter().any(|h| h.on == On::Straight);
     match wrong {
         _ if !stands => Ok(Vec::new()),

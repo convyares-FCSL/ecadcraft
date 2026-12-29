@@ -174,7 +174,8 @@ fn the_reply_says_which_wires_were_cut() {
     let mut numbers: Vec<String> = before.wires().keys().map(|w| ecad_electrical::wires::commands::wires::number_of(&before, *w).unwrap()).collect();
     let v = place(&mut h, "power3", (100.0, 100.0));
     let mut said: Vec<String> = v["cut"].as_array().unwrap().iter().map(|c| c["wire"].as_str().unwrap().to_string()).collect();
-    (numbers.sort(), said.sort());
+    numbers.sort();
+    said.sort();
     assert_eq!(said, numbers, "{v}");
 }
 
@@ -255,9 +256,10 @@ fn a_multi_wire_drawn_straight_through_a_contactor_is_wired_to_both_sides() {
     drawn_through(|h| h.run("multiwire", json!({"points": pts(&[(95.0, 200.0), (95.0, 0.0)]), "wires": 3, "spacing": 5.0})).unwrap());
 }
 
-/// A wire that ends on the far point of a contact stops at the near one; one drawn from one side to the other on purpose stays.
+/// The end a person puts on a connection point stays there: a wire that runs over another point of the symbol to reach it is
+/// not cut, says why, and has a row in Checks.
 #[test]
-fn a_wire_to_the_far_point_stops_at_the_near_one() {
+fn a_wire_drawn_to_the_far_point_stays_on_it() {
     let mut h = H::new(0x7290);
     let page = h.first_page();
     let c: DeviceId = id(&place(&mut h, "no", (100.0, 100.0)), "device");
@@ -265,11 +267,29 @@ fn a_wire_to_the_far_point_stops_at_the_near_one() {
     let r = h.run("wire", json!({"points": pts(&[(100.0, 200.0), (100.0, 95.0)])})).unwrap();
     let doc = h.doc();
     let own = points(&doc, page, c);
-    assert!(together(&doc, t[0], own[0].0) && !together(&doc, own[0].0, own[1].0), "{r}");
-    assert_eq!(r["attached"][1]["connection_point"], json!(own[0].0.hex()), "{r}");
+    assert!(together(&doc, t[0], own[1].0) && !together(&doc, own[0].0, own[1].0), "{r}");
+    assert_eq!(r["attached"][1]["connection_point"], json!(own[1].0.hex()), "{r}");
+    assert!(r["not_through"][0].as_str().is_some_and(|w| w.contains("ends on another connection point")), "{r}");
+    assert_eq!(passing(&mut h).len(), 1);
+    // From one point to the other on purpose.
     h.run("wire", json!({"points": pts(&[(100.0, 105.0), (100.0, 95.0)])})).unwrap();
     let doc = h.doc();
     assert!(together(&doc, own[0].0, own[1].0));
+}
+
+/// From the minus of a power supply over its plus: the wire is the minus's, and never joins the two.
+#[test]
+fn a_wire_from_one_point_over_the_next_does_not_join_them() {
+    let mut h = H::new(0x7298);
+    let page = h.first_page();
+    let c: DeviceId = id(&place(&mut h, "psu", (100.0, 100.0)), "device");
+    let own = points(&h.doc(), page, c);
+    let low = own.iter().map(|(_, p)| p.y).fold(f64::INFINITY, f64::min);
+    let [plus, minus] = own.iter().filter(|(_, p)| p.y == low).copied().collect::<Vec<_>>()[..] else { panic!("{own:?}") };
+    let t = h.points_at(&[(20.0, low)]);
+    h.run("wire", json!({"points": pts(&[(minus.1.x, low), (20.0, low)])})).unwrap();
+    let doc = h.doc();
+    assert!(together(&doc, t[0], minus.0) && !together(&doc, plus.0, minus.0), "{:?}", doc.routes());
 }
 
 /// A device on a wire moves with it and stays wired as it was.
@@ -289,7 +309,7 @@ fn a_symbol_moved_along_its_own_wire_keeps_its_wires() {
     }
 }
 
-/// The two parts keep the wire's type and size, and a core of a cable stays a core.
+/// The two parts keep the wire's size.
 #[test]
 fn both_parts_keep_the_wires_type() {
     let mut h = H::new(0x72b0);
@@ -300,6 +320,23 @@ fn both_parts_keep_the_wires_type() {
     let doc = h.doc();
     let sizes: BTreeSet<String> = doc.wires().values().map(|w| format!("{:?}", w.size)).collect();
     assert_eq!((doc.wires().len(), sizes.len()), (2, 1), "{sizes:?}");
+}
+
+/// The core of a cable drawn across a wire goes on with the part under its slash, as it does where a terminal is put.
+#[test]
+fn a_cable_core_stays_on_the_part_its_slash_crosses() {
+    for (symbol, side, y) in [("no", 0, 150.0), ("no", 1, 50.0), ("terminal_block", 0, 150.0), ("terminal_block", 1, 50.0)] {
+        let mut h = H::new(0x72b8);
+        let ends = wires(&mut h, &[100.0]);
+        let cable: ecad_model::CableId = id(&h.run("cablenew", json!({})).unwrap(), "cable");
+        h.run("cableslash", json!({"from": [90.0, y], "to": [110.0, y], "cable": cable.hex()})).unwrap();
+        place(&mut h, symbol, (100.0, 100.0));
+        let doc = h.doc();
+        let on: Vec<_> = doc.cables()[&cable].cores.iter().filter_map(|c| c.wire()).collect();
+        assert_eq!((doc.wires().len(), on.len()), (2, 1), "{symbol} {y}");
+        assert!(doc.wires()[&on[0]].ends.contains(&ends[0][side]), "{symbol}: the core is on the part at {y}");
+        h.check();
+    }
 }
 
 /// Copied to the clipboard and pasted on a wire, whole.
@@ -341,7 +378,7 @@ fn the_wires_a_click_would_cut_are_marked_and_a_pe_wire_says_why_not() {
     let before = h.doc();
     for tool in ["place", "move", "copy", "paste"] {
         match tool {
-            "place" => _ = h.s.cmdline("place power3").unwrap(),
+            "place" => h.s.cmdline("place power3").unwrap(),
             "paste" => {
                 h.run("copyclip", json!({"handles": handles})).unwrap();
                 h.s.start("pasteclip").unwrap();

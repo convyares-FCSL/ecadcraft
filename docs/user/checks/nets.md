@@ -196,7 +196,7 @@ the wire list. **Not fine.** Wire 101 runs from `-F1:2` to `-X1:1` straight over
 
 **To put it right.** Move the symbol off the wire and back onto it: it is wired in as it lands. If it is not, the text beside
 the pointer says why: a PE wire is cut only by a terminal or a connector, another wire joins inside the symbol, two wires pass
-one point, or the wire has a connection point on one side of the symbol only. Then change that wire, or move the symbol clear
+one point, the wire has a connection point on one side of the symbol only, or the wire ends on another point of the symbol. Then change that wire, or move the symbol clear
 of it.
 
 **Settings.** None of its own.

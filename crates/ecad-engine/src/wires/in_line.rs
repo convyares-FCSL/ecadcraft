@@ -1,15 +1,11 @@
-//! What a click would wire in line, shown before it, and what an edit did wire in, said after it.
+//! What a click would wire in line, shown before it.
 //!
 //! The rules are [`ecad_electrical::wires::in_line`]'s and the edit [`ecad_electrical::wires::dropped`]'s.
 
 use ecad_canvas::doc::Entity;
 use ecad_canvas::{Says, Session};
-use ecad_electrical::devices::commands::place::CutWire;
-use ecad_electrical::wires::commands::through::{Through, ThroughSymbol};
-use ecad_electrical::wires::dropped::Joined;
 use ecad_electrical::wires::in_line::{Body, Line, Why, find, is_earth, will_be_earth};
 use ecad_electrical::wires::placing::landing_point;
-use ecad_electrical::wires::words::route_wire_words;
 use ecad_model::{Document, PageId, Pt, RouteId, Subject};
 
 use crate::pointer::pick::pixel;
@@ -51,7 +47,7 @@ impl Meets {
             .filter_map(|(_, r)| Body::of(doc, r).map(|(b, _)| b))
             .collect();
         let (lines, potentials): (Vec<Line>, Vec<Option<String>>) =
-            paths.into_iter().map(|(points, potential)| (Line { points, tees: Vec::new() }, potential)).unzip();
+            paths.into_iter().map(|(points, potential)| (Line { points, tees: Vec::new(), landed: [true; 2] }, potential)).unzip();
         let earth = |l: usize| lines.get(l).is_some_and(|line| will_be_earth(doc, page, &line.points, potentials.get(l).and_then(Option::as_deref)));
         let found = find(&bodies, &lines, earth, |_, _| false);
         Self::of(&bodies, &lines, &found)
@@ -94,47 +90,4 @@ impl Meets {
         };
         Some(Says { text, refused: false })
     }
-}
-
-/// The wires `joined` cut, by their names in `doc`, the document before the edit.
-pub(crate) fn cut_wires(doc: &Document, joined: &Joined) -> Vec<CutWire> {
-    joined.cut.iter().map(|(r, _)| CutWire { route: *r, wire: route_wire_words(doc, *r) }).collect()
-}
-
-/// Why a symbol that stands on a wire is not wired in.
-pub(crate) fn not_cut(joined: &Joined) -> Option<String> {
-    joined.not_cut.first().map(|(_, _, why)| format!("{}.", why.words()))
-}
-
-/// What `joined` did, in lines for the person; `doc` is the document before the edit.
-pub(crate) fn said(doc: &Document, joined: &Joined) -> Vec<String> {
-    let mut names: Vec<String> = cut_wires(doc, joined).into_iter().map(|c| c.wire).collect();
-    names.dedup();
-    let cut = match names.as_slice() {
-        [] => None,
-        [one] => Some(format!("Wire {one} is cut at the symbol.")),
-        many => Some(format!("Wires {} are cut at the symbol.", many.join(", "))),
-    };
-    cut.into_iter().chain(not_cut(joined)).collect()
-}
-
-/// What lines just drawn did at the symbols they run through; `doc` is the document after the edit.
-pub(crate) fn through(doc: &Document, joined: &Joined) -> Through {
-    let tag = |rep| match doc.representations().get(&rep).map(|r| r.subject) {
-        Some(Subject::Device(c)) => ecad_electrical::devices::tags::tag_words(doc, c),
-        _ => String::new(),
-    };
-    Through {
-        through: joined.cut.iter().map(|(route, rep)| ThroughSymbol { route: *route, representation: *rep, tag: tag(*rep) }).collect(),
-        not_through: joined.not_cut.iter().map(|(rep, _, why)| format!("{} ({}).", why.words(), tag(*rep))).collect(),
-    }
-}
-
-/// `through` in lines for the person.
-pub(crate) fn through_said(t: &Through) -> Vec<String> {
-    let mut tags: Vec<&str> = t.through.iter().map(|x| x.tag.as_str()).collect();
-    tags.sort_unstable();
-    tags.dedup();
-    let wired = (!tags.is_empty()).then(|| format!("Wired to both sides of {}.", tags.join(", ")));
-    wired.into_iter().chain(t.not_through.iter().cloned()).collect()
 }

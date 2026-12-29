@@ -410,8 +410,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             }
             _ => in_node,
         };
-        let cut = crate::wires::in_line::cut_wires(p.ledger.document(), &on_wires);
-        let on_wires_said = crate::wires::in_line::said(p.ledger.document(), &on_wires);
+        let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
+        let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         let label = if land.is_some() { "Place terminal block".to_string() } else { plan.label.clone() };
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
@@ -446,7 +446,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             slot_number: None,
             split: None,
             cut,
-            not_cut: crate::wires::in_line::not_cut(&on_wires),
+            not_cut: ecad_electrical::wires::cut_words::not_cut(&on_wires),
             message: None,
             proposed,
         };
@@ -545,11 +545,11 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
         let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &ops)?;
         ops.append(&mut on_wires.ops);
         ecad_electrical::pages::erase::merge_route_edits(&mut ops);
-        let cut = crate::wires::in_line::cut_wires(p.ledger.document(), &on_wires);
-        let on_wires_said = crate::wires::in_line::said(p.ledger.document(), &on_wires);
+        let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
+        let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         p.apply_edit(pg, "place", "Place symbol", ops)?;
         on_wires_said.into_iter().for_each(|m| pg.echo(m));
-        let not_cut = crate::wires::in_line::not_cut(&on_wires);
+        let not_cut = ecad_electrical::wires::cut_words::not_cut(&on_wires);
         Ok(PlaceReply::Definition(Box::new(PlacedDefinition { device: c, item, definition: def_id, connection_points, cut, not_cut })))
     })
 }

@@ -29,7 +29,7 @@ use crate::pointer::pick::{can_start, connection_point_for, in_range, pick_radiu
 use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, ring_kind};
 use crate::project::Project;
 use crate::properties::forms::{R, Safe, not_a_point, other, safely};
-use crate::wires::commands::{Attached, JoinedEnd, stop_at};
+use crate::wires::commands::{Attached, JoinedEnd};
 use crate::wires::in_line::Meets;
 
 // ---------------------------------------------------------------- the choices
@@ -175,10 +175,9 @@ impl Command for Multiwire {
             }
             let given = plan::given(doc, &potentials, [&drawn.start, &drawn.end]);
             let common = Common { page, style: plain_style(p), tolerance: p.tolerance, quiet: &quiet, max_points: MAX_WIRE_POINTS };
-            let (mut ops, mut plans) = plan::plan(doc, &mut p.ids, &common, &drawn.wires, &given)?;
+            let (mut ops, plans) = plan::plan(doc, &mut p.ids, &common, &drawn.wires, &given)?;
             let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, &ops)?;
             ops.extend(through.ops.iter().cloned());
-            plans.iter_mut().for_each(|w| stop_at(&mut w.attached, &through));
             p.apply_edit(pg, "multiwire", "Multi-wire", ops)?;
             let doc = p.ledger.document();
             let wires = plans
@@ -197,7 +196,7 @@ impl Command for Multiwire {
                     }
                 })
                 .collect();
-            Ok(MultiwireReply { wires, spacing: drawn.spacing, through: crate::wires::in_line::through(doc, &through) })
+            Ok(MultiwireReply { wires, spacing: drawn.spacing, through: ecad_electrical::wires::cut_words::through(doc, &through) })
         })
     }
 }
@@ -334,7 +333,7 @@ impl Multi {
                     n => format!(", {n} ends connected"),
                 };
                 s.echo(format!("{} wires drawn{ends}.", r.wires.len()));
-                crate::wires::in_line::through_said(&r.through).into_iter().for_each(|m| s.echo(m));
+                ecad_electrical::wires::cut_words::through_said(&r.through).into_iter().for_each(|m| s.echo(m));
                 self.ended = path.last().copied();
                 self.restart(s);
             }

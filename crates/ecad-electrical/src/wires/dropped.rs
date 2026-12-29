@@ -38,8 +38,6 @@ pub struct Joined {
     pub cut: Vec<(RouteId, RepresentationId)>,
     /// The symbols that stand on a line and are not wired in: the symbol, the line and the reason.
     pub not_cut: Vec<(RepresentationId, RouteId, Why)>,
-    /// The line ends that stop at the near side of a symbol: the point they were on, and the one they are on now.
-    pub ends: Vec<(ConnectionPointId, ConnectionPointId)>,
 }
 
 /// The ops that follow `ops` to join the points of the symbols they place or move on `page` to the lines those points then
@@ -167,8 +165,18 @@ impl Standing {
         }
     }
 
+    /// Whether each end of line `r` was on a connection point before the cuts `cut`.
+    fn landed(&self, doc: &Document, r: RouteId, cut: &[(RouteId, RepresentationId)]) -> [bool; 2] {
+        let whole = self.parts.get(&r).copied().unwrap_or(r);
+        let by_a_cut = |t| self.bodies.iter().any(|(rep, _, points)| points.contains(&t) && cut.contains(&(whole, *rep)));
+        doc.routes().get(&r).map_or([false; 2], |x| x.ends.map(|e| e.point().is_some_and(|t| !by_a_cut(t))))
+    }
+
     fn round(&mut self, doc: &Document, ids: &mut IdAllocator, joined: &mut Joined, first: bool) -> Result<Vec<Op>, CmdError> {
-        let (routes, lines): (Vec<RouteId>, Vec<Line>) = self.parts.keys().filter_map(|r| Some((*r, Line::of(doc, *r)?))).unzip();
+        let (routes, mut lines): (Vec<RouteId>, Vec<Line>) = self.parts.keys().filter_map(|r| Some((*r, Line::of(doc, *r)?))).unzip();
+        for (r, line) in routes.iter().zip(&mut lines).filter(|_| !first) {
+            line.landed = self.landed(doc, *r, &joined.cut);
+        }
         let bodies: Vec<Body> = self.bodies.iter().map(|(_, b, _)| b.clone()).collect();
         let whole = |l: usize| routes.get(l).map(|r| self.parts.get(r).copied().unwrap_or(*r));
         let pair = |l: usize, b: usize| Some((whole(l)?, self.bodies.get(b)?.0));
@@ -201,7 +209,6 @@ impl Standing {
             let made = cut_at(doc, ids, r, cut, |i| points.get(i).copied().zip(body.points().get(i).copied()), &mut edits)?;
             ops.extend(made.ops);
             self.parts.extend(made.new.map(|new| (new, p.0)));
-            joined.ends.extend(made.end);
         }
         self.apart.extend(refused);
         ops.extend(edits.ops());
@@ -215,8 +222,6 @@ struct CutLine {
     ops: Vec<Op>,
     /// Its second part.
     new: Option<RouteId>,
-    /// The point its end was on, and the one it is on now.
-    end: Option<(ConnectionPointId, ConnectionPointId)>,
 }
 
 /// Cuts line `r` as `cut` says, `point` giving each point of the symbol and its place. What joined the line at one of those
@@ -238,7 +243,6 @@ fn cut_at(
             x.points.push(p);
             x.ends[1] = RouteEnd::Point(from);
         }
-        made.end = route.ends[1].point().map(|was| (was, from));
     } else if from != to && start.near(p, ON_WIRE) && segment == 0 {
         if let Some(x) = edits.get(r) {
             x.points.remove(0);
@@ -247,7 +251,6 @@ fn cut_at(
             }
             x.ends[0] = RouteEnd::Point(to);
         }
-        made.end = route.ends[0].point().map(|was| (was, to));
     } else {
         let at = Pt::new((p.x + q.x) / 2.0, (p.y + q.y) / 2.0);
         let split = plan_split_in(doc, ids, &OnRoute { route: r, segment, at }, (RouteEnd::Point(from), p), (RouteEnd::Point(to), q), edits)?;
