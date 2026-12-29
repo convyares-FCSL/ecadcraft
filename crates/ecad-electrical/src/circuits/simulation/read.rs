@@ -1,1 +1,229 @@
 //! A drawing read into a [`Circuit`](super::model::Circuit).
+//!
+//! # Semantics
+//! - **Points:** every connection point of the drawing, in the order of their ids, then a point for each potential of the
+//!   mains. The same drawing gives the same circuit, in the same order.
+//! - **Wires:** each stored wire is one link, so that it can be cut. A run of a busbar is no wire: the bar joins its ends.
+//! - **Joins:** what a symbol bridges, jumper bars, the clamps of a terminal's level and the halves of a plugged connector.
+//!   An arrow to another page is joined to the point its line comes to first, so that it can show what is there; a wire runs
+//!   from device to device through arrows, so the arrows of one name are not joined to each other.
+//! - **Devices** ([`devices`]) have the kind their stored type gives. One device can be several of a circuit's: each fuse or
+//!   disconnect terminal of a strip, each output of a fuse bank or a protector and each coil of a valve is one, all with the
+//!   device's id; [`Read::part_of`] tells which part each is.
+//! - **Potentials** ([`potentials`]): the mains, and a potential drawn again fed from where it is made.
+//! - A device drawn only on pages without checks and references (Plain ones), or with no connection points, is left out.
+//!
+//! Excluded: what the circuit does ([`super::solve`], [`super::run`]).
+
+mod devices;
+mod potentials;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ecad_model::connectivity::{bridged, wire_order};
+use ecad_model::objects::route::RouteEnd;
+use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, PotentialId, Pt, RouteId, WireId};
+
+use super::model::{Circuit, Point, Wire};
+use crate::circuits::paths::Paths;
+
+/// What a point of the circuit is in the drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Is {
+    /// A connection point of a device or of an arrow.
+    Point(ConnectionPointId),
+    /// A potential of the mains.
+    Potential(PotentialId),
+}
+
+/// A drawing as a circuit, and where each thing of it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Read {
+    pub circuit: Circuit,
+    /// What each point is.
+    pub points: Vec<Is>,
+    /// Which part of its device each of [`Circuit::devices`] is.
+    parts: Vec<Option<String>>,
+    by_point: BTreeMap<ConnectionPointId, Point>,
+    by_potential: BTreeMap<PotentialId, Point>,
+    by_wire: BTreeMap<WireId, usize>,
+    by_device: BTreeMap<DeviceId, Vec<usize>>,
+}
+
+impl Read {
+    /// The point connection point `t` is.
+    pub fn point_of(&self, t: ConnectionPointId) -> Option<Point> {
+        self.by_point.get(&t).copied()
+    }
+
+    /// The point potential `p` of the mains is; none for a potential that a device makes or that nothing feeds.
+    pub fn potential(&self, p: PotentialId) -> Option<Point> {
+        self.by_potential.get(&p).copied()
+    }
+
+    /// Where wire `w` is in [`Circuit::wires`]; none for a run of a busbar.
+    pub fn wire(&self, w: WireId) -> Option<usize> {
+        self.by_wire.get(&w).copied()
+    }
+
+    /// Where device `c` is in [`Circuit::devices`]: once for each of its parts.
+    pub fn devices_of(&self, c: DeviceId) -> &[usize] {
+        self.by_device.get(&c).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// Which part of its device the one at `index` of [`Circuit::devices`] is: a terminal's position, an output's number, a
+    /// coil's points. None when it is the device itself.
+    pub fn part_of(&self, index: usize) -> Option<&str> {
+        self.parts.get(index)?.as_deref()
+    }
+}
+
+/// The pairs of points always joined, each once.
+#[derive(Default)]
+struct Joins(BTreeSet<[Point; 2]>);
+
+impl Joins {
+    fn join(&mut self, a: Point, b: Point) {
+        if a != b {
+            self.0.insert([a.min(b), a.max(b)]);
+        }
+    }
+
+    /// Join all of `points`, one after the other.
+    fn chain(&mut self, points: impl IntoIterator<Item = Point>) {
+        let mut last = None;
+        for p in points {
+            if let Some(l) = last {
+                self.join(l, p);
+            }
+            last = Some(p);
+        }
+    }
+}
+
+/// A document as it is read, with the number of each connection point.
+struct Source<'d> {
+    doc: Paths<'d>,
+    points: BTreeMap<ConnectionPointId, Point>,
+    pages: BTreeMap<PageId, usize>,
+}
+
+/// Where something is drawn, in reading order: the page, from the top, from the left.
+type Place = (usize, i64, i64);
+
+impl Source<'_> {
+    fn at(&self, t: ConnectionPointId) -> Option<Point> {
+        self.points.get(&t).copied()
+    }
+
+    fn both(&self, [a, b]: [ConnectionPointId; 2]) -> Option<[Point; 2]> {
+        Some([self.at(a)?, self.at(b)?])
+    }
+
+    /// The numbers of the connection points `ts`.
+    fn all<'t>(&'t self, ts: impl IntoIterator<Item = &'t ConnectionPointId> + 't) -> impl Iterator<Item = Point> + 't {
+        ts.into_iter().filter_map(|t| self.at(*t))
+    }
+
+    /// The first place connection point `t` is drawn at, with its page.
+    fn drawn_at(&self, t: ConnectionPointId) -> Option<(Place, PageId, Pt)> {
+        let doc: &Document = &self.doc;
+        let mut shown: Vec<_> = doc.representations_showing(t).map(|(_, r)| r).collect();
+        if shown.is_empty() {
+            // A symbol that lists no points shows its device's by their keys.
+            shown = doc.representations_of(doc.connection_points().get(&t)?.owner.subject()).map(|(_, r)| r).collect();
+        }
+        let places = shown.into_iter().filter_map(|r| {
+            let (_, p) = ecad_model::connectivity::derive::shown_by(doc, r).into_iter().find(|(x, _)| *x == t)?;
+            let page = self.pages.get(&r.page).copied().unwrap_or(usize::MAX);
+            // Hundredths of a millimetre: nearer than that is one place.
+            Some(((page, (-p.y * 100.0).round() as i64, (p.x * 100.0).round() as i64), r.page, p))
+        });
+        places.min_by_key(|(place, ..)| *place)
+    }
+
+    /// The device point that arrow point `t` stands for: the nearest one its own line comes to on its page, else one its line
+    /// leads to by other arrows.
+    fn beside(&self, t: ConnectionPointId) -> Option<ConnectionPointId> {
+        let doc: &Document = &self.doc;
+        let lines: Vec<RouteId> = doc.routes_at(t).collect();
+        let (mut open, mut seen, mut found) = (lines.clone(), BTreeSet::new(), BTreeSet::new());
+        while let Some(r) = open.pop() {
+            if !seen.insert(r) {
+                continue;
+            }
+            open.extend(doc.tees_of(r));
+            for end in doc.routes().get(&r).into_iter().flat_map(|x| x.ends) {
+                match end {
+                    RouteEnd::Point(p) if doc.connection_points().get(&p).is_some_and(|x| x.device().is_some()) => {
+                        found.insert(p);
+                    }
+                    RouteEnd::On { route, .. } => open.push(route),
+                    RouteEnd::Point(_) | RouteEnd::Free => {}
+                }
+            }
+        }
+        let Some((_, page, from)) = self.drawn_at(t) else { return found.first().copied() };
+        let far = |p: &ConnectionPointId| {
+            let at = ecad_model::connectivity::derive::connection_point_position(doc, page, *p);
+            at.map_or(f64::MAX, |at| (at.x - from.x).hypot(at.y - from.y))
+        };
+        let near = found.into_iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        near.or_else(|| lines.first().and_then(|r| wire_order::points_of_line(doc, *r).first().copied()))
+    }
+}
+
+/// The circuit of `doc`.
+///
+/// # Example
+/// ```
+/// let read = ecad_electrical::circuits::simulation::read::read(&ecad_model::Document::default());
+/// assert_eq!(read.circuit, Default::default());
+/// ```
+pub fn read(doc: &Document) -> Read {
+    let source = Source {
+        doc: Paths::new(doc),
+        points: doc.connection_points().keys().enumerate().map(|(i, t)| (*t, i)).collect(),
+        pages: doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect(),
+    };
+    let mut joins = Joins::default();
+    let mut circuit = Circuit::default();
+    let mut points: Vec<Is> = doc.connection_points().keys().map(|t| Is::Point(*t)).collect();
+
+    let mut by_wire = BTreeMap::new();
+    for (id, w) in doc.wires() {
+        let Some(ends) = source.both(w.ends) else { continue };
+        if w.busbar.is_some() {
+            joins.join(ends[0], ends[1]);
+            continue;
+        }
+        by_wire.insert(*id, circuit.wires.len());
+        circuit.wires.push(Wire { id: *id, ends });
+    }
+
+    let found = devices::read(&source, &mut joins);
+    for (t, x) in doc.connection_points() {
+        let to = match x.device() {
+            // A terminal that can be opened joins nothing, whatever its symbol bridges.
+            Some(_) if found.opened.contains(t) => Vec::new(),
+            Some(_) => bridged(doc, *t),
+            // The tail and the tip of an arrow are one place.
+            None => source.beside(*t).into_iter().chain(doc.connection_points_of(x.owner).map(|(t, _)| t)).collect(),
+        };
+        if let Some(a) = source.at(*t) {
+            source.all(&to).for_each(|b| joins.join(a, b));
+        }
+    }
+    let mut by_device: BTreeMap<DeviceId, Vec<usize>> = BTreeMap::new();
+    let mut parts = Vec::new();
+    for (i, (d, part)) in found.devices.into_iter().enumerate() {
+        by_device.entry(d.id).or_default().push(i);
+        circuit.devices.push(d);
+        parts.push(part);
+    }
+
+    let by_potential = potentials::read(&source, &mut circuit, &mut points, &mut joins);
+    circuit.joins = joins.0.into_iter().collect();
+    circuit.points = points.len();
+    Read { circuit, points, parts, by_point: source.points, by_potential, by_wire, by_device }
+}
