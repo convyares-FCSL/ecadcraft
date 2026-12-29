@@ -41,6 +41,7 @@ pub mod cut_words;
 pub mod dropped;
 pub mod end_names;
 pub mod facing;
+pub mod followed;
 pub(crate) mod given;
 pub mod grab;
 pub mod hover;

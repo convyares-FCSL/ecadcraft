@@ -30,6 +30,7 @@ mod protected_incoming;
 mod protector;
 pub(crate) mod rating;
 mod returns;
+mod rewired;
 pub(crate) mod routing;
 pub(crate) mod same_build;
 mod scoot;

@@ -48,14 +48,6 @@ pub(crate) struct Rewired {
     pub(crate) pages: BTreeSet<PageId>,
 }
 
-/// The potential named by where a wire takes from.
-fn potential(from: WireFrom) -> Option<PotentialId> {
-    match from {
-        WireFrom::Hand => None,
-        WireFrom::Potential(id) | WireFrom::FedBy(id) => Some(id),
-    }
-}
-
 impl Given {
     pub(crate) fn build(doc: &Document) -> Given {
         let mut out = Given::default();
@@ -68,6 +60,16 @@ impl Given {
     /// How many nets were read so far.
     pub(crate) fn read(&self) -> u64 {
         self.read
+    }
+
+    /// What wire `w` takes from.
+    pub(super) fn from(&self, w: WireId) -> Option<WireFrom> {
+        self.wires.get(&w).copied()
+    }
+
+    /// The wires that take from potential `p`, if any does.
+    pub(super) fn takers(&self, p: PotentialId) -> Option<&BTreeSet<WireId>> {
+        self.takers.get(&p)
     }
 
     /// Whether it holds what a new one of `doc` would.
@@ -151,7 +153,7 @@ impl Given {
         if was == from {
             return false;
         }
-        if let Some(p) = was.and_then(potential)
+        if let Some(p) = was.and_then(WireFrom::potential)
             && let Some(takers) = self.takers.get_mut(&p)
         {
             takers.remove(&w);
@@ -159,7 +161,7 @@ impl Given {
                 self.takers.remove(&p);
             }
         }
-        if let Some(p) = from.and_then(potential) {
+        if let Some(p) = from.and_then(WireFrom::potential) {
             self.takers.entry(p).or_default().insert(w);
         }
         true

@@ -946,6 +946,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
             })
             .collect(),
         incoming: wires::incoming::setting(doc),
+        rewired: Vec::new(),
     }
 }
 

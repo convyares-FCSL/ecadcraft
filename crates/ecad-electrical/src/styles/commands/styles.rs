@@ -1250,6 +1250,9 @@ pub struct DeletestyleReply {
     pub moved: usize,
     /// What was done, in words.
     pub message: String,
+    /// What a wire type replaced at a potential does to the wires that take it, for each potential.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewired: Vec<crate::wires::followed::PotentialRewired>,
 }
 
 impl Reply for DeletestyleReply {}
@@ -1275,8 +1278,15 @@ impl Generic for Deletestyle {
         let id = target(doc, cat, p.id.as_deref(), p.name.as_deref())?;
         let plan = plan_delete(doc, cat, id, p.replace_with.as_deref())?;
         let label = format!("Delete {} {}", cat.one.to_lowercase(), plan.name);
-        let answer = DeletestyleReply { changed: true, deleted: plan.id.text(), moved: plan.moved, message: format!("Deleted {}.", plan.name) };
-        Ok(Outcome::edit(label, plan.ops, answer))
+        let rewiring = plan.ops.iter().find_map(|op| match op {
+            Op::SetProjectSettings { after, .. } => cx.derived.before_rewiring(doc, after),
+            _ => None,
+        });
+        let (deleted, moved, message) = (plan.id.text(), plan.moved, format!("Deleted {}.", plan.name));
+        Ok(Outcome::edit_then(label, plan.ops, move |doc| {
+            let rewired = rewiring.map(|r| r.rewired(doc)).unwrap_or_default();
+            DeletestyleReply { changed: true, deleted, moved, message, rewired }
+        }))
     }
 }
 

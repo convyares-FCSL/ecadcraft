@@ -21,6 +21,11 @@ fn incoming(h: &mut H, at: &str) {
 
 /// Potential `name` given `fields`.
 pub(super) fn potential(h: &mut H, name: &str, fields: &Value) -> Result<Value, String> {
+    with_potentials(h, name, fields, &[])
+}
+
+/// Potential `name` given `fields`, and the potentials `more` added.
+pub(super) fn with_potentials(h: &mut H, name: &str, fields: &Value, more: &[Value]) -> Result<Value, String> {
     let mut rows = run(h, "wiresettings", json!({}))["potentials"].clone();
     for r in rows.as_array_mut().unwrap() {
         let r = r.as_object_mut().unwrap();
@@ -34,6 +39,7 @@ pub(super) fn potential(h: &mut H, name: &str, fields: &Value) -> Result<Value, 
             r.retain(|_, v| !v.is_null());
         }
     }
+    rows.as_array_mut().unwrap().extend(more.iter().cloned());
     h.state_mut().cad.run("wiresettings", json!({"potentials": rows})).map_err(|e| e.to_string())
 }
 

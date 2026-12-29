@@ -180,8 +180,7 @@ impl Named {
             self.own.insert(n);
             return;
         }
-        let device = |p: &ConnectionPointId| doc.connection_points().get(p).and_then(|x| x.device());
-        if net.connection_points.iter().any(|p| device(p).is_some_and(|c| load_tree::is_load(doc, c))) {
+        if net.connection_points.iter().any(|p| load_tree::draws_at(doc, *p)) {
             self.loads.insert(n);
             return;
         }
