@@ -54,7 +54,7 @@ fn two_shells(seed: u64) -> H {
 
 #[test]
 fn a_second_line_between_two_shells_is_named_until_it_goes() {
-    let mut h = two_shells(0x112_01);
+    let mut h = two_shells(0x0112_0001);
     let first = screened(&mut h, "-W1");
     slash(&mut h, first, [-2, 50], [7, 50]).unwrap();
     assert_eq!(rows(&mut h, "one screen"), [""; 0]);
@@ -75,7 +75,7 @@ fn a_second_line_between_two_shells_is_named_until_it_goes() {
 
 #[test]
 fn a_core_on_a_line_that_leaves_and_joins_another_is_named() {
-    let mut h = two_shells(0x112_02);
+    let mut h = two_shells(0x0112_0002);
     wire(&mut h, &[(15, 90), (15, 10), (5, 10)]);
     wire(&mut h, &[(15, 90), (5, 90)]);
     assert_eq!(rows(&mut h, "lines with no cable"), [""; 0]);
@@ -95,7 +95,7 @@ fn a_core_on_a_line_that_leaves_and_joins_another_is_named() {
 #[test]
 fn cables_in_a_ring_name_the_core_that_closes_it() {
     let mut h = connectors(
-        0x112_03,
+        0x0112_0003,
         &[&[(0.0, 200.0), (5.0, 200.0), (40.0, 200.0)], &[(0.0, 100.0), (5.0, 100.0), (20.0, 100.0)], &[(20.0, 0.0), (25.0, 0.0), (40.0, 0.0)]],
     );
     wire(&mut h, &[(0, 200), (0, 100)]);
@@ -119,7 +119,8 @@ fn cables_in_a_ring_name_the_core_that_closes_it() {
 /// point.
 #[test]
 fn a_core_listed_to_another_point_is_named_with_its_own_two() {
-    let mut h = connectors(0x112_04, &[&[(0.0, 0.0), (0.0, 200.0), (0.0, 220.0)], &[(100.0, 0.0), (100.0, 200.0), (100.0, 220.0)], &[(200.0, 0.0)]]);
+    let mut h =
+        connectors(0x0112_0004, &[&[(0.0, 0.0), (0.0, 200.0), (0.0, 220.0)], &[(100.0, 0.0), (100.0, 200.0), (100.0, 220.0)], &[(200.0, 0.0)]]);
     wire(&mut h, &[(0, 200), (100, 200)]);
     wire(&mut h, &[(0, 220), (100, 220)]);
     wire(&mut h, &[(0, 0), (0, 50), (200, 50), (200, 0)]);

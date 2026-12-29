@@ -75,9 +75,7 @@ fn second(doc: &Document, r: RouteId, straight: &mut BTreeMap<[ConnectionPointId
     let ends = match doc.routes().get(&r)?.ends {
         [RouteEnd::Point(a), RouteEnd::Point(b)] => {
             let ends = [a.min(b), a.max(b)];
-            if straight.insert(ends, r).is_none() {
-                return None;
-            }
+            straight.insert(ends, r)?;
             ends
         }
         [RouteEnd::Point(p), RouteEnd::On { route, .. }] | [RouteEnd::On { route, .. }, RouteEnd::Point(p)] => match doc.routes().get(&route)?.ends {
