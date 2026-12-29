@@ -30,6 +30,8 @@ fn points_of(h: &mut H, tag: &str, label: &str) -> DeviceId {
     for x in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[x.index()] = x == Card::Symbol;
     }
+    // The ticks folded away: the points in view.
+    h.state_mut().settings.inspector.folded.set_folded("texts", false, true);
     h.run_steps(5);
     if h.query_by_id(&format!("{POINTS}.{label}.wires")).is_none() {
         h.get_by_id(&inspector::section_name("points")).click();

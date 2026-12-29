@@ -73,8 +73,7 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         let (k1, bom) = build(&mut c);
         // The contacts reply's table.
         let v = c.exec("contacts", json!({"device": k1}));
-        assert_eq!(v["table"]["shown"], json!("right"), "{v}");
-        assert!(v["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-9, "{v}");
+        assert_eq!(v["table"]["placement"], json!("below"), "{v}");
         assert!(v["table"]["top"].as_array().is_some_and(|a| a.len() == 2), "{v}");
         // Sheet numbers of the BOM.
         let v = c.exec("pageprops", json!({"page": bom}));

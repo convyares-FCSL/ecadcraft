@@ -54,6 +54,7 @@ pub(crate) static ADDRESS: Entry = text("text.address.style", "PLC address style
 pub(crate) static CHANNEL_NUMBER: Entry = text("text.channel_number.style", "PLC channel number style");
 pub(crate) static TERMINAL_TEXT: Entry = text("text.terminal_text.style", "Terminal text style");
 pub(crate) static CABLE_LENGTH: Entry = text("text.cable_length.style", "Cable length style");
+pub(crate) static PANEL_TAG: Entry = text("text.panel_tag.style", "Style of tags on panels and PLC sheets");
 
 /// Every text style choice, in the order of `TextKind::ALL`.
 pub(crate) static TEXT: &[&Entry] = &[
@@ -83,6 +84,7 @@ pub(crate) static TEXT: &[&Entry] = &[
     &CHANNEL_NUMBER,
     &TERMINAL_TEXT,
     &CABLE_LENGTH,
+    &PANEL_TAG,
 ];
 
 /// A location box's style.
@@ -137,6 +139,7 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &CHANNEL_NUMBER,
     &TERMINAL_TEXT,
     &CABLE_LENGTH,
+    &PANEL_TAG,
     &LOCATION,
     &FRAME,
 ];

@@ -94,6 +94,7 @@ fn label_of(k: TextKind) -> &'static str {
         TextKind::ChannelNumber => tr!("settings.text_styles.plc_channel_number"),
         TextKind::TerminalText => tr!("settings.text_styles.terminal_text"),
         TextKind::CableLength => tr!("settings.text_styles.cable_length"),
+        TextKind::PanelTag => tr!("settings.text_styles.panel_tag"),
     }
 }
 
@@ -288,11 +289,15 @@ impl TextSection {
                     // No text beside the box: its name is its column's heading.
                     let bold = ecad_widgets::prim::Checkbox::new(&mut r.bold, "").name(tr!("settings.text_styles.bold")).show(ui);
                     ecad_widgets::prim::author_id(&bold, &format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
+                    // Whether a text beside a symbol is shown is set in the card above.
+                    if ecad_drawing_style::text::show_entry(r.kind).is_some_and(|e| crate::inspector::ticks::rank(e.key).is_some()) {
+                        ui.label("");
+                        ui.end_row();
+                        continue;
+                    }
                     let current = r.show.clone().unwrap_or_else(|| Shown::On.word().into());
                     ui.add_enabled_ui(!r.show_fixed, |ui| {
-                        // First (once per run) is for tags only.
-                        let all = [Shown::On, Shown::Off, Shown::First];
-                        let offered: Vec<&str> = (if r.kind == TextKind::Tag { &all[..] } else { &all[..2] }).iter().map(|s| s.word()).collect();
+                        let offered = [Shown::On.word(), Shown::Off.word()];
                         let labels: Vec<&str> = offered.iter().map(|w| show_words(w)).collect();
                         let mut at = offered.iter().position(|w| *w == current).unwrap_or(usize::MAX);
                         let id = format!("ecad.projectsettings.text.{}.show", r.kind.word());

@@ -200,11 +200,11 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     if t.kind == TileKind::Free {
         dashed_rect(d, (x, foot_y), (x + TILE_W, y));
         d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), room);
-        d.text(at(10.0), draw(TextKind::Tag), &t.tag, HAlign::Left, None, room);
+        d.text(at(10.0), draw(TextKind::PanelTag), &t.tag, HAlign::Left, None, room);
         return;
     }
     d.rect((x, foot_y), (x + TILE_W, y), d.rule_weight, None);
-    d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::Tag), &t.tag, HAlign::Center, None, Some(TILE_W));
+    d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::PanelTag), &t.tag, HAlign::Center, None, Some(TILE_W));
     // `Slot 2` and the kind words, the description (else the
     // type name), the squares, the range, then `9 of 16 used` and the place of the first run.
     let half = Some(TILE_W / 2.0 - 2.0);

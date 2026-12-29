@@ -123,6 +123,14 @@ projectprops {"sheet": "Letter"}
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
 
+## Texts of a page
+
+**Page properties ▸ Texts shown** has a tick for each text beside the symbols of the page: the tag, the description, the manufacturer, the
+location and the others, and the choice between **Tag** and **Full tag**. A tick holds for this page only, whatever the project says; a symbol can
+still say otherwise ([show and hide text](styles.md#show-and-hide-text)). **Reset** gives the page the project's value again.
+
+Typed: `showtext {"kind":"manufacturer","show":"no","page":"<id>"}`.
+
 ## Title blocks
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at

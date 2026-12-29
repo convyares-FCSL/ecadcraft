@@ -199,7 +199,7 @@ pub enum DevicePlace {
 pub enum RowKind {
     Value,
     /// The visibility of one kind of text (the Texts group) at one level, shown on the Layout tab.
-    Text(ecad_model::look::TextKind, TextLevel),
+    Text(ecad_model::look::ShownText, TextLevel),
 }
 
 /// Where a Texts row's visibility is stored: for the whole device, one symbol of it, or a page.
@@ -1002,7 +1002,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
             }
         };
         let mut r = Row::rw(devices::parse::MIRROR_KEY, "Contact table", value);
-        r.choices = vec![default, "Auto".into(), "Below".into(), "Right".into(), "Off".into()];
+        r.choices = vec![default, "Below".into(), "Right".into(), "Off".into()];
         rows.push(r.saying(said));
         // Whether the table prints the contacts' descriptions: shown, hidden, or the project's.
         let own = match doc.devices().get(&c).map(|d| &d.device_type) {
@@ -1503,23 +1503,20 @@ enum TextsAt {
 
 /// The words a Texts row shows for a stored visibility.
 fn shown_words(w: &str) -> &'static str {
-    <ecad_model::look::Shown as ecad_model::Word>::parse(w).unwrap_or_default().label()
+    <ecad_model::look::ShowAs as ecad_model::Word>::parse(w).unwrap_or(ecad_model::look::ShowAs::Yes).label()
 }
 
 /// The Texts rows of a device, a symbol or a page: one per kind of text, `Default (…)` when the
 /// level has no value of its own. Row keys are `text.<kind>.show` (device, page) and
 /// `text.<rep>.<kind>.show` (symbol); [`edit_line`] writes them with `showtext`.
 fn text_rows(doc: &Document, registry: &ecad_model::registry::data::Registry, at: TextsAt, rows: &mut Vec<Row>) {
-    use ecad_model::look::TextKind;
-    let kinds: &[TextKind] = match at {
-        TextsAt::Page(_) => &[TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo, TextKind::ContinuationName],
-        _ => &[TextKind::Tag, TextKind::PointLabel, TextKind::Description, TextKind::ManufacturerPartNo],
-    };
+    use ecad_model::look::{ShowAs, ShownText};
+    let name = matches!(at, TextsAt::Page(_)).then_some(ShownText::ContinuationName);
     let group = match at {
         TextsAt::Symbol(..) => "Texts on this symbol",
         _ => "Texts",
     };
-    for kind in kinds {
+    for kind in ShownText::AT_SYMBOL.into_iter().chain(name) {
         let Some(entry) = registry.find(&kind.show_key()) else { continue };
         let (key, own, inherited) = match at {
             TextsAt::Device(c) => {
@@ -1544,7 +1541,7 @@ fn text_rows(doc: &Document, registry: &ecad_model::registry::data::Registry, at
         let label = format!("{group}: {}", kind.words());
         let mut r = Row::rw(&key, &label, value);
         r.kind = RowKind::Text(
-            *kind,
+            kind,
             match at {
                 TextsAt::Device(_) => TextLevel::Device,
                 TextsAt::Symbol(..) => TextLevel::Symbol,
@@ -1552,10 +1549,8 @@ fn text_rows(doc: &Document, registry: &ecad_model::registry::data::Registry, at
             },
         );
         r.inherited = own.is_none();
-        r.choices = vec![default, "Shown".into(), "Hidden".into()];
-        if *kind == TextKind::Tag {
-            r.choices.push("Once per run".into());
-        }
+        let words = <ShowAs as ecad_model::Word>::WORDS.iter().filter(|w| entry.parse(w).is_some());
+        r.choices = std::iter::once(default).chain(words.map(|w| shown_words(w).to_string())).collect();
         rows.push(r);
     }
 }
@@ -1567,8 +1562,8 @@ fn showtext_line(target: &Target, key: &str, value: Option<&str>) -> Option<Stri
         Some((rep, kind)) if rep.len() == 32 => (ecad_model::RepresentationId::parse(rep), kind),
         _ => (None, rest),
     };
-    <ecad_model::look::TextKind as ecad_model::Word>::parse(kind)?;
-    let show = value.and_then(ecad_model::look::Shown::from_input).map_or(serde_json::Value::Null, |s| serde_json::json!(s.word()));
+    <ecad_model::look::ShownText as ecad_model::Word>::parse(kind)?;
+    let show = value.and_then(ecad_model::look::ShowAs::from_input).map_or(serde_json::Value::Null, |s| serde_json::json!(s.word()));
     let mut j = serde_json::json!({"kind": kind, "show": show});
     match (rep, target) {
         (Some(r), _) => j["representation"] = r.hex().into(),

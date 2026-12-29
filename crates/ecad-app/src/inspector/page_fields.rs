@@ -136,9 +136,9 @@ enum Group {
 }
 
 /// The group of the default `key`; `None` for one shown elsewhere: the type in This page, a kind of text in Texts shown.
-fn group_of(key: &str, texts: &[ecad_electrical::properties::Row]) -> Option<Group> {
+fn group_of(key: &str) -> Option<Group> {
     use ecad_electrical::defaults::strip_pages as plan;
-    if key == PAGE_TYPE_KEY || texts.iter().any(|r| r.key == key) {
+    if key == PAGE_TYPE_KEY || super::ticks::is_text(key) {
         return None;
     }
     Some(match key {
@@ -157,7 +157,6 @@ pub(super) fn groups(ui: &mut egui::Ui, cx: &mut Cx<'_>, to_draw_on: bool, out: 
     }
     let place = cx.insp.page_place.clone();
     let kind = place.as_ref().and_then(|p| p.kind);
-    let texts = cx.sh.page_view.sections.first().map(|s| s.rows.clone()).unwrap_or_default();
     let shown = [
         (Group::Wires, "page-wires", tr!("inspector.page.wires_and_references"), to_draw_on),
         (Group::Tables, "page-tables", tr!("inspector.page.contact_tables_and_plc"), to_draw_on),
@@ -165,9 +164,12 @@ pub(super) fn groups(ui: &mut egui::Ui, cx: &mut Cx<'_>, to_draw_on: bool, out: 
         (Group::Frame, "page-frame", tr!("settings.pages.frame"), true),
     ];
     let mut folded = std::mem::take(&mut cx.insp.folded);
+    if to_draw_on {
+        super::ticks::on_a_page(ui, cx, &mut folded, out);
+    }
     let insp = &mut *cx.insp;
     for (group, id, title, here) in shown {
-        let of = |r: &Row| group_of(r.key, &texts) == Some(group);
+        let of = |r: &Row| group_of(r.key) == Some(group);
         let n = insp.rows.iter().filter(|r| of(r)).count();
         if !here || n == 0 {
             continue;

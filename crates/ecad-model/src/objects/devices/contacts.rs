@@ -198,7 +198,6 @@ impl fmt::Display for ContactSet {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContactTable {
-    Auto,
     Below,
     Right,
     Off,
@@ -216,7 +215,7 @@ impl ContactTable {
             ContactTable::At { dx, dy } if !(dx.is_finite() && dy.is_finite() && dx.abs() <= MAX_OFFSET_MM && dy.abs() <= MAX_OFFSET_MM) => {
                 Some(format!("a contact table is at most {MAX_OFFSET_MM} mm from its coil"))
             }
-            ContactTable::At { .. } | ContactTable::Auto | ContactTable::Below | ContactTable::Right | ContactTable::Off => None,
+            ContactTable::At { .. } | ContactTable::Below | ContactTable::Right | ContactTable::Off => None,
         }
     }
 }

@@ -112,6 +112,37 @@ fn every_page_says_what_it_is_first_and_its_defaults_in_groups_last() {
     assert!(section(&h, "page-plan"));
 }
 
+/// docs/user/pages.md, "Texts of a page": a tick is the page's own and says so, Reset gives the project's value back.
+#[test]
+fn a_pages_ticks_turn_its_texts_off_and_say_where_that_comes_from() {
+    let (_tmp, mut h, _) = demo("page-ticks");
+    h.set_size(vec2(1920.0, 1400.0));
+    let page = schematic(&doc(&mut h));
+    show(&mut h, page);
+    h.get_by_id(&section_name("page-texts")).click();
+    h.run_steps(3);
+    let set = |h: &mut H, key: &str| {
+        let row = h.state().settings.inspector.rows.iter().find(|r| r.key == key).unwrap();
+        row.from == ecad_model::registry::Source::Page
+    };
+    for kind in ["tag", "description", "reference", "manufacturer", "manufacturer_part_no", "device_location", "function", "point_label"] {
+        let key = format!("text.{kind}.show");
+        let (tick, reset) = (format!("ecad.inspector.{key}"), format!("ecad.inspector.reset.{key}"));
+        assert!(has_key(&h, &format!("ecad.origin.{key}")) && !has_key(&h, &reset), "{key}");
+        h.get_by_id(&tick).click();
+        h.run_steps(4);
+        assert!(set(&mut h, &key) && has_key(&h, &reset), "{key} is the page's own");
+        let row = h.state().settings.inspector.rows.iter().find(|r| r.key == key).cloned().unwrap();
+        assert!(!row.on, "{key}: {row:?}");
+        h.get_by_id(&reset).click();
+        h.run_steps(4);
+        assert!(!set(&mut h, &key), "{key} is the project's again");
+    }
+    h.get_by_id("ecad.inspector.text.tag.form.full tag").click();
+    h.run_steps(4);
+    assert!(set(&mut h, "text.tag.form"));
+}
+
 #[test]
 fn a_pages_number_and_description_are_typed_on_every_kind_of_page() {
     let (_tmp, mut h, _) = demo("page-card-typed");

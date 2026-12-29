@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::classify::Group;
 use super::index::RefIndex;
 use super::places::Places;
-use super::read::{contacts_changed, table_rows_key, table_text_key};
+use super::read::{contacts_changed, every_table_key, table_text_key};
 use super::table::{Part, shown};
 
 // ---------------------------------------------------------------- per commit
@@ -36,21 +36,11 @@ impl Scope {
     /// Add what `effect` names, looked up in `doc` (the state before the commit, or after it).
     /// The pages whose book position changes are added by [`Watch`] after the commit.
     fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
-        let ends = |s: &mut Scope, w: ecad_model::WireId| {
-            if let Some(c) = doc.wires().get(&w) {
-                for t in &c.ends {
-                    if let Some(x) = doc.connection_points().get(t) {
-                        s.devices.extend(x.device());
-                    }
-                }
-            }
-        };
         let rep = |s: &mut Scope, r: &Representation| match r.subject {
             Subject::Device(c) => {
                 s.devices.insert(c);
             }
-            Subject::Wire(w) => ends(s, w),
-            Subject::Cable(_) | Subject::Route(_) | Subject::Aid(_) => {}
+            Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) | Subject::Aid(_) => {}
         };
         match effect {
             Effect::Item { id, .. } => {
@@ -61,13 +51,6 @@ impl Scope {
             Effect::Rep { before, after, .. } => {
                 for r in before.iter().chain(after.iter()) {
                     rep(self, r);
-                }
-            }
-            Effect::Wire { before: None, after: Some(wire), .. } | Effect::Wire { before: Some(wire), after: None, .. } => {
-                for t in &wire.ends {
-                    if let Some(x) = doc.connection_points().get(t) {
-                        self.devices.extend(x.device());
-                    }
                 }
             }
             Effect::ConnectionPoint { before, after, .. } => {
@@ -105,8 +88,8 @@ impl Scope {
                 }
                 self.devices.extend(doc.components_using(*id));
             }
-            // The table text's size or the font sizes every table; which contacts they list redraws them.
-            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if table_text_key(key.raw) || table_rows_key(key.raw) => {
+            // The table text's size or the font sizes every table; which contacts they list, and how far down they stand, redraws them.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if table_text_key(key.raw) || every_table_key(key.raw) => {
                 self.wide = true;
             }
             // A change of a text style: the table text's sizes every table, the reference or

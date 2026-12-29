@@ -448,7 +448,7 @@ check_kinds! {
     /// A bound value is cut in the title block on at least one page.
     TitleValueCut = "title-value-cut", Pages, Note, "A value is cut in the title block";
     /// A text over another text, a wire or an arrow of its page.
-    TextOver = "text-over", Pages, Warning, "Text prints over other text, a wire or an arrow";
+    TextOver = "text-over", Pages, Warning, "Text prints over something else, or past the frame";
     /// A frame has fields this build cannot fill, or items past the bounds.
     TitleBindingUnknown = "title-binding-unknown", Pages, Note, "Title block fields this build cannot fill";
     /// A page's own sheet differs from its frame's; the frame wins.

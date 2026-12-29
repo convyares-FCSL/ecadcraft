@@ -78,6 +78,7 @@ style of its kind. Change a style and every text of that kind follows.
 | Text | Built-in cap height | Weight |
 | --- | --- | --- |
 | Tag | 2.5 mm | bold |
+| Tag on a panel layout or a PLC sheet (`panel_tag`) | 2 mm | bold |
 | Connection point label | 1.8 mm | regular |
 | Terminal text (a terminal block's `1`, `1.PE`) | 1.2 mm | regular |
 | Description, rating | 2 mm | regular |
@@ -117,8 +118,9 @@ wire label), `textstyle {"kind":"wire_label","height":null}` (back to "not chose
 
 ## The texts beside a symbol
 
-Every symbol has its texts in the same places, on its left with their right edges in one line (above it where it lies
-level), from the top down:
+Every symbol has its texts in the same places, on its left with their right edges in one line, from the top down. Where its
+wires run level (a terminal turned, a coil across) they stand above it and its terminal labels instead, centred, so that no tag
+lies on its own wire. One with wires both ways goes by the way it is placed. The lines:
 
 1. the tag, the largest;
 2. the description;
@@ -131,7 +133,8 @@ level), from the top down:
   point to, as a push button's, prints everything, and so does the coil.
 - A symbol joined to another of its device by the **dotted line** prints its terminal labels alone; the leading symbol has the
   texts.
-- These are start values. What you turn on or off yourself, for a symbol, a page or the project, holds for these symbols too.
+- These are start values. What you turn on or off for a symbol, a page or the project holds for a contact too. A symbol on the dotted line
+  takes only what you turn on for it, or for its device: a page or the project leaves it with its terminal labels.
 - ECAD never moves a text to find room, never changes its side and never leaves a line out. Where one runs over
   something, move the symbol or the text, or make the description shorter; Checks lists it. A text you moved stays where
   you put it.
@@ -139,18 +142,17 @@ level), from the top down:
 
 | Typed with `setdefault` | Values | |
 | --- | --- | --- |
-| `text.manufacturer.show` | `yes`, `no` | the manufacturer |
+| `text.tag.show`, `text.description.show`, `text.reference.show`, `text.manufacturer_part_no.show`, `text.manufacturer.show` | `yes`, `no` | the tag, the description, the place of the coil, the Manufacturer Part No, the manufacturer |
 | `text.device_location.show`, `text.function.show` | `differs`, `yes`, `no` | the location, the function |
 | `text.place.side` | `under`, `across` | the place of the coil: under the description, or on the symbol's other side |
-| `tags.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
+| `text.tag.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
 | `text.line_pitch` | a number | from one line to the next, in heights of the text |
 
 ## Show and hide text
 
-Tags, connection point labels, the wire number behind a reference arrow, descriptions and manufacturer part numbers can be shown or
-hidden on one symbol, one device, one page or the whole project. All
-are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
-cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
+Every text beside a symbol, and the wire number behind a reference arrow, can be shown or hidden on one symbol, one device, one page or
+the whole project. All are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own
+(`channel_number`): hiding it leaves the cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
 block to block, starts a new run);
 a PLC device's once per run of its channels (at most `text.run.gap` apart). A terminal block prints its
@@ -162,20 +164,26 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
 - **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
-- The properties set the same per kind: **Symbol properties ▸ Texts** for the one symbol (each text's **On**
-  box); **Device properties ▸ Texts shown** for every symbol of the device.
+- The same ticks are in three places: **Symbol properties ▸ Tag and labels** for the one symbol, **Page properties ▸ Texts
+  shown** for every symbol of the page, and **Settings ▸ Text styles ▸ Texts beside a symbol** for the project. **Device properties ▸
+  Texts shown** has them for every symbol of the device. Beside each stands where its value comes from (Built-in, Standard, Project,
+  Page, Object, Symbol); click that to open it in Settings, or **Reset** to take off what is set here.
+- Under the tag choose **Tag** or **Full tag** (with the function and location in it).
+- The location and the function show by themselves only where they are not the page's or the box's. Tick one to show it always.
 
-Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"component"`,
-`"representation"` or `"conductor"` with an ID for narrower), `"show":"first"` (once per run, tags
-only), `"show":null` (inherit); `hiddentext {}` toggles the dimmed view; `pagetexts {}` lists every
+Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"device"`,
+`"representation"` or `"wire"` with an ID for narrower), `"show":"first"` (once per run, tags
+only), `"show":null` (inherit). The kinds beside a symbol are `tag`, `description`, `reference`, `manufacturer`,
+`manufacturer_part_no`, `device_location`, `function` and `point_label`; the location and the function also take `"show":"differs"`. The tag's form at
+one symbol: `setdefault {"key":"text.tag.form","level":"object","representation":"<id>","value":"full"}`.
+`hiddentext {}` toggles the dimmed view; `pagetexts {}` lists every
 derived text on the page, hidden ones too.
 
 ## Where texts sit, and moving them
 
-Tags (with any shown description and part number) are placed beside their symbol where they cross
-no wire, symbol or other text, references and contact tables among them. When the usual places are taken, a tag slides along the
-sides of its symbol to the nearest free one; with none free it goes where it covers least, and is never hidden. A terminal block's tag sits above it and its label to its right; its four sides
-show the label once. Where a wire leaves on the label's side, the label stands off it: below the wire, or at another corner when
+A tag and the texts under it have a [fixed place](#the-texts-beside-a-symbol) beside their symbol, whatever is near it. Where one
+prints over something else, or past the frame, Checks lists it, and you make room or move the text. A terminal block's four sides
+show its label once. Where a wire leaves on the label's side, the label stands off it: below the wire, or at another corner when
 that is taken. A device's connection point label keeps off a wire that bends beside it in the same way. A label you moved stays.
 
 Four ways move a tag or label, and each takes one step to undo:

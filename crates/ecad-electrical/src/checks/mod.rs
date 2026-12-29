@@ -1198,10 +1198,9 @@ impl Scope {
             // numbering and reference style change where rows say they are; label looks
             // (colour style, height), tag settings and units change nothing here.
             Effect::Settings { before, after } => {
-                // A table the user placed may enter or leave the
-                // title block when the project's sheet changes.
-                if before.sheet != after.sheet {
-                    self.devices.extend(crate::references::devices::read::placed_tables(doc));
+                // A contact table may enter or leave the title block when the project's sheet, or where its tables go, changes.
+                if before.sheet != after.sheet || before.contact_mirror != after.contact_mirror {
+                    self.devices.extend(crate::references::devices::read::with_tables(doc));
                 }
                 if before.strips.terminal_parts != after.strips.terminal_parts {
                     self.wires.extend(wire_fits::on_strips(doc));
@@ -1267,6 +1266,13 @@ impl Scope {
             {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| crate::devices::supply::is_compared(&d.device_type)).map(|(c, _)| *c));
+            }
+            // What every contact table prints, and how far down it stands: whether it reaches the title block.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+                if crate::references::devices::read::every_table_key(key.raw) || crate::references::devices::read::table_text_key(key.raw) =>
+            {
+                self.relocate = true;
+                self.devices.extend(crate::references::devices::read::with_tables(doc));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
