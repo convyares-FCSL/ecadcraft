@@ -197,6 +197,8 @@ pub(crate) struct Section {
     pub(crate) views: Option<crate::panels::views::Views>,
     /// An enclosure's heat, typed and worked out (drawn by [`crate::power::heat_form`]).
     pub(crate) heat: Option<crate::power::heat_form::HeatForm>,
+    /// The wire of the potential picked (drawn by [`crate::settings::potential_wire`]).
+    pub(crate) potential: Option<crate::settings::potential_wire::Panel>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -777,6 +779,12 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
             store.wrote = Some(sec.title);
         }
+        if let Some(p) = &sec.potential
+            && let Some((col, value)) = p.show(ui, store, sec.title, writable)
+        {
+            out.push(Out::Potential(p.row, col, value));
+            store.wrote = Some(sec.title);
+        }
         for p in &sec.props {
             prop_row(ui, p);
         }
@@ -811,7 +819,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             }
         }
         // Heat says its own, between its fields.
-        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none()) {
+        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none() && sec.potential.is_none()) {
             ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
         }
         if sec.addresses
@@ -1511,6 +1519,8 @@ enum Out {
     Library,
     /// A command line to run; its refusal shows in the section it came from.
     Line(String),
+    /// A part of the wire of the potential in this row of its table, and what it was picked as.
+    Potential(usize, ecad_widgets::table::ColumnId, String),
     /// Why what was typed is no command: shown where a refusal is.
     Refused(ecad_electrical::CmdError),
     /// A slot's Identity field, by its key, and the line to run.
@@ -1799,6 +1809,13 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         match o {
             Out::Line(line) => {
                 let refusal = t.run_line(&line);
+                t.panel.devices.store.ran(refusal);
+            }
+            Out::Potential(row, col, value) => {
+                let refusal = match t.settings.potentials.commit(row, col, value) {
+                    Ok(line) => t.run_line(&line),
+                    Err(e) => Some(e.to_string()),
+                };
                 t.panel.devices.store.ran(refusal);
             }
             Out::Refused(why) => t.panel.devices.store.ran(Some(why.to_string())),

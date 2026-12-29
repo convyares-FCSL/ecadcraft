@@ -4,11 +4,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_app::settings::potentials::{MERGE, NAME, SMALLEST_SIZE};
+use ecad_app::settings::potential_wire::{LABELS, LINE_COLOUR, TEST_PULSE, THICKNESS, author};
+use ecad_app::settings::potentials::{COLOUR, KIND, LINE, MERGE, NAME, SMALLEST_SIZE, WIRE_TYPE};
 use ecad_app::shell::sure::{DIALOG, NO, YES};
 use ecad_electrical::styles::wire::{WireDraw, WireDraws};
-use ecad_model::{PageId, WireId};
-use ecad_widgets::table::ColumnId;
+use ecad_model::connectivity::wiring::PotentialDef;
+use ecad_model::geometry::units::Mm;
+use ecad_model::{PageId, WireId, Word};
+use ecad_widgets::table::{Cell, ColumnId, TableSource as _};
 use eframe::egui::Key;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
@@ -223,4 +226,116 @@ fn counting_reads_the_potentials_own_wires() {
     line(h, &[[200.0, 250.0], [240.0, 250.0]], Some("24V")).unwrap();
     potential(h, "24V", &json!({"description": "Control"})).unwrap();
     assert_eq!(counted(h) - before, 2 * own, "a wire drawn, and another field");
+}
+
+/// The potential `name` picked in Wiring ▸ Potentials, with Properties beside the table.
+fn picked(h: &mut H, name: &str) {
+    h.state_mut().open_potentials();
+    h.run_steps(6);
+    let p = &mut h.state_mut().settings.potentials;
+    let k = p.source.rows.iter().position(|r| r.name.as_str() == name).unwrap();
+    p.table.selection.click(k);
+    h.run_steps(4);
+}
+
+/// `value` picked for part `col` in the panel of the potential picked.
+fn pick(h: &mut H, col: ColumnId, value: &str) {
+    h.get_by_id(&author(col)).click();
+    h.run_steps(3);
+    h.get_by_id(&format!("{}.{value}", author(col))).click();
+    h.run_steps(4);
+}
+
+/// A value of the person's own typed for part `col`.
+fn own(h: &mut H, col: ColumnId, value: &str) {
+    h.get_by_id(&author(col)).click();
+    h.run_steps(3);
+    h.get_by_id(&format!("{}.find", author(col))).type_text(value);
+    h.run_steps(2);
+    h.get_by_id(&format!("{}.own", author(col))).click();
+    h.run_steps(4);
+}
+
+fn row(h: &mut H, name: &str) -> PotentialDef {
+    doc(h).settings().wiring.potential(name).unwrap().clone()
+}
+
+/// The panel's picks (docs/user/wires.md, "The wire a potential takes"): its type, its colour and its look each ask first,
+/// and Yes is one step.
+#[test]
+fn the_type_colour_and_look_picked_in_the_panel_ask_first() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    circuit(h);
+    let id = run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Control wire"}))["id"].as_str().unwrap().to_string();
+    picked(h, "24V");
+    for (col, value) in [(WIRE_TYPE, id.as_str()), (COLOUR, "OG"), (LINE, "dashed"), (THICKNESS, "0.7 mm"), (LINE_COLOUR, "ink"), (LABELS, "none")] {
+        let (before, was) = (head(h), drawn(h));
+        pick(h, col, value);
+        assert!(has_key(h, DIALOG), "{value}: it asks");
+        assert_eq!(head(h), before, "{value}: asking records nothing");
+        answer(h, NO);
+        assert_eq!((head(h), changed(h, &was)), (before, (0, 0)), "{value}: No");
+        pick(h, col, value);
+        answer(h, YES);
+        assert_eq!(head(h), before + 1, "{value}: one step");
+        assert!(changed(h, &was).0 > 2, "{value}: its wires follow");
+    }
+    let r = row(h, "24V");
+    assert_eq!(r.wire_type.as_ref().map(ecad_model::StyleRef::text), Some(id));
+    assert_eq!(r.colours.as_ref().map(ToString::to_string).as_deref(), Some("OG"));
+    let look = (r.look.line_type.map(Word::word), r.look.line_weight, r.look.line_colour.map(|c| c.word()), r.look.label_rule.map(Word::word));
+    assert_eq!(look, (Some("dashed"), Some(Mm(0.7)), Some("ink"), Some("none")));
+    // The one that holds already changes nothing.
+    let before = head(h);
+    pick(h, COLOUR, "OG");
+    assert!(!has_key(h, DIALOG) && head(h) == before);
+    // Blank again, and the table says where the pattern comes from.
+    pick(h, LINE, "");
+    answer(h, YES);
+    assert_eq!(row(h, "24V").look.line_type, None);
+    let s = &h.state().settings.potentials.source;
+    let k = s.rows.iter().position(|r| r.name.as_str() == "24V").unwrap();
+    assert_eq!(s.cell(k, LINE), Cell::Input("continuous (from Control wire)".into()), "where a blank one comes from");
+}
+
+/// A colour and a size the wire type does not have stay possible, and a value that is none is said beside the picks.
+#[test]
+fn a_value_of_ones_own_is_typed_in_the_panel() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    with_potentials(h, "", &json!({}), &[json!({"name": "SPARE"})]).unwrap();
+    picked(h, "SPARE");
+    own(h, COLOUR, "BU/WH");
+    own(h, SMALLEST_SIZE, "4");
+    own(h, THICKNESS, "0,6");
+    let r = row(h, "SPARE");
+    let own_values = (r.colours.map(|c| c.to_string()), r.smallest_size.map(|s| s.to_string()), r.look.line_weight);
+    assert_eq!(own_values, (Some("BU/WH".into()), Some("4".into()), Some(Mm(0.6))));
+    let before = head(h);
+    own(h, THICKNESS, "thick");
+    assert_eq!(head(h), before);
+    assert!(h.query_all_by_label_contains("thick is not a thickness in mm").next().is_some());
+}
+
+/// A safety potential's test pulse: none, one said in the project, or one typed. No other kind has one, and a potential
+/// that is safety no more keeps none.
+#[test]
+fn a_safety_potentials_test_pulse_is_picked_in_the_panel() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let of = |name: &str| json!({"name": name, "kind": "safety"});
+    let known = json!({"name": "T1"});
+    with_potentials(h, "", &json!({}), &[of("S1"), json!({"name": "S2", "kind": "safety", "test_pulse": known}), json!({"name": "PLAIN"})]).unwrap();
+    picked(h, "PLAIN");
+    assert!(!has_key(h, &author(TEST_PULSE)));
+    picked(h, "S1");
+    pick(h, TEST_PULSE, "T1");
+    assert_eq!(row(h, "S1").test_pulse.map(|p| p.name.to_string()).as_deref(), Some("T1"));
+    pick(h, TEST_PULSE, "");
+    assert_eq!(row(h, "S1").test_pulse, None);
+    own(h, TEST_PULSE, "T7");
+    assert_eq!(row(h, "S1").test_pulse.map(|p| p.name.to_string()).as_deref(), Some("T7"));
+    typed(h, "S1", KIND, "Control");
+    assert_eq!(row(h, "S1").test_pulse, None);
 }

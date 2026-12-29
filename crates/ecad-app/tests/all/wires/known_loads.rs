@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::rating::{H, show};
 use super::volt_drop::{all_supplies, demo, device, draws, rows, run, wire};
-use crate::canvas::mouse::Deltas;
+use crate::canvas::mouse::{Deltas, doc};
 
 pub(crate) fn rated(h: &mut H, tag: &str, rating: Option<&str>) {
     let q = device(h, tag);
@@ -121,7 +121,7 @@ fn a_potentials_load_and_line_pattern_are_read() {
         let s = &h.state().settings.potentials.source;
         let k = s.rows.iter().position(|r| r.name.as_str() == name).unwrap();
         match s.cell(k, col) {
-            Cell::Read { text, .. } | Cell::Badge(text, _) => text,
+            Cell::Read { text, .. } | Cell::Badge(text, _) | Cell::Input(text) => text,
             c => panic!("{c:?}"),
         }
     };
@@ -129,13 +129,11 @@ fn a_potentials_load_and_line_pattern_are_read() {
     assert!(!of(&h, "L1", LOAD).contains('A'), "nothing known is no figure, not 0 A");
     let load = cell(&h, LOAD);
     assert!(load.contains(gives["source"].as_str().unwrap()) && load.contains(" A"), "{load} for {gives}");
-    assert_eq!(cell(&h, LINE), "continuous");
-    let ty = {
-        let s = &h.state().settings.potentials.source;
-        let k = s.rows.iter().position(|r| r.name.as_str() == "24V").unwrap();
-        s.on_it[k].wire_type.clone()
-    };
+    let ty = doc(&mut h).settings().wiring.potential("24V").unwrap().wire_type.clone().expect("the demo says it").text();
+    let line = cell(&h, LINE);
+    assert!(line.starts_with("continuous ("), "blank, with where it comes from: {line}");
     run(&mut h, "setstyle", json!({"catalogue": "wire", "id": ty, "fields": {"line_type": "dashed"}}));
     h.run_steps(20);
-    assert_eq!(cell(&h, LINE), "dashed");
+    let line = cell(&h, LINE);
+    assert!(line.starts_with("dashed (from "), "{line}");
 }
