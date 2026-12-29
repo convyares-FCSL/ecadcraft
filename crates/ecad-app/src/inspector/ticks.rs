@@ -154,7 +154,7 @@ pub(super) fn on_a_page(ui: &mut egui::Ui, cx: &mut Cx<'_>, folded: &mut w::Fold
             insp.tick(ui, text, cx.writable, out, |ui, _| {
                 // On, but by itself: only where it is not the page's or the box's.
                 if let Some(r) = insp.row_of(ecad_drawing_style::text::shown_entry(text).key).filter(|r| r.differs) {
-                    ui.label(w::rich(ui, &r.value, ui_type::SMALL, w::text_2()));
+                    ui.label(w::rich(ui, tr!("inspector.texts.where_it_differs"), ui_type::SMALL, w::text_2())).on_hover_text(&r.value);
                 }
             });
             if text == ShownText::Tag {
