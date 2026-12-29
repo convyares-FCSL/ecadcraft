@@ -9,20 +9,27 @@
 //!   rating. A supply shuts down in the same way.
 //! - **A short circuit** trips the smallest breaker that carries it. With none that can open, the source itself shuts down.
 //! - What tripped, shut down or broke stays so until a person puts it right.
+//! - A device is named by its place in the circuit ([`Part`]).
+//! - A device with electronics in it feels its supply, its inputs and its channels at the next step.
 //! - A motor with a phase missing does not start, and one that loses a phase runs down: it is no picture of the hum and the heat.
 
+mod coils;
+mod fed;
+mod felt;
 mod notices;
 mod parts;
+mod safety;
 
 pub use notices::{About, Notice, Trip, What};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::{DeviceId, WireId};
+use ecad_model::WireId;
 
-use super::model::{Circuit, Device, Figures, Hand, Kind, Point, Volts};
+use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Volts};
 use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, solve};
-use parts::{BreakerPart, Part, Tripped};
+use fed::CardPart;
+use parts::{BreakerPart, Standing, Tripped};
 
 /// The longest step, in milliseconds.
 const STEP_MS: u32 = 5;
@@ -31,22 +38,39 @@ const STEP_MS: u32 = 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     /// Works a switch: one that springs back is held, one that stays goes over to its other position.
-    Press(DeviceId),
+    Press(Part),
     /// Lets a switch go. One that stays does not move.
-    LetGo(DeviceId),
+    LetGo(Part),
     /// Switches a disconnect or a breaker. Switching on a breaker that tripped is how it comes back.
     Switch {
-        device: DeviceId,
+        device: Part,
         on: bool,
     },
     /// Trips a breaker, a fuse or an overload relay.
-    Trip(DeviceId),
+    Trip(Part),
     /// Resets what tripped. A breaker is then off; an overload relay is as before.
-    Reset(DeviceId),
+    Reset(Part),
     /// Switches a sensor.
     Sense {
-        device: DeviceId,
+        device: Part,
         on: bool,
+    },
+    /// Turns a switch to a position, counted from 0.
+    Turn {
+        device: Part,
+        position: u32,
+    },
+    /// Sets an output of a PLC card to 1 or 0.
+    Output {
+        device: Part,
+        channel: u32,
+        on: bool,
+    },
+    /// Has an input of a PLC card read this value whatever its voltage, or its voltage again.
+    Force {
+        device: Part,
+        channel: u32,
+        value: Option<bool>,
     },
     Cut(WireId),
     MendWire(WireId),
@@ -54,11 +78,11 @@ pub enum Act {
     /// Gives back a source that was lost or that shut down.
     GiveBack(Source),
     Fail {
-        device: DeviceId,
+        device: Part,
         fault: Fault,
     },
     /// Takes the fault away, and makes a broken device whole.
-    Mend(DeviceId),
+    Mend(Part),
 }
 
 /// Something that feeds the circuit.
@@ -66,7 +90,7 @@ pub enum Act {
 pub enum Source {
     /// By its place in the circuit.
     Mains(usize),
-    Supply(DeviceId),
+    Supply(Part),
 }
 
 /// A fault a person can make.
@@ -97,6 +121,10 @@ pub enum Refused {
     NotThisKind,
     #[error("it is off, so it cannot trip")]
     IsOff,
+    #[error("the card has no such channel")]
+    NoSuchChannel,
+    #[error("the switch has no such position")]
+    NoSuchPosition,
 }
 
 /// How a device stands.
@@ -122,6 +150,21 @@ pub enum State {
     },
     Jammed,
     Broken,
+    /// A switch that turns.
+    At {
+        position: u32,
+    },
+    /// A safety relay with its channels made, whose reset or feedback loop has not come.
+    WaitsForReset,
+    /// A safety relay with one channel open, or one that stays off until both have been open.
+    WaitsForChannel,
+}
+
+/// How far a time is that runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    pub ran_ms: u32,
+    pub of_ms: u32,
 }
 
 /// How a mains stands.
@@ -150,10 +193,9 @@ enum MainsPart {
 pub struct Run {
     circuit: Circuit,
     figures: Figures,
-    devices: BTreeMap<DeviceId, usize>,
     wires: BTreeMap<WireId, usize>,
     now_ms: u64,
-    parts: Vec<Part>,
+    parts: Vec<Standing>,
     mains: Vec<MainsPart>,
     cut: Vec<bool>,
     solution: Solution,
@@ -163,7 +205,6 @@ pub struct Run {
 impl Run {
     pub fn new(circuit: Circuit, figures: Figures) -> Run {
         let mut run = Run {
-            devices: circuit.devices.iter().enumerate().map(|(i, d)| (d.id, i)).collect(),
             wires: circuit.wires.iter().enumerate().map(|(i, w)| (w.id, i)).collect(),
             circuit,
             figures,
@@ -181,7 +222,7 @@ impl Run {
     /// Everything as drawn, at time 0.
     pub fn reset(&mut self) {
         self.now_ms = 0;
-        self.parts = self.circuit.devices.iter().map(Part::new).collect();
+        self.parts = self.circuit.devices.iter().map(Standing::new).collect();
         self.mains = vec![MainsPart::There; self.circuit.mains.len()];
         self.cut = vec![false; self.circuit.wires.len()];
         self.solution = Solution::default();
@@ -213,28 +254,43 @@ impl Run {
     /// [`Refused`] when the circuit has no such thing, or it cannot be done to it.
     pub fn act(&mut self, act: Act) -> Result<(), Refused> {
         match act {
-            Act::Press(id) => self.press(id, true)?,
-            Act::LetGo(id) => self.press(id, false)?,
+            Act::Press(device) => self.press(device, true)?,
+            Act::LetGo(device) => self.press(device, false)?,
             Act::Switch { device, on } => self.switch(device, on)?,
-            Act::Trip(id) => {
-                let breaker = self.breaker(id)?;
+            Act::Trip(device) => {
+                let breaker = self.breaker(device)?;
                 if breaker.may_trip() {
                     breaker.trip(Tripped::ByHand);
                 } else if breaker.tripped.is_none() {
                     return Err(Refused::IsOff);
                 }
             }
-            Act::Reset(id) => self.breaker(id)?.tripped = None,
+            Act::Reset(device) => self.breaker(device)?.tripped = None,
             Act::Sense { device, on } => {
-                let (Kind::Sensor, Part::Switch { on: is }) = self.part(device)? else { return Err(Refused::NotThisKind) };
-                *is = on;
+                let (kind, standing) = self.part(device)?;
+                if let Standing::Sensor(sensor) = standing {
+                    sensor.on = on;
+                } else if let (Kind::Sensor, Standing::Switch { on: is }) = (kind, standing) {
+                    *is = on;
+                } else {
+                    return Err(Refused::NotThisKind);
+                }
             }
+            Act::Turn { device, position } => {
+                let Standing::Turns { positions, at } = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
+                if position >= *positions {
+                    return Err(Refused::NoSuchPosition);
+                }
+                *at = position;
+            }
+            Act::Output { device, channel, on } => self.card_of(device)?.set_output(channel, on)?,
+            Act::Force { device, channel, value } => self.card_of(device)?.force(channel, value)?,
             Act::Cut(id) => *self.cut_of(id)? = true,
             Act::MendWire(id) => *self.cut_of(id)? = false,
             Act::Lose(source) => self.set_source(source, true)?,
             Act::GiveBack(source) => self.set_source(source, false)?,
             Act::Fail { device, fault } => self.part(device)?.1.fail(fault)?,
-            Act::Mend(id) => self.part(id)?.1.mend()?,
+            Act::Mend(device) => self.part(device)?.1.mend()?,
         }
         self.settle();
         Ok(())
@@ -265,28 +321,45 @@ impl Run {
     }
 
     /// The current of a way, by its place in its device. `None`: the circuit has no such way.
-    pub fn way(&self, id: DeviceId, way: usize) -> Option<Current> {
-        let device = self.devices.get(&id)?;
-        self.circuit.devices.get(*device)?.ways.get(way)?;
-        Some(self.solution.way(*device, way))
+    pub fn way(&self, device: Part, way: usize) -> Option<Current> {
+        self.circuit.devices.get(device.0)?.ways.get(way)?;
+        Some(self.solution.way(device.0, way))
     }
 
     /// Whether a way is closed. `None`: the circuit has no such way.
-    pub fn is_closed(&self, id: DeviceId, way: usize) -> Option<bool> {
-        let device = *self.devices.get(&id)?;
-        let way = self.circuit.devices.get(device)?.ways.get(way)?;
-        Some(self.parts.get(device)?.closes(way))
+    pub fn is_closed(&self, device: Part, way: usize) -> Option<bool> {
+        let way = self.circuit.devices.get(device.0)?.ways.get(way)?;
+        Some(self.parts.get(device.0)?.closes(way))
     }
 
-    /// What a load or a coil draws in each line, or a supply gives. `None`: the circuit has no such device.
-    pub fn drawn(&self, id: DeviceId) -> Option<Drawn> {
-        self.devices.get(&id).map(|d| self.solution.drawn(*d))
+    /// What a device draws in the line that draws most, or a supply gives. `None`: the circuit has no such device.
+    pub fn drawn(&self, device: Part) -> Option<Drawn> {
+        self.parts.get(device.0).map(|_| self.solution.drawn(device.0))
     }
 
     /// How a device stands. `None`: the circuit has no such device.
-    pub fn state(&self, id: DeviceId) -> Option<State> {
-        let part = self.parts.get(*self.devices.get(&id)?)?;
-        Some(part.state(&self.solution, &self.figures))
+    pub fn state(&self, device: Part) -> Option<State> {
+        Some(self.parts.get(device.0)?.state(&self.solution, &self.figures))
+    }
+
+    /// How far the time of a timer or of the delayed outputs of a safety relay is. `None`: no time runs.
+    pub fn timing(&self, device: Part) -> Option<Timing> {
+        self.parts.get(device.0)?.timing(&self.figures)
+    }
+
+    /// The value an output of a PLC card was set to, whether or not the card is fed. `None`: there is no such output.
+    pub fn output(&self, device: Part, channel: u32) -> Option<bool> {
+        self.card(device)?.output(channel)
+    }
+
+    /// What an input of a PLC card reads. `None`: there is no such input.
+    pub fn input(&self, device: Part, channel: u32) -> Option<bool> {
+        self.card(device)?.input(channel)
+    }
+
+    /// What an input of a PLC card is forced to. `None`: it is not forced, or there is no such input.
+    pub fn forced(&self, device: Part, channel: u32) -> Option<bool> {
+        self.card(device)?.forced(channel)
     }
 
     /// Whether a mains is there: neither lost nor shut down.
@@ -300,32 +373,41 @@ impl Run {
     }
 
     /// A device's kind and how it stands.
-    fn part(&mut self, id: DeviceId) -> Result<(&Kind, &mut Part), Refused> {
-        let device = *self.devices.get(&id).ok_or(Refused::NoSuchDevice)?;
-        let kind = self.circuit.devices.get(device).ok_or(Refused::NoSuchDevice)?.kind.as_ref().ok_or(Refused::UnknownKind)?;
-        Ok((kind, self.parts.get_mut(device).ok_or(Refused::NoSuchDevice)?))
+    fn part(&mut self, device: Part) -> Result<(&Kind, &mut Standing), Refused> {
+        let kind = self.circuit.devices.get(device.0).ok_or(Refused::NoSuchDevice)?.kind.as_ref().ok_or(Refused::UnknownKind)?;
+        Ok((kind, self.parts.get_mut(device.0).ok_or(Refused::NoSuchDevice)?))
     }
 
-    fn press(&mut self, id: DeviceId, down: bool) -> Result<(), Refused> {
-        let (Kind::Hand(hand), Part::Switch { on }) = self.part(id)? else { return Err(Refused::NotThisKind) };
+    fn press(&mut self, device: Part, down: bool) -> Result<(), Refused> {
+        let (Kind::Hand(hand), Standing::Switch { on }) = self.part(device)? else { return Err(Refused::NotThisKind) };
         match hand {
             Hand::SpringsBack => *on = down,
             Hand::Stays => *on ^= down,
+            Hand::Turns { .. } => return Err(Refused::NotThisKind),
         }
         Ok(())
     }
 
-    fn breaker(&mut self, id: DeviceId) -> Result<&mut BreakerPart, Refused> {
-        let Part::Breaker(breaker) = self.part(id)?.1 else { return Err(Refused::NotThisKind) };
+    fn breaker(&mut self, device: Part) -> Result<&mut BreakerPart, Refused> {
+        let Standing::Breaker(breaker) = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
         Ok(breaker)
     }
 
-    fn switch(&mut self, id: DeviceId, on: bool) -> Result<(), Refused> {
-        if let (Kind::Disconnect, Part::Switch { on: is }) = self.part(id)? {
+    fn card_of(&mut self, device: Part) -> Result<&mut CardPart, Refused> {
+        let Standing::Card(card) = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
+        Ok(card)
+    }
+
+    fn card(&self, device: Part) -> Option<&CardPart> {
+        if let Standing::Card(card) = self.parts.get(device.0)? { Some(card) } else { None }
+    }
+
+    fn switch(&mut self, device: Part, on: bool) -> Result<(), Refused> {
+        if let (Kind::Disconnect, Standing::Switch { on: is }) = self.part(device)? {
             *is = on;
             return Ok(());
         }
-        let breaker = self.breaker(id)?;
+        let breaker = self.breaker(device)?;
         if !breaker.switches {
             return Err(Refused::NotThisKind);
         }
@@ -345,8 +427,8 @@ impl Run {
             Source::Mains(m) => {
                 *self.mains.get_mut(m).ok_or(Refused::NoSuchMains)? = if lost { MainsPart::Lost } else { MainsPart::There };
             }
-            Source::Supply(id) => {
-                let Part::Supply(supply) = self.part(id)?.1 else { return Err(Refused::NotThisKind) };
+            Source::Supply(device) => {
+                let Standing::Supply(supply) = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
                 supply.lost = lost;
                 supply.shut = None;
             }
@@ -391,13 +473,13 @@ impl Run {
     }
 
     fn solve(&mut self) {
-        let ways = |(device, part): (&Device, &Part)| device.ways.iter().map(|w| part.closes(w)).collect();
+        let ways = |(device, part): (&Device, &Standing)| device.ways.iter().map(|w| part.closes(w)).collect();
         let setting = Setting {
             cut: self.cut.clone(),
             closed: self.circuit.devices.iter().zip(&self.parts).map(ways).collect(),
             mains: self.mains.iter().map(|m| *m == MainsPart::There).collect(),
-            supplies: self.parts.iter().map(|p| matches!(p, Part::Supply(s) if s.gives)).collect(),
-            takes: self.parts.iter().map(Part::takes).collect(),
+            supplies: self.parts.iter().map(|p| matches!(p, Standing::Supply(s) if s.gives)).collect(),
+            takes: self.parts.iter().map(Standing::takes).collect(),
         };
         self.solution = solve(&self.circuit, &setting, Some(&self.solution));
     }
@@ -410,7 +492,7 @@ impl Run {
             self.solve();
             let mut changed = false;
             for (device, part) in self.parts.iter_mut().enumerate() {
-                if let Part::Supply(supply) = part {
+                if let Standing::Supply(supply) = part {
                     let fed = supply.is_fed(&self.solution, &self.figures) && !stopped.contains(&device);
                     if fed != supply.gives {
                         supply.gives = fed;
@@ -436,7 +518,7 @@ impl Run {
 
         let mut smallest: Option<(f64, usize, Trip)> = None;
         for (device, part) in self.parts.iter().enumerate() {
-            let Part::Breaker(b) = part else { continue };
+            let Standing::Breaker(b) = part else { continue };
             let Some(rated) = b.made.rated.filter(|_| b.may_trip()) else { continue };
             let amps = b.amps(device, &self.solution);
             // Over three phases a pole carries less than the whole of it.
@@ -452,13 +534,13 @@ impl Run {
             }
         }
         if let Some((_, device, trip)) = smallest {
-            if let Some(Part::Breaker(b)) = self.parts.get_mut(device) {
+            if let Some(Standing::Breaker(b)) = self.parts.get_mut(device) {
                 b.trip(Tripped::ByItself(trip));
             }
             return true;
         }
         if let Some((device, amps)) = shorted_supply {
-            if let Some(Part::Supply(s)) = self.parts.get_mut(device) {
+            if let Some(Standing::Supply(s)) = self.parts.get_mut(device) {
                 s.shut(What::Shorted { amps });
             }
             return true;
@@ -502,8 +584,8 @@ impl Run {
                 MainsPart::There | MainsPart::Lost => {}
             }
         }
-        for (device, part) in self.circuit.devices.iter().zip(&self.parts) {
-            out.extend(part.wrongs(&self.solution, &self.figures).into_iter().map(|what| (About::Device(device.id), what)));
+        for (device, part) in self.parts.iter().enumerate() {
+            out.extend(part.wrongs(&self.solution, &self.figures).into_iter().map(|what| (About::Device(Part(device)), what)));
         }
         out.extend(self.mixed());
         out
@@ -512,7 +594,8 @@ impl Run {
     /// AC and DC on one point: said once for all that hangs together, about the first wire that has both, else the first device.
     fn mixed(&self) -> Vec<(About, What)> {
         let wires = self.circuit.wires.iter().flat_map(|w| w.ends.map(|p| (About::Wire(w.id), p)));
-        let ways = self.circuit.devices.iter().flat_map(|d| d.ways.iter().flat_map(|w| w.ends.map(|p| (About::Device(d.id), p))));
+        let ways = self.circuit.devices.iter().enumerate();
+        let ways = ways.flat_map(|(d, device)| device.ways.iter().flat_map(move |w| w.ends.map(|p| (About::Device(Part(d)), p))));
         let mut said = BTreeSet::new();
         let mut out = Vec::new();
         for (about, point) in wires.chain(ways) {

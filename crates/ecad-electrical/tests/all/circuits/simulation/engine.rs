@@ -1,14 +1,19 @@
 //! The engine on circuits built by hand.
 
+mod coils;
 mod control;
+mod electronics;
 mod figures;
 mod power;
 mod random;
+mod safety;
+mod whole;
 
 use std::collections::BTreeMap;
 
 use ecad_electrical::circuits::simulation::model::{
-    Breaker, Circuit, Coil, Device, Figures, Hand, Kind, Load, Mains, MainsLine, Moves, Point, Rated, Shows, Supply, Volts, Way, Wire,
+    Breaker, Card, Circuit, Coil, Device, Feed, Figures, Hand, Input, Kind, Load, Mains, MainsLine, Moves, Part, Point, Rated, Shows, Supply, Volts,
+    Way, Wire,
 };
 use ecad_electrical::circuits::simulation::run::{About, Act, Notice, Run, Source, State, What};
 use ecad_model::{DeviceId, PotentialId, WireId};
@@ -74,8 +79,9 @@ impl Drawing {
         id
     }
 
-    fn device(&mut self, kind: Option<Kind>, ways: &[(&str, &str, (bool, Moves, bool))]) -> DeviceId {
-        let id = DeviceId(self.circuit.devices.len() as u128 + 1);
+    fn device(&mut self, kind: Option<Kind>, ways: &[(&str, &str, (bool, Moves, bool))]) -> Part {
+        let part = Part(self.circuit.devices.len());
+        let id = DeviceId(part.0 as u128 + 1);
         let ways = ways.iter().map(|(a, b, (closed_at_rest, moves, power))| Way {
             ends: [self.point(a), self.point(b)],
             closed_at_rest: *closed_at_rest,
@@ -84,34 +90,53 @@ impl Drawing {
         });
         let ways = ways.collect();
         self.circuit.devices.push(Device { id, kind, ways, unknown: Vec::new() });
-        id
+        part
     }
 
-    fn load(&mut self, shows: Shows, ends: &[&str], rated: Rated) -> DeviceId {
+    fn load(&mut self, shows: Shows, ends: &[&str], rated: Rated) -> Part {
         let ends = ends.iter().map(|e| self.point(e)).collect();
         self.device(Some(Kind::Load(Load { shows, ends, rated })), &[])
     }
 
-    fn lamp(&mut self, a: &str, b: &str, volts: f64, amps: Option<f64>) -> DeviceId {
+    fn lamp(&mut self, a: &str, b: &str, volts: f64, amps: Option<f64>) -> Part {
         self.load(Shows::Lights, &[a, b], rated(volts, amps))
     }
 
-    fn breaker(&mut self, amps: f64, at_once: Option<f64>, poles: &[(&str, &str)]) -> DeviceId {
+    fn breaker(&mut self, amps: f64, at_once: Option<f64>, poles: &[(&str, &str)]) -> Part {
         let ways: Vec<_> = poles.iter().map(|(a, b)| (*a, *b, POLE)).collect();
         self.device(Some(Kind::Breaker(Breaker { rated: Some(amps), at_once, residual: false })), &ways)
     }
 
-    fn hand(&mut self, hand: Hand, a: &str, b: &str, way: (bool, Moves, bool)) -> DeviceId {
+    fn hand(&mut self, hand: Hand, a: &str, b: &str, way: (bool, Moves, bool)) -> Part {
         self.device(Some(Kind::Hand(hand)), &[(a, b, way)])
     }
 
-    fn coil(&mut self, a: &str, b: &str, rated: Rated, ways: &[(&str, &str, (bool, Moves, bool))]) -> DeviceId {
+    fn coil(&mut self, a: &str, b: &str, rated: Rated, ways: &[(&str, &str, (bool, Moves, bool))]) -> Part {
         let ends = [self.point(a), self.point(b)];
         self.device(Some(Kind::Coil(Coil { ends, rated })), ways)
     }
 
+    fn feed(&mut self, plus: &str, minus: &str, amps: f64) -> Feed {
+        Feed { ends: [self.point(plus), self.point(minus)], rated: Rated { volts: Some(24.0), dc: Some(true), amps: Some(amps) } }
+    }
+
+    /// 24 V DC on "+" and "-".
+    fn dc_24v(&mut self) -> Source {
+        self.mains(&[("+", Volts { ac: [0.0; 2], dc: 24.0 }), ("-", Volts::default())])
+    }
+
+    /// An input of 24 V DC, by the names of its two points.
+    fn input(&mut self, channel: u32, plus: &str, minus: &str) -> Input {
+        Input { channel, ends: [self.point(plus), self.point(minus)], rated: Rated { volts: Some(24.0), dc: Some(true), amps: None } }
+    }
+
+    fn card(&mut self, feed: Option<Feed>, inputs: Vec<Input>, outputs: &[(&str, &str, u32)]) -> Part {
+        let ways: Vec<_> = outputs.iter().map(|(a, b, channel)| (*a, *b, (false, Moves::Channel(*channel), false))).collect();
+        self.device(Some(Kind::Card(Card { feed, inputs })), &ways)
+    }
+
     /// A supply from 230 V AC to 24 V DC.
-    fn supply_24v(&mut self, input: [&str; 2], output: [&str; 2], amps: Option<f64>) -> DeviceId {
+    fn supply_24v(&mut self, input: [&str; 2], output: [&str; 2], amps: Option<f64>) -> Part {
         let supply = Supply {
             input: input.map(|p| self.point(p)),
             input_volts: Some(230.0),
@@ -143,22 +168,36 @@ impl Bench {
     }
 
     /// Presses a button for a tenth of a second.
-    fn push(&mut self, button: DeviceId) {
+    fn push(&mut self, button: Part) {
         self.act(Act::Press(button));
         self.run.advance(100);
         self.act(Act::LetGo(button));
         self.run.advance(100);
     }
 
-    fn state(&self, device: DeviceId) -> State {
+    fn state(&self, device: Part) -> State {
         self.run.state(device).unwrap()
+    }
+
+    fn is_closed(&self, device: Part, way: usize) -> bool {
+        self.run.is_closed(device, way).unwrap()
+    }
+
+    /// Of every way of a device, whether it is closed.
+    fn closed(&self, device: Part) -> Vec<bool> {
+        (0..self.run.circuit().devices[device.0].ways.len()).map(|way| self.is_closed(device, way)).collect()
+    }
+
+    fn output(&mut self, device: Part, channel: u32, on: bool) {
+        self.act(Act::Output { device, channel, on });
+        self.run.advance(100);
     }
 
     fn amps(&self, wire: WireId) -> f64 {
         self.run.wire(wire).unwrap().amps()
     }
 
-    fn of(&self, device: DeviceId) -> Vec<What> {
+    fn of(&self, device: Part) -> Vec<What> {
         self.run.notices().iter().filter(|n| n.about == About::Device(device)).map(|n| n.what).collect()
     }
 

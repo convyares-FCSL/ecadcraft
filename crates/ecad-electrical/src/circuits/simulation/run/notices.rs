@@ -6,7 +6,9 @@
 
 use std::fmt;
 
-use ecad_model::{DeviceId, WireId};
+use ecad_model::WireId;
+
+use super::super::model::Part;
 
 /// Something wrong, since when, and with what.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,7 +21,7 @@ pub struct Notice {
 /// What a notice is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum About {
-    Device(DeviceId),
+    Device(Part),
     Wire(WireId),
     /// By its place in the circuit.
     Mains(usize),
@@ -66,6 +68,18 @@ pub enum What {
         ac: f64,
         dc: f64,
     },
+    /// An input of a PLC has a voltage between its 0 and its 1, and stays as it was.
+    InputUnclear {
+        channel: u32,
+        volts: f64,
+        rated: f64,
+    },
+    /// The two channels of a safety relay are joined to each other: a cross fault, or a mistake in the drawing.
+    ChannelsJoined,
+    /// One channel of a safety relay opened and this one, 1 or 2, did not. It stays off until both are open together.
+    ChannelStayed {
+        channel: u32,
+    },
 }
 
 /// Why a breaker, a fuse or an overload relay tripped by itself.
@@ -82,6 +96,9 @@ pub enum Trip {
 impl What {
     /// Whether two of them say the same, whatever their figures.
     pub(super) fn is_like(&self, other: &What) -> bool {
+        if let (What::InputUnclear { channel: a, .. }, What::InputUnclear { channel: b, .. }) = (self, other) {
+            return a == b;
+        }
         std::mem::discriminant(self) == std::mem::discriminant(other)
     }
 }
@@ -102,6 +119,11 @@ impl fmt::Display for What {
             What::PhaseMissing => write!(f, "a phase is missing"),
             What::Chatters => write!(f, "chatters: its own contacts keep switching it"),
             What::Mixed { ac, dc } => write!(f, "{ac:.0} V AC and {dc:.0} V DC on one point"),
+            What::InputUnclear { channel, volts, rated } => {
+                write!(f, "input {channel} is neither 0 nor 1: {volts:.1} V, made for {rated:.0} V")
+            }
+            What::ChannelsJoined => write!(f, "its two channels are joined to each other"),
+            What::ChannelStayed { channel } => write!(f, "only one channel opened: channel {channel} did not"),
         }
     }
 }

@@ -5,13 +5,19 @@
 //! - A **wire** joins two points until it is cut. A **join** always does: a bridge in a symbol, a jumper bar, a potential
 //!   drawn again elsewhere.
 //! - A **way** is a pole or a contact of a device: it joins two points while it is closed. A change-over is two ways from
-//!   its common, one closed at rest and one open.
+//!   its common, one closed at rest and one open. A way that its device's [`Kind`] cannot move is a mistake of whoever made the
+//!   circuit: it stays as at rest.
 //! - Every figure is as the drawing or the part gives it. One it does not give is `None`, never a made-up value.
 
 use ecad_model::{DeviceId, PotentialId, WireId};
 
 /// A point's number in its [`Circuit`].
 pub type Point = usize;
+
+/// A device by its place in [`Circuit::devices`]. Several can have the same [`Device::id`]: each fuse of a bank, each output of a
+/// protector, each coil of a valve is one of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Part(pub usize);
 
 /// A circuit read from a drawing.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -58,8 +64,9 @@ pub struct Volts {
 /// A device in the circuit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Device {
+    /// The device of the project it is, or is a part of.
     pub id: DeviceId,
-    /// `None`: nothing says what it is. It is drawn grey and lets nothing through.
+    /// `None`: nothing says what it is. It is drawn grey and lets nothing through, whatever its ways say.
     pub kind: Option<Kind>,
     /// Its poles and contacts, on whichever page each is drawn.
     pub ways: Vec<Way>,
@@ -87,6 +94,30 @@ pub enum Moves {
     OnTrip,
     /// Never: an overload relay's main poles.
     Never,
+    /// After its device's time: the delayed contacts of a timer, the delayed outputs of a safety relay.
+    AfterItsTime,
+    /// With this output channel of its PLC card.
+    Channel(u32),
+    /// Closed while a switch that turns stands in one of these positions. `closed_at_rest` says the same for position 0.
+    InPositions(Positions),
+}
+
+/// Some of the positions of a switch that turns, counted from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Positions(u64);
+
+impl Positions {
+    /// How many positions a switch can have.
+    pub const MOST: u32 = u64::BITS;
+
+    /// These positions. One from [`Positions::MOST`] on is left out.
+    pub fn of(positions: &[u32]) -> Positions {
+        Positions(positions.iter().filter_map(|p| 1_u64.checked_shl(*p)).fold(0, |all, one| all | one))
+    }
+
+    pub fn has(self, position: u32) -> bool {
+        1_u64.checked_shl(position).is_some_and(|one| self.0 & one != 0)
+    }
 }
 
 /// What a device is in a simulation.
@@ -100,7 +131,17 @@ pub enum Kind {
     Hand(Hand),
     /// A contact a person or a test switches.
     Sensor,
+    /// A sensor with a switched output, and what feeds it. Its way goes from its plus to its output (PNP) or from its minus (NPN).
+    /// Without its supply every way that moves with it is open, also one that is closed at rest.
+    FedSensor(Feed),
     Coil(Coil),
+    /// A coil whose ways change over each time it pulls in, and stay so when it lets go.
+    Impulse(Coil),
+    Latching(Latching),
+    Timer(Timer),
+    SafetyRelay(SafetyRelay),
+    /// A PLC card. Its outputs are its ways ([`Moves::Channel`]).
+    Card(Card),
     Supply(Supply),
     Load(Load),
 }
@@ -122,12 +163,95 @@ pub enum Hand {
     SpringsBack,
     /// Stays until it is worked again: a selector of two positions, an emergency stop.
     Stays,
+    /// Turns through so many positions, and begins in position 0. Its ways are [`Moves::InPositions`].
+    Turns {
+        positions: u32,
+    },
+}
+
+/// Where a device with electronics in it is fed. It draws its own current there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Feed {
+    pub ends: [Point; 2],
+    pub rated: Rated,
 }
 
 /// A coil that moves its device's ways.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coil {
     pub ends: [Point; 2],
+    pub rated: Rated,
+}
+
+/// Two coils on one set of contacts, which stay where they were put, also with no supply. With a voltage on both, reset wins.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Latching {
+    pub set: Coil,
+    pub reset: Coil,
+}
+
+/// A coil with a time. Its ways move with the coil ([`Moves::WithDevice`]) or as its function says ([`Moves::AfterItsTime`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Timer {
+    pub coil: Coil,
+    pub function: TimerFunction,
+    /// In milliseconds. `None`: [`Figures::timer_ms`].
+    pub time_ms: Option<u32>,
+}
+
+/// When the delayed ways of a timer are moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimerFunction {
+    /// From its time after the coil comes on, until the coil goes off.
+    OnDelay,
+    /// From the coil coming on until its time after the coil goes off.
+    OffDelay,
+    /// From the coil coming on, for its time. They go back early when the coil goes off.
+    Pulse,
+    /// While the coil is on: half the time moved, half not, beginning moved.
+    Flashing,
+}
+
+/// A safety relay. A pair of points of it is **made** while wires, joins and closed ways alone join the two. Its ways move at once
+/// or, for the delayed ones, open after its time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SafetyRelay {
+    pub feed: Feed,
+    pub channel: [Point; 2],
+    /// `None`: it has one channel. Two that share a point cannot be told from each other, so a cross fault is not seen.
+    pub second: Option<[Point; 2]>,
+    /// Must be made for the outputs to close. `None`: it has no such loop.
+    pub feedback: Option<[Point; 2]>,
+    pub reset: SafetyReset,
+    /// Of its delayed outputs, in milliseconds. `None`: [`Figures::timer_ms`].
+    pub delay_ms: Option<u32>,
+}
+
+/// How a safety relay is reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SafetyReset {
+    ByItself,
+    /// While these are made.
+    ByHand([Point; 2]),
+    /// When these were made and open again.
+    ByHandLetGo([Point; 2]),
+}
+
+/// A PLC card with digital channels. Outputs and inputs are counted apart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    /// `None`: nothing says where it is fed, and it counts as fed.
+    pub feed: Option<Feed>,
+    pub inputs: Vec<Input>,
+}
+
+/// An input of a PLC card.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Input {
+    pub channel: u32,
+    /// Where it reads its voltage. With DC the first is to be the positive one.
+    pub ends: [Point; 2],
+    /// Without its amps it draws 3 mA; without its volts it reads 1 at any voltage.
     pub rated: Rated,
 }
 
@@ -190,6 +314,8 @@ pub enum Unknown {
     Amps,
     /// The voltage a supply gives: it gives none.
     Output,
+    /// Its time: it has [`Figures::timer_ms`].
+    Time,
 }
 
 /// The round figures a simulation starts with.
@@ -212,6 +338,11 @@ pub struct Figures {
     pub trips_ms: u32,
     /// Milliseconds a motor takes to its full speed, and from it to a stand.
     pub run_up_ms: u32,
+    /// Milliseconds of a timer or a delayed output that does not say its time.
+    pub timer_ms: u32,
+    /// An input of a PLC reads 1 from this part of its voltage, and 0 under the other. Between them it stays as it was.
+    pub input_on: f64,
+    pub input_off: f64,
 }
 
 impl Default for Figures {
@@ -226,6 +357,9 @@ impl Default for Figures {
             holds: 1.13,
             trips_ms: 5_000,
             run_up_ms: 1_000,
+            timer_ms: 1_000,
+            input_on: 15.0 / 24.0,
+            input_off: 5.0 / 24.0,
         }
     }
 }

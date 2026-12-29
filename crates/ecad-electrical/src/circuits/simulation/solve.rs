@@ -7,8 +7,9 @@
 //! - Each part of the circuit that hangs together has one point at 0 V: the return of a mains in it, else the minus of a supply
 //!   in it. With no live source in it, it is dead.
 //! - A load over three phases is three equal loads in delta, each line of it drawing its current at its voltage.
-//! - A load whose current is not known counts as one watt. What carries that current too is then not
+//! - A load whose current or voltage is not known counts as one watt. What carries that current too is then not
 //!   [complete](Current::complete): it carries at least that much.
+//! - The electronics of a sensor, a safety relay or a PLC card are a load where they are fed, and so is each input of a card.
 //! - A supply draws at its input the power it gives, with nothing lost. When its output is shorted it draws no more than for its
 //!   rated current, so the short is not carried over to what feeds it.
 //! - The current of a single wire, join or closed way is what leaves the node beyond it. In a ring the current is shown going
@@ -21,7 +22,7 @@ mod network;
 
 use std::collections::{BTreeMap, VecDeque};
 
-use super::model::{Circuit, Kind, Point, Rated, Volts};
+use super::model::{Card, Circuit, Coil, Device, Feed, Kind, Latching, Point, Rated, SafetyRelay, Timer, Volts};
 use network::{Branch, Joined, Parts, dot, node_volts, plus, size};
 
 /// What a source has inside it, in siemens: one milliohm.
@@ -31,6 +32,9 @@ const IDLE: f64 = 1e-7;
 /// The watts of a load that does not say what it draws, and the volts it has them at when it does not say that either.
 const UNKNOWN_WATTS: f64 = 1.0;
 const UNKNOWN_VOLTS: f64 = 230.0;
+/// What an input of a PLC draws when it does not say, in amperes, and the volts it is made for when it does not say that.
+const INPUT_AMPS: f64 = 0.003;
+const INPUT_VOLTS: f64 = 24.0;
 /// A source is shorted when it sees no more than this, in ohms.
 const SHORT_OHMS: f64 = 0.01;
 /// Under this a voltage is none.
@@ -69,7 +73,7 @@ pub struct Setting {
     pub mains: Vec<bool>,
     /// Of each device, whether it gives its output, if it is a supply.
     pub supplies: Vec<bool>,
-    /// Of each device, how many times its rated current it takes, if it is a load or a coil: 0 for one that is burnt out.
+    /// Of each device, how many times its rated current it takes, if it draws any: 0 for one that is burnt out.
     pub takes: Vec<f64>,
 }
 
@@ -124,7 +128,7 @@ impl Current {
     }
 }
 
-/// What a load draws in each line, or a supply gives.
+/// What a device draws in each line, or a supply gives.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drawn {
     pub amps: f64,
@@ -189,6 +193,11 @@ impl Solution {
         self.nodes.get(point).and_then(|n| self.islands.get(*n)).copied().flatten()
     }
 
+    /// Whether wires, joins and closed ways alone join two points, live or dead.
+    pub(super) fn is_made(&self, ends: [Point; 2]) -> bool {
+        self.nodes.get(ends[0]).is_some_and(|node| self.nodes.get(ends[1]) == Some(node))
+    }
+
     /// The current of a wire, by its place in the circuit.
     pub fn wire(&self, wire: usize) -> Current {
         self.wires.get(wire).copied().unwrap_or(Current::NONE)
@@ -204,7 +213,7 @@ impl Solution {
         self.ways.get(device).and_then(|w| w.get(way)).copied().unwrap_or(Current::NONE)
     }
 
-    /// What a load or a coil draws, in the line that draws most, or what a supply gives at its output.
+    /// What a load, a coil or electronics draw, in the line that draws most, or what a supply gives at its output.
     pub fn drawn(&self, device: usize) -> Drawn {
         self.devices.get(device).copied().unwrap_or(Drawn { amps: 0.0, complete: true })
     }
@@ -237,7 +246,7 @@ enum Link {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum What {
     Mains(usize),
-    /// A load or a coil, by its device, and whether it says what it draws.
+    /// A load, a coil, electronics or an input, by its device, and whether it says what it draws.
     Load(usize, bool),
     Input(usize),
     Output(usize),
@@ -292,7 +301,8 @@ pub fn solve(circuit: &Circuit, setting: &Setting, before: Option<&Solution>) ->
 fn links(circuit: &Circuit, setting: &Setting) -> Vec<([Point; 2], Link)> {
     let wires = circuit.wires.iter().enumerate().filter(|(i, _)| !setting.is_cut(*i)).map(|(i, w)| (w.ends, Link::Wire(i)));
     let joins = circuit.joins.iter().enumerate().map(|(i, ends)| (*ends, Link::Join(i)));
-    let ways = circuit.devices.iter().enumerate().flat_map(|(d, device)| {
+    // Nobody knows what a device with no kind does, so it lets nothing through.
+    let ways = circuit.devices.iter().enumerate().filter(|(_, device)| device.kind.is_some()).flat_map(|(d, device)| {
         let closed = device.ways.iter().enumerate().filter(move |(w, way)| setting.is_closed(d, *w, way.closed_at_rest));
         closed.map(move |(w, way)| (way.ends, Link::Way(d, w)))
     });
@@ -318,6 +328,30 @@ fn siemens(rated: &Rated, delta: bool) -> (f64, bool) {
     }
 }
 
+/// Everything of a device that draws a current: what it is made for, and the points it lies between.
+fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
+    let coil = |coil: &Coil| (coil.rated, vec![coil.ends]);
+    let feed = |feed: &Feed| (feed.rated, vec![feed.ends]);
+    match &device.kind {
+        Some(Kind::Coil(c) | Kind::Impulse(c) | Kind::Timer(Timer { coil: c, .. })) => vec![coil(c)],
+        Some(Kind::Latching(Latching { set, reset })) => vec![coil(set), coil(reset)],
+        Some(Kind::FedSensor(f) | Kind::SafetyRelay(SafetyRelay { feed: f, .. })) => vec![feed(f)],
+        Some(Kind::Card(Card { feed: fed, inputs })) => {
+            let inputs = inputs.iter().map(|input| {
+                let Rated { volts, dc, amps } = input.rated;
+                (Rated { volts: volts.or(Some(INPUT_VOLTS)), dc, amps: amps.or(Some(INPUT_AMPS)) }, vec![input.ends])
+            });
+            fed.iter().map(feed).chain(inputs).collect()
+        }
+        Some(Kind::Load(load)) => match load.ends[..] {
+            [a, b] => vec![(load.rated, vec![[a, b]])],
+            [u, v, w] => vec![(load.rated, vec![[u, v], [v, w], [w, u]])],
+            _ => Vec::new(),
+        },
+        Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor | Kind::Supply(_)) | None => Vec::new(),
+    }
+}
+
 /// Every load and every live source, between the nodes.
 fn branches(circuit: &Circuit, setting: &Setting, nodes: &[usize], feeding: &[Feeding]) -> Vec<Placed> {
     let mut out = Vec::new();
@@ -329,29 +363,21 @@ fn branches(circuit: &Circuit, setting: &Setting, nodes: &[usize], feeding: &[Fe
     };
     for (d, device) in circuit.devices.iter().enumerate() {
         let takes = setting.takes.get(d).copied().unwrap_or(1.0);
-        let (rated, ends): (&Rated, Vec<[Point; 2]>) = match &device.kind {
-            Some(Kind::Coil(coil)) => (&coil.rated, vec![coil.ends]),
-            Some(Kind::Load(load)) => match load.ends[..] {
-                [a, b] => (&load.rated, vec![[a, b]]),
-                [u, v, w] => (&load.rated, vec![[u, v], [v, w], [w, u]]),
-                _ => continue,
-            },
-            Some(Kind::Supply(supply)) => {
-                let was = feeding.get(d).copied().unwrap_or_default();
-                place(What::Input(d), supply.input, IDLE + was.siemens, [0.0; 3]);
-                if setting.supplies.get(d).copied().unwrap_or(true) {
-                    let volts = supply.output_volts;
-                    let lifts = if supply.output_dc { [0.0, 0.0, volts] } else { [was.angle[0] * volts, was.angle[1] * volts, 0.0] };
-                    place(What::Output(d), supply.output, SOURCE, lifts);
-                }
-                continue;
+        if let Some(Kind::Supply(supply)) = &device.kind {
+            let was = feeding.get(d).copied().unwrap_or_default();
+            place(What::Input(d), supply.input, IDLE + was.siemens, [0.0; 3]);
+            if setting.supplies.get(d).copied().unwrap_or(true) {
+                let volts = supply.output_volts;
+                let lifts = if supply.output_dc { [0.0, 0.0, volts] } else { [was.angle[0] * volts, was.angle[1] * volts, 0.0] };
+                place(What::Output(d), supply.output, SOURCE, lifts);
             }
-            Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor) | None => continue,
-        };
+        }
         if takes > 0.0 {
-            let (each, known) = siemens(rated, ends.len() > 1);
-            for pair in ends {
-                place(What::Load(d, known), pair, each * takes, [0.0; 3]);
+            for (rated, ends) in drawing(device) {
+                let (each, known) = siemens(&rated, ends.len() > 1);
+                for pair in ends {
+                    place(What::Load(d, known), pair, each * takes, [0.0; 3]);
+                }
             }
         }
     }
