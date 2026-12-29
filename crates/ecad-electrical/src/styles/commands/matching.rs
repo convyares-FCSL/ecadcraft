@@ -60,7 +60,7 @@ fn wires(doc: &Document, from: WireId, to: &BTreeSet<WireId>) -> Result<Vec<Op>,
     let mut ops = Vec::new();
     for id in to.iter().filter(|id| **id != from) {
         let before = doc.wires().get(id).ok_or_else(not_there)?;
-        let (anyway, _) = draws.wire_type_on(doc, conn.net_of_conductor(*id).and_then(|n| conn.net(n)));
+        let (anyway, _) = draws.wire_type_on(doc, conn.net_of_conductor(*id));
         let after = ecad_model::Wire {
             wire_type: given.clone().filter(|t| Some(t) != anyway.as_ref()),
             size: source.size,

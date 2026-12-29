@@ -365,6 +365,32 @@ fn an_edit_of_a_device_or_a_wire_works_out_the_circuits_it_reaches_alone() {
     }
 }
 
+/// The wire of a potential changed reads and rates its own wires again and those it feeds past a breaker, however many
+/// others there are; no net is looked through for what feeds it.
+#[test]
+fn the_wire_of_a_potential_changed_reaches_its_own_wires_alone() {
+    let of = |n: usize| {
+        let mut p = P::empty();
+        p.length = Some(Qty(3000));
+        p.supply(n);
+        p.views.checks(p.ledger.document(), 1e-6);
+        let before = p.doc().settings().clone();
+        let mut after = before.clone();
+        for row in after.wiring.potentials.iter_mut().filter(|row| row.name.as_str() == "L1") {
+            row.smallest_size = ecad_model::objects::wire::WireSize::parse("4");
+            row.look.line_weight = Some(ecad_model::geometry::units::Mm(0.5));
+        }
+        let was = p.views.work();
+        p.edit(vec![Op::SetProjectSettings { before, after }]);
+        let work = p.views.work() - was;
+        p.check("L1 has another wire");
+        work
+    };
+    let (few, many) = (of(4), of(40));
+    assert_eq!(few, many, "as much among 11 devices as among 83");
+    assert_eq!((few.rated, few.fed), (2, 0), "the wire on L1 and the one past its breaker: {few:?}");
+}
+
 /// What is read for the power and the currents, and by what name it is said.
 const READ: [(Counted, &str); 8] = [
     (Counted::Source, "sources"),
@@ -803,4 +829,76 @@ fn drawing_and_wiring_a_device_by_command_works_out_its_own_circuit_alone() {
     println!("{few:?}\n{many:?}");
     assert_eq!(few, many, "as much beside 12 circuits as beside 3");
     assert!(few.iter().all(|(_, n)| *n > 0), "{few:?}");
+}
+
+/// The 24 V behind a safety relay has volts and no Fed by. With nothing drawn to the relay a supply comes in there; once 24V
+/// is, it is no source: the load list and Checks both say that the breaker behind it is on no supply, and the volt drop there
+/// is at least what is known. With its Fed by set it is on that supply.
+#[test]
+fn a_potential_something_drawn_leads_to_is_no_source() {
+    use ecad_electrical::checks::{Check, Kind};
+    let mut h = H::new(1);
+    h.rate_panel_wire("0.5", 6.0);
+    h.run("wiresize", json!({"wire_type": "Panel wire", "size": "0.5", "resistance": 20})).unwrap();
+    let (wire, panel) = (StyleCatalogue::Wire, StyleRef::Builtin("panel".into()));
+    let figures = ecad_model::registry::styles::record(&h.doc(), StyleLayer::Project, wire, &panel).unwrap().clone();
+    let mut p = P::empty();
+    p.length = Some(Qty(500_000));
+    p.edit(vec![Op::SetStyle { layer: StyleLayer::Project, catalogue: wire, id: panel, before: None, after: Some(figures) }]);
+    p.supply(2);
+    let behind = PotentialId(p.id());
+    let before = p.doc().settings().clone();
+    let mut after = before.clone();
+    let mut row = after.wiring.potential("24V").unwrap().clone();
+    (row.id, row.name) = (behind, "24V-S".parse().unwrap());
+    after.wiring.potentials.push(row);
+    p.edit(vec![Op::SetProjectSettings { before, after }]);
+    let supply = *p.doc().devices().iter().find(|(_, d)| matches!(d.device_type, DeviceType::PowerSupply(_))).unwrap().0;
+    let (relay, on_relay) = p.device(DeviceType::General, &[("13", None), ("14", None)]);
+    let ((breaker, q), (_, x)) = (p.breaker(2.0), p.load(0));
+    for (c, tag) in [(relay, "-K10"), (breaker, "-Q05")] {
+        let op = p.change(c, |d| *d = d.with_tag(Some(tag), TagState::Fixed));
+        p.edit(vec![op]);
+    }
+    let (fed, Op::CreateWire { wire, .. }) = p.drawn(on_relay[1], q[0], None) else { unreachable!() };
+    p.edit(vec![Op::CreateWire { id: fed, wire: Wire { potential: Some(behind), ..wire } }]);
+    let past = p.wire(q[1], x[0], None);
+    let back = p.point(supply, "-");
+    p.wire(back, x[1], Some("0V"));
+    p.views.checks(p.ledger.document(), 1e-6);
+
+    // What Checks and the load list say, whether the way to the supply is known, and the kept rows of the volt drop.
+    let says = |p: &mut P, what: &str| {
+        p.check(what);
+        let tree = load_tree::tree(p.doc());
+        let list = ecad_electrical::circuits::power_command::unreached_rows(p.doc(), &tree);
+        let list: Vec<String> = list.into_iter().map(|r| format!("{} {}", r.device, r.why.unwrap_or_default())).collect();
+        let drop = p.views.from_supply(p.ledger.document(), ecad_electrical::circuits::RatedSubject::Wire(past)).unwrap();
+        let look = Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
+        let mut fresh = Views::new(EngineInputs { lost_images: Arc::default(), look, registry: &ecad_drawing_style::REGISTRY });
+        fresh.checks(p.ledger.document(), 1e-6);
+        let drops = |v: &Views| -> Vec<String> {
+            let of = |c: &&Check| c.kind == Kind::VoltdropLoad;
+            v.kept_checks().unwrap().rows().filter(of).map(|c| c.said.english()).collect()
+        };
+        assert_eq!(drops(&p.views), drops(&fresh), "{what}: the rows of the volt drop");
+        assert!(drops(&fresh).len() == 3, "{what}: {:?}", drops(&fresh));
+        (power_rows(p, Kind::PowerPotentialUnfed), list, drop.missing.way)
+    };
+    assert_eq!(says(&mut p, "nothing drawn to it"), (vec![], vec![], false), "the supply comes in there");
+    let rail = p.point(supply, "+");
+    let lead = p.wire(rail, on_relay[0], Some("24V"));
+    let not_fed =
+        (vec!["24V-S: 1 net reaches no supply; set Fed by".to_string()], vec!["-Q05 on 24V-S, which no one supply gives".to_string()], true);
+    assert_eq!(says(&mut p, "24V drawn to it"), not_fed);
+    let before = p.doc().settings().clone();
+    let mut after = before.clone();
+    after.wiring.potentials.iter_mut().filter(|r| r.id == behind).for_each(|r| r.fed_by = Some(supply));
+    p.edit(vec![Op::SetProjectSettings { before, after }]);
+    assert_eq!(says(&mut p, "its Fed by set"), (vec![], vec![], true), "on that supply, by a way that is not drawn");
+    p.undo();
+    assert_eq!(says(&mut p, "undone"), not_fed);
+    let op = p.deleted(lead);
+    p.edit(vec![op]);
+    assert_eq!(says(&mut p, "24V drawn to it no more"), (vec![], vec![], false));
 }

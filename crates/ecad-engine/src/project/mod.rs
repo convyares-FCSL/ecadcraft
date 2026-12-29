@@ -557,10 +557,10 @@ pub(crate) fn project_page_kept(
     }
     // The project's wire types, read once for every wire of the page.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
+    // Wire routes in their wire type's line type and weight, before the dashes of a second colour, which take the weight.
+    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Wires and cores in their colours, two-colour ones with dashes (wires.rs).
     crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
-    // Wire routes in their wire type's line type and weight.
-    crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
     // Cable slashes in the project's line for a cable.
     crate::cables::draw::style_slashes(doc, page, &mut ents, |i| map.item(i));
     // Location box outlines in their location style.

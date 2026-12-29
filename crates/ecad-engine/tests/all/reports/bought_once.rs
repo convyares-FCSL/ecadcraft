@@ -152,7 +152,7 @@ fn count(doc: &Document, plans: &Strips) -> Count {
     out
 }
 
-/// The ferrule of each wire's type, one at each end on a device, at no location; none for a core or a busbar's run. A type
+/// The ferrule of each wire's size in its type, one at each end on a device, at no location; none for a core or a busbar's run. A size
 /// that names none is asked for nothing.
 fn ferrules(doc: &Document, out: &mut Count) {
     use ecad_model::{StyleCatalogue, StyleLayer};
@@ -161,7 +161,8 @@ fn ferrules(doc: &Document, out: &mut Count) {
             continue;
         }
         let record = |id| ecad_model::registry::styles::record(doc, StyleLayer::Project, StyleCatalogue::Wire, id);
-        let named = wire.wire_type.as_ref().and_then(record).and_then(|r| r.body.wire()?.ferrule.clone());
+        let of_size = |r: &ecad_model::StyleRecord| r.body.wire()?.sizes.line(wire.size?)?.ferrule.clone();
+        let named = wire.wire_type.as_ref().and_then(record).and_then(of_size);
         let Some(part) = named.filter(PartLine::is_bought) else { continue };
         let ends = [End::A, End::B].into_iter().filter(|e| doc.connection_points()[&wire.end(*e)].device().is_some()).count();
         out.buy_times(format!("ferrules of wire {}", w.hex()), None, None, &PartLine { on_bom: Some(OnBom::Consumables), ..part }, 1000, ends);
@@ -581,11 +582,13 @@ fn wire_metres(doc: &Document, o: &ReportModels) -> Result<(), String> {
             continue;
         }
         let Some(ty) = &wire.wire_type else { continue };
+        let Some(line) = wire.size.and_then(|s| ecad_electrical::styles::wire::size_line(doc, ty, s)) else { continue };
         let f = |k: &str| {
             ecad_model::registry::styles::field_of(doc, &ecad_electrical::styles::wire::CATALOGUE, ty, k, None)
                 .map(|r| (r.text().to_string(), r.number()))
         };
-        let Some((pn, _)) = f("manufacturer_part_no").filter(|(t, _)| !t.trim().is_empty() && t != "none") else { continue };
+        let of_colour = line.colours.iter().find(|c| Some(&c.colours) == wire.colours.as_ref()).and_then(|c| c.manufacturer_part_no.as_ref());
+        let Some(pn) = of_colour.map(ToString::to_string) else { continue };
         let e = want.entry(pn).or_default();
         e.0 += f("allowance").map_or(0.0, |x| x.1);
         e.1 += 1;
@@ -605,6 +608,9 @@ fn wire_metres(doc: &Document, o: &ReportModels) -> Result<(), String> {
 }
 
 // ------------------------------------------------------------------------------------------------ the random project
+
+/// The sizes the wire types are made in.
+const WIRE_SIZES: [&str; 2] = ["0.75", "1"];
 
 struct Rng(u64);
 
@@ -781,8 +787,12 @@ impl Hand {
             h.activate(first);
         }
         for name in ["Red wire", "Blue wire"] {
-            let fields = json!({"manufacturer_part_no": "WIRE-1", "manufacturer": "Acme", "allowance": if name == "Red wire" { "1.2" } else { "3" }});
+            let fields = json!({"manufacturer": "Acme", "allowance": if name == "Red wire" { "1.2" } else { "3" }});
             self.log.run(h, "setstyle", json!({"catalogue": "wire", "new": true, "name": name, "fields": fields}));
+            for size in WIRE_SIZES {
+                let colours = json!([{"colour": "BU", "manufacturer_part_no": "WIRE-1"}]);
+                self.log.run(h, "wiresize", json!({"wire_type": name, "size": size, "colours": colours}));
+            }
         }
         self.ferrule(h);
         self.joined(h);
@@ -1122,17 +1132,17 @@ impl Hand {
         }
     }
 
-    /// A ferrule typed on a wire type, or taken off it field by field.
+    /// A ferrule typed on a size of a wire type, or taken off it field by field.
     fn ferrule(&mut self, h: &mut H) {
         let mut fields = json!({});
         for (key, v) in self.r.fields().as_object().into_iter().flatten() {
-            fields[format!("ferrule_{key}")] = v.clone();
+            fields[key] = v.clone();
         }
         if self.r.chance(40) {
-            fields["ferrule_pack_size"] = self.r.one(&[json!("100"), json!("10, 25"), Value::Null]).clone();
+            fields["pack_size"] = self.r.one(&[json!("100"), json!("10, 25"), Value::Null]).clone();
         }
         let name = *self.r.one(&["Red wire", "Blue wire"]);
-        self.log.run(h, "setstyle", json!({"catalogue": "wire", "name": name, "fields": fields}));
+        self.log.run(h, "wiresize", json!({"wire_type": name, "size": self.r.one(&WIRE_SIZES), "ferrule": fields}));
     }
 
     /// A wire of a type that is bought, from one connection point of a device drawn on the first page to another.
@@ -1147,6 +1157,8 @@ impl Hand {
         let drawn = self.log.run(h, "wire", json!({"points": [[a.x, a.y], [b.x, a.y], [b.x, b.y]]}));
         if let Some(w) = drawn.map(|v| v["wire"].clone()).filter(|w| !w.is_null()) {
             self.log.run(h, "wiretype", json!({"wire": w, "value": self.r.one(&["Red wire", "Blue wire"])}));
+            self.log.run(h, "setprop", json!({"wire": w, "key": "size", "value": self.r.one(&WIRE_SIZES)}));
+            self.log.run(h, "setprop", json!({"wire": w, "key": "colours", "value": self.r.one(&["BU", "RD"])}));
         }
     }
 

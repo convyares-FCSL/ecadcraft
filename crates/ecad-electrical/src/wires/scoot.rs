@@ -6,9 +6,9 @@
 //! - All the wires on it run one way, level or upright. It slides that way only; its wires grow and shrink
 //!   ([`super::grab::slide`]) and keep their ends, corners and junctions.
 //! - It stops before a corner or a junction of any of its wires, before the next symbol, connection point or cable's mark
-//!   on them, and before a symbol beside them it would lie on. It also stops before a junction on its wire would be nearer
-//!   to the wire's other end: that end is the one it is wired to ([`ecad_model::connectivity::wire_order`]). Where it would come to rest on a wire that is not its own
-//!   it stays on the near side of that wire.
+//!   on them, and before a symbol beside them it would lie on. Where it would come to rest on a wire that is not its own
+//!   it stays on the near side of that wire. So its lines meet what they met, and the wires are kept
+//!   ([`ecad_model::connectivity::wire_order`]).
 //!
 //! # Cost
 //! In proportion to the wires on what slides and the symbols and lines of the page, each read once.
@@ -45,8 +45,6 @@ pub enum Stop {
     End,
     /// A wire it would lie on.
     Wire,
-    /// Further on, a junction would be nearer to the other end of its wire, and be wired to that one.
-    WireOrder,
 }
 
 impl Stop {
@@ -58,7 +56,6 @@ impl Stop {
             Stop::Symbol => "Stops before the next symbol",
             Stop::CableMark => "Stops before the cable's mark",
             Stop::End => "Stops before the end of the line",
-            Stop::WireOrder => "Stops here: further on, the order of the wires would change",
             Stop::Wire => "Stops before the wire across it",
         }
     }
@@ -305,11 +302,6 @@ pub fn reach(doc: &Document, page: PageId, moving: &BTreeSet<RepresentationId>, 
             limit(ahead, d.abs() - gap, why);
         }
     }
-    for r in on.iter().map(|x| x.route).collect::<BTreeSet<_>>() {
-        for v in turns(doc, r, &on, &paths, level) {
-            limit(v > 0.0, v.abs() - 10.0 * EPS, Stop::WireOrder);
-        }
-    }
     // Beside the wires: the other symbols of the page.
     let body = |r: &Representation| {
         let placed = crate::devices::tags::rep_definition(doc, r).and_then(|(def, pl)| crate::devices::texts::placed_box(def, &pl));
@@ -351,43 +343,6 @@ pub fn reach(doc: &Document, page: PageId, moving: &BTreeSet<RepresentationId>, 
     }
     let [back, ahead] = limits;
     Ok(Reach { level, back, ahead, shut, extent, grid: POINT_GRID_MM * k })
-}
-
-/// The distances, back and ahead, at which a junction on line `r` comes to be nearer to the line's other end: a line
-/// between two points has what lands on it wired to the nearer one, halfway to the one that is read first.
-fn turns(doc: &Document, r: RouteId, on: &[On], paths: &BTreeMap<RouteId, Vec<Pt>>, level: bool) -> Vec<f64> {
-    let (Some(route), Some(path)) = (doc.routes().get(&r), paths.get(&r)) else { return Vec::new() };
-    let ([a, .., b], true) = (path.as_slice(), route.ends.iter().all(|e| e.point().is_some())) else { return Vec::new() };
-    // How much further a junction is from the first end than from the last, for each millimetre slid ahead.
-    let grows: f64 = on
-        .iter()
-        .filter(|x| x.route == r)
-        .filter_map(|x| {
-            let (p, q) = (path.get(x.leg)?, path.get(x.leg + 1)?);
-            let way = (on_axis(level, *q).0 - on_axis(level, *p).0).signum();
-            x.end.map(|_| -way)
-        })
-        .sum();
-    if grows.abs() < EPS {
-        return Vec::new();
-    }
-    let len = grab::length(path);
-    let last_reads_first = b.y > a.y + EPS || ((a.y - b.y).abs() < EPS && b.x < a.x);
-    let lands = doc.tees_of(r).filter_map(|t| doc.routes().get(&t)).flat_map(|t| &t.ends);
-    lands
-        .filter_map(|e| match e {
-            RouteEnd::On { route, at } if *route == r => Some(2.0 * grab::along(path, *at) - len),
-            _ => None,
-        })
-        .map(|further| {
-            if further.abs() > EPS {
-                return -further / grows;
-            }
-            // Halfway now: only the way that takes it off the end it counts to is a turn.
-            let off = if last_reads_first { -grows } else { grows };
-            off.signum() * 5.0 * EPS
-        })
-        .collect()
 }
 
 fn ends_on(doc: &Document, r: RouteId, end: usize) -> Option<ConnectionPointId> {

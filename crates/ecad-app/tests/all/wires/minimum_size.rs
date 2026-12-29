@@ -1,4 +1,4 @@
-//! A potential's Minimum size, on a page added to the demo: its panel wires are no smaller unless a size is typed, past a
+//! A potential's Smallest size, on a page added to the demo: its panel wires are of it unless a size is typed, past a
 //! contact too (docs/user/wires.md, "The smallest size of a potential's wires").
 
 use std::collections::BTreeSet;
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::protected_incoming::potential;
 use super::rating::H;
-use super::volt_drop::{demo, rows, run};
+use super::volt_drop::{demo, run};
 use super::ways_to_a_load::{contact, lamp, line};
 use crate::canvas::mouse::{Deltas, doc};
 
@@ -16,7 +16,7 @@ const KIND: &str = "wire-under-minimum";
 
 /// The size a wire is drawn, listed and rated with.
 fn size(h: &mut H, w: WireId) -> String {
-    ecad_electrical::styles::wire::wire_draw(&doc(h), w).cross_section.map(|c| c.0).unwrap_or_default()
+    ecad_electrical::styles::wire::wire_draw(&doc(h), w).cross_section.map(|c| c.0.to_string()).unwrap_or_default()
 }
 
 fn typed(h: &mut H, w: WireId, size: Value) {
@@ -45,17 +45,19 @@ fn found(h: &mut H, wires: [WireId; 2]) -> Vec<String> {
 }
 
 #[test]
-fn a_new_wire_is_no_smaller_and_a_smaller_size_typed_has_a_row() {
+fn a_new_wire_takes_the_size_and_a_smaller_one_typed_has_a_row() {
     let (_tmp, mut h) = demo(Deltas::default());
     let h = &mut h;
     let (_, _, [fed, past]) = circuit(h);
-    // Past the contact the wire has no potential, so its type is one chosen for it.
-    run(h, "wiretype", json!({"wire": past.hex(), "value": "Signal"}));
+    // Past the contact the wire has no potential: it takes the size of the one that feeds it.
     assert_eq!((size(h, fed).as_str(), size(h, past).as_str()), ("0.5", "0.5"));
+    potential(h, "24V", &json!({"smallest_size": null})).unwrap();
+    h.run_steps(2);
+    assert_eq!((size(h, fed).as_str(), size(h, past).as_str()), ("", ""), "blank is no size");
     typed(h, fed, json!("0.5"));
-    assert!(rows(h, KIND).is_empty(), "blank is no minimum");
+    assert!(found(h, [fed, past]).is_empty(), "blank is no minimum");
 
-    // The type's size is raised, past the contact too; the typed one is kept, and said.
+    // The potential says 0.75, past the contact too; the typed one is kept, and said.
     potential(h, "24V", &json!({"smallest_size": 0.75})).unwrap();
     h.run_steps(2);
     assert_eq!((size(h, fed).as_str(), size(h, past).as_str()), ("0.5", "0.75"));
@@ -72,7 +74,7 @@ fn a_new_wire_is_no_smaller_and_a_smaller_size_typed_has_a_row() {
             .fix
             .unwrap()
     };
-    assert_eq!(fix, ecad_electrical::checks::Fix::UseSize(fed, 0.75));
+    assert_eq!(fix, ecad_electrical::checks::Fix::UseSize(fed, ecad_model::objects::wire::WireSize::parse("0.75").unwrap()));
     typed(h, fed, json!("0.75"));
     assert!(found(h, [fed, past]).is_empty());
 
@@ -107,14 +109,16 @@ fn a_wire_past_a_contact_follows_what_feeds_it() {
     run(h, "potential", json!({"wire": fed.hex(), "value": "24V"}));
     assert!(found(h, [fed, past])[0].contains("24V takes 0.75"));
 
-    // Fed from two, by contacts one and two deep: the larger.
+    // Fed from two, by contacts one and two deep: which one gives the size is not known.
     let up = [130.0, 250.0];
     run(h, "place", json!({"symbol": "terminal_block", "at": up}));
     let (k, m) = (contact(h, page, "K96", [130.0, 215.0]), contact(h, page, "K97", [130.0, 175.0]));
     line(h, &[up, k[0]], Some("L1")).unwrap();
     line(h, &[k[1], m[0]], None).unwrap();
     line(h, &[m[1], [m[1][0], x1[1]], x1], None).unwrap();
-    assert!(found(h, [fed, past])[0].contains("L1 takes 1.5"));
+    assert!(found(h, [fed, past]).is_empty());
+    run(h, "undo", json!({}));
+    assert!(found(h, [fed, past])[0].contains("24V takes 0.75"), "one is left");
 
     // A cable's core is left out.
     let ends = doc(h).wires()[&past].ends;
@@ -158,8 +162,9 @@ fn only_pages_where_a_size_changed_are_redrawn() {
     let fed = line(h, &[up, k[0]], Some("24V")).unwrap();
     let past = line(h, &[k[1], [70.0, 150.0]], None).unwrap();
     assert_eq!(ecad_electrical::wires::routes::wire_pages(&doc(h), past), [feed, load].into());
-    run(h, "wiretype", json!({"wire": past.hex(), "value": "Signal"}));
-    run(h, "setdefault", json!({"key": "wiring.minimum_sizes", "level": "project", "value": "24V = 0.75, L1 = 0.75, N = 1.5"}));
+    for (name, size) in [("24V", 0.75), ("L1", 0.75), ("N", 1.5)] {
+        potential(h, name, &json!({"smallest_size": size})).unwrap();
+    }
     assert_eq!(size(h, past), "0.75");
 
     // One wire more on the potential that feeds it: its own page.
@@ -185,37 +190,4 @@ fn only_pages_where_a_size_changed_are_redrawn() {
     let v = json!({"wire": fed.hex(), "value": "N"});
     run(h, "potential", v);
     assert_eq!(size(h, past), "1");
-}
-
-/// The company's minimum counts until the row has one of its own.
-#[test]
-fn a_standard_gives_minimum_sizes_by_potential() {
-    let (_tmp, mut h) = demo(Deltas::default());
-    let h = &mut h;
-    let (_, _, [fed, _]) = circuit(h);
-    run(h, "standard", json!({"new": "House"}));
-    let set = |h: &mut H, value: &str| {
-        let v = json!({"key": "wiring.minimum_sizes", "level": "standard", "value": value});
-        h.state_mut().cad.run("setdefault", v).map_err(|e| e.to_string())
-    };
-    set(h, "24V = 0.75, L1 = 1.5").unwrap();
-    h.run_steps(2);
-    assert_eq!(size(h, fed), "0.75");
-    let row = |h: &mut H| {
-        let v = run(h, "wiresettings", json!({}));
-        v["potentials"].as_array().unwrap().iter().find(|p| p["name"] == json!("24V")).unwrap().clone()
-    };
-    let all = run(h, "wiresettings", json!({}));
-    assert_eq!(all["minimum_sizes_by_default"], json!({"24V": 0.75, "L1": 1.5}));
-    assert_eq!(row(h).get("smallest_size"), None, "not the row's own");
-    typed(h, fed, json!("0.5"));
-    assert_eq!(rows(h, KIND).iter().filter(|r| r.contains("24V takes 0.75")).count(), 1);
-    set(h, "24V = 1").unwrap();
-    h.run_steps(2);
-    assert_eq!(rows(h, KIND).iter().filter(|r| r.contains("24V takes 1 mm")).count(), 1, "the list follows the default");
-    typed(h, fed, Value::Null);
-    potential(h, "24V", &json!({"smallest_size": "2.5 mm2"})).unwrap();
-    h.run_steps(2);
-    assert_eq!(size(h, fed), "2.5");
-    assert!(set(h, "24V").is_err());
 }

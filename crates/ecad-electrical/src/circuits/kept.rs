@@ -12,6 +12,8 @@ pub struct Tally {
     pub bundling_unset: usize,
     pub no_device: usize,
     pub no_data: usize,
+    /// Wires with no rated current though their type gives amps, by what the type leaves unsaid.
+    pub unsaid: BTreeMap<(circuit::Unsaid, StyleRef, String), usize>,
     pub assumed: usize,
     pub no_current: usize,
     /// Panel wires with no volt drop, by each thing missing.
@@ -54,6 +56,10 @@ pub struct Touch {
     pub all_traces: bool,
     /// The rating table's own rows (bad rows, odd pairs) again.
     pub table: bool,
+    /// Potentials of which only the wire changed: its type, colour, size or look.
+    pub potentials: BTreeSet<ecad_model::PotentialId>,
+    /// Wires that take their type or size from another potential, or from one of those (`wires::given`).
+    pub rewired: BTreeSet<WireId>,
 }
 
 impl Touch {
@@ -71,6 +77,8 @@ impl Touch {
         self.all_results |= other.all_results;
         self.all_traces |= other.all_traces;
         self.table |= other.table;
+        self.potentials.extend(other.potentials);
+        self.rewired.extend(other.rewired);
     }
 
     /// Add what `ops` reach in `doc`: [`Touch::note`] for each of their effects.
@@ -134,10 +142,6 @@ impl Touch {
                 let protected_at = key.raw == defaults::wires::INCOMING_PROTECTED_AT.key;
                 self.all_results |= protected_at;
                 self.all_traces |= protected_at;
-                // A wire's size may be a minimum, of a potential its trace is then read to.
-                let minimums = key.raw == defaults::wires::MINIMUM_SIZES.key;
-                self.all_results |= minimums;
-                self.all_traces |= minimums;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
@@ -153,7 +157,7 @@ impl Touch {
                     self.table = true;
                 } else if *catalogue == wire::CATALOGUE.catalogue || *catalogue == ecad_model::StyleCatalogue::Cable {
                     self.styles.insert((*catalogue, (*id).clone()));
-                    // A wire type naming a potential reaches every wire of it.
+                    // A wire type reaches every wire of the potentials that name it.
                     if *catalogue == wire::CATALOGUE.catalogue {
                         self.all_results = true;
                     }
@@ -166,7 +170,9 @@ impl Touch {
                 self.table = true;
             }
             Effect::Settings { before, after } => {
-                if before.wiring.potentials != after.wiring.potentials {
+                if let Some(rewired) = before.rewired(after) {
+                    self.potentials.extend(rewired);
+                } else if before.wiring.potentials != after.wiring.potentials {
                     self.all_results = true;
                     self.all_traces = true;
                 }
@@ -349,6 +355,11 @@ impl Kept {
                 Issue::BundlingUnset => t.bundling_unset = t.bundling_unset.saturating_sub(1),
                 Issue::NoDevice(false) => t.no_device = t.no_device.saturating_sub(1),
                 Issue::NoData => t.no_data = t.no_data.saturating_sub(1),
+                Issue::Unsaid(what, id, size) => {
+                    if let Some(n) = t.unsaid.get_mut(&(*what, id.clone(), size.clone())) {
+                        *n = n.saturating_sub(1);
+                    }
+                }
                 Issue::Assumed => t.assumed = t.assumed.saturating_sub(1),
                 Issue::NoCurrent => t.no_current = t.no_current.saturating_sub(1),
                 Issue::LoadUnchecked => {
@@ -379,6 +390,7 @@ impl Kept {
                 Issue::BundlingUnset => t.bundling_unset += 1,
                 Issue::NoDevice(false) => t.no_device += 1,
                 Issue::NoData => t.no_data += 1,
+                Issue::Unsaid(what, id, size) => *t.unsaid.entry((*what, id.clone(), size.clone())).or_default() += 1,
                 Issue::Assumed => t.assumed += 1,
                 Issue::NoCurrent => t.no_current += 1,
                 Issue::LoadUnchecked => {
@@ -553,7 +565,7 @@ impl Kept {
         let conn = doc.connectivity();
         let rated = !self.results.is_empty();
         for n in &touch.nets {
-            if let Some(net) = conn.net(*n).filter(|net| rated || net_rates_wires(doc, &ctx, net)) {
+            if let Some(net) = conn.net(*n).filter(|_| rated || net_rates_wires(doc, &ctx, *n)) {
                 for c in &net.wires {
                     retrace.insert(RatedSubject::Wire(*c));
                     for k in doc.cables_of(*c) {
@@ -617,7 +629,9 @@ impl Kept {
         // Conductors in parallel share by the size and length of every one of them.
         let of_type = touch.styles.iter().filter(|(cat, _)| *cat == ecad_model::StyleCatalogue::Cable);
         let of_type = of_type.flat_map(|(_, id)| cable::users(doc, id)).map(RatedSubject::Cable);
-        for s in touch.retrace.iter().copied().chain(of_type) {
+        let rewired: Vec<RatedSubject> = touch.rewired.iter().copied().map(RatedSubject::Wire).collect();
+        results.extend(rewired.iter().copied());
+        for s in touch.retrace.iter().copied().chain(of_type).chain(rewired) {
             let wires = match s {
                 RatedSubject::Wire(w) => vec![w],
                 RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),

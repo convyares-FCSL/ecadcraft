@@ -384,7 +384,7 @@ fn a_wire_type_label_form_reads_raw() {
     let (mut h, _c1, _c2, _w) = small_project(44);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("labelform.ecadproj")})).unwrap();
-    h.run("setstyle", json!({"catalogue": "wire", "id": "l1", "fields": {"label_form": "inline"}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "wire", "id": "panel", "fields": {"label_form": "inline"}})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());

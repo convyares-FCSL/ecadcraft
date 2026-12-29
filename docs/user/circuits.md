@@ -101,8 +101,8 @@ currents, or type the wire's or cable's **Current drawn**. What a volt drop does
 
 Each subject uses one of three bases (**Basis** in its Rating section):
 
-- **Datasheet**: the **Rated current (A)** and the temperature it is rated at, from the wire type (panel
-  wires) or the cable type. Built in for panel wires.
+- **Datasheet**: the rated current and the temperature it is for: a panel wire's from its size in its
+  [wire type](styles.md#wire-types), a cable's from its cable type. Built in for panel wires.
 - **Table**: the project's rating table, looked up by installation method, insulation, loaded
   conductors and size. Built in for field cables.
 - **Manual**: a rated current you type.
@@ -159,9 +159,9 @@ More about device ratings: [Devices](devices.md).
 
 Worked out for each cable and each panel wire on its own, and added up along the circuit ("From the supply" below).
 
-Nothing is assumed: the figure needs a length, a size the table has a resistance for, the load's current and the
-supply. It is checked against the limit (5 % unless the project or the cable says otherwise). The resistance is the
-table's value at 20 °C corrected to the conductor's maximum temperature.
+Nothing is assumed: the figure needs a length, a size with a resistance, the load's current and the
+supply. A cable's resistance is in the rating table; a wire's is that of its size in its [wire type](styles.md#wire-types). It is checked against the limit (5 % unless the project or the cable says otherwise). The resistance is the
+value at 20 °C corrected to the conductor's maximum temperature.
 
 With resistance R in Ω/km, current I and length L in metres, the drop in volts is 2 × R × I × L / 1000 for
 single-phase and DC (out and back) and √3 × R × I × L / 1000 for three-phase.
@@ -179,7 +179,8 @@ and the cables for each missing value:
 | no length | type its **Length** |
 | current drawn not known | give every load past it its current, or type its **Current drawn** |
 | no wire size, no core size | give the wire, its type or the cable type a cross-section |
-| no rating table, no resistance in the rating table | choose a table with a resistance for the size |
+| no rating table, no resistance in the rating table (a cable) | choose a table with a resistance for the size |
+| no resistance in the wire type, no highest conductor temperature in the wire type | give the size its resistance, and the wire type its **Max conductor temperature (°C)** |
 | above 16 mm²: not worked out | the reactance counts too above that size |
 | no potential, no supply typed for the potential, no line-to-neutral voltage typed, no voltage between two lines typed | pick the project's **Incoming supply**, or complete the potential, in **Wiring ▸ Potentials** |
 | single- or three-phase not known | the loads past it say it, by what they are connected to (below). Loads of both kinds, or none found, give no figure, but for a cable on split phase. For a cable, type its voltage and system |

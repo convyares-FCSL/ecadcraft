@@ -435,8 +435,8 @@ fn settings_changes_reach_the_wire_list() {
         h.run("wire", json!({"points": pts(&[(0.0, y), (60.0, y)]), "potential": potential})).unwrap();
     }
     same_as_built(&mut h);
-    // The 24V wires' colour default changes.
-    h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
+    // The colour 24V gives its wires changes.
+    h.change_potential("24V", &json!({"colour": "RD"})).unwrap();
     same_as_built(&mut h);
     let read = |h: &mut H| h.cfg(|p| p.reports().wire_table_of(&[WireColumn::Colour, WireColumn::Page]));
     let table = read(&mut h);

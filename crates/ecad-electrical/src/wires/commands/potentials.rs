@@ -1,5 +1,5 @@
 //! The potentials table's own edits: `renamepotential` (the row, and the continuation arrows that carry its name: wires
-//! and wire types name it by its id; a merge into another row moves its wires and its wire type, in one transaction),
+//! name it by its id; a merge into another row moves its wires, in one transaction),
 //! and the rule `wiresettings` follows when a row goes.
 //!
 //! Excludes: the table's other columns, which `wiresettings` writes ([`super::nets`]).
@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::{Node, name_key, wiring};
 use ecad_model::naming::text::Text;
-use ecad_model::objects::styles::StyleRef;
 use ecad_model::objects::wire::{NumberKind, WireNumber};
 use ecad_model::{Aid, Document, Op, PotentialId, ProjectSettings, Route, RouteId, Wire, WireId};
 use schemars::JsonSchema;
@@ -16,7 +15,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
-use crate::styles::commands::styles::{FieldInput, StyleEdit, plan_style};
 
 /// The wires carrying potential `id`, in ID order.
 pub(crate) fn wires_on(doc: &Document, id: PotentialId) -> Vec<WireId> {
@@ -98,24 +96,6 @@ fn renumbered(doc: &Document, row: &wiring::PotentialDef, to: &wiring::Potential
     (ops, changed)
 }
 
-/// The wire type that names potential `id`, if any.
-fn wire_type_of(doc: &Document, id: PotentialId) -> Option<StyleRef> {
-    crate::styles::wire::WireDraws::new(doc).for_potential(id).cloned()
-}
-
-/// The ops setting the potential that wire type `id` names (`None`: clearing it), and its name.
-fn retype(doc: &Document, id: &StyleRef, to: Option<&str>) -> Result<(Vec<Op>, String), CmdError> {
-    let cat = &crate::styles::wire::CATALOGUE;
-    let value = match to {
-        Some(t) => FieldInput::Value(t.to_string()),
-        None => FieldInput::Clear,
-    };
-    let edit = StyleEdit { id: Some(id.text()), fields: vec![("potential".into(), value)], ..StyleEdit::default() };
-    // A field edit allocates no ID.
-    let plan = plan_style(doc, &mut ecad_model::IdAllocator::seeded(0), cat, edit)?;
-    Ok((plan.ops, ecad_model::registry::styles::name(doc, cat, id)))
-}
-
 /// The ops giving the arrows named after potential `from` the name `to`, on every page.
 ///
 /// # Errors
@@ -185,7 +165,6 @@ fn merge_sense(doc: &Document, from: &str, from_id: PotentialId, to: &str, into:
 pub(crate) struct Renamed {
     pub ops: Vec<Op>,
     pub wires: usize,
-    pub wire_type: Option<String>,
     pub merged: bool,
     /// How many continuation arrows took the new name.
     pub arrows: usize,
@@ -195,10 +174,10 @@ pub(crate) struct Renamed {
     pub numbers: usize,
 }
 
-/// Rename potential `from` to `to`: its row and the continuation arrows that carry its name (wires and wire types name
+/// Rename potential `from` to `to`: its row and the continuation arrows that carry its name (wires name
 /// it by its id). A number prefix made from the name follows it, and the automatic numbers of its sequence with it; a
 /// number typed by a person stays as typed. A `to` already in the table is a merge, refused unless `merge`: the row of `to` stays, the row of
-/// `from` goes, and its wires, wire type and arrows move to `to`.
+/// `from` goes, its wires and arrows move to `to`, and a wire type, colour or size `to` has none of comes with them.
 ///
 /// # Errors
 /// No potential `from`, a name that does not read (or that its arrows cannot have), a merge not asked for or one that
@@ -215,7 +194,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         .ok_or(CmdError::input("Give the new name in `to`."))?;
     let old = rows.get(at).map(|p| p.name.to_string()).unwrap_or_default();
     if old == to.as_str() {
-        return Ok(Renamed { ops: Vec::new(), wires: 0, wire_type: None, merged: false, arrows: 0, joined: false, numbers: 0 });
+        return Ok(Renamed { ops: Vec::new(), wires: 0, merged: false, arrows: 0, joined: false, numbers: 0 });
     }
     let into = rows.iter().position(|p| p.name.as_str().eq_ignore_ascii_case(to.as_str())).filter(|i| *i != at);
     if into.is_some() && !merge {
@@ -233,7 +212,13 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
     let prefix = rows.get(at).filter(|_| into.is_none()).and_then(|row| renamed_prefix(row, &to));
     match into {
         Some(_) => {
-            after.wiring.potentials.remove(at);
+            let gone = after.wiring.potentials.remove(at);
+            // What the row that stays says nothing of its wire, it takes from the other.
+            if let Some(row) = after.wiring.potentials.iter_mut().find(|p| p.name.as_str().eq_ignore_ascii_case(to.as_str())) {
+                row.wire_type = row.wire_type.take().or(gone.wire_type);
+                row.colours = row.colours.take().or(gone.colours);
+                row.smallest_size = row.smallest_size.or(gone.smallest_size);
+            }
         }
         None => {
             if let Some(row) = after.wiring.potentials.get_mut(at) {
@@ -245,10 +230,10 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
     let mut ops = vec![Op::SetProjectSettings { before: settings.clone(), after }];
     ops.extend(arrow_ops);
     // A plain rename changes the row and its arrows.
-    let Some((into, into_name)) = into.and_then(|i| rows.get(i)).map(|p| (p.id, p.name.as_str())) else {
+    let Some(into) = into.and_then(|i| rows.get(i)).map(|p| p.id) else {
         let (more, numbers) = rows.get(at).map(|row| renumbered(doc, row, &to, prefix.as_ref().map(|p| p.as_str()))).unwrap_or_default();
         ops.extend(more);
-        return Ok(Renamed { ops, wires: 0, wire_type: None, merged: false, arrows, joined, numbers });
+        return Ok(Renamed { ops, wires: 0, merged: false, arrows, joined, numbers });
     };
     let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::not_found("potential", format!("No potential {}.", from.trim())))?;
     if joined {
@@ -258,28 +243,15 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
     let count = wires.len();
     ops.extend(wires);
     ops.extend(move_lines(doc, from_id, into));
-    let mut wire_type = None;
-    if let Some(id) = wire_type_of(doc, from_id) {
-        // One type per potential: on a merge into a potential that has its own, this one names none.
-        let keep = wire_type_of(doc, into).is_none();
-        let (more, name) = retype(doc, &id, keep.then_some(into_name))?;
-        if !more.is_empty() {
-            wire_type = Some(name);
-        }
-        ops.extend(more);
-    }
-    Ok(Renamed { ops, wires: count, wire_type, merged: true, arrows, joined, numbers: 0 })
+    Ok(Renamed { ops, wires: count, merged: true, arrows, joined, numbers: 0 })
 }
 
-/// What `wiresettings` adds when its table leaves rows out: the ops clearing the wire types that named
-/// them, and their names.
+/// Refuses a table that leaves out a row something still carries.
 ///
 /// # Errors
 /// A row left out that wires still carry, in words.
-pub(crate) fn removed_rows(doc: &Document, after: &ProjectSettings) -> Result<(Vec<Op>, Vec<String>), CmdError> {
+pub(crate) fn removed_rows(doc: &Document, after: &ProjectSettings) -> Result<(), CmdError> {
     let kept = |id: PotentialId| after.wiring.by_id(id).is_some();
-    let mut ops = Vec::new();
-    let mut types = Vec::new();
     for gone in doc.settings().wiring.potentials.iter().filter(|p| !kept(p.id)) {
         let on = wires_on(doc, gone.id).len();
         if on > 0 {
@@ -294,18 +266,11 @@ pub(crate) fn removed_rows(doc: &Document, after: &ProjectSettings) -> Result<(V
                 gone.name
             )));
         }
-        if let Some(id) = wire_type_of(doc, gone.id) {
-            let (more, name) = retype(doc, &id, None)?;
-            if !more.is_empty() {
-                types.push(name);
-            }
-            ops.extend(more);
-        }
     }
-    Ok((ops, types))
+    Ok(())
 }
 
-/// Renames a potential: its row in the potentials table, which its wires and wire type follow, and every
+/// Renames a potential: its row in the potentials table, which its wires follow, and every
 /// continuation arrow with its name, in one transaction. A number prefix made from its name follows it, and its wires'
 /// automatic numbers with it (`24V-07` becomes `24VDC-07`); typed numbers stay. A new name already in the table merges the two:
 /// refused unless `merge` is true; the existing row stays, and arrows of the two names become one net. A new
@@ -331,8 +296,6 @@ pub struct RenamepotentialReply {
     pub potential: String,
     /// How many wires changed.
     pub wires: usize,
-    /// The wire type that changed with it (none: no wire type names it).
-    pub wire_type: Option<String>,
     /// Whether it was folded into an existing potential.
     pub merged: bool,
     /// How many continuation arrows took the new name.
@@ -369,7 +332,6 @@ impl Generic for Renamepotential {
             changed: !done.ops.is_empty(),
             potential: p.to.trim().to_string(),
             wires: done.wires,
-            wire_type: done.wire_type,
             merged: done.merged,
             arrows: done.arrows,
             numbers: done.numbers,
@@ -407,7 +369,7 @@ pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(PotentialId, 
         prefix,
         numbered: true,
         supply: said.supply,
-        follows_incoming: said.follows_incoming,
+        follows_incoming: said.kind == Some(ecad_model::connectivity::wiring::PotentialKind::Pen),
         checked: true,
         name_at_ends: false,
         kind: said.kind,

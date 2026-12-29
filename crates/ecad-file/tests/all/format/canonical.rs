@@ -161,7 +161,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A wire type with two sizes and every figure of one; a potential's wire type, colour, smallest size, look and test
         // pulse; the pulse a connection point expects and the one a channel gives. A PLC node's overview. The words of a type letter.
         // Two reference arrows with no name, linked with each other.
-        ("head", "c650e4e22f8354b1e32da70525e17b4b172fb8a2a0233dd37fbe482397e267af"),
+        ("head", "b397d8e54bd9b22a566557cc64555dcf446fb9dcf28678b0b5a54ee54c10af9c"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -176,8 +176,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 17,
-    records: "c650e4e22f8354b1e32da70525e17b4b172fb8a2a0233dd37fbe482397e267af",
-    snapshot: "9441a4ffcd9416bddff11c20299bc6159c55718bfeca7e709d1609660e786b47",
+    records: "b397d8e54bd9b22a566557cc64555dcf446fb9dcf28678b0b5a54ee54c10af9c",
+    snapshot: "1067643ce326dde1829564aa5822f6d327e843c6c8245b9fa2bbc934383f6fdd",
 };
 
 /// See [`PIN`].

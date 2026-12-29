@@ -16,7 +16,9 @@ fn registry_keys_unique_builtins_valid_and_project_level_allowed() {
         // A page's type is a property of the page, never a project
         // default.
         let page_only = e.key == defaults::pages::PAGE_TYPE.key;
-        assert!(page_only || e.levels.iter().any(|l| matches!(l, ecad_model::registry::Level::Project)), "{} allows Project", e.key);
+        // A wire's type is its own or its potential's.
+        let wire_only = e.key == ecad_model::connectivity::wiring::WIRE_TYPE;
+        assert!(page_only || wire_only || e.levels.iter().any(|l| matches!(l, ecad_model::registry::Level::Project)), "{} allows Project", e.key);
         let r = ecad_model::registry::resolve(&d, e, Scope::project());
         let _ = r;
     }

@@ -301,8 +301,6 @@ pub struct WiretypeReply {
     pub wires: usize,
     /// The wire type set, its ID (none: cleared).
     pub wire_type: Option<String>,
-    /// What to tell the person, when a net keeps its own potential.
-    pub message: Option<String>,
 }
 impl Reply for WiretypeReply {}
 
@@ -346,8 +344,8 @@ pub struct PotentialRowParam {
     /// Absent: not known. It is the potential's own, also when it is the same as the project's incoming supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
-    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth that
-    /// follows it is a PEN, the neutral too. Absent: its supply is its own.
+    /// true: its supply is the project's incoming one and changes with it; leave `supply` out. An earth
+    /// (`kind` `earth`) never follows it; a PEN (`pen`) may. Absent: its supply is its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows_incoming: Option<bool>,
     /// false: left out of the checks on supplies and joins (short circuits, voltage, volt drop). Absent: checked.
@@ -546,10 +544,6 @@ pub struct WiresettingsReply {
     /// The prefix of wires of no potential (none: no prefix).
     #[serde(default)]
     pub unclassified_prefix: Option<wiring::NumberPrefix>,
-    /// The minimum size in mm² of each potential that has none typed in its row, by name; `setdefault` with the key
-    /// `wiring.minimum_sizes` sets them (`"24V = 0.75, L1 = 1.5"`).
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub minimum_sizes_by_default: std::collections::BTreeMap<String, ecad_model::geometry::units::Mm2>,
     /// What feeds the mains potentials; `setdefault` with the key `wiring.incoming_supply` sets it, and the rows that
     /// follow it change with it.
     #[serde(default)]
@@ -846,8 +840,7 @@ impl Generic for Wiretype {
             _ => return Err(CmdError::input("Give one of `wire`, `net` or `wires`.")),
         };
         let done = rules::wire_type(cx.doc, cx.ids, which, value.as_deref())?;
-        let reply =
-            WiretypeReply { changed: !done.ops.is_empty(), wires: done.wires, wire_type: done.wire_type.map(|i| i.text()), message: done.message };
+        let reply = WiretypeReply { changed: !done.ops.is_empty(), wires: done.wires, wire_type: done.wire_type.map(|i| i.text()) };
         Ok(Outcome::edit_if_any(done.label, done.ops, reply))
     }
 }
@@ -943,10 +936,8 @@ impl Generic for Wiresettings {
         let pattern = cx.doc.display().get(NUMBER_PATTERN_KEY).filter(|_| change.scheme.is_some()).cloned();
         let before = cx.doc.settings().clone();
         let after = rules::wire_settings(&before, crate::wires::incoming::chosen(cx.doc).0, &change)?;
-        // A row left out: refused while wires carry it; the wire type naming it is cleared with it.
-        let (cleared, _) = super::potentials::removed_rows(cx.doc, &after)?;
+        super::potentials::removed_rows(cx.doc, &after)?;
         let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
-        ops.extend(cleared);
         // A scheme chosen is the one used: the project's own pattern goes.
         ops.extend(pattern.map(|p| Op::SetProperty { object: ObjectRef::Project, key: NUMBER_PATTERN_KEY.into(), before: Some(p), after: None }));
         let registry = cx.registry;

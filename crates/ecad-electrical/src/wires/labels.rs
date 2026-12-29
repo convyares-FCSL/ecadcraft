@@ -135,8 +135,8 @@ fn shows(
         return Err("The wire type of that wire shows no label");
     }
     let on = draws.label_shows;
-    let size = draw.cross_section.filter(|_| on.size).map(|x| x.0);
-    let colour = draw.colour.filter(|_| on.colour).map(|x| x.0.to_string());
+    let size = draw.size_text().filter(|_| on.size);
+    let colour = draw.colour_text().filter(|_| on.colour);
     let label = ecad_model::connectivity::wiring::label_numbered(doc, c, lines.number(c), size, colour, on.potential)
         .ok_or("That wire has no number to show")?;
     if hidden {

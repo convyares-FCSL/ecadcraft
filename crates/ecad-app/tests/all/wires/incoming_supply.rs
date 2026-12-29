@@ -156,20 +156,19 @@ fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
     assert_eq!(row(&mut h, "L2").0, None);
     pick(&mut h, EUROPE);
     assert_eq!(row(&mut h, "L2"), on(EUROPE));
-    // A PEN follows whatever its name is; it is a plain earth once it is said not to follow.
-    run(&mut h, "renamepotential", json!({"from": "L2", "to": "PEN"}));
+    // A PEN follows whatever its name is; made a plain earth, it no longer does.
+    run(&mut h, "renamepotential", json!({"from": "L2", "to": "PE2"}));
     let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
     for r in rows.as_array_mut().unwrap() {
         let r = r.as_object_mut().unwrap();
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
-        if r["name"] == "PEN" {
-            r.insert("kind".into(), json!("earth"));
+        if r["name"] == "PE2" {
+            r.insert("kind".into(), json!("pen"));
         }
     }
     run(&mut h, "wiresettings", json!({"potentials": rows}));
-    assert_eq!(row(&mut h, "PEN"), on(EUROPE));
-    run(&mut h, "renamepotential", json!({"from": "PEN", "to": "PE2"}));
+    assert_eq!(row(&mut h, "PE2"), on(EUROPE));
     pick(&mut h, US);
     assert_eq!(row(&mut h, "PE2"), on(US));
     let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
@@ -178,7 +177,8 @@ fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
         if r["name"] == "PE2" {
-            r.insert("follows_incoming".into(), json!(false));
+            r.insert("kind".into(), json!("earth"));
+            r.remove("follows_incoming");
             r.remove("supply");
         }
     }
@@ -262,7 +262,7 @@ fn an_earth_has_no_voltage_unless_one_is_typed() {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
     }
-    rows.as_array_mut().unwrap().push(json!({"name": "PEN", "prefix": "", "kind": "earth"}));
+    rows.as_array_mut().unwrap().push(json!({"name": "PEN", "prefix": "", "kind": "pen"}));
     run(&mut h, "wiresettings", json!({"potentials": rows}));
     let t = run(&mut h, "ratingtable", json!({"name": "Loaded", "csv": "capacity,B1,pvc,2,2.5,24\ncapacity,B1,pvc,3,2.5,21\n"}));
     run(&mut h, "setdefault", json!({"key": "rating.table", "value": t["id"]}));
@@ -368,7 +368,7 @@ fn an_edit_in_the_table_keeps_what_it_does_not_show() {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
         if r["name"] == "24V" {
-            let more = json!({"kind": "safety", "wire_type": "signal", "colour": "OG", "smallest_size": "18 AWG",
+            let more = json!({"kind": "safety", "wire_type": "panel", "colour": "OG", "smallest_size": "18 AWG",
                 "look": {"line_type": "dashed"}, "test_pulse": {"name": "T1", "from": "-K01"}});
             r.extend(more.as_object().unwrap().clone());
         }

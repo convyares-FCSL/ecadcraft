@@ -22,13 +22,20 @@ fn a_consumable_its_stock_length_and_its_packs_are_shown_raw_and_readable() {
     // With it, a premade cable, and a wire type that is on the BOM, sold in reels, and names its ferrule.
     let premade = ecad_model::objects::styles::cable::Supplied::Premade;
     let cable = ecad_model::Cable { supplied: Some(premade), ..Default::default() };
+    let mut sizes = ecad_model::objects::styles::wire_sizes::WireSizes::default();
+    sizes
+        .put(ecad_model::objects::styles::wire_sizes::SizeLine {
+            ferrule: Some(ecad_model::objects::parts::PartLine {
+                description: Some(PartDescription::new("Ferrule, blue").unwrap()),
+                ..Default::default()
+            }),
+            ..ecad_model::objects::styles::wire_sizes::SizeLine::new(ecad_model::objects::wire::WireSize::parse("0.75").unwrap())
+        })
+        .unwrap();
     let reels = ecad_model::objects::styles::wire::WireType {
         pack_size: ecad_model::objects::bom::PackSizes::parse("25, 100").unwrap(),
         on_bom: Some(true),
-        ferrule: Some(ecad_model::objects::parts::PartLine {
-            description: Some(PartDescription::new("Ferrule, blue").unwrap()),
-            ..Default::default()
-        }),
+        sizes,
         ..Default::default()
     };
     let mut ids = IdAllocator::seeded(0x38);

@@ -417,66 +417,71 @@ such lines: 25 000.
 
 ## Wire type not found; drawn without one
 
-**What it means.** A wire is set to a wire type that is no longer there, so it has no size, colour or part from it.
+**What it means.** A wire or a potential names a wire type that is no longer there, so there is no part and no figure from it.
 
-**The rule.** The wire type set on the wire itself is in neither the project nor its libraries.
+**The rule.** The wire type set on the wire itself, or on a potential, is in neither the project nor its libraries. A potential has
+one row, however many wires it has.
 
-**What it leaves out.** Wires that take the type of their potential or the project's default.
+**What it leaves out.** A wire or a potential with no wire type: blank is nothing said.
 
 **Fine.** `H07V-K 1.5 mm² BK`, in the list of types. **Not fine.** The type is no longer in the list and 3 wires are
-still set to it: a row for each.
+still set to it: a row for each. Or 24V names it, with 40 wires: one row.
 
-**To put it right.** Pick another type for the wire, or put the type back.
+**To put it right.** Pick another type for the wire or the potential, or put the type back.
 
 **Settings.** None of its own. The types are in **Settings ▸ Standards**.
 
-## Two wire types are the default for one potential
-
-**What it means.** Two wire types both say that they are for one potential. A new wire takes one of them, and it may not
-be the one you meant.
-
-**The rule.** Two or more wire types have the same **Potential**. The first by its ID is used. One row names the
-potential and the types.
-
-**What it leaves out.** Wires with a type of their own.
-
-**Fine.** One type for 24V and another for 0V. **Not fine.** Two for 24V: `Two wire types are the default for 24V (Blue
-1.0, Blue 1.5); the first is used`.
-
-**To put it right.** The row opens the wire types. Clear the potential on all but one.
-
-**Settings.** **Potential** of a wire type, in **Settings ▸ Standards**.
-
 ## Wire smaller than the minimum size of its potential
 
-**What it means.** You or your company set the smallest wire a potential takes, and a wire has a smaller size typed on
+**What it means.** The smallest wire a potential takes is set in its row, and a wire has a smaller size typed on
 it. A minimum is often set for strength or by a customer's specification, so a thinner wire can be refused even where it
 carries the current.
 
-**The rule.** The size typed on a panel wire, or among its **Custom** values, is compared with the **Smallest size** of
+**The rule.** The size typed on a panel wire is compared with the **Smallest size** of
 its potential. A wire with no potential of its own, such as the one between a contact and a coil, goes by the potential
 that feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than
-one, the largest minimum counts.
+one, it has no minimum.
 
 **What it leaves out.** Cable cores and busbar runs. Wires with no size, and sizes in AWG. A potential with no minimum.
-A wire that takes its size from its wire type never has this row: its size is raised to the minimum instead.
+A wire with no size typed never has this row: it takes the potential's.
 
 **Fine.** 24V has a minimum of 0.75 mm² and the wire is 0.75 mm² or 1 mm². **Not fine.** The wire is typed 0.5 mm²:
 `24V-01 is 0.5 mm²; 24V takes 0.75 mm² or more`. The wire past a relay contact fed from 24V, typed 0.5 mm², has the same
 row.
 
-**To put it right.** **Use the larger size** sets the minimum on the wire. Or clear its size, and it takes its wire
-type's, no smaller than the minimum. Ignore the row when the smaller wire is meant.
+**To put it right.** **Use the larger size** sets the minimum on the wire. Or clear its size, and it takes its
+potential's. Ignore the row when the smaller wire is meant.
 
-**Settings.** **Smallest size** in **Wiring ▸ Potentials**, and **Minimum wire sizes** in the project's defaults or the
-company's standard ([Wires](../wires.md#the-smallest-size-of-a-potentials-wires)). Blank is no minimum.
+**Settings.** **Smallest size** in **Wiring ▸ Potentials** ([Wires](../wires.md#the-wire-a-potential-takes)). Blank is no minimum.
+
+## Wire of a size its terminal or ferrule does not take
+
+**What it means.** A clamp holds wires of certain sizes. A wire that is too thick does not go in; one that is too thin comes
+loose. A ferrule that is too large does not hold, and one that is too small does not go on.
+
+**The rule.** The wire's size, its own or the one its potential gives it, is compared with **Wire sizes it takes** of the
+terminal at each end, and of the ferrule its wire type has for that size. A terminal's are its own part's, else those of its
+type on the strip, else the project's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
+terminal, and one for the ferrule.
+
+**What it leaves out.** Wires with no size. Parts that do not say which sizes they take, or say so only in the other unit.
+Cable cores and busbar runs. The terminals of devices that are not terminal strips. Several wires in one clamp.
+
+**Fine.** -X1:1 takes 0.14 to 4 mm² and the wire is 2.5 mm². **Not fine.** The wire is 6 mm²: `L1-01 is 6 mm²; terminal -X1:1
+takes 0.14-4`. The same with a ferrule for 0.5 to 1 mm² on a wire of 1.5 mm²: `24V-01 is 1.5 mm²; its ferrule takes 0.5-1`.
+
+**To put it right.** Choose a terminal, or a ferrule, for that size. Or change the wire's size, if the current allows it. If the
+part's sizes were typed wrong, correct them.
+
+**Settings.** **Wire sizes it takes** of a terminal's part, in the strip's Properties or in **Settings**; of a ferrule, `wiresize`
+([Styles](../styles.md)).
 
 ## Wire length not set (set an allowance in Standards)
 
 **What it means.** The BOM lists a wire by the metre, and wires with no length typed are not in its metres: too little
 is ordered.
 
-**The rule.** A wire type has a manufacturer part number, the BOM lists it, and its allowance (the metres taken for a
+**The rule.** A wire type has a manufacturer part number in one of its sizes, the BOM lists it, and its allowance (the metres taken for a
 wire with no length) is not set. One row for each type.
 
 **What it leaves out.** Whether any wire of the type has no length: the row comes for the type. Types the BOM leaves

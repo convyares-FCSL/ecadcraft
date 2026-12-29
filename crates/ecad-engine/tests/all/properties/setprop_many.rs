@@ -140,7 +140,6 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("style-unknown", "Style not found; drawn without it", Severity::Note),
     ("style-limits", "Style records past the limits are ignored", Severity::Note),
     ("wire-type-unknown", "Wire type not found; drawn without one", Severity::Note),
-    ("wire-type-potential-twice", "Two wire types are the default for one potential", Severity::Warning),
     ("wire-allowance", "Wire length not set (set an allowance in Standards)", Severity::Note),
     ("page-type-unknown", "Page type not found; drawn as its usual type", Severity::Warning),
     ("folder-start-unknown", "Folder start number not read", Severity::Note),
@@ -197,7 +196,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 108);
+    assert_eq!(PERSISTED_KINDS.len(), 107);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

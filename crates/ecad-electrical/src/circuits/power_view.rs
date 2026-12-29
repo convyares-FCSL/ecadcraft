@@ -634,7 +634,8 @@ impl PowerScope {
     /// Add what one effect reaches, looked up in `doc` (call once on the state before, once on the state `after`).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>, after: bool) {
         self.after = after;
-        if self.all {
+        // What wire a potential takes is no part of what a source gives or a load draws.
+        if self.all || matches!(effect, Effect::Settings { before, after } if before.rewired(after).is_some()) {
             return;
         }
         self.values |= matches!(

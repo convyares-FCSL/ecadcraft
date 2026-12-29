@@ -896,13 +896,11 @@ fn style_row(
         let (id, from) = draws.wire_type(doc, c);
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
+        let potential = |p| doc.settings().wiring.potential_name(p);
         let value = match (name, from) {
-            (Some(n), styles::wire::WireTypeFrom::Potential(p)) => {
-                tr!("inspector.n_from_potential_p", n = n.to_string(), p = p.to_string())
-            }
-            (Some(n), styles::wire::WireTypeFrom::Project) => tr!("inspector.n_project_default", n = n.to_string()),
-            (Some(n), styles::wire::WireTypeFrom::Standard) => tr!("inspector.n_standard_default", n = n.to_string()),
-            (Some(n), _) => n,
+            (Some(n), Some(styles::wire::WireFrom::Potential(p))) => tr!("inspector.n_from_potential_p", n = n, p = potential(p)),
+            (Some(n), Some(styles::wire::WireFrom::FedBy(p))) => tr!("inspector.n_from_p_which_feeds_it", n = n, p = potential(p)),
+            (Some(n), Some(styles::wire::WireFrom::Hand) | None) => n,
             (None, _) => tr!("cables.editor.none").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
@@ -1321,7 +1319,7 @@ impl Inspector {
                         .show(ui);
                     let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
-                        // A wire's type runs `wiretype` (it may set the potential).
+                        // A wire's type runs `wiretype`.
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
                                 let p = ecad_electrical::wires::commands::nets::WiretypeParams {

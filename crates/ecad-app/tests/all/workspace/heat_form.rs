@@ -77,9 +77,7 @@ fn heat_typed_on_the_enclosure_says_what_its_wires_are_rated_at() {
     let deltas = Deltas::default();
     let (_tmp, mut h) = project(deltas.clone());
     let w = wire(&mut h, "Q03:2", "S01:11");
-    let fields = json!({"size": 2.5, "rated_current": 20, "rated_at": 30, "max_temperature": 70});
-    let made = run(&mut h, "setstyle", json!({"catalogue": "wire", "new": true, "name": "Made up", "fields": fields}));
-    run(&mut h, "wiretype", json!({"wire": w.hex(), "value": made["id"]}));
+    crate::wires::volt_drop::made_up_wire(&mut h, w);
     panels(&mut h);
 
     // The project's values are faint, not typed; with no heat transfer nothing is worked out and nothing is asked for.

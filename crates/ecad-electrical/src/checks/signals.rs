@@ -314,7 +314,7 @@ impl<'a, 'd> Zeros<'a, 'd> {
             return *f;
         }
         let doc = self.doc;
-        let joins = |id: &PotentialId| matches!(kind_of(doc, *id), Some(PotentialKind::Dc0V | PotentialKind::Earth));
+        let joins = |id: &PotentialId| matches!(kind_of(doc, *id), Some(PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen));
         let mut met = BTreeSet::from([p]);
         let mut next: Vec<NetKey> = self.on.get(&p).cloned().unwrap_or_default();
         let mut seen: BTreeSet<NetKey> = next.iter().copied().collect();
