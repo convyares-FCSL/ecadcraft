@@ -188,7 +188,7 @@ Hovering never changes anything.
 ## Select
 
 With no tool running, click an object to select it: a plain click **replaces** the selection, and
-a click anywhere inside a symbol picks it. **Shift+click** adds an object, or takes out one already
+a click anywhere inside a symbol picks it, also where another symbol's text prints over it. **Shift+click** adds an object, or takes out one already
 selected. A click on empty paper clears the selection. To select several at once, **press and drag**
 a box on empty paper (left to right: what is inside it; right to left: what it touches); it replaces
 the selection, and with Shift held it adds instead.

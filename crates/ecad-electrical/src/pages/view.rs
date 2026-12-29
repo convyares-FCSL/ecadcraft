@@ -338,6 +338,11 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             }
         }
         Effect::Prop { object: ObjectRef::Page(p), .. } => out.insert(*p),
+        // A symbol's own texts are drawn beside it alone.
+        Effect::Prop { object: ObjectRef::Device(_), key, .. } if crate::devices::text_place::symbol_of_key(key.raw).is_some() => {
+            let rep = crate::devices::text_place::symbol_of_key(key.raw);
+            extend(out, rep.and_then(|r| doc.representations().get(&r)).map(|r| r.page));
+        }
         // A device's tag is drawn beside each of its symbols.
         Effect::Prop { object: ObjectRef::Device(c), key, after, .. } => {
             extend(out, subject_pages(doc, Subject::Device(*c)));

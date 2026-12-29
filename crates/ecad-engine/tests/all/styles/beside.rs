@@ -257,3 +257,74 @@ fn a_place_is_red_on_the_page_and_in_a_colour_print_and_ink_in_a_black_one() {
         assert!(!found.is_empty() && found.iter().all(|c| matches!(c, Color::True(_)) == red), "colour {colour}: {found:?}");
     }
 }
+
+/// Where each text of `rep` stands, its point labels too.
+fn placed(h: &mut H, rep: RepresentationId) -> Vec<(TextOf, String, Pt)> {
+    let page = h.first_page();
+    ecad_engine::devices::draw::texts_on_page(&h.doc(), page).into_iter().filter(|t| t.rep == rep).map(|t| (t.of, t.value, t.at)).collect()
+}
+
+/// docs/user/styles.md, "The texts beside a symbol": the offset moves the whole block away from the symbol, on the side it
+/// stands, and nothing else; one symbol's own comes before the project's.
+#[test]
+fn the_offset_moves_the_whole_block_the_way_it_stands_and_nothing_else() {
+    let mut h = H::new(0x5530);
+    let page = h.first_page();
+    let k = relay(&mut h, "+SKID");
+    for (anchor, way) in [("w", (-1.0, 0.0)), ("e", (1.0, 0.0)), ("n", (0.0, 1.0)), ("s", (0.0, -1.0))] {
+        h.run("textplace", json!({"representation": k.contact.hex(), "kind": "tag", "anchor": anchor})).unwrap();
+        let (block, all) = (beside(&mut h, page, k.contact), placed(&mut h, k.contact));
+        let own = json!({"key": "text.offset", "level": "object", "representation": k.contact.hex(), "value": "4"});
+        h.run("setdefault", own).unwrap();
+        let (moved, now) = (beside(&mut h, page, k.contact), placed(&mut h, k.contact));
+        assert_eq!(block.len(), 4, "the tag, the description, the place of the coil and the location: {block:?}");
+        assert_eq!(moved.len(), block.len());
+        for (a, b) in block.iter().zip(&moved) {
+            assert_eq!(a.0, b.0);
+            assert!((b.1.x - a.1.x - 2.5 * way.0).abs() < 1e-9 && (b.1.y - a.1.y - 2.5 * way.1).abs() < 1e-9, "{anchor}: {a:?} to {b:?}");
+        }
+        let labels = |t: &[(TextOf, String, Pt)]| t.iter().filter(|x| matches!(x.0, TextOf::ConnectionPoint(_))).cloned().collect::<Vec<_>>();
+        assert_eq!((labels(&all).len(), labels(&all)), (2, labels(&now)), "the pin labels stay");
+        h.run("setdefault", json!({"key": "text.offset", "level": "object", "representation": k.contact.hex(), "value": null})).unwrap();
+        assert_eq!(beside(&mut h, page, k.contact), block);
+    }
+    // The project's moves every symbol but the one with its own, and a block put by hand stays where it was put.
+    h.run("setdefault", json!({"key": "text.offset", "level": "object", "representation": k.contact.hex(), "value": "1.5"})).unwrap();
+    let (coil, contact) = (beside(&mut h, page, k.coil), beside(&mut h, page, k.contact));
+    h.run("setdefault", json!({"key": "text.offset", "level": "project", "value": "3"})).unwrap();
+    assert!((coil[0].1.x - beside(&mut h, page, k.coil)[0].1.x - 1.5).abs() < 1e-9);
+    assert_eq!(beside(&mut h, page, k.contact), contact);
+    h.run("textplace", json!({"representation": k.coil.hex(), "kind": "tag", "at": [60, 170]})).unwrap();
+    let put = beside(&mut h, page, k.coil);
+    h.run("setdefault", json!({"key": "text.offset", "level": "project", "value": "6"})).unwrap();
+    assert_eq!(beside(&mut h, page, k.coil), put);
+    assert!(h.run("setdefault", json!({"key": "text.offset", "level": "project", "value": "80"})).is_err());
+    assert!(h.run("setdefault", json!({"key": "text.offset", "level": "page", "page": page.hex(), "value": "2"})).is_err());
+}
+
+/// docs/user/styles.md, "The texts beside a symbol": a user field prints only where it is ticked, last in the block, each on a
+/// line of its own in the smallest size, and an empty one prints nothing.
+#[test]
+fn a_user_field_prints_last_and_only_where_it_is_asked_for() {
+    let mut h = H::new(0x5531);
+    let page = h.first_page();
+    let k = relay(&mut h, "+SKID");
+    let before = words(&mut h, k.coil);
+    h.run("setprop", json!({"device": k.device.hex(), "key": "user.1", "value": "Row 7"})).unwrap();
+    h.run("setprop", json!({"device": k.device.hex(), "key": "user.3", "value": "Spare in store"})).unwrap();
+    assert_eq!(words(&mut h, k.coil), before, "off from the start");
+    for n in 1..=5 {
+        h.run("showtext", json!({"kind": format!("user_{n}"), "show": "yes", "representation": k.coil.hex()})).unwrap();
+    }
+    let lines = ["-K11", "Pump relay", "Relbo RL4", "+SKID", "Row 7", "Spare in store"];
+    assert_eq!(words(&mut h, k.coil), lines, "the empty ones print nothing");
+    assert_eq!(words(&mut h, k.contact).len(), 4, "this symbol's tick is its own");
+    let heights: Vec<f64> = ecad_engine::devices::draw::texts_on_page(&h.doc(), page)
+        .into_iter()
+        .filter(|t| t.rep == k.coil && matches!(t.of, TextOf::User(_) | TextOf::LocationAndFunction))
+        .map(|t| t.height)
+        .collect();
+    assert_eq!(heights, [1.5; 3], "the smallest size");
+    h.run("showtext", json!({"kind": "user_1", "show": "yes", "page": page.hex()})).unwrap();
+    assert_eq!(words(&mut h, k.contact).last().map(String::as_str), Some("Row 7"), "a page's tick holds for a contact too");
+}

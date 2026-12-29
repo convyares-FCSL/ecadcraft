@@ -111,7 +111,7 @@ pub(crate) fn typed(ui: &mut egui::Ui, row: &Row, label: &str, hint: &str, name:
         let id = ui.make_persistent_id((name, owner));
         let menu = !row.choices.is_empty();
         // One of a list shows its words in the language shown, and writes the list's own word back.
-        let word = |v: &str| if menu { read_value(row, v) } else { shown_value(v) };
+        let word = |v: &str| row_value(row, v);
         let shown = if row.varies || row.inherited { String::new() } else { word(&row.value) };
         // The text in it, with the value it was typed over: one nothing was typed in follows its value.
         let kept = ui.data_mut(|d| d.get_temp::<(String, String)>(id)).filter(|(over, text)| text != over || *over == shown);
@@ -186,6 +186,11 @@ pub(crate) fn shown_value(v: &str) -> String {
         Some(volts) => tr!("inspector.fields.its_supply", value = volts.to_string()),
         None => v.to_string(),
     }
+}
+
+/// The value `v` of `row` as its field shows it, in the language shown: a word of a list as its message says it.
+pub(crate) fn row_value(row: &Row, v: &str) -> String {
+    if row.choices.is_empty() { shown_value(v) } else { read_value(row, v) }
 }
 
 /// A value or choice of `row` only read or chosen from a list (never typed over), in the language shown: the

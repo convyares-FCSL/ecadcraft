@@ -25,7 +25,7 @@ pub(crate) fn wire_from(doc: &Document, w: WireId, t: ConnectionPointId) -> Stri
 
 /// The number a person knows wire `w` by: its net's, else its own (a cable's core, when cores are not numbered); `None`
 /// when it has neither.
-pub(crate) fn number_known(doc: &Document, w: WireId) -> Option<String> {
+pub fn number_known(doc: &Document, w: WireId) -> Option<String> {
     ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
 }
 

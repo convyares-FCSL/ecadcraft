@@ -16,6 +16,7 @@ use crate::library::draft::Source;
 use crate::library::review;
 use crate::shell::Workspace;
 use crate::shell::app::App;
+use crate::shell::symbol_library::Offers;
 use crate::sketch::Tool;
 
 impl App {
@@ -71,7 +72,12 @@ impl App {
         };
         let was = self.library.browser.selected;
         self.library.browser.waits = self.reference_away().then(|| tr!("commands.actions.add_reference").to_string());
-        let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| browser::show(ui, main, &mut self.library.browser, &listing, sheet));
+        let state = &mut self.shell.state;
+        let offers = Offers { favourites: &state.favourites, writable, in_library: true };
+        let folded = &mut state.library_folded;
+        let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| {
+            browser::show(ui, main, &mut self.library.browser, &listing, sheet, &offers, folded)
+        });
         self.library.listing = listing;
         // A symbol picked opens Properties on it.
         if self.library.browser.selected.is_some() && self.library.browser.selected != was && self.device_card_on() {
@@ -95,8 +101,12 @@ impl App {
     pub(crate) fn browser_acts(&mut self, acts: Vec<browser::Act>) {
         for a in acts {
             let r = match a {
-                browser::Act::New => {
-                    self.new_symbol();
+                browser::Act::New(group) => {
+                    self.new_symbol_in(group);
+                    Ok(())
+                }
+                browser::Act::Asked(ask, tile) => {
+                    self.symbol_menu_act(ask, tile);
                     Ok(())
                 }
                 browser::Act::Place(Tile::Project(l)) => {
@@ -176,7 +186,9 @@ impl App {
             return;
         }
         if self.library.builder.is_none() {
-            let acts = browser::details(ui, &self.library.browser, &self.library.listing);
+            let picked = self.library.browser.selected;
+            let pages = picked.and_then(|t| self.read_doc(|doc| browser::pages_without_devices(doc, t))).flatten();
+            let acts = browser::details(ui, &self.library.browser, &self.library.listing, pages.as_deref());
             self.browser_acts(acts);
             return;
         }

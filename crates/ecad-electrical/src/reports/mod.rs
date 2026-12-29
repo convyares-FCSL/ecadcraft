@@ -424,11 +424,10 @@ pub struct WireRow {
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
     pub potential: Option<String>,
-    /// Its wire type (ID and name), and whether its colour and cross-section are
-    /// its own (overriding the wire type's).
+    /// Its wire type (ID and name).
     pub wire_type: Option<(ecad_model::StyleRef, String)>,
-    pub colour_own: bool,
-    pub cross_section_own: bool,
+    /// Where its type, its colour and its cross-section come from; none for one it does not have, and for a cable's core.
+    pub taken: [Option<crate::styles::wire::WireFrom>; 3],
     /// What it buys, when its wire type has part numbers; none for a cable's core.
     pub part: Option<supply::WirePart>,
     /// Its run length as typed.

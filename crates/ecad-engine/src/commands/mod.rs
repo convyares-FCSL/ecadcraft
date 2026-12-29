@@ -227,7 +227,6 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::devices::commands::test_pulse::Testpulse>(),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),
     Entry::of::<ecad_electrical::devices::commands::busbar::Busbar>(),
-    Entry::of::<ecad_electrical::devices::commands::contact_description::Contactdescription>(),
     Entry::of::<ecad_electrical::devices::commands::sub_part::Subpart>(),
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
@@ -267,6 +266,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::symbols::builder::Symboledit>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolimpact>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolupdate>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symboldelete>(),
     Entry::of::<ecad_electrical::symbols::starter_update::Starterupdate>(),
     Entry::of::<ecad_electrical::cables::cable_marks::Cablemark>().interactive(crate::cables::interact::mark::cablemark),
 ];

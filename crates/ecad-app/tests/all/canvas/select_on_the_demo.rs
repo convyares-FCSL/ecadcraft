@@ -213,7 +213,7 @@ fn dragging_k01s_tag_by_its_grip_moves_it_to_an_anchor() {
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| x.label.to_string())).unwrap().unwrap_or_default()
     };
-    assert_eq!(label, "Move text", "History names the step for what it did");
+    assert_eq!(label, "Move text: -K01", "History names the step for what it did");
     let (moved, height) = k01_tag(&h);
     assert!(moved.x < grip.x - 10.0, "the tag is drawn on the left now: {moved:?} from {grip:?}");
     let rep = h.state().settings.inspector.texts.as_ref().map(|t| t.rep).expect("the dragged tag's symbol");

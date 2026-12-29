@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Radians;
 use ecad_model::objects::aid::ReferenceDirection;
-use ecad_model::{Aid, AidId, Document, Form, ItemKind, Op, PointKey, Representation, RepresentationId, RouteEnd, Subject, SymbolDescription};
+use ecad_model::{Aid, AidId, Document, Form, ItemKind, Op, PointKey, ReferenceDescription, Representation, RepresentationId, RouteEnd, Subject};
 
 use crate::continuations::DIRECTION_KEY;
 use crate::error::CmdError;
@@ -23,10 +23,10 @@ pub const DESCRIPTION_KEY: &str = "description";
 ///
 /// # Errors
 /// More than one line, or too long.
-pub(crate) fn description_typed(value: Option<&str>) -> Result<Option<SymbolDescription>, CmdError> {
+pub(crate) fn description_typed(value: Option<&str>) -> Result<Option<ReferenceDescription>, CmdError> {
     let typed = value.map(str::trim).filter(|t| !t.is_empty());
     let checked = typed.map(|t| {
-        SymbolDescription::new(t)
+        ReferenceDescription::new(t)
             .map_err(|e| CmdError::refused(format!("A description is one line of at most {} characters ({e}).", ecad_model::MAX_DESCRIPTION)))
     });
     checked.transpose()

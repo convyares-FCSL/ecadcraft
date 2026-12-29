@@ -33,7 +33,6 @@ pub const ADD: &str = "ecad.inspector.add";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
 pub const LINK_ROW: &str = "ecad.inspector.link.row";
 pub const LINK_TO: &str = "ecad.inspector.link.to";
-pub(crate) const CONNECTION_ROW: &str = "ecad.inspector.connection.row";
 
 /// A row a section other than Notes draws: the contact table's place and the texts' shown settings.
 pub(crate) fn on_layout_tab(row: &Row) -> bool {
@@ -105,8 +104,11 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
 /// Where a value nobody typed on the object comes from: a datasheet value is worked out, any other is the project's.
 fn origin(row: &Row) -> &'static str {
     match row.place {
+        _ if row.by_hand => tr!("wires.taken.by_hand"),
         _ if !row.inherited => "",
         DevicePlace::Panel => crate::text::label("auto"),
+        // A wire's says in its value which potential it is from.
+        _ if ["size", "colours"].contains(&row.key.as_str()) => "",
         _ => tr!("inspector.device.from_project"),
     }
 }
@@ -129,6 +131,22 @@ pub(crate) fn text_label(row: &Row) -> String {
         ecad_electrical::properties::RowKind::Text(k, _) => k.shown_name(),
         ecad_electrical::properties::RowKind::Value => row.label.clone(),
     }
+}
+
+/// The stable id of the link that gives a wire's own value `key` back to its potential.
+pub fn give_back_id(key: &str) -> String {
+    format!("ecad.inspector.{key}.give_back")
+}
+
+/// The link under a wire's own value that gives it back to its potential; whether it was clicked.
+pub(crate) fn give_back(ui: &mut egui::Ui, key: &str) -> bool {
+    let row = ui.horizontal(|ui| {
+        ui.add_space(w::LABEL_W);
+        let r = ecad_widgets::control::link(ui, tr!("wires.taken.give_back"));
+        ecad_widgets::prim::author_id(&r, &give_back_id(key));
+        r.clicked()
+    });
+    row.inner
 }
 
 /// Whether `r` is a wire's own type, which is in its Wire section.
@@ -161,6 +179,9 @@ fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, with_texts: bool, ou
                 arrow_symbol(ui, insp, sh, s, row, out);
             } else if s.kind != SectionKind::Page || !page_fields::choice(ui, insp, &row.key, writable, out) {
                 fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, origin(row));
+                if row.by_hand && writable && give_back(ui, &row.key) {
+                    sh.edits.extend(s.target.clone().map(|t| (t, row.key.clone(), None)));
+                }
             }
         }
         if s.kind == SectionKind::Wire {
@@ -267,7 +288,7 @@ fn tag_fixed(ui: &mut egui::Ui, sh: &mut crate::settings::sheets::PropsShared, t
 /// The values of `rows` that are set, the first two, for a folded section's title.
 fn first_values(rows: &[&Row]) -> String {
     let set = rows.iter().filter(|r| !r.value.trim().is_empty() && !r.varies).take(2);
-    set.map(|r| fields::shown_value(&r.value)).collect::<Vec<_>>().join(" \u{b7} ")
+    set.map(|r| fields::row_value(r, &r.value)).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
 fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<InspectorAction>) {
@@ -658,37 +679,6 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
             None
         }
     }
-}
-
-pub(crate) fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: usize) {
-    let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-    let words = [c.pin.as_str(), c.wire.as_str(), c.others.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
-    ecad_widgets::prim::author_id(&resp, &format!("{CONNECTION_ROW}.{i}"));
-    let p = ui.painter();
-    let open = c.open;
-    p.text(
-        pos2(rect.left() + space::M, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        w::ellipsis(&c.pin, 8),
-        w::font(ui, ui_type::BODY_EMPHASIS),
-        w::text(),
-    );
-    p.text(
-        pos2(rect.left() + 56.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        w::ellipsis(&c.wire, 16),
-        w::font(ui, ui_type::BODY),
-        if open { w::text_3() } else { w::text() },
-    );
-    p.text(
-        pos2(rect.right() - space::M, rect.center().y),
-        egui::Align2::RIGHT_CENTER,
-        w::ellipsis(&c.others, 22),
-        w::font(ui, ui_type::BODY),
-        w::text_2(),
-    );
 }
 
 #[cfg(test)]

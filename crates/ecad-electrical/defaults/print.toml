@@ -13,7 +13,7 @@
 "print.missing_mark" = "boxed"
 "print.missing_box_inset" = 0.5
 "print.contact_table_gap" = 10.0
-"print.contact_table_descriptions" = "shown"
+"print.contact_table_descriptions" = "hidden"
 "print.contact_table_rows" = "all"
 "print.colour" = "mono"
 "print.sheets_per_file" = 0.0

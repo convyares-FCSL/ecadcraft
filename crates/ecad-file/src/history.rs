@@ -191,6 +191,18 @@ pub fn full_time_in(ms: Option<u64>, offset: Option<i64>) -> String {
     format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}{utc}")
 }
 
+/// `HH:MM`, with the zone's offset given (`None`: UTC, labelled).
+pub fn clock_in(ms: u64, offset: Option<i64>) -> String {
+    let (_, _, _, h, mi) = civil(shifted(ms, offset));
+    let utc = if offset.is_none() { " UTC" } else { "" };
+    format!("{h:02}:{mi:02}{utc}")
+}
+
+/// The day `ms` is on, with the zone's offset given (`None`: UTC).
+pub fn day_in(ms: u64, offset: Option<i64>) -> chrono::NaiveDate {
+    chrono::DateTime::from_timestamp_millis(i64::try_from(shifted(ms, offset)).unwrap_or(i64::MAX)).unwrap_or_default().date_naive()
+}
+
 /// Year, month, day, hour and minute (UTC) of milliseconds since 1970.
 fn civil(ms: u64) -> (i64, u32, u32, u32, u32) {
     use chrono::{Datelike, Timelike};
@@ -628,5 +640,17 @@ mod tests {
         assert_eq!(short_time_in(Some(ms), Some(ms), Some(3600)), "11-10 10:12");
         assert_eq!(short_time_in(Some(ms), Some(ms + 400 * 86_400_000), Some(0)), "2026-11-10");
         assert_eq!(short_time_in(None, Some(ms), Some(0)), "");
+        assert_eq!((clock_in(ms, Some(3600)), clock_in(ms, None)), ("10:12".into(), "09:12 UTC".into()));
+    }
+
+    #[test]
+    fn a_step_is_on_the_day_of_the_zone_given() {
+        // 30 November 2026, 23:30 UTC.
+        let ms = 1_796_081_400_000;
+        let day = |ms, offset| day_in(ms, offset).to_string();
+        assert_eq!(day(ms, Some(0)), "2026-11-30");
+        assert_eq!(day(ms, None), "2026-11-30");
+        assert_eq!(day(ms, Some(3600)), "2026-12-01", "an hour further east it is the next day, and the next month");
+        assert_eq!((day(ms + 1_799_999, Some(0)), day(ms + 1_800_000, Some(0))), ("2026-11-30".into(), "2026-12-01".into()), "midnight starts a day");
     }
 }

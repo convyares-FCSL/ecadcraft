@@ -19,6 +19,8 @@ pub enum TextOf {
     ManufacturerPartNo,
     /// A device's location and function, on one line under those.
     LocationAndFunction,
+    /// One of the device's user fields, on a line of its own under those.
+    User(ecad_model::UserFieldNo),
     /// Another device text a project symbol's text slot places: its
     /// index in the definition's `texts`.
     Slot(u8),
@@ -35,7 +37,7 @@ pub enum TextOf {
 impl TextOf {
     /// Whether it is a line of the block beside a symbol, which moves as one with the tag.
     pub fn in_tag_block(self) -> bool {
-        matches!(self, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo | TextOf::LocationAndFunction)
+        matches!(self, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo | TextOf::LocationAndFunction | TextOf::User(_))
     }
 }
 
@@ -117,12 +119,13 @@ pub(crate) fn above_labels(doc: &Document, c: DeviceId, r: &Representation, top:
 }
 
 /// The sizes of a symbol's tag and connection point labels in a project:
-/// heights from the style table, the gap between the box and the tag as `text.tag.gap` × the
-/// tag height.
+/// heights from the style table, how far the tag stands off the box (`text.offset`), and the gap between the box and a rating
+/// as `text.label.gap` × the tag height.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TagSizes {
     pub tag: f64,
     pub label: f64,
+    pub offset: f64,
     pub gap: f64,
 }
 
@@ -131,8 +134,13 @@ impl TagSizes {
     pub fn of(doc: &Document, m: &dyn Look) -> TagSizes {
         use ecad_model::look::TextKind;
         let tag = m.text_style(doc, TextKind::Tag).height;
-        let factor = ecad_model::registry::resolve(doc, &crate::defaults::text::TAG_GAP, ecad_model::registry::Scope::project()).number();
-        TagSizes { tag, label: m.text_style(doc, TextKind::PointLabel).height, gap: factor * tag }
+        let factor = ecad_model::registry::resolve(doc, &crate::defaults::text::LABEL_GAP, ecad_model::registry::Scope::project()).number();
+        TagSizes {
+            tag,
+            label: m.text_style(doc, TextKind::PointLabel).height,
+            offset: crate::devices::beside::offset(doc, None, None),
+            gap: factor * tag,
+        }
     }
 }
 
@@ -151,7 +159,7 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         TextOf::ChannelText => TextKind::ChannelText,
         TextOf::Address => TextKind::Address,
         TextOf::ChannelNo => TextKind::ChannelNumber,
-        TextOf::ManufacturerPartNo | TextOf::LocationAndFunction => TextKind::ManufacturerPartNo,
+        TextOf::ManufacturerPartNo | TextOf::LocationAndFunction | TextOf::User(_) => TextKind::ManufacturerPartNo,
         TextOf::Slot(_) | TextOf::Rating => TextKind::Description,
     }
 }
@@ -185,9 +193,9 @@ pub fn texts_for(
     let mut out = Vec::new();
     if let Some(t) = tag {
         let (at, h, v) = if vert {
-            (Pt::new(lo.x - sizes.gap, centre.y), HAlign::Right, VAlign::Middle)
+            (Pt::new(lo.x - sizes.offset, centre.y), HAlign::Right, VAlign::Middle)
         } else {
-            (Pt::new(centre.x, hi.y + sizes.gap), HAlign::Center, VAlign::Bottom)
+            (Pt::new(centre.x, hi.y + sizes.offset), HAlign::Center, VAlign::Bottom)
         };
         out.push((TextOf::Tag, t.to_string(), at, sizes.tag, h, v));
     }
@@ -606,7 +614,7 @@ pub fn texts_beside(
             _ => None,
         });
         let lines = crate::devices::beside::lines(doc, target, r, place, first, &mut read, m);
-        let Some((stands, moved)) = crate::devices::beside::stand(doc, r, def, &pl, &lines, m) else { continue };
+        let Some((stands, moved)) = crate::devices::beside::stand(doc, target, r, def, &pl, &lines, m) else { continue };
         let at = crate::devices::beside::points(doc, &stands, &lines);
         for (l, at) in lines.into_iter().zip(at).filter(|(l, _)| l.of != TextOf::Reference) {
             let kind = kind_of(l.of);
@@ -766,9 +774,10 @@ fn slot_texts(
             Some(t) => shown(kind) && t.shown,
             None => true,
         };
+        let off = crate::devices::beside::offset(doc, Some(c), Some(rid));
         let own_place = tag_own
             .and_then(|t| Some((t.place?, t.stored)))
-            .and_then(|(place, stored)| crate::devices::text_place::placed(place, pl, symbol_box?.0, symbol_box?.1, sizes.gap).map(|p| (p, stored)));
+            .and_then(|(place, stored)| crate::devices::text_place::placed(place, pl, symbol_box?.0, symbol_box?.1, off).map(|p| (p, stored)));
         let anchored = own_place.is_some();
         let ((mut at, mut ha, mut va), moved) = own_place.unwrap_or(((pl.apply(slot.at), h(slot.h), v(slot.v)), false));
         if !at.is_finite() {
@@ -884,7 +893,7 @@ pub(crate) fn label_anchor_box(doc: &Document, r: &Representation, t: Connection
 
 /// The gap between a label and its point: `text.tag.gap` × the label height.
 pub(crate) fn label_gap(doc: &Document, label_height: f64) -> f64 {
-    ecad_model::registry::resolve(doc, &crate::defaults::text::TAG_GAP, ecad_model::registry::Scope::project()).number() * label_height
+    ecad_model::registry::resolve(doc, &crate::defaults::text::LABEL_GAP, ecad_model::registry::Scope::project()).number() * label_height
 }
 
 /// Whether the centre of the symbol box `b` lies on one of the horizontal strip lines `rows`.

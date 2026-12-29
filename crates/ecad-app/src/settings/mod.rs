@@ -26,6 +26,7 @@ pub(crate) mod display;
 pub mod everyday;
 pub(crate) mod later;
 pub mod pages;
+pub mod potential_wire;
 pub mod potentials;
 pub mod power_groups;
 pub(crate) mod project;

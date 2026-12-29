@@ -332,6 +332,20 @@ fn text_views_are_worked_out_again_only_where_a_change_shows() {
     assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{d:?}");
     let named = named.expect("pages known");
     assert!(named.contains(&p1) && named.contains(&p2) && !named.contains(&p3), "{named:?}");
+    // One symbol's own offset and tick: its page alone, though its device is drawn on page 2 too.
+    let coil: RepresentationId = id(&k, "representation");
+    for (cmd, params) in [
+        ("setdefault", json!({"key": "text.offset", "level": "object", "representation": coil.hex(), "value": "4"})),
+        ("showtext", json!({"kind": "user_1", "show": "yes", "representation": coil.hex()})),
+    ] {
+        let (d, named) = counted(&mut h, cmd, params);
+        assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{cmd}: {d:?}");
+        assert_eq!(named.expect("pages known").into_iter().collect::<Vec<_>>(), vec![p1], "{cmd}");
+    }
+    // The project's offset: the page on screen now, every page named.
+    let (d, named) = counted(&mut h, "setdefault", json!({"key": "text.offset", "level": "project", "value": "2"}));
+    assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{d:?}");
+    assert!(named.is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))));
     // A key of page 3, page 1 on screen: page 3 not worked out now; only page 3 named.
     let (d, named) = counted(&mut h, "showtext", json!({"kind": "tag", "show": "off", "page": p3.hex()}));
     assert_eq!([d[1], d[2]], [0, 0], "{d:?}");

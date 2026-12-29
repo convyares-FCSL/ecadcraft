@@ -796,7 +796,8 @@ Each field is left out while empty.
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
   `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
   (`in_use`, `spare` or `drain`).
-- A device's or cable's `properties` hold only how its texts are shown (`text.…`) and a device's own values of the
+- A device's or cable's `properties` hold only how its texts are shown (`text.…`), such as how far they stand off one of its symbols
+  (`text.<symbol id>.offset`, millimetres), and a device's own values of the
   defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
   lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function", "port"}}`, each left out while empty: a
@@ -808,7 +809,8 @@ Each field is left out while empty.
 - A cable reference's representation has the `form` `{"cable_end": {"direction": "to"}}` (`to` or `from`), with `link`, the ID of the
   representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one,
   and a `link`: the ID of the aid it is joined with. Two are joined while each names the other; one whose other end is gone waits. A linked aid is not joined by its `name`.
-- What a reference is for (`TO PSU`) is the `description` of its representation, of an arrow and of a cable's end alike.
+- What a reference is for (`TO PSU`) is the `description` of its representation (one line, 1 to 40 characters, left out when none), of an arrow and
+  of a cable's end alike. No other representation has one: a device's symbol says its device's.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
@@ -832,8 +834,6 @@ Each field is left out while empty.
 - A representation's `role` may be `additional`: the device's main symbol drawn again elsewhere. Its `connection_points`
   name the device's points it shows; a label the device has is the same point. `cable-mark` is a mark drawn on a cable's
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
-- A device symbol's `description` (one line, 1 to 40 characters, left out when none) is what that drawn contact switches,
-  printed beside its rows in the contact table. No other representation has one.
 - A representation's `locked` is `true` for a symbol locked in place, and left out otherwise. Moving, aligning and copying in rows
   leave such a symbol where it is; it is wired and edited as any other.
 - A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while

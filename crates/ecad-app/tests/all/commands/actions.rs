@@ -17,7 +17,6 @@ const ECAD_COMMANDS: &[&str] = &[
     "multiwire",
     "connect",
     "connectpoints",
-    "contactdescription",
     "disconnect",
     "cableslash",
     "cableview",
@@ -206,6 +205,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "symboledit",
     "symbolimpact",
     "symbolupdate",
+    "symboldelete",
     "starterupdate",
     "makesymbol",
     // Continuation captions.

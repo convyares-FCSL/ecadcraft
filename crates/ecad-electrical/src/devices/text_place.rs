@@ -88,6 +88,11 @@ pub(crate) fn symbol_text_keys(props: &ecad_model::Properties, rep: Representati
     props.range(prefix.clone()..).take_while(|(k, _)| k.starts_with(&prefix)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
+/// The symbol whose own text key `key` is, of one that is (`text.<rep>.…`).
+pub(crate) fn symbol_of_key(key: &str) -> Option<RepresentationId> {
+    RepresentationId::parse(key.strip_prefix("text.")?.split_once('.')?.0)
+}
+
 /// Whether `key` is a symbol's own text key (`text.<32 hex digits>.…`).
 pub(crate) fn is_symbol_key(key: &str) -> bool {
     key.strip_prefix("text.").and_then(|r| r.split_once('.')).is_some_and(|(id, _)| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -434,7 +439,12 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
                 .map_or(first.text.at, |(_, _, p)| p);
             (crate::devices::texts::label_anchor_box(doc, r, t, at, Some((lo, hi))), crate::devices::texts::label_gap(doc, first.text.height))
         }
-        _ => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
+        // A rating keeps its own gap; the block stands off as its symbol says.
+        TextOf::Rating => ((lo, hi), crate::devices::texts::TagSizes::of(doc, m).gap),
+        _ => {
+            let c = if let ecad_model::Subject::Device(c) = r.subject { Some(c) } else { None };
+            ((lo, hi), crate::devices::beside::offset(doc, c, Some(rep)))
+        }
     };
     let mut others: Vec<TextBox> = all.iter().filter(|t| t.shown && !moving(t)).map(measure).collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
