@@ -19,6 +19,7 @@
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
+//! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
 //! | the same | the device connected the wrong way round: at the devices touched, and at those whose last trace visited a net it changed |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
@@ -555,8 +556,8 @@ pub enum Key {
     Reversed(DeviceId),
     /// A protective device whose poles are not marked ([`crate::symbols::poles`]).
     Poles(DeviceId),
-    /// A motor whose rating does not suit its supply ([`crate::devices::supply`]).
-    MotorSupply(DeviceId),
+    /// A device whose rating does not suit its supply ([`crate::devices::supply`]).
+    Supply(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -794,7 +795,7 @@ impl Scope {
             | Key::DeadEnd(_)
             | Key::Reversed(_)
             | Key::Poles(_)
-            | Key::MotorSupply(_)
+            | Key::Supply(_)
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary
@@ -1101,12 +1102,12 @@ impl Scope {
                     }
                 }
             }
-            // The motor voltage tolerance: every motor is checked again.
+            // The voltage tolerance: every device with a rated voltage is checked again.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
                 if key.raw == crate::defaults::rating::SUPPLY_TOLERANCE.key =>
             {
                 self.relocate = true;
-                self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
+                self.devices.extend(doc.devices().iter().filter(|(_, d)| crate::devices::supply::is_compared(&d.device_type)).map(|(c, _)| *c));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {

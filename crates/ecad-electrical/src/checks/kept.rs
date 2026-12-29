@@ -6,7 +6,7 @@
 
 use super::between_enclosures::{Enclosures, by_location, wires_moved};
 use super::cables::{cable_checks_in, reference_checks};
-use super::devices::{component_checks_in, motor_supply, no_poles};
+use super::devices::{component_checks_in, no_poles, supply_mismatch};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
@@ -21,6 +21,7 @@ use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
 use crate::circuits::kept::Kept;
 use crate::circuits::load_tree::LoadTree;
+use crate::circuits::paths::Paths;
 use crate::circuits::power_view::PowerView;
 use crate::circuits::view::RatingView;
 use ecad_model::look::Look;
@@ -131,13 +132,14 @@ impl Checks {
         }
         // One drawing order for the pass: the book is built at most once.
         let mut places = Places::new(doc);
+        let paths = Paths::new(doc);
         for c in doc.devices().keys() {
             ch.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
             ch.set_shorts(doc, *c);
             ch.set_traced(Key::DeadEnd(*c), dead_ends(doc, *c));
             ch.set_traced(Key::Reversed(*c), reversed(doc, *c));
             ch.set(Key::Poles(*c), no_poles(doc, *c));
-            ch.set_traced(Key::MotorSupply(*c), motor_supply(doc, *c));
+            ch.set_traced(Key::Supply(*c), supply_mismatch(&paths, *c));
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
         for a in doc.aids().keys() {
@@ -567,7 +569,7 @@ impl Checks {
         for c in &miswired {
             self.set_shorts(doc, *c);
         }
-        // A device's half-wired poles, its + and - and a motor's supply follow what lands on its own points; where that
+        // A device's half-wired poles, its + and - and its supply follow what lands on its own points; where that
         // goes, the nets traced.
         let changed: BTreeSet<NetKey> = scope.old_nets.union(&nets).copied().collect();
         let own_points = scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
@@ -576,13 +578,16 @@ impl Checks {
             .iter()
             .copied()
             .chain(own_points)
-            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::MotorSupply(c)])
+            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c)])
             .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
-        traced.extend(naming.iter().filter(|k| {
-            matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::MotorSupply(_) | Key::StripLinks(_))
-        }));
+        traced.extend(
+            naming
+                .iter()
+                .filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_))),
+        );
+        let paths = Paths::new(doc);
         for key in traced {
             match key {
                 Key::Net(id) => {
@@ -594,7 +599,7 @@ impl Checks {
                 Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
                 Key::Reversed(c) => self.set_traced(key, reversed(doc, c)),
                 Key::Poles(c) => self.set(key, no_poles(doc, c)),
-                Key::MotorSupply(c) => self.set_traced(key, motor_supply(doc, c)),
+                Key::Supply(c) => self.set_traced(key, supply_mismatch(&paths, c)),
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
                 _ => {}
             }

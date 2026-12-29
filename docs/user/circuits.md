@@ -110,7 +110,7 @@ Each subject uses one of three bases (**Basis** in its Rating section):
 The project defaults are Settings ▸ Standards ▸ **Defaults ▸ Rating**: **Panel wire basis**, **Field
 cable basis**, **Panel temperature (°C)** (40), **Field ambient (°C)** (30), **Rating table** (none),
 **Bundling**, **Installation method** (E), **Volt-drop limit (%)** (5), **Volt-drop limit
-from supply to load (%)** (5) and **Motor voltage tolerance (%)** (5).
+from supply to load (%)** (5) and **Supply voltage tolerance (%)** (5).
 Voltages are not among them: they are the potentials', in **Wiring ▸ Potentials** ([Wires](wires.md)).
 
 **Loaded conductors** in the rating table are three on a three-phase supply and two on a single-phase or DC one, found
@@ -324,10 +324,13 @@ resistance,5,1.5,10.0
 
 A motor's rated voltage and frequency are checked against the supply of the potential on its nets
 (a supply such as `400/230 V 3~ 50 Hz`, in **Wiring ▸ Potentials**; the earth's row is not read for this). Checks warns **Rating
-differs from its supply** when the voltage is further off than the **Motor voltage tolerance** (5 %: a
+differs from its supply** when the voltage is further off than the **Supply voltage tolerance** (5 %: a
 motor is built to run within about ±5 % of its rated voltage), the motor is not rated for the supply's frequency (`50 Hz`; `50/60 Hz` is made for both, `47–63 Hz` for all between), or the phases do
 not fit. An AC motor on a DC supply has the row, and so has a DC motor on an AC one. An empty **Rated voltage** on a supplied net offers **Use 400 V**; nothing is filled in until
 you click it. The [motor's other figures](devices.md#a-motors-figures) are worked out at that voltage all the same.
+
+The voltage of a coil, a lamp or other load, a power supply's input and a sensor is checked in the same way, within the same tolerance:
+see [Rating differs from its supply](checks/ratings.md#rating-differs-from-its-supply).
 
 ## Command window
 

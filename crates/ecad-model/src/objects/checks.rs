@@ -263,7 +263,7 @@ check_kinds! {
     /// A protective device with no point on its load side.
     NoPoles = "no-poles", Ratings, Error, "Protective device with no poles marked";
     NoRating = "no-rating", Ratings, Warning, "Device with no rating";
-    /// A motor whose rated voltage or frequency differs from the supply typed on its potentials.
+    /// A device whose rated voltage, or a motor's frequency, differs from the supply typed on the potentials that feed it.
     SupplyMismatch = "supply-mismatch", Ratings, Warning, "Rating differs from its supply";
     /// A device whose stored data differs from what its symbol draws (a fuse bank's ways, a
     /// protective earth point).

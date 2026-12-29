@@ -31,7 +31,11 @@
     "checks.which.potentials_are_joined_by_an_arrow_neutral_joined_to_earth": "{potentials} are joined by an arrow: neutral joined to earth",
     "checks.which.potentials_are_joined_by_an_arrow_neutral_joined_to_earth_a_second_time": "{potentials} are joined by an arrow: neutral joined to earth, a second time (the bond is at {bond})",
     "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth": "{potentials} are joined by a wire: neutral joined to earth",
-    "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth_a_second_time": "{potentials} are joined by a wire: neutral joined to earth, a second time (the bond is at {bond})"
+    "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth_a_second_time": "{potentials} are joined by a wire: neutral joined to earth, a second time (the bond is at {bond})",
+    "checks.which.tag_s_coil": "{tag}'s coil",
+    "checks.which.tag_s_input": "{tag}'s input",
+    "checks.which.tag_is_rated_rated_and_is_on_a_dc_supply_from": "{tag} is rated {rated} and is on a DC supply, {from}",
+    "checks.which.tag_is_rated_rated_and_is_on_an_ac_supply_from": "{tag} is rated {rated} and is on an AC supply, {from}"
   },
   "fr": {
     "inspector.levels.checks_on_selection": "Vérifications sur la sélection",
@@ -65,7 +69,11 @@
     "checks.which.potentials_are_joined_by_an_arrow_neutral_joined_to_earth": "{potentials} sont reliés par une flèche : neutre relié à la terre",
     "checks.which.potentials_are_joined_by_an_arrow_neutral_joined_to_earth_a_second_time": "{potentials} sont reliés par une flèche : neutre relié à la terre, une deuxième fois (la liaison est en {bond})",
     "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth": "{potentials} sont reliés par un fil : neutre relié à la terre",
-    "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth_a_second_time": "{potentials} sont reliés par un fil : neutre relié à la terre, une deuxième fois (la liaison est en {bond})"
+    "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth_a_second_time": "{potentials} sont reliés par un fil : neutre relié à la terre, une deuxième fois (la liaison est en {bond})",
+    "checks.which.tag_s_coil": "La bobine de {tag}",
+    "checks.which.tag_s_input": "L'entrée de {tag}",
+    "checks.which.tag_is_rated_rated_and_is_on_a_dc_supply_from": "{tag} : tension assignée {rated}, sur une alimentation continue, {from}",
+    "checks.which.tag_is_rated_rated_and_is_on_an_ac_supply_from": "{tag} : tension assignée {rated}, sur une alimentation alternative, {from}"
   },
   "de": {
     "inspector.levels.checks_on_selection": "Prüfungen zur Auswahl",
@@ -99,6 +107,10 @@
     "checks.which.potentials_are_joined_by_an_arrow_neutral_joined_to_earth": "{potentials} sind durch einen Pfeil verbunden: Neutralleiter mit Erde verbunden",
     "checks.which.potentials_are_joined_by_an_arrow_neutral_joined_to_earth_a_second_time": "{potentials} sind durch einen Pfeil verbunden: Neutralleiter mit Erde verbunden, ein zweites Mal (die Verbindung ist an {bond})",
     "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth": "{potentials} sind durch einen Leiter verbunden: Neutralleiter mit Erde verbunden",
-    "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth_a_second_time": "{potentials} sind durch einen Leiter verbunden: Neutralleiter mit Erde verbunden, ein zweites Mal (die Verbindung ist an {bond})"
+    "checks.which.potentials_are_joined_by_a_wire_neutral_joined_to_earth_a_second_time": "{potentials} sind durch einen Leiter verbunden: Neutralleiter mit Erde verbunden, ein zweites Mal (die Verbindung ist an {bond})",
+    "checks.which.tag_s_coil": "Die Spule von {tag}",
+    "checks.which.tag_s_input": "Der Eingang von {tag}",
+    "checks.which.tag_is_rated_rated_and_is_on_a_dc_supply_from": "{tag} ist für {rated} bemessen und liegt an einer Gleichstromversorgung, {from}",
+    "checks.which.tag_is_rated_rated_and_is_on_an_ac_supply_from": "{tag} ist für {rated} bemessen und liegt an einer Wechselstromversorgung, {from}"
   }
 }
