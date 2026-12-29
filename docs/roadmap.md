@@ -194,17 +194,17 @@ as large ones. Each fault gets a failing test before it is mended.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-50 W | A page is opened where you are. A panel page picked in Draw's Browser opens in Draw, with the tools that do not apply greyed; the next and previous check do the same. Only what you press to go somewhere changes the workspace | Built ([how](user/workspace.md#the-workspaces)) | Owner |
-| UI-64 | A box that looks as if it can be typed in can be. What is only read is drawn as read, and a test keeps it so | In Terminals, Wires and Potentials the panel draws boxes for position, level, type, colour, size and more that nothing can be typed in; 0.3.3 makes them real | Owner |
+| UI-64 W | A box that looks as if it can be typed in can be. What is only read is drawn as read, and a test keeps it so | Built ([how](user/workspace.md#properties)) | Owner |
 | DRW-54 W | A command left running on a page never blocks another workspace: going to another tab or back ends it, the page takes no keys while it is hidden, and a refusal names the command that is running | Built ([how](user/workspace.md#the-workspaces)) | Owner |
-| UI-53 | **Split** is taken off until it is built properly (UI-4) | It fills half the window with nothing, and no button on it closes it | Owner |
-| UI-52 | The small menus of the ribbon are as wide as what is in them | Grid's last choice sticks out of its menu | Owner |
+| UI-53 W | **Split** is taken off until it is built properly (UI-4) | Built ([how](user/workspace.md#the-lists)) | Owner |
+| UI-52 W | The small menus of the ribbon are as wide as what is in them | Built ([how](user/drawing.md#the-ribbons-tools)) | Owner |
 | UI-61 W | The right panel is headed by what it shows, or by nothing | Built ([how](user/workspace.md#the-lists)) | Owner |
-| UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | One press renumbers every page; Delete takes the picked pages at once, though one undo brings them back | Owner |
+| UI-40 W | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | Built ([how](user/pages.md#add-rename-number-and-move-pages)) | Owner |
 | UI-73 | The wheel of an empty place on a page has **Print…** | Print… and Paste have the same place on it, so Print… never shows | Building TOOL-30 |
-| UI-62 | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | It counts them, opens only the newest and stays | Owner |
+| UI-62 W | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | Built ([how](user/projects.md#recent)) | Owner |
 | UI-66 W | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | Built ([how](user/checks.md#where-to-see-them)). Heads that do nothing after a start were found beside a list in a narrow window, and mended; on a page it could not be made to happen, so it is looked for again in the next trial | Use |
-| PAN-44 | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | One row fewer than there are, the last on a second page; "Right side" printed over "Every device of this location is placed" | Owner |
-| DEV-93 | **Choose part…** says what it does until there is a catalogue (SYM-10): it opens a field to type in | It promises a choice | Audit |
+| PAN-44 W | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | Built ([how](user/panel-layout.md#panels--panels)) | Owner |
+| DEV-93 W | **Choose part…** says what it does until there is a catalogue (SYM-10): it opens a field to type in | Built ([how](user/reports.md#the-bom)) | Audit |
 | FIL-51 | A merge that asks about two ratings names what differs and shows both values | It probably reads "Protection" or "Protection"; read in the code, not yet tried | Building REP-33 |
 
 **Speed and the project**

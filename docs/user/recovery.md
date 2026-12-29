@@ -9,7 +9,8 @@ with its undo history. A message over the page says how many changes were put ba
 and goes by itself. If you do not want them, undo them.
 
 **A project that had no file yet** opens again by itself at the next start of `ecad-desktop` (with no project
-named). It gets a file in the folder for new projects, `Untitled.ecadproj` or the next free name, and a message says where.
+named). It gets a file in the folder for new projects, `Untitled.ecadproj` or the next free name, and a message says where. When there are
+more, the newest opens and [Home](projects.md#recent) names the others.
 
 ## What you can expect
 
@@ -63,6 +64,7 @@ is on this computer only, so it does not replace a backup of your disk.
 | `<name>.ecadproj.journal` | Changes on their way into the file; gone when the file has them |
 | `<name>.ecadproj.journal.refused` | A journal, or a part of one, that could not be used, kept for inspection |
 | `recovery/<project ID>.journal` in the settings folder | The same for a project with no file yet, or whose folder cannot be written or whose drive is away |
+| `recovery/<project ID>.journal.let-go` in the settings folder | The work of a project with no file that you let go of on Home. ECAD does not read or delete it |
 | `pictures/<number>.png` in the settings folder | The picture [Home](projects.md#recent) shows of each project on its list; gone when the project is taken off it |
 | `copies/<name>-<number>/<date>.ecadproj` in the settings folder | The [daily copies](#daily-copies) of one project, with `copies.json`, the list of them |
 

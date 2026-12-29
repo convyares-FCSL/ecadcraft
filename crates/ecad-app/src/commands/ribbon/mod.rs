@@ -94,8 +94,6 @@ pub enum ShellRun {
     ReportPage(ReportPageRun),
     /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
     Show(ecad_engine::pointer::shown::What),
-    /// Open or close the companion half beside the page (Reports in Draw).
-    Split,
     /// A page after the one shown.
     NewPage,
     NewFolder,

@@ -1,9 +1,5 @@
 {
   "de": {
-    "inspector.properties_of": "Eigenschaften: {what}",
-    "shell.ribbon.on_a_panel_page": "Dies ist eine Seite mit Schaltschrankaufbau. Ihre Werkzeuge sind in {workspace}.",
-    "shell.ribbon.not_a_panel_page": "Dies ist keine Seite mit Schaltschrankaufbau. Ihre Werkzeuge sind in {workspace}.",
-    "shell.ribbon.on_a_report_page": "Diese Seite entsteht aus einer Liste. Auf ihr wird nichts gezeichnet.",
     "shell.empty.no_panel_page_open": "Keine Seite mit Schaltschrankaufbau geöffnet",
     "shell.empty.no_drawn_page_open": "Keine gezeichnete Seite geöffnet",
     "shell.empty.no_drawn_page": "Keine gezeichnete Seite",
@@ -11,10 +7,6 @@
     "shell.empty.add_one": "Fügen Sie mit + in der unteren Leiste eine hinzu."
   },
   "fr": {
-    "inspector.properties_of": "Propriétés : {what}",
-    "shell.ribbon.on_a_panel_page": "Ceci est une page d'implantation d'armoire. Ses outils sont dans {workspace}.",
-    "shell.ribbon.not_a_panel_page": "Ceci n'est pas une page d'implantation d'armoire. Ses outils sont dans {workspace}.",
-    "shell.ribbon.on_a_report_page": "Cette page est faite à partir d'une liste. On n'y dessine rien.",
     "shell.empty.no_panel_page_open": "Aucune page d'implantation d'armoire ouverte",
     "shell.empty.no_drawn_page_open": "Aucune page dessinée ouverte",
     "shell.empty.no_drawn_page": "Aucune page dessinée",

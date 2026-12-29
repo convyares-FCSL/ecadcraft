@@ -41,14 +41,17 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
   a level.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
   and **Renumber pages**. The Browser header's number button renumbers every folder from its start number
-  and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it.
+  and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it
+  and answer **Yes** to **Are you sure?**
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Browser's footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
   texts and images come along. Cables, reference arrows, location boxes, device outlines and the background drawing are not
   copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
-- **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
-  everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
+- **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete names the pages and
+  asks **Are you sure?**; **Yes** takes them with everything drawn on them. It is greyed while a panel layout page is ticked (that page goes with its enclosure).
+
+**Are you sure?** says what will change: **Yes** or Enter does it, **No** or Esc changes nothing. Typed commands and an agent's do not ask.
 
 Each of these is one step of undo.
 
