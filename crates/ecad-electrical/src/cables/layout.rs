@@ -212,8 +212,12 @@ pub const LABEL_GAP: f64 = 1.0;
 pub fn label_spacing(h: f64) -> f64 {
     h
 }
-/// `ecad.tail-min`: the shortest tail in fan view.
+/// `ecad.tail-min`: the shortest tail in fan view, where the cable's two ends leave room for it.
 pub const TAIL_MIN: f64 = 20.0;
+/// The trunk shown on each side of the label box at least, where the cable's two ends leave room for it.
+const TRUNK_SHOWN: f64 = 2.5;
+/// The gap in a tail round its core's label, past each end of the label.
+const CORE_LABEL_ROOM: f64 = 0.5;
 /// `ecad.bend-radius`, capped at half the core pitch.
 pub(crate) const BEND_RADIUS: f64 = 2.5;
 /// `ecad.box-line-pitch`: line spacing in the label box, 1.5 text heights `h`.
@@ -282,7 +286,7 @@ pub enum Role {
     Spine,
     Bend,
     Tail,
-    /// A core label at the start of a tail (fan view).
+    /// A core label on its tail, in a gap of it (fan view).
     CoreLabel,
     /// A wire number at the start of a tail (fan view).
     WireNumber,
@@ -380,6 +384,8 @@ pub struct CableDrawing {
     pub at_reference: Vec<WireId>,
     /// Each reference end on the page and the end it stops.
     pub markers: BTreeMap<RepresentationId, MarkerEnd>,
+    /// The spine of each of its two ends when it is drawn as a fan; none at an end that stops at a reference.
+    pub spines: [Option<Spine>; 2],
 }
 
 impl CableDrawing {
@@ -614,6 +620,25 @@ struct Frame {
     labels: Vec<Labels>,
     /// The text height the labels are laid out for ([`label_height`]).
     h: f64,
+    /// Whether the core labels read across their cores: upright cores with room between them for the widest.
+    across: bool,
+    /// How much of the tails the core labels take.
+    core_room: f64,
+    /// The length of the tails, and the shortest that holds their labels.
+    tail: f64,
+    least_tail: f64,
+}
+
+impl Frame {
+    /// Tails shorter by `by`, the spine that much nearer the ends.
+    fn shorten(&mut self, by: f64) {
+        self.tail -= by;
+        self.spine.c -= by;
+    }
+    /// How far the tails can be shortened.
+    fn spare(&self) -> f64 {
+        (self.tail - self.least_tail).max(0.0)
+    }
 }
 
 /// The frame of one fanned end. `ends`: each member's end on this side.
@@ -658,12 +683,46 @@ fn frame(
         .collect();
     let wc = labels.iter().map(|l| l.core_w).fold(0.0, f64::max);
     let ww = labels.iter().map(|l| l.wire_w).fold(0.0, f64::max);
-    let tail = TAIL_MIN.max(g + wc + label_spacing(h) + ww + g);
+    let across = u.y.abs() > 0.5 && wc + 2.0 * CORE_LABEL_ROOM <= pitch;
+    let core_room = if across && wc > 0.0 { h } else { wc };
+    let between = if ww > 0.0 { label_spacing(h) + ww } else { 0.0 };
+    let least_tail = g + core_room + between + g;
+    let tail = TAIL_MIN.max(least_tail);
     let amax = a.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let c = amax + tail + rho;
     let (tmin, tmax) = (sorted.first().copied()?, sorted.last().copied()?);
     let spine = Spine { o, u, v, c, tmin, tmax };
-    (c.is_finite() && spine.middle().is_finite()).then_some(Frame { spine, t, rho, labels, h })
+    (c.is_finite() && spine.middle().is_finite()).then_some(Frame { spine, t, rho, labels, h, across, core_room, tail, least_tail })
+}
+
+/// Shortens the tails of the `frames` until there is room between their spines for the label box, `size` wide and high,
+/// with the trunk on each side of it: a cable whose ends are near each other. `attach`: where the trunk meets the
+/// reference end that stops the other end. False when the two spines still meet: the fan has no room at all.
+fn make_room(frames: &mut [Option<Frame>; 2], attach: [Option<Pt>; 2], size: (f64, f64)) -> bool {
+    let along = |u: Pt| if u.x.abs() > 0.5 { size.0 } else { size.1 };
+    match (frames, attach) {
+        ([Some(a), Some(b)], _) => {
+            let u = a.spine.u;
+            if !u.near(mul(b.spine.u, -1.0), 1e-9) {
+                return true;
+            }
+            let between = |a: &Frame, b: &Frame| dot(sub(b.spine.middle(), a.spine.middle()), u);
+            let short = along(u) + 2.0 * TRUNK_SHOWN - between(a, b);
+            if short > 0.0 {
+                let (x, y) = (a.spare(), b.spare());
+                let of_a = (short / 2.0).max(short - y).min(x);
+                a.shorten(of_a);
+                b.shorten((short - of_a).min(y));
+            }
+            between(a, b) > 0.0
+        }
+        ([Some(f), None], [_, Some(m)]) | ([None, Some(f)], [Some(m), _]) => {
+            let short = along(f.spine.u) + 2.0 * TRUNK_SHOWN - dot(sub(m, f.spine.middle()), f.spine.u);
+            f.shorten(short.clamp(0.0, f.spare()));
+            true
+        }
+        _ => true,
+    }
 }
 
 /// One fanned end joined at `join` (a point on its spine; with the
@@ -696,22 +755,41 @@ fn fan_end(f: &Frame, members: &[Member], ends: &[Pt], join: Pt, tol: f64) -> Op
             let (s0, s1) = if cross(u, mul(v, -s)) > 0.0 { (a1, a2) } else { (a2, a1) };
             parts.push(Part::new(Role::Bend, Shape::Arc { center: centre, radius: rad, start: s0, end: s1 }, Weight::Wire).of_core(m.position));
         }
+        // The labels of all the cores stand in one line, past the longest bend, wherever each core's own bend starts.
+        let level = |a: f64| at(o, u, v, c - f.rho - a, *ti);
+        let on_core = level(g + f.core_room / 2.0);
+        let flat = r.x.abs() > 0.5 || f.across;
+        let (lift, half) = (0.3 * h, l.core_w / 2.0);
+        // The gap in the tail round the core's label, which stands on it.
+        let gap = l.core.is_some().then(|| {
+            let (x, y) = if flat { (half, h / 2.0) } else { (h / 2.0, half) };
+            let room = Pt::new(x + CORE_LABEL_ROOM, y + CORE_LABEL_ROOM);
+            (sub(on_core, room), add(on_core, room))
+        });
         if !start.near(*e, tol) {
-            parts.push(Part::new(Role::Tail, Shape::Path { points: vec![start, *e], closed: false }, Weight::Wire).of_core(m.position));
+            let tail = vec![start, *e];
+            let pieces = match gap {
+                Some((lo, hi)) => clip_outside(&tail, lo, hi, tol),
+                None => vec![tail],
+            };
+            parts.extend(
+                pieces.into_iter().map(|points| Part::new(Role::Tail, Shape::Path { points, closed: false }, Weight::Wire).of_core(m.position)),
+            );
         }
-        // Labels at the tail start, reading left to right or bottom to top.
-        let second = if l.core.is_some() { g + l.core_w + label_spacing(h) } else { g };
-        let lift = 0.3 * h;
-        let (core_at, wire_at, rotation) = if r.x > 0.5 {
-            (add(start, Pt::new(g, lift)), add(start, Pt::new(second, lift)), 0.0)
+        // Read left to right or bottom to top.
+        let core_at = if flat { add(on_core, Pt::new(-half, -h / 2.0)) } else { add(on_core, Pt::new(h / 2.0, -half)) };
+        let wire_from = level(if f.core_room > 0.0 { g + f.core_room + label_spacing(h) } else { g });
+        let (wire_at, rotation) = if r.x > 0.5 {
+            (add(wire_from, Pt::new(0.0, lift)), 0.0)
         } else if r.x < -0.5 {
-            (add(start, Pt::new(-g - l.core_w, lift)), add(start, Pt::new(-second - l.wire_w, lift)), 0.0)
+            (add(wire_from, Pt::new(-l.wire_w, lift)), 0.0)
         } else if r.y > 0.5 {
-            (add(start, Pt::new(-lift, g)), add(start, Pt::new(-lift, second)), std::f64::consts::FRAC_PI_2)
+            (add(wire_from, Pt::new(-lift, 0.0)), std::f64::consts::FRAC_PI_2)
         } else {
-            (add(start, Pt::new(-lift, -g - l.core_w)), add(start, Pt::new(-lift, -second - l.wire_w)), std::f64::consts::FRAC_PI_2)
+            (add(wire_from, Pt::new(-lift, -l.wire_w)), std::f64::consts::FRAC_PI_2)
         };
         if let Some(text) = &l.core {
+            let rotation = if flat { 0.0 } else { std::f64::consts::FRAC_PI_2 };
             parts.push(Part::new(Role::CoreLabel, Shape::Text { at: core_at, rotation, value: text.clone() }, Weight::Text).of_core(m.position));
         }
         if let Some(text) = &l.wire {
@@ -770,15 +848,47 @@ fn trunk_to_marker(a: &FannedEnd, m: Pt, tol: f64) -> Vec<Pt> {
     }
 }
 
-/// The label box on the trunk: its parts and the trunk clipped by it.
-fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look) -> Vec<Part> {
-    let tag = doc.cables().get(&cable).and_then(|c| c.tag()).map(|t| shorten(t, MAX_SHOWN_CHARS));
-    let mut lines = vec![tag.unwrap_or_else(|| "?".to_string())];
-    lines.extend(crate::cables::kind_words(doc, cable).map(|w| shorten(&w, MAX_SHOWN_CHARS)));
-    let h = label_height(doc, look);
-    let widths: Vec<f64> = lines.iter().map(|l| measure(l) * h).collect();
-    let width = widths.iter().copied().fold(0.0, f64::max) + 2.0 * box_pad(h);
-    let height = (lines.len().saturating_sub(1)) as f64 * box_line_pitch(h) + h + 2.0 * box_pad(h);
+/// What the label box on a cable's trunk says, and its size.
+struct BoxText {
+    /// Each line with its width.
+    lines: Vec<(String, f64)>,
+    width: f64,
+    height: f64,
+    h: f64,
+}
+
+impl BoxText {
+    fn new(doc: &Document, cable: CableId, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look) -> BoxText {
+        let tag = doc.cables().get(&cable).and_then(|c| c.tag()).map(|t| shorten(t, MAX_SHOWN_CHARS));
+        let kind = crate::cables::kind_words(doc, cable).map(|w| shorten(&w, MAX_SHOWN_CHARS));
+        let h = label_height(doc, look);
+        let lines: Vec<(String, f64)> =
+            std::iter::once(tag.unwrap_or_else(|| "?".to_string())).chain(kind).map(|l| (measure(&l) * h, l)).map(|(w, l)| (l, w)).collect();
+        let width = lines.iter().map(|(_, w)| *w).fold(0.0, f64::max) + 2.0 * box_pad(h);
+        let height = (lines.len().saturating_sub(1)) as f64 * box_line_pitch(h) + h + 2.0 * box_pad(h);
+        BoxText { lines, width, height, h }
+    }
+}
+
+/// The centre of a label box `size` wide and high where the spines of the cable's two ends leave no room for it between
+/// them: beside the trunk, past the ends of both spines (right of an upright cable, above a level one). None where the box
+/// has room on the trunk.
+fn box_beside(a: &Spine, b: &Spine, size: (f64, f64)) -> Option<Pt> {
+    let level = a.u.x.abs() > 0.5;
+    let (from, to) = (a.middle(), b.middle());
+    let (between, long) = if level { ((to.x - from.x).abs(), size.0) } else { ((to.y - from.y).abs(), size.1) };
+    if !a.u.near(mul(b.u, -1.0), 1e-9) || between > long + 2.0 * LABEL_GAP {
+        return None;
+    }
+    let tips = [a.point(a.tmin), a.point(a.tmax), b.point(b.tmin), b.point(b.tmax)];
+    let furthest = |of: fn(&Pt) -> f64| tips.iter().map(of).fold(f64::NEG_INFINITY, f64::max) + 2.0 * LABEL_GAP;
+    let middle = mul(add(from, to), 0.5);
+    Some(if level { Pt::new(middle.x, furthest(|p| p.y) + size.1 / 2.0) } else { Pt::new(furthest(|p| p.x) + size.0 / 2.0, middle.y) })
+}
+
+/// The label box, centred on the longest straight of the trunk or `beside` it, and the trunk clipped by it.
+fn label_box(text: BoxText, trunk: &[Pt], beside: Option<Pt>, tol: f64) -> Vec<Part> {
+    let BoxText { lines, width, height, h } = text;
     // Centred on the midpoint of the trunk's longest segment (the first on a tie).
     let mut best: Option<(f64, Pt)> = None;
     for w in trunk.windows(2) {
@@ -788,7 +898,7 @@ fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &d
             best = Some((len, mul(add(*a, *b), 0.5)));
         }
     }
-    let Some(centre) = best.map(|(_, c)| c).or_else(|| trunk.first().copied()) else { return Vec::new() };
+    let Some(centre) = beside.or(best.map(|(_, c)| c)).or_else(|| trunk.first().copied()) else { return Vec::new() };
     let lo = Pt::new(centre.x - width / 2.0, centre.y - height / 2.0);
     let hi = Pt::new(centre.x + width / 2.0, centre.y + height / 2.0);
     let mut parts: Vec<Part> = clip_outside(trunk, lo, hi, tol)
@@ -796,7 +906,7 @@ fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &d
         .map(|p| Part::new(Role::Trunk, Shape::Path { points: p, closed: false }, Weight::Cable))
         .collect();
     parts.push(Part::new(Role::LabelBox, Shape::Path { points: vec![lo, Pt::new(hi.x, lo.y), hi, Pt::new(lo.x, hi.y)], closed: true }, Weight::Wire));
-    for (i, (line, w)) in lines.into_iter().zip(widths).enumerate() {
+    for (i, (line, w)) in lines.into_iter().enumerate() {
         let baseline = hi.y - box_pad(h) - h - i as f64 * box_line_pitch(h);
         parts.push(Part::new(Role::BoxText, Shape::Text { at: Pt::new(centre.x - w / 2.0, baseline), rotation: 0.0, value: line }, Weight::Text));
     }
@@ -1021,7 +1131,7 @@ fn cable_unfiltered(
     // flat side facing them (the same rule on every side).
     let flags: Vec<FlagShape> = markers.iter().map(Marker::shape).collect();
     let mut out = CableDrawing { markers: ends_of, ..CableDrawing::default() };
-    let mut fanned: Option<(Vec<Part>, Vec<ItemId>, [Option<Pt>; 2])> = None;
+    let mut fanned: Option<(Vec<Part>, Vec<ItemId>, [Option<Spine>; 2])> = None;
     if fan {
         out.state = if members.len() < 2 { FanState::TooFew } else { FanState::Failed };
         if let Some((reference, _)) = &sides
@@ -1031,8 +1141,9 @@ fn cable_unfiltered(
         }
     }
     match fanned {
-        Some((parts, hidden, _)) => {
+        Some((parts, hidden, spines)) => {
             out.state = FanState::Drawn;
+            out.spines = spines;
             out.parts = parts;
             out.hidden = hidden;
             // The members' ends at an end that stops at a reference.
@@ -1121,7 +1232,7 @@ fn cable_unfiltered(
 fn fan_parts(
     doc: &Document, idx: &PageIndex<'_>, cable: CableId, members: &[Member], reference: usize, side_ends: &[Vec<Pt>; 2],
     stopped: &[Option<usize>; 2], flags: &[FlagShape], tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
-) -> Option<(Vec<Part>, Vec<ItemId>, [Option<Pt>; 2])> {
+) -> Option<(Vec<Part>, Vec<ItemId>, [Option<Spine>; 2])> {
     let attach = |s: usize| stopped.get(s).copied().flatten().and_then(|i| flags.get(i)).map(|f| f.attach);
     let m = [attach(0), attach(1)];
     // Each fanned end's frame, then its stored join (if any), then its parts.
@@ -1131,7 +1242,12 @@ fn fan_parts(
             *slot = Some(frame(doc, members, reference, s, side_ends.get(s)?, tol, measure, look)?);
         }
     }
+    let text = BoxText::new(doc, cable, measure, look);
+    if !make_room(&mut frames, m, (text.width, text.height)) {
+        return None;
+    }
     let spines = [frames[0].as_ref().map(|f| f.spine), frames[1].as_ref().map(|f| f.spine)];
+    let beside = if let [Some(a), Some(b)] = &spines { box_beside(a, b, (text.width, text.height)) } else { None };
     let joins = anchors_by_side(doc, idx, cable, &spines);
     let mut fanned: [Option<FannedEnd>; 2] = [None, None];
     for (s, slot) in fanned.iter_mut().enumerate() {
@@ -1150,7 +1266,7 @@ fn fan_parts(
     if trunk.iter().any(|p| !p.is_finite()) {
         return None;
     }
-    let mut parts = label_box(doc, cable, &trunk, tol, measure, look);
+    let mut parts = label_box(text, &trunk, beside, tol);
     for f in fanned.iter_mut().flatten() {
         parts.append(&mut f.parts);
     }
@@ -1169,7 +1285,7 @@ fn fan_parts(
             .filter(|(_, r)| r.role != ecad_model::Role::Reference && r.role != ecad_model::Role::FanAnchor)
             .flat_map(|(_, r)| r.items.iter().copied()),
     );
-    Some((parts, hidden, m))
+    Some((parts, hidden, spines))
 }
 
 /// The stored fan join of each fanned end: each `fan-anchor`
@@ -1232,26 +1348,7 @@ pub fn fan_ends(
     if drawing.state != FanState::Drawn {
         return Vec::new();
     }
-    let members = members_of(doc, &idx, cable);
-    let Some((reference, s)) = sides(&members) else { return Vec::new() };
-    let ends: [Vec<Pt>; 2] = [s.iter().map(|x| x.0).collect(), s.iter().map(|x| x.1).collect()];
-    let stopped: BTreeSet<usize> = drawing
-        .markers
-        .values()
-        .filter_map(|e| match e {
-            MarkerEnd::A => Some(0),
-            MarkerEnd::B => Some(1),
-            MarkerEnd::Extra => None,
-        })
-        .collect();
-    let mut spines: [Option<Spine>; 2] = [None, None];
-    for (side, slot) in spines.iter_mut().enumerate() {
-        if !stopped.contains(&side)
-            && let Some(f) = ends.get(side).and_then(|e| frame(doc, &members, reference, side, e, tol, measure, look))
-        {
-            *slot = Some(f.spine);
-        }
-    }
+    let spines = drawing.spines;
     let anchors = anchors_by_side(doc, &idx, cable, &spines);
     spines
         .iter()

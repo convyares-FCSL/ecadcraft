@@ -1,5 +1,6 @@
 pub(crate) mod cores;
 pub(crate) mod draw;
+pub(crate) mod fan_labels;
 pub(crate) mod joint_labels;
 pub(crate) mod manager;
 pub(crate) mod records;
