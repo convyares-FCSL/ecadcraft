@@ -1,5 +1,6 @@
-//! PLC's lines in the tool card: the node, its slots and where each is drawn, a new node or slot, the points that go down
-//! and the edge they stand on.
+//! PLC's lines in the tool card: whether a node or a slot goes down; for a slot the node, its slots and where each is drawn, a
+//! new node or slot, the points that go down and the edge they stand on; for a node the nodes and where the overview of each
+//! is drawn.
 //!
 //! The choice is the tool's ([`ecad_engine::plc::next::Choice`], a session default of the project), so the slot under the
 //! pointer follows it at once, and what is typed at the prompt shows here. A new node or slot is made by the tool.
@@ -10,12 +11,14 @@ use ecad_canvas::Input;
 use ecad_electrical::commands::input::Words;
 use ecad_electrical::plc::commands::page::left_of;
 use ecad_electrical::plc::node::{SlotType, slots_of};
-use ecad_electrical::plc::{node, overview};
+use ecad_electrical::plc::types::ChannelsSaid;
+use ecad_electrical::plc::{drawn_overview, node, overview};
 use ecad_engine::plc::commands::place::Edge;
-use ecad_engine::plc::next::{Choice, MAKE, Make, Next};
+use ecad_engine::plc::next::{Choice, MAKE, Make, Next, Puts};
 use ecad_model::{DeviceId, PageId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, row};
+use ecad_widgets::paging;
 use ecad_widgets::pick::PickSelect;
 use ecad_widgets::prim::{self, Segmented, Tone};
 use ecad_widgets::table::cells::fitted;
@@ -30,27 +33,36 @@ use crate::shell::app::App;
 
 /// The command whose choice this is.
 const TOOL: &str = "plcplace";
-/// The stable ids of the lines; a slot's row ends in its place in the list, a new node's button in its type.
+/// The stable ids of the lines; a node's or slot's row ends in its place in the list, a new node's button in its type.
+pub const PUTS: &str = "ecad.plc.card.puts";
+pub const NODE_ROW: &str = "ecad.plc.card.noderow";
 pub const NODE: &str = "ecad.plc.card.node";
 pub const NEW_NODE: &str = "ecad.plc.card.newnode";
 pub const SLOT: &str = "ecad.plc.card.slot";
 pub const NEW_SLOT: &str = "ecad.plc.card.newslot";
+pub const CHANNELS: &str = "ecad.plc.card.channels";
 pub const FROM: &str = "ecad.plc.card.from";
 pub const TO: &str = "ecad.plc.card.to";
 pub const EDGE: &str = "ecad.plc.card.edge";
 pub const LEFT: &str = "ecad.plc.card.left";
-/// The slots shown before the list scrolls.
-const ROWS: f32 = 7.0;
+/// The longest text of a new slot's channels.
+const CHANNELS_LONGEST: usize = 64;
+/// The nodes or slots shown before the list goes on to another page, or scrolls.
+const ROWS: usize = 7;
 /// The room of a slot's tag, and of a box for a point.
 const TAG_W: f32 = 88.0;
 const POINT_W: f32 = 56.0;
+/// The room of the box for a new slot's channels: `4 DI, 2 DQ, 2 AI`.
+const CHANNELS_W: f32 = 120.0;
 
 /// What is typed in the points' boxes, and what the lines were last read from.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Boxes {
     from: String,
     to: String,
-    /// The slot last scrolled to.
+    /// The channels of the next new slot, as typed; empty: as many as is usual for its type.
+    channels: String,
+    /// The node or slot last scrolled to.
     seen: Option<DeviceId>,
     read: Option<(u64, PageId, Choice, Shown)>,
 }
@@ -60,20 +72,21 @@ pub(crate) struct Boxes {
 struct Shown {
     colours: Colours,
     nodes: Vec<(Option<DeviceId>, String)>,
-    slots: Vec<SlotRow>,
+    /// The rows of the list: the slots of the node, or the nodes while a node goes down.
+    rows: Vec<CardRow>,
     next: Option<Next>,
 }
 
-/// A slot of the node.
+/// A row to pick from: a slot of the node, or a node.
 #[derive(Debug, Clone)]
-struct SlotRow {
+struct CardRow {
     id: DeviceId,
     tag: String,
     what: String,
     /// Where it is drawn, and what of it is still to place.
     state: String,
     hue: Option<Hue>,
-    /// It has something to place.
+    /// It can be placed: a slot has something left to draw.
     left: bool,
 }
 
@@ -90,31 +103,38 @@ impl Shown {
             })
             .collect();
         if c.node.is_none() || !slots_of(doc, None).is_empty() {
-            nodes.push((None, tr!("shell.plc.no_node").to_string()));
+            nodes.push((None, tr!("plc.list.no_node").to_string()));
         }
         let colours = Colours::of(doc);
-        let slots = slots_of(doc, c.node)
-            .into_iter()
-            .filter_map(|id| {
-                let slot = plc.slots.get(&id)?;
-                let left = left_of(doc, id);
-                let drawn = overview::pages_of(doc, id);
-                let state = match &left {
-                    Some(l) if !drawn.is_empty() && !l.missing.is_empty() => {
-                        tr!("shell.plc.points_to_place", points = runs(slot.first, &l.missing)).to_string()
-                    }
-                    Some(_) => tr!("shell.plc.not_drawn").to_string(),
-                    None if drawn.is_empty() => tr!("shell.plc.nothing_to_draw").to_string(),
-                    None => {
-                        let pages: Vec<String> = drawn.iter().map(|p| ecad_electrical::references::cables::page_number_words(doc, *p)).collect();
-                        tr!("shell.plc.page_n", pages = pages.join(", ")).to_string()
-                    }
-                };
-                let what = slot.description.clone().unwrap_or_else(|| crate::text::said(&slot.kind));
-                Some(SlotRow { id, tag: slot.tag.clone(), what, state, hue: colours.hue(slot.ty), left: left.is_some() })
-            })
-            .collect();
-        Shown { colours, nodes, slots, next: c.next(doc, page) }
+        let pages_words = |on: &[PageId]| {
+            let pages: Vec<String> = on.iter().map(|p| ecad_electrical::references::cables::page_number(doc, *p)).collect();
+            tr!("shell.plc.page_n", pages = pages.join(", ")).to_string()
+        };
+        let node_row = |id: DeviceId| {
+            let on = drawn_overview::pages_of(doc, id);
+            let state = if on.is_empty() { tr!("shell.plc.overview_not_drawn").to_string() } else { pages_words(&on) };
+            CardRow { id, tag: tag(id), what: description_of(doc, id), state, hue: None, left: true }
+        };
+        let slot_row = |id: DeviceId| {
+            let slot = plc.slots.get(&id)?;
+            let left = left_of(doc, id);
+            let drawn = overview::pages_of(doc, id);
+            let state = match &left {
+                Some(l) if !drawn.is_empty() && !l.missing.is_empty() => {
+                    tr!("shell.plc.points_to_place", points = runs(slot.first, &l.missing)).to_string()
+                }
+                Some(_) => tr!("shell.plc.not_drawn").to_string(),
+                None if drawn.is_empty() => tr!("shell.plc.nothing_to_draw").to_string(),
+                None => pages_words(&drawn),
+            };
+            let what = slot.description.clone().unwrap_or_else(|| crate::text::said(&slot.kind));
+            Some(CardRow { id, tag: slot.tag.clone(), what, state, hue: colours.hue(slot.ty), left: left.is_some() })
+        };
+        let rows = match c.puts {
+            Puts::Node => node::nodes(doc).into_iter().map(node_row).collect(),
+            Puts::Slot => slots_of(doc, c.node).into_iter().filter_map(slot_row).collect(),
+        };
+        Shown { colours, nodes, rows, next: c.next(doc, page) }
     }
 }
 
@@ -161,8 +181,21 @@ impl App {
         let Some((_, _, was, shown)) = read.clone() else { return };
         self.shell.tools.plc.read = read;
         let mut choice = was.clone();
-        self.node_line(ui, &shown, &mut choice);
-        self.slot_lines(ui, &shown, &mut choice);
+        row(ui, tr!("library.browser.place"), |ui| {
+            let mut at = usize::from(choice.puts == Puts::Slot);
+            Segmented::new(&mut at, &[tr!("shell.ribbon.node"), tr!("plc.slot")]).name(PUTS).show(ui);
+            choice.puts = if at == 1 { Puts::Slot } else { Puts::Node };
+        });
+        // What the lines show is of the choice before: the other one's come in the next frame.
+        if choice.puts == was.puts && choice.puts == Puts::Slot {
+            self.node_line(ui, &shown, &mut choice);
+            self.slot_lines(ui, &shown, &mut choice);
+        } else if choice.puts == was.puts {
+            if let Some(node) = self.list(ui, &shown.rows, NODE_ROW, choice.node) {
+                self.plc_choice(|p| choice.take_node(p.ledger.document(), Some(node)));
+            }
+            self.node_line(ui, &shown, &mut choice);
+        }
         if let Some(next) = shown.next.as_ref().filter(|n| n.slot.n > 0) {
             self.points_line(ui, next, &mut choice);
             row(ui, tr!("shell.plc.terminals"), |ui| {
@@ -178,10 +211,16 @@ impl App {
             return;
         }
         let makes = choice.make.is_some();
+        let makes_slot = matches!(choice.make, Some(Make::Slot(..)));
         self.plc_choice(|p| p.defaults.plc = choice);
         if makes {
             if let Err(e) = self.cad.session.input(Input::Keyword(MAKE.into())) {
                 self.cad.session.echo(e.to_string());
+            }
+            // A slot that was made is the one chosen now; one refused left the choice as it was.
+            let now = self.plc_choice(|p| p.defaults.plc.slot).flatten();
+            if makes_slot && now != was.slot {
+                self.shell.tools.plc.channels.clear();
             }
             self.after_logic();
         }
@@ -189,23 +228,23 @@ impl App {
         ui.ctx().request_repaint();
     }
 
-    /// The node, and a new one by what starts it.
+    /// The node, to pick from a list while a slot goes down, and a new one by what starts it.
     fn node_line(&mut self, ui: &mut egui::Ui, shown: &Shown, choice: &mut Choice) {
         let is_there = shown.nodes.iter().any(|(n, _)| n.is_some());
-        row(ui, tr!("shell.ribbon.node"), |ui| {
-            if !is_there {
-                prim::body(ui, tr!("shell.plc.no_nodes_yet"), true);
-                return;
-            }
-            let words: Vec<&str> = shown.nodes.iter().map(|(_, w)| w.as_str()).collect();
-            let was = shown.nodes.iter().position(|(n, _)| *n == choice.node).unwrap_or(usize::MAX);
-            let mut at = was;
-            Select::new(&mut at, &words, tr!("shell.ribbon.node")).author_id(NODE).width(ui.available_width()).show(ui);
-            if let Some((node, _)) = shown.nodes.get(at).filter(|_| at != was) {
-                let node = *node;
-                self.plc_choice(|p| choice.take_node(p.ledger.document(), node));
-            }
-        });
+        if !is_there {
+            row(ui, tr!("shell.ribbon.node"), |ui| prim::body(ui, tr!("shell.plc.no_nodes_yet"), true));
+        } else if choice.puts == Puts::Slot {
+            row(ui, tr!("shell.ribbon.node"), |ui| {
+                let words: Vec<&str> = shown.nodes.iter().map(|(_, w)| w.as_str()).collect();
+                let was = shown.nodes.iter().position(|(n, _)| *n == choice.node).unwrap_or(usize::MAX);
+                let mut at = was;
+                Select::new(&mut at, &words, tr!("shell.ribbon.node")).author_id(NODE).width(ui.available_width()).show(ui);
+                if let Some((node, _)) = shown.nodes.get(at).filter(|_| at != was) {
+                    let node = *node;
+                    self.plc_choice(|p| choice.take_node(p.ledger.document(), node));
+                }
+            });
+        }
         row(ui, tr!("shell.plc.new_node"), |ui| {
             for t in offers::NODE_STARTS {
                 let r = prim::button(ui, &crate::plc::list::plc_type_words(t), prim::Kind::Secondary);
@@ -220,40 +259,61 @@ impl App {
         });
     }
 
-    /// The node's slots, one to pick, and a new one by its type.
-    fn slot_lines(&mut self, ui: &mut egui::Ui, shown: &Shown, choice: &mut Choice) {
+    /// The rows to pick from, `now` marked: the one a click picks.
+    fn list(&mut self, ui: &mut egui::Ui, rows: &[CardRow], ids: &str, now: Option<DeviceId>) -> Option<DeviceId> {
+        if rows.is_empty() {
+            return None;
+        }
+        // The one that goes down next is in sight, after a new one too.
+        let is_now = |s: &CardRow| now == Some(s.id) && s.left;
+        let jump = rows.iter().position(|s| is_now(s) && self.shell.tools.plc.seen != Some(s.id));
+        if jump.is_some() {
+            self.shell.tools.plc.seen = now;
+        }
+        let shown = rows.len().min(ROWS) as f32 * size::CONTROL;
+        let bar = if paging::LongLists::shown(ui.ctx()) == paging::LongLists::Pages { size::ROW_TABLE } else { 0.0 };
         let mut picked = None;
-        if shown.slots.is_empty() {
-            if choice.node.is_some() {
-                prim::body(ui, tr!("shell.plc.no_slots_yet"), true);
-            }
-        } else {
-            let tall = ROWS * size::CONTROL;
-            egui::ScrollArea::vertical().id_salt("ecad.plc.card.slots").max_height(tall).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for (i, s) in shown.slots.iter().enumerate() {
-                    let on = choice.slot == Some(s.id) && s.left;
-                    let r = slot_row(ui, i, s, on);
-                    // The one that goes down next is in sight, after a new one too.
-                    if on && self.shell.tools.plc.seen != Some(s.id) {
-                        r.scroll_to_me(None);
-                        self.shell.tools.plc.seen = Some(s.id);
-                    }
-                    if r.clicked() && !on {
-                        picked = Some(s.id);
-                    }
+        ui.scope(|ui| {
+            ui.set_max_height(shown + bar);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            paging::list(ui, egui::Id::unique(ids), rows.len(), size::CONTROL, jump, |ui, i| {
+                let Some(s) = rows.get(i) else { return };
+                if card_row(ui, &format!("{ids}.{i}"), s, is_now(s)).clicked() && !is_now(s) {
+                    picked = Some(s.id);
                 }
             });
+        });
+        picked
+    }
+
+    /// The node's slots, one to pick, and a new one by its type.
+    fn slot_lines(&mut self, ui: &mut egui::Ui, shown: &Shown, choice: &mut Choice) {
+        if shown.rows.is_empty() && choice.node.is_some() {
+            prim::body(ui, tr!("shell.plc.no_slots_yet"), true);
         }
-        if let Some(slot) = picked {
+        if let Some(slot) = self.list(ui, &shown.rows, SLOT, choice.slot) {
             self.plc_choice(|p| choice.take_slot(p.ledger.document(), slot));
         }
         if choice.node.is_some() {
             row(ui, tr!("shell.plc.new_slot"), |ui| {
                 let list = offers::types(&shown.colours, false);
                 let pick = PickSelect::new(&list, "", tr!("plc.offers.pick_a_type"), tr!("shell.plc.new_slot"));
-                if let Some(ty) = pick.author_id(NEW_SLOT).width(ui.available_width()).show(ui).picked {
-                    choice.make = SlotType::read(&offers::picked_type(ty)).map(Make::Slot);
+                let typed = &mut self.shell.tools.plc.channels;
+                let width = ui.available_width() - CHANNELS_W - space::M - 2.0 * ui.spacing().item_spacing.x;
+                let picked = pick.author_id(NEW_SLOT).width(width).show(ui).picked;
+                ui.add_space(space::M);
+                let refusal = Some(typed.trim()).filter(|t| !t.is_empty()).and_then(|t| ChannelsSaid::read(t).err()).map(|e| e.to_string());
+                let entry = TextEntry::new(typed, tr!("shell.plc.channels_of_the_new_slot")).author_id(CHANNELS).width(CHANNELS_W);
+                let said = refusal.as_deref().map(crate::text::label);
+                let entry = entry.placeholder(tr!("plc.list.channels")).char_limit(CHANNELS_LONGEST).invalid(said);
+                let r = entry.show(ui).on_hover_text(tr!("shell.plc.channels_how"));
+                if r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                    self.command.focus_drawing = true;
+                }
+                if let Some(ty) = picked {
+                    // What is typed goes with one slot; one that cannot be made so says why, and keeps it to be mended.
+                    let channels = Some(self.shell.tools.plc.channels.trim().to_string()).filter(|t| !t.is_empty());
+                    choice.make = SlotType::read(&offers::picked_type(ty)).map(|ty| Make::Slot(ty, channels));
                 }
             });
         }
@@ -267,7 +327,7 @@ impl App {
         let has_left = |(a, b): (u32, u32)| next.slot.missing.iter().any(|i| (a..=b).contains(i));
         let mut wrong = false;
         row(ui, tr!("shell.toggles.points"), |ui| {
-            for (id, name, value) in [(FROM, tr!("shell.plc.first_point"), a), (TO, tr!("shell.plc.last_point"), b)] {
+            for (id, name, value) in [(FROM, tr!("inspector.points.first_point"), a), (TO, tr!("inspector.points.last_point"), b)] {
                 let to = id == TO;
                 if to {
                     ui.add_space(space::M);
@@ -317,14 +377,14 @@ impl App {
     }
 }
 
-/// A slot in the list: its tag, what it is, and at the right where it is drawn or what is still to place.
-fn slot_row(ui: &mut egui::Ui, i: usize, s: &SlotRow, on: bool) -> egui::Response {
+/// A row of the list: its tag, what it is, and at the right where it is drawn or what is still to place.
+fn card_row(ui: &mut egui::Ui, id: &str, s: &CardRow, on: bool) -> egui::Response {
     let shell = ecad_widgets::SHELL;
     let sense = if s.left { Sense::click() } else { Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL), sense);
     let words = format!("{} {} {}", s.tag, s.what, s.state);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, s.left, on, &words));
-    prim::author_id(&resp, &format!("{SLOT}.{i}"));
+    prim::author_id(&resp, id);
     if on || (s.left && resp.hovered()) {
         let fill = if on { shell.accent_soft } else { shell.raised };
         ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::FIELD), ecad_widgets::color(fill));

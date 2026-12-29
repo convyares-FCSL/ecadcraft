@@ -1076,17 +1076,17 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
 }
 
 /// Continuation arrows' section: **Name**, **Caption** (blank
-/// when they differ), and for one arrow its **Other ends** with Go to
+/// when they differ), and for one arrow its **Description**, what it is **Linked to** and its **Other ends** with Go to
 /// (`refgoto:<source>:<target>:<label>`).
 pub fn continuation_section(doc: &Document, arrows: &BTreeSet<ecad_model::AidId>, symbol: Option<ecad_model::RepresentationId>) -> Section {
     use crate::continuations as k;
-    let names: BTreeSet<String> = arrows.iter().map(|a| k::display_name(doc, *a)).collect();
+    let names: BTreeSet<String> = arrows.iter().map(|a| k::typed_name(doc, *a)).collect();
     let one_name = (names.len() == 1).then(|| names.iter().next().cloned()).flatten();
     let mut rows = Vec::new();
     let mut buttons = Vec::new();
     let mut r = Row::rw(k::NAME_KEY, "Name", one_name.clone().unwrap_or_default());
     r.varies = one_name.is_none();
-    r.choices = doc.continuation_names().map(|(_, a)| k::display_name(doc, a)).collect::<BTreeSet<_>>().into_iter().collect();
+    r.choices = doc.continuation_names().map(|(_, a)| k::typed_name(doc, a)).collect::<BTreeSet<_>>().into_iter().collect();
     rows.push(r);
     let directions: BTreeSet<_> = arrows.iter().filter_map(|a| doc.aids().get(a)).map(|a| a.continuation_direction()).collect();
     let mut r = direction_row(directions.first().copied().flatten().filter(|_| directions.len() == 1));
@@ -1116,7 +1116,13 @@ fn continuation_rows(
     );
     r.varies = arrows.iter().map(|c| k::caption_of(doc, *c)).collect::<BTreeSet<_>>().len() > 1;
     rows.push(r);
-    let Some(sym) = symbol.filter(|s| k::arrow(doc, *s).is_some()) else { return };
+    let Some((sym, arrow)) = symbol.and_then(|s| Some((s, k::arrow(doc, s)?))) else { return };
+    rows.push(Row::rw(change::DESCRIPTION_KEY, "Description", k::description_of(doc, sym).unwrap_or_default().to_string()));
+    let choices = change::arrow_choices(doc, arrow.aid);
+    let now = doc.linked_arrow(arrow.aid).and_then(|_| choices.first()).map_or_else(|| change::NO_LINK.to_string(), |(w, _)| w.clone());
+    let mut link = Row::rw(change::LINK_KEY, "Linked to", now);
+    link.choices = std::iter::once(change::NO_LINK.to_string()).chain(choices.into_iter().map(|(w, _)| w)).collect();
+    rows.push(link);
     let ends = k::other_ends(doc, sym);
     let words: Vec<String> = ends.iter().map(|e| k::end_words(doc, e)).collect();
     rows.push(Row::ro("otherends", "Other ends", if words.is_empty() { "none".into() } else { words.join("; ") }));
@@ -1469,6 +1475,7 @@ pub fn reference_section(doc: &Document, r: ecad_model::RepresentationId) -> Sec
     let mut link = Row::rw(change::LINK_KEY, "Linked to", now.unwrap_or_else(|| change::NO_LINK.into()));
     link.choices = std::iter::once(change::NO_LINK.to_string()).chain(ends.into_iter().map(|(w, _)| w)).collect();
     rows.push(link);
+    rows.push(Row::rw(change::DESCRIPTION_KEY, "Description", crate::continuations::description_of(doc, r).unwrap_or_default().to_string()));
     if let Some(x) = this.filter(|x| x.partner_count > 1) {
         rows.push(Row::ro("others", "Other ends", x.text.clone()));
     }

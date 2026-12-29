@@ -1,11 +1,11 @@
-//! Drawing aids: continuations, location boxes, device outlines and revision clouds.
+//! Drawing aids: continuations, location boxes, device outlines, revision clouds and node overviews.
 //!
 //! # Semantics
 //! - An [`Aid`] is drawn but is not a device: it has no tag, no part and no rating. A
 //!   representation draws it ([`crate::Subject::Aid`]).
 //! - A [`Aid::Continuation`] carries a net from one place to another by its name: every
-//!   continuation with one name is one net. An unnamed one joins nothing. Its caption is the text
-//!   beside a run of arrows.
+//!   continuation with one name is one net. Two that name each other in their links are one net as well, named or not
+//!   ([`crate::Document::linked_arrow`]); one that has neither joins nothing. Its caption is the text beside a run of arrows.
 //! - A [`Aid::Box`] marks a location (and function) on a page; the devices inside it take its
 //!   values unless their own are fixed. No box id is stored on a device.
 //! - A [`Aid::Outline`] is the frame round what belongs to one device on a page: a drive drawn in pieces, a PLC card's
@@ -13,6 +13,8 @@
 //!   none.
 //! - A [`Aid::Cloud`] goes round what a revision changed. It names its row of the revision table, not the rev it shows, so
 //!   a revision given another rev renames its clouds.
+//! - An [`Aid::Overview`] is a PLC node's overview: its slots side by side, each with its type, its tag and the page it is
+//!   drawn on. It names the node alone; what it shows is read from the node each time it is drawn. It connects no wire.
 //!
 //! This module excludes how aids are drawn and edited (ecad-electrical, ecad-engine) and the
 //! nets continuations join (connectivity).
@@ -20,7 +22,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::units::Celsius;
-use crate::naming::id::{DeviceId, FunctionId, LocationId};
+use crate::naming::id::{AidId, DeviceId, FunctionId, LocationId};
 use crate::naming::text::{LongText, Text};
 use crate::objects::styles::StyleRef;
 
@@ -67,7 +69,7 @@ impl ReferenceDirection {
 /// # Example
 /// ```
 /// use ecad_model::objects::aid::{Aid, ContinuationName};
-/// let a = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
+/// let a = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None, link: None };
 /// assert_eq!(serde_json::to_string(&a).unwrap(), r#"{"continuation":{"name":"24V"}}"#);
 /// assert_eq!(serde_json::from_str::<Aid>(r#"{"box":{}}"#).unwrap(), Aid::Box(Default::default()));
 /// ```
@@ -85,6 +87,10 @@ pub enum Aid {
         /// To or From, when a person chose it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         direction: Option<ReferenceDirection>,
+        /// Its other end, when a person joined the two. It holds while that one names this one back, so an end whose other
+        /// end is deleted waits again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<AidId>,
     },
     /// A location box.
     Box(LocationBox),
@@ -92,6 +98,16 @@ pub enum Aid {
     Outline(DeviceOutline),
     /// A revision cloud, and the revision it marks.
     Cloud(RevisionRow),
+    /// A PLC node's overview.
+    Overview(NodeOverview),
+}
+
+/// A PLC node's overview on a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodeOverview {
+    /// The node whose slots it shows.
+    pub node: DeviceId,
 }
 
 /// A device's outline on a page.
@@ -177,6 +193,7 @@ pub enum AidKind {
     Box,
     Outline,
     Cloud,
+    Overview,
 }
 
 impl Aid {
@@ -187,6 +204,7 @@ impl Aid {
             Aid::Box(_) => AidKind::Box,
             Aid::Outline(_) => AidKind::Outline,
             Aid::Cloud(_) => AidKind::Cloud,
+            Aid::Overview(_) => AidKind::Overview,
         }
     }
 
@@ -194,7 +212,7 @@ impl Aid {
     pub fn continuation_name(&self) -> Option<&ContinuationName> {
         match self {
             Aid::Continuation { name, .. } => name.as_ref(),
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
         }
     }
 
@@ -202,7 +220,7 @@ impl Aid {
     pub fn continuation_caption(&self) -> Option<&Caption> {
         match self {
             Aid::Continuation { caption, .. } => caption.as_ref(),
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
         }
     }
 
@@ -210,7 +228,15 @@ impl Aid {
     pub fn continuation_direction(&self) -> Option<ReferenceDirection> {
         match self {
             Aid::Continuation { direction, .. } => *direction,
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+        }
+    }
+
+    /// The other end it names, when it is a continuation that names one.
+    pub fn continuation_link(&self) -> Option<AidId> {
+        match self {
+            Aid::Continuation { link, .. } => *link,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
         }
     }
 
@@ -218,7 +244,7 @@ impl Aid {
     pub fn as_box(&self) -> Option<&LocationBox> {
         match self {
             Aid::Box(b) => Some(b),
-            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Cloud(_) => None,
+            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
         }
     }
 
@@ -226,7 +252,7 @@ impl Aid {
     pub fn as_outline(&self) -> Option<&DeviceOutline> {
         match self {
             Aid::Outline(o) => Some(o),
-            Aid::Continuation { .. } | Aid::Box(_) | Aid::Cloud(_) => None,
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
         }
     }
 
@@ -234,14 +260,22 @@ impl Aid {
     pub fn as_cloud(&self) -> Option<RevisionRow> {
         match self {
             Aid::Cloud(row) => Some(*row),
-            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) => None,
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Overview(_) => None,
+        }
+    }
+
+    /// The node it shows, when it is a node's overview.
+    pub fn as_overview(&self) -> Option<DeviceId> {
+        match self {
+            Aid::Overview(o) => Some(o.node),
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
         }
     }
 
     /// Why it is not well formed, if it is not: a panel temperature that is not a number, or no revision.
     pub fn problem(&self) -> Option<String> {
         match self {
-            Aid::Continuation { .. } | Aid::Outline(_) => None,
+            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Overview(_) => None,
             Aid::Cloud(row) => (row.0 == 0).then(|| "a cloud marks no row of the revision table".into()),
             Aid::Box(b) => b.panel_temperature.filter(|t| !t.0.is_finite()).map(|_| "the panel temperature is not a number".into()),
         }

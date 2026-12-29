@@ -153,6 +153,7 @@ pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSe
             let (r, n) = crate::plc::node::release_slots(doc, *c, &doomed);
             ops.extend(r);
             released += n;
+            ops.extend(crate::plc::drawn_overview::remove_ops(doc, *c, gone));
         }
         ops.extend(off_the_panel(doc, *c));
         ops.push(Op::DeleteDevice { id: *c, device: component.clone() });

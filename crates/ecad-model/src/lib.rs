@@ -76,7 +76,7 @@ pub use crate::naming::id::{
     RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
-pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, RevisionRow};
+pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, NodeOverview, RevisionRow};
 pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};

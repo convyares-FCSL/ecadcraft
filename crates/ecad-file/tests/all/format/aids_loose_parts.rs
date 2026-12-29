@@ -17,6 +17,7 @@ fn aids_come_back_from_the_snapshot_and_the_log() {
         name: Some(ContinuationName::new("24V").unwrap()),
         caption: Some(Caption::new("To the PSU").unwrap()),
         direction: Some(ecad_model::objects::aid::ReferenceDirection::To),
+        link: None,
     };
     let boxed = Aid::Box(LocationBox { panel_temperature: Some(geometry::units::Celsius(35.0)), ..LocationBox::default() });
     f.ledger.commit(Author::User, "aids", vec![Op::CreateAid { id: a, aid: arrow }, Op::CreateAid { id: b, aid: boxed.clone() }]).unwrap();

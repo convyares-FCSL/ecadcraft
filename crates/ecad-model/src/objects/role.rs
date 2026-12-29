@@ -82,6 +82,8 @@ pub enum Role {
     DeviceOutline,
     /// A revision cloud (`cloud`).
     RevisionCloud,
+    /// A PLC node's overview (`overview`).
+    NodeOverview,
     /// A cable's hidden fan anchor (`fan-anchor`).
     FanAnchor,
     /// A terminal level's fuse (`terminal_block_fuse`).
@@ -112,6 +114,7 @@ impl Role {
             | Role::LocationBox
             | Role::DeviceOutline
             | Role::RevisionCloud
+            | Role::NodeOverview
             | Role::FanAnchor
             | Role::TerminalBlockFuse
             | Role::Drawn
@@ -138,6 +141,7 @@ impl Word for Role {
         Role::LocationBox,
         Role::DeviceOutline,
         Role::RevisionCloud,
+        Role::NodeOverview,
         Role::FanAnchor,
         Role::TerminalBlockFuse,
         Role::Drawn,
@@ -160,6 +164,7 @@ impl Word for Role {
         "box",
         "outline",
         "cloud",
+        "overview",
         "fan-anchor",
         "terminal_block_fuse",
         "drawn",
@@ -176,6 +181,7 @@ impl Word for Role {
             Role::LocationBox => "box",
             Role::DeviceOutline => "outline",
             Role::RevisionCloud => "cloud",
+            Role::NodeOverview => "overview",
             Role::FanAnchor => "fan-anchor",
             Role::TerminalBlockFuse => "terminal_block_fuse",
             Role::Drawn => "drawn",

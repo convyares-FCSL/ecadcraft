@@ -1,0 +1,29 @@
+{
+  "en": {
+    "shell.conflicts.another_location": "Another location",
+    "shell.conflicts.another_function": "Another function",
+    "shell.conflicts.another_location_or_function": "Another location or function",
+    "shell.conflicts.one_device_has_another_location": "1 device has another location.",
+    "shell.conflicts.one_device_has_another_function": "1 device has another function.",
+    "shell.conflicts.n_devices_have_another_location": "{n} devices have another location.",
+    "shell.conflicts.n_devices_have_another_function": "{n} devices have another function."
+  },
+  "fr": {
+    "shell.conflicts.another_location": "Autre emplacement",
+    "shell.conflicts.another_function": "Autre fonction",
+    "shell.conflicts.another_location_or_function": "Autre emplacement ou fonction",
+    "shell.conflicts.one_device_has_another_location": "1 appareil a un autre emplacement.",
+    "shell.conflicts.one_device_has_another_function": "1 appareil a une autre fonction.",
+    "shell.conflicts.n_devices_have_another_location": "{n} appareils ont un autre emplacement.",
+    "shell.conflicts.n_devices_have_another_function": "{n} appareils ont une autre fonction."
+  },
+  "de": {
+    "shell.conflicts.another_location": "Anderer Einbauort",
+    "shell.conflicts.another_function": "Andere Funktion",
+    "shell.conflicts.another_location_or_function": "Anderer Einbauort oder andere Funktion",
+    "shell.conflicts.one_device_has_another_location": "1 Betriebsmittel hat einen anderen Einbauort.",
+    "shell.conflicts.one_device_has_another_function": "1 Betriebsmittel hat eine andere Funktion.",
+    "shell.conflicts.n_devices_have_another_location": "{n} Betriebsmittel haben einen anderen Einbauort.",
+    "shell.conflicts.n_devices_have_another_function": "{n} Betriebsmittel haben eine andere Funktion."
+  }
+}

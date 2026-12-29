@@ -51,7 +51,7 @@ names the toggle.
 
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
-A running tool prompts in the **intent line** at the top of the canvas: the prompt, what you are typing, and, for Wire and
+A running tool prompts in the **intent line** at the top of the canvas, or at its foot where the tool's card or the pointer is in the way: the prompt, what you are typing, and, for Wire and
 Connect, what the click will join ("joins A1 of -K01"). It ends with what **Esc** does next: **one step back**, or **finish**. It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by

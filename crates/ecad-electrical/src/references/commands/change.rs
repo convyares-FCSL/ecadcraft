@@ -1,20 +1,105 @@
-//! A reference changed after it was added: turned between To and From, and a cable's end linked to another one or to none.
+//! A reference changed after it was added: turned between To and From, linked to another end or to none, described.
 //! `setprop` writes both ([`crate::properties::commands`]).
 
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Radians;
 use ecad_model::objects::aid::ReferenceDirection;
-use ecad_model::{Aid, AidId, Document, Form, ItemKind, Op, PointKey, Representation, RepresentationId, RouteEnd, Subject};
+use ecad_model::{Aid, AidId, Document, Form, ItemKind, Op, PointKey, Representation, RepresentationId, RouteEnd, Subject, SymbolDescription};
 
 use crate::continuations::DIRECTION_KEY;
 use crate::error::CmdError;
 use crate::references::cables;
 
-/// The `setprop` key of the end a cable's reference is linked to.
+/// The `setprop` key of the end a reference is linked to.
 pub const LINK_KEY: &str = "link";
 /// What the link of an end linked to none is.
 pub const NO_LINK: &str = "none";
+
+/// The `setprop` key of what a reference is for, in front of it.
+pub const DESCRIPTION_KEY: &str = "description";
+
+/// A reference's description as typed; blank is none.
+///
+/// # Errors
+/// More than one line, or too long.
+pub(crate) fn description_typed(value: Option<&str>) -> Result<Option<SymbolDescription>, CmdError> {
+    let typed = value.map(str::trim).filter(|t| !t.is_empty());
+    let checked = typed.map(|t| {
+        SymbolDescription::new(t)
+            .map_err(|e| CmdError::refused(format!("A description is one line of at most {} characters ({e}).", ecad_model::MAX_DESCRIPTION)))
+    });
+    checked.transpose()
+}
+
+/// The arrow drawn as `reference`, which waits for its other end.
+///
+/// # Errors
+/// No arrow, or one that has its other end.
+pub(crate) fn waiting_arrow(doc: &Document, reference: RepresentationId) -> Result<AidId, CmdError> {
+    let arrow = crate::continuations::arrow(doc, reference).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
+    if crate::continuations::waits(doc, arrow.aid) {
+        return Ok(arrow.aid);
+    }
+    let at = crate::continuations::other_ends(doc, reference).into_iter().map(|e| e.text).collect::<Vec<_>>().join(", ");
+    Err(CmdError::refused(format!("That reference is joined already, with its other end at {at}.")))
+}
+
+/// Arrow `a` linked with `to`, when that changes it.
+pub(crate) fn link_op(doc: &Document, a: AidId, to: Option<AidId>) -> Option<Op> {
+    let before = doc.aids().get(&a)?;
+    let mut after = before.clone();
+    if let Aid::Continuation { link, .. } = &mut after {
+        *link = to;
+    }
+    (*before != after).then(|| Op::ModifyAid { id: a, before: before.clone(), after })
+}
+
+/// The ends arrow `a` may be linked with, each with its words: the one it is linked with now, then those that wait.
+pub fn arrow_choices(doc: &Document, a: AidId) -> Vec<(String, RepresentationId)> {
+    use crate::references::waiting::{self, EndOf};
+    let drawn = |a: AidId| doc.representations_of(Subject::Aid(a)).next().map(|(r, _)| r);
+    let now = doc.linked_arrow(a).and_then(|_| crate::continuations::other_ends(doc, drawn(a)?).into_iter().next());
+    let waits = waiting::all(doc).into_iter().filter(|w| matches!(w.of, EndOf::Wire(x) if x != a)).map(|w| (w.words(), w.reference));
+    now.map(|e| (crate::continuations::end_words(doc, &e), e.rep)).into_iter().chain(waits).collect()
+}
+
+/// `setprop {aids, key: link}`: arrow `a` linked with the arrow `value` names by its ID or its words, or with none. The one
+/// it was linked with waits again.
+///
+/// # Errors
+/// A value that names no arrow, the arrow itself, or one that is joined already.
+pub(crate) fn link_arrow(doc: &Document, a: AidId, value: Option<&str>) -> Result<Vec<Op>, CmdError> {
+    let typed = value.map(str::trim).filter(|v| !v.is_empty() && !v.eq_ignore_ascii_case(NO_LINK));
+    let was = doc.linked_arrow(a);
+    let to = typed
+        .map(|v| {
+            let by_words = || arrow_choices(doc, a).into_iter().find(|(w, _)| w == v).map(|(_, r)| r);
+            let r = RepresentationId::parse(v).or_else(by_words).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
+            let there = crate::continuations::arrow(doc, r).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?.aid;
+            if there == a {
+                return Err(CmdError::refused("A reference cannot be its own other end."));
+            }
+            if Some(there) == was { Ok(there) } else { waiting_arrow(doc, r) }
+        })
+        .transpose()?;
+    if to.is_some() && to == was {
+        return Ok(Vec::new());
+    }
+    let ends = [Some((a, to)), was.map(|w| (w, None)), to.map(|t| (t, Some(a)))];
+    Ok(ends.into_iter().flatten().filter_map(|(x, to)| link_op(doc, x, to)).collect())
+}
+
+/// The op giving the drawn end `reference` its description.
+///
+/// # Errors
+/// A text that is too long or more than one line.
+pub(crate) fn describe_op(doc: &Document, reference: RepresentationId, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let description = description_typed(value)?;
+    let before = doc.representations().get(&reference).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
+    let after = Representation { description, ..before.clone() };
+    Ok((*before != after).then(|| Op::ModifyRepresentation { id: reference, before: before.clone(), after }))
+}
 
 /// A change of a cable's reference end: its ops, and what to tell the person.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -60,7 +145,7 @@ pub fn named<'a>(
 }
 
 /// `setprop {reference, key, value}`: a cable end's `direction` (an end it is linked to turns with it) or `link` (another
-/// end by its ID or its words, or none).
+/// end by its ID or its words, or none), or its `description`.
 ///
 /// # Errors
 /// No such reference end, a key it does not have, a value that names nothing, or an end that has another already.
@@ -95,7 +180,8 @@ pub(crate) fn plan_end_prop(doc: &Document, reference: RepresentationId, key: &s
             }
             Ok(relink(doc, &this, to))
         }
-        _ => Err(CmdError::refused(format!("A cable's reference has a `{DIRECTION_KEY}` and a `{LINK_KEY}`, not `{key}`."))),
+        DESCRIPTION_KEY => Ok(EndChange { ops: describe_op(doc, reference, value)?.into_iter().collect(), message: None }),
+        _ => Err(CmdError::refused(format!("A cable's reference has a `{DIRECTION_KEY}`, a `{LINK_KEY}` and a `{DESCRIPTION_KEY}`, not `{key}`."))),
     }
 }
 
@@ -174,10 +260,10 @@ impl<'a> Reps<'a> {
 pub(crate) fn turn_arrow(doc: &Document, a: AidId, direction: ReferenceDirection) -> Result<Vec<Op>, CmdError> {
     let no_arrow = || CmdError::refused(crate::continuations::NO_SUCH_ARROW);
     let before = doc.aids().get(&a).ok_or_else(no_arrow)?;
-    let Aid::Continuation { name, caption, direction: was } = before else { return Err(no_arrow()) };
+    let Aid::Continuation { name, caption, direction: was, link } = before else { return Err(no_arrow()) };
     let mut ops = Vec::new();
     if *was != Some(direction) {
-        let after = Aid::Continuation { name: name.clone(), caption: caption.clone(), direction: Some(direction) };
+        let after = Aid::Continuation { name: name.clone(), caption: caption.clone(), direction: Some(direction), link: *link };
         ops.push(Op::ModifyAid { id: a, before: before.clone(), after });
     }
     let point = |key: &str| doc.connection_points_of(a).find(|(_, p)| p.key.as_ref() == Some(&PointKey::def(key))).map(|(id, _)| id);

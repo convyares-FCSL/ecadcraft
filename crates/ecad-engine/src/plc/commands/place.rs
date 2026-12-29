@@ -3,6 +3,8 @@
 //!
 //! What stands where in the row is [`ecad_electrical::plc::commands::page`], as on a page of the slot's own (`plcpage`).
 
+use std::collections::BTreeSet;
+
 use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{MAX_COORD, OUT_OF_RANGE, Point, TextOrNumber};
@@ -10,7 +12,8 @@ use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::plc::channels::{channels_words, first_number};
 use ecad_electrical::plc::commands::{channel_number, page as rules};
 use ecad_electrical::plc::draw::Stand;
-use ecad_model::DeviceId;
+use ecad_electrical::wires::{cut_words, dropped};
+use ecad_model::{ConnectionPointId, DeviceId, Op, RouteId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +42,8 @@ impl Edge {
 }
 
 /// Puts a PLC slot down on the open page: its channels not drawn yet side by side, with the terminals and supplies that go
-/// with them. With `from` and `to`, only those channels; the others stay to be placed. One transaction.
+/// with them. With `from` and `to`, only those channels; the others stay to be placed. A terminal on the end of a wire, or
+/// on a wire, is joined to it. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcplaceParams {
@@ -115,10 +119,24 @@ impl Command for Plcplace {
             let place = rules::RowAt { at, stand };
             rules::plan_row(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, &style, &pc, &row, place, &mut used, &mut ops)?;
             let channels = row.channels;
+            let joined = dropped::join(&mut p.ledger, &mut p.ids, page, &ops)?;
+            let not_joined = cut_words::not_cut(&joined);
+            ops.extend(joined.ops);
+            ecad_electrical::pages::erase::merge_route_edits(&mut ops);
+            let points: Vec<ConnectionPointId> =
+                ops.iter().filter_map(|op| if let Op::AddConnectionPoint { id, .. } = op { Some(*id) } else { None }).collect();
             p.apply_edit(pg, Self::ID, "Place PLC slot", ops)?;
+            let doc = p.ledger.document();
+            let wires: BTreeSet<RouteId> = points.into_iter().flat_map(|t| doc.routes_at(t)).collect();
+            let wires = match wires.len() {
+                0 => String::new(),
+                1 => " Joined to 1 wire.".to_string(),
+                n => format!(" Joined to {n} wires."),
+            };
+            let not_joined = not_joined.map(|why| format!(" {why}")).unwrap_or_default();
             let still = if left.is_empty() { String::new() } else { format!(" Still to place: {}.", channels_words(first, &left)) };
             let what = if channels.is_empty() { String::new() } else { format!(" {}", channels_words(first, &channels)) };
-            let message = format!("Placed {}{what}.{still}", pc.tag);
+            let message = format!("Placed {}{what}.{wires}{not_joined}{still}", pc.tag);
             let shown = |v: &[u32]| v.iter().map(|i| i + first).collect();
             Ok(PlcplaceReply { slot: pc.slot, tag: pc.tag, channels: shown(&channels), left: shown(&left), message })
         })?;

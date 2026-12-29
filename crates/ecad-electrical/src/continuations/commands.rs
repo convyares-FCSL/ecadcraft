@@ -75,11 +75,11 @@ pub(crate) fn plan_contcaption(doc: &Document, arrows: &[AidId], caption: Option
 
 /// The `ModifyAid` giving continuation `a` the checked caption `caption`; `None` when it has it.
 fn caption_op(doc: &Document, a: AidId, caption: Option<&str>) -> Result<Option<Op>, CmdError> {
-    let Some(before @ Aid::Continuation { name, direction, .. }) = doc.aids().get(&a) else {
+    let Some(before @ Aid::Continuation { name, direction, link, .. }) = doc.aids().get(&a) else {
         return Err(CmdError::refused(k::NO_SUCH_ARROW));
     };
     let caption = caption.map(ecad_model::objects::aid::Caption::new).transpose().map_err(|_| CmdError::refused(k::CAPTION_RULE))?;
-    let after = Aid::Continuation { name: name.clone(), caption, direction: *direction };
+    let after = Aid::Continuation { name: name.clone(), caption, direction: *direction, link: *link };
     Ok((*before != after).then(|| Op::ModifyAid { id: a, before: before.clone(), after }))
 }
 
@@ -139,7 +139,7 @@ pub(crate) fn plan_aid_prop(
     let mut seen = BTreeSet::new();
     for a in aids.iter().filter(|a| seen.insert(**a)) {
         match doc.aids().get(a) {
-            None | Some(Aid::Cloud(_)) => return Err(CmdError::refused("That is not a reference arrow or a location box.")),
+            None | Some(Aid::Cloud(_) | Aid::Overview(_)) => return Err(CmdError::refused("That is not a reference arrow or a location box.")),
             Some(Aid::Box(_)) if key == crate::locations::BOX_SHOWS_KEY => {
                 let shows = value.map(str::trim).filter(|v| !v.is_empty());
                 let shows = shows
@@ -188,11 +188,11 @@ pub(crate) fn plan_aid_prop(
             }
             NAME_KEY => {
                 let v = value.ok_or(CmdError::refused("A reference arrow needs a name."))?;
-                let Some(before @ Aid::Continuation { caption, direction, .. }) = doc.aids().get(a) else {
+                let Some(before @ Aid::Continuation { caption, direction, link, .. }) = doc.aids().get(a) else {
                     return Err(CmdError::refused(k::NO_SUCH_ARROW));
                 };
                 let Aid::Continuation { name, .. } = crate::wires::continuation_aid(v, None)? else { continue };
-                let after = Aid::Continuation { name, caption: caption.clone(), direction: *direction };
+                let after = Aid::Continuation { name, caption: caption.clone(), direction: *direction, link: *link };
                 if *before != after {
                     ops.push(Op::ModifyAid { id: *a, before: before.clone(), after });
                 }
@@ -204,6 +204,22 @@ pub(crate) fn plan_aid_prop(
             k::DIRECTION_KEY => {
                 ops.extend(crate::references::commands::change::turn_arrow(doc, *a, crate::references::commands::change::direction_typed(value)?)?)
             }
+            crate::references::commands::change::LINK_KEY => {
+                if aids.len() > 1 && value.is_some_and(|v| !v.trim().is_empty() && !v.trim().eq_ignore_ascii_case("none")) {
+                    return Err(CmdError::refused("Link one reference at a time."));
+                }
+                // The two ends of one link, both named: each is parted once.
+                for op in crate::references::commands::change::link_arrow(doc, *a, value)? {
+                    if !ops.contains(&op) {
+                        ops.push(op);
+                    }
+                }
+            }
+            crate::references::commands::change::DESCRIPTION_KEY => {
+                for (rep, _) in doc.representations_of(ecad_model::Subject::Aid(*a)) {
+                    ops.extend(crate::references::commands::change::describe_op(doc, rep, value)?);
+                }
+            }
             _ => return Err(continuation_keys(key)),
         }
     }
@@ -212,7 +228,11 @@ pub(crate) fn plan_aid_prop(
 
 /// The refusal of a key a continuation does not have.
 fn continuation_keys(key: &str) -> CmdError {
-    CmdError::refused(format!("A reference arrow has a `{NAME_KEY}`, a `{CAPTION_KEY}`, a `{}` and a `{SYMBOL_KEY}`, not `{key}`.", k::DIRECTION_KEY))
+    use crate::references::commands::change::{DESCRIPTION_KEY, LINK_KEY};
+    CmdError::refused(format!(
+        "A reference arrow has a `{NAME_KEY}`, a `{CAPTION_KEY}`, a `{}`, a `{LINK_KEY}`, a `{DESCRIPTION_KEY}` and a `{SYMBOL_KEY}`, not `{key}`.",
+        k::DIRECTION_KEY
+    ))
 }
 
 // ---------------------------------------------------------------------------------------------

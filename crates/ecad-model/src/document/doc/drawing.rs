@@ -608,7 +608,8 @@ pub struct Representation {
     #[serde(default, skip_serializing_if = "TextPlaces::is_empty")]
     pub texts: TextPlaces,
     /// A device symbol's description: what this drawn contact switches (`Kills supply 1`), printed beside its rows
-    /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
+    /// in the contact table. A reference arrow's or a cable's reference end's: where it leads (`TO PSU`), printed in front of it.
+    /// One line, at most [`MAX_DESCRIPTION`] characters; on nothing else (I14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<SymbolDescription>,
     /// A symbol locked in place: moving, turning and lining up leave it where it is; left out of records when it is not.

@@ -774,12 +774,13 @@ Stored as `LocationBox`.
 | Its look: a location style | `style` | typed (blank: the project's) | no |
 | Label: its corner or side, inside or outside, its turn, and whether it shows the tag, the description or both | `label`, `shows` | typed | no |
 
-## Continuation arrow, device outline and revision cloud
+## Continuation arrow, device outline, node overview and revision cloud
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
-| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction` |
+| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction`, `link` |
 | Device outline | `DeviceOutline` | `device`, `label` |
+| PLC node's overview | `NodeOverview` | `node` |
 
 A revision cloud has one field, the row of the revision table it marks.
 

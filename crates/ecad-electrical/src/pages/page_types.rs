@@ -62,6 +62,7 @@ pub fn not_copied(doc: &Document, page: PageId) -> Vec<&'static str> {
         (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Continuation { .. })), "reference arrows"),
         (aid(|a| matches!(a, ecad_model::objects::aid::Aid::Box(_))), "location boxes"),
         (aid(|a| a.as_outline().is_some()), "device outlines"),
+        (aid(|a| a.as_overview().is_some()), "PLC overviews"),
         (doc.underlay_on(page).is_some(), "the background drawing"),
     ]
     .into_iter()

@@ -16,11 +16,15 @@ fn aids_and_their_ops_are_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(0x72f);
     let (a, b): (AidId, AidId) = (ids.fresh(), ids.fresh());
-    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
+    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None, link: None };
     let boxed = Aid::Box(LocationBox { panel_temperature: Some(Celsius(35.0)), ..LocationBox::default() });
     l.commit(Author::User, "aids", vec![Op::CreateAid { id: a, aid: arrow.clone() }, Op::CreateAid { id: b, aid: boxed }]).unwrap();
-    let captioned =
-        Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: Some(Caption::new("To the PSU").unwrap()), direction: None };
+    let captioned = Aid::Continuation {
+        name: Some(ContinuationName::new("24V").unwrap()),
+        caption: Some(Caption::new("To the PSU").unwrap()),
+        direction: None,
+        link: None,
+    };
     l.commit(Author::User, "caption", vec![Op::ModifyAid { id: a, before: arrow, after: captioned }]).unwrap();
     let path = written(&dir, &l);
 
@@ -58,7 +62,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
     let mut ids = IdAllocator::seeded(0x72f1);
     let (a, d): (AidId, DeviceId) = (ids.fresh(), ids.fresh());
     let (ta, td): (ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh());
-    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
+    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None, link: None };
     let point = |owner: ecad_model::ConnectionPointOwner| ConnectionPoint {
         owner,
         label: None,
@@ -116,7 +120,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
     let page = *l.document().page_order().first().unwrap();
     let layer = *l.document().layers().keys().next().unwrap();
     let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
-    let named = |n: &str| Aid::Continuation { name: Some(ContinuationName::new(n).unwrap()), caption: None, direction: None };
+    let named = |n: &str| Aid::Continuation { name: Some(ContinuationName::new(n).unwrap()), caption: None, direction: None, link: None };
     l.commit(
         Author::User,
         "arrow",
@@ -372,4 +376,50 @@ fn an_old_bom_item_device_is_still_shown_raw_and_readable() {
     .unwrap();
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert_eq!(raw["ok"]["hex"].as_str(), stored.as_deref(), "the raw row is its stored bytes");
+}
+
+/// A PLC node's overview is an aid naming the node, drawn as one point; both read in the Raw and Readable views.
+#[test]
+fn a_nodes_overview_is_shown_raw_and_readable() {
+    use ecad_model::{
+        Device, DeviceId, Form, Item, ItemId, ItemKind, NodeOverview, Primitive, Pt, Representation, RepresentationId, Role, Style, Subject,
+    };
+    let dir = TempDir::new("overview");
+    let mut l = history();
+    let mut ids = IdAllocator::seeded(0x4902);
+    let (a, i, r, node): (AidId, ItemId, RepresentationId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
+    let page = *l.document().page_order().first().unwrap();
+    let layer = *l.document().layers().keys().next().unwrap();
+    let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
+    let rep = Representation {
+        texts: Default::default(),
+        description: None,
+        subject: Subject::Aid(a),
+        page,
+        form: Form::Drawn,
+        role: Role::NodeOverview,
+        items: vec![i],
+        connection_points: Default::default(),
+        locked: false,
+    };
+    let ops = vec![
+        Op::CreateDevice { id: node, device: Device::default() },
+        Op::CreateAid { id: a, aid: Aid::Overview(NodeOverview { node }) },
+        Op::AddItem { id: i, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(30.0, 250.0) })) },
+        Op::LinkRepresentation { id: r, rep },
+    ];
+    l.commit(Author::User, "overview", ops).unwrap();
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&f as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).unwrap().to_string();
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+    let text = readable["ok"]["decoded"].to_string();
+    for want in ["CreateAid", "overview", "node", &node.hex(), "LinkRepresentation"] {
+        assert!(text.contains(want), "{want} in the readable record: {text}");
+    }
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
 }

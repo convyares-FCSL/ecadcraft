@@ -134,31 +134,45 @@ Neither the places nor the table can be edited or erased on their own: ECAD answ
 ## Add a reference
 
 A wire or a cable that goes on elsewhere, on another page or further along the same one, says so with a **reference** at each end.
-**Add reference** places one. It is the same tool for a wire and for a cable: in the ribbon's **Wire** group, in the panel of
+**Add reference** makes both and joins them. It is the same tool for a wire and for a cable: in the ribbon's **Wire** group, in the panel of
 its **Cable** group, on the wheel of a cable and of a wire's free end, and in the search (also under
-cross-reference, continue and off-page). Its [card](drawing.md#the-tool-card) asks, in this order:
+cross-reference, continue and off-page).
 
-1. **What.** Click a wire, a cable or a free place. Or type a cable's tag or a reference's name; `L` lists them. A wire or
-   cable you selected first is taken without asking, several wires one after the other. Enter takes the cable that waits.
-2. **To or From.** **To**: it leaves here. **From**: it arrives here. ECAD never chooses for you. One that is not
-   possible is greyed and says why.
-3. **The link.** For a cable: the ends still waiting, each with its page and place, or **None yet**. For a wire: the reference
-   it belongs with, those that wait for an end first, or a new name you type. The name of the wire's potential is offered.
-4. **The place.** Click where it goes. A reference on a wire goes on the wire's end and is not asked for. A cable that arrives and
-   is linked also asks which way its wires run.
+**Join two ends.** Click one end, then the other, on any page. While the tool runs you can open another page: the first end is kept.
 
-A cable that leaves where no end of it waits has nothing to be linked to, so step 3 is not asked. `U` goes back a step and Esc
-ends.
+1. Click a wire near its loose end, a cable or a free place. On a wire the arrow goes on its end. For a cable, click where its reference goes as well.
+2. Click the other end the same way. Nothing is made until then, and both ends are one step to undo.
+
+The first end leaves its page (**To**) and the other arrives (**From**).
+
+**One end for now.** Choose it in the [card](drawing.md#the-tool-card), and one end is placed alone: say **To**, it leaves here, or **From**, it
+arrives here. Its place shows a red `?` while it waits for its other end. To finish it, start **Add reference** and:
+
+- click the end that waits, then where the other one goes; or
+- click the new end first, then pick the one that waits in the card's list. Type part of its number, name, description, place or page to find it.
+
+**Description.** What the end is for, such as `TO PSU`: type it in the card before you click that end. It stands in front of the arrow, or past
+the flag of a cable. Each end has its own.
+
+**Two potentials.** Where the two wires carry different potentials, ECAD says which before it joins them, and joins them if you say **Yes**:
+they are one net then.
+
+Esc goes back to the first end, and again ends the tool. A wire or cable you selected first is taken without asking, several wires one after the other.
+
+**Join by name.** Type a name, such as `24V`, instead of clicking the first end: the arrow then belongs with every arrow of that name, two or more. Type a
+cable's tag to take the cable.
+
+**A cable that arrives with its wires.** Take the end that waits (Enter takes the latest), click where the cable arrives, then point the way its wires run.
 
 **Go to reference** is the way across: click a reference, of a wire or of a cable, and its other end is shown. Where there are
 several, it lists them. It stands in the panels of **Wire** and **Cable** and on a reference's wheel.
 
-**In Properties** a reference shows its **Direction**, To or From, and what it is **Linked to**. Both can be changed there:
+**In Properties** a reference shows its **Direction**, To or From, its **Description** and what it is **Linked to**. All can be changed there:
 
 - Turning a wire's reference turns its arrow, and the wire stays where it is. Turning a cable's end turns the end it is linked to
   as well, as one of the two leaves and the other arrives.
-- **Linked to** takes another waiting end of the cable, or **none**. The wires that ran on through the old link then stop at each end,
-  and Undo joins them again. A wire's reference takes the name of another.
+- **Linked to** takes another waiting end, or **none**; a cable's takes one of the same cable. The wires of a cable that ran on through the old link then stop at each end,
+  and Undo joins them again.
 
 ## Cables across pages
 
@@ -166,15 +180,15 @@ A **cable reference** (more about [cables](cables.md)) marks where a cable's wir
 other wires of another page (its signal cores on one page, its power cores on another), you need no
 reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
-1. On the first page choose **Add reference**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
-2. On the other page choose **Add reference** and press Enter to take the cable that waits. Choose **From**, pick the end it comes from, click
+1. On the first page choose **Add reference** and **One end for now**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
+2. On the other page choose **Add reference** and press Enter to take the cable that waits. Click
    where the cable arrives, then point the way the wires should run. ECAD draws short wires that are the same wires as on the
    first page, and a slash across them.
 3. Attach each short wire to its connection point with **Connect**. There is no automatic routing.
 
 ![A cable that arrives from another page: its flag names the place it comes from, and its wires run on](../images/guides/references-cable.png)
 
-With **None yet** at the link, a From reference stands by itself and draws no wires. Link the two in Properties later, or delete it and
+A From reference with **None yet** at its link, or both ends clicked one after the other, draws no wires. Link the two in Properties later, or delete it and
 add it again with the link to have the wires drawn.
 
 A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves.
@@ -188,24 +202,28 @@ end**; undo brings it back.
 
 ## Reference arrows
 
-A reference arrow joins its net to every arrow with the same name, on any page (see
-[Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
-`102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
-An arrow too near the sheet's frame for that shows them beside itself and its wire.
-Its **name** (`24V`, `0V`) follows them in line, on screen, in the PDF and in print: `102/C2, 103/B5  24V`. Where that is
-not free, or too near the frame, the name stands beside the arrow. It keeps clear of the wire's number and the other texts. To hide it, see [Show and hide text](styles.md#show-and-hide-text).
+A reference arrow joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page (see
+[Wires](wires.md)). Three texts stand on it, always at the same places, on screen, in the PDF and in print:
+
+- **Behind the arrow, above the line**, the wire's number; a wire with no number shows its potential.
+- **Behind the arrow, below the line**, where its other end is, in the project's reference style: `102/C2`. Arrows joined by name show up to three places in
+  book order (`102/C2, 103/B5`), then `+n`. One that waits shows a red `?`.
+- **In front of the arrow**, its description: `TO PSU`.
+
+On an upright wire they read up the page, the number to its left. The texts never move or drop to find room: where one runs into something, move
+the arrow or the thing it meets. To hide the number, see [Show and hide text](styles.md#show-and-hide-text).
 
 ![Two reference arrows, each with the places its other ends are at](../images/guides/references-arrows.png)
 
 - Place one with [**Add reference**](#add-a-reference). To points away from the wire, From points into it.
 - An arrow is a drawing aid, not a device: it has no tag and is not in the device list, the BOM or
   numbering.
-- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption** and
+- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption**, **Description**, **Linked to** and
   **Other ends**, each other end with a **Go to** button.
 - **Go to the other end** on the reference's wheel opens the first other end; again, the next. **Edit name** at the
   top of the wheel asks for its name in a small box, **Preview** shows the other end's page read-only, **Show row** opens Wiring ▸
   Potentials with its potential picked, and **Arrow head** changes how the arrow is drawn.
-- A **caption** (`TO CONTROL SUPPLY`) says where the arrows go. Arrows on one page with the same caption
+- A **caption** (`TO CONTROL SUPPLY`) says where a group of arrows goes; for one arrow use its description. Arrows on one page with the same caption
   and direction, close together, share one bracket with the caption under it. The caption joins
   nothing. Set it in Symbol properties or with **Caption References** (`contcaption`): select the arrows,
   press Enter, type the caption (Enter keeps the last one, `R` removes it).
@@ -271,13 +289,19 @@ a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `hal
 ```
 addreference {"cable": "<id>", "direction": "to", "at": [x, y]}
 addreference {"cable": "<id>", "direction": "from", "link": "<reference id>", "at": [x, y], "toward": [x, y]}
+addreference {"direction": "to", "at": [x, y], "description": "TO PSU"}
+addreference {"direction": "from", "at": [x, y], "link": "<reference id>"}
+addreference {"direction": "to", "at": [x, y], "other": {"page": "<page id>", "at": [x, y], "description": "FROM PLC"}}
 addreference {"name": "24V", "direction": "to", "at": [x, y]}
 setprop {"reference": "<id>", "key": "direction", "value": "from"}
 setprop {"reference": "<id>", "key": "link", "value": "none"}
 setprop {"aids": ["<aid>"], "key": "direction", "value": "from"}
+setprop {"aids": ["<aid>"], "key": "link", "value": "<reference id>"}
+setprop {"aids": ["<aid>"], "key": "description", "value": "TO PSU"}
 ```
 
-`link` can be `auto`, the end that waits. It is refused when none does.
+With no `cable` it is a wire's. `other` makes both ends in one step and links them; `page` is the active page when left out. Of a cable, `link` can be
+`auto`, the end that waits; it is refused when none does. Joining two potentials is said in `messages`, not refused.
 
 **Cables across pages**
 

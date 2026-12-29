@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ecad_app::commands::actions::find;
 use ecad_app::shell::app::App;
-use ecad_app::shell::plc_card::{EDGE, FROM, LEFT, NEW_NODE, NEW_SLOT, SLOT, TO};
+use ecad_app::shell::plc_card::{CHANNELS, EDGE, FROM, LEFT, NEW_NODE, NEW_SLOT, NODE_ROW, PUTS, SLOT, TO};
 use ecad_model::{DeviceId, PageId, Pt};
 use eframe::egui::{Event, Key, Modifiers, pos2, vec2};
 use egui_kittest::Harness;
@@ -59,6 +59,13 @@ fn new_page(h: &mut H) -> PageId {
 fn slot(h: &mut H, ty: &str, n: u32) -> DeviceId {
     let node = run(h, "plcadd", json!({"plc_type": "CPU"}))["node"].as_str().unwrap().to_string();
     DeviceId::parse(run(h, "plcadd", json!({"plc_type": ty, "node": node, "channels": n}))["device"].as_str().unwrap()).unwrap()
+}
+
+/// The area messages are drawn in.
+const LINE: &str = "ecad.shell.intent";
+
+fn egui_id(id: &str) -> eframe::egui::Id {
+    eframe::egui::Id::unique(id)
 }
 
 fn start(h: &mut H) {
@@ -147,6 +154,7 @@ fn a_card_of_32_goes_down_in_two_halves_and_says_what_is_left() {
     assert_eq!(steps.len(), 1, "evenly apart: {on:?}");
     // The rest stays on the pointer, and its row says so.
     assert!(h.state().cad.session.running.is_some());
+    assert!(h.state().intent_text().contains("Placed"), "{}", h.state().intent_text());
     assert_eq!(says(&h, FROM), shown(8));
     let row = row_of(&h, &tag);
     assert!(says(&h, &row).contains(&format!("{}-{}", shown(8), shown(31))), "{}", says(&h, &row));
@@ -183,12 +191,50 @@ fn a_new_slot_is_made_on_the_card_and_turned_over_before_it_is_placed() {
     press(&mut h, &format!("{NEW_SLOT}.DI"));
     let made: Vec<DeviceId> = devices(&mut h).difference(&before).copied().collect();
     let [di] = made[..] else { panic!("one slot: {made:?}") };
-    // It is the one on the pointer. Turned over, then placed.
+    // It is the one on the pointer. Turned over, then placed: what the new slot's message says is not in the way.
     press(&mut h, &format!("{EDGE}.at the bottom"));
+    let line = h.ctx.memory(|m| m.area_rect(egui_id(LINE))).filter(|_| !h.state().intent_text().is_empty());
+    let at = screen(&h, 220.0, 120.0);
+    assert!(line.is_none_or(|l| !l.contains(at)), "{line:?} over {at:?}");
     click_page(&mut h, 220.0, 120.0);
     assert_eq!(drawn(&mut h, di, page).len(), 16);
     assert!(!wired_side_is_top(&mut h, di, page));
+    // The message comes up clear of the pointer, on a small window too.
+    assert!(h.state().intent_text().contains("Placed"), "{}", h.state().intent_text());
+    let line = h.ctx.memory(|m| m.area_rect(egui_id(LINE))).unwrap();
+    let at = screen(&h, 220.0, 120.0);
+    assert!(!line.contains(at), "{line:?} over {at:?}");
     assert_eq!(drawn(&mut h, di, page)[0].1.y, 120.0, "its first terminal is where it was clicked");
+}
+
+#[test]
+fn the_channels_of_a_new_slot_are_typed_beside_its_type() {
+    let (_tmp, mut h) = window((1366.0, 768.0), Deltas::default());
+    new_page(&mut h);
+    start(&mut h);
+    press(&mut h, &format!("{NEW_NODE}.CPU"));
+    let mut make = |typed: &str, ty: &str| {
+        let before: BTreeSet<DeviceId> = doc(&mut h).devices().keys().copied().collect();
+        type_in(&mut h, CHANNELS, typed);
+        if typed.is_empty() {
+            h.key_press(Key::Backspace);
+            h.run_steps(3);
+        }
+        assert_eq!(says(&h, CHANNELS), typed);
+        press(&mut h, NEW_SLOT);
+        press(&mut h, &format!("{NEW_SLOT}.{ty}"));
+        let d = doc(&mut h);
+        let made: Vec<DeviceId> = d.devices().keys().copied().filter(|c| !before.contains(c)).collect();
+        (made.iter().map(|c| ecad_electrical::plc::node::channel_count(&d, *c)).collect::<Vec<_>>(), says(&h, CHANNELS))
+    };
+    assert_eq!(make("32", "DI"), (vec![32], String::new()), "as typed, for that one slot");
+    assert_eq!(make("", "DI"), (vec![16], String::new()), "empty: the usual number");
+    assert_eq!(make("4 DI, 2 DQ", "MIXED").0, [6], "so many of each kind");
+    // One without channels is not made with a number typed, and the number stays to be taken out.
+    assert_eq!(make("8", "IM"), (vec![], "8".to_string()));
+    assert_eq!(make("", "IM").0, [0]);
+    let log = &h.state().cad.session.log;
+    assert!(log.iter().any(|l| l.contains("has no channels yet")), "the refusal is said: {log:?}");
 }
 
 #[test]
@@ -212,6 +258,55 @@ fn the_same_is_typed_at_the_prompt() {
     click_page(&mut h, 300.0, 120.0);
     assert_eq!(drawn(&mut h, c, page).iter().map(|x| x.0).collect::<Vec<_>>(), [2, 3, 4, 5]);
     assert!(wired_side_is_top(&mut h, c, page), "outputs stand at the bottom until they are flipped");
+}
+
+/// A node with one slot of each of `types`, on no page.
+fn node_with(h: &mut H, types: &[&str]) -> (DeviceId, Vec<DeviceId>) {
+    let dev = |v: &Value, key: &str| DeviceId::parse(v[key].as_str().unwrap()).unwrap();
+    let node = dev(&run(h, "plcadd", json!({"plc_type": "CPU"})), "node");
+    let slots = types.iter().map(|t| dev(&run(h, "plcadd", json!({"plc_type": t, "node": node.hex()})), "device")).collect();
+    (node, slots)
+}
+
+/// The rows of the list of nodes, as they read.
+fn node_rows(h: &H) -> Vec<String> {
+    let label = |i: usize| h.query_by_id(&format!("{NODE_ROW}.{i}")).map(|n| n.accesskit_node().label().unwrap_or_default());
+    (0..40).map_while(label).collect()
+}
+
+#[test]
+fn a_node_goes_down_as_its_overview_and_its_row_says_where() {
+    let (_tmp, mut h) = window((1366.0, 768.0), Deltas::default());
+    let (node, slots) = node_with(&mut h, &["DI", "DQ"]);
+    let page = new_page(&mut h);
+    start(&mut h);
+    press(&mut h, &format!("{PUTS}.node"));
+    let tag = ecad_electrical::devices::tags::tag_words(&doc(&mut h), node);
+    let at = node_rows(&h).iter().position(|r| r.starts_with(&tag)).unwrap_or_else(|| panic!("{tag} in {:?}", node_rows(&h)));
+    let undrawn = node_rows(&h)[at].clone();
+    press(&mut h, &format!("{NODE_ROW}.{at}"));
+    click_page(&mut h, 40.0, 110.0);
+    assert!(h.state().cad.session.running.is_none(), "it is placed whole");
+    let d = doc(&mut h);
+    let on: Vec<_> = ecad_electrical::plc::drawn_overview::on_page(&d, page).collect();
+    let [o] = on[..] else { panic!("one overview: {on:?}") };
+    assert_eq!((o.node, o.at), (node, Pt::new(40.0, 110.0)));
+    assert!(slots.iter().all(|c| d.representations_of(ecad_model::Subject::Device(*c)).next().is_none()), "no slot is drawn by it");
+    // Its row says where; a click on a slot of it shows the node in Properties.
+    start(&mut h);
+    press(&mut h, &format!("{PUTS}.node"));
+    let row = node_rows(&h)[at].clone();
+    let number = ecad_electrical::references::cables::page_number(&d, page);
+    assert!(row != undrawn && row.ends_with(&format!("Page {number}")), "{undrawn} then {row}");
+    h.state_mut().cad.session.cancel();
+    h.run_steps(4);
+    click_page(&mut h, 40.0, 80.0);
+    let selected = h.state().cad.session.selection().len();
+    assert!(selected > 10, "a click takes the whole overview: {selected}");
+    // One undo takes it away.
+    h.state_mut().cad.run("u", json!({})).unwrap();
+    h.run_steps(4);
+    assert!(ecad_electrical::plc::drawn_overview::on_page(&doc(&mut h), page).next().is_none());
 }
 
 /// Pictures of the card and of what it puts down in the folder `ECAD_PLC_CARD_SHOTS` names.
@@ -250,9 +345,9 @@ fn child_pictures_of_the_plc_card() {
         let page = new_page(&mut h);
         start(&mut h);
         take(&mut h, big);
-        point(&mut h, Some((40.0, 110.0)));
+        point(&mut h, Some((40.0, 90.0)));
         save(&h, "5-card-of-32-points-1-to-16");
-        click_page(&mut h, 40.0, 110.0);
+        click_page(&mut h, 40.0, 90.0);
         point(&mut h, None);
         save(&h, "6-first-half-placed");
         h.state_mut().cad.session.cancel();
@@ -267,5 +362,39 @@ fn child_pictures_of_the_plc_card() {
         run(&mut h, "renumberwires", json!({}));
         point(&mut h, None);
         save(&h, "7-wired");
+        // A node with some of its slots drawn, under the pointer and placed.
+        let (node, slots) = node_with(&mut h, &["DI", "DI", "DQ", "AI", "AO"]);
+        run(&mut h, "setprop", json!({"device": node.hex(), "key": "description", "value": "Main panel"}));
+        for c in &slots[..2] {
+            run(&mut h, "plcpage", json!({"slot": c.hex()}));
+        }
+        new_page(&mut h);
+        start(&mut h);
+        press(&mut h, &format!("{PUTS}.node"));
+        let tag = ecad_electrical::devices::tags::tag_words(&doc(&mut h), node);
+        let at = node_rows(&h).iter().position(|r| r.starts_with(&tag)).unwrap();
+        press(&mut h, &format!("{NODE_ROW}.{at}"));
+        point(&mut h, Some((30.0, 130.0)));
+        save(&h, "8-node-overview-under-the-pointer");
+        click_page(&mut h, 30.0, 130.0);
+        point(&mut h, None);
+        save(&h, "9-node-overview-placed");
+        // A slot put down on the ends of wires drawn before it.
+        let c = slots[2];
+        new_page(&mut h);
+        for i in 0..18 {
+            let x = 40.0 + 20.0 * f64::from(i);
+            run(&mut h, "wire", json!({"points": [[x, 90.0], [x, 150.0]]}));
+        }
+        start(&mut h);
+        take(&mut h, c);
+        if h.query_by_id(&format!("{EDGE}.at the top")).is_some() {
+            press(&mut h, &format!("{EDGE}.at the top"));
+        }
+        // By its coordinates: on the small window the card is over the first terminal.
+        h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(40.0, 90.0))).unwrap();
+        h.run_steps(6);
+        point(&mut h, None);
+        save(&h, "10-slot-joined-to-wires-drawn-first");
     }
 }

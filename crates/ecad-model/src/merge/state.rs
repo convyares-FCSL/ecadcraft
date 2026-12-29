@@ -487,6 +487,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::aid::Aid::Outline(o)) => {
                 format!("Outline of {}", tag_of(o.device))
             }
+            Some(crate::objects::aid::Aid::Overview(o)) => format!("Overview of {}", tag_of(o.node)),
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {

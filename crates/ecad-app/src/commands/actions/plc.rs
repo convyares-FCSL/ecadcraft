@@ -41,6 +41,7 @@ pub(crate) const CHANNEL: &[Action] = &[
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    ("plcoverview", "Draw ▸ Home ▸ PLC with Node chosen at Place"),
     ("plcterminals", "a slot's Properties set its terminals"),
     ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
     ("networkcable", "a port's Cable to list in Properties' Network connections section joins two ports"),

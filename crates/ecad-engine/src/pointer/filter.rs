@@ -68,10 +68,15 @@ fn class(doc: &Document, map: &HandleMap, e: &Entity) -> Option<Class> {
                 Subject::Wire(_) | Subject::Route(_) => Class::Wires,
                 Subject::Cable(_) => Class::Cables,
                 Subject::Aid(a) if ecad_electrical::continuations::continuation(doc, a).is_some() => Class::Symbols,
+                Subject::Aid(a) if ecad_electrical::plc::drawn_overview::node_shown(doc, a).is_some() => Class::Symbols,
                 Subject::Aid(_) => geometry(),
             },
         },
-        Some(Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => Class::Symbols,
+        Some(Mapped::DeviceReference(r))
+            if ecad_electrical::plc::draw::is_frame_rep(doc, r) || ecad_electrical::plc::drawn_overview::is_overview(doc, r) =>
+        {
+            Class::Symbols
+        }
         Some(Mapped::Marker(..) | Mapped::SymbolLink(..) | Mapped::Panel(PanelObject::Footprint(_))) => Class::Symbols,
         Some(Mapped::Tee(_) | Mapped::JumperBar(..)) => Class::Wires,
         Some(Mapped::Fan(_) | Mapped::RefText(_)) => Class::Cables,

@@ -239,10 +239,11 @@ device and its outline stays, labelled `?`, with a row in Checks
 A box, a page or the project proposes its location (or function) where you place or move a symbol:
 
 - A device with no value takes the proposal at once. Undo removes the symbol and the value together.
-- A device that already has another value is never changed silently. It is listed under the intent line
-  (`-K05  +CP2 → +CP1`) with **Move all**, **Leave all** and a **Move** per row; its symbols are ringed.
+- A device that already has another value is never changed silently. It is listed in the [tool card](drawing.md#the-tool-card)
+  (`-K05  +CP2 → +CP1`), under **Another location** or **Another function**, with **Move all**, **Leave all** and a **Move** per row;
+  its symbols are ringed.
   For a connector half the row also offers **Half**, which sets only that half. Leave is the default:
-  Esc, or any other edit, leaves them.
+  Esc, the card's **×** or any other edit leaves them.
 - Drawing a box round existing devices, or typing a new tag in a box's Location row, proposes the same
   way.
 - A page's own location or function (its page properties) proposes itself for the unset devices on that

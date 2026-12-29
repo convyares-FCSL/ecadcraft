@@ -175,7 +175,7 @@ is never anything to wonder about. When a view keeps an update map at all is dec
 ## Refusals and checks
 
 - A refusal is never a modal dialog. It appears where the attempt was made: in the intent line at the top of
-  the canvas while a tool runs, or beside the field or row that was edited.
+  the canvas (at its foot where the tool's card or the pointer is in the way) while a tool runs, or beside the field or row that was edited.
 - A refusal says what was refused, why in the designer's terms, and offers a way forward where one exists.
 - A refusal stays until it is dismissed, the next line replaces it or another tool starts. A result line (what
   a tool made: "Placed -K01", or a note such as Show net's count) is gone after 8 seconds, sooner when the next

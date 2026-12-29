@@ -1,10 +1,12 @@
-//! The PLC tool (`plcplace` with no parameters): a slot is on the pointer, and a click puts it down with its channels.
+//! The PLC tool (`plcplace` with no parameters): a slot is on the pointer, and a click puts it down with its channels; or a
+//! node is, and a click puts down its overview (`plcoverview`).
 //!
 //! - It starts with the first slot that still has something to draw, of the node of the slot placed last. The prompt's
 //!   options change the node, the slot, its points and which way up it stands; the tool card sets the same
 //!   ([`super::next::Choice`]).
 //! - **Add** and **NewNode** make a slot or a node of the type typed, by `plcadd`, as the PLC workspace does: on no page
 //!   until it is clicked down.
+//! - **Overview** puts down the node chosen; choosing a slot goes back to slots. Both end the tool.
 //! - A slot with points left stays on the pointer with those; one placed whole ends the tool.
 
 use ecad_canvas::doc::EntityKind;
@@ -13,18 +15,20 @@ use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::{OUT_OF_RANGE, Point, Said, TextOrNumber, Words};
 use ecad_electrical::devices::tags::tag_words;
 use ecad_electrical::plc::commands::nodes::{Plcadd, PlcaddParams};
+use ecad_electrical::plc::commands::overview::{Plcoverview, PlcoverviewParams};
 use ecad_electrical::plc::commands::{channel_slot, page as rules};
 use ecad_electrical::plc::node::{self, SlotType};
 use ecad_electrical::plc::points::POINT_PITCH;
 use ecad_electrical::{CmdError, plc::draw::frame_depth};
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::{Document, PageId, Pt};
+use ecad_model::{DeviceId, Document, PageId, Pt};
 
 use super::commands::place::{Edge, Plcplace, PlcplaceParams};
-use super::next::{Choice, MAKE, Make};
+use super::next::{Choice, MAKE, Make, Puts};
 use crate::pointer::pick::{can_start, in_range, pt, read};
 use crate::pointer::preview::{line_kind, preview_text_kind, ring_kind};
 use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, safely};
+use crate::styles::draw::DrawStyles;
 
 const NODE: &str = "Node";
 const SLOT: &str = "Slot";
@@ -32,8 +36,9 @@ const POINTS: &str = "Points";
 const FLIP: &str = "Flip";
 const ADD: &str = "Add";
 const NEW_NODE: &str = "NewNode";
-/// What a person reads for the options that make one.
-const NAMES: [(&str, &str); 2] = [(ADD, "New slot"), (NEW_NODE, "New node")];
+const OVERVIEW: &str = "Overview";
+/// What a person reads for the options said in more than their word.
+const NAMES: [(&str, &str); 3] = [(ADD, "New slot"), (NEW_NODE, "New node"), (OVERVIEW, "Node overview")];
 
 /// A terminal under the pointer: its ring, and the height of the number and the tag beside it, mm.
 const RING: f64 = 2.0;
@@ -72,17 +77,43 @@ fn next(s: &Session) -> Option<super::next::Next> {
     read(s, |p, page| Ok(p.defaults.plc.next(p.ledger.document(), page))).ok().flatten()
 }
 
+/// The node a click puts down now, when it is not a slot.
+fn overview_next(s: &Session) -> Option<DeviceId> {
+    read(s, |p, _| Ok(p.defaults.plc.overview(p.ledger.document()))).ok().flatten()
+}
+
+/// Whether a click puts down a node and not a slot.
+fn puts_node(s: &Session) -> bool {
+    read(s, |p, _| Ok(p.defaults.plc.puts == Puts::Node)).unwrap_or(false)
+}
+
+/// Take `puts` as what a click puts down.
+fn put(s: &mut Session, puts: Puts) -> R<()> {
+    choice(s, |c, _| {
+        c.puts = puts;
+        Ok(())
+    })
+}
+
 impl Plc {
     /// Make a slot in the node chosen, or a node, and take it.
     fn make(&mut self, s: &mut Session, make: Make) -> R<Step> {
         let node = read(s, |p, _| Ok(p.defaults.plc.node)).map_err(other)?;
         let params = match make {
             Make::Node(ty) => PlcaddParams { plc_type: Some(Said(ty)), ..PlcaddParams::default() },
-            Make::Slot(ty) => PlcaddParams { plc_type: Some(Said(ty)), node: node.map(|n| Some(n.hex())), ..PlcaddParams::default() },
+            Make::Slot(ty, channels) => PlcaddParams {
+                plc_type: Some(Said(ty)),
+                node: node.map(|n| Some(n.hex())),
+                channels: channels.map(TextOrNumber::Text),
+                ..PlcaddParams::default()
+            },
         };
         let made = commit_of::<Plcadd>(s, &params)?;
         choice(s, |c, doc| {
+            // A new node goes down as the one before it would have.
+            let puts = c.puts;
             c.take_slot(doc, made.device);
+            c.puts = puts;
             Ok(())
         })?;
         self.asks = Asks::Place;
@@ -90,6 +121,18 @@ impl Plc {
     }
 
     fn place(&mut self, s: &mut Session, at: Pt) -> R<Step> {
+        if let Some(node) = overview_next(s) {
+            commit_of::<Plcoverview>(s, &PlcoverviewParams { node: node.hex(), at: Point(at), page: None })?;
+            choice(s, |c, doc| {
+                *c = Choice::default();
+                c.take_node(doc, Some(node));
+                Ok(())
+            })?;
+            return Ok(Step::Done);
+        }
+        if puts_node(s) {
+            return Err(other("Choose a node to place, or add one."));
+        }
         let next = next(s).ok_or_else(|| other("Choose a slot with something still to place, or add one."))?;
         let number = |i: u32| TextOrNumber::Number((i + next.first).into());
         let params = PlcplaceParams {
@@ -122,7 +165,7 @@ impl Plc {
             Asks::Place => Err(not_a_point(text)),
             Asks::NewSlot => {
                 let ty = slot_type()?;
-                self.make(s, Make::Slot(ty))
+                self.make(s, Make::Slot(ty, None))
             }
             Asks::NewNode => {
                 let ty = slot_type()?;
@@ -161,7 +204,11 @@ impl Plc {
             Input::Keyword(k) if self.asks == Asks::Place => {
                 match k.as_str() {
                     NODE => self.asks = Asks::Node,
-                    SLOT => self.asks = Asks::Slot,
+                    SLOT => {
+                        put(s, Puts::Slot)?;
+                        self.asks = Asks::Slot;
+                    }
+                    OVERVIEW => put(s, Puts::Node)?,
                     POINTS => self.asks = Asks::Points,
                     ADD => self.asks = Asks::NewSlot,
                     NEW_NODE => self.asks = Asks::NewNode,
@@ -231,10 +278,15 @@ impl Interactive for Plc {
             p
         };
         match self.asks {
-            Asks::Place if next(s).is_some() => {
-                Prompt::new("Specify the slot's first terminal", Accept::POINT).kw(&[NODE, SLOT, POINTS, FLIP, ADD, NEW_NODE]).named(&NAMES).on_grid()
+            Asks::Place if next(s).is_some() => Prompt::new("Specify the slot's first terminal", Accept::POINT)
+                .kw(&[NODE, SLOT, POINTS, FLIP, ADD, NEW_NODE, OVERVIEW])
+                .named(&NAMES)
+                .on_grid(),
+            Asks::Place if overview_next(s).is_some() => {
+                Prompt::new("Specify the top left corner of the first slot", Accept::POINT).kw(&[NODE, SLOT, ADD, NEW_NODE]).named(&NAMES).on_grid()
             }
-            Asks::Place => Prompt::new("Choose a slot to place", Accept::POINT).kw(&[NODE, SLOT, ADD, NEW_NODE]).named(&NAMES),
+            Asks::Place if puts_node(s) => Prompt::new("Choose a node to place", Accept::POINT).kw(&[NODE, SLOT, NEW_NODE]).named(&NAMES),
+            Asks::Place => Prompt::new("Choose a slot to place", Accept::POINT).kw(&[NODE, SLOT, ADD, NEW_NODE, OVERVIEW]).named(&NAMES),
             Asks::Node => tags("PLC node"),
             Asks::Slot => tags("Slot to place"),
             Asks::Points => {
@@ -261,16 +313,35 @@ impl Interactive for Plc {
         if self.asks != Asks::Place || !in_range(cursor) {
             return Vec::new();
         }
-        read(s, |p, page| Ok(ghost(p.ledger.document(), page, &p.defaults.plc, pt(cursor)))).ok().flatten().unwrap_or_default()
+        read(s, |p, page| {
+            let (doc, c, at) = (p.ledger.document(), &p.defaults.plc, pt(cursor));
+            Ok(match c.overview(doc) {
+                Some(node) => Some(overview_ghost(doc, page, node, at)),
+                None => ghost(doc, page, c, at),
+            })
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_default()
     }
     fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
         if self.asks != Asks::Place || !in_range(cursor) {
             return None;
         }
+        if let Some(node) = overview_next(s) {
+            let tag = read(s, |p, _| Ok(tag_words(p.ledger.document(), node))).ok()?;
+            return Some(Says { text: format!("places the overview of {tag}"), refused: false });
+        }
         let n = next(s)?;
         let points = n.points_words().map(|w| format!(" {w}")).unwrap_or_default();
         Some(Says { text: format!("places {}{points}", n.slot.tag), refused: false })
     }
+}
+
+/// Node `node`'s overview with the top left corner of its first slot at `at`, as it will be drawn.
+fn overview_ghost(doc: &Document, page: PageId, node: DeviceId, at: Pt) -> Vec<EntityKind> {
+    let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
+    super::draw::sheets::node_overview(doc, &draws, page, node, at).into_iter().map(|p| p.kind).collect()
 }
 
 /// The slot of `c` with its first terminal at `at`.

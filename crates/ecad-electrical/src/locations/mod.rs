@@ -63,7 +63,7 @@ pub(crate) const EDGE_TOL: f64 = 0.01;
 /// Most vertices of one box.
 pub(crate) const MAX_VERTICES: usize = 10_000;
 /// The label of a box that says neither a location nor a function yet.
-pub(crate) const UNSAID: &str = "?";
+pub const UNSAID: &str = "?";
 /// Refusals of a description that goes with no new designation, or with two.
 pub(crate) const DESCRIBES_NOTHING: &str =
     "`description` is for a location or function that is new. Change the one in the list with `designationedit`.";
@@ -878,6 +878,7 @@ pub(crate) fn plain_outline(doc: &Document, item: ItemId) -> Result<&Item, CmdEr
                 Some(ecad_model::AidKind::Box) => "another location box".to_string(),
                 Some(ecad_model::AidKind::Outline) => "a device's outline".to_string(),
                 Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
+                Some(ecad_model::AidKind::Overview) => "a node's overview".into(),
                 Some(ecad_model::AidKind::Continuation) | None => "a reference arrow".into(),
             },
         };

@@ -534,3 +534,58 @@ fn a_slot_is_placed_with_its_terminals_on_either_edge_laid_out_as_on_its_own_pag
         assert_eq!(from_first(&placed), from_first(&own), "{edge}");
     }
 }
+
+/// How many wires each point of slot `c` has on `page`, left to right.
+fn wires_at(d: &Document, page: PageId, c: DeviceId) -> Vec<usize> {
+    let of = |t: &ecad_model::ConnectionPointId| d.connection_points().get(t).and_then(|x| x.device()) == Some(c);
+    let mut own: Vec<_> = ecad_model::connectivity::derive::connection_point_positions(d, page).into_iter().filter(|(t, ..)| of(t)).collect();
+    own.sort_by(|a, b| a.2.x.total_cmp(&b.2.x));
+    own.into_iter().map(|(t, ..)| d.routes_at(t).count()).collect()
+}
+
+/// Sixteen wires drawn first, a slot put down on their ends (`docs/user/plc.md`, "Place a slot").
+#[test]
+fn a_slot_put_on_wire_ends_joins_them_and_leaves_an_end_beside_a_point_alone() {
+    let mut h = new(942);
+    for (edge, up) in [("top", 1.0), ("bottom", -1.0)] {
+        let c = slot(&mut h, "plcdi", 16, "");
+        let page = id(&h.run("newpage", json!({"title": edge})).unwrap(), "page");
+        for i in 0..16 {
+            let x = 40.0 + 20.0 * f64::from(i);
+            h.run("wire", json!({"points": pts(&[(x, 150.0 + up * 30.0), (x, 150.0)])})).unwrap();
+        }
+        // One that stops half a step beside the fourth point, from a lamp.
+        h.run("place", json!({"symbol": "lamp", "at": [107.5, 150.0 + up * 72.5]})).unwrap();
+        let ends = ecad_model::connectivity::derive::connection_point_positions(&h.doc(), page).into_iter().map(|x| x.2.y);
+        let near = ends.min_by(|a, b| (a - 150.0).abs().total_cmp(&(b - 150.0).abs())).unwrap();
+        let beside = id(&h.run("wire", json!({"points": pts(&[(107.5, near), (107.5, 150.0)])})).unwrap(), "route");
+        let v = h.run("plcplace", json!({"slot": c.hex(), "at": [40, 150], "terminals": edge})).unwrap();
+        assert!(v["message"].as_str().unwrap().contains("16 wires"), "{v}");
+        let d = h.doc();
+        // Its channels, and then its supply and its common, which had no wire under them.
+        assert_eq!(wires_at(&d, page, c), [vec![1; 16], vec![0; 2]].concat(), "{edge}");
+        let left: &ecad_model::Route = &d.routes()[&beside];
+        assert!(left.ends.contains(&ecad_model::objects::route::RouteEnd::Free), "{edge}: {left:?}");
+        let open = ecad_electrical::checks::open_ends::on_page(&d, page);
+        assert!(open.contains(&Pt::new(107.5, 150.0)), "{edge}: {open:?}");
+        assert!(open.iter().all(|p| p.x == 107.5 || p.x > 340.0 || p.y != 150.0), "{edge}: no channel is open: {open:?}");
+        // One step takes the slot off again, and the wires stay as drawn.
+        h.run("u", json!({})).unwrap();
+        let d = h.doc();
+        assert!(points(&d, page, c).is_empty());
+        assert_eq!(ecad_electrical::checks::open_ends::on_page(&d, page).iter().filter(|p| p.y == 150.0).count(), 17, "{edge}");
+        h.run("redo", json!({})).unwrap();
+    }
+}
+
+/// As a symbol of one point does: a wire that runs on under a terminal is cut there.
+#[test]
+fn a_slot_put_across_a_wire_cuts_it_at_each_terminal() {
+    let mut h = new(943);
+    let c = slot(&mut h, "plcdi", 4, "");
+    let page = id(&h.run("newpage", json!({"title": "Across"})).unwrap(), "page");
+    h.run("wire", json!({"points": pts(&[(20.0, 150.0), (120.0, 150.0)])})).unwrap();
+    h.run("plcplace", json!({"slot": c.hex(), "at": [40, 150]})).unwrap();
+    // Four channels, the supply on the wire's end, and the common beside it.
+    assert_eq!(wires_at(&h.doc(), page, c), [2, 2, 2, 2, 1, 0]);
+}
