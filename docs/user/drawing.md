@@ -43,9 +43,8 @@ bottom bar has the same toggles with **Points**, which shows or hides the green 
 
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
-A running tool prompts in the **intent line** at the top of the canvas: the prompt, its options
-as chips you can click, what you are typing, and, for Wire and Connect, what the click will join
-("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
+A running tool prompts in the **intent line** at the top of the canvas: the prompt, what you are typing, and, for Wire and
+Connect, what the click will join ("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
@@ -60,6 +59,19 @@ they move to where there is room.
 - Enter, Space or a right-click finishes the step; Esc cancels what is not done yet. While a tool
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
+
+### The tool card
+
+What a tool asks besides a click is in its **card**: its options as buttons, its settings, and a field for an answer you type.
+There is one card for every tool, always in the same place.
+
+- **Where it stands**: top left beside the left panels at first. Its **…** menu has **Top left**, **Top middle**, **Top right** and **Floating**, and
+  dragging it by its head makes it float. It stays as you chose, for every tool and in the next session, and moves along when
+  the panels beside it open, close or change width. **View ▸ Panels ▸ Reset layout** puts it back.
+- **Larger**: drag the corner at its foot. The symbol picker then shows more symbols. A double-click on the corner fits the card to what
+  it asks again. Each tool keeps its own size.
+- **Enter** and **Cancel** are there when there is an answer to confirm; they do the same as the keys Enter and Esc. The **×** ends the tool too.
+- **Typing** goes to the tool without a click into the card: the field shows what you type. Click into a field to change its text.
 
 ## Notes and texts
 

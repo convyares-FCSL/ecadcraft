@@ -188,7 +188,7 @@ pub struct ToolStrip {
     pub was_running: bool,
     /// The intent line's state, and its text last frame (tests read it).
     pub intent: crate::shell::intent::Intent,
-    /// Multi-wire's boxes on the intent line.
+    /// Multi-wire's boxes in the tool card.
     pub(crate) wire_set: crate::shell::wire_set::Boxes,
     pub intent_text: String,
     /// The symbol picker while placing, and the folded chip's text last frame (tests).
@@ -198,9 +198,8 @@ pub struct ToolStrip {
     pub chip_text: String,
     /// The connector builder's answers while Device ▸ Connector runs.
     pub builder: crate::shell::connector::State,
-    /// The right edge of the picker, its chip or the builder this frame: the intent line starts
-    /// clear of it.
-    pub panel_right: Option<f32>,
+    /// The tool card this frame ([`crate::shell::tool_card`]).
+    pub card: crate::shell::tool_card::Now,
     /// How far the strip is scrolled (a window too short for it), and its content's height last
     /// frame.
     pub scroll: f32,

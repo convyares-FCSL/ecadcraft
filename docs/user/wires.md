@@ -116,7 +116,7 @@ comes back when the wire goes.
 ### Several wires at once
 
 **Multi-wire**, beside Wire in Draw ▸ Home, draws several parallel wires in one go. Search finds it by "three phase",
-"bus" or "parallel" too. The line at the top of the page has what to draw, and each can be changed while you draw:
+"bus" or "parallel" too. Its [card](drawing.md#the-tool-card) has what to draw, a line for each setting, and each can be changed while you draw:
 
 - **Wires**: **3P**, **3P+N**, **3P+N+PE**, **1P+N**, **1P+N+PE** or **DC** set how many wires there are and give each its potential
   from the project's own, in order. When the project has several to choose from, it asks once, with the potentials as buttons; click
@@ -256,7 +256,7 @@ wire of the net on this page.
 A **potential** (`L1`, `N`, `PE`, `24V`, `0V`) is what a net carries. It sets the wire number's
 prefix and the default colour and cross-section. Set it on a wire with the wheel's **Set
 potential** (a short list of the project's potentials), or while drawing: click **Potential** in the
-intent line (or type `P`), before the first point or during a line, and click one of the project's potentials
+tool's card (or type `P`), before the first point or during a line, and click one of the project's potentials
 offered there (or type it); it stays for new wires in this session (`auto` clears it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)).
 
 A line with a free end keeps the potential chosen for it while it carries no wire. When the wire forms (you

@@ -410,7 +410,7 @@ The selected symbol: this one drawing of the device.
 | Project ▸ Check list | The Checks screen |
 | A Project list's row detail and its own checks | Unchanged: the Device card beside the table, for the row's thing |
 | Place Symbol's preview | The Device card describes the device about to be placed |
-| Cable slash's picker | In the Device card while it runs |
+| Cable slash's picker | In the tool card |
 
 ### The refresh rule
 

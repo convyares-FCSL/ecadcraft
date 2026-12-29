@@ -416,6 +416,8 @@ pub struct ShellState {
     pub last_export: crate::commands::ribbon::TableExport,
     /// What Multi-wire drew last: its choices the next time.
     pub wire_set: ecad_engine::wires::multi::Choice,
+    /// Where the tool card stands and how large it is.
+    pub tool_card: crate::shell::tool_card::Kept,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -521,6 +523,7 @@ impl Default for ShellState {
             table_export: None,
             last_export: Default::default(),
             wire_set: Default::default(),
+            tool_card: Default::default(),
             bar_drag: None,
             right_tab: RightTab::Device,
             companion: None,
@@ -576,6 +579,7 @@ impl ShellState {
         self.cards = new.cards;
         self.card_size = new.card_size;
         self.side_width = new.side_width;
+        self.tool_card = new.tool_card;
         self.bar_place = new.bar_place;
         self.table_swapped = new.table_swapped;
     }

@@ -17,7 +17,14 @@
     "commands.ribbon.match": "Match",
     "commands.ribbon.show_or_hide": "Show or hide",
     "commands.ribbon.boxes": "Boxes",
-    "commands.ribbon.cloud": "Cloud"
+    "commands.ribbon.cloud": "Cloud",
+    "shell.tool_card.place": "Where the card stands",
+    "shell.tool_card.top_middle": "Top middle",
+    "shell.tool_card.floating": "Floating",
+    "shell.tool_card.larger": "Make the card larger",
+    "shell.tool_card.larger_how": "Drag to make the card larger; double-click to fit it to what it asks",
+    "shell.tool_card.answer": "Answer",
+    "shell.tool_card.enter": "Enter"
   },
   "fr": {
     "commands.ribbon.references": "Renvois",
@@ -37,7 +44,14 @@
     "commands.ribbon.match": "Copier l'aspect",
     "commands.ribbon.show_or_hide": "Afficher ou masquer",
     "commands.ribbon.boxes": "Cadres",
-    "commands.ribbon.cloud": "Nuage"
+    "commands.ribbon.cloud": "Nuage",
+    "shell.tool_card.place": "Emplacement de la fiche",
+    "shell.tool_card.top_middle": "En haut au milieu",
+    "shell.tool_card.floating": "Flottante",
+    "shell.tool_card.larger": "Agrandir la fiche",
+    "shell.tool_card.larger_how": "Glissez pour agrandir la fiche ; double-cliquez pour l'ajuster à son contenu",
+    "shell.tool_card.answer": "Réponse",
+    "shell.tool_card.enter": "Entrée"
   },
   "de": {
     "commands.ribbon.references": "Verweise",
@@ -57,6 +71,13 @@
     "commands.ribbon.match": "Übertragen",
     "commands.ribbon.show_or_hide": "Ein- oder ausblenden",
     "commands.ribbon.boxes": "Rahmen",
-    "commands.ribbon.cloud": "Wolke"
+    "commands.ribbon.cloud": "Wolke",
+    "shell.tool_card.place": "Platz der Karte",
+    "shell.tool_card.top_middle": "Oben Mitte",
+    "shell.tool_card.floating": "Schwebend",
+    "shell.tool_card.larger": "Karte vergrößern",
+    "shell.tool_card.larger_how": "Ziehen vergrößert die Karte; ein Doppelklick passt sie wieder an ihren Inhalt an",
+    "shell.tool_card.answer": "Antwort",
+    "shell.tool_card.enter": "Eingabe"
   }
 }

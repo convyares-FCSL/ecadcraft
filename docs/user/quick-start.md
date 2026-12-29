@@ -36,7 +36,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open project�
 
 ![The symbol picker with coil typed in it](../images/guides/quick-start-picker.png)
 
-1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Home), or **A**. The picker opens at the top left.
+1. **Place a coil.** Press **Device** on the ribbon (Draw ▸ Home), or **A**. The picker opens in the tool's card, at the top left.
    Type `coil` and click the **Contactor / relay coil** tile. The picker folds to a small box that says `as -K01`. Click on
    the page to place it; press Esc when done, or each further click places another.
 2. **Place a contact of the same device.** Press **Device** again, type `no` and click the **NO contact** tile: it would be

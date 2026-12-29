@@ -2055,7 +2055,6 @@
   "on demand": "reports.list.on_demand",
   "on page {page}": "title_blocks.on_page_page",
   "on {page}": "shell.new_page.on_page",
-  "one transaction": "inspector.slash_picker.one_transaction",
   "only this device's own": "inspector.device.only_this_device_s_own",
   "open end": "cables.list.open_end",
   "open, {n} mapped handles": "developer.debugger.open_n_mapped_handles",

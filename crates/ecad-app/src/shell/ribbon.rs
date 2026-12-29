@@ -118,6 +118,17 @@ fn tile_in(rect: Rect) -> Rect {
     Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET))
 }
 
+/// The workspace tile's second line, in the largest type up to [`ui_type::SMALL`] that keeps it inside the tile: the word
+/// is longer in some languages, and a wider tile would take the room of the tools.
+fn tile_words(ui: &egui::Ui) -> (String, ui_type::TypeStyle) {
+    let words = format!("{} ⌄", crate::text::label(TILE));
+    let room = size::WORKSPACE_TILE - 2.0 * space::S;
+    let scale = (room / bar::text_width(ui, &words, ui_type::SMALL)).min(1.0);
+    // In half points, so the letters stay sharp.
+    let size = (ui_type::SMALL.size * scale * 2.0).floor() / 2.0;
+    (words, ui_type::TypeStyle { size, ..ui_type::SMALL })
+}
+
 /// The place in `rect` of the card holding the tabs and the tools.
 fn card_in(rect: Rect) -> Rect {
     let tile = tile_in(rect);
@@ -228,8 +239,8 @@ fn tile_button(ui: &mut egui::Ui, tile: Rect, w: Workspace, open: bool, one_row:
         ecad_widgets::color(s.text),
     );
     ui.painter().text(pos2(c.x, name_y), egui::Align2::CENTER_CENTER, w.label(), bar::font(ui, ui_type::BODY_EMPHASIS), ecad_widgets::color(s.text));
-    let sub = format!("{} ⌄", crate::text::label(TILE));
-    ui.painter().text(pos2(c.x, sub_y), egui::Align2::CENTER_CENTER, sub, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
+    let (sub, style) = tile_words(ui);
+    ui.painter().text(pos2(c.x, sub_y), egui::Align2::CENTER_CENTER, sub, bar::font(ui, style), ecad_widgets::color(s.text_3));
     if r.clicked() {
         ecad_widgets::live::announce(ui.ctx(), &label);
     }
@@ -1458,6 +1469,22 @@ mod tests {
         short.sort();
         short.dedup();
         assert!(short.is_empty(), "{short:#?}");
+    }
+
+    #[test]
+    fn the_workspace_tile_holds_its_words_in_every_language() {
+        let ctx = egui::Context::default();
+        crate::shell::runtime::install_headless(&ctx);
+        let mut look = |ui: &mut egui::Ui| {
+            for language in [crate::languages::Language::English, crate::languages::Language::French, crate::languages::Language::German] {
+                let (words, style) = crate::text::scope(language.code(), || tile_words(ui));
+                let wide = bar::text_width(ui, &words, style);
+                assert!(wide <= size::WORKSPACE_TILE - 2.0 * space::XS && style.size >= 9.0, "{words}: {wide} at {}", style.size);
+            }
+        };
+        for _ in 0..2 {
+            ctx.run_ui(egui::RawInput::default(), &mut look).textures_delta.clear();
+        }
     }
 
     /// Every tab at the widths people use: a group is folded only where the room left cannot hold it.

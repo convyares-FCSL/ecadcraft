@@ -9,7 +9,7 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 ## Make a cable with a slash
 
 1. Press **C** (or **Cable** in Draw ▸ Home). The prompt says
-   `Specify first point of cable slash or [Cable]:`.
+   `Specify first point of cable slash`. The tool's [card](drawing.md#the-tool-card) offers the cable: **New cable**, or one that is there already.
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).
    Nothing is written yet.

@@ -112,6 +112,22 @@ right-click is Enter.
 Why: a small number of groups that only start things, and one wheel per kind of thing, replace forty buttons.
 Fixed positions let the hand learn the wheel.
 
+### The tool card
+
+A tool that asks something besides a click asks it in **one card** (`ecad-app` `shell/tool_card.rs`), never in a box of its own.
+
+- `tool_card_frame` picks the running tool's lines. A tool with none of its own gets them from its prompt: the question, the options
+  and a field. A new tool that is content with those writes no window code.
+- A tool with settings gives a function that draws its lines, one `control::row` for each setting, from the shared controls. It
+  draws no frame, head, close cross or Enter, and never asks where the card stands.
+- `asked` adds what the prompt still asks under them; the tool names the options its own lines already have.
+- Enter and Cancel come by themselves where a prompt takes no click. They are the page's Enter and Escape.
+- The card never takes the keyboard: lines never call `request_focus`. What is typed over the page goes to the prompt.
+- Place and size are the card's, kept for each person (`ShellState::tool_card`). Lines ask how much room they have (`Lines`).
+- The line at the top of the page says what the next click does, what it made and what was refused; the card holds what can be set.
+
+Why: a person looks in one place, and a tool added later cannot put its questions somewhere else.
+
 ## One command registry, many ways in
 
 A command (in the engine's registry) says **what** happens; an **action** says where a person finds it: in a
