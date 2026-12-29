@@ -1178,14 +1178,14 @@ impl App {
         r.map_err(AppError::refused)
     }
 
-    /// Checks' **Set cores…**: the cable's slash is shown and selected, so Properties
+    /// Checks' **Set cores…**: the cable's first slash in the book is shown and selected, so Properties
     /// shows its Cores field.
     pub fn focus_cable_cores(&mut self, cable: ecad_model::CableId) {
         let Some(p) = self.project.clone() else { return };
         let found = p
             .read(&mut self.cad.session, |p, _| {
                 let doc = p.ledger.document();
-                let (_, r) = doc.representations_of(ecad_model::Subject::Cable(cable)).find(|(_, r)| r.role == ecad_model::Role::Slash)?;
+                let r = doc.representations().get(&ecad_electrical::cables::slash::slashes(doc, cable).first()?.representation)?;
                 let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
                     ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b }) => {
                         Some(ecad_model::Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0))

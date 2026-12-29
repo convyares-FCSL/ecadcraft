@@ -663,12 +663,14 @@ pub fn off_plan(doc: &Document, k: CableId) -> Vec<OffPlan> {
 
 /// The value rows of cable `k`: `cable-bad-value`, `cable-drain-unshielded` and `gland-unsuited` always; `cable-end-off-plan` and
 /// `no-gland` once drawn.
-pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check> {
+pub(crate) fn value_checks(places: &mut ecad_model::naming::numbering::Places<'_>, k: CableId, drawn: bool) -> Vec<Check> {
+    let doc = places.doc();
     let mut out = Vec::new();
     if !doc.cables().contains_key(&k) {
         return out;
     }
     let name = crate::cables::cable_title(doc, k);
+    let (page, at) = ecad_model::naming::numbering::rep_anchor_in(places, Subject::Cable(k)).unzip();
     for (field, v) in bad_values(doc, k) {
         let what = match field {
             CableField::Length => Sentence::new("{name}'s length {value} is not a number of metres; it is ignored."),
@@ -676,14 +678,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
         }
         .with("name", Fill::own(name.clone()))
         .with("value", format!("\"{v}\""));
-        out.push(Check {
-            kind: Kind::CableBadValue,
-            page: None,
-            at: None,
-            object: Object::Cable(k),
-            said: what,
-            fix: Some(Fix::ShowCableField(k, field)),
-        });
+        out.push(Check { kind: Kind::CableBadValue, page, at, object: Object::Cable(k), said: what, fix: Some(Fix::ShowCableField(k, field)) });
     }
     let drains: Vec<String> = doc.cables().get(&k).map_or_else(Vec::new, |c| {
         c.cores
@@ -698,8 +693,8 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     if !drains.is_empty() && shield(doc, k).is_none_or(|(s, _)| s == Shield::None) && !unsaid() {
         out.push(Check {
             kind: Kind::CableDrainUnshielded,
-            page: None,
-            at: None,
+            page,
+            at,
             object: Object::Cable(k),
             said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no shield.")
                 .with("name", Fill::own(name.clone()))
@@ -707,8 +702,6 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
         });
     }
-    let anchor = ecad_model::naming::numbering::rep_anchor(doc, Subject::Cable(k));
-    let (page, at) = anchor.map_or((None, None), |(p, a)| (Some(p), Some(a)));
     // A gland picked by hand that does not suit the cable as it is now: glands are ordered from the list, so a cable not
     // drawn yet has its rows too.
     for side in Side::BOTH {
