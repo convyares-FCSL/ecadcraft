@@ -977,7 +977,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
             }
         };
         let mut r = Row::rw(devices::parse::MIRROR_KEY, "Contact table", value);
-        r.choices = vec![default, "Auto".into(), "Below".into(), "Right".into(), "Off".into()];
+        r.choices = vec![default, "Below".into(), "Right".into(), "Off".into()];
         rows.push(r.saying(said));
         // Whether the table prints the contacts' descriptions: shown, hidden, or the project's.
         let own = match doc.devices().get(&c).map(|d| &d.device_type) {

@@ -162,7 +162,7 @@ fn bug_3_a_located_tag_keeps_a_separator_with_the_tag_dash_off() {
     assert_eq!(ecad_electrical::locations::located_tag("+X1", "=PWR"), "+X1=PWR");
 }
 
-// ---------------------------------------------------------------- bug 4
+// ---------------------------------------------------------------- where contact tables stand
 
 /// Each contact table's box on `page` (its lines and text anchors), by head.
 fn table_boxes(h: &mut H, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
@@ -184,97 +184,56 @@ fn table_boxes(h: &mut H, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)>
     boxes.into_values().collect()
 }
 
+/// The drawn places of a table's heading: its title's top, its middle across, and its device's coil.
+fn heading(h: &mut H, c: DeviceId) -> (f64, f64) {
+    use ecad_electrical::references::devices::{classify, places::Places};
+    let doc = h.doc();
+    let t = ecad_engine::references::draw::devices::table(&doc, &mut Places::new(&doc), &classify::device(&doc, c)).expect("a table");
+    let b = ecad_electrical::references::devices::table::table_box(&doc, t.head, t.top, &t.rows, &ecad_engine::styles::draw::LOOK);
+    (t.top.x, b.1.y)
+}
+
+/// A symbol's insertion point and its lowest connection point.
+fn stands(h: &mut H, c: DeviceId) -> (f64, f64) {
+    let doc = h.doc();
+    let head = ecad_electrical::references::devices::classify::device(&doc, c).head.unwrap();
+    let r = &doc.representations()[&head];
+    let x = ecad_electrical::references::devices::classify::anchor(&doc, r).unwrap().x;
+    let low = ecad_electrical::references::devices::classify::connection_point_points(&doc, c, r).iter().map(|p| p.1.y).fold(f64::INFINITY, f64::min);
+    (x, low)
+}
+
+/// Every contact table's heading starts at the project's distance under its head's lowest connection point, in line with
+/// it: with others close beside it, with a wire that runs on below, with a symbol under it, and under a breaker.
 #[test]
-fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
+fn a_contact_table_always_stands_at_the_same_distance_under_its_head() {
     let mut h = H::new(9104);
     let page = h.first_page();
-    let coils: Vec<DeviceId> = [100.0, 115.0, 130.0, 145.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 100.0]}))).collect();
-    h.run("newpage", json!({"title": "Contacts"})).unwrap();
-    for (i, k) in coils.iter().enumerate() {
-        let x = 60.0 + 30.0 * i as f64;
-        h.run("place", json!({"symbol": "no", "at": [x, 150.0], "device": k.hex()})).unwrap();
-        h.run("place", json!({"symbol": "nc", "at": [x, 100.0], "device": k.hex()})).unwrap();
+    let mut heads: Vec<DeviceId> = [100.0, 115.0, 130.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 150.0]}))).collect();
+    heads.push(placed(&mut h, json!({"symbol": "mcb1", "at": [200.0, 150.0]})));
+    for (i, k) in heads.iter().enumerate() {
+        h.run("place", json!({"symbol": "nc", "at": [60.0 + 40.0 * i as f64, 250.0], "device": k.hex()})).unwrap();
     }
-    let boxes = table_boxes(&mut h, page);
-    assert_eq!(boxes.len(), 4, "one table per coil");
-    // The `contacts` reply reports each table where it is drawn.
-    for k in &coils {
-        let top = h.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), *k)).unwrap().table.unwrap().top[0];
-        assert!(boxes.iter().any(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "reply top {top} matches no drawn table: {boxes:?}");
-    }
-    for (i, a) in boxes.iter().enumerate() {
-        for b in boxes.iter().skip(i + 1) {
-            let apart = a.1.x <= b.0.x || b.1.x <= a.0.x || a.1.y <= b.0.y || b.1.y <= a.0.y;
-            assert!(apart, "tables overlap: {a:?} {b:?}");
+    let all = |h: &mut H, gap: f64, when: &str| {
+        for k in &heads {
+            let ((x, low), (at, top)) = (stands(h, *k), heading(h, *k));
+            assert!((at - x).abs() < 1e-9 && (low - top - gap).abs() < 1e-9, "{when}: {top} under {low}, {at} beside {x}");
         }
-    }
-    // A table on its own keeps its place under its coil.
-    let mut solo = H::new(9105);
-    let p = solo.first_page();
-    let k = placed(&mut solo, json!({"symbol": "coil", "at": [100.0, 100.0]}));
-    solo.run("newpage", json!({"title": "Contacts"})).unwrap();
-    solo.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": k.hex()})).unwrap();
-    let one = table_boxes(&mut solo, p);
-    let top = solo.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), k)).unwrap().table.unwrap().top[0];
-    assert_eq!(one.len(), 1);
-    assert!(one.iter().all(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "{one:?} {top}");
-    // The leftmost of the four keeps that same place: only the later ones move.
-    assert!(boxes.iter().any(|b| (b.0.x - (top + 0.0 - 10.0)).abs() < 1e-6), "{boxes:?}");
-}
-
-/// An automatic table keeps off other drawing: a symbol under its coil moves it down past that symbol, still under the
-/// coil; a table the user placed (`at`) stays where it was put.
-#[test]
-fn an_automatic_table_keeps_off_the_drawing_under_its_coil() {
-    let mut h = H::new(9106);
-    let page = h.first_page();
-    let coil = placed(&mut h, json!({"symbol": "coil", "at": [100.0, 140.0]}));
-    h.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": coil.hex()})).unwrap();
-    let alone = table_boxes(&mut h, page);
-    assert_eq!(alone.len(), 1);
-    // Another device drawn right under the coil, where the table would go.
-    let mid = (alone[0].0.x + alone[0].1.x) / 2.0;
-    let blocker = placed(&mut h, json!({"symbol": "coil", "at": [mid, (alone[0].0.y + alone[0].1.y) / 2.0]}));
-    let _ = blocker;
-    let moved = table_boxes(&mut h, page);
-    assert_eq!(moved.len(), 1, "still one table");
-    let (b, a) = (moved[0], alone[0]);
-    assert!(b.1.y < a.1.y - 1.0 || b.0.x > a.0.x + 1.0, "the table moved off the symbol: {a:?} -> {b:?}");
-    let hit = b.0.x <= mid && mid <= b.1.x && b.0.y <= (a.0.y + a.1.y) / 2.0 && (a.0.y + a.1.y) / 2.0 <= b.1.y;
-    assert!(!hit, "the symbol's centre is clear of the table: {b:?}");
-}
-
-/// Tables that spread under one another keep at least a title's text height of clear space above each title: a title
-/// reads apart from the last row of the table above it.
-#[test]
-fn a_title_keeps_a_text_height_clear_of_the_table_above() {
-    let mut h = H::new(9106);
-    let page = h.first_page();
-    let coils: Vec<DeviceId> = [370.0, 380.0, 390.0].iter().map(|x| placed(&mut h, json!({"symbol": "coil", "at": [x, 150.0]}))).collect();
-    h.run("newpage", json!({"title": "Contacts"})).unwrap();
-    for (i, k) in coils.iter().enumerate() {
-        let x = 60.0 + 30.0 * i as f64;
-        h.run("place", json!({"symbol": "no", "at": [x, 150.0], "device": k.hex()})).unwrap();
-        h.run("place", json!({"symbol": "nc", "at": [x, 100.0], "device": k.hex()})).unwrap();
-    }
-    let doc = h.doc();
-    let tag_h = ecad_model::look::Look::text_style(&ecad_engine::styles::draw::LOOK, &doc, ecad_model::look::TextKind::Tag).height;
-    let boxes = table_boxes(&mut h, page);
-    assert_eq!(boxes.len(), 3, "one table per coil");
-    // Text anchors are middles: a title's top is half its height above its anchor.
-    let mut stacked = 0;
-    for a in &boxes {
-        for b in &boxes {
-            let side_by_side = a.1.x <= b.0.x || b.1.x <= a.0.x;
-            if side_by_side || b.1.y >= a.1.y {
-                continue;
-            }
-            stacked += 1;
-            let clear = a.0.y - (b.1.y + tag_h / 2.0);
-            assert!(clear >= tag_h - 1e-6, "a title {clear} mm under the table above, less than its height {tag_h}: {a:?} over {b:?}");
-        }
-    }
-    assert!(stacked > 0, "the tables stack under one another: {boxes:?}");
+    };
+    all(&mut h, 10.0, "close together");
+    // The 0 V wire just under the coils, a wire that runs on down, and a symbol where the table is.
+    h.run("wire", json!({"points": [[100, 135], [200, 135]]})).unwrap();
+    h.run("wire", json!({"points": [[115, 135], [115, 80]]})).unwrap();
+    placed(&mut h, json!({"symbol": "coil", "at": [130.0, 125.0]}));
+    all(&mut h, 10.0, "with a drawing under them");
+    h.run("setdefault", json!({"key": "print.contact_table_gap", "level": "project", "value": "15"})).unwrap();
+    all(&mut h, 15.0, "at the project's distance");
+    // Placed by hand, a table stays there whatever the distance.
+    h.run("mirrormove", json!({"device": heads[0].hex(), "at": [90, 60]})).unwrap();
+    let put = heading(&mut h, heads[0]);
+    h.run("setdefault", json!({"key": "print.contact_table_gap", "level": "project", "value": "20"})).unwrap();
+    assert_eq!(heading(&mut h, heads[0]), put);
+    assert_eq!(table_boxes(&mut h, page).len(), heads.len(), "none is dropped");
 }
 
 // ---------------------------------------------------------------- bug 11

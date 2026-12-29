@@ -408,47 +408,27 @@ fn table_box(h: &mut H, page: PageId, coil: DeviceId) -> (f64, f64, f64, f64) {
     b
 }
 
-/// An automatic table that would cross the title block moves right of the coil; with no room on the
-/// right it is lifted (and pulled left). Never over the title block.
+/// A table that reaches the title block stays under its coil, and Checks says so; at a shorter distance it clears it, and so
+/// does the row.
 #[test]
-fn an_automatic_table_clears_the_title_block() {
-    // Room on the right: moved right.
+fn a_table_over_the_title_block_stays_and_checks_warn() {
     let (mut h, p1, k1) = coil_low(0x33_05, (100.0, 70.0));
+    let over = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("overlaps the title block");
     let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
-    assert_eq!(v["table"]["shown"], json!("right"), "{v}");
-    assert_eq!(v["table"]["placement"], json!("auto"), "{v}");
-    assert!(v["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-9, "{v}");
-    let b = table_box(&mut h, p1, k1);
-    assert!(b.1 >= 50.0, "table above the title block: {b:?}");
-    assert!(b.0 > 100.0, "right of the coil: {b:?}");
-    // No room on the right: lifted, inside the frame.
-    let (mut h, p1, k1) = coil_low(0x33_15, (402.0, 70.0));
-    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
-    assert_eq!(v["table"]["shown"], json!("lifted"), "{v}");
-    let bottom = v["table"]["bottom"].as_f64().unwrap();
-    assert!(bottom >= 52.0 - 1e-6, "{v}");
-    let b = table_box(&mut h, p1, k1);
-    assert!(b.1 >= 50.0 && b.2 <= 410.0 + 1e-6, "lifted and pulled left inside the frame: {b:?}");
-    // A coil high on the page: the table stays in its default place, neither moved nor lifted.
-    let (mut h, p1, k1) = coil_low(0x33_25, (100.0, 180.0));
-    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
-    let shown = v["table"]["shown"].as_str().unwrap_or_default().to_string();
-    assert!(shown != "right" && shown != "lifted", "{v}");
-    let top = h.p(|p| {
-        ecad_engine::references::draw::devices::table(
-            p.ledger.document(),
-            &mut ecad_electrical::references::devices::places::Places::new(p.ledger.document()),
-            &ecad_electrical::references::devices::classify::device(p.ledger.document(), k1),
-        )
-        .map(|t| t.top)
-    });
-    assert_eq!(top.map(|t| t.x), Some(100.0), "under the coil as today");
-    let _ = table_box(&mut h, p1, k1);
-    // Moving the low coil's head up: the table follows and goes back under it.
+    assert_eq!((&v["table"]["placement"], &v["table"]["top"][0]), (&json!("below"), &json!(100.0)), "{v}");
+    assert!(table_box(&mut h, p1, k1).1 < 50.0 && over(&mut h));
+    for (key, value, now) in [("contact_mirror", "right", false), ("contact_mirror", "below", true), ("contact_mirror", "off", false)] {
+        h.run("projectprops", json!({key: value})).unwrap();
+        assert_eq!(over(&mut h), now, "{value}");
+    }
+    let (mut h, _, _) = coil_low(0x33_15, (100.0, 95.0));
+    assert!(!over(&mut h));
+    h.run("setdefault", json!({"key": "print.contact_table_gap", "level": "project", "value": "40"})).unwrap();
+    assert!(over(&mut h), "the distance moves every table at once");
     h.check();
 }
 
-/// A table the user placed into the title block stays there (`as placed`), and Checks warns with
+/// A table the user placed into the title block stays there , and Checks warns with
 /// the tag and page.
 #[test]
 fn a_user_placed_table_stays_and_checks_warn() {
@@ -456,8 +436,6 @@ fn a_user_placed_table_stays_and_checks_warn() {
     let head = h.head();
     h.run("mirrormove", json!({"device": k1.hex(), "at": [100, 30]})).unwrap();
     assert_eq!(h.head(), head + 1);
-    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
-    assert_eq!(v["table"]["shown"], json!("as placed"), "{v}");
     let b = table_box(&mut h, p1, k1);
     assert!(b.1 < 50.0, "not moved: {b:?}");
     let tag = tag(&mut h, k1);

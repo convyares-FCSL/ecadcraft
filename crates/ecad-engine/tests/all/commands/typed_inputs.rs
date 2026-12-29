@@ -100,8 +100,8 @@ fn closed_word_sets_are_listed() {
         ("textplace", r#"kind?: "tag"|"point_label""#),
         ("textplace", r#"anchor?: "n"|"ne"|"e"|"se"|"s"|"sw"|"w"|"nw""#),
         ("textplace", r#"justify?: "lt"|"ct"|"rt"|"lm"|"cm"|"rm"|"lb"|"cb"|"rb""#),
-        ("mirrormove", r#"placement?: "auto"|"below"|"right"|"off""#),
-        ("projectprops", r#"contact_mirror?: "auto"|"below"|"right"|"off""#),
+        ("mirrormove", r#"placement?: "below"|"right"|"off""#),
+        ("projectprops", r#"contact_mirror?: "below"|"right"|"off""#),
         ("projectprops", r#"colour_style?: "code2"|"code3"|"name""#),
         ("projectprops", r#"tag_case?: "upper"|"typed""#),
         ("projectprops", r#"revision_pending?: "star"|"draft"|"off""#),
@@ -756,7 +756,7 @@ fn the_reference_commands_refuse_input_uniformly() {
         (
             "mirrormove",
             json!({"device": "00000000000000000000000000000001", "placement": 5}),
-            r#"`placement` must be one of "auto", "below", "right", "off", or null"#,
+            r#"`placement` must be one of "below", "right", "off", or null"#,
         ),
         (
             "mirrormove",
@@ -780,7 +780,7 @@ fn the_reference_commands_keep_their_rule_words() {
         ("refgoto", json!({"source": "00000000000000000000000000000001"}), "No such reference."),
         ("mirrormove", json!({"device": "00000000000000000000000000000001", "placement": "below"}), "No such device."),
         ("mirrormove", json!({"device": c, "at": [1, 1], "placement": "below"}), "give `at` or `placement`, not both"),
-        ("mirrormove", json!({"device": c}), "`at` ([x, y]) or `placement` (auto, below, right, off) is required"),
+        ("mirrormove", json!({"device": c}), "`at` ([x, y]) or `placement` (below, right, off) is required"),
         ("mirrormove", json!({"device": c, "at": [99999, 0]}), "Put the table within 2000 mm of its coil."),
     ];
     for (cmd, params, says) in rows {
