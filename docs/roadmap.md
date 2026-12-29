@@ -26,7 +26,7 @@ the owner](#waiting-for-the-owner), what was [dropped](#dropped) or [joined](#jo
 ## In progress
 
 **0.3.0** is out: tagged `ecad-v0.3.0`, December 2026. The owner has gone through all of it by hand, and it has been set beside other
-programs. What was found is in the releases below, and the work starts with 0.3.1. UI-41 is built and waits for `dev`. The live list of work is the [open pull requests into
+programs. What was found is in the releases below, and the work starts with 0.3.1. UI-41 and TOOL-36 are built and wait for `dev`. The live list of work is the [open pull requests into
 `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are tagged on `dev`. To take an item
 on, ask in Discussions › Proposals first.
 
@@ -155,7 +155,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-41 W | Only the person changes workspace. Draw and Panels each keep a page of their own: picking a page of the other one, stepping the pages, adding or deleting a page, undo and an agent never switch. A workspace with no page to show has its empty screen ([how](user/workspace.md#the-workspaces)) | Built. **Go to**, a link and Search commands go to the workspace of what they show | Owner |
-| TOOL-36 | The tables that list every command and every ribbon button split into one file for each workspace, with nothing changed for the person using it | One file each for all workspaces. They are what almost every change touches, so work done side by side meets there | Reading the code |
+| TOOL-36 W | The tables that list every command and every ribbon button split into one file for each workspace, with nothing changed for the person using it | Built: a file for each workspace's ribbon and for each subject's commands, joined in the order they had | Reading the code |
 | REP-33 ✓ | Comparing two revisions names every value of a device that changed, with what it was and what it is: a breaker's poles, current, curve and breaking capacity, a coil's voltage, a motor's power, a connector's pins | Built: a changed value was listed as "Type", with nothing under Was and Now | Use |
 
 **What is wired, and what the checks say**
@@ -219,7 +219,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | AGT-9 W | A script or an agent saves the PDF to a file in a folder it may use ([how](agents/mcp.md#the-gate)) | Built. A file that is there already is written over only when the command says so | Audit |
 | TOOL-30 W | The guides say what the program does | Built. The user guides' clicks, menus, tabs and lists are read against the code | Reading the code |
 | TOOL-34 W | The demo project is right: its motor has an earth wire and its devices have their ratings | Built. The earth runs from -X01 through the green-yellow core of -W01 to the motor | Audit |
-| TOOL-26 | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
+| TOOL-26 W | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
 
 ## Release 0.3.2: quicker to draw
 

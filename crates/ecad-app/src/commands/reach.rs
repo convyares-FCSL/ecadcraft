@@ -13,9 +13,10 @@
 //! - [`Reach::Gap`] is an action an agent should be able to do and cannot yet: listed in [`GAPS`] with what
 //!   is missing, until a command reaches it (the list then fails as stale).
 //! - The window's own reasons are its own: nothing here is translated or shown.
-//! - [`App`] and [`ShellRun`] are matched whole, so a new window action does not build until its reach is
-//!   written here; a new action-table row whose command agents are not offered, or naming none, fails a test
-//!   until it names one, or [`WINDOW_ONLY`] or [`GAPS`] lists it.
+//! - [`App`], [`ShellRun`] and each workspace's own runs are matched whole, so a new window action does not build
+//!   until its reach is written, here or beside the workspace's buttons; a new action-table row whose command
+//!   agents are not offered, or naming none, fails a test until it names one, or [`WINDOW_ONLY`] or [`GAPS`]
+//!   lists it.
 //!
 //! # Inside cards, panels, Settings pages and dialogs
 //! A button or an edit inside a card or a panel changes the project only by running a registered command (its
@@ -32,10 +33,7 @@
 //! This module is data and pure functions: no UI toolkit, no project reads.
 
 use crate::commands::actions::{Action, App, BoxOf, Params};
-use crate::commands::ribbon::{
-    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, ReportPageRun, RevisionRun, RowRun, Run, ShellRun,
-    StructureRun, TerminalsRun,
-};
+use crate::commands::ribbon::{Run, ShellRun};
 use crate::shell::Tab;
 
 /// How an agent does what a window action does.
@@ -101,11 +99,11 @@ pub const CONFIGURE: &[(&str, &str)] = &[
 ];
 
 /// Why a view needs no command: what it shows comes from read commands an agent runs itself.
-const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";
+pub(crate) const VIEW: &str = "a view of the window: an agent reads the same rows from the list's own command";
 /// Why a go-to needs no command: an agent names the page or object in the command it runs.
-const GO_TO: &str = "a go-to in the window: the reply of the list's command names the page";
+pub(crate) const GO_TO: &str = "a go-to in the window: the reply of the list's command names the page";
 /// Why an editor's state needs no command: only what it saves is a change, and that is a command.
-const EDITOR: &str = "the editor's own state: what it saves runs its command";
+pub(crate) const EDITOR: &str = "the editor's own state: what it saves runs its command";
 
 /// The reach of action `a`.
 pub fn of_action(a: &Action) -> Reach {
@@ -200,7 +198,8 @@ pub fn of_run(run: Run) -> Vec<Reach> {
     }
 }
 
-/// The reach of what the window does for a [`ShellRun`] button.
+/// The reach of what the window does for a [`ShellRun`] button. A workspace's own runs say theirs beside its buttons
+/// (`commands/ribbon/<workspace>.rs`).
 pub const fn of_shell(s: ShellRun) -> Reach {
     use Reach::{Command, Window};
     match s {
@@ -221,13 +220,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::ZoomSelection => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::Filters => Window("what the person's clicks take; an agent names its objects"),
-        ShellRun::ReportPage(r) => match r {
-            ReportPageRun::List | ReportPageRun::Row => Window(GO_TO),
-            ReportPageRun::Properties(_) => Command("report"),
-            ReportPageRun::Export(_) => {
-                Window("copies the page's rows to the clipboard, or saves them as Excel; the list's own command answers them")
-            }
-        },
+        ShellRun::ReportPage(r) => r.reach(),
         ShellRun::Split => Window(VIEW),
         ShellRun::Show(_) => Command("showonpage"),
         ShellRun::NewPage => Command("newpage"),
@@ -251,111 +244,21 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::TableAddPage => Command("newpage"),
         ShellRun::TableUpdatePage => Command("report"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
-        ShellRun::Plc(p) => match p {
-            PlcRun::AddNode => Command("plcadd"),
-            PlcRun::Addresses => Command("plcaddress"),
-            PlcRun::AddSlot => Command("plcadd"),
-            PlcRun::MakePage => Command("plcpage"),
-            PlcRun::GoPage => Window(GO_TO),
-            PlcRun::ImportIo => Command("plcimport"),
-            PlcRun::ExportVariables => Command("plcexport"),
-            PlcRun::MakeVariables => Command("plcmakevariables"),
-            PlcRun::NotUsed => Command("plcchannel"),
-            PlcRun::AddNetwork | PlcRun::NetworkAddress => Command("networkconnection"),
-            PlcRun::Connect => Command("networkcable"),
-        },
-        ShellRun::Calc(c) => match c {
-            CalcRun::Inrush | CalcRun::Diversity => Command("power"),
-            CalcRun::AboveWarn => Window("a filter of the shown rows; power answers every row with its level"),
-            CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => Window(GO_TO),
-        },
-        ShellRun::Publish(p) => match p {
-            PublishRun::NewSet | PublishRun::DuplicateSet | PublishRun::RenameSet => Command("outputset"),
-            PublishRun::DeleteSet => Command("outputsetremove"),
-            PublishRun::TickAll | PublishRun::ChangedOnly => Window("ticks the pages to print; printbook and exportdxf take the pages"),
-            PublishRun::Release => Command("release"),
-            PublishRun::ExportPdf => Command("printbook"),
-            PublishRun::ExportDxf => Command("exportdxf"),
-            PublishRun::Print => Command("print"),
-        },
-        ShellRun::Row(r) => match r {
-            // A cable is `cablenew`, a strip `stripnew`.
-            RowRun::Add | RowRun::Place => Command("place"),
-            // A terminal is `stripposition`.
-            RowRun::Duplicate => Command("ecadduplicate"),
-            // A cable is `cableremove`, a terminal `stripposition`.
-            RowRun::Delete => Command("ecaddelete"),
-            RowRun::ItsPage | RowRun::OnPanel => Window(GO_TO),
-        },
+        ShellRun::Plc(p) => p.reach(),
+        ShellRun::Calc(c) => c.reach(),
+        ShellRun::Publish(p) => p.reach(),
+        ShellRun::Row(r) => r.reach(),
         ShellRun::NumberWires => Command("renumberwires"),
         ShellRun::RenumberWires => Command("renumber"),
-        ShellRun::Cable(c) => match c {
-            CableRun::Assign => Command("cableslash"),
-            CableRun::Swap | CableRun::AddCore => Command("cableedit"),
-            CableRun::Spare => Command("setprop"),
-        },
-        ShellRun::Terminals(t) => match t {
-            TerminalsRun::New => Command("stripnew"),
-            TerminalsRun::Renumber => Command("renumber"),
-            TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap => Command("stripposition"),
-            TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
-            TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumperbar"),
-            TerminalsRun::Accessory => Command("accessory"),
-            TerminalsRun::Paste => Command("strippaste"),
-            TerminalsRun::PlaceByRule => Command("placebyrule"),
-            TerminalsRun::ToPosition => Command("toposition"),
-        },
+        ShellRun::Cable(c) => c.reach(),
+        ShellRun::Terminals(t) => t.reach(),
         ShellRun::Potential(_) => Command("wiresettings"),
-        ShellRun::PanelLabel(l) => Command(match l {
-            crate::commands::ribbon::LabelRun::Look(..) => "panellabel",
-            crate::commands::ribbon::LabelRun::Auto(_) => "panelautoplace",
-        }),
+        ShellRun::PanelLabel(l) => l.reach(),
         ShellRun::DeleteEnclosure => Command("deleteenclosure"),
-        ShellRun::Panels(p) => match p {
-            PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
-            PanelsRun::OnItsPage => Window(GO_TO),
-            PanelsRun::Location => Command("designationadd"),
-            PanelsRun::Enclosure => Command("enclosure"),
-            PanelsRun::Page => Command("newpage"),
-            PanelsRun::Export => Command("panelexport"),
-            PanelsRun::UpdateFrom3d => Command("panelfrom3d"),
-            PanelsRun::Detach => Command("paneldetach"),
-            PanelsRun::Follow => Command("panelfollow"),
-        },
-        ShellRun::Library(l) => match l {
-            LibraryRun::Edit => Command("symboledit"),
-            LibraryRun::Place => Command("place"),
-            LibraryRun::FromDrawing => Command("convertcomponent"),
-            LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
-            LibraryRun::NewBlock => Command("titleblock"),
-            LibraryRun::ImportDxf => Command("titleblockimport"),
-            LibraryRun::Images(i) => match i {
-                ImagesRun::Add => Command("addimage"),
-                ImagesRun::Replace => Command("replaceimage"),
-                ImagesRun::Remove => Command("removeimage"),
-                ImagesRun::Place => Command("placeimage"),
-                ImagesRun::GoTo => Window(GO_TO),
-                ImagesRun::CleanUp => Command("cleanupimages"),
-            },
-        },
-        ShellRun::Revision(r) => match r {
-            RevisionRun::Issue => Command("issuerevision"),
-            RevisionRun::Reopen => Command("openrevision"),
-            RevisionRun::OpenFolder => Window("opens the release folder in the operating system's file manager"),
-            RevisionRun::Compare => Command("comparerevisions"),
-            RevisionRun::Clouds => Command("cloudchanges"),
-        },
-        ShellRun::Parts(p) => match p {
-            PartsRun::Group | PartsRun::Export(_) => Command("bom"),
-            PartsRun::Item => Command("bomitem"),
-        },
-        ShellRun::Structure(r) => match r {
-            StructureRun::AddLocation | StructureRun::AddFunction | StructureRun::AddUnder | StructureRun::AddBeside => Command("designationadd"),
-            StructureRun::Remove | StructureRun::RemoveUnused => Command("designationremove"),
-            StructureRun::Merge => Command("designationmerge"),
-            StructureRun::MoveUp | StructureRun::MoveUnder | StructureRun::MoveTo => Command("designationmove"),
-            StructureRun::MakeDefault => Command("projectprops"),
-            StructureRun::ShowDevices => Command("devices"),
-        },
+        ShellRun::Panels(p) => p.reach(),
+        ShellRun::Library(l) => l.reach(),
+        ShellRun::Revision(r) => r.reach(),
+        ShellRun::Parts(p) => p.reach(),
+        ShellRun::Structure(r) => r.reach(),
     }
 }
