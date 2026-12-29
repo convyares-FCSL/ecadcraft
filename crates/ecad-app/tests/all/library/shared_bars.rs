@@ -370,8 +370,8 @@ fn show_in_library_opens_the_symbols_and_a_picked_symbol_shows_in_properties() {
     let mut h = window(None);
     let _ = h.state_mut().submit_command("place");
     h.run_steps(4);
-    let lamp = browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Lamp);
-    h.state_mut().symbol_menu_act(ecad_app::shell::symbol_library::Ask::ShowInLibrary, lamp);
+    let beside = browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Heater);
+    h.state_mut().symbol_menu_act(ecad_app::shell::symbol_library::Ask::ShowInLibrary, beside);
     h.run_steps(4);
     assert_eq!(h.state().shell.state.workspace, ecad_app::shell::Workspace::Library);
     assert_eq!(h.state().library.browser.tab, browser::LibraryTab::Symbols, "the symbols, not the parts");

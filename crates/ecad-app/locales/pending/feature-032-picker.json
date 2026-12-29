@@ -3,7 +3,6 @@
     "shell.symbol_library.family_one": "{family}, 1 symbol",
     "shell.symbol_library.connector_how": "any type, with its halves and pins",
     "inspector.placing_view.place_as": "Place as",
-    "inspector.placing_view.turned": "Turned",
     "inspector.placing_view.degrees_mirrored": "{n}°, mirrored",
     "inspector.placing_view.another_device": "Another device…",
     "inspector.placing_view.node_and_slot": "Node and slot…"
@@ -12,7 +11,6 @@
     "shell.symbol_library.family_one": "{family}, 1 symbole",
     "shell.symbol_library.connector_how": "tout type, avec ses moitiés et ses broches",
     "inspector.placing_view.place_as": "Placer comme",
-    "inspector.placing_view.turned": "Rotation",
     "inspector.placing_view.degrees_mirrored": "{n}°, en miroir",
     "inspector.placing_view.another_device": "Autre appareil…",
     "inspector.placing_view.node_and_slot": "Nœud et emplacement…"
@@ -21,7 +19,6 @@
     "shell.symbol_library.family_one": "{family}, 1 Symbol",
     "shell.symbol_library.connector_how": "jeder Typ, mit Hälften und Pins",
     "inspector.placing_view.place_as": "Platzieren als",
-    "inspector.placing_view.turned": "Drehung",
     "inspector.placing_view.degrees_mirrored": "{n}°, gespiegelt",
     "inspector.placing_view.another_device": "Anderes Betriebsmittel…",
     "inspector.placing_view.node_and_slot": "Knoten und Steckplatz…"

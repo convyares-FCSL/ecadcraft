@@ -276,7 +276,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
 
 /// How the symbol is turned, with Rotate and Mirror.
 fn turn(ui: &mut egui::Ui, p: &Placing, out: &mut Vec<InspectorAction>) {
-    w::row(ui, tr!("inspector.placing_view.turned"), |ui| {
+    w::row(ui, tr!("inspector.images.turned"), |ui| {
         let (degrees, mirrored) = p.turned;
         let words = match mirrored {
             true => tr!("inspector.placing_view.degrees_mirrored", n = degrees.to_string()),
