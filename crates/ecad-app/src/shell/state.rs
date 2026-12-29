@@ -416,6 +416,8 @@ pub struct ShellState {
     pub last_export: crate::commands::ribbon::TableExport,
     /// What Multi-wire drew last: its choices the next time.
     pub wire_set: ecad_engine::wires::multi::Choice,
+    /// The strip and the type Terminal placed last.
+    pub terminal: crate::shell::terminal_card::Kept,
     /// Where the tool card stands and how large it is.
     pub tool_card: crate::shell::tool_card::Kept,
     /// The person's favourite symbols, in every project, in the order they were added.
@@ -530,6 +532,7 @@ impl Default for ShellState {
             table_export: None,
             last_export: Default::default(),
             wire_set: Default::default(),
+            terminal: Default::default(),
             tool_card: Default::default(),
             favourites: Vec::new(),
             bar_drag: None,

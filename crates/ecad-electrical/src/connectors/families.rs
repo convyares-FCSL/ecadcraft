@@ -41,8 +41,6 @@ pub struct Family {
     pub name: String,
     pub group: String,
     #[serde(default)]
-    pub variant: Option<String>,
-    #[serde(default)]
     pub pins: Vec<usize>,
     #[serde(default)]
     names: Vec<Vec<String>>,
@@ -85,11 +83,6 @@ impl Family {
     /// The family as a project stores it.
     pub fn stored(&self) -> ConnectorFamily {
         ConnectorFamily::listed(&self.word)
-    }
-
-    /// What its button says in its row of the builder.
-    pub fn button(&self) -> &str {
-        self.variant.as_deref().unwrap_or(&self.name)
     }
 
     /// Its usual names of `n` pins, where they are not just numbers.

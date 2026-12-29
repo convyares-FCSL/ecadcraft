@@ -649,7 +649,7 @@ impl crate::shell::app::App {
             }
         }
         let r = match a.params {
-            Params::Start => self.start_command(a.command),
+            Params::Start => self.start_command(a.command).inspect(|()| self.terminal_started(a.id)),
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
                 answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;

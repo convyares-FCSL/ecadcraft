@@ -654,6 +654,7 @@ pub struct Select<'a> {
     author: Option<&'a str>,
     decor: Decor<'a>,
     placeholder: &'a str,
+    off: &'a [Option<&'a str>],
     read_only: bool,
     width: Option<f32>,
     look: Look,
@@ -667,7 +668,18 @@ const LONG_LIST_HEIGHT: f32 = 360.0;
 impl<'a> Select<'a> {
     /// A selector over `options`; a `selected` out of range shows the placeholder.
     pub fn new(selected: &'a mut usize, options: &'a [&'a str], name: &'a str) -> Self {
-        Self { selected, options, name, author: None, decor: Decor::default(), placeholder: "", read_only: false, width: None, look: Look::Auto }
+        Self {
+            selected,
+            options,
+            name,
+            author: None,
+            decor: Decor::default(),
+            placeholder: "",
+            off: &[],
+            read_only: false,
+            width: None,
+            look: Look::Auto,
+        }
     }
     /// Its stable id for tests and the control channel ([`author_id`]); `name` stays its words.
     pub fn author_id(mut self, id: &'a str) -> Self {
@@ -684,6 +696,11 @@ impl<'a> Select<'a> {
     }
     pub fn placeholder(mut self, placeholder: &'a str) -> Self {
         self.placeholder = placeholder;
+        self
+    }
+    /// Why each option can't be taken now (`None`: it can): such a one is greyed and says it under the pointer.
+    pub fn off(mut self, off: &'a [Option<&'a str>]) -> Self {
+        self.off = off;
         self
     }
     pub fn read_only(mut self, read_only: bool) -> Self {
@@ -712,13 +729,17 @@ impl<'a> Select<'a> {
         }
         let mut response = r.show(ui);
         let before = *self.selected;
-        let options = self.options;
+        let (options, off) = (self.options, self.off);
         let selected = &mut *self.selected;
         egui::Popup::menu(&response).show(|ui| {
             ui.set_min_width(size::LABEL_COLUMN * 1.5);
             let mut list = |ui: &mut Ui, opened: bool| {
                 for (i, o) in options.iter().enumerate() {
-                    let r = ui.selectable_label(i == *selected, RichText::new(*o).font(fonts::font(ui.ctx(), ui_type::BODY)));
+                    let words = RichText::new(*o).font(fonts::font(ui.ctx(), ui_type::BODY));
+                    let r = match off.get(i).copied().flatten() {
+                        Some(why) => ui.add_enabled(false, egui::Button::selectable(false, words)).on_disabled_hover_text(why),
+                        None => ui.selectable_label(i == *selected, words),
+                    };
                     if opened && i == *selected {
                         r.scroll_to_me(Some(egui::Align::Center));
                     }

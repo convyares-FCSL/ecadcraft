@@ -505,6 +505,9 @@ impl PlaceConnector {
     }
 }
 
+/// What the keys at the point prompts do.
+const TURNS: [(&str, &str); 2] = [("R", "Rotate"), ("X", "Swap the halves")];
+
 impl Interactive for PlaceConnector {
     fn name(&self) -> &'static str {
         "CONNECTOR"
@@ -537,18 +540,21 @@ impl Interactive for PlaceConnector {
             Stage::List => Prompt::new("Pin names, comma-separated", text),
             Stage::Draw => with("Draw", DRAW_WORDS, if self.pins_layout { "Pins".into() } else { "Row".into() }),
             Stage::Point if !self.pins_on_wires() => {
-                Prompt::new("Insertion point (R rotates, X swaps the halves)", Accept::POINT).kw(&["R", "X"]).on_grid()
+                Prompt::new("Insertion point (R rotates, X swaps the halves)", Accept::POINT).kw(&["R", "X"]).named(&TURNS).on_grid()
             }
             Stage::Point => match self.first {
                 None if self.drawn > 0 => {
-                    Prompt::new("Next line across the wires, first point (R turns, X swaps the halves, Enter ends)", Accept::POINT).kw(&["R", "X"])
+                    Prompt::new("Next line across the wires, first point (R turns, X swaps the halves, Enter ends)", Accept::POINT)
+                        .kw(&["R", "X"])
+                        .named(&TURNS)
                 }
-                None => {
-                    Prompt::new("Line across the wires, first point, or click one wire (R turns, X swaps the halves)", Accept::POINT).kw(&["R", "X"])
-                }
-                Some(a) => {
-                    Prompt::new("Second point (R turns, X swaps the halves, Enter: just this wire)", Accept::POINT).kw(&["R", "X"]).base(v2(a))
-                }
+                None => Prompt::new("Line across the wires, first point, or click one wire (R turns, X swaps the halves)", Accept::POINT)
+                    .kw(&["R", "X"])
+                    .named(&TURNS),
+                Some(a) => Prompt::new("Second point (R turns, X swaps the halves, Enter: just this wire)", Accept::POINT)
+                    .kw(&["R", "X"])
+                    .named(&TURNS)
+                    .base(v2(a)),
             },
         }
     }
