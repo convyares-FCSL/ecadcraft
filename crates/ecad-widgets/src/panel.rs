@@ -94,26 +94,11 @@ pub fn field_box(ui: &Ui, rect: Rect, hint: &str) -> (Rect, Rect) {
     (r, Rect::from_min_max(pos2(r.left() + space::M, r.top()), pos2(right.max(r.left() + space::M), r.bottom())))
 }
 
-/// How a value row's value is shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ValueKind {
-    /// Set here: in an input box, primary text.
-    Set,
-    /// Read from the drawing: grey, no box (change it on its page).
-    #[default]
-    Read,
-}
-
-/// One label-and-value row, as wide as the panel ([`crate::control`]): a [`ValueKind::Set`] value
-/// is a [`crate::control::ValueBox`] (with a chevron when `chevron`), a [`ValueKind::Read`] one
-/// [`crate::control::read_text`]. Its accessible name
-/// is `"<label>: <value>"`.
-pub fn value_row(ui: &mut Ui, label_text: &str, value: &str, decor: crate::control::Decor<'_>, kind: ValueKind, chevron: bool) -> Response {
+/// One label and a value that is only read here, as wide as the panel: [`crate::control::read_text`], never a box, so
+/// nothing looks as if it could be typed in that cannot. Its accessible name is `"<label>: <value>"`.
+pub fn value_row(ui: &mut Ui, label_text: &str, value: &str, decor: crate::control::Decor<'_>) -> Response {
     let name = format!("{label_text}: {value}");
-    crate::control::row(ui, label_text, |ui| match kind {
-        ValueKind::Set => crate::control::ValueBox::new(value, &name).decor(decor).chevron(chevron).show(ui),
-        ValueKind::Read => crate::control::read_text(ui, value, decor, &name),
-    })
+    crate::control::row(ui, label_text, |ui| crate::control::read_text(ui, value, decor, &name))
 }
 
 /// A one-line status pill: a tick in `ok` for [`Tone::Ok`], else a dot in the tone, then the

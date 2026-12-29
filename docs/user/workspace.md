@@ -89,7 +89,8 @@ at (`v0.3.0 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
 
-Four panels show what is selected, top to bottom ([The panels](panels.md)):
+Four panels show what is selected, top to bottom ([The panels](panels.md)). A value in a box can be typed or picked there; a value
+with no box is only read there, and what stands at its right says where it comes from, such as `from the drawing`:
 
 - **Page**: the open page, its fields and defaults. Open, it folds itself while something is selected.
 - **Device**: the device's **Identity**, **Parts**, **Rating and datasheet**, **Notes and attributes**, how

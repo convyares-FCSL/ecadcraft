@@ -820,7 +820,7 @@ impl App {
     /// The potential picked in Wiring ▸ Potentials, as Properties shows it: a grouping, its Identity and what
     /// it holds. Every value is set in the table.
     pub(crate) fn potential_detail(&self) -> Option<crate::workspace::detail::Detail> {
-        use crate::workspace::detail::{Detail, Section, kind_line, nonempty, read, set};
+        use crate::workspace::detail::{Detail, Section, kind_line, nonempty, read};
         let p = &self.settings.potentials;
         let k = p.table.selection.cursor().or_else(|| p.table.selection.keys().iter().next().copied())?;
         let r = p.source.rows.get(k)?;
@@ -835,14 +835,14 @@ impl App {
                     title: tr!("cables.editor.identity"),
                     hint: tr!("plc.detail.set_in_the_table").into(),
                     props: vec![
-                        set(tr!("history.panel.name"), r.name.to_string(), "").bold(),
-                        set(tr!("cables.editor.description"), nonempty(&said(r)), ""),
-                        set(tr!("settings.text_styles.kind"), nonempty(crate::text::label(&kind_shown(r))), "").choice(),
-                        set(tr!("settings.potentials.supply"), nonempty(&voltage), crate::text::label(voltage_from(r))),
-                        set(tr!("settings.checks.check"), yes_no(r.checked), ""),
-                        set(tr!("devices.renumber_dialog.prefix"), nonempty(&r.prefix.as_ref().map(ToString::to_string).unwrap_or_default()), ""),
-                        set(tr!("settings.potentials.numbered"), yes_no(r.numbered), ""),
-                        set(tr!("settings.potentials.name_at_open_ends"), yes_no(r.name_at_ends), ""),
+                        read(tr!("history.panel.name"), r.name.to_string()).bold(),
+                        read(tr!("cables.editor.description"), nonempty(&said(r))),
+                        read(tr!("settings.text_styles.kind"), nonempty(crate::text::label(&kind_shown(r)))),
+                        read(tr!("settings.potentials.supply"), nonempty(&voltage)).hint_text(crate::text::label(voltage_from(r))),
+                        read(tr!("settings.checks.check"), yes_no(r.checked)),
+                        read(tr!("devices.renumber_dialog.prefix"), nonempty(&r.prefix.as_ref().map(ToString::to_string).unwrap_or_default())),
+                        read(tr!("settings.potentials.numbered"), yes_no(r.numbered)),
+                        read(tr!("settings.potentials.name_at_open_ends"), yes_no(r.name_at_ends)),
                     ],
                     ..Section::default()
                 },

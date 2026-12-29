@@ -109,21 +109,17 @@ pub(crate) enum Go {
     Place(PageId, Pt),
 }
 
-/// One labelled value.
+/// One labelled value, only read here. One a person types or picks here is a [`FieldEdit`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Prop {
     pub(crate) label: std::borrow::Cow<'static, str>,
     pub(crate) value: String,
     /// Where it comes from (`from page`, `auto`), at the right.
     pub(crate) hint: String,
-    /// Read from the drawing (grey, no box) or set here (boxed).
-    pub(crate) set: bool,
-    /// Its unit (`mm²`), whether it is the key identity value (bold), its colour swatch, and
-    /// whether it is one of a list (a chevron).
+    /// Its unit (`mm²`), whether it is the key identity value (bold) and its colour swatch.
     pub(crate) unit: &'static str,
     pub(crate) bold: bool,
     pub(crate) swatch: Option<(ecad_model::palette::Color, Option<ecad_model::palette::Color>)>,
-    pub(crate) choice: bool,
 }
 
 impl Prop {
@@ -133,10 +129,6 @@ impl Prop {
     }
     pub(crate) fn bold(mut self) -> Self {
         self.bold = true;
-        self
-    }
-    pub(crate) fn choice(mut self) -> Self {
-        self.choice = true;
         self
     }
     pub(crate) fn hint_text(mut self, hint: impl Into<String>) -> Self {
@@ -157,11 +149,7 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: String::new(), set: false, unit: "", bold: false, swatch: None, choice: false }
-}
-
-pub(crate) fn set(label: &'static str, value: impl Into<String>, hint: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: hint.into(), set: true, unit: "", bold: false, swatch: None, choice: false }
+    Prop { label: label.into(), value: value.into(), hint: String::new(), unit: "", bold: false, swatch: None }
 }
 
 /// What a section's last button did, in words.
@@ -694,11 +682,10 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
     d
 }
 
-/// One value row: the label, the value (boxed when set here), its hint at the right.
+/// One value row: the label, the value with no box, its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
-    let kind = if p.set { panel::ValueKind::Set } else { panel::ValueKind::Read };
     let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
-    panel::value_row(ui, &p.label, &p.value, decor, kind, p.choice);
+    panel::value_row(ui, &p.label, &p.value, decor);
 }
 
 /// A section's head: its title and fold mark, its hint at the right. Returns whether it is open.
@@ -1180,11 +1167,11 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     };
     for (key, label, value) in rows.filter(|(key, ..)| shown(key)) {
         let name = format!("{ids}.{}.{key}", l.n);
-        match parts.owner.fields() {
+        // A terminal, an enclosure and a cable are one piece each.
+        let one = !listed && key == "qty";
+        match parts.owner.fields().filter(|_| !one) {
             // Every value is a field typed here.
             Some(o) => {
-                // An enclosure and a cable are one piece each.
-                let one = !listed && key == "qty";
                 // Only a length is cut from a longer piece.
                 let counted = key == "stock_length" && !l.metres && value.is_empty();
                 let blank = match key {
@@ -1199,7 +1186,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                     // The button opens what is stored, not what is being typed.
                     let opens = if value.is_empty() { &blank } else { value };
                     crate::shell::web::beside(ui, &name, key, opens, |ui, width| {
-                        ui.add_enabled_ui(can && !one && !counted, |ui| {
+                        ui.add_enabled_ui(can && !counted, |ui| {
                             let entry = TextEntry::new(&mut e.1, label).placeholder(&blank).author_id(&name).id(id);
                             let entry = if ecad_electrical::styles::is_web(key) { entry.width(width) } else { entry };
                             if key == "stock_length" { entry.number(METRE).show(ui) } else { entry.show(ui) }
@@ -1212,7 +1199,6 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                     ("stock_length", true) => r.on_disabled_hover_text(tr!("workspace.detail.stock_length_needs_m")),
                     _ => r,
                 };
-                let r = if one { r.on_disabled_hover_text(tr!("workspace.detail.one_piece")) } else { r };
                 let r = match key {
                     "qty" if device.is_some() && l.pieces && !matches!(l.of, PartOf::Half(..)) => {
                         r.on_hover_text(tr!("workspace.detail.qty_each_placed"))
@@ -1241,10 +1227,14 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                     }
                 }
             }
-            // Read here: the same rows, greyed, so the section looks the same on every object.
+            // Only read here: the same rows, drawn as read.
             None => {
-                let mut shown = value.to_string();
-                w::row(ui, label, |ui| ui.add_enabled_ui(false, |ui| TextEntry::new(&mut shown, label).author_id(&name).show(ui)).inner);
+                let value = if one && value.is_empty() { l.unset.count().to_string() } else { value.to_string() };
+                let r = panel::value_row(ui, label, &value, Default::default());
+                prim::author_id(&r, &name);
+                if one {
+                    r.on_hover_text(tr!("workspace.detail.one_piece"));
+                }
             }
         }
         if key == "kit" {

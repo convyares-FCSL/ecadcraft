@@ -193,7 +193,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-50 W | A page is opened where you are. A panel page picked in Draw's Browser opens in Draw, with the tools that do not apply greyed; the next and previous check do the same. Only what you press to go somewhere changes the workspace | Built ([how](user/workspace.md#the-workspaces)) | Owner |
-| UI-64 | A box that looks as if it can be typed in can be. What is only read is drawn as read, and a test keeps it so | In Terminals, Wires and Potentials the panel draws boxes for position, level, type, colour, size and more that nothing can be typed in; 0.3.3 makes them real | Owner |
+| UI-64 W | A box that looks as if it can be typed in can be. What is only read is drawn as read, and a test keeps it so | Built ([how](user/workspace.md#properties)) | Owner |
 | DRW-54 W | A command left running on a page never blocks another workspace: going to another tab or back ends it, the page takes no keys while it is hidden, and a refusal names the command that is running | Built ([how](user/workspace.md#the-workspaces)) | Owner |
 | UI-53 W | **Split** is taken off until it is built properly (UI-4) | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-52 W | The small menus of the ribbon are as wide as what is in them | Built ([how](user/drawing.md#the-ribbons-tools)) | Owner |
