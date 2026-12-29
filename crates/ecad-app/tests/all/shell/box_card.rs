@@ -44,10 +44,15 @@ fn click(h: &mut H, x: f64, y: f64) {
 
 /// Start `action` and draw the box round the symbols.
 fn draw(h: &mut H, action: &str) {
+    draw_within(h, action, 0.0);
+}
+
+/// The same box, `less` smaller at every side: a box in another one says what the devices in both have.
+fn draw_within(h: &mut H, action: &str, less: f64) {
     h.state_mut().start_tool(ecad_app::commands::actions::find(action).unwrap());
     h.run_steps(4);
-    click(h, 145.0, 90.0);
-    click(h, 210.0, 150.0);
+    click(h, 145.0 + less, 90.0 + less);
+    click(h, 210.0 - less, 150.0 - less);
 }
 
 fn press(h: &mut H, id: &str) {
@@ -126,6 +131,35 @@ fn the_page_keeps_the_keyboard_and_cancel_makes_nothing() {
     assert_eq!(boxes(&mut h, page)[0].location.as_deref(), Some("+TYPED"));
 }
 
+/// docs/user/locations.md, "Proposals and the conflict list".
+#[test]
+fn devices_with_another_function_are_asked_about_in_the_card_and_named_so() {
+    use ecad_app::shell::conflicts::LIST as ASKED;
+    for (w, tall) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        for (action, tag, title) in [("box.function", "=OTHER", "Another function"), ("box.location", "+OTHER", "Another location")] {
+            let (_t, mut h, _) = demo("box-card-conflicts");
+            h.set_size(vec2(w, tall));
+            page(&mut h);
+            for (had, less) in [(tag.replace("OTHER", "FIRST"), 0.0), (tag.to_string(), 5.0)] {
+                draw_within(&mut h, action, less);
+                crate::canvas::mouse::type_enter(&mut h, &had);
+            }
+            h.run_steps(6);
+            assert!(h.query_by_label(title).is_some(), "{title} in the card's head");
+            let list = h.get_by_id(ASKED).rect();
+            let slots = h.state().shell.slots.unwrap();
+            assert!(slots.clear().contains_rect(list), "{list:?} clear of the ribbon and the panels: {:?}", slots.clear());
+            let card = h.state().shell.tools.card.rect.expect("the tool card has it");
+            assert!(card.contains_rect(list));
+            let before = doc(&mut h);
+            h.get_by_label("Move all").click();
+            h.run_steps(4);
+            assert!(h.state().shell.tools.card.rect.is_none(), "answered");
+            assert_ne!(doc(&mut h).devices(), before.devices(), "they have the box's now");
+        }
+    }
+}
+
 /// The pictures of the card, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
 #[test]
 fn pictures_of_the_box_card() {
@@ -156,6 +190,12 @@ fn pictures_of_the_box_card() {
         h.run_steps(6);
         draw(&mut h, "box.function");
         take(&h, "6-function-box");
+        crate::canvas::mouse::type_enter(&mut h, "=OTHER");
+        h.run_steps(6);
+        draw_within(&mut h, "box.function", 5.0);
+        crate::canvas::mouse::type_enter(&mut h, "=THIRD");
+        h.run_steps(6);
+        take(&h, "7-devices-with-another-function");
         h.state_mut().cad.session.cancel();
     }
 }

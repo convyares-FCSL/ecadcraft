@@ -31,7 +31,7 @@ pub mod box_card;
 pub mod cards;
 pub(crate) mod clicks;
 pub mod compare;
-pub(crate) mod conflicts;
+pub mod conflicts;
 pub mod connector;
 pub mod copies;
 pub(crate) mod dialogs;
