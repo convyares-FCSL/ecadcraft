@@ -46,6 +46,9 @@ The slot follows the pointer as it will stand; the click is where its first term
 pointer next: click again, or press Esc and place them later, on this page or another. Each click is one step to undo, and a new
 node or slot is a step of its own.
 
+A terminal that comes down on the end of a wire takes it, and one that comes down on a wire cuts it, as a symbol does: draw the wires
+first, 20 mm apart, and put the slot on their ends. A wire that ends beside a terminal is not joined and stays an open end.
+
 At the prompt: `N` for the node, `S` for the slot by its tag, `P` for the points (`4-11`, or `All`), `F` to flip, `A` for a new slot
 and `NewNode` for a new node.
 
