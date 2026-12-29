@@ -6,8 +6,9 @@ use ecad_electrical::devices::commands::point_not_used::crosses_on_page;
 use ecad_model::ConnectionPointId;
 use serde_json::json;
 
+/// The points listed as open: a note, or the warning of a coil whose other side is wired.
 fn open_points(h: &mut H) -> usize {
-    ecad_engine::checks::all(&h.doc(), 1e-6).iter().filter(|c| c.kind == Kind::Unconnected).count()
+    ecad_engine::checks::all(&h.doc(), 1e-6).iter().filter(|c| matches!(c.kind, Kind::Unconnected | Kind::CoilOpen)).count()
 }
 
 /// The crosses on the page, each of its lines drawn.
