@@ -190,7 +190,7 @@ The kinds:
 | Kind | Shows |
 | --- | --- |
 | Cover | The project title, customer and site, Notes, Wire colours, Symbol legend, Revisions, Structure tags |
-| Contents | Every page in book order with its Rev and Date (the book's newest issued revision), title and folder; a report's every sheet on a line of its own (its own number) |
+| Contents | Every page in book order with its Rev and Date (the book's newest issued revision), description and folder; a report's every sheet on a line of its own (its own number) |
 | Revision history | The issued revisions, newest first, or oldest first with **Revisions page order** (`revisions.page.order`) |
 | Parts list | The BOM, one block per location (see [Reports](reports.md)) |
 | Terminal plan, Terminal strips | See [Terminal strips](terminal-strips.md#strip-pages) |

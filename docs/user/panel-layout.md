@@ -297,7 +297,7 @@ one…** in a project with none) opens **Devices ▸ Structure** with a new loca
 adds its tag to the list too. **Create** makes the location's panel layout page and opens it: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A location that has
-its page shows its number and title there, and **Open page** opens it and records nothing.
+its page shows its number and description there, and **Open page** opens it and records nothing.
 
 A location with an enclosure is in use: it cannot be removed (`+CP1 has an enclosure. Delete it first …`), and **Remove unused** leaves it. Merged into another location, it
 takes its enclosure along; the merge is refused when both have one.
