@@ -1396,10 +1396,10 @@ impl Project {
         f(doc, self.derived.power(doc))
     }
 
-    /// The current each net carries and each device draws as last caught up with ([`Project::catch_up`]), if the load tree
-    /// is kept (it is built with the Checks list).
-    pub fn kept_loads(&self) -> Option<&std::sync::Arc<ecad_electrical::circuits::load::NetLoads>> {
-        self.derived.last_loads()
+    /// The load tree, with the current each net carries and each device draws, as last caught up with
+    /// ([`Project::catch_up`]), if kept (it is built with the Checks list).
+    pub fn kept_power(&self) -> Option<&ecad_electrical::circuits::power_view::PowerView> {
+        self.derived.last_power()
     }
 
     /// The Checks list as last caught up with ([`Project::catch_up`]), if built.
