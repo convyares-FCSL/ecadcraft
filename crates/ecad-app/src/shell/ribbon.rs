@@ -126,7 +126,7 @@ fn card_in(rect: Rect) -> Rect {
 
 /// The ribbon's tile and card, in its floating layer.
 fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
-    let page = t.page_type();
+    let page = t.ribbon_page_type();
     let workspace = t.shell.state.workspace;
     let tab = t.shell.state.tab();
     let mut asks = Vec::new();
@@ -906,6 +906,11 @@ impl Button {
 }
 
 impl App {
+    /// The type of page whose tools the ribbon shows: the page shown's, or a schematic page's on Draw's empty screen.
+    fn ribbon_page_type(&mut self) -> PageType {
+        if self.shell.no_page && self.shell.state.workspace == Workspace::Draw { PageType::Schematic } else { self.page_type() }
+    }
+
     /// The type of the page shown.
     pub fn page_type(&mut self) -> PageType {
         let (Some(p), Some(page)) = (self.project.clone(), self.panel.active) else { return PageType::Schematic };
@@ -1318,7 +1323,7 @@ fn groups_now(t: &mut App) -> &'static [Group] {
                 ribbon::PLAIN_ON_PAGE
             }
         }
-        _ => ribbon::groups(workspace, tab, t.page_type()),
+        _ => ribbon::groups(workspace, tab, t.ribbon_page_type()),
     }
 }
 

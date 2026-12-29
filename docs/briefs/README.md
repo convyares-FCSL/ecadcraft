@@ -13,9 +13,9 @@ change.
 | No. | Brief | Roadmap item | What | Release | Status |
 | --- | --- | --- | --- | --- | --- |
 | 086 | [Checkpoints and Save a Copy As](086-checkpoints.md) | FIL-21 | Faster opening of long histories; a copy with a new project ID | on hold | Draft |
-| 087 | [Company standard file](087-company-standard-file.md) | SET-1 | A house standard from a file, and more defaults as data | 0.4.0 | Draft |
+| 087 | [Company standard file](087-company-standard-file.md) | SET-1 | A house standard from a file, and more defaults as data | 0.4.2 | Draft |
 | 088 | [Forward compatibility of stored words](088-forward-compatibility.md) | FIL-4 | Words from newer builds, and importing other tools' files | 0.5.0 | Draft |
-| 089 | [Plugins: notes](089-plugins-notes.md) | TOOL-20 | What building the SolidCraft plugin taught us, for the design of our own plugins | 0.5.0 | Notes |
-| 090 | [Ratings from parts](090-ratings-from-parts.md) | SYM-11 | A part's library entry sets a device's rating | 0.4.0 | Draft |
+| 089 | [Plugins: notes](089-plugins-notes.md) | TOOL-20 | What building the SolidCraft plugin taught us, for the design of our own plugins | after 0.7.1 | Notes |
+| 090 | [Ratings from parts](090-ratings-from-parts.md) | SYM-11 | A part's library entry sets a device's rating | 0.4.1 | Draft |
 | 091 | [Versioned built-in defaults](091-versioned-defaults.md) | FIL-8 | Numbered built-in sets a project names | 0.5.0 | Draft |
 | 092 | [The kinds of a simulation](092-simulation-kinds.md) | SIM-1 | What a symbol can be in a simulation, what can be done to it and what it does | 0.4.0 | Agreed |

@@ -39,6 +39,7 @@ fn page() -> (H, PageId) {
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
     let v = run(&mut h, "newpage", json!({"location": "+CP1"}));
+    crate::common::to_panels(&mut h);
     run(&mut h, "cutout", json!({"location": "+CP1", "face": "bottom-outside", "at": [100, 100], "size": "22.5"}));
     for c in Card::SELECTION {
         h.state_mut().shell.state.card_open.open[c.index()] = c == Card::Page;

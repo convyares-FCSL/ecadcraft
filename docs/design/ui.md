@@ -16,8 +16,12 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
   canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
 - **One workspace per job.** Nine workspaces under four headings (Design: Draw, Panels; Data: Devices,
   Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
-  ending with View. The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other
+  ending with View. Draw and Panels each show pages of their own: panel layout pages in Panels ▸ Layout, any other
   page in Draw.
+- **Only the person changes workspace.** They choose one, or press what leads somewhere (**Go to**, a link, a pick in
+  Search commands). Picking a page in the Browser or the bottom bar, stepping the pages, adding or deleting one, undo and an agent
+  never do: a page of the other workspace waits there, and the app says where. A workspace with no page to show has
+  its empty screen.
 - **Every titled section in a side panel folds**, and a folded section shows a one-line summary of what is set.
 - **Grey text is read from the drawing; an input box is something you set here.** A read value never looks
   like an input, and clicking it goes to where it is set.
@@ -87,7 +91,7 @@ it. It has no menus of its own, and letters typed while no command runs start no
 
 ## Tools start new things; the wheel acts on existing things
 
-The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon.rs`). In Draw the first tab
+The ribbon's tabs hold the tools in captioned groups (`ecad-app` `commands/ribbon/`, a file for each workspace). In Draw the first tab
 is named after the open page's type (Schematic, Single-line, Report) and holds its tools; Pages, Check and View
 follow. A button shows its icon, its label and its key; a button bound to a tool group starts that group's
 last-used tool, and the group's caption opens the rest of it. On every list the groups stand in one order: Rows, Go to, the list's own, Show,
@@ -109,7 +113,7 @@ Fixed positions let the hand learn the wheel.
 
 A command (in the engine's registry) says **what** happens; an **action** says where a person finds it: in a
 tool group's flyout, in a wheel slot, on a key, and under which words Ctrl+Space finds it. The action table is data
-(`ecad-app` `commands/actions.rs`). A test checks that every action names a registered command, and that every
+(`ecad-app` `commands/actions/`, a file for each subject). A test checks that every action names a registered command, and that every
 command a person can reach appears in an action or in an explicit list of commands that are for programs only.
 
 The ribbon, the wheel, keys, Ctrl+Space, the command line, MCP and the control channel all run the same

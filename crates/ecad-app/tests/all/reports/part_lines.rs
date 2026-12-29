@@ -465,6 +465,7 @@ fn a_length_is_typed_as_it_is_shown() {
 fn enclosure_in_panels(h: &mut H) -> ecad_model::EnclosureId {
     let made = run(h, "enclosure", json!({"location": "+CP1"}));
     run(h, "newpage", json!({"location": "+CP1"}));
+    crate::common::to_panels(h);
     h.run_steps(6);
     ecad_model::EnclosureId::parse(made["enclosure"].as_str().unwrap()).unwrap()
 }

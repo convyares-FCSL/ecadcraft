@@ -249,6 +249,7 @@ fn a_trunking_size_label_keeps_clear_of_text_drafted_over_it() {
     let [first, second, _] = s.rails;
     let [upper, _] = s.trunking;
     let page = page_of(&run(&mut s.h, "newpage", json!({"location": "+CP1", "rails": [first.hex(), second.hex()]})));
+    crate::common::to_panels(&mut s.h);
     let l = layout_of(&mut s.h, page);
     let r = item_on_page(&mut s.h, &l, upper);
     let mid = Pt::new((r.0.x + r.1.x) / 2.0, (r.0.y + r.1.y) / 2.0);
