@@ -305,9 +305,14 @@ pub(super) fn read_number(text: &str) -> Option<f64> {
     text.trim().replace(',', ".").parse().ok().filter(|x: &f64| x.is_finite())
 }
 
+/// The round step a slider over `takes` goes by: 0.1 mA of 4 to 20 mA.
+pub(super) fn step_of(takes: &Span) -> f64 {
+    10.0_f64.powf(((takes.high - takes.low).abs() / SLIDER_STEPS).log10().floor())
+}
+
 /// `value` of a slider over `takes`, on a round step; the ends are as they are.
-fn on_step(value: f64, takes: &Span) -> f64 {
-    let step = 10.0_f64.powf(((takes.high - takes.low).abs() / SLIDER_STEPS).log10().floor());
+pub(super) fn on_step(value: f64, takes: &Span) -> f64 {
+    let step = step_of(takes);
     if value == takes.low || value == takes.high || !(step.is_finite() && step > 0.0) {
         return value;
     }

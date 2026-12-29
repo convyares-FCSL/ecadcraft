@@ -6,7 +6,8 @@
 //!   gives it the device and works nothing, and Escape ends it. The step stays as it is then.
 //! - One picked for a device is whole at once.
 //! - A new step lands as [`step_list::lands`] has it. The card opens for it.
-//! - The card has at most [`MOST`] steps. A test with more is changed in Manage.
+//! - The card has at most [`MOST`] steps. A test with more is changed in Manage, where every block stands beside the steps ([`App::blocks_beside`]) and
+//!   a device is found by its tag alone.
 
 use std::collections::BTreeSet;
 
@@ -50,6 +51,36 @@ pub(super) struct Picker {
     is_new: bool,
 }
 
+/// The blocks that stand beside the steps in Manage.
+#[derive(Debug)]
+pub(super) struct Beside {
+    offered: Vec<Offered>,
+    find: String,
+    pub(super) is_closed: bool,
+    /// A person asked for them just now: the field has the keys.
+    pub(super) is_asked: bool,
+}
+
+impl Default for Beside {
+    fn default() -> Beside {
+        Beside { offered: Offered::all(), find: String::new(), is_closed: false, is_asked: false }
+    }
+}
+
+/// The field that finds a block, and those `offered` that it finds. The step of the one that was picked. `is_new`: the field gets the keys.
+fn finder(ui: &mut egui::Ui, offered: &[Offered], find: &mut String, is_new: bool) -> Option<Step> {
+    let words = tr!("simulation.block.find");
+    let field = TextEntry::new(find, words).placeholder(words).author_id(FIND).show(ui);
+    if is_new {
+        field.request_focus();
+    }
+    let clicked = blocks::groups(ui, offered, find).and_then(|i| offered.get(i));
+    // Enter takes the first that is found.
+    let is_entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !find.trim().is_empty();
+    let found = || offered.iter().find(|o| is_entered && o.step.is_ok() && blocks::is_meant(o.block, find));
+    clicked.or_else(found)?.step.clone().ok()
+}
+
 /// What a picker did in this frame.
 #[derive(Default)]
 struct Did {
@@ -79,10 +110,10 @@ fn floating(ctx: &egui::Context, id: &str, at: Pos2, corner: Align2, width: f32,
 }
 
 impl App {
-    /// Why a step cannot be added from the card or the page now.
+    /// Why a step cannot be added now, from the card or the page or in Manage, which has no bound.
     pub(super) fn cannot_add(&self) -> Option<String> {
         let editor = &self.simulation.script;
-        let count = editor.script().steps.len();
+        let count = if self.manage_shown() { 0 } else { editor.script().steps.len() };
         if editor.at.is_some() {
             Some(tr!("simulation.script.is_running").to_string())
         } else if editor.is_changed {
@@ -117,35 +148,54 @@ impl App {
         all
     }
 
+    /// Where a new step lands.
+    fn lands_words(&self) -> String {
+        let editor = &self.simulation.script;
+        let last = editor.list.picked.last().filter(|i| **i < editor.script().steps.len());
+        last.map_or_else(|| tr!("simulation.step.lands_last").to_string(), |i| tr!("simulation.step.lands_after", n = i + 1))
+    }
+
+    /// Every block, in Manage beside the steps, until a person closes them.
+    pub(super) fn blocks_beside(&mut self, ui: &mut egui::Ui) {
+        let mut beside = std::mem::take(&mut self.simulation.manage.tests.blocks);
+        ui.horizontal(|ui| {
+            ui.set_min_height(size::CONTROL);
+            prim::heading(ui, tr!("simulation.step.add_one"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                beside.is_closed |= ui.add(IconButton::new(Icon::Close, tr!("simulation.step.close_blocks"))).clicked();
+            });
+        });
+        let why = self.cannot_add();
+        if let Some(why) = &why {
+            prim::note(ui, why, prim::Tone::Neutral);
+        }
+        let mut picked = None;
+        let place = self.lands_words();
+        let room = ui.available_rect_before_wrap();
+        crate::inspector::in_scroll(ui, room, "ecad.simulation.blocks_beside", |ui| {
+            ui.set_width(ui.available_width() - space::S);
+            ui.spacing_mut().item_spacing.y = space::XXS;
+            ui.add_enabled_ui(why.is_none(), |ui| picked = finder(ui, &beside.offered, &mut beside.find, std::mem::take(&mut beside.is_asked)));
+            ui.add_space(space::S);
+            prim::body(ui, &place, true);
+        });
+        self.simulation.manage.tests.blocks = beside;
+        if let Some(step) = picked {
+            self.add_step(step);
+        }
+    }
+
     /// Draws the blocks to add a step from.
     pub(super) fn show_blocks(&mut self, ctx: &egui::Context) {
         let Some(mut picker) = self.simulation.script.picker.take() else { return };
         let mut did = Did::default();
-        let steps = &self.simulation.script.script().steps;
-        let picked = &self.simulation.script.list.picked;
-        let place = picked
-            .last()
-            .filter(|i| **i < steps.len())
-            .map_or_else(|| tr!("simulation.step.lands_last").to_string(), |i| tr!("simulation.step.lands_after", n = i + 1));
+        let place = self.lands_words();
         let rect = floating(ctx, PICKER, picker.at, picker.corner, PICKER_W, |ui| {
             ui.spacing_mut().item_spacing.y = space::XXS;
             if let Some(name) = &picker.name {
                 prim::heading(ui, &tr!("simulation.step.step_for", name = name.clone()));
             }
-            let find = tr!("simulation.block.find");
-            let field = TextEntry::new(&mut picker.find, find).placeholder(find).author_id(FIND).show(ui);
-            if std::mem::take(&mut picker.is_new) {
-                field.request_focus();
-            }
-            // Enter takes the first that is found.
-            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !picker.find.trim().is_empty() {
-                let found = picker.offered.iter().find(|o| o.step.is_ok() && blocks::is_meant(o.block, &picker.find));
-                did.picked = found.and_then(|o| o.step.clone().ok());
-            }
-            let clicked = blocks::groups(ui, &picker.offered, &picker.find);
-            if let Some(offer) = clicked.and_then(|i| picker.offered.get(i)) {
-                did.picked = offer.step.clone().ok();
-            }
+            did.picked = finder(ui, &picker.offered, &mut picker.find, std::mem::take(&mut picker.is_new));
             ui.separator();
             ui.horizontal(|ui| {
                 prim::body(ui, &place, true);
@@ -220,8 +270,12 @@ impl App {
         let list = &mut self.simulation.script.list;
         (list.picked, list.fresh) = (BTreeSet::from([at]), Some(at));
         self.simulation.script.tab = super::script::Tab::Steps;
-        self.set_card_on(Card::Script, true);
-        self.shell.state.card_open.open[Card::Script.index()] = true;
+        if self.manage_shown() {
+            self.simulation.manage.tests.show_steps();
+        } else {
+            self.set_card_on(Card::Script, true);
+            self.shell.state.card_open.open[Card::Script.index()] = true;
+        }
         if is_open {
             self.open_slot(at);
         }
@@ -260,7 +314,7 @@ impl App {
         items.sort_by_key(|((group, is_off), _)| (*is_off, *group));
         let list = PickList {
             items: items.into_iter().map(|(_, item)| item).collect(),
-            find: tr!("simulation.step.type_or_click").to_string(),
+            find: if self.manage_shown() { tr!("simulation.step.type_tag") } else { tr!("simulation.step.type_or_click") }.to_string(),
             ..PickList::default()
         };
         let editor = &mut self.simulation.script;

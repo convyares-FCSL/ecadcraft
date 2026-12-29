@@ -40,9 +40,9 @@ does not run: you are the program.
 3. Open **Field**: the motor turns. The page changed and the circuit went on. Click the sensor `-B01`, go back to **PLC digital**, and `I0.3`
    "Sump level high" is 1.
 4. Click `Q0.0` again: the pump stops. In Auto nothing holds it but the PLC, and the start button does nothing.
-5. Open **PLC analogue**, right-click the transmitter `-B11` and tick **Operate**. Move its slider there: at 5 bar input `IW2`
-   "Pressure" reads 12 mA. Cut the wire under the transmitter: it reads 0 mA, which no pressure gives.
-6. Press **Mend all**, put `QW2` "Speed setpoint" in **Operate** as well and move its slider. `IW4` "Setpoint read back" follows it.
+5. Open **PLC analogue** and drag the slider beside the transmitter `-B11`: at 5 bar input `IW2` "Pressure" reads 12 mA. Cut the wire under the
+   transmitter: it reads 0 mA, which no pressure gives.
+6. Press **Mend all** and drag the slider at the terminal of `QW2` "Speed setpoint". `IW4` "Setpoint read back" follows it.
 
 **A mistake to find.** Turn `-S11` back to Hand, switch the motor breaker `-Q11` off on **Motor starter** and press `-S02` on **Control**. The
 lamp `-H01` "Pump running" lights, though the pump stands: it is lit by a contact of the contactor, which pulls in all the same. That is a mistake
@@ -83,6 +83,7 @@ While a circuit is tried the drawing can't be changed, by you or by an agent. Le
 | A contact in magenta | It has moved out of its default state: a contactor that is in, a button that is pressed, a breaker that is off or tripped. In ink: it is in its default state. A breaker that is on is as thick as a live line |
 | A yellow lamp, a green coil, a green ring that turns | Lit, in, turning the way the motor goes |
 | A dot at a PLC channel | Green: 1. White: 0. A blue ring round it: you forced it |
+| A slider at the terminal of an analogue output, or beside a sensor with a value | Drag it to set the value: [Values](#values). Red with `!`: it is under or over its range |
 | A small box beside a sensor or a PLC channel | The value it gives or reads, with its unit. **no value**: it has no supply, or its loop is open. A blue ring: you forced it |
 | A cross in a red ring | The wire is cut there. Where its number is in the way the cross stands beside the wire, with a stroke through it |
 | A red box that flashes | It tripped or broke. The line over the page says why, with **Go to** when it is on another page |
@@ -198,11 +199,21 @@ These are not the checks of the drawing, which are in Draw.
 ## Values
 
 A sensor gives a value when its Properties say its **Output signal** (4..20 mA). Give it a **Measuring range** too (0..10 bar) and you set bar, not
-milliamperes. Wire it to an analogue input, press **Run** and move its slider: the input reads what really comes back through the wires. Cut
+milliamperes. Wire it to an analogue input, press **Run** and drag its slider: the input reads what really comes back through the wires. Cut
 one of them and it reads **no value**, or what is left, and the line over the page says what is wrong.
 
+**The slider on the page** is on the terminal of an analogue output and beside the symbol of a sensor. It goes from one end of the range to the other; point at it to
+see the two ends. The value stands over it or under it.
+
+1. Drag the knob, or click where it is to go. The value goes in round steps, and the input at the other end follows.
+2. Press an arrow key to move it one step more: 0.1 mA of 4 to 20 mA.
+3. For an exact value right-click it and type one under **Set to…**, or use its row in **Operate**.
+
+Dragging moves nothing else, on the page or in the circuit. Zoomed far out there is no slider but a dot: zoom in. While a test runs the slider only shows the value. A
+sensor that [follows a device](#settings) goes where you drag it until its device goes on or off.
+
 **Under and over its range.** Right-click an analogue output or a sensor with a signal, and among the faults choose **Under range** or **Over range**: of 4 to 20 mA it gives 3.5 mA or 22 mA. The
-input at the other end reads that, is red, and Check says that it is under or over its range. Set the value, or press **Mend all**, and it gives what it did before. A signal that begins at 0 has
+input at the other end reads that, is red, and Check says that it is under or over its range. Drag the slider to end the fault, or press **Mend all** and it gives what it did before. A signal that begins at 0 has
 nothing under it, as 0 is a real value. A thermometer is shorted under its range and broken over it.
 
 ## The graph
@@ -259,6 +270,9 @@ A whole test for the demo is in `examples/demo/test-pump.json`: press **Load…*
   **Ctrl** one more. Without the mouse, **Alt** with an arrow key moves what is picked.
 - **Take off** with ✕, or with **Remove step** what is picked. **Put them back** brings back what you took off last.
 
+**A result counts until something is changed.** When the drawing, the test or the Settings were changed since it ran, the card says so and the ticks are gone: it counts as not run.
+Run it again, or put the change to the test back and the result counts again.
+
 The card has up to 15 steps. With 15 you go on in Manage, where [a test](#the-tests-of-a-project) can be as long as you like. A longer test is only followed in the card, with the
 step at work in sight, and **Open in Manage** leads to it.
 
@@ -283,22 +297,34 @@ name.
 
 ## The tests of a project
 
-**Manage ▸ Tests** has every test, with how it went last. The one you pick is open at the right as a table, and is the same test as under
-**Script** on Live.
+**Manage ▸ Tests** has every test at the left, with how many steps it has and how its last run went. The one you pick is open in the middle: the same test, with the
+same steps, as under **Script** on Live, but with room for the time, a note and the last run of each step, and for as many steps as you like. At the right stand
+all the blocks to add a step from.
 
 Try it on the demo project. Its tests are in `examples/demo/tests-pump.json`, and those of its PLC in
 `examples/demo/tests-plc.json`.
 
 1. Open **Manage**, choose **Tests** and press **Load…**. The three tests of the file are there.
 2. Press **Run all**. They run without the page, one after the other, and you can go on working. **Stop test** ends them.
-3. Each one says **passed** or **failed**. Pick one to read what it found at each step.
+3. Each one says **passed** or **failed**. Pick one to read what it found at each step. **Go to** leads from a step that failed to its device on the page.
+4. Click the number of the check `-K01 = ON` of a test, then **= ON** at the right, and type `H01`. The new step lands after the one you picked.
+
+What the list says of a test:
+
+| Last run | Means |
+| --- | --- |
+| **passed**, **failed** | It ran, and nothing was changed since |
+| **outdated** | The drawing, the test or the Settings were changed since it ran. It counts as not run; point at it to read which, and how it went then |
+| **stopped** | You stopped it. It counts as not run |
+| **not run** | It never ran, or it could not run with the others: point at it to read why |
 
 - **New**, **Copy** and **Delete** do what they say. **Run test** runs the one that is open.
-- **Click a cell** to pick it and again to change it: what is done, to what, the value, the time, the note. A time reads
-  `within 200 ms, for 500 ms`: it has so long to come true, and is to stay so. A value of a check reads `on`, `above 5` or `below 5`.
-- **Add for** takes any device, channel, wire or supply by its name and offers the steps that fit it, faults too: cut a wire, weld a
-  contactor, take a supply away.
-- **Drag a row** to move a step, or use **Move up** and **Move down**.
+- **Run all** runs every test that can run. One that cannot, because it has no steps, names a device that is not there or has the name of another, holds up none of the
+  rest. It counts as not run, and says why.
+- **Steps** are added, changed, moved and taken off as [in the card](#add-change-move-take-off). A device is found by typing its tag. Several are picked with **Shift** and
+  **Ctrl**, and moved or removed together.
+- **A note:** point at a step and click **Add a note**. It is given back with the result.
+- **The blocks** stay open until you close them with ✕. **Add step** brings them back.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
 
@@ -327,7 +353,8 @@ otherwise it says so, with **Begin again**.
 ## Results
 
 **Manage ▸ Results** has a line for each run, of one test or of all: when it was, how it went, which revision the drawing had, and whether the
-drawing was changed since. Pick one to read its steps and what was found. The last 50 are kept.
+drawing, a test or the Settings were changed since. One from before a change is **outdated**, with how it went then. Pick one to read its steps, what was found, and
+which tests did not run and why. The last 50 are kept.
 
 **Compare with** an earlier run says what is different: which tests now fail, now pass, fail elsewhere, are new or are gone. Do that after a
 change of the drawing.

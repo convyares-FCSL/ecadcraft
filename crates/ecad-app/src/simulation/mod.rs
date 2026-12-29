@@ -7,10 +7,10 @@
 //!   says so ([`App::feed_at_once`]). Leaving it, closing the project or **Stop** ends the trial, and nothing of it
 //!   stays. While there is one the engine refuses every change of the project.
 //! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
-//!   selected and nothing is drawn.
+//!   selected and nothing is drawn. What gives a value has a [`slider`] on the page.
 //! - What a device does that the drawing does not say it of is given by a person ([`kind`]).
 //! - The line over the page ([`bar`]) says what goes on; the cards at the right ([`panel`]) are **Operate** and **Watch** ([`lists`]),
-//!   a test built step by step ([`script`], of ready-made [`blocks`], shown as a [`step_list`]) and what is wrong ([`check`]); the
+//!   a test built step by step ([`script`], of ready-made [`blocks`], shown as a [`step_list`]; how it went is said by [`stands`]) and what is wrong ([`check`]); the
 //!   [`graph`] at the foot of the page has what things did over time.
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
 //!   its clock.
@@ -33,6 +33,8 @@ mod ribbon;
 pub(crate) mod scene;
 pub mod script;
 mod sentence;
+mod slider;
+mod stands;
 mod step_list;
 mod steps;
 pub(crate) mod words;
@@ -128,6 +130,8 @@ pub struct Simulation {
     colours: Option<((u64, &'static str), BTreeMap<PotentialId, Color>)>,
     /// The drawing whose objects are left out of every pick.
     left_out: Option<(u64, u64)>,
+    /// The drawing and the settings as they are now, for what a test ran on.
+    today: Option<stands::Today>,
     now: Now,
 }
 
@@ -162,6 +166,7 @@ impl Default for Simulation {
             looks: None,
             colours: None,
             left_out: None,
+            today: None,
             now: Now::default(),
         }
     }
@@ -306,6 +311,7 @@ impl App {
         let there = self.trial(|_, _| ()).is_some();
         self.read_kept();
         self.hold_tests();
+        self.read_today();
         self.manage_goes_on(ctx);
         self.ask_about_tests(ctx);
         self.give_a_kind(ctx);
@@ -462,6 +468,9 @@ impl App {
 
     /// Ends the trial. What the graph has of it stays until the next one begins.
     pub(crate) fn stop_simulation(&mut self) {
+        if self.simulation.now.is_testing {
+            self.stop_test();
+        }
         let rows = self.simulation_view().graph;
         if let Some(over) = self.trial(|_, t| t.recorded(&rows)) {
             self.simulation.graph.over = over;
@@ -479,6 +488,7 @@ impl App {
             speed: was.speed,
             step_ms: was.step_ms,
             left_out: was.left_out,
+            today: was.today,
             panel: was.panel,
             script: script::Editor { at: None, ..was.script },
             graph: was.graph,
@@ -515,7 +525,8 @@ impl App {
             return;
         }
         self.go_where_manage_leads();
-        self.simulation_mouse(ui, page_rect);
+        let is_slider = self.slide(ui, page_rect);
+        self.simulation_mouse(ui, page_rect, is_slider);
         self.release_held(ui.ctx());
         self.outline_at_rest(ui, page_rect);
         let moves = self.paint_simulation(ui, page_rect);
@@ -579,13 +590,16 @@ impl App {
             [f64::from(size.x) / xf.scale, f64::from(size.y) / xf.scale]
         };
         let shows = self.simulation.shows;
-        let beside = self.trial(|_, t| scene::beside(t, &picture.symbols)).unwrap_or_default();
+        let is_near = slider::fits(xf.scale);
+        let read = |t: &Trial| (scene::beside(t, &picture.symbols), if is_near { slider::handles(t, &picture.symbols) } else { Vec::new() });
+        let (beside, handles) = self.trial(|_, t| read(t)).unwrap_or_default();
         let Ok(st) = self.cad.session.state() else { return false };
         let given = scene::Given {
             page,
             drawing: (&st.doc, st.uid, st.revision),
             picture: &picture,
             beside: &beside,
+            handles: &handles,
             colours: self.simulation.colours.as_ref().map(|(_, c)| c).unwrap_or(&NO_COLOURS),
             sheet,
             potentials: shows.potentials,
@@ -597,7 +611,7 @@ impl App {
         let made = scene::Scene::of(self.simulation.scene.take(), &given);
         let painter = ui.painter_at(rect.intersect(page_rect));
         let now = paint::Moment { circuit_ms: self.simulation.now.ms, window_s: ui.ctx().input(|i| i.time), flow: shows.flow };
-        paint::paint(&painter, &xf, sheet, &made, (&picture, looks), now);
+        paint::paint(&painter, &xf, sheet, &made, (&picture, looks), (now, &self.simulation.mouse.hands));
         if let Some(at) = self.simulation.mouse.on_symbol(&picture) {
             paint::outline(&painter, &xf, sheet, &at);
         }

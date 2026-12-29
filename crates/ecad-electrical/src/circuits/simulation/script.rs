@@ -47,7 +47,7 @@ pub use ground::{Drawing, Fixed, Ground};
 pub use json::Given;
 pub(super) use json::{ID, Words, plain, step as read_step, write_thing};
 pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
-pub use set::{MOST_TESTS, SetOutcome, SetOutcomeFormat, SetRunner, TestSet};
+pub use set::{MOST_TESTS, NotRun, SetOutcome, SetOutcomeFormat, SetRunner, TestSet};
 
 use std::collections::BTreeMap;
 

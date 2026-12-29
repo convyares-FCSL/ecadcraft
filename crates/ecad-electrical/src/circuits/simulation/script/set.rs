@@ -5,6 +5,7 @@
 //! - Everything in it is held against the circuit before the first test runs.
 //! - Each test begins anew. One that fails does not stop the rest.
 //! - A test is known by its name, so that no two have the same.
+//! - Whoever runs those that can run of several says of each other one why it did not ([`NotRun`]). It never counts as passed.
 
 use std::collections::BTreeSet;
 
@@ -13,10 +14,12 @@ use serde_json::Value;
 
 use super::super::model::Figures;
 use super::super::run::Run;
+use super::super::said::Said;
 use super::super::setup::{Basis, GivenSetup, Setup};
 use super::json::{Read, Written};
 use super::strict;
 use super::{Given, Ground, Outcome, Refusal, Runner, Script, both};
+use crate::checks::Sentence;
 
 /// The most tests in one file.
 pub const MOST_TESTS: usize = 200;
@@ -64,6 +67,28 @@ pub struct SetOutcome {
     #[serde(default, skip_serializing_if = "Setup::is_usual")]
     pub setup: Setup,
     pub tests: Vec<Outcome>,
+    /// Those that were to run with them and could not.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_run: Vec<NotRun>,
+}
+
+/// A test that was to run with others and could not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotRun {
+    /// Its name.
+    pub test: String,
+    /// All that is in its way.
+    pub why: Vec<String>,
+    /// What each of `why` says, for a screen in another language.
+    #[serde(skip)]
+    pub said: Vec<Said>,
+}
+
+impl NotRun {
+    pub fn new(test: &str, why: Vec<Sentence>) -> NotRun {
+        NotRun { test: test.to_string(), why: why.iter().map(Sentence::english).collect(), said: why.into_iter().map(Said::from).collect() }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,7 +238,7 @@ impl SetRunner {
     /// What came of those that are done.
     pub fn outcome(&self) -> SetOutcome {
         let passed = self.outcomes.iter().filter(|o| o.passed).count();
-        SetOutcome { format: SetOutcomeFormat::One, passed, setup: self.setup.clone(), tests: self.outcomes.clone() }
+        SetOutcome { format: SetOutcomeFormat::One, passed, setup: self.setup.clone(), tests: self.outcomes.clone(), not_run: Vec::new() }
     }
 
     /// Runs the rest of them.

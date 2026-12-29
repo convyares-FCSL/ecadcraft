@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::run::Then;
-use ecad_electrical::circuits::simulation::script::{Noted, Wrong};
+use ecad_electrical::circuits::simulation::script::Wrong;
 use ecad_electrical::circuits::simulation::setup::{Breakers, Follower, Place, Setting, Setup};
 use ecad_electrical::devices::supply;
 use ecad_model::naming::words::{Word, flag};
@@ -215,7 +215,7 @@ impl Form {
         Form {
             supply: None,
             supply_refused: None,
-            start: StepTable::of_start(salts[0]),
+            start: StepTable::new(salts[0]),
             sensors,
             sensors_table: plain_table(salts[1], "sensors", en!("simulation.settings.sensors_empty")),
             new_sensor: [None, None],
@@ -234,10 +234,9 @@ impl Form {
         }
         self.wrong = reading.drawn.wrong_setup(setup);
         let at = |place: Place| self.wrong.iter().find(|(of, _)| *of == place).map(|(_, why)| said(&why.sentence()));
-        let start: Vec<Noted> = setup.start.iter().cloned().map(Noted::from).collect();
-        let wrong = (0..start.len()).map(|i| at(Place::Start(i))).collect();
+        let wrong = (0..setup.start.len()).map(|i| at(Place::Start(i))).collect();
         self.sensors.wrong = (0..setup.sensors.len()).map(|i| at(Place::Sensor(i))).collect();
-        self.start.set(&start, wrong, Vec::new(), reading, true);
+        self.start.set(&setup.start, wrong, reading);
         self.sensors.rows.clone_from(&setup.sensors);
         self.sensors.keys = (0..setup.sensors.len()).collect();
         self.sensors.reading = Some(reading.clone());
@@ -292,10 +291,10 @@ impl Form {
     pub(super) fn start(&mut self, ui: &mut egui::Ui) -> Option<Setup> {
         let breakers = self.breakers(ui);
         ui.add_space(space::S);
-        let changed = self.start.show(ui, true);
+        let changed = self.start.show(ui);
         ui.add_space(space::S);
         let Some(start) = self.start.tools(ui).or(changed) else { return breakers };
-        Some(Setup { start: start.into_iter().map(|n| n.step).collect(), ..self.setup() })
+        Some(Setup { start, ..self.setup() })
     }
 
     /// How all breakers and disconnects stand at the start. The project says nothing where they are on, as is usual; a test only where it

@@ -165,7 +165,7 @@ impl Drawn {
         Runner::new(self.run().circuit(), &Setup::default(), whole, &self.rest.named).map(|_| ())
     }
 
-    fn check_kinds(&self, kinds: &[GivenKind]) -> Result<(), Refusal> {
+    pub(super) fn check_kinds(&self, kinds: &[GivenKind]) -> Result<(), Refusal> {
         let wrong = wrong_kinds(&self.doc, kinds);
         if wrong.is_empty() { Ok(()) } else { Err(refused_kinds(wrong)) }
     }

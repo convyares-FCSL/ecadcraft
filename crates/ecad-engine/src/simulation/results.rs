@@ -5,14 +5,16 @@
 //! - The last [`MOST_RESULTS`] of a project are kept, and no more of them than [`MOST_BYTES`]: the oldest go first. One that is larger
 //!   alone is there until the program ends.
 //! - One thread reads and writes, in the order asked, so that no frame waits for the disk ([`Store`]).
-//! - A result says which drawing it is of ([`DrawingAt`]), so that one can tell whether it was changed since.
+//! - **What it is of** ([`TestAt`]): the drawing, the settings and the test itself as they were when it began. Changed since, each of the three
+//!   makes it one that says nothing any more of how things are ([`TestAt::changed`]). Put back as it was, it counts again.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::script::{Outcome, SetOutcome};
+use ecad_electrical::circuits::simulation::script::{NotRun, Outcome, Script, SetOutcome};
+use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::releases::revisions;
 use ecad_store::disk;
 use serde::{Deserialize, Serialize};
@@ -45,9 +47,17 @@ impl Came {
         }
     }
 
-    /// Whether every test passed.
+    /// The tests that were to run and could not.
+    pub fn not_run(&self) -> &[NotRun] {
+        match self {
+            Came::One(_) => &[],
+            Came::Set(set) => &set.not_run,
+        }
+    }
+
+    /// Whether every test ran and passed.
     pub fn passed(&self) -> bool {
-        self.tests().iter().all(|t| t.passed)
+        self.not_run().is_empty() && self.tests().iter().all(|t| t.passed)
     }
 
     /// It as a person reads it, in a file.
@@ -69,14 +79,80 @@ pub struct DrawingAt {
     pub head: u64,
 }
 
+/// What a test, or the settings, do to a circuit, as a number: two that do the same have the same. Names of tests, notes and ids make no
+/// difference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mark(u64);
+
+impl Mark {
+    /// Of a test, without the settings.
+    pub fn of_test(script: &Script) -> Mark {
+        let mut bare = Script { test: String::new(), notes: None, ..script.without_ids() };
+        bare.steps.iter_mut().for_each(|noted| noted.note = None);
+        // The hash FNV-1a, that is the same in every version of the program.
+        let text = bare.to_json().unwrap_or_default();
+        Mark(text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)))
+    }
+
+    /// Of the settings of a project.
+    pub fn of_settings(setup: &Setup) -> Mark {
+        Mark::of_test(&Script { test: String::new(), notes: None, repeat: 1, setup: setup.clone(), steps: Vec::new() })
+    }
+}
+
+/// What was changed since a test ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Since {
+    Drawing,
+    Test,
+    Settings,
+}
+
+/// What a test ran on, or would run on now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestAt {
+    pub drawing: DrawingAt,
+    pub settings: Mark,
+    pub test: Mark,
+}
+
+impl TestAt {
+    /// What was changed from this to `now`, the drawing before the rest: with it the names in a test can change too. `None`: nothing.
+    pub fn changed(&self, now: &TestAt) -> Option<Since> {
+        if self.drawing != now.drawing {
+            Some(Since::Drawing)
+        } else if self.test != now.test {
+            Some(Since::Test)
+        } else {
+            (self.settings != now.settings).then_some(Since::Settings)
+        }
+    }
+}
+
+/// What tests are run on, taken as they begin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RanOn {
+    /// The revision, as the title block has it.
+    pub revision: String,
+    pub drawing: DrawingAt,
+    pub settings: Mark,
+    /// Of each test.
+    pub tests: Vec<Mark>,
+}
+
+impl RanOn {
+    /// What the test at `place` ran on.
+    pub fn test(&self, place: usize) -> Option<TestAt> {
+        Some(TestAt { drawing: self.drawing.clone(), settings: self.settings, test: *self.tests.get(place)? })
+    }
+}
+
 /// A run of one test or several.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ran {
     /// When it was over, in milliseconds since 1970.
     pub when_ms: u64,
-    /// The revision, as the title block has it.
-    pub revision: String,
-    pub drawing: DrawingAt,
+    pub on: RanOn,
     pub came: Came,
 }
 
@@ -87,8 +163,14 @@ impl Project {
     }
 
     /// The revision the drawing has now, as its title block shows it.
-    pub fn revision_shown(&self) -> String {
+    fn revision_shown(&self) -> String {
         revisions::rev_box(self.ledger.document(), revisions::is_pending(&self.ledger))
+    }
+
+    /// What `tests` run on now, with `settings`.
+    pub fn tests_on(&self, tests: &[Script], settings: &Setup) -> RanOn {
+        let tests = tests.iter().map(Mark::of_test).collect();
+        RanOn { revision: self.revision_shown(), drawing: self.drawing_at(), settings: Mark::of_settings(settings), tests }
     }
 }
 
@@ -202,7 +284,28 @@ mod tests {
     fn ran(when_ms: u64, name: &str) -> Arc<Ran> {
         let outcome =
             Outcome { format: OutcomeFormat::One, test: name.into(), passed: true, took_ms: 1, setup: None, steps: Vec::new(), notices: Vec::new() };
-        Arc::new(Ran { when_ms, revision: "A".into(), drawing: DrawingAt { branch: "main".into(), head: 7 }, came: Came::One(outcome) })
+        let drawing = DrawingAt { branch: "main".into(), head: 7 };
+        let on = RanOn { revision: "A".into(), drawing, settings: Mark::of_settings(&Setup::default()), tests: vec![Mark(1)] };
+        Arc::new(Ran { when_ms, on, came: Came::One(outcome) })
+    }
+
+    #[test]
+    fn a_test_ran_on_the_drawing_the_test_and_the_settings_and_names_and_notes_change_nothing() {
+        let test = |steps: &str| Script::from_json(&format!(r#"{{ "format": "ecad-test/1", "test": "a", "steps": [{steps}] }}"#)).unwrap();
+        let on = |head: u64, test: &Script, settings: &str| TestAt {
+            drawing: DrawingAt { branch: "main".into(), head },
+            settings: Mark::of_settings(&Setup::from_json(settings).unwrap()),
+            test: Mark::of_test(test),
+        };
+        let own = test(r#"{ "wait_ms": 5 }"#);
+        let ran = on(7, &own, "{}");
+        let noted = Script { test: "b".into(), notes: Some("why".into()), ..test(r#"{ "wait_ms": 5, "note": "a while" }"#) };
+        assert_eq!(ran.changed(&on(7, &noted, "{}")), None);
+        assert_eq!(ran.changed(&on(8, &own, "{}")), Some(Since::Drawing));
+        assert_eq!(ran.changed(&on(7, &test(r#"{ "wait_ms": 6 }"#), "{}")), Some(Since::Test));
+        assert_eq!(ran.changed(&on(7, &own, r#"{ "figures": { "coil_pulls_in_ms": 40 } }"#)), Some(Since::Settings));
+        // Put back as it was.
+        assert_eq!(ran.changed(&on(7, &test(r#"{ "wait_ms": 5 }"#), "{}")), None);
     }
 
     #[test]

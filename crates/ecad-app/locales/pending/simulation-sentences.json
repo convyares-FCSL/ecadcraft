@@ -234,7 +234,9 @@
     "simulation.words.movement": "movement",
     "simulation.words.curve": "curve",
     "simulation.words.timing": "timing",
-    "simulation.words.reset": "way to reset"
+    "simulation.words.reset": "way to reset",
+    "simulation.said.it_has_no_steps_yet": "it has no steps yet",
+    "simulation.said.another_test_has_this_name": "another test has this name"
   },
   "de": {
     "simulation.said.it_is_not_known_what_it_does_in": "Was es in einer Schaltung tut, ist nicht bekannt, daher lässt es nichts durch. Mit dem mitgelieferten Symbol dessen zeichnen, was es ist; braucht es eine Versorgung, sind seine Anschlüsse mit + und - bezeichnet. Für einen Versuch lässt sich seine Art auch angeben",
@@ -471,7 +473,9 @@
     "simulation.words.movement": "Bewegung",
     "simulation.words.curve": "Kennlinie",
     "simulation.words.timing": "Zeitverhalten",
-    "simulation.words.reset": "Quittierung"
+    "simulation.words.reset": "Quittierung",
+    "simulation.said.it_has_no_steps_yet": "er hat noch keine Schritte",
+    "simulation.said.another_test_has_this_name": "ein anderer Test heißt so"
   },
   "fr": {
     "simulation.said.it_is_not_known_what_it_does_in": "On ne sait pas ce qu'il fait dans un circuit, il ne laisse donc rien passer. Dessinez-le avec le symbole fourni de ce qu'il est ; s'il lui faut une alimentation, ses points sont marqués + et -. Pour un essai, sa nature peut aussi être indiquée",
@@ -708,6 +712,8 @@
     "simulation.words.movement": "mouvement",
     "simulation.words.curve": "courbe",
     "simulation.words.timing": "type de temporisation",
-    "simulation.words.reset": "réarmement"
+    "simulation.words.reset": "réarmement",
+    "simulation.said.it_has_no_steps_yet": "il n'a pas encore d'étapes",
+    "simulation.said.another_test_has_this_name": "un autre test porte ce nom"
   }
 }

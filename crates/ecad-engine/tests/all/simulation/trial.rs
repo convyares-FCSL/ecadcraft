@@ -553,6 +553,40 @@ fn a_test_follows_its_device_and_says_when_it_is_deleted() {
     assert_eq!(Batch::one(drawn(&mut s), &before, &none).err(), Some(gone));
 }
 
+/// Of several tests every one runs that can, and of each other one it is said why it did not.
+#[test]
+fn a_bad_test_holds_up_none_of_the_others() {
+    use ecad_electrical::circuits::simulation::script::Script;
+    use ecad_electrical::circuits::simulation::setup::Setup;
+    use ecad_engine::simulation::batch::Batch;
+    use ecad_engine::simulation::drawn::Drawn;
+    let mut s = Starter::drawn(0x5e);
+    let start = ecad_electrical::devices::tags::tag_shown_of(&s.h.doc(), s.start).unwrap();
+    let test = |name: &str, steps: serde_json::Value| {
+        Script::from_json(&json!({"format": "ecad-test/1", "test": name, "steps": steps}).to_string()).unwrap()
+    };
+    let press = |what: &str| json!([{"do": "press", "what": what}]);
+    let tests = [
+        test("first", press(&start)),
+        test("nothing", json!([])),
+        test("gone", press("-S99")),
+        test("twin", press(&start)),
+        test("twin", json!([{"wait_ms": 5}])),
+        test("last", json!([{"wait_ms": 5}])),
+    ];
+    let drawn = Drawn::new(s.h.p(|p| p.ledger.shared()), None, &[]);
+    let mut batch = Batch::all(drawn, &tests, &Setup::default());
+    let came = (0..100).find_map(|_| batch.go_on(std::time::Duration::from_millis(50)).unwrap()).expect("they end");
+    assert_eq!(came.tests().iter().map(|t| (t.test.as_str(), t.passed)).collect::<Vec<_>>(), [("first", true), ("last", true)]);
+    let why: Vec<(&str, &str)> = came.not_run().iter().map(|t| (t.test.as_str(), t.why[0].as_str())).collect();
+    let twice = ("twin", "another test has this name");
+    let unknown = ("gone", "step 1: nothing is called -S99, or more than one thing is");
+    assert_eq!(why, [("nothing", "it has no steps yet"), unknown, twice, twice]);
+    assert!(!came.passed(), "one that did not run is no pass");
+    // The file of it has them too.
+    assert!(came.to_json().unwrap().contains("it has no steps yet"));
+}
+
 /// What went wrong is written at every step, with from when to when, and stays until it is cleared.
 #[test]
 fn what_went_wrong_is_kept_with_its_times_until_it_is_cleared() {

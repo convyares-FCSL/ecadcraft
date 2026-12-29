@@ -7,6 +7,8 @@
 //!   where it goes; a check goes alone.
 //! - **A step is moved** by the dots at its left, or with Alt and an arrow key. A bar lands between two blocks, a check anywhere.
 //! - While a test runs nothing can be changed: the mark of the step stands where its dots were, so that nothing jumps.
+//! - **Two widths.** In a card the time of a check stands at the right of its row. Wide ([`Look::is_wide`]), the time, the note and what came of the
+//!   last run have columns of their own ([`heads`]), and the note is typed there.
 //! - It knows no circuit: whoever shows it says what is wrong with a step and what was found, and does what is asked ([`Did`]).
 
 use std::collections::BTreeSet;
@@ -52,6 +54,12 @@ const WORD_GAP: f32 = 5.0;
 /// The dots of a grip.
 const DOT_R: f32 = 0.9;
 const DOT_GAP: f32 = 4.0;
+/// Where the columns of a wide one begin, as parts of its width, and the least room of the last.
+const TIME_PART: f32 = 0.38;
+const NOTE_PART: f32 = 0.58;
+const LAST_W: f32 = 118.0;
+/// What the note of a step is called while it is typed.
+const NOTE: &str = "note";
 /// How near the edge of the list a drag scrolls it, and how fast.
 const SCROLL_NEAR: f32 = 24.0;
 const SCROLL_BY: f32 = 8.0;
@@ -80,6 +88,45 @@ pub(super) struct Look<'a> {
     pub(super) ran_ms: u64,
     pub(super) can_change: bool,
     pub(super) slot: Option<&'a Slot>,
+    /// With columns.
+    pub(super) is_wide: bool,
+    /// The page is beside it: a click there can say what a step is about, and what is off can be asked about there.
+    pub(super) has_page: bool,
+}
+
+/// Where the columns of a wide list stand.
+#[derive(Debug, Clone, Copy)]
+struct Columns {
+    time: f32,
+    note: f32,
+    last: f32,
+}
+
+impl Columns {
+    /// Of a list `width` wide that begins at `left`.
+    fn of(left: f32, width: f32) -> Columns {
+        let last = left + width - OFF_W - LAST_W;
+        Columns { time: left + width * TIME_PART, note: (left + width * NOTE_PART).min(last), last }
+    }
+}
+
+/// The titles over the columns of a wide list.
+pub(super) fn heads(ui: &mut egui::Ui, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, size::CONTROL_SMALL), Sense::hover());
+    let at = Columns::of(rect.left(), width);
+    let all = [
+        (rect.left() + WORDS_X, tr!("simulation.step.do_and_expect")),
+        (at.time, tr!("simulation.steps.time")),
+        (at.note, tr!("simulation.script.note")),
+        (at.last, tr!("simulation.tests.last")),
+    ];
+    for (n, (x, words)) in all.into_iter().enumerate() {
+        let place = Rect::from_min_max(pos2(x, rect.top()), pos2(all.get(n + 1).map_or(rect.right(), |next| next.0), rect.bottom()));
+        let r = ui.interact(place, ui.scope_id().with(("head", n)), Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ColumnHeader, true, words));
+        let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL);
+        ui.painter().text(place.left_center(), Align2::LEFT_CENTER, words, font, ecad_widgets::color(ecad_widgets::SHELL.text_2));
+    }
 }
 
 /// What a person did to the steps.
@@ -91,6 +138,8 @@ pub(super) enum Did {
     Slot(usize),
     /// The step that waits was, by its name.
     Named(String),
+    /// Its list was closed, and nothing picked.
+    NotNamed,
     /// What else can be expected there is asked for.
     Expects(usize),
     GoTo(usize),
@@ -118,8 +167,11 @@ pub(super) struct List {
     /// What else can be expected at a step, while that list is open.
     pub(super) expects: Option<(usize, Vec<(Block, Step)>)>,
     drag: Option<Drag>,
-    /// The height each block had, by its first step.
+    /// The height each block had, by its first step, and the width they had.
     heights: Vec<f32>,
+    width: f32,
+    /// It was shown beside the page.
+    has_page: bool,
     /// Where each step stands in this frame.
     rows: Vec<Rect>,
     /// A step was clicked in this frame: the keys are for the list then.
@@ -335,7 +387,7 @@ fn device_words(name: &str) -> &str {
 impl List {
     /// Forgets what was picked and typed: another test is shown, or it was changed from elsewhere.
     pub(super) fn forget(&mut self) {
-        *self = List { heights: Vec::new(), ..List::default() };
+        *self = List::default();
     }
 
     fn width_of(&self, ui: &egui::Ui, look: &Look<'_>, i: usize, part: &Part) -> f32 {
@@ -350,8 +402,12 @@ impl List {
     }
 
     /// Where the parts of the step at `i` stand between `from` and `to`, with the middle of the first line at `middle`. The time of a check is at the
-    /// right, on a line of its own where the first has no room for it.
-    fn lay(&self, ui: &egui::Ui, look: &Look<'_>, i: usize, (left, right): (&[Part], &[Part]), [from, to]: [f32; 2], middle: f32) -> Laid {
+    /// right, on a line of its own where the first has no room for it, or in its `column`.
+    fn lay(
+        &self, ui: &egui::Ui, look: &Look<'_>, i: usize, (left, right): (&[Part], &[Part]), ([from, end], column): ([f32; 2], Option<[f32; 2]>),
+        middle: f32,
+    ) -> Laid {
+        let to = column.map_or(end, |[begin, _]| begin - space::M);
         let mut at = pos2(from, middle);
         let mut out = Laid { left: Vec::new(), right: Vec::new(), height: ROW_H };
         for part in left {
@@ -364,7 +420,18 @@ impl List {
         }
         let widths: Vec<f32> = right.iter().map(|part| self.width_of(ui, look, i, part)).collect();
         let whole = widths.iter().sum::<f32>() + WORD_GAP * widths.len().saturating_sub(1) as f32;
-        if !widths.is_empty() {
+        if let Some([from, to]) = column {
+            let (first, mut x) = (middle, from);
+            let mut y = first;
+            for width in widths {
+                if x > from && x + width > to {
+                    (x, y) = (from, y + MORE_H);
+                }
+                out.right.push((pos2(x, y), width));
+                x += width + WORD_GAP;
+            }
+            at.y = at.y.max(y);
+        } else if !widths.is_empty() {
             if at.x + whole > to {
                 at.y += MORE_H;
             }
@@ -385,12 +452,20 @@ impl List {
     pub(super) fn show(&mut self, ui: &mut egui::Ui, look: &Look<'_>) -> Option<Did> {
         let groups = groups(look.steps);
         self.picked.retain(|i| *i < look.steps.len());
+        if (self.width - ui.available_width()).abs() > 1.0 {
+            self.width = ui.available_width();
+            self.heights.clear();
+        }
         self.heights.resize(groups.len(), 0.0);
         self.rows = vec![Rect::NOTHING; look.steps.len()];
         if !look.can_change {
             (self.drag, self.typing, self.expects) = (None, None, None);
         }
-        let id = egui::Id::unique("ecad.simulation.steps");
+        // The card and Manage can both be drawn in the frame that leads from one to the other.
+        let id = egui::Id::unique(("ecad.simulation.steps", look.has_page));
+        if std::mem::replace(&mut self.has_page, look.has_page) != look.has_page {
+            (self.drag, self.typing, self.expects) = (None, None, None);
+        }
         let looked_at = look.looked_at();
         // A card that comes or grows under this one takes room from it while a test runs.
         let room = ui.clip_rect().height();
@@ -509,7 +584,8 @@ impl List {
         let (top, width) = (ui.cursor().min, ui.available_width());
         let middle = top.y + ROW_H / 2.0;
         let words_x = top.x + if is_check { CHECK_X } else { WORDS_X };
-        let bounds = [words_x, top.x + width - OFF_W];
+        let columns = look.is_wide.then(|| Columns::of(top.x, width));
+        let bounds = ([words_x, top.x + width - OFF_W], columns.map(|at| [at.time, at.note - space::M]));
         let laid = self.lay(ui, look, i, (&left, &right), bounds, middle);
         let row = Rect::from_min_size(top, vec2(width, laid.height));
         if stand == Stand::AtWork || stand == Stand::Failed {
@@ -541,6 +617,11 @@ impl List {
         for (part, (at, width)) in left.iter().zip(&laid.left).chain(right.iter().zip(&laid.right)) {
             did = self.part(ui, look, i, (part, *at, *width), if matches!(part, Part::Words(_, false)) { quiet } else { ink }).or(did);
         }
+        if let Some(at) = columns {
+            let note = Rect::from_min_max(pos2(at.note, middle - BOX_H / 2.0), pos2(at.last - space::M, middle + BOX_H / 2.0));
+            did = self.note(ui, look, i, note, (own.hovered(), quiet)).or(did);
+            self.last_run(ui, look, i, (pos2(at.last, middle), stand));
+        }
         if look.can_change {
             let at = Rect::from_center_size(pos2(row.right() - OFF_W / 2.0, middle), vec2(OFF_W - space::XS, BOX_H));
             if tool(ui, at, Icon::Close, &tr!("simulation.script.remove", n = i + 1)) {
@@ -559,6 +640,72 @@ impl List {
         did
     }
 
+    /// The note of a step, or the field it is typed in.
+    fn note(
+        &mut self, ui: &mut egui::Ui, look: &Look<'_>, i: usize, place: Rect, (is_pointed, ink): (bool, ecad_model::palette::Color),
+    ) -> Option<Did> {
+        let own = look.steps.get(i)?.note.as_deref().unwrap_or_default();
+        let c32 = ecad_widgets::color;
+        if !look.can_change {
+            let galley = ecad_widgets::table::cells::fitted(ui, own, ui_type::BODY, c32(ink), place.width());
+            ui.painter().galley(pos2(place.left(), place.center().y - galley.size().y / 2.0), galley, c32(ink));
+            return None;
+        }
+        let name = tr!("simulation.step.note_of", n = i + 1);
+        let id = egui::Id::unique(("ecad.simulation.step.note", i));
+        if self.typing.as_ref().is_none_or(|(at, called, _)| (*at, *called) != (i, NOTE)) {
+            let edge = ecad_widgets::SHELL.line;
+            let r = if own.is_empty() {
+                empty_note(ui, i, place, is_pointed, &name)
+            } else {
+                let width = text_w(ui, own, false) + 2.0 * BOX_PAD;
+                let at = Rect::from_min_size(place.min, vec2(width.min(place.width()), place.height()));
+                let r = boxed(ui, ("note", i), at, own, (false, ink, edge), &name);
+                if width > place.width() { r.on_hover_text(own) } else { r }
+            };
+            if r.clicked() {
+                self.typing = Some((i, NOTE, own.to_string()));
+                ui.memory_mut(|m| m.request_focus(id));
+            }
+            return None;
+        }
+        let (.., typed) = self.typing.as_mut()?;
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place.expand2(vec2(0.0, (size::CONTROL_SMALL - BOX_H) / 2.0))));
+        let field = TextEntry::new(typed, &name).id(id).width(place.width()).show(&mut child);
+        if !field.lost_focus() {
+            return None;
+        }
+        let (.., typed) = self.typing.take()?;
+        if ui.input(|x| x.key_pressed(Key::Escape)) || typed.trim() == own {
+            return None;
+        }
+        let mut steps = look.steps.to_vec();
+        steps.get_mut(i)?.note = Some(typed.trim().to_string()).filter(|note| !note.is_empty());
+        Some(Did::Set(steps, self.picked.clone()))
+    }
+
+    /// What came of a step in the last run, in its column, with `at` in the middle of its left edge.
+    fn last_run(&self, ui: &mut egui::Ui, look: &Look<'_>, i: usize, (at, stand): (Pos2, Stand)) {
+        let s = ecad_widgets::SHELL;
+        let when = look.result(i).and_then(|r| r.at_ms).map(words::time).unwrap_or_default();
+        let (icon, ink, words) = match stand {
+            Stand::None | Stand::Ahead => return,
+            Stand::Done => (None, s.ok, when),
+            Stand::Failed => (Some(Icon::Close), s.error, tr!("simulation.script.not_ok").to_string()),
+            Stand::AtWork => (Some(Icon::Play), s.accent_text, tr!("simulation.tests.at_work").to_string()),
+        };
+        let mark = Rect::from_center_size(at + vec2(MARK / 2.0, 0.0), vec2(MARK, MARK));
+        match icon {
+            Some(icon) => ecad_widgets::icons::paint(ui.painter(), mark, icon, ecad_widgets::color(ink)),
+            None => tick(ui, mark, ecad_widgets::color(ink)),
+        }
+        let r = ui.interact(Rect::from_min_size(at - vec2(0.0, BOX_H / 2.0), vec2(LAST_W, BOX_H)), ui.scope_id().with(("last", i)), Sense::hover());
+        let done = if stand == Stand::Done { tr!("simulation.script.ok") } else { "" };
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{done} {words}").trim()));
+        let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY);
+        ui.painter().text(at + vec2(MARK + space::S, 0.0), Align2::LEFT_CENTER, &words, font, ecad_widgets::color(ink));
+    }
+
     /// The dots a step is moved by, or its mark once the test came there.
     fn grip(&mut self, ui: &mut egui::Ui, look: &Look<'_>, i: usize, (row, middle, stand, is_pointed): (Rect, f32, Stand, bool), id: egui::Id) {
         let s = ecad_widgets::SHELL;
@@ -570,6 +717,8 @@ impl List {
             Stand::AtWork => Some((Some(Icon::Play), s.accent_text)),
             Stand::None | Stand::Ahead => None,
         };
+        // A wide one has a column for it.
+        let mark = mark.filter(|_| !look.is_wide);
         let is_grip = look.can_change && (mark.is_none() || is_pointed);
         if let Some((icon, ink)) = mark.filter(|_| !is_grip) {
             let at = Rect::from_center_size(at.center(), vec2(MARK, MARK));
@@ -612,7 +761,7 @@ impl List {
             Part::Words(text, is_strong) => plain(ui, text, *is_strong),
             Part::Device(name) => {
                 if let Some(slot) = look.slot.filter(|slot| slot.step == i) {
-                    return picker(ui, slot, name, place);
+                    return picker(ui, slot, name, place, look.has_page);
                 }
                 if !look.can_change {
                     plain(ui, device_words(name), true);
@@ -896,13 +1045,15 @@ fn without_time(step: &Step, called: &str) -> Option<Step> {
 }
 
 /// The field a device is picked in, with its list.
-fn picker(ui: &mut egui::Ui, slot: &Slot, name: &str, place: Rect) -> Option<Did> {
+fn picker(ui: &mut egui::Ui, slot: &Slot, name: &str, place: Rect, has_page: bool) -> Option<Did> {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place.expand2(vec2(0.0, (size::CONTROL - BOX_H) / 2.0))));
     let says = tr!("simulation.step.device_of", n = slot.step + 1);
     let pick = PickSelect::new(&slot.list, name, device_words(name), &says).author_id("ecad.simulation.step.device").width(place.width());
-    match pick.open(!slot.is_open).show(&mut child).picked {
+    let shown = pick.open(!slot.is_open).show(&mut child);
+    match shown.picked {
         Some(Picked::Item(name) | Picked::Own(name)) => Some(Did::Named(name)),
-        None => None,
+        // Beside the page it can still be clicked there.
+        None => (!shown.open && !has_page).then_some(Did::NotNamed),
     }
 }
 
@@ -927,9 +1078,11 @@ fn below(ui: &mut egui::Ui, look: &Look<'_>, i: usize, [from, to]: [f32; 2]) -> 
                 if link(ui, &tr!("simulation.step.go_to", name = name)).clicked() {
                     did = Some(Did::GoTo(i));
                 }
-                let why = link(ui, tr!("simulation.why_off"));
-                if why.clicked() {
-                    did = Some(Did::Why(i, why.rect.left_bottom()));
+                if look.has_page {
+                    let why = link(ui, tr!("simulation.why_off"));
+                    if why.clicked() {
+                        did = Some(Did::Why(i, why.rect.left_bottom()));
+                    }
                 }
             });
         }
@@ -1004,6 +1157,21 @@ fn boxed(
     let style = if is_strong { ui_type::BODY_EMPHASIS } else { ui_type::BODY };
     let galley = ecad_widgets::table::cells::fitted(ui, text, style, c32(ink), at.width() - 2.0 * BOX_PAD + 1.0);
     ui.painter().galley(pos2(at.left() + BOX_PAD, at.center().y - galley.size().y / 2.0), galley, c32(ink));
+    r
+}
+
+/// Where a step has no note yet: the way to give it one, seen while its row `is_pointed` at.
+fn empty_note(ui: &mut egui::Ui, i: usize, at: Rect, is_pointed: bool, name: &str) -> Response {
+    let s = ecad_widgets::SHELL;
+    let c32 = ecad_widgets::color;
+    let r = ui.interact(at, ui.scope_id().with(("empty_note", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::Text);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    if is_pointed || r.hovered() || r.has_focus() {
+        let edge = Stroke::new(line::HAIRLINE_PX, c32(if r.hovered() || r.has_focus() { s.accent } else { s.line }));
+        ui.painter().rect(at, ecad_widgets::style::corner(radius::CHIP), c32(s.raised), edge, StrokeKind::Inside);
+        let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY);
+        ui.painter().text(at.left_center() + vec2(BOX_PAD, 0.0), Align2::LEFT_CENTER, tr!("simulation.step.add_note"), font, c32(s.text_3));
+    }
     r
 }
 

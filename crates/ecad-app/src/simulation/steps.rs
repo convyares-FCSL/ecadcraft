@@ -3,6 +3,7 @@
 //! # Semantics
 //! - It is for tests of up to [`MOST`] steps. With so many no more can be added here, and Manage goes on. A larger one is only followed, with the
 //!   step at work in sight.
+//! - Manage ▸ Tests has the same steps, wide ([`App::step_list`]), and the same buttons for them.
 //! - The steps are [`step_list`]'s, and what adds one is in [`super::pickers`].
 
 use std::collections::BTreeSet;
@@ -19,7 +20,8 @@ use eframe::egui::{self, Rect, RichText, pos2, vec2};
 use super::check;
 use super::pickers::MOST;
 use super::script::{Kept, Tab, Wrong};
-use super::step_list::{Did as Step, Look};
+use super::stands::Stands;
+use super::step_list::{self, Did as Step, Look};
 use super::words;
 use crate::commands::ribbon::SimulationRun;
 use crate::shell::Tab as ShellTab;
@@ -69,44 +71,21 @@ enum Did {
     Save(Kept),
 }
 
-/// How the test stands.
-enum Stands {
-    NotRun,
-    Running { at: usize },
-    Passed,
-    Failed { at: usize },
-    Stopped { at: usize },
-}
-
-/// The steps of `outcome` that were done, and where the first is that failed.
-fn went(outcome: &Outcome) -> (usize, Option<usize>) {
-    let done = outcome.steps.iter().take_while(|s| s.ok.is_some()).count();
-    (done, outcome.steps.iter().position(|s| s.ok == Some(false)))
+/// The steps of `outcome` that were done.
+fn done(outcome: &Outcome) -> usize {
+    outcome.steps.iter().take_while(|s| s.ok.is_some()).count()
 }
 
 impl App {
-    fn test_stands(&self) -> Stands {
-        let editor = &self.simulation.script;
-        let steps = editor.script().steps.len().max(1);
-        if let Some(at) = editor.at {
-            return Stands::Running { at };
-        }
-        let Some(outcome) = &editor.outcome else { return Stands::NotRun };
-        match went(outcome) {
-            _ if outcome.passed => Stands::Passed,
-            (_, Some(at)) => Stands::Failed { at: at % steps },
-            (done, None) => Stands::Stopped { at: done % steps },
-        }
-    }
-
     /// What the header of the card says: how the test stands, or its name.
     pub(super) fn script_says(&self) -> String {
         let editor = &self.simulation.script;
-        match self.test_stands() {
-            Stands::NotRun if editor.script().steps.len() > MOST => tr!("simulation.step.count", n = editor.script().steps.len()),
-            Stands::NotRun => tr!("simulation.step.count_of", n = editor.script().steps.len(), most = MOST),
+        let stands = self.open_stands();
+        match stands {
+            Stands::NotRun { .. } if editor.script().steps.len() > MOST => tr!("simulation.step.count", n = editor.script().steps.len()),
+            Stands::NotRun { .. } => tr!("simulation.step.count_of", n = editor.script().steps.len(), most = MOST),
             Stands::Running { at } => tr!("simulation.script.at", step = at + 1, of = editor.script().steps.len()),
-            Stands::Passed => tr!("simulation.results.passed").to_string(),
+            Stands::Passed | Stands::Outdated { .. } => stands.word().to_string(),
             Stands::Failed { at } => tr!("simulation.script.failed_at", step = at + 1),
             Stands::Stopped { at } => tr!("simulation.script.stopped", step = at + 1),
         }
@@ -145,10 +124,14 @@ impl App {
             Some(Did::Open(place)) => self.open_test(place),
             Some(Did::New) => self.run_of_tests(SimulationRun::NewTest),
             Some(Did::Steps(did)) => self.do_to_steps(did),
+            Some(Did::Blocks(_)) if self.manage_shown() => {
+                let blocks = &mut self.simulation.manage.tests.blocks;
+                (blocks.is_closed, blocks.is_asked) = (false, true);
+            }
             Some(Did::Blocks(button)) => self.open_blocks(button, ui.ctx()),
             Some(Did::Remove) => {
                 let editor = &self.simulation.script;
-                let which = super::step_list::with_checks(&editor.script().steps, &editor.list.picked);
+                let which = step_list::with_checks(&editor.script().steps, &editor.list.picked);
                 self.do_to_steps(Step::Remove(which));
             }
             Some(Did::PutBack) => {
@@ -200,6 +183,7 @@ impl App {
                 let thing = self.thing_named(&name);
                 self.fill_slot(thing);
             }
+            Step::NotNamed => self.fill_slot(None),
             Step::Expects(place) => {
                 let what = self.simulation.script.script().steps.get(place).and_then(|noted| noted.step.what().cloned());
                 let thing = what.and_then(|what| self.circuit(|_, t| t.thing_held(&what))).flatten();
@@ -210,7 +194,11 @@ impl App {
             }
             Step::GoTo(place) => {
                 if let Some(thing) = self.thing_at_step(place) {
-                    self.go_to_thing(thing);
+                    if self.manage_shown() {
+                        self.go_to_drawn_thing(thing);
+                    } else {
+                        self.go_to_thing(thing);
+                    }
                 }
             }
             Step::Why(place, at) => {
@@ -299,16 +287,23 @@ impl App {
     }
 
     /// How the test stands, in one line.
-    fn verdict(&self, ui: &mut egui::Ui) {
-        let editor = &self.simulation.script;
-        let of = editor.script().steps.len();
+    pub(super) fn verdict(&self, ui: &mut egui::Ui) {
+        let of = self.simulation.script.script().steps.len();
         let s = ecad_widgets::SHELL;
-        let took = editor.outcome.as_ref().map(|o| seconds(o.took_ms)).unwrap_or_default();
-        let (icon, ink, words) = match self.test_stands() {
-            Stands::NotRun => return,
+        let took = self.open_outcome().map(|o| seconds(o.took_ms));
+        let stands = self.open_stands();
+        let (icon, ink, words) = match &stands {
+            Stands::NotRun { why: None } => return,
+            Stands::NotRun { why: Some(why) } => (Icon::Close, s.text_2, tr!("simulation.tests.did_not_run", why = why.clone())),
+            Stands::Outdated { .. } => (Icon::History, s.text_2, stands.why().unwrap_or_default()),
             Stands::Running { at } => (Icon::Play, s.accent_text, tr!("simulation.script.at", step = at + 1, of = of)),
-            Stands::Passed => (Icon::Checks, s.ok, tr!("simulation.script.passed", time = took)),
-            Stands::Failed { at } => (Icon::Close, s.error, tr!("simulation.script.failed", step = at + 1, time = took)),
+            Stands::Passed => {
+                (Icon::Checks, s.ok, took.map_or_else(|| stands.word().to_string(), |time| tr!("simulation.script.passed", time = time)))
+            }
+            Stands::Failed { at } => {
+                let words = took.map(|time| tr!("simulation.script.failed", step = at + 1, time = time));
+                (Icon::Close, s.error, words.or_else(|| stands.why()).unwrap_or_default())
+            }
             Stands::Stopped { at } => (Icon::Stop, s.text_2, tr!("simulation.script.stopped", step = at + 1)),
         };
         ui.horizontal(|ui| {
@@ -321,48 +316,53 @@ impl App {
         ui.add_space(space::S);
     }
 
-    /// The steps, with what adds one and takes one off.
-    fn steps(&mut self, ui: &mut egui::Ui, is_testing: bool, tall: f32) -> Option<Did> {
-        let count = self.simulation.script.script().steps.len();
-        let is_large = count > MOST;
-        let can_change = !is_testing && !is_large;
-        let height = room(ui, tall, self.simulation.script.foot);
+    /// The steps of the test that is open in a list `height` high that scrolls, and what is wrong with the whole of it.
+    pub(super) fn step_list(&mut self, ui: &mut egui::Ui, height: f32, (can_change, is_wide): (bool, bool)) -> Option<Step> {
         let now_ms = self.simulation.now.ms;
+        let (outcome, has_page) = (self.open_outcome(), !self.manage_shown());
         let editor = &mut self.simulation.script;
         let mut list = std::mem::take(&mut editor.list);
-        let done = editor.outcome.as_ref().map_or(0, |o| went(o).0);
-        let since = done.checked_sub(1).and_then(|i| editor.outcome.as_ref()?.steps.get(i)?.at_ms).unwrap_or(0);
+        let done = outcome.as_deref().map_or(0, done);
+        let since = done.checked_sub(1).and_then(|i| outcome.as_ref()?.steps.get(i)?.at_ms).unwrap_or(0);
         let look = Look {
             steps: &editor.script().steps,
             wrong: &editor.wrong,
-            outcome: editor.outcome.as_deref(),
+            outcome: outcome.as_deref(),
             done,
             at: editor.at,
             ran_ms: now_ms.saturating_sub(since),
             can_change,
             slot: editor.slot.as_ref().filter(|_| can_change),
+            is_wide,
+            has_page,
         };
         let mut did = None;
+        if is_wide {
+            step_list::heads(ui, ui.available_width() - space::S);
+        }
         let area = egui::ScrollArea::vertical().id_salt("ecad.simulation.script.steps").max_height(height).auto_shrink([false, true]);
         area.show(ui, |ui| {
             ui.set_width(ui.available_width() - space::S);
-            did = list.show(ui, &look).map(Did::Steps);
+            did = list.show(ui, &look);
         });
-        let foot = ui.cursor().top();
         editor.list = list;
         if let Some(slot) = &mut editor.slot {
             slot.is_open = true;
         }
+        did
+    }
+
+    /// The steps, with what adds one and takes one off.
+    fn steps(&mut self, ui: &mut egui::Ui, is_testing: bool, tall: f32) -> Option<Did> {
+        let count = self.simulation.script.script().steps.len();
+        let is_large = count > MOST;
+        let height = room(ui, tall, self.simulation.script.foot);
+        let mut did = self.step_list(ui, height, (!is_testing && !is_large, false)).map(Did::Steps);
+        let foot = ui.cursor().top();
         if count == 0 {
             prim::body(ui, tr!("simulation.step.no_steps"), true);
         }
-        let editor = &self.simulation.script;
-        if editor.script().repeat > 1 {
-            prim::body(ui, &tr!("simulation.script.repeated", n = editor.script().repeat), true);
-        }
-        for w in editor.wrong.iter().filter(|w| w.step.is_none()) {
-            prim::note(ui, &said(w), Tone::Error);
-        }
+        self.wrong_whole(ui);
         ui.add_space(space::S);
         if is_large {
             ui.horizontal(|ui| {
@@ -372,22 +372,47 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| prim::body(ui, tr!("simulation.step.view_only"), true));
             });
         } else if !is_testing {
-            did = self.step_buttons(ui, count).or(did);
+            did = self.step_buttons(ui).or(did);
+            if count == MOST {
+                ui.add_space(space::XS);
+                prim::body(ui, &tr!("simulation.step.is_full", most = MOST), true);
+                if link(ui, tr!("simulation.step.go_on_in_manage")).clicked() {
+                    did = Some(Did::Manage);
+                }
+            }
         }
         // What stood under the steps in this picture is kept free for it in the next.
         self.simulation.script.foot = ui.cursor().top() - foot + FILES_H;
         did
     }
 
-    /// **Add step** and **Remove step**.
-    fn step_buttons(&mut self, ui: &mut egui::Ui, count: usize) -> Option<Did> {
+    /// That it is gone through several times, and what is wrong with the whole of it.
+    pub(super) fn wrong_whole(&self, ui: &mut egui::Ui) {
+        let editor = &self.simulation.script;
+        if editor.script().repeat > 1 {
+            prim::body(ui, &tr!("simulation.script.repeated", n = editor.script().repeat), true);
+        }
+        for w in editor.wrong.iter().filter(|w| w.step.is_none()) {
+            prim::note(ui, &said(w), Tone::Error);
+        }
+    }
+
+    /// [`App::step_buttons`] in Manage, where the blocks stand beside the steps.
+    pub(super) fn step_tools(&mut self, ui: &mut egui::Ui) {
+        let did = self.step_buttons(ui);
+        self.do_in_card(ui, did);
+    }
+
+    /// **Add step** and **Remove step**, and what brings back what was taken off.
+    fn step_buttons(&mut self, ui: &mut egui::Ui) -> Option<Did> {
+        let is_manage = self.manage_shown();
         let mut did = None;
         let editor = &self.simulation.script;
-        let picked = super::step_list::with_checks(&editor.script().steps, &editor.list.picked).len();
-        ui.horizontal(|ui| {
+        let picked = step_list::with_checks(&editor.script().steps, &editor.list.picked).len();
+        let mut row = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = space::S;
             let why = self.cannot_add();
-            let add = Button::new(tr!("simulation.step.add")).small();
+            let add = Button::new(tr!("simulation.step.add")).kind(if is_manage { Kind::Primary } else { Kind::Secondary }).small();
             let add = ui.add(if let Some(why) = &why { add.disabled(why) } else { add });
             if add.clicked() {
                 did = Some(Did::Blocks(add.rect));
@@ -397,21 +422,21 @@ impl App {
             if ui.add(if picked == 0 { off.disabled(tr!("simulation.steps.pick_first")) } else { off }).clicked() {
                 did = Some(Did::Remove);
             }
-        });
-        if let Some((_, taken)) = &editor.taken {
-            ui.horizontal(|ui| {
-                prim::body(ui, &tr!("simulation.step.taken_off", n = *taken), true);
-                if link(ui, tr!("simulation.step.put_back")).clicked() {
-                    did = Some(Did::PutBack);
-                }
-            });
-        }
-        if count == MOST {
-            ui.add_space(space::XS);
-            prim::body(ui, &tr!("simulation.step.is_full", most = MOST), true);
-            if link(ui, tr!("simulation.step.go_on_in_manage")).clicked() {
-                did = Some(Did::Manage);
+            if is_manage && picked > 0 {
+                prim::body(ui, &tr!("simulation.step.n_picked", n = picked), true);
             }
+            if is_manage {
+                did = put_back(ui, editor.taken.as_ref().map(|(_, count)| *count)).or(did.take());
+            }
+        };
+        // In Manage it is a part of a row that is there.
+        if is_manage {
+            row(ui)
+        } else {
+            _ = ui.horizontal(row)
+        }
+        if !is_manage && editor.taken.is_some() {
+            ui.horizontal(|ui| did = put_back(ui, editor.taken.as_ref().map(|(_, count)| *count)).or(did.take()));
         }
         did
     }
@@ -447,7 +472,9 @@ impl App {
     /// What came of each step, when, and what else went wrong meanwhile.
     fn result_list(&self, ui: &mut egui::Ui, tall: f32) {
         let editor = &self.simulation.script;
-        let Some(outcome) = &editor.outcome else {
+        // One that is outdated is still to be read here: the line over it says what it is worth.
+        let own = editor.tests.get(editor.open).and_then(|t| t.outcome.as_ref());
+        let Some(outcome) = editor.at.and(editor.outcome.as_ref()).or(own) else {
             prim::body(ui, tr!("simulation.script.no_result"), true);
             return;
         };
@@ -511,7 +538,7 @@ impl App {
                 did = Some(Did::Load);
             }
             if editor.tab == Tab::Outcome {
-                let nothing = editor.outcome.is_none().then(|| tr!("simulation.script.no_result"));
+                let nothing = editor.tests.get(editor.open).is_none_or(|t| t.outcome.is_none()).then(|| tr!("simulation.script.no_result"));
                 if go(ui, tr!("simulation.script.save_result"), running.or(nothing).or(no_dialog)) {
                     did = Some(Did::Save(Kept::Outcome));
                 }
@@ -545,6 +572,12 @@ impl App {
 
 /// About the height of the row for files, with what stands round it.
 const FILES_H: f32 = 48.0;
+
+/// How many steps were `taken` off last, with the way to bring them back.
+fn put_back(ui: &mut egui::Ui, taken: Option<usize>) -> Option<Did> {
+    prim::body(ui, &tr!("simulation.step.taken_off", n = taken?), true);
+    link(ui, tr!("simulation.step.put_back")).clicked().then_some(Did::PutBack)
+}
 
 /// What is wrong, with its step.
 fn said(w: &Wrong) -> String {

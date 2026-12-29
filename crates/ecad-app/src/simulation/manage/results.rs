@@ -3,14 +3,16 @@
 //! # Semantics
 //! - A run is kept when it is over, on the page or without it. One that was stopped is none.
 //! - The last ones are kept for the project in a file on this computer ([`ecad_engine::simulation::results`]), written off the frame.
-//! - Each says which revision it is of, and whether the drawing was changed since.
+//! - Each says which revision it is of, and whether the drawing, a test of it or the settings were changed since. One that was is outdated, as it
+//!   is in the list of the tests.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::script::{Outcome, StepResult, compare};
-use ecad_engine::simulation::results::{Came, DrawingAt, MOST_RESULTS, News, Ran, Store};
+use ecad_electrical::circuits::simulation::script::{NotRun, Outcome, StepResult, compare};
+use ecad_engine::simulation::results::{Came, MOST_RESULTS, Mark, News, Ran, RanOn, Since, Store};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::Select;
 use ecad_widgets::prim::{self, Button, Tone};
@@ -18,12 +20,13 @@ use ecad_widgets::table::{Cell, Column, ColumnId, Table, TableEvent, TableSource
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, pos2};
 
-use super::tests_part::{framed, named, passed};
+use super::tests_part::{framed, named};
 use super::{plain_table, renew};
 use crate::shell::app::App;
 use crate::shell::home::when_words;
 use crate::shell::pick::PickFor;
-use crate::simulation::script::Kept;
+use crate::simulation::script::{Entry, Kept, KeptRan};
+use crate::simulation::stands::{Today, of_result, outdated, passed_word};
 use crate::simulation::words;
 
 /// The folder of the results in the program's settings folder.
@@ -56,15 +59,39 @@ struct Runs {
     cols: Vec<Column>,
     keys: Vec<u64>,
     rows: Vec<Arc<Ran>>,
-    /// The drawing as it is now.
-    now: Option<DrawingAt>,
+    /// What was changed since each of them.
+    since: Vec<Option<Since>>,
+}
+
+/// How a run went, in words. `true`: every test ran and passed, `false`: one failed.
+fn went(came: &Came) -> (Option<bool>, String) {
+    let (all, not_run) = (came.tests(), came.not_run().len());
+    let failed = all.iter().filter(|t| !t.passed).count();
+    let of = all.len() + not_run;
+    match (failed, not_run) {
+        (0, 0) => (Some(true), passed_word(true).to_string()),
+        (0, n) => (None, tr!("simulation.results.n_not_run", n = n, of = of)),
+        (_, _) if of == 1 => (Some(false), passed_word(false).to_string()),
+        (n, _) => (Some(false), tr!("simulation.results.n_failed", n = n, of = of)),
+    }
+}
+
+/// What was changed since `ran`. A test that is no more was not.
+fn since(ran: &Ran, tests: &BTreeMap<&str, Vec<Mark>>, today: &Today) -> Option<Since> {
+    let each = ran.came.tests().iter().enumerate().filter_map(|(i, outcome)| {
+        let on = ran.on.test(i)?;
+        let own = tests.get(outcome.test.as_str()).filter(|marks| !marks.contains(&on.test)).and_then(|marks| marks.first());
+        on.changed(&today.test(own.copied().unwrap_or(on.test)))
+    });
+    let drawing = (ran.on.drawing != today.drawing).then_some(Since::Drawing);
+    drawing.into_iter().chain(each).next()
 }
 
 /// What was run, in words.
 fn what(ran: &Ran) -> String {
-    match ran.came.tests() {
-        [one] => named(&one.test).to_string(),
-        all => tr!("simulation.results.n_tests", n = all.len()),
+    match (ran.came.tests(), ran.came.not_run()) {
+        ([one], []) => named(&one.test).to_string(),
+        (all, not_run) => tr!("simulation.results.n_tests", n = all.len() + not_run.len()),
     }
 }
 
@@ -80,24 +107,32 @@ impl TableSource for Runs {
     }
 
     fn cell(&self, key: u64, col: ColumnId) -> Cell {
-        let Some(at) = self.rows.iter().find(|r| r.when_ms == key) else { return Cell::Empty };
+        let Some((i, at)) = self.rows.iter().enumerate().find(|(_, r)| r.when_ms == key) else { return Cell::Empty };
+        let since = self.since.get(i).copied().flatten();
         match col {
             WHEN => Cell::Text(when_words(at.when_ms)),
             WHAT => Cell::Text(what(at)),
-            WENT => {
-                let all = at.came.tests();
-                let failed = all.iter().filter(|t| !t.passed).count();
-                if failed == 0 || all.len() == 1 {
-                    passed(failed == 0)
-                } else {
-                    Cell::Badge(tr!("simulation.results.n_failed", n = failed, of = all.len()), Tone::Error)
-                }
-            }
-            REVISION => Cell::read(at.revision.clone()),
-            SINCE if self.now.as_ref() == Some(&at.drawing) => Cell::read(tr!("simulation.results.unchanged")),
-            SINCE => Cell::Badge(tr!("simulation.results.changed").into(), Tone::Warning),
+            WENT => match (since, went(&at.came)) {
+                (Some(_), (_, words)) => Cell::read(tr!("simulation.results.outdated", result = words)),
+                (None, (Some(true), words)) => Cell::Badge(words, Tone::Ok),
+                (None, (Some(false), words)) => Cell::Badge(words, Tone::Error),
+                (None, (None, words)) => Cell::Badge(words, Tone::Warning),
+            },
+            REVISION => Cell::read(at.on.revision.clone()),
+            SINCE => match since {
+                None => Cell::read(tr!("simulation.results.unchanged")),
+                Some(Since::Drawing) => Cell::Badge(tr!("simulation.results.drawing_changed").into(), Tone::Warning),
+                Some(Since::Test) => Cell::Badge(tr!("simulation.results.test_changed").into(), Tone::Warning),
+                Some(Since::Settings) => Cell::Badge(tr!("simulation.results.settings_changed").into(), Tone::Warning),
+            },
             _ => Cell::Empty,
         }
+    }
+
+    fn tip(&self, key: u64, col: ColumnId) -> Option<String> {
+        let at = self.rows.iter().position(|r| r.when_ms == key).filter(|_| col == WENT)?;
+        let since = self.since.get(at).copied().flatten()?;
+        Some(outdated(since, &went(&self.rows.get(at)?.came).1))
     }
 }
 
@@ -179,7 +214,7 @@ impl Default for Results {
         let runs = vec![
             Column::read(WHEN.0, en!("simulation.results.when"), Width::Initial(130.0)).unsorted(),
             Column::read(WHAT.0, en!("simulation.script.name"), Width::Initial(190.0)).unsorted(),
-            Column::read(WENT.0, en!("simulation.script.result"), Width::Initial(110.0)).unsorted(),
+            Column::read(WENT.0, en!("simulation.script.result"), Width::Initial(190.0)).unsorted(),
             Column::read(REVISION.0, en!("publish.revision"), Width::Initial(80.0)).unsorted(),
             Column::read(SINCE.0, en!("simulation.results.since"), Width::Remainder).unsorted(),
         ];
@@ -213,7 +248,17 @@ impl Results {
         self.runs.rows.iter().find(|r| r.when_ms == key)
     }
 
+    /// What came of the test called `name` when it `ran`.
+    fn outcome_of(&self, name: &str, ran: &KeptRan) -> Option<Arc<Outcome>> {
+        let of = |run: &Arc<Ran>| {
+            let own = run.came.tests().iter().enumerate().find(|(i, o)| o.test == name && run.on.test(*i).as_ref() == Some(&ran.on));
+            own.map(|(_, outcome)| Arc::new(outcome.clone()))
+        };
+        self.runs.rows.iter().find_map(of)
+    }
+
     fn set(&mut self, rows: Vec<Arc<Ran>>) {
+        self.runs.since.clear();
         self.runs.keys = rows.iter().map(|r| r.when_ms).collect();
         self.runs.rows = rows;
         renew(&mut self.table, &self.runs);
@@ -265,7 +310,16 @@ fn all_lines(came: &Came) -> Vec<Line> {
             ..Line::default()
         }));
     }
+    out.extend(came.not_run().iter().map(not_run));
     out
+}
+
+/// The line of a test that could not run.
+fn not_run(of: &NotRun) -> Line {
+    let why: Vec<String> =
+        of.why.iter().enumerate().map(|(i, why)| of.said.get(i).map_or_else(|| why.clone(), |said| words::told(said, why))).collect();
+    let found = Some((Tone::Neutral, tr!("simulation.script.not_run").to_string()));
+    Line { test: named(&of.test).to_string(), found, note: why.join("; "), ..Line::default() }
 }
 
 /// What is different in `now` from `before`, a line a test.
@@ -293,8 +347,19 @@ fn differences(before: &Came, now: &Came) -> Vec<Line> {
         line(&t.test, words, Tone::Error)
     }));
     out.extend(compared.now_pass.iter().map(|t| line(t, tr!("simulation.results.now_passes"), Tone::Ok)));
-    out.extend(compared.new.iter().map(|t| line(t, tr!("simulation.results.new"), Tone::Neutral)));
-    out.extend(compared.gone.iter().map(|t| line(t, tr!("simulation.results.gone"), Tone::Warning)));
+    let is_in = |all: &[NotRun], test: &String| all.iter().any(|t| t.test == *test);
+    out.extend(compared.new.iter().map(|t| {
+        // One that could not run before is not new.
+        let words = match (is_in(before.not_run(), t), now.tests().iter().any(|o| o.test == *t && o.passed)) {
+            (false, _) => return line(t, tr!("simulation.results.new"), Tone::Neutral),
+            (true, true) => (tr!("simulation.results.now_passes"), Tone::Ok),
+            (true, false) => (tr!("simulation.results.now_fails"), Tone::Error),
+        };
+        line(t, words.0, words.1)
+    }));
+    out.extend(now.not_run().iter().map(not_run));
+    let gone = compared.gone.iter().filter(|t| !is_in(now.not_run(), t));
+    out.extend(gone.map(|t| line(t, tr!("simulation.results.gone"), Tone::Warning)));
     out
 }
 
@@ -340,6 +405,10 @@ impl App {
                     all.extend(read.into_iter().map(Arc::new));
                     all.truncate(MOST_RESULTS);
                     results.set(all.clone());
+                    // The steps of a test have the marks again that they had when the program was closed.
+                    for entry in self.simulation.script.tests.iter_mut().filter(|t| t.outcome.is_none()) {
+                        entry.outcome = entry.kept.ran.as_ref().and_then(|ran| results.outcome_of(&entry.script.test, ran));
+                    }
                     if is_new && let Some(Some(store)) = &results.store {
                         store.write(&project, all);
                     }
@@ -361,32 +430,23 @@ impl App {
         }
     }
 
-    /// The drawing and its revision now.
-    fn drawing_now(&mut self) -> Option<(DrawingAt, String)> {
-        self.project.clone()?.read(&mut self.cad.session, |p, _| (p.drawing_at(), p.revision_shown())).ok()
-    }
-
-    /// Keeps what came of a run that is over, and says at each test how it went.
-    pub(super) fn note_result(&mut self, came: Came) {
-        let Some((drawing, revision)) = self.drawing_now() else { return };
+    /// Keeps what came of a run that is over and ran `on` this, and says at each test how it went.
+    pub(super) fn note_result(&mut self, came: Came, on: RanOn) {
         let editor = &mut self.simulation.script;
-        for outcome in came.tests() {
-            for test in editor.tests.iter_mut().filter(|t| t.script.test == outcome.test) {
-                test.kept.passed = Some(outcome.passed);
-                // Each of its steps shows what was found, unless it was changed while it ran.
-                let is_of_it = outcome.steps.len() == test.script.steps.len() * test.script.repeat as usize;
-                test.outcome = is_of_it.then(|| Arc::new(outcome.clone()));
+        for (i, outcome) in came.tests().iter().enumerate() {
+            let Some(test) = on.test(i) else { continue };
+            let failed = outcome.steps.iter().position(|s| s.ok == Some(false)).unwrap_or_default();
+            for entry in of_result(&mut editor.tests, &outcome.test, test.test) {
+                let failed_at = (!outcome.passed).then(|| failed.checked_rem(entry.script.steps.len()).unwrap_or_default());
+                entry.went(Some(KeptRan { on: test.clone(), failed_at }), Some(Arc::new(outcome.clone())));
             }
-        }
-        if editor.at.is_none() {
-            editor.outcome = editor.tests.get(editor.open).and_then(|t| t.outcome.clone()).or(editor.outcome.take());
         }
         self.keep_tests();
         let now = (crate::shell::host::host().now_ms)();
         let results = &mut self.simulation.manage.results;
         // Each has a time of its own.
         let when_ms = results.runs.rows.first().map_or(now, |last| now.max(last.when_ms + 1));
-        let mut all = vec![Arc::new(Ran { when_ms, revision, drawing, came })];
+        let mut all = vec![Arc::new(Ran { when_ms, on, came })];
         all.extend(results.runs.rows.iter().cloned());
         all.truncate(MOST_RESULTS);
         results.set(all.clone());
@@ -403,18 +463,31 @@ impl App {
 
     /// Keeps what came of the test that was over on the page just now.
     pub(in crate::simulation) fn note_page_test(&mut self) {
-        let Some(outcome) = self.simulation.script.outcome.clone() else { return };
-        // One that a person stopped came to nothing.
+        let editor = &mut self.simulation.script;
+        let (Some(outcome), Some(on)) = (editor.outcome.take(), editor.runs_on.take()) else { return };
         if outcome.passed || outcome.steps.iter().any(|s| s.ok == Some(false)) {
-            self.note_result(Came::One(outcome.as_ref().clone()));
+            self.note_result(Came::One(outcome.as_ref().clone()), on);
+            return;
         }
+        // One that a person stopped came to nothing.
+        let done = outcome.steps.iter().take_while(|s| s.ok.is_some()).count();
+        if let Some(entry) = editor.tests.get_mut(editor.open) {
+            entry.went(None, Some(outcome));
+            entry.stopped = Some(done.checked_rem(entry.script.steps.len()).unwrap_or_default());
+        }
+        self.keep_tests();
     }
 
     pub(super) fn results_part(&mut self, ui: &mut egui::Ui) {
-        let now = self.drawing_now().map(|(at, _)| at);
+        let mut marks: BTreeMap<&str, Vec<Mark>> = BTreeMap::new();
+        for Entry { script, mark, .. } in &self.simulation.script.tests {
+            marks.entry(script.test.as_str()).or_default().push(*mark);
+        }
         let results = &mut self.simulation.manage.results;
-        if results.runs.now != now {
-            results.runs.now = now;
+        let changed: Vec<Option<Since>> =
+            self.simulation.today.iter().flat_map(|today| results.runs.rows.iter().map(|ran| since(ran, &marks, today))).collect();
+        if results.runs.since != changed {
+            results.runs.since = changed;
             renew(&mut results.table, &results.runs);
         }
         if results.picked().is_none()
@@ -488,5 +561,39 @@ impl App {
         if save {
             self.choose_file(PickFor::SaveTest(Kept::Ran));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ecad_electrical::circuits::simulation::script::{OutcomeFormat, Script};
+    use ecad_electrical::circuits::simulation::setup::Setup;
+    use ecad_engine::simulation::results::DrawingAt;
+
+    use super::*;
+
+    /// As after the program was closed: a test finds the marks of its steps in the run that it had, and in no other.
+    #[test]
+    fn a_test_finds_what_came_of_it_among_the_results() {
+        let on = |head: u64| RanOn {
+            revision: String::new(),
+            drawing: DrawingAt { branch: "main".into(), head },
+            settings: Mark::of_settings(&Setup::default()),
+            tests: vec![Mark::of_test(&Script { test: String::new(), notes: None, repeat: 1, setup: Setup::default(), steps: Vec::new() })],
+        };
+        let outcome = |took_ms: u64| Outcome {
+            format: OutcomeFormat::One,
+            test: "a".into(),
+            passed: true,
+            took_ms,
+            setup: None,
+            steps: Vec::new(),
+            notices: Vec::new(),
+        };
+        let mut results = Results::default();
+        results.set([3, 2].map(|n| Arc::new(Ran { when_ms: n, on: on(n), came: Came::One(outcome(n)) })).to_vec());
+        let ran = |head: u64| KeptRan { on: on(head).test(0).unwrap(), failed_at: None };
+        assert_eq!(results.outcome_of("a", &ran(2)).map(|o| o.took_ms), Some(2));
+        assert_eq!((results.outcome_of("a", &ran(4)), results.outcome_of("b", &ran(2))), (None, None));
     }
 }

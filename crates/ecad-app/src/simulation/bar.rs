@@ -18,6 +18,7 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use super::paint::is_strong;
+use super::stands::Stands;
 use super::{check, words};
 use crate::commands::ribbon::SimulationRun;
 use crate::shell::app::App;
@@ -296,7 +297,12 @@ impl App {
             words(ui, &words::speed(self.simulation.speed), ui_type::BODY_EMPHASIS, s.text);
         }
         ui.separator();
-        if let Some(test) = bar.said.test {
+        // What came of a test that was changed since, or of another than the one that is open, is not said.
+        let is_so = |test: &TestSaid| match (test, self.open_stands()) {
+            (TestSaid::Running(_), _) | (TestSaid::Passed, Stands::Passed) | (TestSaid::Failed(_), Stands::Failed { .. }) => true,
+            (TestSaid::Passed | TestSaid::Failed(_), _) => false,
+        };
+        if let Some(test) = bar.said.test.filter(is_so) {
             let steps = self.simulation.script.script().steps.len();
             let (says, ink) = match test {
                 TestSaid::Running(at) => (tr!("simulation.line.test_at", step = at + 1, of = steps), s.text),

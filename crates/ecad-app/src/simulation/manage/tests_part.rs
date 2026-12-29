@@ -1,41 +1,47 @@
-//! **Tests**: every test of the project, and the one that is open as a table of its steps, with the setup it has of its own.
+//! **Tests**: every test of the project at the left, the steps of the one that is open in the middle, and every block to add one from at the right.
 //!
 //! # Semantics
-//! - It is the same test as in the section Script of Live ([`crate::simulation::script::Editor`]).
-//! - A test is run without the page. How it went last is said until its steps are changed.
+//! - It is the same test as in the section Script of Live ([`crate::simulation::script::Editor`]), and the same list of steps
+//!   ([`App::step_list`]), wide. It has no bound here.
+//! - The blocks stand open until a person closes them; **Add step** brings them back.
+//! - A test is run without the page. The list says of each how it stands ([`crate::simulation::stands`]).
+//! - Where there is no room for three, the steps take their narrow form.
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{Outcome, Script};
+use ecad_electrical::circuits::simulation::script::Script;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{self, Button, Tone};
 use ecad_widgets::table::{Align, Cell, Column, ColumnId, Table, TableEvent, TableSource, Width};
-use ecad_widgets::tokens::{size, space};
+use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use super::form::{Form, summary};
-use super::step_table::{StepTable, Went};
 use super::{Reading, plain_table, renew};
 use crate::shell::app::App;
-use crate::simulation::words;
+use crate::simulation::pickers::Beside;
+use crate::simulation::stands::Stands;
 use crate::workspace::panels::Stack;
 
 const NAME: ColumnId = ColumnId(0);
 const STEPS: ColumnId = ColumnId(1);
 const LAST: ColumnId = ColumnId(2);
-const FILE: ColumnId = ColumnId(3);
-/// The width of the list, at most and as a part of the room.
-const LIST_W: f32 = 430.0;
-const LIST_PART: f32 = 0.34;
-/// The width of the field a test's name is typed in.
-const NAME_W: f32 = 340.0;
+/// The widths of the list and of the blocks, at most and as parts of the room.
+const LIST_W: f32 = 400.0;
+const LIST_PART: f32 = 0.27;
+const BLOCKS_W: f32 = 372.0;
+const BLOCKS_PART: f32 = 0.25;
+/// The least width of the steps with columns.
+const WIDE: f32 = 640.0;
+/// The part of the width that a test's name has beside its note.
+const NAME_PART: f32 = 0.3;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     name: String,
     steps: usize,
-    passed: Option<bool>,
+    stands: Stands,
     saved: bool,
 }
 
@@ -63,14 +69,19 @@ impl TableSource for List {
         match col {
             NAME => Cell::Text(named(&at.name).to_string()),
             STEPS => Cell::Number(at.steps as f64, ""),
-            LAST => at.passed.map_or(Cell::Empty, passed),
-            FILE if !at.saved && at.steps > 0 => Cell::read(tr!("library.browser.not_saved")),
+            LAST => at.stands.cell(),
             _ => Cell::Empty,
         }
     }
 
-    fn tip(&self, _key: usize, col: ColumnId) -> Option<String> {
-        (col == FILE).then(|| tr!("simulation.tests.not_saved").to_string())
+    fn tip(&self, key: usize, col: ColumnId) -> Option<String> {
+        let at = self.rows.get(key)?;
+        match col {
+            LAST => at.stands.why(),
+            NAME if at.saved || at.steps == 0 => Some(named(&at.name).to_string()),
+            NAME => Some(format!("{}\n{}", named(&at.name), tr!("simulation.tests.not_saved"))),
+            _ => None,
+        }
     }
 }
 
@@ -79,16 +90,11 @@ pub(in crate::simulation) fn named(name: &str) -> &str {
     if name.trim().is_empty() { tr!("simulation.tests.unnamed") } else { name }
 }
 
-/// How it went, in a small label.
-pub(super) fn passed(is: bool) -> Cell {
-    if is { Cell::Badge(tr!("simulation.results.passed").into(), Tone::Ok) } else { Cell::Badge(tr!("simulation.script.not_ok").into(), Tone::Error) }
-}
-
 /// Tests between frames.
 pub(crate) struct Tests {
     list: List,
     table: Table<usize>,
-    steps: StepTable,
+    pub(in crate::simulation) blocks: Beside,
     form: Form,
     /// The setup of the test is shown in place of its steps.
     is_setup: bool,
@@ -97,18 +103,24 @@ pub(crate) struct Tests {
 impl Default for Tests {
     fn default() -> Tests {
         let cols = vec![
-            Column::read(NAME.0, en!("simulation.script.name"), Width::Initial(185.0)).unsorted(),
-            Column::read(STEPS.0, en!("simulation.script.steps"), Width::Initial(60.0)).unsorted().align(Align::Right),
-            Column::read(LAST.0, en!("simulation.tests.last"), Width::Initial(70.0)).unsorted(),
-            Column::read(FILE.0, en!("developer.debugger.file"), Width::Remainder).unsorted(),
+            Column::read(NAME.0, en!("simulation.script.name"), Width::Remainder).unsorted(),
+            Column::read(STEPS.0, en!("simulation.script.steps"), Width::Initial(56.0)).unsorted().align(Align::Right),
+            Column::read(LAST.0, en!("simulation.tests.last"), Width::Initial(134.0)).unsorted(),
         ];
         Tests {
             list: List { cols, ..List::default() },
             table: plain_table("ecad.simulation.tests", "tests", ""),
-            steps: StepTable::of_test(),
+            blocks: Beside::default(),
             form: Form::new(["ecad.simulation.test.start", "ecad.simulation.test.sensors", "ecad.simulation.test.figures"], true),
             is_setup: false,
         }
+    }
+}
+
+impl Tests {
+    /// Has the steps shown, and not the setup.
+    pub(in crate::simulation) fn show_steps(&mut self) {
+        self.is_setup = false;
     }
 }
 
@@ -126,45 +138,31 @@ pub(super) fn framed(ui: &mut egui::Ui, rect: Rect, id: &str, add: impl FnOnce(&
     });
 }
 
-/// How each step of a test went, in the last round it did.
-fn went(outcome: Option<&Arc<Outcome>>, steps: usize) -> Vec<Went> {
-    let Some(outcome) = outcome.filter(|_| steps > 0) else { return Vec::new() };
-    let done = outcome.steps.iter().take_while(|s| s.ok.is_some()).count();
-    let round = done.saturating_sub(1) / steps * steps;
-    let one = |s: &ecad_electrical::circuits::simulation::script::StepResult| {
-        let ok = s.ok?;
-        let at = s.at_ms.map(words::time).unwrap_or_default();
-        Some((
-            ok,
-            if ok {
-                tr!("simulation.steps.done_at", time = at)
-            } else {
-                s.found.as_ref().map(|found| words::told(&s.found_said, found)).unwrap_or_default()
-            },
-        ))
-    };
-    outcome.steps.iter().skip(round).take(steps).map(one).collect()
-}
-
 impl App {
     pub(super) fn tests_part(&mut self, ui: &mut egui::Ui, reading: &Arc<Reading>) {
         let room = ui.available_rect_before_wrap();
-        let split = room.left() + (room.width() * LIST_PART).min(LIST_W);
-        let left = Rect::from_min_max(room.min, pos2(split, room.bottom()));
-        let right = Rect::from_min_max(pos2(split + space::M, room.top()), room.max);
+        let [first, last] = [(LIST_PART, LIST_W), (BLOCKS_PART, BLOCKS_W)].map(|(part, most)| (room.width() * part).min(most));
+        let is_open = !self.simulation.manage.tests.blocks.is_closed;
+        let end = if is_open { room.right() - last - space::M } else { room.right() };
+        let left = Rect::from_min_max(room.min, pos2(room.left() + first, room.bottom()));
+        let middle = Rect::from_min_max(pos2(left.right() + space::M, room.top()), pos2(end, room.bottom()));
         framed(ui, left, "ecad.simulation.tests.list", |ui| self.tests_list(ui));
-        framed(ui, right, "ecad.simulation.tests.open", |ui| self.open_test_part(ui, reading));
+        framed(ui, middle, "ecad.simulation.tests.open", |ui| self.open_test_part(ui, reading));
+        if is_open {
+            let right = Rect::from_min_max(pos2(end + space::M, room.top()), room.max);
+            framed(ui, right, "ecad.simulation.tests.blocks", |ui| self.blocks_beside(ui));
+        }
     }
 
     fn tests_list(&mut self, ui: &mut egui::Ui) {
         let editor = &self.simulation.script;
-        let row = |t: &crate::simulation::script::Entry| Row {
+        let row = |(i, t): (usize, &crate::simulation::script::Entry)| Row {
             name: t.script.test.clone(),
             steps: t.script.steps.len(),
-            passed: t.kept.passed,
+            stands: self.stands(i),
             saved: t.kept.saved,
         };
-        let rows: Vec<Row> = editor.tests.iter().map(row).collect();
+        let rows: Vec<Row> = editor.tests.iter().enumerate().map(row).collect();
         let open = editor.open;
         let tests = &mut self.simulation.manage.tests;
         if tests.list.rows != rows || !tests.table.built() {
@@ -197,11 +195,12 @@ impl App {
         ui.horizontal(|ui| {
             ui.set_min_height(size::CONTROL);
             ui.spacing_mut().item_spacing.x = space::M;
+            let name_w = ui.available_width() * NAME_PART;
             let mut name = script.test.clone();
             let words = tr!("simulation.script.name");
             let is_twice = editor.tests.iter().filter(|t| t.script.test == script.test).count() > 1;
             let twice = is_twice.then(|| tr!("simulation.tests.twice"));
-            let field = TextEntry::new(&mut name, words).placeholder(words).author_id("ecad.simulation.tests.name").bold(true).width(NAME_W);
+            let field = TextEntry::new(&mut name, words).placeholder(words).author_id("ecad.simulation.tests.name").bold(true).width(name_w);
             if field.read_only(is_testing).invalid(twice).show(ui).changed() {
                 set = Some(Script { test: name, ..script.clone() });
             }
@@ -217,50 +216,48 @@ impl App {
         let mut is_setup = self.simulation.manage.tests.is_setup;
         ui.horizontal(|ui| {
             ui.set_min_height(size::CONTROL);
+            ui.spacing_mut().item_spacing.x = space::S;
+            if !is_setup && !is_testing {
+                self.step_tools(ui);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let words = if is_setup { tr!("simulation.tests.to_steps") } else { tr!("simulation.tests.change_setup") };
                 if ui.add(Button::new(words).small()).clicked() {
                     is_setup = !is_setup;
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    prim::body(ui, tr!("simulation.tests.setup"), true);
-                    let own = summary(&script.setup).unwrap_or_else(|| tr!("simulation.tests.as_settings").to_string());
-                    ui.add(egui::Label::new(own.as_str()).truncate()).on_hover_text(own.as_str());
-                });
+                let own = summary(&script.setup).unwrap_or_else(|| tr!("simulation.tests.as_settings").to_string());
+                let says = format!("{}: {own}", tr!("simulation.tests.setup"));
+                // Cut where there is no room for all of it, and never over what is at the left.
+                let width = crate::shell::bar::text_width(ui, &says, ui_type::BODY).min(ui.available_width()).max(0.0);
+                ui.add_sized(vec2(width, size::CONTROL), egui::Label::new(says.as_str()).truncate()).on_hover_text(own.as_str());
             });
         });
         self.simulation.manage.tests.is_setup = is_setup;
         ui.add_space(space::S);
-        let changed = if is_setup { self.setup_of_test(ui, &script, reading) } else { self.steps_of_test(ui, &script, reading, !is_testing) };
+        let changed = if is_setup {
+            self.setup_of_test(ui, &script, reading)
+        } else {
+            self.steps_of_test(ui, !is_testing);
+            None
+        };
+        // What was done to the steps is there already.
         if let Some(script) = changed.or(set) {
             self.set_script(script);
         }
     }
 
-    fn steps_of_test(&mut self, ui: &mut egui::Ui, script: &Script, reading: &Arc<Reading>, can_change: bool) -> Option<Script> {
-        let editor = &self.simulation.script;
-        let of_step = |i: usize| editor.wrong.iter().find(|w| w.step == Some(i)).map(|w| w.why.clone());
-        let wrong: Vec<Option<String>> = (0..script.steps.len()).map(of_step).collect();
-        let whole: Vec<String> = editor.wrong.iter().filter(|w| w.step.is_none()).map(|w| w.why.clone()).collect();
-        let went = went(editor.outcome.as_ref(), script.steps.len());
-        let steps = &mut self.simulation.manage.tests.steps;
-        steps.set(&script.steps, wrong, went, reading, can_change);
-        for why in &whole {
-            prim::note(ui, why, Tone::Error);
+    /// The steps, with how the test stands over them.
+    fn steps_of_test(&mut self, ui: &mut egui::Ui, can_change: bool) {
+        self.verdict(ui);
+        self.wrong_whole(ui);
+        let is_wide = ui.available_width() >= WIDE;
+        let height = (ui.available_height() - size::CONTROL).max(4.0 * size::ROW_TABLE);
+        if let Some(did) = self.step_list(ui, height, (can_change, is_wide)) {
+            self.do_to_steps(did);
         }
-        // What adds a step keeps its room under the table.
-        let foot = 3.0 * size::CONTROL + 3.0 * space::S;
-        let high = (ui.available_height() - foot).max(4.0 * size::ROW_TABLE);
-        let mut changed = None;
-        ui.allocate_ui(vec2(ui.available_width(), high), |ui| {
-            ui.set_min_height(high);
-            changed = steps.show(ui, false);
-        });
-        ui.add_space(space::S);
-        if can_change {
-            changed = steps.tools(ui).or(changed);
+        if self.simulation.script.script().steps.is_empty() {
+            prim::body(ui, tr!("simulation.tests.no_steps"), true);
         }
-        changed.map(|steps| Script { steps, ..script.clone() })
     }
 
     /// The setup a test has of its own, in the form of the settings.

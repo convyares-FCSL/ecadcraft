@@ -890,3 +890,159 @@ fn child_takes_the_pictures_of_the_blocks_in_the_light() {
     ecad_app::canvas::register_sheet_faces();
     pictures_of_the_blocks(&to, Theme::LIGHT, "light");
 }
+
+/// Manage ▸ Tests with a small test and a large one, several picked, a drag, one that failed, outdated ones, and in German.
+fn pictures_of_the_steps_in_manage(to: &Path, theme: Theme, word: &str) {
+    use super::blocks::eight;
+    use eframe::egui::Modifiers;
+    let name = |of: &str| format!("{of}-{word}");
+    let open = |s: &mut Stage, name: &str| {
+        s.h.get_all_by_label_contains(name).next().unwrap().click();
+        s.wait(1);
+    };
+    let mut s = Stage::in_manage(theme, &eight());
+    s.aside();
+    s.take(to, &name("20-manage-small"));
+    s.h.state_mut().load_test(PUMP);
+    s.h.state_mut().load_test(super::manage::SET);
+    s.wait(1);
+    s.run_all();
+    open(&mut s, "The pump holds and trips");
+    s.aside();
+    s.take(to, &name("21-manage-small-ran"));
+    open(&mut s, "The pump starts, holds and stops");
+    s.pick_step(19, Modifiers::NONE);
+    s.aside();
+    s.wait(1);
+    s.take(to, &name("22-manage-large-four-picked"));
+    let (from, over) = (s.step_row(19), s.step_row(13));
+    let grip = |y: f32| pos2(from.left() + 14.0, y);
+    s.hover(grip(from.center().y));
+    s.button(grip(from.center().y), PointerButton::Primary, true);
+    s.hover(grip(from.top()));
+    s.hover(grip(over.top() - 4.0));
+    s.take(to, &name("23-manage-dragged"));
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.h.run_steps(1);
+    s.button(grip(over.top()), PointerButton::Primary, false);
+    let row = s.step_row(12);
+    s.hover(row.center());
+    s.wait(1);
+    s.take(to, &name("24-manage-a-note-offered"));
+    // One fails, one was changed since, one cannot run.
+    let mut fails = eight();
+    fails[2]["within_ms"] = json!(5);
+    let test = |name: &str, steps: serde_json::Value| json!({"test": name, "steps": steps});
+    s.load_these(&json!([
+        test("The contactor is too slow", fails),
+        test("A button that is not there", json!([{"do": "press", "what": "-S99"}, {"check": "-K01", "is": "on"}])),
+        test("Later", json!([])),
+        test("The lamp says that it runs", json!([{"check": "-H01", "is": "off", "note": "Nothing runs yet"}, {"do": "press", "what": "-S02"}, {"check": "-H01", "is": "on", "within_ms": 200}])),
+    ]));
+    s.run_all();
+    open(&mut s, "The contactor is too slow");
+    s.aside();
+    s.take(to, &name("25-manage-one-failed"));
+    open(&mut s, "The lamp says that it runs");
+    s.press_label("Take off step 1");
+    open(&mut s, "A button that is not there");
+    s.aside();
+    s.take(to, &name("26-manage-one-cannot-run"));
+    open(&mut s, "The lamp says that it runs");
+    s.aside();
+    s.take(to, &name("27-manage-outdated"));
+    s.part("Results");
+    s.aside();
+    s.take(to, &name("28-results-outdated"));
+    s.tab(ecad_app::shell::Tab::Live);
+    s.wait(1);
+    s.take(to, &name("29-card-outdated"));
+    s.open_tests();
+    s.h.state_mut().language_command("ui.language de");
+    open(&mut s, "The contactor is too slow");
+    s.aside();
+    s.take(to, &name("30-manage-german"));
+    s.h.state_mut().language_command("ui.language en");
+    s.wait(1);
+    s.press_label("Close the blocks");
+    s.aside();
+    s.take(to, &name("31-manage-blocks-closed"));
+    s.press_label("+ Add step");
+    s.h.set_size(eframe::egui::vec2(1100.0, 700.0));
+    s.wait(2);
+    s.take(to, &name("32-manage-small-window"));
+}
+
+/// The slider of the demo's output, and of its transmitter: at rest, pointed at, dragged, with a fault, near and far out.
+fn pictures_of_the_slider(to: &Path, theme: Theme, word: &str) {
+    let name = |of: &str| format!("{of}-{word}");
+    let mut s = Stage::new(theme);
+    s.enter();
+    s.press_ribbon(SimulationRun::Run);
+    s.page("PLC analogue");
+    s.aside();
+    s.wait(2);
+    s.take(to, &name("40-slider-whole-page"));
+    println!("{:?}", s.sliders());
+    let all: Vec<String> = s.sliders().into_iter().map(|(n, _)| n.trim_end_matches(" on the page").to_string()).collect();
+    for (n, of) in all.iter().enumerate() {
+        let id = |shot: &str| name(&format!("{}{shot}", 41 + n * 10));
+        s.page("PLC analogue");
+        let xf = s.h.state().cad.canvas.xf.unwrap();
+        let at = xf.to_world(s.slider(of).center());
+        s.near([at.x - 55.0, at.y - 40.0], [at.x + 55.0, at.y + 40.0]);
+        s.aside();
+        s.wait(1);
+        s.take(to, &id("-slider-at-rest"));
+        let at = s.slider(of).center();
+        s.hover(at);
+        s.wait(4);
+        s.take(to, &id("a-slider-pointed-at"));
+        s.button(at, PointerButton::Primary, true);
+        s.hover(at + eframe::egui::vec2(9.0, 0.0));
+        s.take(to, &id("b-slider-dragged"));
+        s.button(at, PointerButton::Primary, false);
+        for (fault, shot) in [("Under range", "c-slider-under"), ("Over range", "d-slider-over")] {
+            s.hover(at);
+            s.button(at, PointerButton::Secondary, true);
+            s.button(at, PointerButton::Secondary, false);
+            s.wait(1);
+            s.press_label(fault);
+            s.aside();
+            s.wait(2);
+            s.take(to, &id(shot));
+        }
+        s.press_ribbon(SimulationRun::MendAll);
+    }
+    s.page("PLC analogue");
+    s.h.state_mut().cad.session.zoom_about(0.7, Vec2::new(210.0, 150.0)).unwrap();
+    s.aside();
+    s.wait(1);
+    s.take(to, &name("60-slider-far-out"));
+    let mut s = Stage::new(theme);
+    let page = s.analogue_page();
+    s.enter();
+    s.show(page);
+    s.run_fed();
+    s.aside();
+    s.wait(2);
+    s.take(to, &name("61-slider-page-of-its-own"));
+}
+
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_manage_and_the_slider_in_the_dark() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    pictures_of_the_slider(&to, Theme::DARK, "dark");
+    pictures_of_the_steps_in_manage(&to, Theme::DARK, "dark");
+}
+
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_manage_and_the_slider_in_the_light() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    pictures_of_the_slider(&to, Theme::LIGHT, "light");
+    pictures_of_the_steps_in_manage(&to, Theme::LIGHT, "light");
+}

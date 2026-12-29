@@ -9,4 +9,6 @@ mod live;
 mod manage;
 mod pictures;
 mod script;
+mod slider;
 mod stage;
+mod steps_in_manage;

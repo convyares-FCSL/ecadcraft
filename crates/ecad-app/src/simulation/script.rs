@@ -20,6 +20,7 @@ use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::Project;
 use ecad_engine::export::dxf;
 use ecad_engine::simulation::drawn::refused_kinds;
+use ecad_engine::simulation::results::{Mark, RanOn, TestAt};
 use ecad_engine::simulation::{STEP_MS, Trial, tests};
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
@@ -67,9 +68,18 @@ pub struct KeptTest {
     /// A file has it like this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub saved: bool,
-    /// How it went last, unless it was changed since.
+    /// Its last run.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub passed: Option<bool>,
+    pub ran: Option<KeptRan>,
+}
+
+/// How a test went, and on what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptRan {
+    pub on: TestAt,
+    /// The step that failed. `None`: it passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<usize>,
 }
 
 /// What the section shows.
@@ -103,14 +113,29 @@ impl Wrong {
 pub(super) struct Entry {
     pub(super) script: Script,
     pub(super) kept: KeptTest,
-    /// What came of it last, until it is changed or the program ends.
+    /// What its steps do ([`Mark::of_test`]).
+    pub(super) mark: Mark,
+    /// What came of it last, where that is known.
     pub(super) outcome: Option<Arc<Outcome>>,
+    /// The step it was stopped at.
+    pub(super) stopped: Option<usize>,
+    /// Why it did not run with the others.
+    pub(super) not_run: Option<String>,
 }
 
 impl Entry {
     pub(super) fn new(script: Script, saved: bool) -> Entry {
         let text = script.to_json().unwrap_or_default();
-        Entry { script, kept: KeptTest { text, saved, passed: None }, outcome: None }
+        Entry::of(script, KeptTest { text, saved, ran: None })
+    }
+
+    fn of(script: Script, kept: KeptTest) -> Entry {
+        Entry { mark: Mark::of_test(&script), script, kept, outcome: None, stopped: None, not_run: None }
+    }
+
+    /// Notes how it went, or that it came to nothing.
+    pub(super) fn went(&mut self, ran: Option<KeptRan>, outcome: Option<Arc<Outcome>>) {
+        (self.kept.ran, self.outcome, self.stopped, self.not_run) = (ran, outcome, None, None);
     }
 }
 
@@ -137,7 +162,9 @@ pub(crate) struct Editor {
     pub(super) refused: Vec<Wrong>,
     /// Why a file was not read or written.
     pub(super) failed: Option<String>,
+    /// What comes of the test that runs on the page, and what that runs on.
     pub(super) outcome: Option<Arc<Outcome>>,
+    pub(super) runs_on: Option<RanOn>,
     /// How many of its steps are over, while it runs.
     pub(super) done: usize,
     /// The step it is at while it runs.
@@ -169,6 +196,7 @@ impl Default for Editor {
             refused: Vec::new(),
             failed: None,
             outcome: None,
+            runs_on: None,
             done: 0,
             at: None,
             tab: Tab::Steps,
@@ -266,7 +294,7 @@ impl App {
         }
         let views = key.as_ref().and_then(|k| self.shell.views.projects.get(k));
         let kept = views.map(|v| v.simulated_tests.clone()).unwrap_or_default();
-        let read = |t: KeptTest| Some(Entry { script: Script::from_json(&t.text).ok()?, kept: t, outcome: None });
+        let read = |t: KeptTest| Some(Entry::of(Script::from_json(&t.text).ok()?, t));
         let mut editor = Editor { of: key, open: kept.open, ..Editor::default() };
         let tests: Vec<Entry> = kept.tests.into_iter().filter_map(read).collect();
         if !tests.is_empty() {
@@ -347,8 +375,8 @@ impl App {
             }
             // Ids alone are no change of a test, another name is.
             let saved = entry.kept.saved && entry.script.without_ids() == held.without_ids();
-            let kept = KeptTest { text: held.to_json().unwrap_or_default(), saved, passed: entry.kept.passed };
-            (entry.script, entry.kept) = (held, kept);
+            let kept = KeptTest { text: held.to_json().unwrap_or_default(), saved, ran: entry.kept.ran.clone() };
+            (entry.mark, entry.script, entry.kept) = (Mark::of_test(&held), held, kept);
             is_new |= i == editor.open;
         }
         // Text that a person is changing stays.
@@ -359,21 +387,16 @@ impl App {
         self.check_script();
     }
 
-    /// Shows `script` in place of the test that is open, and keeps it. What came of another one is gone.
+    /// Shows `script` in place of the test that is open, and keeps it. What came of that one stays, and counts again if it is put back.
     pub(super) fn set_script(&mut self, script: Script) {
         let script = self.held_tests(vec![script.clone()]).pop().unwrap_or(script);
         let editor = &mut self.simulation.script;
         let Some(entry) = editor.tests.get_mut(editor.open) else { return };
         if entry.script != script {
-            let was = &entry.script;
-            let is_same = was.steps.iter().map(|s| &s.step).eq(script.steps.iter().map(|s| &s.step))
-                && was.repeat == script.repeat
-                && was.setup == script.setup;
-            let (passed, outcome) = (entry.kept.passed.filter(|_| is_same), entry.outcome.take().filter(|_| is_same));
-            *entry = Entry::new(script, false);
-            (entry.kept.passed, entry.outcome) = (passed, outcome);
-            if !is_same {
-                editor.outcome = None;
+            let was = std::mem::replace(entry, Entry::new(script, false));
+            (entry.kept.ran, entry.outcome) = (was.kept.ran, was.outcome);
+            if was.mark == entry.mark {
+                (entry.stopped, entry.not_run) = (was.stopped, was.not_run);
             }
         }
         editor.taken = None;
@@ -388,8 +411,7 @@ impl App {
         if place >= editor.tests.len() || editor.at.is_some() {
             return;
         }
-        let outcome = editor.tests.get(place).and_then(|t| t.outcome.clone());
-        (editor.open, editor.outcome, editor.taken, editor.tab) = (place, outcome, None, Tab::Steps);
+        (editor.open, editor.taken, editor.tab) = (place, None, Tab::Steps);
         editor.list.forget();
         editor.show();
         self.keep_tests();
@@ -453,7 +475,6 @@ impl App {
                 // Whoever changed a name there and left its id means the name.
                 let script = script.changed_from(self.simulation.script.script());
                 self.set_script(script);
-                self.simulation.script.outcome = None;
                 self.simulation.script.tab = Tab::Steps;
                 true
             }
@@ -489,7 +510,7 @@ impl App {
                 }
                 TestSet { setup: settings, tests }.to_json()
             }
-            Kept::Outcome => match &editor.outcome {
+            Kept::Outcome => match editor.tests.get(editor.open).and_then(|t| t.outcome.as_ref()) {
                 Some(outcome) => serde_json::to_string_pretty(outcome.as_ref()),
                 None => return,
             },
@@ -525,6 +546,7 @@ impl App {
             self.simulation.script.tab = Tab::Steps;
             return;
         }
+        self.simulation.script.runs_on = self.tests_on(std::slice::from_ref(&script));
         self.simulation.held = None;
         self.simulation.mouse.close();
         (self.simulation.is_cutting, self.simulation.sources) = (false, false);

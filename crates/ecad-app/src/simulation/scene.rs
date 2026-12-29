@@ -25,6 +25,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::hue::{self, Hue};
 
 use super::paint::{cut_mm, own_channels};
+use super::slider::{self, Handle, Place, Slider};
 use super::words;
 
 /// The fixed colours, those that are furthest apart first.
@@ -150,6 +151,7 @@ struct Key {
     drawing: (u64, u64),
     conductors: Arc<Conductors>,
     notes: Vec<Says>,
+    handles: Vec<Handle>,
     scale: f64,
     sheet: &'static str,
     shows: [bool; 2],
@@ -162,6 +164,8 @@ pub(crate) struct Given<'a> {
     pub(crate) drawing: (&'a Drawing, u64, u64),
     pub(crate) picture: &'a Picture,
     pub(crate) beside: &'a Beside,
+    /// What a slider sets, where the page is near enough for one.
+    pub(super) handles: &'a [Handle],
     pub(crate) colours: &'a BTreeMap<PotentialId, Color>,
     pub(crate) sheet: &'static Sheet,
     pub(crate) potentials: bool,
@@ -181,6 +185,7 @@ pub(crate) struct Scene {
     ends: BTreeMap<(i64, i64), End>,
     pub(crate) notes: Vec<Note>,
     pub(crate) cuts: Vec<CutMark>,
+    pub(crate) sliders: Vec<Slider>,
 }
 
 fn cell(p: Pt) -> (i64, i64) {
@@ -198,6 +203,7 @@ impl Scene {
             && k.shows == [given.potentials, given.figures]
             && (k.scale - given.scale).abs() < f64::EPSILON * given.scale.abs()
             && k.notes == notes
+            && k.handles == given.handles
     }
 
     /// `was`, or a new one where something changed.
@@ -228,17 +234,23 @@ impl Scene {
         for line in given.picture.conductors.lines.iter().filter(|l| !l.live && !l.looped && l.flow.is_some()) {
             live.push(Live { points: line.points.clone(), colour: given.sheet.ink_2, flow: line.flow });
         }
-        let (notes, cuts) = notes(given, &said, single);
+        let (notes, cuts, sliders) = notes(given, &said, single);
         let key = Key {
             page: given.page,
             drawing: (given.drawing.1, given.drawing.2),
             conductors: given.picture.conductors.clone(),
             notes: said,
+            handles: given.handles.to_vec(),
             scale: given.scale,
             sheet: given.sheet.word,
             shows: [given.potentials, given.figures],
         };
-        Scene { key, live, ends, notes, cuts }
+        Scene { key, live, ends, notes, cuts, sliders }
+    }
+
+    /// The page it is of.
+    pub(crate) fn page(&self) -> PageId {
+        self.key.page
     }
 
     /// The colour of the live line that ends at `p`.
@@ -299,12 +311,12 @@ fn said(symbols: &[Symbol], beside: &Beside) -> Vec<Says> {
 }
 
 /// What a note must not cover.
-struct Room {
-    taken: Vec<Box2>,
+pub(super) struct Room {
+    pub(super) taken: Vec<Box2>,
     legs: Vec<[Pt; 2]>,
 }
 
-fn boxed(at: Pt, size: [f64; 2]) -> Box2 {
+pub(super) fn boxed(at: Pt, size: [f64; 2]) -> Box2 {
     Box2 { lo: Pt::new(at.x - size[0] / 2.0, at.y - size[1] / 2.0), hi: Pt::new(at.x + size[0] / 2.0, at.y + size[1] / 2.0) }
 }
 
@@ -313,7 +325,7 @@ fn meet(a: &Box2, b: &Box2) -> bool {
 }
 
 impl Room {
-    fn is_free(&self, b: &Box2) -> bool {
+    pub(super) fn is_free(&self, b: &Box2) -> bool {
         let meets = |o: &Box2| meet(b, o);
         // Lines go straight across or up, but for a few: the box round one stands for it.
         let crosses = |[p, q]: &[Pt; 2]| meets(&Box2 { lo: Pt::new(p.x.min(q.x), p.y.min(q.y)), hi: Pt::new(p.x.max(q.x), p.y.max(q.y)) });
@@ -360,7 +372,48 @@ fn cut_mark(cut: &Cut, given: &Given<'_>, room: &mut Room) -> CutMark {
     CutMark { at: cut.at, mark }
 }
 
-fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<CutMark>) {
+/// Where the sliders stand, each with its value. They come before all else that finds itself room, so that they stay where they are.
+fn sliders(given: &Given<'_>, said: &[Says], room: &mut Room) -> (Vec<Slider>, Vec<Note>) {
+    let mut placed: Vec<(&Handle, Pt)> = Vec::new();
+    for of in given.handles {
+        if let Place::Dot(at) = of.place {
+            room.taken.push(slider::track(at));
+            placed.push((of, at));
+        }
+    }
+    for of in given.handles {
+        let Place::Beside(rep) = of.place else { continue };
+        let Some(symbol) = given.picture.symbols.iter().find(|s| s.rep == rep) else { continue };
+        let at = slider::beside_symbol(&symbol.at).into_iter().find(|at| room.is_free(&slider::track(*at)));
+        if let Some(at) = at {
+            room.taken.push(slider::track(at));
+            placed.push((of, at));
+        }
+    }
+    let (mut out, mut notes) = (Vec::new(), Vec::new());
+    for (of, at) in placed {
+        let own = said.iter().find(|says| of.says(says));
+        let place = slider::place_label(at, &of.takes, room, given.measure);
+        let label = own.zip(place).map(|(says, place)| (place.of(&says.text, given.measure), says.tone));
+        if let Some(((text, b), tone)) = &label {
+            notes.push(Note { at: Pt::new(f64::midpoint(b.lo.x, b.hi.x), f64::midpoint(b.lo.y, b.hi.y)), text: text.clone(), tone: *tone });
+        }
+        out.push(Slider { of: of.clone(), at, label: label.map(|(label, _)| label) });
+    }
+    (out, notes)
+}
+
+impl Handle {
+    /// Whether what `says` says is the value it sets.
+    fn says(&self, says: &Says) -> bool {
+        match self.place {
+            Place::Dot(at) => says.channel == Some(at),
+            Place::Beside(rep) => says.channel.is_none() && says.rep == rep,
+        }
+    }
+}
+
+fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<CutMark>, Vec<Slider>) {
     let drawing = given.drawing.0;
     let texts = drawing.model.iter().filter(|e| e.kind.text().is_some()).map(|e| entity_bounds(drawing, e, 0)).filter(|b| !b.is_empty());
     let mut taken: Vec<Box2> = texts.map(|b| Box2 { lo: Pt::new(b.min.x, b.min.y), hi: Pt::new(b.max.x, b.max.y) }).collect();
@@ -368,9 +421,10 @@ fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<Cut
     let conductors = &given.picture.conductors;
     let legs = conductors.lines.iter().flat_map(|l| l.points.iter().zip(l.points.iter().skip(1)).map(|(a, b)| [*a, *b])).collect();
     let mut room = Room { taken, legs };
+    let (sliders, mut out) = sliders(given, said, &mut room);
     let cuts = conductors.cuts.iter().map(|cut| cut_mark(cut, given, &mut room)).collect();
-    let mut out = Vec::new();
-    for Says { rep, channel, tone, text } in said {
+    let has_slider = |says: &&Says| sliders.iter().any(|slider| slider.of.says(says));
+    for Says { rep, channel, tone, text } in said.iter().filter(|says| !has_slider(says)) {
         if let Some(at) = channel {
             let size = (given.measure)(text);
             if let Some(at) = room.take(size, beside_channel(*at, size)) {
@@ -391,7 +445,7 @@ fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<Cut
         }
     }
     if !given.figures {
-        return (out, cuts);
+        return (out, cuts, sliders);
     }
     let mut figures: Vec<_> = conductors.figures.iter().collect();
     // Those with little room choose first.
@@ -417,5 +471,5 @@ fn notes(given: &Given<'_>, said: &[Says], single: Color) -> (Vec<Note>, Vec<Cut
             out.push(Note { at, text, tone: Tone::Figure(colour.unwrap_or(single)) });
         }
     }
-    (out, cuts)
+    (out, cuts, sliders)
 }

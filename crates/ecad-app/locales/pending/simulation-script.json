@@ -99,7 +99,35 @@
     "simulation.said.is_over_its_range": "is over its range",
     "simulation.block.reset": "reset",
     "simulation.state.under": "{value}, under",
-    "simulation.state.over": "{value}, over"
+    "simulation.state.over": "{value}, over",
+    "simulation.tests.at_work": "running",
+    "simulation.tests.stopped": "stopped",
+    "simulation.tests.outdated": "outdated",
+    "simulation.tests.since_drawing": "Last result: {result}. The drawing was changed since, so it counts as not run.",
+    "simulation.tests.since_test": "Last result: {result}. The test was changed since, so it counts as not run.",
+    "simulation.tests.since_settings": "Last result: {result}. The settings were changed since, so it counts as not run.",
+    "simulation.tests.did_not_run": "It did not run: {why}",
+    "simulation.tests.n_did_not_run": {
+      "one": "{n} test did not run. Point here to read why.",
+      "other": "{n} tests did not run. Point here to read why."
+    },
+    "simulation.tests.no_steps": "No steps yet. Pick a block at the right, or load a test.",
+    "simulation.results.outdated": "outdated: {result}",
+    "simulation.results.n_not_run": "{n} of {of} not run",
+    "simulation.results.drawing_changed": "drawing changed",
+    "simulation.results.test_changed": "test changed",
+    "simulation.results.settings_changed": "settings changed",
+    "simulation.step.do_and_expect": "Do and expect",
+    "simulation.step.note_of": "Note of step {n}",
+    "simulation.step.add_note": "Add a note",
+    "simulation.step.add_one": "Add step",
+    "simulation.step.n_picked": {
+      "one": "{n} step picked",
+      "other": "{n} steps picked"
+    },
+    "simulation.step.type_tag": "Type a tag",
+    "simulation.slider.name": "{name} on the page",
+    "simulation.slider.drag": "Drag to set it. Under and over range: right-click"
   },
   "de": {
     "simulation.block.press": "drücken",
@@ -201,7 +229,35 @@
     "simulation.said.is_over_its_range": "ist über seinem Bereich",
     "simulation.block.reset": "zurücksetzen",
     "simulation.state.under": "{value}, darunter",
-    "simulation.state.over": "{value}, darüber"
+    "simulation.state.over": "{value}, darüber",
+    "simulation.tests.at_work": "läuft",
+    "simulation.tests.stopped": "beendet",
+    "simulation.tests.outdated": "veraltet",
+    "simulation.tests.since_drawing": "Letztes Ergebnis: {result}. Die Zeichnung wurde seitdem geändert, er zählt als nicht ausgeführt.",
+    "simulation.tests.since_test": "Letztes Ergebnis: {result}. Der Test wurde seitdem geändert, er zählt als nicht ausgeführt.",
+    "simulation.tests.since_settings": "Letztes Ergebnis: {result}. Die Einstellungen wurden seitdem geändert, er zählt als nicht ausgeführt.",
+    "simulation.tests.did_not_run": "Er lief nicht: {why}",
+    "simulation.tests.n_did_not_run": {
+      "one": "{n} Test lief nicht. Hier darauf zeigen, um zu lesen, warum.",
+      "other": "{n} Tests liefen nicht. Hier darauf zeigen, um zu lesen, warum."
+    },
+    "simulation.tests.no_steps": "Noch keine Schritte. Rechts einen Baustein wählen oder einen Test laden.",
+    "simulation.results.outdated": "veraltet: {result}",
+    "simulation.results.n_not_run": "{n} von {of} nicht ausgeführt",
+    "simulation.results.drawing_changed": "Zeichnung geändert",
+    "simulation.results.test_changed": "Test geändert",
+    "simulation.results.settings_changed": "Einstellungen geändert",
+    "simulation.step.do_and_expect": "Tun und erwarten",
+    "simulation.step.note_of": "Notiz von Schritt {n}",
+    "simulation.step.add_note": "Notiz hinzufügen",
+    "simulation.step.add_one": "Schritt hinzufügen",
+    "simulation.step.n_picked": {
+      "one": "{n} Schritt gewählt",
+      "other": "{n} Schritte gewählt"
+    },
+    "simulation.step.type_tag": "Kennzeichen tippen",
+    "simulation.slider.name": "{name} auf der Seite",
+    "simulation.slider.drag": "Ziehen zum Einstellen. Unter und über dem Bereich: Rechtsklick"
   },
   "fr": {
     "simulation.block.press": "appuyer",
@@ -303,6 +359,34 @@
     "simulation.said.is_over_its_range": "est au-dessus de sa plage",
     "simulation.block.reset": "réarmer",
     "simulation.state.under": "{value}, en dessous",
-    "simulation.state.over": "{value}, au-dessus"
+    "simulation.state.over": "{value}, au-dessus",
+    "simulation.tests.at_work": "en cours",
+    "simulation.tests.stopped": "arrêté",
+    "simulation.tests.outdated": "périmé",
+    "simulation.tests.since_drawing": "Dernier résultat : {result}. Le schéma a été modifié depuis : il compte comme non exécuté.",
+    "simulation.tests.since_test": "Dernier résultat : {result}. Le test a été modifié depuis : il compte comme non exécuté.",
+    "simulation.tests.since_settings": "Dernier résultat : {result}. Les réglages ont été modifiés depuis : il compte comme non exécuté.",
+    "simulation.tests.did_not_run": "Il n'a pas été exécuté : {why}",
+    "simulation.tests.n_did_not_run": {
+      "one": "{n} test n'a pas été exécuté. Pointez ici pour savoir pourquoi.",
+      "other": "{n} tests n'ont pas été exécutés. Pointez ici pour savoir pourquoi."
+    },
+    "simulation.tests.no_steps": "Pas encore d'étapes. Choisissez un bloc à droite ou chargez un test.",
+    "simulation.results.outdated": "périmé : {result}",
+    "simulation.results.n_not_run": "{n} sur {of} non exécutés",
+    "simulation.results.drawing_changed": "schéma modifié",
+    "simulation.results.test_changed": "test modifié",
+    "simulation.results.settings_changed": "réglages modifiés",
+    "simulation.step.do_and_expect": "Faire et attendre",
+    "simulation.step.note_of": "Note de l'étape {n}",
+    "simulation.step.add_note": "Ajouter une note",
+    "simulation.step.add_one": "Ajouter une étape",
+    "simulation.step.n_picked": {
+      "one": "{n} étape choisie",
+      "other": "{n} étapes choisies"
+    },
+    "simulation.step.type_tag": "Tapez un repère",
+    "simulation.slider.name": "{name} sur la page",
+    "simulation.slider.drag": "Faire glisser pour régler. Sous et au-dessus de la plage : clic droit"
   }
 }

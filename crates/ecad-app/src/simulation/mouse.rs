@@ -8,6 +8,7 @@
 //!   lie in it with all of them the page has.
 //! - Of a symbol that draws several functions, as a push button with a lamp in it, the one nearest to the pointer is meant. A click where
 //!   there is nothing to work, on the lamp, works the other.
+//! - A slider has the mouse before all of this ([`super::slider`]).
 
 use std::collections::BTreeMap;
 
@@ -31,6 +32,7 @@ use super::blocks::Offered;
 use super::lists::{List, things_of};
 use super::paint::own_channels;
 use super::panel::{read_number, set};
+use super::slider::Hands;
 use super::words;
 use crate::shell::app::App;
 use crate::text::said;
@@ -152,6 +154,7 @@ pub(crate) struct Mouse {
     menu: Option<Menu>,
     /// Where a frame round several things began, while the button is down.
     frame: Option<Pos2>,
+    pub(super) hands: Hands,
 }
 
 impl Mouse {
@@ -167,7 +170,8 @@ impl Mouse {
 
     /// The symbol under the pointer that a click works, or whose list is open.
     pub(crate) fn on_symbol(&self, picture: &Picture) -> Option<Box2> {
-        if self.menu.as_ref().is_some_and(|m| !m.is_one()) {
+        // On a slider it is that which is worked, and not the symbol.
+        if self.menu.as_ref().is_some_and(|m| !m.is_one()) || (self.menu.is_none() && self.hands.pointed.is_some()) {
             return None;
         }
         let of = self.menu.as_ref().map(|m| &m.under).or(self.under.as_ref().filter(|u| u.click.is_some()))?;
@@ -197,20 +201,23 @@ enum Chosen {
 }
 
 impl App {
-    /// The mouse in this frame, over the page of the trial.
-    pub(crate) fn simulation_mouse(&mut self, ui: &egui::Ui, page_rect: Option<Rect>) {
+    /// The mouse in this frame, over the page of the trial. `is_slider`: a press is for a slider, and does nothing else.
+    pub(crate) fn simulation_mouse(&mut self, ui: &egui::Ui, page_rect: Option<Rect>, is_slider: bool) {
         let ctx = ui.ctx().clone();
         let (at, pressed, second) = ctx.input(|i| {
-            let pressed = i.pointer.button_pressed(egui::PointerButton::Primary);
+            let pressed = i.pointer.button_pressed(egui::PointerButton::Primary) && !is_slider;
             (i.pointer.interact_pos(), pressed, i.pointer.button_pressed(egui::PointerButton::Secondary))
         });
-        let over = at.filter(|at| page_rect.is_some_and(|r| r.contains(*at)) && self.over_shown_page(&ctx, *at));
+        let is_dragging = self.simulation.mouse.hands.is_dragging();
+        let over = at.filter(|at| !is_dragging && page_rect.is_some_and(|r| r.contains(*at)) && self.over_shown_page(&ctx, *at));
         if over.is_some() && (pressed || second) {
             self.simulation.mouse.menu = None;
         }
         self.read_under(&ctx, over);
         if let Some(at) = over {
-            if self.simulation.is_cutting {
+            if self.simulation.mouse.hands.pointed.is_some() {
+                // It has a pointer of its own.
+            } else if self.simulation.is_cutting {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             } else if self.simulation.mouse.under.as_ref().is_some_and(|u| u.click.is_some()) {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -287,6 +294,7 @@ impl App {
         }
         let world = xf.to_world(at);
         let is_cutting = self.simulation.is_cutting;
+        let on_slider = self.simulation.mouse.hands.pointed;
         let near = if is_cutting { NEAR_WIRE } else { NEAR } / xf.scale;
         let at_page = Pt::new(world.x, world.y);
         let at_rest = if self.simulation.is_on { None } else { self.page_at_rest(page) };
@@ -298,12 +306,15 @@ impl App {
                 Some((reading, on)) => p.drawn_thing_at(&reading.drawn, on, at_page, near),
                 None => p.trial_thing_at(page, at_page, near),
             };
-            on_point.or_else(|| meant(p).map(|thing| by_its_point(&picture, thing, at_page)))
+            on_slider.or(on_point).or_else(|| meant(p).map(|thing| by_its_point(&picture, thing, at_page)))
         });
         let thing = thing.flatten();
         let thing = thing.filter(|t| !is_cutting || matches!(t, Thing::Wire(_)));
         let works = thing.filter(|_| !is_cutting).and_then(|t| self.worked_beside(t, page));
-        let under = thing.and_then(|t| self.under(t, at_page, works));
+        let mut under = thing.and_then(|t| self.under(t, at_page, works));
+        if let Some(under) = under.as_mut().filter(|_| on_slider.is_some()) {
+            under.click = Some(tr!("simulation.slider.drag").to_string());
+        }
         let mouse = &mut self.simulation.mouse;
         if mouse.under.as_ref().map(|u| u.thing) != under.as_ref().map(|u| u.thing) {
             mouse.since = ctx.input(|i| i.time);
@@ -548,38 +559,38 @@ impl App {
             return;
         }
         let s = ecad_widgets::SHELL;
+        // Under a slider and its value, which are what is looked at.
+        let hands = &mouse.hands;
+        let below = if hands.pointed.is_some() { (hands.under + space::S).max(at.y + space::XL) } else { at.y + space::XL };
+        let tip_at = egui::pos2(at.x + space::XL, below);
         let line = |ui: &mut egui::Ui, text: &str, style, ink| {
             let font = ecad_widgets::fonts::font(ui.ctx(), style);
             ui.add(egui::Label::new(RichText::new(text).font(font).color(ecad_widgets::color(ink))).wrap());
         };
-        egui::Area::new(egui::Id::unique(TIP))
-            .order(egui::Order::Tooltip)
-            .fixed_pos(at + vec2(space::XL, space::XL))
-            .constrain(true)
-            .interactable(false)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_max_width(TIP_W);
-                    ui.spacing_mut().item_spacing.y = space::XXS;
-                    line(ui, &under.name, ui_type::BODY_EMPHASIS, s.text);
-                    if !under.words.is_empty() {
-                        line(ui, &under.words, ui_type::SMALL, s.text_2);
-                    }
-                    if let Some(reading) = &under.reading {
-                        line(ui, reading, ui_type::BODY, s.text);
-                    }
-                    for unknown in &under.unknown {
-                        line(ui, unknown, ui_type::SMALL, s.warning);
-                    }
-                    if let Some(click) = &under.click {
-                        line(ui, &tr!("simulation.tip.click", what = click.clone()), ui_type::BODY, s.accent_text);
-                    }
-                    if under.waits {
-                        line(ui, tr!("simulation.tip.waits"), ui_type::BODY, s.text_2);
-                    }
-                    line(ui, tr!("simulation.tip.more"), ui_type::SMALL, s.text_3);
-                });
+        egui::Area::new(egui::Id::unique(TIP)).order(egui::Order::Tooltip).fixed_pos(tip_at).constrain(true).interactable(false).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_max_width(TIP_W);
+                ui.spacing_mut().item_spacing.y = space::XXS;
+                line(ui, &under.name, ui_type::BODY_EMPHASIS, s.text);
+                if !under.words.is_empty() {
+                    line(ui, &under.words, ui_type::SMALL, s.text_2);
+                }
+                if let Some(reading) = &under.reading {
+                    line(ui, reading, ui_type::BODY, s.text);
+                }
+                for unknown in &under.unknown {
+                    line(ui, unknown, ui_type::SMALL, s.warning);
+                }
+                if let Some(click) = &under.click {
+                    let words = if hands.pointed.is_some() { click.clone() } else { tr!("simulation.tip.click", what = click.clone()) };
+                    line(ui, &words, ui_type::BODY, s.accent_text);
+                }
+                if under.waits {
+                    line(ui, tr!("simulation.tip.waits"), ui_type::BODY, s.text_2);
+                }
+                line(ui, tr!("simulation.tip.more"), ui_type::SMALL, s.text_3);
             });
+        });
     }
 
     /// The list of a right-click, or why something is off.

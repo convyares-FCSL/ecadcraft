@@ -175,7 +175,13 @@ fn a_test_follows_the_devices_of_the_drawing() {
     s.wait(1);
     let kept = s.kept();
     assert!(kept.contains("-S02"), "the step stays");
-    let is_said = |s: &Stage| s.h.query_all_by_label_contains("-S02 is not in the drawing").next().is_some();
+    // At the step that is about it, and at no other.
+    let is_said = |s: &Stage| {
+        let at: Vec<f32> = s.h.query_all_by_label("not in the drawing").map(|n| n.rect().top()).collect();
+        let steps =
+            s.short().iter().enumerate().filter(|(_, step)| step.ends_with("-S02")).map(|(i, _)| s.step_row(i + 1).bottom()).collect::<Vec<_>>();
+        !at.is_empty() && at.iter().all(|y| steps.iter().any(|row| (y - row).abs() < 6.0))
+    };
     s.tab(ecad_app::shell::Tab::Manage);
     s.h.get_by_label("Tests").click();
     s.wait(1);

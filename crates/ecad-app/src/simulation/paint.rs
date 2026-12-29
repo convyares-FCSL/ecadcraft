@@ -14,6 +14,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, v
 
 use super::looks::{Body, Drawn, Looks};
 use super::scene::{CutMark, Scene, Tone, on};
+use super::slider::{Hands, Place, Slider};
+use super::words;
 
 /// A live line's width in millimetres, and the least and the most of it on the screen.
 const LIVE_MM: f64 = 0.65;
@@ -97,7 +99,9 @@ fn between(px: f64, range: std::ops::RangeInclusive<f32>) -> f32 {
 }
 
 /// Paints `picture` as it is at `now`.
-pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &'static Sheet, scene: &Scene, (picture, looks): (&Picture, &Looks), now: Moment) {
+pub(crate) fn paint(
+    p: &egui::Painter, xf: &Xf, sheet: &'static Sheet, scene: &Scene, (picture, looks): (&Picture, &Looks), (now, hands): (Moment, &Hands),
+) {
     let o = On { p, xf, sheet, live: between(LIVE_MM * xf.scale, LIVE_PX) };
     let look = |s: &Symbol| looks.get(&(s.rep, s.part));
     for s in &picture.symbols {
@@ -131,7 +135,8 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &'static Sheet, scene: &S
         }
         p.add(Shape::mesh(marks));
     }
-    for c in picture.symbols.iter().flat_map(own_channels) {
+    let has_slider = |c: &&Channel| scene.sliders.iter().any(|slider| slider.of.place == Place::Dot(c.at));
+    for c in picture.symbols.iter().flat_map(own_channels).filter(|c| !has_slider(c)) {
         o.channel(c);
     }
     for cut in &scene.cuts {
@@ -139,6 +144,9 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &'static Sheet, scene: &S
     }
     for s in picture.symbols.iter().filter(|s| s.flashes || s.state == State::Jammed) {
         o.flash(&s.at, now);
+    }
+    for slider in &scene.sliders {
+        o.slider(slider, hands);
     }
     let font = note_font(p.ctx(), xf.scale);
     for note in &scene.notes {
@@ -329,6 +337,47 @@ impl On<'_> {
         if c.forced {
             let r = self.px(DOT_MM).max(DOT_LEAST_PX) + 2.0 * line::EMPHASIS_PX;
             self.p.circle_stroke(self.at(c.at), r, Stroke::new(line::EMPHASIS_PX, c32(self.sheet.selection)));
+        }
+    }
+
+    /// A track with its knob, filled as far as the value goes, and the ends of the range beside it while it is pointed at or dragged.
+    fn slider(&self, slider: &Slider, hands: &Hands) {
+        let (rect, sheet) = (slider.rect(self.xf), self.sheet);
+        let is_wrong = slider.of.beyond.is_some();
+        let ink = c32(if is_wrong { sheet.error } else { on(hue::GREEN, sheet) });
+        let round = ecad_widgets::style::corner(rect.height() / 2.0);
+        if hands.picked == Some(slider.of.thing) {
+            let ring = Stroke::new(line::FOCUS_RING_PX, c32(sheet.selection));
+            self.p.rect_stroke(
+                rect.expand(line::FOCUS_RING_PX),
+                ecad_widgets::style::corner(rect.height() / 2.0 + line::FOCUS_RING_PX),
+                ring,
+                StrokeKind::Outside,
+            );
+        }
+        self.p.rect_filled(rect, round, c32(sheet.sheet));
+        let knob = slider.knob(rect);
+        let r = rect.height() / 2.0;
+        if !is_wrong {
+            let gone = Rect::from_min_max(rect.min, pos2(knob.x + r, rect.bottom()));
+            self.p.rect_filled(gone, round, ink.gamma_multiply(WORKS));
+        }
+        self.p.rect_stroke(rect, round, Stroke::new(line::SELECTED_PX, ink), StrokeKind::Inside);
+        self.p.circle_filled(knob, r, ink);
+        if is_wrong {
+            let font = ecad_widgets::tokens::ui_type::TypeStyle { size: r * 1.7, ..ecad_widgets::tokens::ui_type::BODY_EMPHASIS };
+            self.p.text(knob, egui::Align2::CENTER_CENTER, "!", ecad_widgets::fonts::font(self.p.ctx(), font), c32(sheet.sheet));
+        }
+        if !hands.has_ends(slider.of.thing) {
+            return;
+        }
+        let font = note_font(self.p.ctx(), self.xf.scale);
+        for (value, x, side) in [(slider.of.takes.low, rect.left(), -1.0), (slider.of.takes.high, rect.right(), 1.0)] {
+            let galley = self.p.layout_no_wrap(words::number(value), font.clone(), c32(sheet.ink_2));
+            let size = galley.size() + vec2(NOTE_PAD.x, 0.0);
+            let at = Rect::from_center_size(pos2(x + side * (size.x / 2.0 + NOTE_PAD.x), rect.center().y), size);
+            self.p.rect_filled(at, 0.0, c32(sheet.sheet));
+            self.p.galley(at.center() - galley.size() / 2.0, galley, c32(sheet.ink_2));
         }
     }
 

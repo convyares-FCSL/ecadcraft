@@ -20,11 +20,14 @@ pub(super) use tests_part::named;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ecad_electrical::circuits::simulation::script::TestSet;
+use ecad_electrical::circuits::simulation::model::Thing;
+use ecad_electrical::circuits::simulation::script::{NotRun, Script};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::simulation::batch::Batch;
 use ecad_engine::simulation::drawn::{Drawn, Grey, Listed};
+use ecad_engine::simulation::results::RanOn;
+use ecad_engine::simulation::things::Kept as Id;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::{DeviceId, PageId, Pt};
 use ecad_text_macros::tr;
@@ -34,7 +37,7 @@ use ecad_widgets::table::{Changed, Table, TableEvent, TableSource};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, vec2};
 
-use super::script::{Kept, Tab as ScriptTab, twice};
+use super::script::{Kept, Tab as ScriptTab};
 use super::words;
 use crate::commands::ribbon::SimulationRun;
 use crate::shell::Tab;
@@ -79,14 +82,14 @@ pub(crate) struct Manage {
     pub(super) settings: settings::Settings,
     pub(super) tests: tests_part::Tests,
     pub(crate) results: results::Results,
-    /// The tests that run now.
-    pub(super) batch: Option<Batch>,
+    /// The tests that run now, and what they run on.
+    pub(super) batch: Option<(Batch, RanOn)>,
     /// Why tests did not begin.
     pub(super) refused: Option<String>,
     /// The drawing that the tests and the settings were held against last, the trial that ran then, and whether Manage was shown.
     pub(super) held_on: Option<(Arc<Reading>, Option<u64>, bool)>,
-    /// The device to go to once the page is there.
-    go: Option<DeviceId>,
+    /// What to go to once the page is there.
+    go: Option<Id>,
 }
 
 impl Manage {
@@ -103,7 +106,6 @@ impl Manage {
 
 impl Reading {
     fn new(drawn: Drawn) -> Reading {
-        use ecad_electrical::circuits::simulation::model::Thing;
         // A name that stands for its thing alone.
         let things: Vec<Listed> = drawn.things().into_iter().filter(|l| drawn.names().find(&l.name) == Some(l.thing)).collect();
         let item = |l: &Listed| {
@@ -190,13 +192,14 @@ impl App {
     /// What Manage does in a frame, shown or not: tests go on, and results that were read are taken.
     pub(super) fn manage_goes_on(&mut self, ctx: &egui::Context) {
         self.take_results(ctx);
-        let Some(batch) = &mut self.simulation.manage.batch else { return };
+        let Some((batch, on)) = &mut self.simulation.manage.batch else { return };
         ctx.request_repaint();
         match batch.go_on(SLICE) {
             Ok(None) => {}
             Ok(Some(came)) => {
+                let on = on.clone();
                 self.simulation.manage.batch = None;
-                self.note_result(came);
+                self.note_result(came, on);
             }
             Err(why) => (self.simulation.manage.batch, self.simulation.manage.refused) = (None, Some(words::refusal(&why))),
         }
@@ -204,16 +207,28 @@ impl App {
 
     /// Goes to the device Manage led to, now that its page can be shown.
     pub(super) fn go_where_manage_leads(&mut self) {
-        let Some(device) = self.simulation.manage.go.take() else { return };
+        let Some(id) = self.simulation.manage.go.take() else { return };
         let near = self.panel.active;
-        let place: Option<(PageId, Pt)> =
-            self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.symbol_place(device, near)).ok()).flatten();
+        let place: Option<(PageId, Pt)> = match &id {
+            Id::Device { device, .. } => {
+                self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.symbol_place(*device, near)).ok()).flatten()
+            }
+            Id::Output { .. } | Id::Input { .. } | Id::Wire(_) | Id::Mains(_) => {
+                self.circuit(|p, t| p.trial_place(t, t.thing_of(&id)?, near)).flatten()
+            }
+        };
         self.go_to_simulated(place);
     }
 
     /// Shows `device` on its page, in Live.
     fn go_to_drawn(&mut self, device: DeviceId) {
-        self.simulation.manage.go = Some(device);
+        self.simulation.manage.go = Some(Id::Device { device, part: None });
+        self.shell.state.set_tab(Tab::Live);
+    }
+
+    /// Shows `thing` on its page, in Live.
+    pub(super) fn go_to_drawn_thing(&mut self, thing: Thing) {
+        self.simulation.manage.go = self.circuit(|_, t| t.kept(thing)).flatten();
         self.shell.state.set_tab(Tab::Live);
     }
 
@@ -302,20 +317,32 @@ impl App {
         let drawn = Drawn::new(key_head, settings.supply, &settings.kinds);
         let editor = &self.simulation.script;
         let begun = if all {
-            // One with no steps has nothing to run.
-            let tests: Vec<_> = editor.tests.iter().map(|t| t.script.clone()).filter(|t| !t.steps.is_empty()).collect();
-            let twice = twice(&tests);
-            if twice.is_empty() {
-                Batch::all(drawn, &TestSet { setup: settings, tests })
-            } else {
-                Err(ecad_electrical::circuits::simulation::script::Refusal::Twice(twice))
-            }
+            // The empty one that stands where there is none is no test.
+            let tests: Vec<Script> = editor.tests.iter().map(|t| t.script.clone()).filter(|t| *t != editor.none).collect();
+            Ok(Batch::all(drawn, &tests, &settings))
         } else {
             Batch::one(drawn, editor.script(), &settings)
         };
         match begun {
-            Ok(batch) => self.simulation.manage.batch = Some(batch),
+            Ok(batch) => {
+                self.note_not_run(batch.not_run());
+                self.simulation.manage.batch = self.tests_on(batch.tests()).map(|on| (batch, on));
+            }
             Err(why) => self.simulation.manage.refused = Some(words::refusal(&why)),
+        }
+    }
+
+    /// Says at each of these tests why it does not run with the others. What came of it before counts no more.
+    fn note_not_run(&mut self, tests: &[NotRun]) {
+        for of in tests {
+            let why = of.why.iter().zip(&of.said).map(|(why, said)| words::told(said, why)).collect::<Vec<_>>().join("; ");
+            for entry in self.simulation.script.tests.iter_mut().filter(|t| t.script.test == of.test) {
+                entry.went(None, None);
+                entry.not_run = Some(why.clone());
+            }
+        }
+        if !tests.is_empty() {
+            self.keep_tests();
         }
     }
 
@@ -349,7 +376,7 @@ impl App {
 
     /// The tests that run now, and what stops them.
     fn batch_line(&mut self, ui: &mut egui::Ui) {
-        if let Some(batch) = &self.simulation.manage.batch {
+        if let Some((batch, _)) = &self.simulation.manage.batch {
             let [done, of] = batch.count();
             let words = tr!("simulation.tests.running", n = (done + 1).min(of), of = of, name = batch.name().to_string());
             if ui.add(Button::new(tr!("simulation.script.stop")).kind(prim::Kind::Danger).small()).clicked() {
@@ -359,6 +386,17 @@ impl App {
         } else if let Some(why) = self.simulation.manage.refused.as_ref().or(self.simulation.script.failed.as_ref()) {
             let shown = prim::note(ui, why, Tone::Error);
             ecad_widgets::live::announce_new(&shown.ctx, "ecad.simulation.manage.refused", why);
+        } else {
+            let left: Vec<(&str, &str)> =
+                self.simulation.script.tests.iter().filter_map(|t| Some((named(&t.script.test), t.not_run.as_deref()?))).collect();
+            if left.is_empty() {
+                return;
+            }
+            let says = tr!("simulation.tests.n_did_not_run", n = left.len());
+            let each = left.iter().map(|(name, why)| format!("{name}: {why}")).collect::<Vec<_>>().join("\n");
+            let shown = prim::note(ui, &says, Tone::Warning);
+            ecad_widgets::live::announce_new(&shown.ctx, "ecad.simulation.manage.refused", &says);
+            shown.on_hover_text(each);
         }
     }
 
