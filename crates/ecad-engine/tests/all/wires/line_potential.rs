@@ -213,8 +213,8 @@ fn a_potential_made_by_a_wire_is_what_its_name_says() {
         let p = doc.settings().wiring.potential(name).unwrap();
         (p.kind, p.supply.map(|s| s.to_string()))
     };
-    assert_eq!(row("-10V"), (Some(PotentialKind::Line), Some("-10 V DC".into())));
-    assert_eq!(row("0V-2"), (Some(PotentialKind::Return), None));
+    assert_eq!(row("-10V"), (Some(PotentialKind::DcMinus), Some("-10 V DC".into())));
+    assert_eq!(row("0V-2"), (Some(PotentialKind::Dc0V), None));
     assert_eq!(row("Aux"), (None, None));
     let mut table = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
     for r in table.as_array_mut().unwrap().iter_mut().filter(|r| r["name"] == json!("Aux")) {
@@ -223,5 +223,5 @@ fn a_potential_made_by_a_wire_is_what_its_name_says() {
     h.run("wiresettings", json!({"potentials": table})).unwrap();
     let doc = h.doc();
     let aux = doc.settings().wiring.potential("Aux").unwrap();
-    assert_eq!((aux.kind, aux.supply), (Some(PotentialKind::Return), None));
+    assert_eq!((aux.kind, aux.supply), (Some(PotentialKind::Dc0V), None));
 }

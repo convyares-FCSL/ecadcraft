@@ -126,6 +126,7 @@ Stored as `PartLine`.
 | Stock length (for a part in metres) | `stock_length` | typed | no |
 | Datasheet, Link (`http://` or `https://`) | `datasheet`, `link` | typed | no |
 | Contacts | `contacts` | typed | no |
+| Wire sizes it takes (`0.14-4, 26-12 AWG`): a terminal's, a ferrule's or a device's own terminals | `wire_sizes` | typed | no |
 
 Stored as `Accessory`.
 
@@ -242,6 +243,7 @@ Stored as `ConnectionPoint`.
 | Not used | `not_used` | typed | no |
 | Heading over its group of points | `heading` | typed | no |
 | Seat: its place on the device's front, as `edge`, `row` and `place` | `seat` | typed as the edge's line of labels (blank: Auto, by its symbol) | no |
+| Test pulse: gives or expects, its name, the device it comes from | `test_pulse` | typed (blank: nothing said) | no |
 
 ## Link between devices
 
@@ -432,8 +434,10 @@ Stored as `WireType`.
 | Potential, size, colours, insulation | `potential`, `size`, `colours`, `insulation` | typed | no |
 | Part (manufacturer, manufacturer part number, description, pack size, include in BOM, datasheet, link), allowance | `manufacturer`, `manufacturer_part_no`, `description`, `pack_size`, `on_bom`, `datasheet`, `link`, `allowance` | typed | no |
 | Ferrule (manufacturer, manufacturer part number, supplier, supplier part number, description, pack size) | `ferrule` | typed | no; blank, no ferrule is bought |
-| How its line is drawn: colour, line type, weight | `line_colour`, `line_type`, `line_weight` | typed | no |
-| Which of its lines have a wire label, and its form | `label_rule`, `label_form` | typed (blank: the project's) | no |
+| Rated voltage (`300/500 V`) | `rated_voltage` | typed | no |
+| Amps are: continuous or peak | `amps_are` | typed (blank: not known; peak amps are shown and never used) | no |
+| Sizes: each with its colours and their part numbers, its figures and its ferrule | `sizes` | typed | no |
+| How its line is drawn and labelled | `look` | typed (blank: the project's) | no |
 | Rating (material, temperature, conductor class, current, rated at) | `rating` | typed | no |
 
 ## Gland type
@@ -534,6 +538,7 @@ Stored as `Channel`.
 | Channel: text | `text` | typed | yes |
 | Channel: address, PLC variable, safe state, not used | `address`, `plc_variable`, `safe`, `not_used` | typed | no |
 | Channel: range of its signal, safety | `range`, `safety` | typed | no |
+| Channel: test pulse: gives or expects, its name, the device it comes from | `test_pulse` | typed (blank: nothing said) | no |
 
 ## PLC part
 
@@ -617,10 +622,12 @@ Stored as `PotentialDef`.
 | Description | `description` | typed | no |
 | Number prefix, and whether its wires are counted | `prefix`, `numbered` | typed | no |
 | Supply, or that it follows the incoming one | `supply`, `follows_incoming` | typed | no |
-| Kind: line, neutral, return or earth | `kind` | typed | no |
+| Kind: phase, neutral, DC +, DC −, DC 0 V, earth, control, signal or safety | `kind` | typed | no |
 | The device that feeds it | `fed_by` | typed | no |
 | What its own supply is protected at | `protected_at` | typed | no |
-| Smallest size of its panel wires | `minimum_size` | typed | no |
+| Wire type, colour and smallest size of its wires | `wire_type`, `colours`, `smallest_size` | typed | no |
+| How its lines are drawn and labelled, where that is not as their wire type says | `look` | typed | no |
+| Test pulse of a safety potential, for a net whose output is not drawn | `test_pulse` | typed | no |
 | Whether it is checked | `checked` | typed | no |
 | Whether its name is drawn at the ends of its lines | `name_at_ends` | typed | no |
 
@@ -1052,6 +1059,11 @@ What a field above holds, where that is more than one word or number.
 | Cores offered in pairs or groups | `CoreOffer::grouped` | `groups`, `per_group`, `size` |
 | A cable's rated voltage | `CableVoltage` | `to_earth`, `between` |
 | The rating of a cable type or a wire type | `ConductorRating` | `material`, `max_temperature`, `conductor_class`, `rated_current`, `rated_at` |
+| A size of a wire type | `SizeLine` | `size`, `colours`, `amps`, `resistance`, `outside_diameter`, `weight`, `copper`, `ferrule` |
+| A colour a size is sold in | `SizeColour` | `colours`, `manufacturer_part_no` |
+| How a line is drawn and labelled | `LineLook` | `line_colour`, `line_type`, `line_weight`, `label_rule`, `label_form` |
+| A test pulse, as a potential names it | `TestPulse` | `name`, `from` |
+| A test pulse at a connection point or a channel | `PointPulse` | `use` (gives or expects), `name`, `from` |
 | Something on a terminal strip | `StripItem` | `id`, `kind` |
 | An accessory on a terminal strip | `Accessory` | `item`, `closes`, `by_rule` |
 | A jumper bar | `JumperBar` | `ends`, `part`, `shown` |

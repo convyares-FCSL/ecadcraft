@@ -78,6 +78,7 @@ pub(super) fn not_kept(line: &PartLine, theirs: &PartLine) -> Vec<String> {
         ("Pack size", pack_size(line), pack_size(theirs)),
         ("Stock length", length(line), length(theirs)),
         ("Contacts", line.text("contacts"), theirs.text("contacts")),
+        (ecad_model::objects::parts::WIRE_SIZES, line.text("wire_sizes"), theirs.text("wire_sizes")),
     ];
     let lost = lost.into_iter().filter(|(_, kept, had)| !agree(kept.as_deref(), had.as_deref()));
     lost.filter_map(|(name, _, had)| Some(format!("{name} {}", had?))).collect()

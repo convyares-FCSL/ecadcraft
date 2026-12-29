@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `16` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 15, and this ECAD opens only file version 16" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `17` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 16, and this ECAD opens only file version 17" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -594,8 +594,10 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `neutral`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `minimum_size` (of its panel wires, in mm²) and `description`, what a person
-  says of it (1 to 255 characters on one line). `follows_incoming` is `true`
+  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `control`, `signal`, `safety`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
+  potential's, `from` left out when not said) and `description`, what a person says of it (1 to 255 characters on one line).
+  `look` is the parts of a wire type's `look` it has of its own. The rows are in phase order, `L1` before `L2`: a list
+  sorted on screen never changes it. `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
   left out. A single-phase supply (`ac1`) may have `line_to_line`, the voltage between its two
@@ -603,6 +605,9 @@ breaks a rule here is a read error, naming the field.
 - `neutral_earth_bond` in `wiring` is the ID of the one connection point where the project joins neutral to earth on
   purpose; left out when none is marked.
 - `label_rule` is `net` or `each`.
+- A **test pulse** of a connection point or a PLC channel (`test_pulse`, left out when nothing is said) is
+  `{"use": "expects", "name": "T1", "from": "<device id>"}`: `use` is `gives` or `expects`, `name` has 1 to 24 characters, and
+  `from` is left out for the point's or channel's own device.
 - The language a project's pages and reports print in is the project property `print.language` (`english`, `german` or
   `french`), or the standard's value of that name; left out, it is English. It is a stored word, English whatever the
   language is.
@@ -627,7 +632,8 @@ breaks a rule here is a read error, naming the field.
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
   anything else there is refused as any bad value is), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
-  [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
+  [Devices](#devices)). `wire_sizes` is the wire sizes its own
+  terminals take, or a ferrule takes, as text: `0.14-4, 26-12 AWG`. `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
@@ -778,7 +784,13 @@ Each field is left out while empty.
   `inline`, left out where it follows its wire type and the project. Its `length_at` (left out for the automatic place) is where the
   length of its cable, drawn as text, sits, measured the same way.
 - The project's `display` holds `wiring.label_box`: `yes` for a box round every inline number, left out when off.
-- A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
+- A wire type's `look` (left out while blank) has `line_colour`, `line_type`, `line_weight`, `label_rule` and `label_form`
+  (`project`, `above` or `inline`), each left out when not set. `rated_voltage` is as a cable type's, and `amps_are` is
+  `continuous` or `peak`.
+- A wire type's `sizes` (left out while empty) are its sizes, each once and thinnest first: `{"size", "colours", "amps",
+  "resistance", "outside_diameter", "weight", "copper", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
+  when not given. `colours` is a list of `{"colours", "manufacturer_part_no"}`. `14 AWG` and `2.5` are two sizes. A size
+  twice, or out of order, is a read error.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
   `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
@@ -831,7 +843,8 @@ Each field is left out while empty.
   role `outline`, the aid as its subject, and one closed outline. The device may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
   common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
-  is `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`.
+  is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`
+  or `other`.
 - A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at
   vertex n (the closing segment of a closed polyline starts at the last vertex). A bulge is the tangent of a quarter of
   the arc's sweep, positive anticlockwise, finite and not 0. A revision cloud is a closed polyline whose every segment

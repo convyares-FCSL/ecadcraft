@@ -527,7 +527,7 @@ impl App {
     }
 
     /// The group the symbol being placed is listed in.
-    fn chosen_group(&mut self) -> Option<symbols::groups::SymbolGroup> {
+    fn chosen_group(&mut self) -> Option<ecad_model::SymbolFamily> {
         match self.shell.tools.placing.own.clone() {
             Some(own) => self.listed_symbols().iter().find(|p| p.key.as_ref() == Some(&own.key)).map(|p| p.group),
             None => self.shell.tools.placing.symbol.map(|k| symbols::catalogue::starter(k).group),

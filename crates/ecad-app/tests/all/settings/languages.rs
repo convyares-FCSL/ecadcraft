@@ -406,6 +406,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
         &[
             "Auto",
             "Detail",
+            "Phase",
             "Status",
             "Potential",
             "Revision",
@@ -434,6 +435,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
         "fr",
         &[
             "Agent",
+            "Phase",
             "Excel",
             "Images",
             "Horizontal",

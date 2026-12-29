@@ -139,6 +139,7 @@ pub(crate) const ORDER: &[Action] =
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    ("wiresize", "the sizes of a wire type are set by command so far; Settings ▸ Wire types has no list of them yet"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("wiretype", "the wire inspector's Wire type row"),
     ("nets", "a read for agents"),

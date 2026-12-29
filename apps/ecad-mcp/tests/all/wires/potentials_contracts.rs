@@ -35,18 +35,18 @@ fn a_potentials_kind_and_fed_by_are_written_by_wiresettings() {
     let g = c.exec("place", json!({"symbol": "coil", "at": [30, 65]}))["device"].as_str().unwrap().to_string();
     let tag = c.exec("deviceprops", json!({"device": g}))["tag"]["tag"].as_str().unwrap().to_string();
     let rows = table_with(&mut c, "24V", |r| {
-        r["kind"] = json!("line");
+        r["kind"] = json!("dc_plus");
         r["fed_by"] = json!(tag);
     });
     let before = c.log().len();
     let r = c.exec("wiresettings", json!({"potentials": rows}));
     let row = r["potentials"].as_array().unwrap().iter().find(|p| p["name"] == "24V").cloned().unwrap();
-    assert_eq!(row["kind"], json!("line"), "{row}");
+    assert_eq!(row["kind"], json!("dc_plus"), "{row}");
     assert_eq!(row["fed_by"], json!(tag), "{row}");
     assert_one_by_agent(&mut c, before, "wiresettings");
     let doc = c.doc();
     let def = doc.settings().wiring.potentials.iter().find(|p| p.name.as_str() == "24V").unwrap();
-    assert_eq!(def.kind, Some(PotentialKind::Line));
+    assert_eq!(def.kind, Some(PotentialKind::DcPlus));
     assert_eq!(def.fed_by.map(|d| d.hex()), Some(g));
     // A fed by naming no device is refused in words.
     let rows = table_with(&mut c, "24V", |r| r["fed_by"] = json!("-G99"));
@@ -146,7 +146,6 @@ fn a_potential_follows_is_left_out_and_is_split_phase_by_wiresettings() {
     assert_eq!(row(&v, "L1")["supply"]["line_to_neutral"], json!(230.0));
     for (name, edit, word) in [
         ("L1", json!({"supply": "400/230 V 3~", "follows_incoming": true}), "follows_incoming"),
-        ("PE", json!({"follows_incoming": true}), "earth"),
         ("L1", json!({"supply": {"system": "ac1", "line_to_neutral": 240, "line_to_line": 120}, "follows_incoming": false}), "line"),
     ] {
         let rows = table_with(&mut c, name, |r| r.as_object_mut().unwrap().extend(edit.as_object().unwrap().clone()));
@@ -155,4 +154,12 @@ fn a_potential_follows_is_left_out_and_is_split_phase_by_wiresettings() {
         assert!(m.contains(word), "{m}");
         assert_eq!(c.log().len(), before, "nothing changed");
     }
+    // An earth that follows the incoming supply carries the neutral's current too: that is how a PEN is said.
+    let pe = |c: &mut crate::mcp_contracts::Client| c.doc().settings().wiring.potentials.iter().find(|p| p.name.as_str() == "PE").cloned().unwrap();
+    let plain = pe(&mut c);
+    assert!(plain.is_earth_only() && !plain.is_pen() && !plain.goes_back());
+    let rows = table_with(&mut c, "PE", |r| r["follows_incoming"] = json!(true));
+    c.exec("wiresettings", json!({"potentials": rows}));
+    let pen = pe(&mut c);
+    assert!(pen.is_pen() && pen.goes_back() && !pen.is_earth_only() && !pen.may_feed());
 }

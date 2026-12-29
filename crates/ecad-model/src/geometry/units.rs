@@ -99,6 +99,16 @@ unit!(
     "mm²"
 );
 unit!(
+    /// A conductor's resistance for each kilometre of it.
+    OhmsPerKm,
+    "Ω/km"
+);
+unit!(
+    /// What a conductor weighs for each kilometre of it.
+    KgPerKm,
+    "kg/km"
+);
+unit!(
     /// A temperature in degrees Celsius.
     Celsius,
     "°C"

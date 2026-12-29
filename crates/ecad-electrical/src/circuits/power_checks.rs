@@ -18,7 +18,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::effect::Effect;
 use ecad_model::naming::numbering::Places;
 use ecad_model::{DeviceId, Document, EnclosureId, ObjectRef};
@@ -478,12 +477,13 @@ impl Rows<'_> {
             .with("nets", *nets);
             out.push(Check { kind: Kind::PowerPotentialUnfed, page: None, at: None, object: Object::None, said, fix: Some(Fix::OpenPotentials) });
         }
-        for p in doc.settings().wiring.potentials.iter().filter(|p| {
-            p.checked
-                && p.supply.is_none()
-                && !matches!(p.kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth))
-                && self.tallies.given.contains_key(p.name.as_str())
-        }) {
+        for p in doc
+            .settings()
+            .wiring
+            .potentials
+            .iter()
+            .filter(|p| p.checked && p.supply.is_none() && p.may_feed() && self.tallies.given.contains_key(p.name.as_str()))
+        {
             out.push(Check {
                 kind: Kind::PowerNoSupply,
                 page: None,

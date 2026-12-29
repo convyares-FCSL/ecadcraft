@@ -442,15 +442,18 @@ fn choosing_a_wire_type_sets_a_missing_potential_and_keeps_another() {
 }
 
 #[test]
-fn one_wire_type_per_potential_and_potential_colours_are_refused() {
+fn one_wire_type_per_potential_and_a_potential_keeps_its_colour() {
     let (mut h, _, _) = fixture();
     let e = h.run("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"potential": "24V"}})).unwrap_err();
     assert!(e.contains("24 V DC is already the default for 24V; clear it there first."), "{e}");
     let mut w = h.run("wiresettings", json!({})).unwrap();
     let pots = w["potentials"].as_array_mut().unwrap();
-    pots[0]["colour"] = json!("RD");
+    pots[0]["colour"] = json!("RX");
     let e = h.run("wiresettings", json!({"potentials": pots.clone()})).unwrap_err();
-    assert!(e.contains("set on wire types now"), "{e}");
+    assert!(e.contains("no wire colour"), "{e}");
+    pots[0]["colour"] = json!("RD");
+    let w = h.run("wiresettings", json!({"potentials": pots.clone()})).unwrap();
+    assert_eq!(w["potentials"][0]["colour"], json!("RD"));
 }
 
 #[test]

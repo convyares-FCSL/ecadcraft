@@ -33,7 +33,7 @@ pub enum TextKind {
     PointLabel,
     /// A device's description under its tag.
     Description,
-    /// A device's part number under its tag.
+    /// The small lines under a device's tag: its manufacturer and part number, its location and function.
     ManufacturerPartNo,
     /// A continuation's name.
     ContinuationName,
@@ -204,6 +204,30 @@ pub struct OwnStyle {
     /// The drawing engine's text style an entity names.
     pub name: String,
     pub family: Option<String>,
+}
+
+crate::word_enum! {
+    /// Whether a symbol says its device's location, or its function.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum ShownPlace {
+        /// Where it is another one than the symbol's page or box says.
+        Differs,
+        Yes,
+        #[default]
+        No,
+    }
+}
+
+crate::word_enum! {
+    /// Where the place of a symbol's coil or contacts prints.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum PlaceSide {
+        /// Under the description.
+        #[default]
+        Under,
+        /// At the other side of the symbol than its tag.
+        Across,
+    }
 }
 
 crate::word_enum! {

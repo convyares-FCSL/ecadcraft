@@ -26,7 +26,8 @@ use std::rc::Rc;
 
 use ecad_electrical::symbols;
 use ecad_electrical::symbols::commands::Content;
-use ecad_electrical::symbols::groups::SymbolGroup;
+use ecad_electrical::symbols::groups::family_of;
+use ecad_model::SymbolFamily;
 use ecad_model::naming::prefix::SymbolId;
 use ecad_model::{Definition, DefinitionId, Document, Word as _};
 use ecad_text_macros::tr;
@@ -114,7 +115,7 @@ impl Source {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Heading {
     Favourites,
-    Group(SymbolGroup),
+    Group(SymbolFamily),
     /// What the search found, by where it comes from.
     Found {
         built_in: bool,
@@ -173,7 +174,7 @@ pub(crate) struct ProjectSymbol {
     pub key: Option<String>,
     pub name: String,
     seq: u64,
-    pub group: SymbolGroup,
+    pub group: SymbolFamily,
     pub def: Definition,
 }
 
@@ -200,7 +201,7 @@ fn project_symbols(doc: &Document) -> Vec<ProjectSymbol> {
         key: v.key().map(str::to_string),
         name: v.def.name.to_string(),
         seq: v.seq,
-        group: SymbolGroup::of(v.def),
+        group: family_of(v.def),
         def: v.def.clone(),
     };
     symbols::project::project_symbols(doc).into_iter().map(read).collect()
@@ -230,7 +231,7 @@ struct Entry<'a> {
     source: String,
     def: Option<&'a Definition>,
     item: Item,
-    group: SymbolGroup,
+    group: SymbolFamily,
     /// Its word in ids: the symbol's key.
     word: String,
 }
@@ -265,7 +266,7 @@ fn connector_entry() -> Option<Entry<'static>> {
         source: tr!("shell.symbol_library.connector_how").to_string(),
         def: None,
         item: Item::Connector,
-        group: SymbolGroup::Connectors,
+        group: SymbolFamily::Connectors,
         word: BUILDER.to_string(),
     })
 }

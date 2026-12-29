@@ -100,4 +100,5 @@ work put off, each with a number. Its page lists them all with their status. Whe
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
   [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md),
   [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
-  [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).
+  [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md),
+  [wires and potentials](design/wires.md).

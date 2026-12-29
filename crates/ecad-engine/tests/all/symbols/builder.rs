@@ -15,7 +15,7 @@ fn rect() -> Value {
 }
 
 /// A float switch with points 1 (BN) and 2 (BU) and a tag slot.
-fn float(extra: Value) -> Value {
+pub(crate) fn float(extra: Value) -> Value {
     let mut p = json!({
         "name": "Float switch", "key": "float1", "graphics": [rect()],
         "points": [{"key": "1", "label": "BN", "at": [0, 5]}, {"key": "2", "label": "BU", "at": [0, -5]}],

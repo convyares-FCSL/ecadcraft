@@ -115,6 +115,10 @@ wire label), `textstyle {"kind":"wire_label","height":null}` (back to "not chose
 `projectprops`, `pageprops` and `setprop` refuse `text.` keys: text goes through `textstyle`,
 `showtext` and `setdefault`.
 
+Five more settings are kept but **do nothing yet**, so Settings does not list them and only `setdefault` sets them:
+`text.manufacturer.show` (`yes`, `no`), `text.device_location.show` and `text.function.show` (`differs`, `yes`, `no`), `text.place.side`
+(`under`, `across`) and `tags.form` (`tag`, `full`).
+
 ## Show and hide text
 
 Tags, connection point labels, reference arrows' names, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
@@ -213,6 +217,12 @@ A wire type may name one **ferrule**: its manufacturer, manufacturer part number
 and pack size, in the same list of fields (**Ferrule: Manufacturer Part No** and so on). The BOM then buys one for each end of
 every wire of the type; see [Consumables](reports.md#consumables). Leave it blank and there is no ferrule: nothing asks for one.
 Typed: `setstyle {"catalogue":"wire","name":"24 V DC","fields":{"ferrule_manufacturer_part_no":"FE-05","ferrule_pack_size":100}}`.
+
+A wire type can also hold a list of sizes, each with the colours it is sold in and their part numbers, its current, resistance,
+outside diameter, weight and copper, and the ferrule for it. `14 AWG` and `2.5` are two sizes. For now they are set by
+command and listed by `styles`, and no list or figure reads them yet:
+`wiresize {"wire_type":"24 V DC","size":"0.5","amps":5,"colours":[{"colour":"BU","manufacturer_part_no":"W-05-BU"}],"ferrule":{"manufacturer_part_no":"FE-05"}}`.
+What is left out stays, `null` clears it, and `"remove":true` takes the size out.
 
 Built-in types:
 

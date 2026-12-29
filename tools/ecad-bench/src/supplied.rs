@@ -55,6 +55,7 @@ impl Supplied<'_> {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role,
             };
             self.ops.push(Op::AddConnectionPoint { id: point, connection_point });

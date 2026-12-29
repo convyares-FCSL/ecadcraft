@@ -304,14 +304,27 @@ The project keeps one table of potentials. Each row has a name, a wire-number pr
 nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
-  negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a return. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
-- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **neutral** (it carries an AC supply's
-  current back: `N`), **return** (a DC supply's: `0V`) or **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
-  [Power](power.md) walks only line potentials and those with no kind, so a `0V`
-  shared by two power supplies never puts one supply's loads under the other. A new project's table
-  has `L`, `L1`–`L3` and `24V` as line, `N` as neutral, `0V` as return and `PE` as earth.
-  A new potential takes what its name says, here or typed on a wire: `24V`, `+24` and `24V-2` are a line at 24 V DC, `-10V` one at
-  -10 V DC, `0V` a return, `N` a neutral, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
+  negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a DC 0 V. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
+- **Kind**: what it is in a circuit. **Add potential** asks for it.
+
+  | Kind | What it is |
+  | --- | --- |
+  | **Phase** | Carries an AC supply out to loads: `L1` |
+  | **Neutral** | Carries an AC supply's current back: `N` |
+  | **DC +** | The positive side of a DC supply: `24V` |
+  | **DC −** | The negative side of a DC supply: `-10V`. Its volts have their minus, against the 0 V |
+  | **DC 0 V** | Carries a DC supply's current back: `0V` |
+  | **Earth** | `PE`. One that follows the incoming supply carries the neutral's current too: `PEN` |
+  | **Control** | Feeds a control circuit |
+  | **Signal** | Carries a signal: in no load list and no volt drop, and never a source |
+  | **Safety** | Feeds a safety circuit. It can say its [test pulse](#test-pulses) |
+
+  Whether a control or a safety potential is AC or DC is its **Supply**'s to say. Left blank, a potential counts as one that
+  feeds loads. [Power](power.md) walks only the kinds that feed (phase, DC +, DC −, control and safety) and potentials with
+  no kind, so a `0V` shared by two power supplies never puts one supply's loads under the other. A new project's table has
+  `L`, `L1`–`L3` as phase, `24V` as DC +, `N` as neutral, `0V` as DC 0 V and `PE` as earth.
+  A new potential takes what its name says, here or typed on a wire: `24V`, `+24` and `24V-2` are DC + at 24 V DC, `-10V` is DC − at
+  -10 V DC, `0V` a DC 0 V, `N` a neutral, `L1` a phase, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a phase
   with no supply. It is only filled in: change the kind and the supply as you like, or clear them. Another name says nothing.
 - **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without reference
@@ -360,7 +373,7 @@ by** is fed by that device, not by the incoming supply.
 
 ### The smallest size of a potential's wires
 
-**Minimum size** in a potential's row is the smallest cross-section its panel wires may have, in mm²: `0.75`. Blank is no minimum.
+**Smallest size** in a potential's row is the smallest size its panel wires may have, in mm² or AWG: `0.75`, `18 AWG`. Blank is no minimum.
 
 - A wire that takes its size from its wire type is no smaller: with a type of 0.5 mm² and a minimum of 0.75 mm² it is
   0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
@@ -377,6 +390,17 @@ A raised wire keeps its wire type, but is not bought by that type's part number,
 A company sets them in its standard: **Minimum wire sizes** under **Wires**, by potential name, `24V = 0.75, L1 = 1.5`. The table shows
 them, and a size typed in a row comes before them.
 
+### Test pulses
+
+A safety relay or a safety output sends a pulse down each channel of a safety circuit, so that it sees when two channels
+touch. A connection point (a relay's `S11`) and a PLC channel can each say one thing of it: that it **gives** a pulse, or
+that it **expects** one. The pulse has a name (`T1`) and the device it comes from; with none named it is the point's own
+device. `T1` of `-K3` and `T1` of `-K5` are two pulses. A safety potential can say its pulse too, for a circuit whose output is
+not drawn.
+
+Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. For now a pulse is set
+[from the command line](#command-window) only, no panel shows it and no check compares two of them.
+
 ### Leaving a potential out
 
 Clear a potential's **Check** and Checks says nothing about its supply, its volt drops or its short circuits. It is on
@@ -384,12 +408,12 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `neutral`, `return` or
-`earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Smallest size, Kind (picked from the list above or
+`none`, which is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
 **Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter then
-asks what it is in a circuit (**Line**, **Neutral**, **Return**, **Earth** or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
+asks what it is in a circuit (one of the kinds above, or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
 or a click elsewhere while naming it adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
@@ -676,9 +700,13 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
   what it is protected at. `wiring.minimum_sizes` with `"24V = 0.75, L1 = 1.5"` gives potentials their minimum size by name.
   `wiresettings {}` shows it, the usual ones and which rows follow it. `wiresettings {"potentials": [...]}` writes the whole
   table; each row is
-  `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "minimum_size"?, "description"?}`
+  `{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "wire_type"?, "colour"?, "smallest_size"?, "look"?, "test_pulse"?, "description"?}`
   (`fed_by` is a tag such as `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out;
-  `"checked": false` leaves the potential out of the checks.
+  `"checked": false` leaves the potential out of the checks. `kind` is `phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`,
+  `control`, `signal` or `safety`. `look` is `{"line_colour"?, "line_type"?, "line_weight"?, "label_rule"?, "label_form"?}`, and
+  `test_pulse` is `{"name": "T1", "from"?: "-K3"}`, on a safety potential only.
+- **Test pulses:** `testpulse {"device":"-K3","point":"S11","use":"gives","name":"T1"}`,
+  `testpulse {"device":"-N01S02","channel":3,"use":"expects","name":"T1","from":"-K3"}`; without `use` it takes what was said off.
 
 - **Wire numbers:** `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
   (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with

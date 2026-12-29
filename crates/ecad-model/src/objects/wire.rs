@@ -288,6 +288,24 @@ impl WireSize {
             WireSize::Awg(_) => None,
         }
     }
+
+    /// The order sizes are listed in: mm² before AWG, each the thinnest first. It does not say that a size in mm² is thinner
+    /// than one in AWG.
+    pub fn listed(&self, other: &WireSize) -> std::cmp::Ordering {
+        match (self, other) {
+            (WireSize::Mm2(a), WireSize::Mm2(b)) => a.0.total_cmp(&b.0),
+            (WireSize::Mm2(_), WireSize::Awg(_)) => std::cmp::Ordering::Less,
+            (WireSize::Awg(_), WireSize::Mm2(_)) => std::cmp::Ordering::Greater,
+            // A larger gauge is a thinner wire.
+            (WireSize::Awg(a), WireSize::Awg(b)) => b.cmp(a),
+        }
+    }
+
+    /// Whether it is thinner than `other`; `None` for one in mm² and one in AWG, which are not compared.
+    pub fn thinner_than(&self, other: &WireSize) -> Option<bool> {
+        let same_kind = matches!((self, other), (WireSize::Mm2(_), WireSize::Mm2(_)) | (WireSize::Awg(_), WireSize::Awg(_)));
+        same_kind.then(|| self.listed(other).is_lt())
+    }
 }
 
 impl fmt::Display for WireSize {

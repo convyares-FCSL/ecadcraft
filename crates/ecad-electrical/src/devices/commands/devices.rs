@@ -429,6 +429,7 @@ pub fn plan_addconnectionpoint(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         },

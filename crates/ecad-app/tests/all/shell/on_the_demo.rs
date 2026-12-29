@@ -360,6 +360,7 @@ fn a_level_with_one_clamp_is_a_checks_error() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     {

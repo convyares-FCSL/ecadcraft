@@ -261,6 +261,7 @@ mod tests {
             not_used: false,
             heading: None,
             seat: None,
+            test_pulse: None,
             role: None,
         };
         let number = |n: &str| {

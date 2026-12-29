@@ -1,7 +1,7 @@
 //! The smallest size a potential's panel wires have (**Minimum size** in the potentials table).
 //!
 //! # Semantics
-//! - It is the row's own (`PotentialDef::minimum_size`), else what the default `wiring.minimum_sizes` ([`MINIMUM_SIZES`])
+//! - It is the row's own (`PotentialDef::smallest_size`), else what the default `wiring.minimum_sizes` ([`MINIMUM_SIZES`])
 //!   gives a potential of that name, the project's or its standard's. Blank is no minimum.
 //! - A panel wire whose size comes from its wire type is no smaller: the size is raised to the minimum
 //!   ([`crate::styles::wire::WireDraws::draw`]). Nothing is stored on the wire, so it follows the minimum when that changes.
@@ -28,11 +28,25 @@ use crate::styles::custom::On;
 /// The word no minimum is stored as.
 pub const NONE: &str = "none";
 
-/// A typed minimum size: `none` is no minimum.
+/// A typed smallest size, in mm² or AWG.
 ///
 /// # Errors
-/// It is no cross-section in mm², in words.
-pub(crate) fn read(text: &str) -> Result<Option<Mm2>, CmdError> {
+/// It is no wire size, in words.
+pub(crate) fn read(text: &str) -> Result<WireSize, CmdError> {
+    WireSize::parse(text)
+        .ok_or_else(|| CmdError::refused("A size is a cross-section from 0.05 to 1000 mm\u{b2}, such as 0.75, or a gauge, such as 18 AWG."))
+}
+
+/// A typed colour of a potential's wires.
+///
+/// # Errors
+/// It is no list of wire colours, in words.
+pub(crate) fn read_colour(text: &str) -> Result<ecad_model::objects::wire::Colours, CmdError> {
+    ecad_model::objects::wire::Colours::parse(text).ok_or_else(|| CmdError::refused(format!("{text:?} is no wire colour, such as BU or GN/YE.")))
+}
+
+/// A minimum size of the default's list: `none` is no minimum.
+fn read_mm2(text: &str) -> Result<Option<Mm2>, CmdError> {
     if text.trim().eq_ignore_ascii_case(NONE) {
         return Ok(None);
     }
@@ -53,7 +67,7 @@ pub(crate) fn read_list(text: &str) -> Result<Vec<(PotentialName, Mm2)>, CmdErro
         let bad = || CmdError::refused(format!("'{}' is not a potential and its minimum size in mm\u{b2}, such as `24V = 0.75`.", part.trim()));
         let (name, size) = part.rsplit_once('=').ok_or_else(bad)?;
         let name: PotentialName = name.trim().parse().map_err(|_| bad())?;
-        let size = read(size)?.ok_or_else(bad)?;
+        let size = read_mm2(size)?.ok_or_else(bad)?;
         if out.iter().any(|(n, _)| n.as_str().eq_ignore_ascii_case(name.as_str())) {
             return Err(CmdError::refused(format!("Potential {name} is listed twice.")));
         }
@@ -76,7 +90,7 @@ pub(crate) fn from_default(doc: &Document) -> BTreeMap<PotentialId, Mm2> {
     let r = ecad_model::registry::resolve(doc, &MINIMUM_SIZES, Scope::project());
     let named = read_list(&r.text()).unwrap_or_default();
     let of = |name: &PotentialName| named.iter().find(|(n, _)| n.as_str().eq_ignore_ascii_case(name.as_str())).map(|(_, size)| *size);
-    let blank = doc.settings().wiring.potentials.iter().filter(|p| p.minimum_size.is_none());
+    let blank = doc.settings().wiring.potentials.iter().filter(|p| p.smallest_size.is_none());
     blank.filter_map(|p| Some((p.id, of(&p.name)?))).collect()
 }
 
@@ -97,7 +111,7 @@ pub(crate) struct Minimums {
 impl Minimums {
     pub(crate) fn new(doc: &Document) -> Minimums {
         let mut of = from_default(doc);
-        of.extend(doc.settings().wiring.potentials.iter().filter_map(|p| Some((p.id, p.minimum_size?))));
+        of.extend(doc.settings().wiring.potentials.iter().filter_map(|p| Some((p.id, Mm2(p.smallest_size?.mm2()?)))));
         Minimums { of, nets: Mutex::default() }
     }
 

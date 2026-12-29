@@ -446,6 +446,7 @@ pub fn plan_cell(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });

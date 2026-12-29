@@ -98,10 +98,12 @@ pub enum Field {
     StockLength,
     /// The contacts one of it has (`1NO+1NC`).
     Contacts,
+    /// The sizes of wire its own terminals take (`0.14-4`).
+    WireSizes,
 }
 
 impl Field {
-    pub const ALL: [Field; 17] = [
+    pub const ALL: [Field; 18] = [
         Field::ManufacturerPartNo,
         Field::Manufacturer,
         Field::Description,
@@ -119,6 +121,7 @@ impl Field {
         Field::OnBom,
         Field::StockLength,
         Field::Contacts,
+        Field::WireSizes,
     ];
 
     /// The key's last part (`manufacturer_part_no`).
@@ -141,6 +144,7 @@ impl Field {
             Field::OnBom => "on_bom",
             Field::StockLength => "stock_length",
             Field::Contacts => crate::references::devices::parse::CONTACTS_KEY,
+            Field::WireSizes => "wire_sizes",
         }
     }
 
@@ -211,6 +215,20 @@ pub fn parse_stock_length(text: &str) -> Result<Qty, CmdError> {
     parse_qty(&number, true).map_err(|_| {
         let shown: String = t.chars().take(20).collect();
         CmdError::refused(format!("\"{shown}\" is not a stock length. Write the length of one piece in metres, like 2 or 2.5."))
+    })
+}
+
+/// The sizes of wire a part takes, as typed: `0.14-4`, `26-12 AWG`, or both with a comma between. Blank: none.
+///
+/// # Errors
+/// Anything else, in words.
+pub(crate) fn parse_wire_sizes(text: &str) -> Result<Option<ecad_model::objects::wire_range::WireRange>, CmdError> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    ecad_model::objects::wire_range::WireRange::parse(text).map(Some).ok_or_else(|| {
+        let shown: String = text.trim().chars().take(30).collect();
+        CmdError::refused(format!("\"{shown}\" is no range of wire sizes. Write the thinnest and the thickest, like 0.14-4, or 26-12 AWG."))
     })
 }
 
@@ -526,6 +544,8 @@ pub struct Line {
     pub stock_length: Option<Qty>,
     /// The contacts one of it has.
     pub contacts: ContactSet,
+    /// The sizes of wire its own terminals take.
+    pub wire_sizes: Option<ecad_model::objects::wire_range::WireRange>,
     pub kit: Option<String>,
     /// The `for` value as stored, and the names it lists (empty: the device as a whole).
     pub for_text: Option<String>,
@@ -596,6 +616,10 @@ pub fn lines(props: &Properties) -> (Vec<Line>, Vec<String>) {
                     },
                     Field::Contacts => match crate::references::devices::parse::parse_set(v) {
                         Ok(set) => line.contacts = set,
+                        Err(_) => note(k, &mut bad),
+                    },
+                    Field::WireSizes => match parse_wire_sizes(v) {
+                        Ok(range) => line.wire_sizes = range,
                         Err(_) => note(k, &mut bad),
                     },
                     Field::Unit => match parse_unit(v) {
@@ -1034,6 +1058,7 @@ pub(crate) fn field_value(
             let set = crate::references::devices::parse::part_contacts(d, &crate::devices::tags::tag_words(doc, c), value)?;
             Ok((!set.is_empty()).then(|| set.to_string()))
         }
+        Field::WireSizes => parse_wire_sizes(value.unwrap_or_default()).map(|r| r.map(|r| r.to_string())),
         Field::Kit => plain(key, value, MAX_KIT_CHARS),
         Field::Qty => match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(None),

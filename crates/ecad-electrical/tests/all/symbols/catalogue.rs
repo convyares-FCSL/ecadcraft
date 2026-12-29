@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_electrical::symbols::groups::SymbolGroup;
+use ecad_electrical::symbols::groups::family_of;
 use ecad_electrical::symbols::{anchors::*, catalogue::*, project::*, rules::*, *};
+use ecad_model::SymbolFamily;
 use ecad_model::{Pt, Word};
 
 /// The first definition id of the starter catalogue.
@@ -231,13 +232,13 @@ fn every_starter_is_valid_and_on_the_grid() {
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS {
         let n = s.id.0 - DEF_BASE;
-        let groups: &[SymbolGroup] = match n >> 8 {
-            0 => SymbolGroup::ALL,
-            1 => &[SymbolGroup::Contacts, SymbolGroup::Protection],
-            2 => &[SymbolGroup::Sensors, SymbolGroup::Actuators],
-            3 => &[SymbolGroup::Connectors],
-            4 => &[SymbolGroup::Plc],
-            5 => &[SymbolGroup::Terminals],
+        let groups: &[SymbolFamily] = match n >> 8 {
+            0 => SymbolFamily::ALL,
+            1 => &[SymbolFamily::Contacts, SymbolFamily::Protection],
+            2 => &[SymbolFamily::Sensors, SymbolFamily::Actuators],
+            3 => &[SymbolFamily::Connectors],
+            4 => &[SymbolFamily::Plc],
+            5 => &[SymbolFamily::Terminals],
             _ => &[],
         };
         assert!(groups.contains(&s.group), "{} id {n:#x} outside its block", s.key);
@@ -583,7 +584,7 @@ fn the_poles_of_every_symbol_line_up() {
 /// A project's symbol is found by what it says of itself, as a built-in one is, and is in the group it says or came from.
 #[test]
 fn a_projects_symbol_is_found_and_grouped_by_what_it_says_of_itself() {
-    use ecad_model::{Definition, SymbolDefault, SymbolDefaults, SymbolFamily};
+    use ecad_model::{Definition, SymbolDefault, SymbolDefaults};
     let mut defaults = SymbolDefaults::default();
     for (which, value) in [(SymbolDefault::Key, "lvl1"), (SymbolDefault::Prefix, "B"), (SymbolDefault::Aliases, "tank, probe")] {
         defaults.set(which, value).unwrap();
@@ -594,13 +595,11 @@ fn a_projects_symbol_is_found_and_grouped_by_what_it_says_of_itself() {
     for (q, found) in [("LEVEL", true), ("lvl", true), ("probe", true), ("-b", true), ("", true), ("signals", true), ("fuse", false), ("-k", false)] {
         assert_eq!(search_finds(&d, q), found, "{q:?}");
     }
-    assert_eq!(SymbolGroup::of(&d), SymbolGroup::Signals, "as the lamp it was drawn from");
-    for (family, group) in
-        [(SymbolFamily::Sensors, SymbolGroup::Sensors), (SymbolFamily::Other, SymbolGroup::Other), (SymbolFamily::Basic, SymbolGroup::Signals)]
-    {
-        d.defaults.family = Some(family);
-        assert_eq!(SymbolGroup::of(&d), group, "{family:?}");
+    assert_eq!(family_of(&d), SymbolFamily::Signals, "as the lamp it was drawn from");
+    for family in SymbolFamily::ALL {
+        d.defaults.family = Some(*family);
+        assert_eq!(family_of(&d), *family, "its own kind, not the lamp's");
     }
-    d.derived_from = None;
-    assert_eq!(SymbolGroup::of(&d), SymbolGroup::Other, "`basic` alone says no kind");
+    (d.defaults.family, d.derived_from) = (None, None);
+    assert_eq!(family_of(&d), SymbolFamily::Other, "nothing says its kind");
 }

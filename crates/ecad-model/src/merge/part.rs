@@ -53,7 +53,7 @@ fn apart(a: &PartLine, t: &PartLine, s: &PartLine) -> bool {
         (&p.manufacturer, &p.manufacturer_part_no)
     }
     fn belongs(p: &PartLine) -> impl PartialEq + '_ {
-        (&p.supplier, &p.supplier_part_no, &p.description, &p.datasheet, &p.link, &p.pack_size, &p.stock_length, &p.contacts)
+        (&p.supplier, &p.supplier_part_no, &p.description, &p.datasheet, &p.link, &p.pack_size, &p.stock_length, &p.contacts, &p.wire_sizes)
     }
     let clashes =
         clash(&a.manufacturer, &t.manufacturer, &s.manufacturer) || clash(&a.manufacturer_part_no, &t.manufacturer_part_no, &s.manufacturer_part_no);
@@ -117,6 +117,7 @@ impl Merge3 for PartLine {
             pack_size: own(f, P::PackSize, &a.pack_size, &t.pack_size, &s.pack_size),
             on_bom: own(f, P::OnBom, &a.on_bom, &t.on_bom, &s.on_bom),
             stock_length: own(f, P::StockLength, &a.stock_length, &t.stock_length, &s.stock_length),
+            wire_sizes: own(f, P::WireSizes, &a.wire_sizes, &t.wire_sizes, &s.wire_sizes),
             contacts: f.value("contacts", CONTACTS, &a.contacts, &t.contacts, &s.contacts, Shown::shown),
         }
     }

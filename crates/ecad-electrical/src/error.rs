@@ -276,8 +276,6 @@ pub mod msg {
     pub const USE_WIRENUMBER: &str = "use wirenumber: a wire number belongs to the whole net";
     /// `setprop` of a potential on one conductor.
     pub const USE_POTENTIAL: &str = "use potential: a potential belongs to the whole net";
-    /// A potential's colour or cross-section.
-    pub const WIRE_TYPE_COLOURS: &str = "Colour and cross-section are set on wire types now (setstyle {catalogue: \"wire\"}).";
     /// `joinwires` where nothing meets.
     pub const NO_ENDS_TO_JOIN: &str = "There are no wire ends to join here.";
     /// A wire-number command on a net without a wire.
