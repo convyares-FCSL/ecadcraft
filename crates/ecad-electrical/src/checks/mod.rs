@@ -1374,13 +1374,14 @@ impl Scope {
     }
 
     /// A drawing aid made, removed or changed: a box's pages' devices (their contexts); a
-    /// continuation and its partners by its names.
+    /// continuation, its partners by its names and the one it is linked with.
     fn aid<'a>(&mut self, doc: &Document, id: ecad_model::AidId, aids: impl IntoIterator<Item = &'a ecad_model::Aid>) {
         self.aids.insert(id);
         let aids: Vec<&ecad_model::Aid> = aids.into_iter().collect();
         for k in aids.iter().filter_map(|a| ecad_model::connectivity::continuation_key(a)) {
             self.aids.extend(doc.continuations_named(&k));
         }
+        self.aids.extend(aids.iter().filter_map(|a| a.continuation_link()));
         if aids.iter().any(|a| a.as_box().is_some()) {
             for p in doc.representations_of(Subject::Aid(id)).map(|(_, r)| r.page).collect::<Vec<_>>() {
                 self.devices_on(doc, p);

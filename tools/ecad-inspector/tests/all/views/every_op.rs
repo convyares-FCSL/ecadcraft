@@ -485,7 +485,7 @@ EOF
         Op::AddDeviceLink { id: ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..link_v } },
         Op::RemoveDeviceLink { id: link, link: link_v },
         // A drawing aid made, changed and removed.
-        Op::CreateAid { id: ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None } },
+        Op::CreateAid { id: ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None, direction: None, link: None } },
         Op::ModifyAid {
             id: aid,
             before: ecad_model::Aid::Box(ecad_model::LocationBox::default()),

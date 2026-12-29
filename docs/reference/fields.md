@@ -777,7 +777,7 @@ Stored as `LocationBox`.
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
-| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction` |
+| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction`, `link` |
 | Device outline | `DeviceOutline` | `device`, `label` |
 
 A revision cloud has one field, the row of the revision table it marks.

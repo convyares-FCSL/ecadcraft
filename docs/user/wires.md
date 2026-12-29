@@ -117,7 +117,7 @@ Draw ▸ Wire, changes how every T of the project is drawn, on screen, in print 
 
 It is also in **Settings ▸ Standards ▸ Wires**, **T's drawn as**.
 
-**Across pages.** A reference arrow (**Wire ▸ Add reference**) joins its net to every arrow with
+**Across pages.** A reference arrow (**Wire ▸ Add reference**) joins its net to the arrow it is linked with, or to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
 `0V` arrow on page 2 to `-K01:A2` make one wire from `-G01:-` to `-K01:A2`. An arrow with no
 partner carries no wire. See [References](references.md).
@@ -271,7 +271,7 @@ corners as that takes. No page is tidied unless you ask.
 ## Nets and potentials
 
 A net is everything electrically joined: connection points linked by wires, reference arrows
-with one name, jumper bars and bridges inside a device. The wire wheel's **Show net** selects every
+linked or with one name, jumper bars and bridges inside a device. The wire wheel's **Show net** selects every
 wire of the net on this page.
 
 A **potential** (`L1`, `N`, `PE`, `24V`, `0V`) is what a net carries. It sets the wire number's

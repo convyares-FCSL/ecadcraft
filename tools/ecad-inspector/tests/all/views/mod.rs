@@ -15,6 +15,7 @@ mod potentials;
 mod power;
 mod project_lists;
 mod protection;
+mod reference_link;
 mod rev_scheme;
 mod revision_cloud;
 mod shape_fill;

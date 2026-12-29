@@ -86,7 +86,7 @@ pub fn goto(
         Subject::Cable(k) => format!("the other end of cable {}", crate::cables::cable_title(doc, k)),
         Subject::Wire(_) | Subject::Route(_) => "the reference".into(),
         Subject::Aid(a) => match doc.aids().get(&a) {
-            Some(ecad_model::Aid::Continuation { name, .. }) => format!("reference {}", name.as_ref().map_or("", |n| n.as_str())),
+            Some(ecad_model::Aid::Continuation { .. }) => format!("reference {}", crate::continuations::display_name(doc, a)).trim_end().to_string(),
             Some(ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_)) | None => "the reference".into(),
         },
     };

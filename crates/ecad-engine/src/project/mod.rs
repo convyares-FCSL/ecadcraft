@@ -174,13 +174,14 @@ fn cables_layer() -> CLayer {
 /// One computed part of a cable's drawing as an entity on the reserved layer:
 /// a line for two points, else a polyline; an arc; a text. Trunk and spine carry the cable
 /// lineweight, bends, tails and frames the wire lineweight, text the layer's. A text takes its
-/// height and style from `draw`: a reference end's text is a reference, every other
-/// one cable text.
+/// height and style from `draw`: a reference end's text is a reference and its description a
+/// reference caption, every other one cable text.
 pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_electrical::cables::layout::Part, handle: Handle) -> Entity {
     use ecad_electrical::cables::layout::{Role, Shape, Weight};
     use ecad_model::look::TextKind;
     let text_kind = match part.role {
         Role::ReferenceText => TextKind::Reference,
+        Role::ReferenceDescription => TextKind::ContinuationCaption,
         Role::LengthBeside => TextKind::CableLength,
         _ => TextKind::CableText,
     };

@@ -131,8 +131,8 @@ fn rename_arrows(doc: &Document, from: &str, to: &str) -> Result<Vec<Op>, CmdErr
     Ok(arrows
         .into_iter()
         .filter_map(|id| {
-            let before @ Aid::Continuation { caption, direction, .. } = doc.aids().get(&id)? else { return None };
-            let after = Aid::Continuation { name: name.cloned(), caption: caption.clone(), direction: *direction };
+            let before @ Aid::Continuation { caption, direction, link, .. } = doc.aids().get(&id)? else { return None };
+            let after = Aid::Continuation { name: name.cloned(), caption: caption.clone(), direction: *direction, link: *link };
             (*before != after).then(|| Op::ModifyAid { id, before: before.clone(), after })
         })
         .collect())

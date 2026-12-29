@@ -121,7 +121,7 @@ Five more settings are kept but **do nothing yet**, so Settings does not list th
 
 ## Show and hide text
 
-Tags, connection point labels, reference arrows' names, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
+Tags, connection point labels, the wire number behind a reference arrow, descriptions and manufacturer part numbers can be shown or hidden on one symbol,
 one device, one page or the whole project. Descriptions and manufacturer part numbers are
 hidden by default. A PLC cell's channel number is a kind of its own (`channel_number`): hiding it leaves the
 cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column

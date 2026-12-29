@@ -17,7 +17,8 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 /// How many other ends an arrow lists before `+n`.
 pub(crate) static PLACES_MAX: Entry = entry("continuation.places.max", "Other ends shown before +n", Kind::Number { min: 1.0, max: 10.0 });
 /// The gap between an arrow's tip and its reference text.
-pub(crate) static REFERENCE_GAP: Entry = entry("continuation.reference.gap", "Gap from arrow tip to reference", Kind::Length { min: 0.0, max: 10.0 });
+pub(crate) static REFERENCE_GAP: Entry =
+    entry("continuation.reference.gap", "Gap from arrow or line to its texts", Kind::Length { min: 0.0, max: 10.0 });
 /// The most space between neighbouring arrows under one caption.
 pub(crate) static CAPTION_RUN_GAP: Entry =
     entry("continuation.caption.run_gap", "Most space between arrows under one caption", Kind::Length { min: 1.0, max: 200.0 });

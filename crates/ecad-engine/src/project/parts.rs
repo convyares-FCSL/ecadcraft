@@ -231,6 +231,8 @@ pub struct Defaults {
     pub connector: ConnectorChoice,
     /// What Terminal places next.
     pub terminals: crate::terminal_strips::next::Choice,
+    /// What Add Reference makes next, and its first end while the other is chosen.
+    pub reference: crate::references::next::Choice,
     /// What the Location Box tool asks of the box drawn.
     pub location_box: crate::locations::next::Choice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle

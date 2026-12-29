@@ -53,6 +53,7 @@ pub(crate) mod name_box;
 pub mod pick;
 pub mod placing;
 pub mod recents;
+pub mod reference_card;
 pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;

@@ -178,7 +178,8 @@ impl App {
         };
         let (connector, wires, cable, terminal) = (self.builder_shown(), self.wire_set_running(), self.slash_running(), self.terminal_running());
         let boxed = self.box_asks();
-        let own = connector || wires || cable || terminal || boxed;
+        let reference = self.reference_running();
+        let own = connector || wires || cable || terminal || boxed || reference;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
         let in_panels = placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
@@ -205,6 +206,8 @@ impl App {
             } else if boxed {
                 // What is typed over the page still answers the prompt.
                 t.box_lines(ui);
+            } else if reference {
+                t.reference_lines(ui, &prompt);
             } else if cable {
                 t.cable_line(ui);
                 t.asked(ui, &prompt, &[ecad_engine::cables::CABLE], true);

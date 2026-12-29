@@ -39,6 +39,9 @@ impl NumbersBefore {
                 RouteEnd::Free => None,
             }));
         };
+        let linked = |aid: &ecad_model::Aid| -> Vec<Node> {
+            aid.continuation_link().into_iter().flat_map(|a| doc.connection_points_of(a)).map(|(t, _)| Node::ConnectionPoint(t)).collect()
+        };
         for op in ops {
             match op {
                 Op::AddRoute { route: r, .. } => route(r, &mut nodes),
@@ -47,10 +50,14 @@ impl NumbersBefore {
                     route(after, &mut nodes);
                 }
                 Op::RemoveRoute { route: r, .. } => route(r, &mut nodes),
-                Op::CreateAid { aid, .. } => nodes.extend(continuation_key(aid).map(Node::Name)),
+                Op::CreateAid { aid, .. } => {
+                    nodes.extend(continuation_key(aid).map(Node::Name));
+                    nodes.extend(linked(aid));
+                }
                 Op::ModifyAid { id, after, .. } => {
                     nodes.extend(doc.connection_points_of(*id).map(|(t, _)| Node::ConnectionPoint(t)));
                     nodes.extend(continuation_key(after).map(Node::Name));
+                    nodes.extend(linked(after));
                 }
                 // A jumper bar added or changed joins its terminal blocks.
                 Op::ModifyDevice { id, before, after } => {

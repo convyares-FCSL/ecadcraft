@@ -157,7 +157,7 @@ pub fn device_references(
         // An arrow lists its other ends.
         (None, None) if let Some(a) = aid => {
             crate::continuations::continuation(doc, a).ok_or(CmdError::refused(crate::continuations::NO_SUCH_ARROW))?;
-            crate::continuations::name_of(doc, a).and_then(|n| crate::continuations::group_key(doc, &n)).into_iter().collect()
+            crate::continuations::joined(doc, a).and_then(|by| crate::continuations::group_key(doc, &by)).into_iter().collect()
         }
         (Some(c), _) => {
             if !doc.devices().contains_key(&c) {
@@ -214,7 +214,7 @@ pub fn device_references(
     // Walk the sources, making rows only for those that overlap [after, end).
     let mut at = all.len();
     let mut places = Places::new(doc);
-    let mut ends: BTreeMap<String, Vec<crate::continuations::End>> = BTreeMap::new();
+    let mut ends: BTreeMap<crate::continuations::Joined, Vec<crate::continuations::End>> = BTreeMap::new();
     for (s, k) in &sources {
         if at >= end {
             break;
@@ -223,9 +223,9 @@ pub fn device_references(
         if next > after
             && let Some(sr) = doc.representations().get(s)
             && let Subject::Aid(c) = sr.subject
-            && let Some(name) = crate::continuations::name_of(doc, c)
+            && let Some(by) = crate::continuations::joined(doc, c)
         {
-            let sorted = ends.entry(name.clone()).or_insert_with(|| crate::continuations::ends_named(doc, &mut places, &name));
+            let sorted = ends.entry(by).or_insert_with_key(|by| crate::continuations::ends_joined(doc, &mut places, by));
             let skip = after.saturating_sub(at);
             let take = end.saturating_sub(at.max(after));
             for e in sorted.iter().filter(|e| e.rep != *s).skip(skip).take(take) {

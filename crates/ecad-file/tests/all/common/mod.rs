@@ -403,7 +403,16 @@ pub(crate) fn fixture() -> Fixture {
     // The outline of a device.
     let outline = ecad_model::objects::aid::DeviceOutline { device: c1, label: Some(label) };
     let outlined: ecad_model::AidId = f.ids.fresh();
-    f.commit("Device outline", vec![Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) }]);
+    // Two reference arrows joined with each other.
+    let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
+    let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
+    use ecad_model::objects::aid::ReferenceDirection::{From, To};
+    let made = vec![
+        Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
+        Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
+        Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
+    ];
+    f.commit("Device outline and linked references", made);
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();
     let part_of = ecad_model::objects::sub_part::PartOf { device: c1, name: ecad_model::objects::sub_part::sub_name("X01").unwrap() };

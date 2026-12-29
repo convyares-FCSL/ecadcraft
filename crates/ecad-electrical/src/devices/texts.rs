@@ -374,36 +374,30 @@ pub fn texts_beside(
         if !pl.is_valid() {
             continue;
         }
-        // A reference arrow (a drawing aid) shows its name instead, placed as a tag is.
+        // A reference arrow (a drawing aid) shows the number of its wire instead, at its fixed place behind the arrow.
         if let Subject::Aid(a) = r.subject {
             let target =
                 TextTarget { page: Some(page), component: None, representation: Some(rid), conductor: None, cable: None, run: run_rule(doc, r) };
-            let name = crate::continuations::continuation(doc, a).and_then(|(name, _)| name).filter(|n| !n.trim().is_empty());
-            let (Some(name), Some((lo, hi))) = (name, placed_box(def, &pl)) else { continue };
+            let value = crate::continuations::carried(doc, a).unwrap_or_else(|| crate::continuations::typed_name(doc, a));
+            let Some(arrow) = crate::continuations::arrow(doc, rid).filter(|_| !value.trim().is_empty()) else { continue };
             let kind = kind_of(TextOf::Name);
-            let style = m.text_style(doc, kind);
             let shown = match m.shown(doc, target, kind) {
                 Shown::On => true,
                 Shown::Off => false,
                 Shown::First => firsts.contains(&rid),
             };
-            pending.push(Pending {
-                block: Block {
-                    rep: rid,
-                    component: None,
-                    lo,
-                    hi,
-                    vertical: vertical(&pl),
-                    placement: pl,
-                    w: m.width(doc, kind, style, name),
-                    h: style.height,
-                    place: None,
-                    stored: false,
-                    turn: ecad_model::TextTurn::Upright,
-                    turn_kept: false,
-                    places: references.iter().find(|p| p.rep == rid).and_then(|p| crate::wires::label_places::part_box(doc, p, m)),
-                },
-                lines: vec![(TextOf::Name, name.to_string(), style.height, shown, None)],
+            let crate::continuations::Set { at, halign, valign, rotation } =
+                crate::continuations::text_set(&arrow, crate::continuations::TextPlaceOf::Number, crate::continuations::text_gap(doc));
+            let height = m.text_style(doc, kind).height;
+            if shown {
+                let w = m.width(doc, kind, m.text_style(doc, kind), &value);
+                ground.add_texts(&[crate::devices::text_place::turned_box(w, height, at, halign, valign, rotation)]);
+            }
+            out.push(PageText {
+                text: DerivedText { rep: rid, of: TextOf::Name, value, at, height, halign, valign, aci: None, own: None, kind, rotation },
+                shown,
+                moved: false,
+                overlaps: false,
             });
             continue;
         }

@@ -14,17 +14,18 @@ pub fn parts_on_page(doc: &Document, places: &mut Places<'_>, page: PageId) -> V
     ecad_electrical::continuations::parts_on_page_measured(doc, places, page, &LOOK)
 }
 
-/// What the arrows named `names` show, by page, laid out with the canvas's fonts
+/// What the arrows joined by each of `joined` show, by page, laid out with the canvas's fonts
 /// ([`ecad_electrical::continuations::shown_measured`]).
-pub fn shown(doc: &Document, places: &mut Places<'_>, names: &BTreeSet<String>) -> BTreeMap<PageId, Vec<Part>> {
-    ecad_electrical::continuations::shown_measured(doc, places, names, &LOOK)
+pub fn shown(doc: &Document, places: &mut Places<'_>, joined: &BTreeSet<ecad_electrical::continuations::Joined>) -> BTreeMap<PageId, Vec<Part>> {
+    ecad_electrical::continuations::shown_measured(doc, places, joined, &LOOK)
 }
 
 /// Colour a drawn continuation part (canvas colours): an
 /// arrow's other-end text in Ink 2 of `sheet`, the sheet the page is projected for, as zone labels,
-/// pin labels and references are; the bracket and caption stay ByLayer (ink). Other parts unchanged.
+/// pin labels and references are, unless it waits (its own red); the bracket and caption stay ByLayer (ink). Other parts unchanged.
 pub fn colour(doc: &Document, part: &Part, e: &mut ecad_canvas::doc::Entity, sheet: &ecad_model::palette::Sheet) {
-    if part.index == ecad_electrical::continuations::REF_INDEX && ecad_electrical::continuations::arrow(doc, part.rep).is_some() {
+    if part.index == ecad_electrical::continuations::REF_INDEX && part.aci.is_none() && ecad_electrical::continuations::arrow(doc, part.rep).is_some()
+    {
         let ink2 = sheet.color(ecad_model::palette::Meaning::Ink2);
         e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(ink2));
     }
