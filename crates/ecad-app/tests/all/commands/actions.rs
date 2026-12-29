@@ -189,6 +189,7 @@ const ECAD_COMMANDS: &[&str] = &[
     // PLC pages.
     "plcpage",
     "plcplace",
+    "plcoverview",
     "plcflip",
     // Standards and styles.
     "standard",
