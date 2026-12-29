@@ -8,4 +8,5 @@
 - A command left running ends when you leave the page, and a hidden page takes no keys. A refusal names the command that is running.
 - **Renumber pages** and deleting pages ask **Are you sure?** first, and say what changes. **Yes** or Enter goes on, **No** or Esc changes nothing.
 - Home names each project that has no file yet: click its name to open it, or its cross to let go of it. The line can be closed.
+- Panels ▸ Panels lists every location on one page, up to half of the view, and the name of a narrow side no longer runs over the words beside it.
 - The check beside Release ▸ Checks has **Go to its page** in words, and is gone when you go to Panels ▸ Panels.
