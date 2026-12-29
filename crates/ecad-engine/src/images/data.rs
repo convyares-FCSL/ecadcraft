@@ -1,7 +1,7 @@
 //! A file's bytes from the base64 text an agent passes.
 
 /// The bytes `text` says in base64 (blanks and line ends are passed over); `None` when it is not base64.
-pub(super) fn bytes_of(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn bytes_of(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut held, mut bits) = (0u32, 0u32);
     let mut ended = false;

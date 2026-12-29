@@ -1,11 +1,13 @@
-//! Over MCP, Print Book and the reports never write a file for an
-//! agent, in any spelling of the file parameter or mode; a book of more than 10 pages comes back
-//! as one base64 PDF; the location writes are refused with writes off.
+//! Over MCP, Print Book writes its PDF only under the folder the agent may write to, and never over a file unless the
+//! command says so; without such a folder it and the reports write no file, in any spelling of the file parameter or mode, and
+//! a book of more than 10 pages comes back as one base64 PDF; the location writes are refused with writes off.
 
 use serde_json::{Value, json};
 
+use ecad_mcp::{EcadMcp, Options};
+
 use crate::common::writer;
-use crate::mcp_contracts::reader;
+use crate::mcp_contracts::{Client, reader};
 
 const WRITER_SEED: u64 = 0x24_7701;
 
@@ -90,4 +92,75 @@ fn printbook_of_twelve_pages_returns_one_base64_pdf() {
     assert!(v["next"].as_u64().is_some(), "{v}");
     let v: Value = c.exec("bom", json!({"limit": 3, "after": v["next"]}));
     assert!(!v["rows"].as_array().unwrap().is_empty(), "{v}");
+}
+
+/// A writer whose files go under `write`, and which may read `read`.
+fn with_roots(write: &std::path::Path, read: &std::path::Path, writes: bool) -> Client {
+    let mut mcp = EcadMcp::in_memory("mcp", WRITER_SEED, Options { write: writes, agent: None }).unwrap();
+    mcp.set_roots(ecad_canvas::file_access::AutomationRoots::new(Some(read), Some(write)).unwrap()).unwrap();
+    Client::new(mcp)
+}
+
+#[test]
+fn printbook_writes_its_pdf_only_in_the_write_folder() {
+    let tmp = tempfile::Builder::new().prefix("ecad-print-file-").tempdir().unwrap();
+    let (read, write) = (tmp.path().join("read"), tmp.path().join("write"));
+    std::fs::create_dir_all(&read).unwrap();
+    std::fs::create_dir_all(&write).unwrap();
+    let mut c = with_roots(&write, &read, true);
+    let before = c.log().len();
+    let target = write.join("issue 1").join("book.pdf");
+    let said = target.to_string_lossy().into_owned();
+    let v = c.exec("printbook", json!({"path": said}));
+    let bytes = std::fs::read(&target).expect("the PDF is there, its folder made");
+    assert!(bytes.starts_with(b"%PDF"));
+    assert_eq!(v["files"], json!([{"path": said, "sheets": 1, "bytes": bytes.len()}]), "the file, and no data");
+    assert!(v["message"].as_str().unwrap().contains(&said), "{v}");
+    assert_eq!(c.log().len(), before, "printing records nothing");
+    // Outside the write folder, beside the readable files too, and by a way out of it.
+    for out in [tmp.path().join("x.pdf"), read.join("x.pdf"), write.join("..").join("x.pdf")] {
+        let m = c.refused("execute", json!({"command": "printbook", "params": {"path": out.to_string_lossy()}}));
+        assert!(m.contains("write root") && m.ends_with("Nothing was written."), "{m}");
+        assert!(!out.exists());
+    }
+    // Every other file parameter, and every other command, stays refused.
+    for (cmd, params) in [("printbook", json!({"output": said})), ("bom", json!({"path": write.join("bom.csv").to_string_lossy()}))] {
+        let m = c.refused("execute", json!({"command": cmd, "params": params}));
+        assert!(m.starts_with("Refused: `"), "{cmd}: {m}");
+    }
+}
+
+#[test]
+fn printbook_never_writes_over_a_file_unless_the_command_says_so() {
+    let tmp = tempfile::Builder::new().prefix("ecad-print-over-").tempdir().unwrap();
+    let mut c = with_roots(tmp.path(), tmp.path(), true);
+    let target = tmp.path().join("book.pdf");
+    std::fs::write(&target, b"mine").unwrap();
+    let path = target.to_string_lossy().into_owned();
+    for params in [json!({"path": path}), json!({"path": path, "replace": false})] {
+        let r = c.call("execute", json!({"command": "printbook", "params": params}));
+        assert_eq!(r["isError"], json!(true), "{r}");
+        assert_eq!(r["structuredContent"]["kind"], json!("in_use"), "{r}");
+        assert!(r["structuredContent"]["error"].as_str().unwrap().contains("replace: true"), "{r}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"mine", "the file is as it was");
+    }
+    c.exec("printbook", json!({"path": path, "replace": true}));
+    assert!(std::fs::read(&target).unwrap().starts_with(b"%PDF"));
+    // `replace` is for a PDF: a file of another kind, such as the project itself, is never the target.
+    let project = tmp.path().join("job.ecadproj");
+    std::fs::write(&project, b"project").unwrap();
+    let m = c.refused("execute", json!({"command": "printbook", "params": {"path": project.to_string_lossy(), "replace": true}}));
+    assert!(m.contains(".pdf"), "{m}");
+    assert_eq!(std::fs::read(&project).unwrap(), b"project");
+}
+
+#[test]
+fn printbook_writes_no_file_with_writes_off() {
+    let tmp = tempfile::Builder::new().prefix("ecad-print-off-").tempdir().unwrap();
+    let mut c = with_roots(tmp.path(), tmp.path(), false);
+    let target = tmp.path().join("book.pdf");
+    let r = c.call("execute", json!({"command": "printbook", "params": {"path": target.to_string_lossy()}}));
+    assert_eq!(r["structuredContent"]["kind"], json!("read_only"), "{r}");
+    assert!(!target.exists());
+    assert!(c.exec("printbook", json!({}))["files"][0]["data"].is_string(), "the PDF as data needs no writes");
 }

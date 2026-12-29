@@ -11,6 +11,7 @@ use ecad_model::{FolderId, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::ProjectError;
 use crate::commands::in_any_page;
 use crate::commands::input::{Command, Typed};
 use crate::export::printbook::{self, Options, Scope};
@@ -113,6 +114,58 @@ pub struct PrintbookReply {
 
 impl Reply for PrintbookReply {}
 
+/// What was printed, in words: `sheets` in all, `generated` of them, and each file written with its size.
+fn printed_words(sheets: usize, generated: usize, files: &[PrintedFile]) -> String {
+    let sheets = if sheets == 1 { "1 sheet".to_string() } else { format!("{sheets} sheets") };
+    let written: Vec<(&str, usize)> = files.iter().filter_map(|f| Some((f.path.as_deref()?, f.bytes))).collect();
+    match written.as_slice() {
+        [] => format!("Printed {sheets} ({generated} generated)."),
+        [(path, bytes)] => format!("Printed {sheets} ({generated} generated) to {path} ({} KB).", bytes.div_ceil(1024)),
+        many => format!(
+            "Printed {sheets} ({generated} generated) to {} files: {}.",
+            many.len(),
+            many.iter().map(|(p, _)| *p).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
+/// Refused: `path` is there already, and the command does not say that it may be written over.
+fn in_the_way(path: &str) -> ProjectError {
+    ProjectError::of(
+        ecad_electrical::ErrorKind::InUse { by: path.into() },
+        format!("{path} is there already. Nothing was written. Give another `path`, or `replace: true` to write over it."),
+    )
+}
+
+impl PrintbookReply {
+    /// Write the PDFs this reply holds as data to `path` (the second and later files beside it, as [`Printbook`] names them), and say so
+    /// in place of the data. Every file is checked before the first is written.
+    ///
+    /// # Errors
+    /// A file is outside the folders in force ([`ecad_canvas::file_access`]), is there already and `replace` is false, or cannot be written.
+    pub fn write_to(&mut self, path: &str, replace: bool) -> Result<(), ProjectError> {
+        let mut made = Vec::new();
+        for (i, f) in self.files.iter().enumerate() {
+            let path = printbook::volume_path(path, i);
+            ecad_canvas::file_access::check_write(&path).map_err(|e| ProjectError::refused(format!("{e}. Nothing was written.")))?;
+            if !replace && std::path::Path::new(&path).exists() {
+                return Err(in_the_way(&path));
+            }
+            let bytes = f.data.as_deref().and_then(crate::images::data::bytes_of);
+            made.push((
+                path,
+                bytes.ok_or_else(|| ProjectError::of(ecad_electrical::ErrorKind::Failed, "The PDF did not come back whole. Nothing was written."))?,
+            ));
+        }
+        for (f, (path, bytes)) in self.files.iter_mut().zip(made) {
+            printbook::write_file(&path, &bytes)?;
+            (f.path, f.data) = (Some(path), None);
+        }
+        self.message = printed_words(self.sheets, self.generated, &self.files);
+        Ok(())
+    }
+}
+
 /// Print `scope` of `p`: what was printed.
 ///
 /// # Errors
@@ -150,17 +203,7 @@ pub(crate) fn print_project(
             data: data.as_ref().map(|d| printbook::base64(d)),
         })
         .collect();
-    let sheets = if done.sheets == 1 { "1 sheet".to_string() } else { format!("{} sheets", done.sheets) };
-    let message = match done.files.iter().filter_map(|(p, _, b, _)| p.as_ref().map(|p| (p, b))).collect::<Vec<_>>().as_slice() {
-        [] => format!("Printed {sheets} ({} generated).", done.generated),
-        [(path, bytes)] => format!("Printed {sheets} ({} generated) to {path} ({} KB).", done.generated, (**bytes).div_ceil(1024)),
-        many => format!(
-            "Printed {sheets} ({} generated) to {} files: {}.",
-            done.generated,
-            many.len(),
-            many.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
-        ),
-    };
+    let message = printed_words(done.sheets, done.generated, &files);
     Ok(PrintbookReply {
         files,
         sheets: done.sheets,
@@ -182,9 +225,14 @@ pub struct PrintbookParams {
     /// An output set, by its id or name: its pages and settings, but for what is given here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<String>,
-    /// The PDF file to write.
+    /// The PDF file to write; without it the reply holds the PDF as base64 data. An agent's or a script's lies in the folder it may
+    /// write to, ends in `.pdf`, and needs writes on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// With `path`: true writes over a file that is there, false refuses to. Left out, a person's file is written over and an agent's or
+    /// a script's is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<bool>,
     /// Mono (black, the colour code in the wire label) or colour (wire colours; also `color` or
     /// `screen`); default the project's `print.colour`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,6 +261,7 @@ impl Command for Printbook {
     fn run(params: PrintbookParams, s: &mut Session) -> Result<PrintbookReply, CmdError> {
         let scope = params.scope.map(|s| scope_of(Some(s))).transpose()?;
         let path = params.path;
+        let keep = params.replace == Some(false);
         let day = params.date.map(|d| ecad_model::document::project::parse_date(&d).map_err(|e| CmdError::input(e.to_string()))).transpose()?;
         // No `colour` given prints as the project's `print.colour` says (mono by
         // default).
@@ -232,7 +281,12 @@ impl Command for Printbook {
                 ..base
             };
             let scope = scope.unwrap_or_else(|| set.map_or(Scope::All, |(id, _)| Scope::Set(id)));
-            print_project(p, &scope, o, path.as_deref(), &mut |_, _| true)
+            // A file that is there is kept: made in memory first, as how many files there are is known only then.
+            let mut done = print_project(p, &scope, o, path.as_deref().filter(|_| !keep), &mut |_, _| true)?;
+            if let Some(path) = path.as_deref().filter(|_| keep) {
+                done.write_to(path, false).map_err(CmdError::from)?;
+            }
+            Ok(done)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {

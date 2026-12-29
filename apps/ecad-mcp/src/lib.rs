@@ -35,16 +35,19 @@ pub mod args;
 pub mod bridge;
 pub mod demo;
 pub mod launch;
+mod print_file;
 pub mod script;
 
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
 use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
+use ecad_canvas::file_access::AutomationRoots;
 use ecad_engine::agent::control::Seen;
 use ecad_engine::agent::{ErrorKind, MAX_BATCH, MAX_REQUEST_BYTES, Refused, UNNAMED_AGENT, agent_name, drawing, gate, not_offered, tools};
 use ecad_engine::underlay::exchange_folder::Folder;
@@ -104,6 +107,8 @@ pub(crate) struct State {
     link: Option<bridge::Link>,
     /// The folder a headless project's panels come back from 3D through; bridged, the window's own is used.
     exchange: Option<Folder>,
+    /// The folders this server may read and write files in; none: a command that names a file is refused.
+    roots: Option<Arc<AutomationRoots>>,
 }
 
 /// The session of a headless project: this server's agent is the only one there.
@@ -236,7 +241,10 @@ impl State {
         let r = match name {
             "execute" => {
                 let params = Some(&a["params"]).filter(|p| !p.is_null()).cloned().unwrap_or_else(|| json!({}));
-                self.call("engine.execute", json!({"command": a["command"], "params": params, "dry_run": a["dry_run"]}))
+                match print_file::asked(&a["command"], &params, &a["dry_run"]).filter(|_| self.roots.is_some()) {
+                    Some(file) => self.print_to(file, params),
+                    None => self.call("engine.execute", json!({"command": a["command"], "params": params, "dry_run": a["dry_run"]})),
+                }
             }
             "query_entities" => self.call("engine.execute", command("entities", a)),
             "find_text" => self.call("engine.execute", command("texts", a)),
@@ -504,6 +512,7 @@ impl EcadMcp {
             line: 0,
             link,
             exchange: None,
+            roots: None,
         }));
         let live = state.try_borrow().is_ok_and(|s| s.link.is_some());
         let info = Info {
@@ -596,6 +605,16 @@ impl EcadMcp {
             Some(l) => l.project.configure(&mut l.session, |p| p.storage.exchange_folder = Some(folder)).map_err(|e| e.to_string()),
             None => Ok(()),
         }
+    }
+
+    /// Let commands write files under the write folder of `roots`: the PDF of `printbook`. The program sets it from
+    /// `--automation-write-root`; an agent never names the folder.
+    ///
+    /// # Errors
+    /// The session is busy.
+    pub fn set_roots(&mut self, roots: Option<Arc<AutomationRoots>>) -> Result<(), String> {
+        self.state_mut()?.roots = roots;
+        Ok(())
     }
 
     /// Whether writes are on (`--write` and a writable project; bridged: the window's answer).

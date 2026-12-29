@@ -215,7 +215,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | TOOL-35 | Why the PDF of the drawn pages takes long to make and is large: mended, or its reason written down | 553 ms and 1.0 MB for an 80-page project. Nobody has looked into why | Audit |
 | TOOL-43 | Why the first start of the day is slow: mended, or its reason written down | 5.1 s | Audit |
 | TOOL-44 | What the memory is used for, and what of it can go | 170 MB on an 80-page project | Audit |
-| AGT-9 | A script or an agent saves the PDF to a file in a folder it may use | The program can write it to a file, but an agent is refused that; it gets the PDF back as encoded text | Audit |
+| AGT-9 W | A script or an agent saves the PDF to a file in a folder it may use ([how](agents/mcp.md#the-gate)) | Built. A file that is there already is written over only when the command says so | Audit |
 | TOOL-30 | The guides say what the program does | They say one click on a wire places a terminal, a wire's type is set in the Wires list, and the Browser deletes only generated pages; none is so | Reading the code |
 | TOOL-34 W | The demo project is right: its motor has an earth wire and its devices have their ratings | Built. The earth runs from -X01 through the green-yellow core of -W01 to the motor | Audit |
 | TOOL-26 | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
