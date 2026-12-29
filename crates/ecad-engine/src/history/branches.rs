@@ -148,6 +148,8 @@ pub(crate) fn switch_to(p: &mut Project, pg: &mut Pages<'_>, id: BranchId) -> Re
     let ledger = p.ledger.clone();
     let v = p.file_mut(pg).ok_or_else(|| ProjectFileError::NoFileYet(NEEDS_FILE.into()))?;
     let (l, report) = v.switch_to(&ledger, id, seed)?;
+    // This is a second hold on the document shown: whichever is let go of last frees it.
+    ecad_electrical::views::free_apart(Some(ledger));
     let high = v.base_tag_high().clone();
     p.adopt_branch(pg, l, high).map_err(|e| ProjectFileError::Other(e.to_string()))?;
     p.start_history_check();

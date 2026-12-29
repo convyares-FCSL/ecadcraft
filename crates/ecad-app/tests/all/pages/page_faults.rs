@@ -185,6 +185,9 @@ fn faults_of_the_sample_pages() {
         // With every text shown there is more to write on the relay page than there is room for.
         let most = if name == "all shown" { 55 } else { 0 };
         assert!(of(&|f| f.is_label()) <= most, "{name}: {all:?}");
+        // The Checks list says the same: nothing prints over anything until the page is too full.
+        let rows = crate::checks::text_over::rows(&mut h);
+        assert_eq!(rows.is_empty(), name != "all shown", "{name}: {:#?}", crate::checks::text_over::said(&rows));
         if let Some(dir) = crate::pages::project_panel::shots() {
             let path = dir.join(format!("{name}.pdf"));
             run(&mut h, "printbook", json!({"path": path.to_string_lossy()}));

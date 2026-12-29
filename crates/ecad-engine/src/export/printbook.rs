@@ -117,7 +117,7 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
         }
         Scope::Set(id) => {
             let Some(set) = doc.output_sets().get(id) else { return Err(ProjectError::refused("The output set no longer exists.")) };
-            Ok(of_set(doc, &b, set, reports))
+            Ok(of_set(doc, b, set, reports))
         }
         Scope::Pages(text) => {
             // Every sheet of the book, in book order: (page, sheet, number).
@@ -125,7 +125,7 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
                 .order
                 .iter()
                 .flat_map(|p| {
-                    let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, &b, *p, reports);
+                    let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, b, *p, reports);
                     let numbers = if numbers.is_empty() { vec![b.number(doc, *p)] } else { numbers };
                     numbers.into_iter().enumerate().map(move |(i, n)| (*p, i, n))
                 })
@@ -385,7 +385,7 @@ fn sheets_of(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportM
 #[must_use]
 pub fn sheets_on(doc: &Document, resolved: &Resolved, reports: Option<&ReportModels>, on: OnPaper) -> Vec<Sheet> {
     let book = Book::of(doc);
-    let mut out: Vec<Sheet> = resolved.pages.iter().flat_map(|p| sheets_of(doc, &book, *p, reports, Some(on))).collect();
+    let mut out: Vec<Sheet> = resolved.pages.iter().flat_map(|p| sheets_of(doc, book, *p, reports, Some(on))).collect();
     out.retain(|s| resolved.prints(s.page, s.index));
     out
 }
@@ -496,7 +496,7 @@ struct Press<'a> {
     tol: f64,
     reports: Option<&'a ReportModels>,
     o: Options,
-    book: Book,
+    book: &'a Book,
     /// How many sheets the book has: the title blocks' Total.
     total: usize,
     references: References<'a>,
@@ -512,13 +512,13 @@ impl<'a> Press<'a> {
 
     /// [`sheets_of`] `page`.
     fn sheets(&self, page: PageId) -> Vec<Sheet> {
-        sheets_of(self.doc, &self.book, page, self.reports, self.o.on)
+        sheets_of(self.doc, self.book, page, self.reports, self.o.on)
     }
 
     /// `page` as it prints, and its sheets.
     fn page(&mut self, page: PageId) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
         let doc = self.doc;
-        let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.o.when);
+        let parts = crate::pages::generated::printed_parts(doc, page, self.book, self.total, self.reports, self.o.when);
         let (d, map) =
             printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, !self.o.mono, self.o.wire_order, &self.o.without)?;
         let mut sheets = self.sheets(page);

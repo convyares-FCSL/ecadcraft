@@ -810,13 +810,13 @@ fn a_points_label_stands_in_the_builder_where_the_page_writes_it() {
     let c = DeviceId::from(u128::from_str_radix(placed["device"].as_str().unwrap(), 16).unwrap());
     let (rep, r) = d.representations_of(Subject::Device(c)).next().unwrap();
     let page = ecad_engine::devices::draw::all_texts_on_page(&d, r.page);
-    let boxes = ecad_electrical::devices::text_place::shown_text_boxes(&d, r.page, &ecad_engine::styles::draw::LOOK);
+    let boxes = ecad_electrical::pages::printed_texts::on_page(&d, r.page, &ecad_engine::styles::draw::LOOK);
     h.state_mut().edit_placed(rep).unwrap();
     h.run_steps(4);
     let _ = crate::pages::project_panel::take(&h, &deltas, "point-labels-builder.png");
     for (_, label, _) in points {
         assert!(page.iter().any(|t| t.shown && t.text.value == label), "{label} is on the page");
-        let (lo, hi) = boxes.iter().find(|(t, _)| t == label).unwrap().1;
+        let (lo, hi) = boxes.iter().find(|t| t.text == *label).unwrap().bx;
         let on_page = mm(&h, (lo.x + hi.x) / 2.0 - 100.0, (lo.y + hi.y) / 2.0 - 100.0);
         let (got, mm) = (text_at(&h, label), h.state().library.builder.as_ref().unwrap().scale);
         assert!((got - on_page).length() < 0.6 * mm, "{label}: at {got:?} in the builder, {on_page:?} as on the page, {mm} px a millimetre");

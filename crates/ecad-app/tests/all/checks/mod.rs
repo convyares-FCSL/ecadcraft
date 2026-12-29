@@ -15,4 +15,5 @@ mod rated_supply;
 pub(crate) mod required;
 pub(crate) mod reversed;
 mod signals;
+pub(crate) mod text_over;
 pub(crate) mod ui;

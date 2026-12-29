@@ -919,13 +919,14 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
             tables.push(t);
         }
     }
-    // Pack re-run, bug 4: tables of heads drawn close together clear each other. This depends
-    // only on the page's tables as each device derives it, and a commit that changes one of them
-    // redraws the page ([`Watch`]), so the update map is unchanged.
-    spread(doc, &mut tables, m);
-    out.extend(tables.into_iter().flat_map(|t| t.parts));
     // Continuation arrows' other ends, brackets and captions.
-    out.extend(crate::continuations::parts_on_page_measured(doc, &mut places, page, m));
+    let arrows = crate::continuations::parts_on_page_measured(doc, &mut places, page, m);
+    // Tables of heads drawn close together clear each other, and the arrows' texts. This depends only on the page's tables as
+    // each device derives it and on its arrows' texts, and a commit that changes one of them redraws the page ([`Watch`]), so
+    // the update map is unchanged.
+    spread(doc, &mut tables, &arrows, m);
+    out.extend(tables.into_iter().flat_map(|t| t.parts));
+    out.extend(arrows);
     out
 }
 
@@ -970,17 +971,21 @@ fn boxes_overlap(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
     a.0.x < b.1.x - 1e-9 && b.0.x < a.1.x - 1e-9 && a.0.y < b.1.y - 1e-9 && b.0.y < a.1.y - 1e-9
 }
 
-/// Spread one page's `tables` so that no two overlap (pack re-run, bug 4). A table the user placed
+/// Spread one page's `tables` so that no two overlap, nor an automatic one the texts of its `arrows`. A table the user placed
 /// (`at`) never moves. The others are taken left to right (then top down): each keeps its place
 /// when it clears the tables before it, else moves right past them; when that leaves the free
 /// area, it goes under them instead (a titled table keeps its title a text height clear of the table above), if that
 /// stays in the free area, else stays. Deterministic,
 /// and each table moves only for tables before it.
-pub fn spread(doc: &Document, tables: &mut [Table], m: &dyn Look) {
+pub fn spread(doc: &Document, tables: &mut [Table], arrows: &[Part], m: &dyn Look) {
     let Some(page) = tables.first().map(|t| t.page) else { return };
     let free = free_area(doc, page);
     let gap = SPREAD_GAP_MM * unit(doc);
-    let drawing = if tables.iter().any(|t| t.placement == Placement::Auto) { drawing_on(doc, page) } else { Vec::new() };
+    let mut drawing = Vec::new();
+    if tables.iter().any(|t| t.placement == Placement::Auto) {
+        drawing = drawing_on(doc, page);
+        drawing.extend(arrows.iter().filter_map(|p| Some((None, crate::wires::label_places::part_box(doc, p, m)?))));
+    }
     let fixed = |t: &Table| matches!(t.placement, Placement::At(_) | Placement::Off);
     let extents: Vec<Extent> = tables.iter().map(|t| Extent::of(doc, t.head, &t.rows, m)).collect();
     let mut taken: Vec<(Pt, Pt)> = tables.iter().zip(&extents).filter(|(t, _)| fixed(t)).map(|(t, e)| e.at(t.top)).collect();
@@ -1061,9 +1066,10 @@ pub(crate) fn drawn_table(doc: &Document, places: &mut Places<'_>, dev: &Device,
         .filter(|d| d.head.is_some_and(|h| doc.representations().get(&h).is_some_and(|r| r.page == own.page)))
         .filter_map(|d| table_measured(doc, places, &d, m))
         .collect();
-    let head = own.head;
+    let (head, page) = (own.head, own.page);
     tables.push(own);
-    spread(doc, &mut tables, m);
+    let arrows = crate::continuations::parts_on_page_measured(doc, places, page, m);
+    spread(doc, &mut tables, &arrows, m);
     tables.into_iter().find(|t| t.head == head)
 }
 

@@ -106,6 +106,9 @@ pub struct Document {
     /// Derived nets, kept by [`crate::Op::apply`]; never serialised.
     #[serde(skip)]
     pub(crate) conn: crate::connectivity::Connectivity,
+    /// The book order as last read, let go of by [`crate::Op::apply`]; never serialised.
+    #[serde(skip)]
+    pub(crate) book: crate::document::book::KeptBook,
 }
 
 /// The serialised form of [`Document`]: its stored fields, without the derived index.
@@ -233,6 +236,7 @@ impl From<DocumentData> for Document {
             styles,
             index: Index::default(),
             conn: crate::connectivity::Connectivity::default(),
+            book: Default::default(),
         };
         doc.rebuild_index();
         doc
@@ -276,6 +280,7 @@ impl PartialEq for Document {
             styles,
             index: _,
             conn: _,
+            book: _,
         } = self;
         *pages == other.pages
             && *page_order == other.page_order
@@ -465,6 +470,7 @@ impl Document {
             styles,
             index: Index::default(),
             conn: crate::connectivity::Connectivity::default(),
+            book: Default::default(),
         }
     }
 
@@ -505,6 +511,7 @@ impl Document {
             styles,
             index: _,
             conn: _,
+            book: _,
         } = self;
         DocumentParts {
             pages,
@@ -767,6 +774,7 @@ impl Document {
     pub(crate) fn rebuild_index(&mut self) {
         self.index = Index::build(self);
         self.conn = crate::connectivity::Connectivity::build(self);
+        self.book.forget();
     }
 
     /// Build the nets again from the stored objects, and keep those when the kept ones differ. Whether they did: never
@@ -795,6 +803,9 @@ impl Document {
     pub fn check_index(&self) -> Result<()> {
         if self.index != Index::build(self) {
             return Err(ModelError::Invariant("the reverse indexes differ from the stored objects".into()));
+        }
+        if !self.book.agrees_with(self) {
+            return Err(ModelError::Invariant("the kept book order is not that of the pages and folders".into()));
         }
         // The kept nets are derived the same way: they must equal a fresh build.
         if let Some(diff) = self.conn.differs_from(&crate::connectivity::Connectivity::build(self)) {

@@ -253,6 +253,7 @@ pub fn plan_with_places(inp: &Inputs<'_>, meets: &Meets<'_>, choices: &BTreeMap<
             m.folder_order.push(*f);
         }
     }
+    m.book.forget();
     let unanswered: Vec<String> = ctx.conflicts.iter().filter(|c| c.chosen.is_none()).map(|c| c.id.clone()).collect();
     // The same check the merge's transaction gets, on what it touches: every reference kept
     // has its object (a preview that says yes never ends in a refused Merge).

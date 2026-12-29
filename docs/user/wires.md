@@ -435,7 +435,7 @@ potential on a wire with an automatic number numbers it in that potential's sequ
 renumbers another net.
 
 **Where a number stands.** The program puts a number at the middle of its wire's longest straight, and never on a symbol, a
-reference arrow or another text while the wire has a free place: it goes to the other side of the wire, further along it, or to
+reference arrow, another text or the outline of a location box while the wire has a free place: it goes to the other side of the wire, further along it, or to
 another straight of the same line. When a number put inline has no room, the number beside it moves along its own wire.
 Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
 it, whatever is there.

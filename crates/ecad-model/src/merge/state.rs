@@ -657,6 +657,9 @@ pub(super) fn copy(to: &mut Document, from: &Document, obj: Obj) {
             None => to.remove(&k),
         };
     }
+    if matches!(obj, Obj::Page(_) | Obj::Folder(_)) {
+        to.book.forget();
+    }
     match obj {
         Obj::Page(i) => put(&mut to.pages, &from.pages, i),
         Obj::Folder(i) => put(&mut to.folders, &from.folders, i),

@@ -72,7 +72,7 @@ fn frame_ms(project: &ProjectHandle, s: &mut Session) -> Result<f64, String> {
             let doc = p.ledger.document();
             let page = doc.page_order().first().copied();
             let t = Instant::now();
-            let n = page.map(|pg| frame::parts(&FrameInput::of(doc, pg, &Book::of(doc))).len());
+            let n = page.map(|pg| frame::parts(&FrameInput::of(doc, pg, Book::of(doc))).len());
             std::hint::black_box(n);
             t.elapsed().as_secs_f64() * 1e3
         })

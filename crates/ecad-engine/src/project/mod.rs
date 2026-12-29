@@ -317,6 +317,9 @@ pub(crate) fn base_drawing() -> Drawing {
 /// What the name of a contact table's group starts with, after [`ECAD_PREFIX`]; the head's representation follows.
 pub(crate) const TABLE_GROUP: &str = "table";
 
+/// The most pages whose texts the Checks list looks at in one frame of the window.
+const TEXT_PAGES_AT_ONCE: usize = 4;
+
 /// The label an unavailable page shows instead of its drawing.
 pub const PLACEHOLDER_TEXT: &str =
     "PAGE UNAVAILABLE: its drawing could not be rebuilt. The project is intact and can be saved. Close this page and reopen it.";
@@ -1343,10 +1346,17 @@ impl Project {
         let start = std::time::Instant::now();
         let doc = self.ledger.document();
         self.derived.catch_up(doc);
+        self.derived.catch_up_texts(doc, TEXT_PAGES_AT_ONCE);
         if self.derived.reports_current() || !ecad_electrical::checks::follow_reports(doc) {
             self.derived.check_pages(doc);
         }
         self.counts.spent.checks += start.elapsed();
+    }
+
+    /// Whether [`Project::catch_up`] has more pages to look at for text that prints over something: a change that reaches
+    /// every page is followed over several frames.
+    pub fn texts_are_behind(&self) -> bool {
+        self.kept_checks().is_some_and(|c| !c.texts_are_read())
     }
 
     /// What changed in the Checks list since this was last asked, for the window's copy of its rows

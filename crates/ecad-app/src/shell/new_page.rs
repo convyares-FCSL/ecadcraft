@@ -174,15 +174,15 @@ impl App {
             let book = Book::of(doc);
             let after = after.filter(|a| doc.pages().contains_key(a));
             let folder = folder.filter(|f| doc.folders().contains_key(f));
-            let (f, _, place) = ecad_electrical::pages::commands::sheets::new_page_at(doc, &book, folder, after).ok()?;
-            let number = ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, place, p.derived().page_reports(doc));
+            let (f, _, place) = ecad_electrical::pages::commands::sheets::new_page_at(doc, book, folder, after).ok()?;
+            let number = ecad_electrical::pages::commands::sheets::next_number(doc, book, f, place, p.derived().page_reports(doc));
             let reports = p.derived().reports(doc).offered(doc);
             let rows: Vec<TypeRow> = ptype::ordered(doc)
                 .into_iter()
                 .map(|r| {
                     let holds = ptype::draw_of(doc, &r.id).holds;
                     let panel = r.id == StyleRef::Builtin(ptype::PANEL.into());
-                    let kinds = if panel { location_rows(doc, &book) } else { kind_rows(holds, doc, &book, &reports) };
+                    let kinds = if panel { location_rows(doc, book) } else { kind_rows(holds, doc, book, &reports) };
                     TypeRow { kinds, enabled: true, name: r.name, holds, id: r.id }
                 })
                 .collect();
