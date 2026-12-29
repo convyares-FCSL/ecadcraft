@@ -24,7 +24,7 @@
 //! placeholder for a tool that has no command yet).
 //!
 //! [`ToolStrip`] also keeps other state between frames: the open wheel and the intent
-//! line's cache and refusal; and the picker and connector builder.
+//! line's cache and refusal; and what placing and the connector builder hold.
 
 use crate::commands::actions::{self, Action, ToolGroup};
 use ecad_text_macros::tr;
@@ -191,12 +191,11 @@ pub struct ToolStrip {
     /// Multi-wire's boxes in the tool card.
     pub(crate) wire_set: crate::shell::wire_set::Boxes,
     pub intent_text: String,
-    /// The symbol picker while placing, and the folded chip's text last frame (tests).
+    /// What is kept of placing a symbol between frames.
     pub placing: crate::shell::placing::State,
-    /// The Symbol library card's view of the list of symbols, and the project's symbols for every view of it.
+    /// What is typed and unfolded in the Symbol library card, and the project's symbols it lists.
     pub symbol_library: crate::shell::symbol_library::SymbolList,
     pub symbols: crate::shell::symbol_library::ProjectSymbols,
-    pub chip_text: String,
     /// The connector builder's answers while Device ▸ Connector runs.
     pub builder: crate::shell::connector::State,
     /// The tool card this frame ([`crate::shell::tool_card`]).

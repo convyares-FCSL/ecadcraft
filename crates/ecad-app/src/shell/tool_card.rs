@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use crate::shell::app::App;
 use crate::shell::bar;
 use crate::shell::layout::{HEAD_H, Slots};
-use crate::shell::placing::Shown;
+use crate::shell::placing::Step;
 
 /// The area the card is drawn in.
 pub const AREA: &str = "ecad.shell.tool_card";
@@ -36,7 +36,7 @@ pub const LARGER: &str = "Make the card larger";
 pub const ANSWER: &str = "Answer";
 pub const ENTER: &str = "Enter";
 pub const CANCEL: &str = "Cancel";
-/// The card's width as a tool starts with it: one with settings or tiles, and one with a question.
+/// The card's width as a tool starts with it: one with settings, and one with a question.
 pub(crate) const WIDE: f32 = 416.0;
 const NARROW: f32 = 320.0;
 /// The least body of a card made larger, and the corner that is dragged.
@@ -162,7 +162,7 @@ impl App {
     /// The card of the running tool, when it asks something.
     pub(crate) fn tool_card_frame(&mut self, ui: &mut egui::Ui) {
         self.shell.tools.card.says_question = false;
-        let picker = self.placing_state();
+        let placing = self.placing_state(ui.ctx()) != Step::Idle;
         self.builder_state();
         self.follow_wire_set();
         let prompt = self.cad.session.current_prompt();
@@ -173,45 +173,32 @@ impl App {
             return;
         };
         let (connector, wires, cable) = (self.builder_shown(), self.wire_set_running(), self.slash_running());
-        let own = picker != Shown::Nothing || connector || wires || cable;
-        if !own && !self.asks(&prompt) {
+        let own = connector || wires || cable;
+        // The symbol, and what is given with it, are chosen in the panels beside the page.
+        let in_panels = placing && prompt.accept.point;
+        if in_panels || (!own && !self.asks(&prompt)) {
             self.shell.tools.card = Now::default();
             return;
         }
         let (icon, title) = self.tool_name(&tool);
-        let name = match picker {
-            Shown::Open => crate::text::label(crate::shell::placing::PICKER),
-            _ if connector => crate::text::label(crate::shell::connector::BUILDER),
-            _ => title.as_str(),
-        };
+        let name = if connector { crate::text::label(crate::shell::connector::BUILDER) } else { title.as_str() };
         let confirm = !prompt.accept.point && !connector;
         let width = if own { WIDE } else { NARROW };
         let card = ToolCard { tool: &tool, icon, title: &title, name, width, confirm };
-        let pressed = self.tool_card(ui, &card, |t, ui, height| match picker {
-            Shown::Open => {
-                // The search is the question.
-                t.shell.tools.card.says_question = true;
-                t.picker(ui, height);
-                t.asked(ui, &prompt, &[], false);
-            }
-            Shown::Chip => {
-                t.chip(ui);
-                t.asked(ui, &prompt, &[], true);
-            }
-            Shown::Nothing if connector => {
+        let pressed = self.tool_card(ui, &card, |t, ui| {
+            if connector {
                 if !t.builder(ui) {
                     t.asked(ui, &prompt, &[], false);
                 }
-            }
-            Shown::Nothing if wires => {
+            } else if wires {
                 t.wire_set_lines(ui);
                 t.asked(ui, &prompt, &[ecad_engine::wires::multi::TURN], true);
-            }
-            Shown::Nothing if cable => {
+            } else if cable {
                 t.cable_line(ui);
                 t.asked(ui, &prompt, &[ecad_engine::cables::CABLE], true);
+            } else {
+                t.asked(ui, &prompt, &[], true);
             }
-            Shown::Nothing => t.asked(ui, &prompt, &[], true),
         });
         match pressed {
             Some(Pressed::Enter) => self.enter_answer(),
@@ -238,7 +225,7 @@ impl App {
     }
 
     /// The tool ends, whatever it has taken so far.
-    fn end_tool(&mut self) {
+    pub(crate) fn end_tool(&mut self) {
         self.cad.end_command();
         self.command.focus_drawing = true;
         self.after_logic();
@@ -285,9 +272,8 @@ impl App {
         self.intent_title()
     }
 
-    /// Draw `card` with its `lines` where the person has it; they are given the height the person made them, if any.
-    /// What was pressed on it: Enter, or what ends the tool.
-    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui, Option<f32>)) -> Option<Pressed> {
+    /// Draw `card` with its `lines` where the person has it. What was pressed on it: Enter, or what ends the tool.
+    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui)) -> Option<Pressed> {
         let (page, slots) = (self.shell.page_rect?, self.shell.slots?);
         let ctx = ui.ctx().clone();
         let kept = self.shell.state.tool_card.clone();
@@ -323,7 +309,7 @@ impl App {
                         if let Some(h) = height {
                             ui.set_min_height(h);
                         }
-                        lines(self, ui, height);
+                        lines(self, ui);
                     });
                 });
                 if card.confirm

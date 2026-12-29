@@ -72,12 +72,13 @@ they move to where there is room.
 ### The tool card
 
 What a tool asks besides a click is in its **card**: its options as buttons, its settings, and a field for an answer you type.
+**Device** has a card only for what the panels beside the page do not have ([Devices](devices.md#place-a-device)).
 There is one card for every tool, always in the same place.
 
 - **Where it stands**: top left beside the left panels at first. Its **…** menu has **Top left**, **Top middle**, **Top right** and **Floating**, and
   dragging it by its head makes it float. It stays as you chose, for every tool and in the next session, and moves along when
   the panels beside it open, close or change width. **View ▸ Panels ▸ Reset layout** puts it back.
-- **Larger**: drag the corner at its foot. The symbol picker then shows more symbols. A double-click on the corner fits the card to what
+- **Larger**: drag the corner at its foot. A double-click on the corner fits the card to what
   it asks again. Each tool keeps its own size.
 - **Enter** and **Cancel** are there when there is an answer to confirm; **Enter** does the same as the key. **Cancel** and the **×** end the tool.
 - **Typing** goes to the tool without a click into the card: the field shows what you type. Click into a field to change its text.

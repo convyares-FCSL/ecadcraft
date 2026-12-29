@@ -1,6 +1,6 @@
-//! The list of symbols, which the Symbol library card (left column) and the picker of the tool card
-//! ([`crate::shell::placing`]) both show: every symbol in the group of its kind, found by search; a tile clicked (or Enter
-//! on it) starts placing it.
+//! The Symbol library card (left column): every symbol in the group of its kind, found by search, with the connector
+//! builder among the connectors; a tile clicked (or Enter on it) starts placing it. Device opens it to choose from
+//! ([`crate::shell::placing`]), and the symbol being placed is outlined in it.
 //!
 //! - **Search** finds a symbol by name, key, alias, group word or tag letter ([`symbols::project::search`],
 //!   [`symbols::project::search_finds`]). What it finds stands under two headings: the project's own symbols, then the
@@ -15,7 +15,7 @@
 //! - **Tiles** are of one size; a wider list has more in a row.
 //! - **Keyboard**: Tab reaches the search, the icons, the headings and the tiles; the arrows move between them (left, right,
 //!   up and down to the nearest control that way, as everywhere in the window); Enter starts placing.
-//! - The card adds **Update from library (n)** when the project embeds n built-in symbols in an older version than the
+//! - **Update from library (n)** is there when the project embeds n built-in symbols in an older version than the
 //!   library's: it runs `starterupdate`, one step.
 //!
 //! Update map: the built-in tiles come from the catalogue (no project read); the project's symbols and the out-of-date
@@ -40,20 +40,30 @@ use crate::library::search::Pick;
 use crate::library::{Draft, Source as From};
 use crate::shell::app::App;
 use crate::shell::bar;
+use crate::shell::placing::Step;
 
 /// Stable ids (author ids) in the card: the search, a source icon (`.built_in`), a heading (`.contacts`, `.favourites`), a
-/// tile (`.<symbol key>`), a tile under Favourites, a right-click item (`.edit`).
+/// tile (`.<symbol key>`), a tile under Favourites, the connector builder's tile, a right-click item (`.edit`).
 pub const SEARCH: &str = "ecad.symbol_library.search";
 pub const SOURCE: &str = "ecad.symbol_library.source";
 pub const GROUP: &str = "ecad.symbol_library.group";
 pub const TILE: &str = "ecad.symbol_library.tile";
 pub const FAVOURITE: &str = "ecad.symbol_library.favourite";
+pub const CONNECTOR: &str = "ecad.symbol_library.connector";
 pub const MENU: &str = "ecad.symbol_library.menu";
 pub(crate) const UPDATE: &str = "ecad.symbol_library.update";
 
-/// A tile, its picture, and the room its name takes.
-pub const TILE_SIZE: egui::Vec2 = egui::vec2(96.0, 92.0);
+/// Accessible label of the search.
+pub const FIELD: &str = "Find a symbol";
+/// The command of the connector builder.
+const BUILDER: &str = "place.connector";
+
+/// A tile, its picture, and the lines its name may take.
+pub const TILE_SIZE: egui::Vec2 = egui::vec2(96.0, 104.0);
+const NAME_LINES: usize = 2;
 const PICTURE_H: f32 = 64.0;
+/// The connector builder's icon in its tile.
+const ICON: f32 = 32.0;
 /// A heading's chevron or star.
 const MARK: f32 = 12.0;
 
@@ -132,7 +142,7 @@ impl Heading {
     }
 }
 
-/// One view of the list: what is typed, shown and unfolded in it.
+/// What is typed, shown and unfolded in the list.
 #[derive(Debug, Clone)]
 pub struct SymbolList {
     pub query: String,
@@ -173,7 +183,7 @@ impl ProjectSymbol {
     }
 }
 
-/// The project's symbols as last read, for every view of the list.
+/// The project's symbols as last read.
 #[derive(Debug, Clone, Default)]
 pub struct ProjectSymbols {
     /// The project and its change count they were read at.
@@ -205,13 +215,21 @@ pub(crate) fn symbol_of(tile: Tile) -> Option<SymbolId> {
     }
 }
 
+/// What a tile stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Item {
+    Symbol(Tile),
+    /// The connector builder, which makes a connector of any type with its halves and pins.
+    Connector,
+}
+
 /// One tile: what it shows and what it stands for.
 struct Entry<'a> {
     name: &'a str,
     /// Where it comes from, as the hint says.
     source: String,
     def: Option<&'a Definition>,
-    tile: Tile,
+    item: Item,
     group: SymbolGroup,
     /// Its word in ids: the symbol's key.
     word: String,
@@ -222,7 +240,7 @@ fn project_entry(p: &ProjectSymbol) -> Entry<'_> {
         name: &p.name,
         source: tr!("library.browser.project_v_seq", seq = p.seq.to_string()),
         def: Some(&p.def),
-        tile: p.tile(),
+        item: Item::Symbol(p.tile()),
         group: p.group,
         word: p.key.clone().unwrap_or_else(|| p.lineage.hex()),
     }
@@ -233,10 +251,30 @@ fn built_in_entry(s: &'static symbols::Starter) -> Entry<'static> {
         name: crate::text::label(s.name),
         source: tr!("library.browser.iec_built_in").to_string(),
         def: s.definition().ok(),
-        tile: Tile::Builtin(s.key),
+        item: Item::Symbol(Tile::Builtin(s.key)),
         group: s.group,
         word: s.key.to_string(),
     }
+}
+
+/// The connector builder among the built-in connectors.
+fn connector_entry() -> Option<Entry<'static>> {
+    let a = crate::commands::actions::find(BUILDER)?;
+    Some(Entry {
+        name: crate::text::label(a.label),
+        source: tr!("shell.symbol_library.connector_how").to_string(),
+        def: None,
+        item: Item::Connector,
+        group: SymbolGroup::Connectors,
+        word: BUILDER.to_string(),
+    })
+}
+
+/// Whether the search `q` finds the connector builder: by its name in the language shown or by one of its command's words.
+fn finds_connector(q: &str) -> bool {
+    let q = q.to_lowercase();
+    crate::commands::actions::find(BUILDER)
+        .is_some_and(|a| crate::text::label(a.label).to_lowercase().contains(&q) || a.search.iter().any(|w| w.contains(&q)))
 }
 
 /// What `view` shows of `project`'s symbols and the built-in ones: its headings in order, each with its tiles.
@@ -250,7 +288,13 @@ fn sections<'a>(view: &SymbolList, project: &'a [ProjectSymbol], favourites: &[S
     if view.shows(Source::BuiltIn) {
         built_in.extend(symbols::project::search(q).into_iter().map(|s| -> Entry<'a> { built_in_entry(s) }));
     }
+    let connector = connector_entry().filter(|_| view.shows(Source::BuiltIn));
     if !q.is_empty() {
+        // Its own name puts the builder first; any other word lists it after the symbols.
+        if let Some(e) = connector.filter(|_| finds_connector(q)) {
+            let at = if e.name.eq_ignore_ascii_case(q) { 0 } else { built_in.len() };
+            built_in.insert(at, e);
+        }
         let is_key = |e: &Entry<'_>| e.word.eq_ignore_ascii_case(q);
         own.sort_by_key(|e| !is_key(e));
         let found = [(Heading::Found { built_in: false }, own), (Heading::Found { built_in: true }, built_in)];
@@ -263,7 +307,7 @@ fn sections<'a>(view: &SymbolList, project: &'a [ProjectSymbol], favourites: &[S
     };
     let mut out = vec![(Heading::Favourites, favourites.iter().filter_map(kept).collect())];
     out.extend(GROUPS.iter().map(|(g, _)| (Heading::Group(*g), Vec::new())));
-    for e in own.into_iter().chain(built_in) {
+    for e in own.into_iter().chain(connector).chain(built_in) {
         if let Some((_, tiles)) = out.iter_mut().find(|(h, _)| *h == Heading::Group(e.group)) {
             tiles.push(e);
         }
@@ -324,12 +368,16 @@ impl Ask {
 /// What the person did in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Did {
-    /// Enter in the search: the first tile shown, if any.
-    Entered(Option<Tile>),
+    /// Enter in the search.
+    Entered,
+    /// Escape in the search.
+    Left,
     Asked(Ask, Tile),
+    /// The connector builder's tile.
+    Connector,
 }
 
-/// What a view of the list is given to show.
+/// What the list is given to show.
 pub(crate) struct Shown<'a> {
     pub project: &'a [ProjectSymbol],
     pub favourites: &'a [SymbolId],
@@ -340,22 +388,22 @@ pub(crate) struct Shown<'a> {
 
 impl SymbolList {
     /// The first tile shown.
-    pub(crate) fn first(&self, project: &[ProjectSymbol], favourites: &[SymbolId]) -> Option<Tile> {
-        sections(self, project, favourites).iter().flat_map(|(_, tiles)| tiles).map(|e| e.tile).next()
+    pub(crate) fn first(&self, project: &[ProjectSymbol], favourites: &[SymbolId]) -> Option<Item> {
+        sections(self, project, favourites).iter().flat_map(|(_, tiles)| tiles).map(|e| e.item).next()
     }
 
-    /// The search with the source icons on its line. Whether Enter was pressed in it.
-    pub(crate) fn search_line(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
+    /// The search with the source icons on its line; the key pressed in it.
+    fn search_line(&mut self, ui: &mut egui::Ui) -> Option<Did> {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
             let icons = Source::ALL.len() as f32 * (size::ICON_BUTTON + space::XS);
-            let r = SearchField::new(&mut self.query, crate::text::label(crate::shell::placing::FIELD))
-                .id(egui::Id::unique(id))
-                .placeholder(crate::text::label(crate::shell::placing::FIELD))
+            let r = SearchField::new(&mut self.query, crate::text::label(FIELD))
+                .id(egui::Id::unique(SEARCH))
+                .placeholder(crate::text::label(FIELD))
                 .char_limit(symbols::project::MAX_QUERY)
                 .width(ui.available_width() - icons)
                 .show(ui);
-            ecad_widgets::prim::author_id(&r, id);
+            ecad_widgets::prim::author_id(&r, SEARCH);
             for src in Source::ALL {
                 let on = self.shows(src);
                 let r = ui.add(IconButton::new(src.icon(), src.label()).soft().selected(on));
@@ -364,21 +412,23 @@ impl SymbolList {
                     self.shown[src.index()] = !on;
                 }
             }
-            crate::shell::placing::searched(ui, &r)
+            if !r.lost_focus() {
+                None
+            } else if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                Some(Did::Entered)
+            } else {
+                crate::shell::keys::escape_pressed(ui.ctx()).then_some(Did::Left)
+            }
         })
         .inner
     }
 
-    /// The headings and their tiles, scrolling in the height `room` (none: all that is left).
-    pub(crate) fn tiles(&mut self, ui: &mut egui::Ui, with: &Shown<'_>, room: Option<f32>) -> Option<Did> {
+    /// The headings and their tiles, scrolling in the room left.
+    fn tiles(&mut self, ui: &mut egui::Ui, with: &Shown<'_>) -> Option<Did> {
         let mut did = None;
         let searching = !self.query.trim().is_empty();
         let shown = sections(self, with.project, with.favourites);
         let scroll = egui::ScrollArea::vertical().id_salt("ecad.symbol_library.scroll").auto_shrink([false, false]);
-        let scroll = match room {
-            Some(h) => scroll.max_height(h),
-            None => scroll,
-        };
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if searching && shown.is_empty() {
@@ -386,7 +436,9 @@ impl SymbolList {
             }
             for (heading, tiles) in &shown {
                 let open = searching || self.open.contains(heading);
-                if head(ui, *heading, tiles.len(), (!searching).then_some(open)) {
+                // The connector builder is no symbol: the count is Library's.
+                let symbols = tiles.iter().filter(|e| e.item != Item::Connector).count();
+                if head(ui, *heading, symbols, (!searching).then_some(open)) {
                     if !self.open.remove(heading) {
                         self.open.insert(*heading);
                     }
@@ -404,14 +456,22 @@ impl SymbolList {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = space::S;
                         for e in row {
-                            let r = symbol_tile(ui, e, with.chosen == Some(e.tile));
+                            let Item::Symbol(tile) = e.item else {
+                                let r = symbol_tile(ui, e, false);
+                                ecad_widgets::prim::author_id(&r, CONNECTOR);
+                                if r.clicked() {
+                                    did = Some(Did::Connector);
+                                }
+                                continue;
+                            };
+                            let r = symbol_tile(ui, e, with.chosen == Some(tile));
                             ecad_widgets::prim::author_id(&r, &format!("{base}.{}", e.word));
                             if r.clicked() {
-                                did = Some(Did::Asked(Ask::Place, e.tile));
+                                did = Some(Did::Asked(Ask::Place, tile));
                             }
                             r.context_menu(|ui| {
-                                if let Some(ask) = menu(ui, e.tile, with) {
-                                    did = Some(Did::Asked(ask, e.tile));
+                                if let Some(ask) = menu(ui, tile, with) {
+                                    did = Some(Did::Asked(ask, tile));
                                 }
                             });
                         }
@@ -437,7 +497,11 @@ fn head(ui: &mut egui::Ui, heading: Heading, count: usize, open: Option<bool>) -
     let s = ecad_widgets::SHELL;
     let sense = if open.is_some() { Sense::click() } else { Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW_LIST), sense);
-    let spoken = tr!("shell.symbol_library.family_count", family = heading.name().to_string(), n = count.to_string());
+    let family = heading.name().to_string();
+    let spoken = match count {
+        1 => tr!("shell.symbol_library.family_one", family = family),
+        n => tr!("shell.symbol_library.family_count", family = family, n = n.to_string()),
+    };
     resp.widget_info(|| match open {
         Some(open) => egui::WidgetInfo::selected(egui::Role::Button, true, open, &spoken),
         None => egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken),
@@ -494,8 +558,8 @@ fn menu(ui: &mut egui::Ui, tile: Tile, with: &Shown<'_>) -> Option<Ask> {
     asked
 }
 
-/// One tile: the symbol on paper and its name on one line (cut short with `…`; whole, with where the symbol comes from,
-/// in its hint). A tile with the keyboard, and the one chosen (`on`), are outlined.
+/// One tile: the symbol on paper and its name under it (cut short with `…` after two lines; whole, with where the symbol
+/// comes from, in its hint). A tile with the keyboard, and the one chosen (`on`), are outlined.
 fn symbol_tile(ui: &mut egui::Ui, e: &Entry<'_>, on: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
     let (r, resp) = ui.allocate_exact_size(TILE_SIZE, Sense::click());
@@ -517,14 +581,20 @@ fn symbol_tile(ui: &mut egui::Ui, e: &Entry<'_>, on: bool) -> egui::Response {
             egui::Stroke::new(width, ecad_widgets::color(stroke)),
             egui::StrokeKind::Inside,
         );
-        thumb(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(r.width() - 2.0 * space::XS, PICTURE_H)), e.def);
+        let picture = Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(r.width() - 2.0 * space::XS, PICTURE_H));
+        thumb(ui, picture, e.def);
+        if e.item == Item::Connector {
+            let ink = ecad_widgets::color(ecad_model::palette::sheet::PAPER.ink);
+            ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(picture.center(), vec2(ICON, ICON)), Icon::Connector, ink);
+        }
         let format = egui::TextFormat { font_id: bar::font(ui, ui_type::SMALL), color: ecad_widgets::color(s.text), ..Default::default() };
         let mut job = egui::text::LayoutJob::single_section(e.name.to_string(), format);
+        job.halign = egui::Align::Center;
         let room = r.width() - 2.0 * space::XS;
-        job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+        job.wrap = egui::text::TextWrapping { max_width: room, max_rows: NAME_LINES, break_anywhere: false, overflow_character: Some('\u{2026}') };
         let text = ui.painter().layout_job(job);
-        let y = (r.top() + space::XS + PICTURE_H + r.bottom() - text.size().y) / 2.0;
-        ui.painter().galley(pos2(r.center().x - text.size().x / 2.0, y), text, ecad_widgets::color(s.text));
+        let y = (picture.bottom() + r.bottom() - text.size().y) / 2.0;
+        ui.painter().galley(pos2(r.center().x, y), text, ecad_widgets::color(s.text));
     }
     resp.on_hover_text(format!("{} \u{b7} {}", e.name, e.source))
 }
@@ -592,6 +662,35 @@ impl App {
         }
     }
 
+    /// Start the connector builder.
+    fn build_connector(&mut self) {
+        if let Some(a) = crate::commands::actions::find(BUILDER) {
+            self.start_tool(a);
+        }
+    }
+
+    /// Enter in the search takes the first tile shown; with nothing typed, the symbol a running Place Symbol has; with no
+    /// match, none is left on the cursor.
+    pub(crate) fn enter_search(&mut self) {
+        let placing = self.placing_step() != Step::Idle;
+        let project = self.listed_symbols();
+        let list = &self.shell.tools.symbol_library;
+        let empty = list.query.trim().is_empty();
+        let item = if !empty {
+            list.first(&project, &self.shell.state.favourites)
+        } else if placing {
+            self.chosen_tile().map(Item::Symbol)
+        } else {
+            None
+        };
+        match item {
+            Some(Item::Symbol(tile)) => self.symbol_menu_act(Ask::Place, tile),
+            Some(Item::Connector) => self.build_connector(),
+            None if placing && !empty => self.place_no_symbol(),
+            None => {}
+        }
+    }
+
     /// Start placing the symbol `tile`.
     fn place_symbol(&mut self, tile: Tile) -> Result<(), AppError> {
         let pick = match tile {
@@ -602,7 +701,6 @@ impl App {
             }
             Tile::Draft(_) => return Ok(()),
         };
-        self.shell.tools.placing.open = false;
         // What the tool refuses it says itself.
         let _ = self.start_pick(pick);
         Ok(())
@@ -701,15 +799,15 @@ fn free_key(word: &str, project: &[ProjectSymbol]) -> String {
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let project = t.listed_symbols();
     let writable = t.project_open() && t.writable();
+    let placing = t.placing_step() != Step::Idle;
+    let chosen = if placing { t.chosen_tile() } else { None };
     let mut update = false;
     let mut did = None;
     let stale = t.shell.tools.symbols.stale;
     let view = &mut t.shell.tools.symbol_library;
-    let with = Shown { project: &project, favourites: &t.shell.state.favourites, chosen: None, writable };
+    let with = Shown { project: &project, favourites: &t.shell.state.favourites, chosen, writable };
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, space::S))), |ui| {
-        if view.search_line(ui, SEARCH) && !view.query.trim().is_empty() {
-            did = Some(Did::Entered(view.first(with.project, with.favourites)));
-        }
+        did = view.search_line(ui);
         if stale > 0 {
             ui.add_space(space::S);
             let words = tr!("shell.symbol_library.update_from_library_n", n = stale.to_string());
@@ -718,14 +816,18 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             update = r.on_hover_text(tr!("shell.symbol_library.update_from_library_hint")).clicked();
         }
         ui.add_space(space::XS);
-        did = view.tiles(ui, &with, None).or(did);
+        did = view.tiles(ui, &with).or(did);
     });
     match did {
         Some(Did::Asked(ask, tile)) => t.symbol_menu_act(ask, tile),
-        Some(Did::Entered(Some(tile))) => t.symbol_menu_act(Ask::Place, tile),
-        // Nothing found: the symbol being placed does not stay on the cursor as if it had been.
-        Some(Did::Entered(None)) if t.cad.session.running.as_ref().is_some_and(|r| r.id.eq_ignore_ascii_case("place")) => t.cad.session.cancel(),
-        Some(Did::Entered(None)) | None => {}
+        Some(Did::Connector) => t.build_connector(),
+        Some(Did::Entered) => t.enter_search(),
+        // Escape ends the tool, as it does on the page.
+        Some(Did::Left) if placing => {
+            crate::shell::keys::take_escape(ui.ctx());
+            t.end_tool();
+        }
+        Some(Did::Left) | None => {}
     }
     if update {
         t.panel_action(crate::pages::project_panel::Action::UpdateStarters);

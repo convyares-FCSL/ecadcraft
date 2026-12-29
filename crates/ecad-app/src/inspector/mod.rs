@@ -50,7 +50,7 @@ pub use details::{ConnRow, DeviceDetails, PointRow};
 pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
-pub use placing_view::{CHANGES, CONTACTS};
+pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
 use std::collections::{BTreeMap, BTreeSet};
 pub use symbol::{CONTACT_TABLE, POSITION, ROTATION};
 pub use widgets::section_name;
@@ -246,7 +246,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // What the open card's content asks for; views that do not say take the room there is.
     t.shell.state.card_want[card.index()] = 0.0;
     let rect = rect.shrink2(vec2(ecad_widgets::tokens::line::HAIRLINE_PX, 0.0));
-    if card == Card::Device && device_other(t, ui, rect) {
+    // The device about to be placed: the Device card's, whatever is selected.
+    let placing = if card == Card::Device && !t.shell.state.text_panel { placing_view::of(t) } else { None };
+    if card == Card::Device && placing.is_none() && device_other(t, ui, rect) {
         return;
     }
     if card == Card::Page {
@@ -267,8 +269,6 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         let h = t.header();
         h.name.is_some() && !h.read_only && t.panel.revision.is_none()
     };
-    // The device about to be placed: the Device card's.
-    let placing = if card == Card::Device { placing_view::of(t) } else { None };
     let standard = match placing {
         Some(_) => {
             let words = t.standard_words();
@@ -753,12 +753,18 @@ pub enum InspectorAction {
     Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
-    /// The contacts typed for the device being placed.
-    PlacingContacts(String),
+    /// What was typed for the device being placed.
+    Placing(crate::shell::placing::Field, String),
     /// Change a label of the device picked on a panel layout page.
     PanelLabel(ecad_electrical::panel::commands::PanellabelParams),
-    /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
-    PlacingTyped(Option<String>),
+    /// What is being typed for it and not confirmed yet: a click on the page takes it.
+    PlacingTyped(crate::shell::placing::Field, Option<String>),
+    /// Turn the symbol being placed, or ask what the Device card has no field for: one of the tool's options.
+    PlacingOption(&'static str),
+    /// Place the symbol as this says: a new device, or one more symbol of one there is.
+    PlaceAs(crate::library::search::Choice),
+    /// Choose another symbol to place.
+    ChangeSymbol,
     /// Place this contact of the device's list; `dragged` off its row.
     PlaceContact { contact: crate::references::drawn::PlaceContact, dragged: bool },
     /// Run this command line (a connector row's edit), or say why it could not be written.
@@ -1531,8 +1537,21 @@ impl App {
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
             InspectorAction::PanelLabel(change) => self.set_panel_label(&change),
-            InspectorAction::PlacingContacts(text) => self.set_offer(&text),
-            InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
+            InspectorAction::Placing(field, text) => self.give_placing(field, &text),
+            InspectorAction::PlacingTyped(field, text) => {
+                let typing = &mut self.shell.tools.placing.typing;
+                match text {
+                    Some(text) => *typing = Some((field, text)),
+                    None if typing.as_ref().is_some_and(|(f, _)| *f == field) => *typing = None,
+                    None => {}
+                }
+            }
+            InspectorAction::PlacingOption(word) => {
+                self.command.focus_drawing = true;
+                self.take_option(ecad_canvas::Input::Keyword(word.into()));
+            }
+            InspectorAction::PlaceAs(choice) => self.take_choice(&choice),
+            InspectorAction::ChangeSymbol => self.change_symbol(),
             InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),
             InspectorAction::Placements(reps) => {
                 if let Err(e) = self.goto_symbols(&reps) {

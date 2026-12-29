@@ -35,7 +35,7 @@ use crate::shell::{LeftTab, ListsView, Workspace};
 /// What the wheel of a wire in a cable has where one in none has **Add to cable**.
 const TAKE_OFF: &str = "wire.takeoffcable";
 
-/// What the symbol picker is searched for to place a PLC slot.
+/// What the Symbol library is searched for to place a PLC slot.
 const PLC_WORD: &str = "plc";
 
 /// The open wheel: its widget state, the object and its eight slots.
@@ -915,7 +915,7 @@ impl crate::shell::app::App {
             App::PlcNodes => self.show_list(ListsView::Plc),
             App::PlcSlot => {
                 self.start_command(a.command)?;
-                self.shell.tools.placing.list.query = PLC_WORD.to_string();
+                self.choose_among(PLC_WORD);
             }
             App::SwapTerminal => {
                 let found = target

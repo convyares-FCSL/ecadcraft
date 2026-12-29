@@ -496,6 +496,7 @@ impl App {
         if self.shell.state.workspace == w {
             return;
         }
+        self.put_cards_back();
         self.shell.state.set_workspace(w);
         self.shell.opened_in = None;
         // Beside a list the page is still shown.
@@ -851,7 +852,7 @@ impl App {
             if page_rect.is_none() {
                 ui.set_invisible();
             }
-            self.take_typed_offer(&ctx);
+            self.take_typed_placing(&ctx);
             self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open;
             self.cad.ui_embedded(ui);
         });

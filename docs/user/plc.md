@@ -10,7 +10,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Nodes and slots
 
-1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It starts a node (`-N01`) and is its slot 0
+1. Place a CPU from the Symbol library (search `rack`, or `plccpu`). It starts a node (`-N01`) and is its slot 0
    (`-N01S00`). A bus coupler (`plcim`) starts a remote I/O node of its own in the same way. A tag typed while placing
    either names the node. While the project has one CPU, a new coupler
    belongs to it: see [The CPU of a node](#the-cpu-of-a-node). No page is added by itself:

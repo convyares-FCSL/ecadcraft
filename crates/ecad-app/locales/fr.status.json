@@ -7615,40 +7615,16 @@
     "en": "Added page {number} ({name}) after {n}.",
     "status": "draft"
   },
-  "shell.placing.browse_the_library": {
-    "en": "Browse the library",
-    "status": "draft"
-  },
   "shell.placing.change": {
     "en": "Change",
-    "status": "draft"
-  },
-  "shell.placing.change_symbol": {
-    "en": "Change symbol",
     "status": "draft"
   },
   "shell.placing.find_a_symbol": {
     "en": "Find a symbol",
     "status": "draft"
   },
-  "shell.placing.new_device": {
-    "en": "new device ",
-    "status": "draft"
-  },
-  "shell.placing.placing": {
-    "en": "Placing",
-    "status": "draft"
-  },
   "shell.placing.search_symbols": {
     "en": "Search symbols",
-    "status": "draft"
-  },
-  "shell.placing.symbol_picker": {
-    "en": "Symbol picker",
-    "status": "draft"
-  },
-  "shell.placing.tag_letter_sym_sym2": {
-    "en": "tag letter {sym} · {sym2}",
     "status": "draft"
   },
   "shell.reports": {
