@@ -1,4 +1,4 @@
-//! The picture of the title block in Settings ▸ Project info: the block of the page shown, with what it prints now. Each of
+//! Pictures of title blocks. [`paint`] is a small one of a whole block, for a list. [`Picture`] is the one in Settings ▸ Project info: the block of the page shown, with what it prints now. Each of
 //! the project's own fields is lit where it prints; a click on one goes to its box.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -110,11 +110,35 @@ impl Picture {
                     self.go = Some(key.to_string());
                 }
             }
-            canvas::paint_items(ui, view, &b.draft, &b.logos, Some(&b.sample), true, sheet, false);
+            canvas::paint_items(ui, view, &b.draft.now.layout, &b.logos, Some(&b.sample), true, sheet, false);
             let edge = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(sheet.ink));
             ui.painter().rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
         });
     }
+}
+
+/// How high a picture of the whole of `l` is when it is `width` wide.
+pub(crate) fn height(l: &TitleBlockLayout, width: f32) -> f32 {
+    let (w, h) = l.size;
+    if w > 0.0 && h > 0.0 { width * (h / w) as f32 } else { 0.0 }
+}
+
+/// Paint the whole of `l` in `rect`, as large as fits, with what it prints on the page `sample` is of.
+pub(crate) fn paint(ui: &mut egui::Ui, rect: egui::Rect, l: &TitleBlockLayout, logos: &Logos, sample: Option<&Sample>) {
+    let (w, h) = (l.size.0.max(1.0) as f32, l.size.1.max(1.0) as f32);
+    let k = (rect.width() / w).min(rect.height() / h);
+    if !(k.is_finite() && k > 0.0) {
+        return;
+    }
+    let block = egui::Rect::from_center_size(rect.center(), vec2(w, h) * k);
+    let sheet = &ecad_model::palette::sheet::PAPER;
+    ui.scope(|ui| {
+        ui.set_clip_rect(block.expand(1.0).intersect(ui.clip_rect()));
+        ui.painter().rect_filled(block, 0.0, ecad_widgets::color(sheet.sheet));
+        canvas::paint_items(ui, canvas::View { o: block.left_bottom(), k }, l, logos, sample, true, sheet, false);
+        let edge = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(sheet.ink));
+        ui.painter().rect_stroke(block, 0.0, edge, egui::StrokeKind::Inside);
+    });
 }
 
 /// The part of `l` pictured, in block mm: its left edge, width and height. A revision table at the block's left end is left
@@ -164,7 +188,7 @@ impl App {
             (picture.read_at, picture.printed, picture.block) = (at, printed, block);
         }
         if let Some(mut block) = self.settings.title_block.block.take() {
-            block.logos = self.logos_of(ctx, &block.draft.now.layout);
+            block.logos = self.logos_of(ctx, std::iter::once(&block.draft.now.layout));
             self.settings.title_block.block = Some(block);
         }
     }

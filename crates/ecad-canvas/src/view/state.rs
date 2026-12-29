@@ -8,6 +8,7 @@ use super::draw::{GpuHighlight, list_mesh_key};
 use super::gpu::{GpuTarget, MeshSlot};
 use super::grip_values::GripValues;
 use super::list::{HoverPart, ListKey, MarkIndex};
+use super::navigate::Mouse;
 use super::pictures::{Pictures, Seen};
 use super::press::Press;
 use super::rebuild::{Built, Job};
@@ -72,9 +73,7 @@ pub struct CanvasState {
     /// Where the pointer was when `hover` was worked out.
     pub(super) hover_at: Option<Pos2>,
     pub(super) press: Option<Press>,
-    pub(super) pan_last: Option<Pos2>,
-    /// The last scroll came from a trackpad: scrolling moves the page and pinching zooms. A mouse wheel zooms.
-    pub(super) scroll_pans: bool,
+    pub(super) mouse: Mouse,
     pub(super) grip_values: GripValues,
     /// Grips were being dragged in the last frame.
     pub(super) grip_editing: bool,

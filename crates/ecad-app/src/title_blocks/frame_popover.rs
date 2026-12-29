@@ -11,6 +11,7 @@ use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
 
 use crate::title_blocks::Editor;
+use crate::title_blocks::inspector::length;
 
 /// The frame preview, and its thin lines, px.
 const PREVIEW_H: f32 = 120.0;
@@ -96,6 +97,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
     let mut apply = false;
     let mut close = false;
     let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);
+    let unit = ed.unit;
     egui::Area::new(egui::Id::unique("library.tb.frame.popover")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).inner_margin(space::M).show(ui, |ui| {
             ui.set_width(380.0);
@@ -123,16 +125,16 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                     ui.horizontal(|ui| {
                         ecad_widgets::control::number_drag(
                             ui,
-                            egui::DragValue::new(&mut edit.spec.width)
-                                .range(ecad_model::document::sheet::MIN_WIDTH_MM..=ecad_model::document::sheet::MAX_WIDTH_MM)
-                                .suffix(" mm"),
+                            length(&mut edit.spec.width, unit, ecad_model::document::sheet::MIN_WIDTH_MM..=ecad_model::document::sheet::MAX_WIDTH_MM),
                         );
                         ui.label("×");
                         ecad_widgets::control::number_drag(
                             ui,
-                            egui::DragValue::new(&mut edit.spec.height)
-                                .range(ecad_model::document::sheet::MIN_HEIGHT_MM..=ecad_model::document::sheet::MAX_HEIGHT_MM)
-                                .suffix(" mm"),
+                            length(
+                                &mut edit.spec.height,
+                                unit,
+                                ecad_model::document::sheet::MIN_HEIGHT_MM..=ecad_model::document::sheet::MAX_HEIGHT_MM,
+                            ),
                         );
                         grey(ui, if edit.spec.is_portrait() { tr!("settings.sheets.portrait") } else { tr!("settings.sheets.landscape") });
                     });
@@ -147,10 +149,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                         (&mut m.top, MARGINS[3], "T", tr!("title_blocks.inspector.top")),
                     ] {
                         ui.label(RichText::new(word).small());
-                        let r = ecad_widgets::control::number_drag(
-                            ui,
-                            egui::DragValue::new(v).range(0.0..=ecad_model::document::sheet::MAX_MARGIN_MM).speed(0.5),
-                        );
+                        let r = ecad_widgets::control::number_drag(ui, length(v, unit, 0.0..=ecad_model::document::sheet::MAX_MARGIN_MM));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, name));
                         ecad_widgets::prim::author_id(&r, id);
                     }
@@ -189,16 +188,10 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("shell.toggles.lines")).small().color(c32(s.text_2)));
-                    let b = ecad_widgets::control::number_drag(
-                        ui,
-                        egui::DragValue::new(&mut edit.border).range(0.13..=2.11).speed(0.01).prefix("border ").suffix(" mm"),
-                    );
+                    let b = ecad_widgets::control::number_drag(ui, length(&mut edit.border, unit, 0.13..=2.11).speed(0.01).prefix("border "));
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("title_blocks.frame_popover.border")));
                     ecad_widgets::prim::author_id(&b, BORDER);
-                    let i = ecad_widgets::control::number_drag(
-                        ui,
-                        egui::DragValue::new(&mut edit.inner).range(0.13..=2.11).speed(0.01).prefix("inner ").suffix(" mm"),
-                    );
+                    let i = ecad_widgets::control::number_drag(ui, length(&mut edit.inner, unit, 0.13..=2.11).speed(0.01).prefix("inner "));
                     i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("title_blocks.frame_popover.inner")));
                     ecad_widgets::prim::author_id(&i, INNER);
                 });

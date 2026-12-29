@@ -1386,6 +1386,7 @@ fn groups_now(t: &mut App) -> &'static [Group] {
         (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
         (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
         (Workspace::Devices, Tab::PartsList) if reports.is_some_and(|r| r.list.parts.pages().any()) => ribbon::PARTS_LIST_ON_PAGE,
+        (Workspace::Library, Tab::TitleBlocks) if t.library.tb.draft.as_ref().is_some_and(|d| d.builtin) => ribbon::TITLE_BLOCK_BUILT_IN,
         _ if ListsView::of(workspace, tab).is_some_and(|v| reports.and_then(|r| r.plain(v)).is_some_and(|l| l.has_page())) => {
             if tab == Tab::IoList {
                 ribbon::IO_LIST_ON_PAGE
@@ -1466,6 +1467,7 @@ mod tests {
             ] {
                 tabs.push((format!("{name} on a page"), groups));
             }
+            tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
             let sizes = [(Language::English, 1600.0), (Language::English, 1920.0), (Language::French, 1920.0), (Language::German, 1920.0)];
             for (language, w) in sizes {
                 let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 1080.0));

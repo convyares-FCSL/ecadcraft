@@ -282,8 +282,8 @@ hold, which WIR-96 needs; then DRW-42.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-32 | **Library ▸ Symbols**: groups that fold, and a right-click to add, edit, copy and delete | Neither | Owner |
-| DRW-53 | A list of title blocks with their pictures, those of the project and the built-in ones, with new, copy, rename and delete, and send out and bring in as a file; **New** starts from one you pick by its picture. On a built-in one the tools give way to one button, **Copy to edit**. Design first | A card of names; New shows a wall of paper sizes; the tools are grey on a built-in one, with the reason in small print; nothing can be sent out | Owner |
-| DRW-56 | Zoom and pan in the title block editor | The block is always fitted to the window | Owner |
+| DRW-53 | A list of title blocks with their pictures, those of the project and the built-in ones, with new, copy, rename and delete, and send out and bring in as a file; **New** starts from one you pick by its picture. On a built-in one the tools give way to one button, **Copy to edit**. Design first | Built but for the file ([how](user/pages.md#title-blocks)): the list with pictures, rename, copy, delete and a right click; New from a picture; Copy to edit. Nothing can be sent out or brought in as a file yet | Owner |
+| DRW-56 W | Zoom and pan in the title block editor | Built ([how](user/pages.md#title-blocks)): the wheel, the middle button, F, Shift+F, **Fit** and the zoom % as on a page | Owner |
 | SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built; it was left out of DRW-7 | Design |
 
 ## Release 0.3.3: lists you can work in

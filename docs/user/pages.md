@@ -138,17 +138,28 @@ block has the rest, **Rev** included, and a Revision history page lists the revi
 
 **Library ▸ Title blocks** is the editor:
 
-- The built-in block is read only; **Title block** in the ribbon makes your own, from the built-in or
-  blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
-  **Title blocks** card at the left.
-- Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
+- The list at the left shows every title block with its picture: the project's own first, then the standard's when the project
+  has one, then the built-in ones. The box at the top searches them by name. A click opens one; a dot after a name says it has
+  changes that are not saved.
+- Over the block are **Rename**, **Copy** and **Delete**; a right click on a title block in the list has them too, with **Use for this
+  project** and **Promote to standard**. A copy is for the same paper and opens at once. A new name counts at once; other changes wait
+  for **Save**.
+- **Delete** asks when a page type or a page uses the block, or the project gives it to its pages: it names them, and says that they get the
+  built-in one instead. One Undo brings the block back, and them with it.
+- The mouse wheel zooms at the pointer and the middle button moves the view, as on a page. F, the middle button pressed twice or
+  **Fit** above the block shows the whole of it; Shift+F shows what is selected; the zoom % beside **Fit** is typed over. Clicks,
+  drags and the snap are the same at any zoom.
+- **+ New** over the list, or **Title block** in the ribbon, asks for a name, what the new one starts from, picked by its picture (any
+  title block of the list, or an empty one), and its paper: the project's, or another size. Without a name it is named by its paper.
+- A built-in block stays as it is: in place of the tools is **Copy to edit**, which makes a copy of your own and opens it.
+- **Import DXF** imports a block from a DXF at 1:1; its form opens over the list.
+- Drag fields from the strip under the block onto it, or double-click one (project, page and revision fields, **Project
   field…** for a project property of your own, **Notice** for a text that says the same on every page, **Logo**). A field's **Filled from** (Properties) also offers
   the page's **User field 1** to **5** ([user fields](properties.md#user-fields)): a field with no name prints
   nothing. The tools are in the ribbon: **Draw** (Select, Line, Polyline, Rectangle, Circle, Arc, Text, Field, Logo) and
-  **Modify**, with **Sample values** and **Snap 1 mm** switches. **Frame** sets the sheet the frame is
+  **Modify**, with **Sample values** and **Snap** (to whole millimetres) switches. **Frame** sets the sheet the frame is
   drawn for. **Properties** at the right shows what is selected on the block.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
-- A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
 - The Draw and Modify tools, the keys and the grips are those of a page and of the
   [symbol builder](library.md#draw-a-new-symbol). **Line** and **Polyline** go straight across or up; Shift lets them slope. A line or a shape is
   **Thin** or **Thick** in Properties, and **Match properties** gives that, or a text's size and colour, to another.
