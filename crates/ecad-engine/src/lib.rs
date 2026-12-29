@@ -25,7 +25,7 @@
 //!
 //! Feature areas, each the engine half of the same area in `ecad-electrical` (its commands, drawing and click
 //! forms): [`cables`], [`checks`], [`connectors`], [`continuations`], [`devices`], [`locations`], [`pages`],
-//! [`plc`], [`properties`], [`references`], [`releases`], [`reports`], [`styles`], [`symbols`],
+//! [`plc`], [`properties`], [`references`], [`releases`], [`reports`], [`simulation`], [`styles`], [`symbols`],
 //! [`terminal_strips`], [`title_blocks`], [`wires`].
 //!
 //! This crate contains **no** UI, no file encoding of its own (that is `ecad-file`) and no ECAD meaning inside
@@ -64,6 +64,7 @@ pub mod references;
 pub mod releases;
 pub mod reports;
 pub mod samples;
+pub mod simulation;
 pub mod sketch;
 pub mod styles;
 pub mod symbols;

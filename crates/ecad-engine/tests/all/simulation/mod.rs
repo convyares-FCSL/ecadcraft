@@ -1,0 +1,3 @@
+//! The circuit of an open project tried on its own pages.
+
+mod trial;

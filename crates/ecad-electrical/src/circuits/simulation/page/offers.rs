@@ -1,0 +1,172 @@
+//! What a person can do to a thing of a circuit at this moment.
+//!
+//! # Semantics
+//! - Every offer can be done: the run takes its act.
+//! - What works a device comes first, and a plain click does it ([`Offer::on_click`]). A click never makes a fault, never cuts a wire and
+//!   never takes a supply away.
+//! - A device that nothing can be done to has no offers: a terminal, or one that nothing says the kind of.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use super::super::model::{Hand, Kind, Moves, Part, Shows, Thing};
+use super::super::run::{Act, Fault, Run, Source, State};
+
+/// Something a person can do now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Offer {
+    pub act: Act,
+    /// It is held for as long as the button of the mouse is, and this is done when that is let go.
+    pub let_go: Option<Act>,
+    /// A plain click does it. Only the first of the offers can.
+    pub on_click: bool,
+}
+
+/// `Switch on`, `Press and hold`, `Cut`.
+impl fmt::Display for Offer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.act {
+            Act::Press(_) if self.let_go.is_some() => write!(f, "Press and hold"),
+            Act::Press(_) => write!(f, "Press"),
+            Act::LetGo(_) => write!(f, "Let go"),
+            Act::Switch { on, .. } | Act::Sense { on, .. } => write!(f, "Switch {}", if on { "on" } else { "off" }),
+            Act::Trip(_) => write!(f, "Trip"),
+            Act::Reset(_) => write!(f, "Reset"),
+            Act::Turn { position, .. } => write!(f, "Turn to position {position}"),
+            Act::Output { on, .. } => write!(f, "Set to {}", u8::from(on)),
+            Act::Force { value: Some(on), .. } => write!(f, "Force to {}", u8::from(on)),
+            Act::Force { value: None, .. } => write!(f, "Stop forcing"),
+            Act::Cut(_) => write!(f, "Cut"),
+            Act::MendWire(_) | Act::Mend(_) => write!(f, "Mend"),
+            Act::Lose(_) => write!(f, "Take the supply away"),
+            Act::GiveBack(_) => write!(f, "Give the supply back"),
+            Act::Fail { fault: Fault::Welded, .. } => write!(f, "Weld its contacts"),
+            Act::Fail { fault: Fault::CoilStuck, .. } => write!(f, "Have its contacts stick"),
+            Act::Fail { fault: Fault::Jammed, .. } => write!(f, "Jam it"),
+            Act::Fail { fault: Fault::BurntOut, .. } => write!(f, "Burn it out"),
+        }
+    }
+}
+
+/// The offers for one thing, as they are found.
+#[derive(Default)]
+struct Offers(Vec<Offer>);
+
+impl Offers {
+    fn click(&mut self, act: Act) {
+        self.0.push(Offer { act, let_go: None, on_click: self.0.is_empty() });
+    }
+
+    fn add(&mut self, act: Act) {
+        self.0.push(Offer { act, let_go: None, on_click: false });
+    }
+}
+
+/// What can be done to `thing` now. `failed`: the parts a person made a fault in.
+pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Part>) -> Vec<Offer> {
+    let mut out = Offers::default();
+    match thing {
+        Thing::Part(part) => of_part(run, part, failed.contains(&part), &mut out),
+        Thing::Output(device, channel) => {
+            if let Some(on) = run.output(device, channel) {
+                out.click(Act::Output { device, channel, on: !on });
+            }
+        }
+        Thing::Input(device, channel) => {
+            if let Some(reads) = run.input(device, channel) {
+                match run.forced(device, channel) {
+                    Some(to) => {
+                        out.click(Act::Force { device, channel, value: None });
+                        out.add(Act::Force { device, channel, value: Some(!to) });
+                    }
+                    None => {
+                        out.click(Act::Force { device, channel, value: Some(!reads) });
+                        out.add(Act::Force { device, channel, value: Some(reads) });
+                    }
+                }
+            }
+        }
+        Thing::Wire(id) => {
+            if run.wire(id).is_some() {
+                out.add(if run.is_cut(id) { Act::MendWire(id) } else { Act::Cut(id) });
+            }
+        }
+        Thing::Mains(m) => {
+            if run.circuit().mains.get(m).is_some() {
+                let source = Source::Mains(m);
+                out.add(if run.has_mains(m) { Act::Lose(source) } else { Act::GiveBack(source) });
+            }
+        }
+    }
+    out.0
+}
+
+fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
+    let Some(device) = run.circuit().devices.get(part.0) else { return };
+    let (Some(kind), Some(state)) = (&device.kind, run.state(part)) else { return };
+    let is_broken = matches!(state, State::Broken | State::Jammed);
+    let fail = |fault: Fault| Act::Fail { device: part, fault };
+    match kind {
+        Kind::Passthrough => {}
+        Kind::Disconnect => out.click(Act::Switch { device: part, on: state != State::On }),
+        Kind::Breaker(_) => {
+            let switches = device.ways.iter().any(|w| w.moves == Moves::WithDevice);
+            if switches {
+                out.click(Act::Switch { device: part, on: state != State::On });
+            }
+            if state == State::Tripped {
+                out.click(Act::Reset(part));
+            } else if state == State::On {
+                out.click(Act::Trip(part));
+            }
+        }
+        Kind::Hand(Hand::SpringsBack) => {
+            if state == State::On {
+                out.click(Act::LetGo(part));
+            } else {
+                out.0.push(Offer { act: Act::Press(part), let_go: Some(Act::LetGo(part)), on_click: true });
+                out.add(Act::Press(part));
+            }
+        }
+        Kind::Hand(Hand::Stays) => out.click(Act::Press(part)),
+        Kind::Hand(Hand::Turns { positions }) => {
+            let at = if let State::At { position } = state { position } else { 0 };
+            // The next one first, and then on round.
+            for step in 1..*positions {
+                out.click(Act::Turn { device: part, position: (at + step) % positions });
+            }
+        }
+        Kind::Sensor => out.click(Act::Sense { device: part, on: state != State::On }),
+        Kind::FedSensor(_) => {
+            out.click(Act::Sense { device: part, on: state != State::On });
+            // Without its supply it is off either way.
+            if state != State::On {
+                out.add(Act::Sense { device: part, on: false });
+            }
+        }
+        Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_) => {
+            out.add(fail(Fault::Welded));
+            out.add(fail(Fault::CoilStuck));
+        }
+        Kind::Supply(_) => {
+            if state == State::Tripped {
+                out.click(Act::GiveBack(Source::Supply(part)));
+            } else if state != State::On {
+                // Off for want of its input or because it was taken away: only the first can be told by looking.
+                out.add(Act::GiveBack(Source::Supply(part)));
+            }
+            out.add(Act::Lose(Source::Supply(part)));
+        }
+        Kind::Load(load) => {
+            match load.shows {
+                Shows::Lights => {}
+                Shows::Turns | Shows::Works => out.add(fail(Fault::Jammed)),
+            }
+            out.add(fail(Fault::BurntOut));
+        }
+        Kind::SafetyRelay(_) | Kind::Card(_) => {}
+    }
+    if is_broken || has_failed {
+        out.add(Act::Mend(part));
+    }
+}

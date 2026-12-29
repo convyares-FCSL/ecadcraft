@@ -91,7 +91,9 @@ pub struct Display {
     pub goto_ring: Option<(PageId, Pt, ecad_electrical::checks::Severity)>,
     /// What Show has picked out over the pages (`showonpage`), until it is turned off. Display only, never printed.
     pub shown: Option<crate::pointer::shown::Shown>,
-    /// The revision opened read-only.
+    /// The circuit being tried ([`crate::simulation`]), until it is stopped. While there is one nothing of the project changes.
+    pub(crate) trial: Option<Box<crate::simulation::Trial>>,
+    /// The revision opened read-only. [`super::Project::show_past`] opens one.
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
     /// It is a sample, open to look at only ([`crate::samples`]).
     pub sample: bool,

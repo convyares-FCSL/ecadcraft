@@ -212,6 +212,7 @@ impl Project {
         self.frame.stale = false;
         self.frame.pending_known = false;
         self.display.revision_view = None;
+        self.display.trial = None;
         self.display.comparison = None;
         self.clips.clear();
         self.defaults.last_placed = None;

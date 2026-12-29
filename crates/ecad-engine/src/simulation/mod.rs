@@ -1,0 +1,327 @@
+//! A circuit tried in the open project: a [`Trial`], and its [`Picture`] of a page.
+//!
+//! # Semantics
+//! - A trial belongs to what the session shows ([`crate::project::Project`]'s display): it is never in the ledger or the file, takes no
+//!   undo step and never prints. It begins as the project is drawn at that moment.
+//! - **The project does not change while it runs.** Every edit, undo and redo, of the person or an agent, is refused with [`REFUSAL`]
+//!   where a past state shown read-only refuses it too ([`Project::view_refusal`]).
+//! - Closing the project, opening a revision or a point of the history, a merge and another branch end it.
+//! - It knows no clock: whoever shows it hands it the time that went by ([`Trial::advance`]).
+//! - A page is read once, and what moves on it again when it moved: the lines when the volts and amps were worked out again, the symbols
+//!   when time passed. While nothing changed the same [`Picture`] comes back.
+//!
+//! What a line, a symbol or a click means is `ecad-electrical`'s
+//! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use ecad_canvas::doc::{Drawing, entity_bounds};
+use ecad_electrical::circuits::simulation::model::{Figures, Part, Thing};
+use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
+use ecad_electrical::circuits::simulation::read::{Read, read};
+use ecad_electrical::circuits::simulation::run::{Act, Refused, Run};
+use ecad_model::{PageId, Pt, WireId};
+
+use crate::ProjectError;
+use crate::pointer::kind::classify;
+use crate::pointer::pick::{in_range, pt, v2};
+use crate::project::Project;
+
+/// Said to every change of the project while a trial runs.
+pub const REFUSAL: &str = "The drawing can't be changed while the simulation runs.";
+const PAST: &str = "An earlier state of the project is shown. Go back to the current one to simulate it.";
+
+/// The most milliseconds of the circuit that pass in one call, so that a slow frame never holds the window up.
+pub const MOST_MS: u32 = 250;
+/// The milliseconds of a single step: what a contactor takes to pull in.
+pub const STEP_MS: u32 = 20;
+/// How slow and how fast it can go, as times real time.
+pub const SPEEDS: std::ops::RangeInclusive<f64> = 0.01..=10.0;
+
+/// What is shown of a trial over the page. The [`Picture`] has all of it whatever is chosen here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shows {
+    /// The way the current goes, moving along the lines.
+    pub flow: bool,
+    /// The colour of each potential on what is live.
+    pub potentials: bool,
+    /// Volts and amps on the lines.
+    pub figures: bool,
+}
+
+impl Default for Shows {
+    fn default() -> Shows {
+        Shows { flow: true, potentials: true, figures: true }
+    }
+}
+
+/// A page as the trial shows it now, in millimetres of the page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Picture {
+    /// The lines, the marks of cut wires and the figures: the same `Arc` as before while they did not change.
+    pub conductors: Arc<Conductors>,
+    pub symbols: Vec<Symbol>,
+}
+
+/// A page that was asked for.
+struct Kept {
+    laid: Laid,
+    /// Whether the page was drawn when it was read, so that the figures keep clear of its texts.
+    was_drawn: bool,
+    solved: u64,
+    moved: u64,
+    picture: Arc<Picture>,
+}
+
+/// A circuit being tried in the open project.
+pub struct Trial {
+    read: Read,
+    index: Index,
+    run: Run,
+    /// Time passes. A paused one still takes what a person does.
+    pub is_running: bool,
+    speed: f64,
+    /// Time that went by and was too short for a millisecond of the circuit.
+    left_ms: f64,
+    pub shows: Shows,
+    /// The parts a person made a fault in.
+    failed: BTreeSet<Part>,
+    /// The page each wire was cut on.
+    cut_on: BTreeMap<WireId, PageId>,
+    /// Counts what can have moved something: time and acts.
+    moved: u64,
+    pages: BTreeMap<PageId, Kept>,
+}
+
+impl Trial {
+    fn of(doc: &ecad_model::Document) -> Trial {
+        let read = read(doc);
+        Trial {
+            index: Index::of(doc, &read),
+            run: Run::new(read.circuit.clone(), Figures::default()),
+            read,
+            is_running: true,
+            speed: 1.0,
+            left_ms: 0.0,
+            shows: Shows::default(),
+            failed: BTreeSet::new(),
+            cut_on: BTreeMap::new(),
+            moved: 0,
+            pages: BTreeMap::new(),
+        }
+    }
+
+    /// The drawing as a circuit.
+    pub fn read(&self) -> &Read {
+        &self.read
+    }
+
+    /// The circuit as it stands: its states, notices and why something is off.
+    pub fn run(&self) -> &Run {
+        &self.run
+    }
+
+    /// Everything as drawn, at time 0. It goes on running or stays paused, at the same speed.
+    pub fn reset(&mut self) {
+        self.run.reset();
+        self.left_ms = 0.0;
+        self.failed.clear();
+        self.cut_on.clear();
+        self.moved += 1;
+    }
+
+    /// How many times real time it goes.
+    pub fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    /// Sets the speed, within [`SPEEDS`]. One that is no number changes nothing.
+    pub fn set_speed(&mut self, speed: f64) {
+        if !speed.is_nan() {
+            self.speed = speed.clamp(*SPEEDS.start(), *SPEEDS.end());
+        }
+    }
+
+    /// Lets `real_ms` go by, at its speed and at most [`MOST_MS`] of the circuit; what is over is dropped. Whether any time passed for
+    /// the circuit: a paused one stands still.
+    pub fn advance(&mut self, real_ms: f64) -> bool {
+        if !self.is_running || !real_ms.is_finite() || real_ms <= 0.0 {
+            return false;
+        }
+        let due = (self.left_ms + real_ms * self.speed).min(f64::from(MOST_MS));
+        self.left_ms = due.fract();
+        // From 0 to `MOST_MS`.
+        self.pass(due as u32)
+    }
+
+    /// Pauses it, and lets [`STEP_MS`] pass.
+    pub fn step(&mut self) {
+        self.is_running = false;
+        self.pass(STEP_MS);
+    }
+
+    fn pass(&mut self, ms: u32) -> bool {
+        if ms == 0 {
+            return false;
+        }
+        self.run.advance(ms);
+        self.moved += 1;
+        true
+    }
+
+    /// Does something to the circuit, also while it is paused.
+    ///
+    /// # Errors
+    /// As [`Run::act`].
+    pub fn act(&mut self, act: Act) -> Result<(), Refused> {
+        self.act_on(act, None)
+    }
+
+    /// [`Trial::act`] by a person on `page`, where a wire then shows that it is cut.
+    ///
+    /// # Errors
+    /// As [`Run::act`].
+    pub fn act_on(&mut self, act: Act, page: Option<PageId>) -> Result<(), Refused> {
+        self.run.act(act)?;
+        match act {
+            Act::Cut(w) => {
+                self.cut_on.extend(page.map(|page| (w, page)));
+            }
+            Act::MendWire(w) => {
+                self.cut_on.remove(&w);
+            }
+            Act::Fail { device, .. } => {
+                self.failed.insert(device);
+            }
+            Act::Mend(device) => {
+                self.failed.remove(&device);
+            }
+            Act::Press(_)
+            | Act::LetGo(_)
+            | Act::Switch { .. }
+            | Act::Trip(_)
+            | Act::Reset(_)
+            | Act::Sense { .. }
+            | Act::Turn { .. }
+            | Act::Output { .. }
+            | Act::Force { .. }
+            | Act::Lose(_)
+            | Act::GiveBack(_) => {}
+        }
+        self.moved += 1;
+        Ok(())
+    }
+
+    /// What a person can do to `thing` now, with what a plain click does first ([`Offer::on_click`]).
+    pub fn offers(&self, thing: Thing) -> Vec<Offer> {
+        page::offers(&self.run, thing, &self.failed)
+    }
+}
+
+impl Project {
+    /// Begins to try the circuit as it is drawn, in place of a trial there is.
+    ///
+    /// # Errors
+    /// An earlier state of the project is shown.
+    pub fn start_trial(&mut self) -> Result<&mut Trial, ProjectError> {
+        if self.display.revision_view.is_some() {
+            return Err(ProjectError::refused(PAST));
+        }
+        Ok(self.display.trial.insert(Box::new(Trial::of(self.ledger.document()))))
+    }
+
+    /// Ends the trial. Nothing of it stays.
+    pub fn stop_trial(&mut self) {
+        self.display.trial = None;
+    }
+
+    pub fn trial(&self) -> Option<&Trial> {
+        self.display.trial.as_deref()
+    }
+
+    pub fn trial_mut(&mut self) -> Option<&mut Trial> {
+        self.display.trial.as_deref_mut()
+    }
+
+    /// What the trial shows on `page` now. `None`: none runs, or the project has no such page.
+    pub fn trial_picture(&mut self, page: PageId) -> Option<Arc<Picture>> {
+        self.kept(page).map(|(_, kept)| kept.picture.clone())
+    }
+
+    /// The part, the PLC channel, the wire or the mains a click at `at` on `page` means, with the pick box `tolerance` round it: what
+    /// the page's own pick takes there, else the symbol the point is inside. `None`: nothing of the circuit.
+    pub fn trial_thing_at(&mut self, page: PageId, at: Pt, tolerance: f64) -> Option<Thing> {
+        let cursor = v2(at);
+        if !in_range(cursor) || !(tolerance.is_finite() && tolerance > 0.0) {
+            return None;
+        }
+        self.kept(page)?;
+        let view = self.pages.get(&page).filter(|v| !v.unavailable);
+        let target = view.and_then(|v| Some((v.uid?, v.last.as_ref()?))).map(|(uid, drawing)| {
+            let picked = ecad_canvas::pick::pick(drawing, cursor, tolerance);
+            classify(self, uid, cursor, tolerance, picked, &[], false)
+        });
+        let trial = self.display.trial.as_ref()?;
+        let laid = &trial.pages.get(&page)?.laid;
+        let inside = || laid.part_at(at);
+        let Some(target) = target else { return inside() };
+        if let Some(route) = target.route {
+            return laid.wire_at(&trial.run, route, at, target.conductor).map(Thing::Wire);
+        }
+        if let Some(wire) = target.conductor {
+            return trial.run.wire(wire).map(|_| Thing::Wire(wire));
+        }
+        if let Some(device) = target.component {
+            let drawn = target.representation.and_then(|rep| laid.part_of(rep, at)).or_else(inside);
+            // A reference to it, or a text of it, where it has no symbol.
+            return drawn.or_else(|| trial.read.devices_of(device).first().map(|i| Thing::Part(Part(*i))));
+        }
+        if let Some(arrow) = target.arrow {
+            return trial.index.mains_of_arrow(self.ledger.document(), &trial.read, arrow);
+        }
+        inside()
+    }
+
+    /// The trial with `page` as it stands now.
+    fn kept(&mut self, page: PageId) -> Option<(&Trial, &Kept)> {
+        let doc = self.ledger.document();
+        let trial = self.display.trial.as_deref_mut()?;
+        if !doc.pages().contains_key(&page) {
+            return None;
+        }
+        let drawing = self.pages.get(&page).and_then(|v| v.last.as_deref());
+        let was = trial.pages.remove(&page).filter(|k| k.was_drawn || drawing.is_none());
+        let is_new = was.is_none();
+        let mut kept = was.unwrap_or_else(|| Kept {
+            laid: Laid::of(doc, &trial.read, &trial.index, page, &drawing.map(texts).unwrap_or_default()),
+            was_drawn: drawing.is_some(),
+            solved: 0,
+            moved: 0,
+            picture: Arc::default(),
+        });
+        if is_new || kept.moved != trial.moved {
+            let mut conductors = kept.picture.conductors.clone();
+            if is_new || kept.solved != trial.run.solved() {
+                let now = kept.laid.conductors(&trial.index, &trial.run, &trial.cut_on);
+                if *conductors != now {
+                    conductors = Arc::new(now);
+                }
+            }
+            let now = Picture { conductors, symbols: kept.laid.symbols(&trial.run) };
+            if *kept.picture != now {
+                kept.picture = Arc::new(now);
+            }
+            (kept.solved, kept.moved) = (trial.run.solved(), trial.moved);
+        }
+        trial.pages.insert(page, kept);
+        let trial = self.display.trial.as_deref()?;
+        Some((trial, trial.pages.get(&page)?))
+    }
+}
+
+/// The boxes of the texts a page shows.
+fn texts(drawing: &Drawing) -> Vec<Box2> {
+    let of = drawing.model.iter().filter(|e| e.kind.text().is_some()).map(|e| entity_bounds(drawing, e, 0));
+    of.filter(|b| !b.is_empty()).map(|b| Box2 { lo: pt(b.min), hi: pt(b.max) }).collect()
+}

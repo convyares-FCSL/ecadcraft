@@ -238,6 +238,7 @@ impl DocumentOwner for Project {
         }
         let done = self.open_pages() == 0 && !self.display.keep_open;
         if done {
+            self.display.trial = None;
             // What is left goes into the file; what the file does not take stays in the journal for the next open. Then
             // the file and its writer lock are let go.
             if let Err(e) = self.write_last(&mut Pages(s)) {

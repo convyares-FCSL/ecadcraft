@@ -335,7 +335,7 @@ fn siemens(rated: &Rated, delta: bool) -> (f64, bool) {
 }
 
 /// Everything of a device that draws a current: what it is made for, and the points it lies between.
-fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
+pub(super) fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
     let coil = |coil: &Coil| (coil.rated, vec![coil.ends]);
     let feed = |feed: &Feed| (feed.rated, vec![feed.ends]);
     match &device.kind {

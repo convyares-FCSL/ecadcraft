@@ -209,6 +209,7 @@ pub struct Run {
     mains: Vec<MainsPart>,
     cut: Vec<bool>,
     solution: Solution,
+    solved: u64,
     notices: Vec<Notice>,
 }
 
@@ -223,6 +224,7 @@ impl Run {
             mains: Vec::new(),
             cut: Vec::new(),
             solution: Solution::default(),
+            solved: 0,
             notices: Vec::new(),
         };
         run.reset();
@@ -256,6 +258,17 @@ impl Run {
 
     pub fn circuit(&self) -> &Circuit {
         &self.circuit
+    }
+
+    /// Counts how often the volts and amps were worked out. While it stays, so do they, the ways and the cuts; the speed of a motor
+    /// and the time of a timer may still move.
+    pub fn solved(&self) -> u64 {
+        self.solved
+    }
+
+    /// The volts and amps as they are now.
+    pub(super) fn solution(&self) -> &Solution {
+        &self.solution
     }
 
     /// Does something to the circuit. Volts and amps follow at once; what they move takes its time.
@@ -473,6 +486,7 @@ impl Run {
     /// Volts and amps for how everything stands now, with all that happens at once. Each turn opens, shuts or breaks something for
     /// good, so it comes to an end.
     fn settle(&mut self) {
+        self.solved += 1;
         loop {
             self.feed_supplies();
             if !self.clear_a_short() && !self.break_what_is_over() {
