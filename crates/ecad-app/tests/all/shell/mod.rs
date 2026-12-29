@@ -11,6 +11,7 @@ pub(crate) mod home;
 mod home_list;
 pub(crate) mod host;
 pub(crate) mod hover_tooltip;
+mod installed_fonts;
 pub(crate) mod keymap;
 pub(crate) mod look;
 pub(crate) mod messages;
