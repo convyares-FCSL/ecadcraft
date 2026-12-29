@@ -24,6 +24,7 @@
 "wiring.number_pattern" = "none"
 "wiring.cable_form" = "slash"
 "wiring.cable_weight" = 0.7
+"wiring.cable_line" = "dashed"
 "wiring.busbar_weight" = 0.7
 "wiring.junction_dot" = 1.0
 "wiring.cable_drain_label" = "SLD"

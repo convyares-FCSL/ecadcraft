@@ -344,18 +344,24 @@ pub(crate) fn place_core(
 /// its scheme's colours for the cable's core offer; empty when neither gives any.
 pub fn core_colours(doc: &Document, k: CableId) -> Vec<String> {
     let Some(id) = of(doc, k) else { return Vec::new() };
+    type_colours(doc, &id, &|| offer(doc, k).map(|(labels, _, text)| (labels.len(), offer_has_earth(&text))))
+}
+
+/// The core colours cable type `id` gives, in core order: its own list, else its scheme's colours for `offered`, how many
+/// cores the cable has and whether one is its earth.
+pub(crate) fn type_colours(doc: &Document, id: &StyleRef, offered: &dyn Fn() -> Option<(usize, bool)>) -> Vec<String> {
     let own = |get: &dyn Fn(&CableType) -> bool| -> Option<&CableType> {
         [StyleLayer::Project, StyleLayer::Standard]
             .into_iter()
-            .filter_map(|l| ecad_model::registry::styles::record(doc, l, ecad_model::StyleCatalogue::Cable, &id).and_then(|r| r.body.cable()))
+            .filter_map(|l| ecad_model::registry::styles::record(doc, l, ecad_model::StyleCatalogue::Cable, id).and_then(|r| r.body.cable()))
             .find(|t| get(t))
     };
     if let Some(list) = own(&|t| t.core_colours.is_some()).and_then(|t| t.core_colours.as_ref()) {
         return list.list().iter().map(ToString::to_string).collect();
     }
     let Some(scheme) = own(&|t| t.core_scheme.is_some()).and_then(|t| t.core_scheme) else { return Vec::new() };
-    let Some((labels, _, text)) = offer(doc, k) else { return Vec::new() };
-    scheme_colours(scheme, labels.len(), offer_has_earth(&text)).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
+    let Some((cores, earth)) = offered() else { return Vec::new() };
+    scheme_colours(scheme, cores, earth).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
 }
 
 /// The `setprop` key word ticking core `<label>` as **Spare**:
@@ -738,7 +744,7 @@ fn scheme_colours_in(all: &BTreeMap<CoreScheme, SchemeData>, scheme: CoreScheme,
 
 /// Whether a core offer's text has an earth core: `4G`, `4G1.5` (`X`, or a list of labels, has
 /// none).
-fn offer_has_earth(text: &str) -> bool {
+pub(crate) fn offer_has_earth(text: &str) -> bool {
     text.trim().trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(['G', 'g'])
 }
 

@@ -28,6 +28,7 @@
 pub mod app;
 pub(crate) mod bar;
 pub mod box_card;
+pub mod cable_card;
 pub mod cards;
 pub(crate) mod clicks;
 pub mod compare;

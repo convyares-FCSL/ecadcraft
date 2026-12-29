@@ -404,6 +404,12 @@ fn line_of(doc: &Document, r: RouteId) -> Option<&Primitive> {
     }
 }
 
+/// The slash `from → to` as it is drawn once it takes the lines it crosses, `members`.
+pub(crate) fn before_it_is_made(doc: &Document, from: Pt, to: Pt, members: &[Crossing], tol: f64) -> ShownSlash {
+    let at = |m: &Crossing| Some((m.position, m.at, direction_at(&[line_of(doc, m.route)?], m.at, usable(tol))?));
+    ShownSlash { item: ItemId(0), from, to, crossings: members.iter().filter_map(at).collect(), reach: Vec::new(), missed: Vec::new() }
+}
+
 /// The cores slash `r` shows whose lines it does not meet, even drawn on ([`ShownSlash::missed`]).
 pub(crate) fn missed(doc: &Document, id: RepresentationId, r: &ecad_model::Representation, tol: f64) -> Vec<ecad_model::CoreId> {
     let Subject::Cable(k) = r.subject else { return Vec::new() };
@@ -578,7 +584,7 @@ pub fn bare_wire_name(doc: &Document, c: WireId) -> String {
 }
 
 /// A core's place after the word "Wire": as [`bare_wire_name`], or its line.
-fn bare_position_name(doc: &Document, p: CorePosition) -> String {
+pub(crate) fn bare_position_name(doc: &Document, p: CorePosition) -> String {
     match p {
         CorePosition::Wire(w) => bare_wire_name(doc, w),
         CorePosition::Route { .. } | CorePosition::Unplaced => position_name(doc, p),

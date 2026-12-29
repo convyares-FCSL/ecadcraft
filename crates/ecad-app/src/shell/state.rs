@@ -433,6 +433,8 @@ pub struct ShellState {
     pub join_in_line: bool,
     /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
     pub join_in_line_mm: f64,
+    /// The tool card asks about a cable as it is drawn (Settings ▸ Appearance), per person.
+    pub ask_cable: bool,
     /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
     pub theme: crate::shell::theme::Choice,
     /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
@@ -514,6 +516,7 @@ impl Default for ShellState {
             points_shown: false,
             join_in_line: true,
             join_in_line_mm: ecad_electrical::wires::facing::WITHIN_MM,
+            ask_cable: true,
             theme: crate::shell::theme::Choice::default(),
             light_theme: ecad_widgets::Theme::LIGHT,
             dark_theme: ecad_widgets::Theme::DARK,
