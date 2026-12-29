@@ -17,6 +17,7 @@ use ecad_engine::plc::next::{Choice, MAKE, Make, Next, Puts};
 use ecad_model::{DeviceId, PageId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, row};
+use ecad_widgets::paging;
 use ecad_widgets::pick::PickSelect;
 use ecad_widgets::prim::{self, Segmented, Tone};
 use ecad_widgets::table::cells::fitted;
@@ -42,8 +43,8 @@ pub const FROM: &str = "ecad.plc.card.from";
 pub const TO: &str = "ecad.plc.card.to";
 pub const EDGE: &str = "ecad.plc.card.edge";
 pub const LEFT: &str = "ecad.plc.card.left";
-/// The nodes or slots shown before the list scrolls.
-const ROWS: f32 = 7.0;
+/// The nodes or slots shown before the list goes on to another page, or scrolls.
+const ROWS: usize = 7;
 /// The room of a slot's tag, and of a box for a point.
 const TAG_W: f32 = 88.0;
 const POINT_W: f32 = 56.0;
@@ -94,7 +95,7 @@ impl Shown {
             })
             .collect();
         if c.node.is_none() || !slots_of(doc, None).is_empty() {
-            nodes.push((None, tr!("shell.plc.no_node").to_string()));
+            nodes.push((None, tr!("plc.list.no_node").to_string()));
         }
         let colours = Colours::of(doc);
         let pages_words = |on: &[PageId]| {
@@ -172,7 +173,7 @@ impl App {
         let Some((_, _, was, shown)) = read.clone() else { return };
         self.shell.tools.plc.read = read;
         let mut choice = was.clone();
-        row(ui, tr!("shell.plc.place"), |ui| {
+        row(ui, tr!("library.browser.place"), |ui| {
             let mut at = usize::from(choice.puts == Puts::Slot);
             Segmented::new(&mut at, &[tr!("shell.ribbon.node"), tr!("plc.slot")]).name(PUTS).show(ui);
             choice.puts = if at == 1 { Puts::Slot } else { Puts::Node };
@@ -246,25 +247,27 @@ impl App {
 
     /// The rows to pick from, `now` marked: the one a click picks.
     fn list(&mut self, ui: &mut egui::Ui, rows: &[CardRow], ids: &str, now: Option<DeviceId>) -> Option<DeviceId> {
-        let mut picked = None;
         if rows.is_empty() {
             return None;
         }
-        let tall = ROWS * size::CONTROL;
-        egui::ScrollArea::vertical().id_salt(ids).max_height(tall).show(ui, |ui| {
+        // The one that goes down next is in sight, after a new one too.
+        let is_now = |s: &CardRow| now == Some(s.id) && s.left;
+        let jump = rows.iter().position(|s| is_now(s) && self.shell.tools.plc.seen != Some(s.id));
+        if jump.is_some() {
+            self.shell.tools.plc.seen = now;
+        }
+        let shown = rows.len().min(ROWS) as f32 * size::CONTROL;
+        let bar = if paging::LongLists::shown(ui.ctx()) == paging::LongLists::Pages { size::ROW_TABLE } else { 0.0 };
+        let mut picked = None;
+        ui.scope(|ui| {
+            ui.set_max_height(shown + bar);
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (i, s) in rows.iter().enumerate() {
-                let on = now == Some(s.id) && s.left;
-                let r = card_row(ui, &format!("{ids}.{i}"), s, on);
-                // The one that goes down next is in sight, after a new one too.
-                if on && self.shell.tools.plc.seen != Some(s.id) {
-                    r.scroll_to_me(None);
-                    self.shell.tools.plc.seen = Some(s.id);
-                }
-                if r.clicked() && !on {
+            paging::list(ui, egui::Id::unique(ids), rows.len(), size::CONTROL, jump, |ui, i| {
+                let Some(s) = rows.get(i) else { return };
+                if card_row(ui, &format!("{ids}.{i}"), s, is_now(s)).clicked() && !is_now(s) {
                     picked = Some(s.id);
                 }
-            }
+            });
         });
         picked
     }
@@ -295,8 +298,8 @@ impl App {
         let index = |t: &str| t.trim().parse::<u32>().ok().and_then(|n| n.checked_sub(first)).filter(|i| *i <= last);
         let has_left = |(a, b): (u32, u32)| next.slot.missing.iter().any(|i| (a..=b).contains(i));
         let mut wrong = false;
-        row(ui, tr!("shell.plc.points"), |ui| {
-            for (id, name, value) in [(FROM, tr!("shell.plc.first_point"), a), (TO, tr!("shell.plc.last_point"), b)] {
+        row(ui, tr!("shell.toggles.points"), |ui| {
+            for (id, name, value) in [(FROM, tr!("inspector.points.first_point"), a), (TO, tr!("inspector.points.last_point"), b)] {
                 let to = id == TO;
                 if to {
                     ui.add_space(space::M);
