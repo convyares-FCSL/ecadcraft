@@ -155,7 +155,7 @@ fn a_tag_is_not_replaced_and_a_text_can_be_left_out() {
 fn text_typed_line_by_line_is_one_text() {
     let mut h = H::new(0x7E_0006);
     let page = h.first_page();
-    for line in ["text", "30,200", "2.5", "0", "First", "Second", ""] {
+    for line in ["text", "30,200", "First", "Second", ""] {
         h.cmdline(line);
     }
     let made = texts(&mut h, page);

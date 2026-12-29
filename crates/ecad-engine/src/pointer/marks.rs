@@ -22,6 +22,7 @@ const NEED_POINTS: &[&str] = &[
     "pointnotused",
     "addconnectionpoint",
     "place",
+    "connector",
 ];
 
 /// [`overlay_marks`] as window `s` shows them. With the points hidden their rings and dots still show while a tool that needs them
@@ -39,8 +40,8 @@ pub(crate) fn overlay_shown(p: &Project, s: &Session, uid: u64) -> Vec<Mark> {
 /// Crossing dot of a cable slash on a member wire (`ecad.crossing-size`).
 const CROSSING_PX: f32 = 5.0;
 
-/// The marks shown over page drawing `uid`: while the display's `show_points` is on a ring on every
-/// connection point and a dot in it where a wire ends; a square on every loose one; a magenta dot
+/// The marks shown over page drawing `uid`: a ring on every connection point, with a dot in it where
+/// a wire ends, while the display's `show_points` is on; a square on every loose wire end; a magenta dot
 /// where a cable slash crosses one of its own members; and a bold ring past the point of
 /// every cable reference's flag, magenta when linked and red for an orphan, with no end mark on a
 /// wire end that leaves toward a reference. Display only.
@@ -122,4 +123,17 @@ fn marks(p: &Project, uid: u64, ringed: impl Fn(Pt) -> bool) -> Vec<Mark> {
         out.push(Mark { at: v2(at), shape: MarkShape::Ring, size: 24.0, stroke: 2.0, color });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NEED_POINTS;
+
+    #[test]
+    fn the_tools_that_need_the_points_are_tools() {
+        let tools = crate::commands::specs();
+        for name in NEED_POINTS {
+            assert!(tools.iter().any(|t| t.id == *name && t.interactive.is_some()), "{name}");
+        }
+    }
 }

@@ -945,8 +945,6 @@ fn what_an_agent_reads() {
         :run loops {{}}
         :run loops {{\"tolerance\": 0}} # fails
         text 1700,0 # said
-        2.5
-        0
         A
         
         :run usage {{\"type\": \"layers\"}}
