@@ -649,3 +649,68 @@ fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_letter() {
 fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_a4_portrait() {
     inside_the_frame(7722, "A4 portrait");
 }
+
+/// Draws the missing channels of `c` on `page`; the answer.
+fn rest(h: &mut H, page: PageId, c: DeviceId, more: Value) -> Value {
+    h.activate(page);
+    let mut ask = json!({"slot": c.hex(), "rest": true});
+    ask.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+    step(h, "plcchannels", ask)
+}
+
+/// Each run of slot `c` on `page` lies inside the frame's sides.
+fn runs_inside(h: &mut H, page: PageId, c: DeviceId) {
+    let d = h.doc();
+    let (left, right, ..) = frame(&d, page);
+    let runs: Vec<_> = ecad_electrical::plc::draw::runs_on_page(&d, page).into_iter().filter(|r| r.slot == c).collect();
+    assert!(!runs.is_empty());
+    assert!(
+        runs.iter().all(|r| r.left >= left - 1e-6 && r.right <= right + 1e-6),
+        "{:?}",
+        runs.iter().map(|r| (r.left, r.right)).collect::<Vec<_>>()
+    );
+}
+
+/// The missing channels, with their terminals, stop at the frame, at any spacing (`docs/user/plc.md`, "Channels").
+#[test]
+fn the_missing_channels_stop_at_the_frame_and_go_on_on_another_page() {
+    let mut h = new(7731);
+    for (symbol, n, rows, x, more) in [
+        ("plcdi", 16, inputs_with_supplies(), 70.0, json!({})),
+        ("plcdi", 16, inputs_with_supplies(), 80.0, json!({})),
+        ("plcdq", 8, relays_in_fours(), 250.0, json!({})),
+        ("plcdq", 8, relays_in_pairs(), 250.0, json!({})),
+        ("plcdi", 16, String::new(), 40.0, json!({"pitch": 50})),
+        ("plcai", 8, String::new(), 50.0, json!({"pitch": 90})),
+    ] {
+        let c = slot(&mut h, symbol, n, &rows);
+        let first = id(&h.run("newpage", json!({"title": "First"})).unwrap(), "page");
+        let v = rest(&mut h, first, c, {
+            let mut at = more.clone();
+            at["at"] = json!([x, 200]);
+            at
+        });
+        runs_inside(&mut h, first, c);
+        let numbers = |v: &Value, key: &str| -> Vec<u32> { v[key].as_array().into_iter().flatten().map(|i| i.as_u64().unwrap() as u32).collect() };
+        let (mut all, mut left) = (numbers(&v, "channels"), numbers(&v, "left"));
+        assert!(!all.is_empty(), "{symbol} {v}");
+        assert_eq!(!left.is_empty(), v["message"].as_str().unwrap().contains(" Still to place: channel"), "{v}");
+        while !left.is_empty() {
+            let page = id(&h.run("newpage", json!({"title": "Next"})).unwrap(), "page");
+            let v = rest(&mut h, page, c, json!({}));
+            runs_inside(&mut h, page, c);
+            all.extend(numbers(&v, "channels"));
+            left = numbers(&v, "left");
+        }
+        assert_eq!(all, (0..n).collect::<Vec<_>>(), "{symbol}: each once");
+    }
+    // At 50 mm apart from 40 on, eight of 20 mm end at 400; a ninth would pass the frame.
+    let c = slot(&mut h, "plcdi", 16, "");
+    let page = id(&h.run("newpage", json!({"title": "Apart"})).unwrap(), "page");
+    let v = rest(&mut h, page, c, json!({"at": [40, 200], "pitch": 50}));
+    assert_eq!(v["channels"], json!([0, 1, 2, 3, 4, 5, 6, 7]), "{v}");
+    let before = h.head();
+    let e = h.run("plcchannels", json!({"slot": c.hex(), "rest": true})).unwrap_err();
+    assert!(e.contains("No more channels of") && e.contains("Still to place: channels 8\u{2013}15."), "{e}");
+    assert_eq!(h.head(), before, "a refusal records nothing");
+}

@@ -134,7 +134,7 @@ impl Command for Plcplace {
                 n => format!(" Joined to {n} wires."),
             };
             let not_joined = not_joined.map(|why| format!(" {why}")).unwrap_or_default();
-            let still = if left.is_empty() { String::new() } else { format!(" Still to place: {}.", channels_words(first, &left)) };
+            let still = super::channels::still_to_place(first, &left);
             let what = if channels.is_empty() { String::new() } else { format!(" {}", channels_words(first, &channels)) };
             let message = format!("Placed {}{what}.{wires}{not_joined}{still}", pc.tag);
             let shown = |v: &[u32]| v.iter().map(|i| i + first).collect();

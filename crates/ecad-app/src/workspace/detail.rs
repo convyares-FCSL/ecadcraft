@@ -836,6 +836,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
                 for (label, line) in &sec.actions {
                     if ui.add_enabled(writable, prim::Button::new(label).small()).clicked() {
                         out.push(Out::Line(line.clone()));
+                        store.wrote = Some(sec.title);
                     }
                 }
             });
