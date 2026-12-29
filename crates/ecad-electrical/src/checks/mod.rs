@@ -42,7 +42,8 @@
 //! | the wire label settings, a text style, a wire type | every page's own rows |
 //! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
-//! | pages, layers, versions | nothing (page texts are worked out when shown) |
+//! | what is drawn on a page, or a value a text on it shows | that page's texts that print over something ([`text_over`]); every page for a style, a setting or a project default |
+//! | pages, layers, versions | nothing else (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
 
@@ -85,6 +86,7 @@ pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
 pub mod stored;
+mod text_over;
 pub(crate) mod view;
 pub mod words_check;
 
@@ -344,6 +346,7 @@ impl Check {
             | Kind::FolderRunsOverlap
             | Kind::CoverLegendCut
             | Kind::TitleValueCut
+            | Kind::TextOver
             | Kind::TitleBindingUnknown
             | Kind::FrameSheetDiffers
             | Kind::CableEndOffPlan
@@ -584,6 +587,8 @@ pub enum Key {
     Project,
     /// A page's dash budget.
     Page(PageId),
+    /// The texts of a page that print over something ([`text_over`]).
+    Texts(PageId),
     /// The style rows (unknown styles, old settings, limits).
     Styles,
     /// The rows about the generated pages (a table grown over another page's number, a cover's cut legend, an order typed
@@ -694,6 +699,77 @@ fn changes_every_label(effect: &Effect<'_>) -> bool {
         || matches!(effect, Effect::Standard { .. })
 }
 
+/// Whether `effect` can change what any text of the project reads, how large it is or where it stands.
+fn changes_every_text(effect: &Effect<'_>) -> bool {
+    use ecad_model::naming::keys::Area;
+    // A default of the connectors is drawn on no page, or on those of its connectors.
+    matches!(effect, Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.area != Area::Connector)
+        || matches!(effect, Effect::Settings { .. } | Effect::Style { .. } | Effect::Standard { .. })
+        // An arrow and the rows of a contact table are drawn from a definition too, not only a device.
+        || matches!(effect, Effect::Definition { before: Some(_), .. })
+}
+
+/// The pages `effect` draws on or takes something from, the page it changes a value of, and the pages of the PLC slots that say
+/// what it changes.
+fn pages_drawn_on(doc: &Document, effect: &Effect<'_>) -> Vec<PageId> {
+    use crate::locations::designations::{Aspect, changed_entries, inherited_key};
+    use crate::plc::terminals::pages_naming;
+    match effect {
+        Effect::Item { id, before, after } => {
+            let of = doc.representation_of_item(*id).map(|(_, r)| pages_naming(doc, r)).unwrap_or_default();
+            before.iter().chain(after.iter()).map(|i| i.page).chain(of).collect()
+        }
+        Effect::Rep { before, after, .. } => {
+            before.iter().chain(after.iter()).flat_map(|r| pages_naming(doc, r).into_iter().chain([r.page])).collect()
+        }
+        Effect::Device { id, before: Some(b), after: Some(a) } if crate::plc::is_plc(b) || crate::plc::is_plc(a) => {
+            crate::plc::pages_modified(doc, None, *id, b, a)
+        }
+        Effect::Prop { object: ObjectRef::Device(c), key, after, .. } => crate::plc::pages_touched(doc, None, *c, key.raw, *after),
+        // What a page is in is left out of its tags.
+        Effect::Designation { .. } => {
+            let mut out = Vec::new();
+            for a in Aspect::ALL {
+                let changed = changed_entries(doc, effect, a);
+                if !changed.is_empty() {
+                    out.extend(doc.pages().keys().copied().filter(|p| inherited_key(doc, *p, a).is_some_and(|k| changed.contains(&k))));
+                }
+            }
+            out
+        }
+        Effect::Route { before, after, .. } => before.iter().chain(after.iter()).map(|r| r.page).collect(),
+        Effect::Page { id, .. } | Effect::Prop { object: ObjectRef::Page(id), .. } => vec![*id],
+        Effect::Aid { id, .. } => doc.representations_of(Subject::Aid(*id)).map(|(_, r)| r.page).collect(),
+        // Seen by the devices, wires and cables they name ([`Scope::pages_of_texts`]).
+        Effect::Device { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::DeviceLink { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Wire { .. }
+        | Effect::Cable { .. }
+        | Effect::Prop { .. }
+        | Effect::Project { .. } => Vec::new(),
+        // Every page ([`changes_every_text`]).
+        Effect::Definition { .. } | Effect::Settings { .. } | Effect::Style { .. } | Effect::Standard { .. } => Vec::new(),
+        // A folder's page numbers are read in the references ([`Scope::note_references`]).
+        Effect::Folder { .. } => Vec::new(),
+        // No text of a drawn page.
+        Effect::Layer { .. }
+        | Effect::Version { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. } => Vec::new(),
+    }
+}
+
 /// The subjects a transaction could change (see the module's update map).
 #[derive(Debug, Clone, Default)]
 pub struct Scope {
@@ -721,6 +797,10 @@ pub struct Scope {
     symbol_pages: BTreeSet<PageId>,
     /// What every wire label of the project looks like: the pages' own rows measure them.
     labels: bool,
+    /// Pages with something drawn, moved or taken away, or with a value of their own changed.
+    text_pages: BTreeSet<PageId>,
+    /// A setting or a style any text of the project may follow.
+    all_texts: bool,
     /// Wires with another number, which the whole of their nets shows.
     renumbered: BTreeSet<WireId>,
     /// The style rows (`crate::styles::checks::touches`).
@@ -774,6 +854,8 @@ impl Scope {
         self.slash_pages.extend(other.slash_pages);
         self.symbol_pages.extend(other.symbol_pages);
         self.labels |= other.labels;
+        self.text_pages.extend(other.text_pages);
+        self.all_texts |= other.all_texts;
         self.renumbered.extend(other.renumbered);
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
@@ -811,6 +893,7 @@ impl Scope {
             Key::Enclosure(e) => _ = self.bought.enclosures.insert(e),
             Key::Cores(k) => _ = self.bought.cables.insert(k),
             Key::Boxes(p) => _ = self.bought.boxes.insert(p),
+            Key::Texts(p) => _ = self.text_pages.insert(p),
             // Traced rows and rating rows are read again by their key ([`kept::Checks::update`]); the others name no
             // location or function, or are read again whenever the list is.
             Key::Miswired(_)
@@ -851,6 +934,29 @@ impl Scope {
         }
     }
 
+    /// The pages whose references read otherwise.
+    pub(crate) fn note_references(&mut self, pages: &ecad_model::document::view::PageSet) {
+        match pages.as_option() {
+            Some(pages) => self.text_pages.extend(pages),
+            None => self.all_texts = true,
+        }
+    }
+
+    /// The pages on which some text may read otherwise or stand elsewhere, on `doc`, the state after the changes: those drawn
+    /// on, and those that show a device, a cable, an arrow or a wire that changed.
+    fn pages_of_texts(&self, doc: &Document) -> BTreeSet<PageId> {
+        if self.all_texts {
+            return doc.pages().keys().copied().collect();
+        }
+        let shown = |s: Subject| doc.representations_of(s).map(|(_, r)| r.page);
+        let mut out = self.text_pages.clone();
+        out.extend(self.devices.iter().flat_map(|c| shown(Subject::Device(*c))));
+        out.extend(self.aids.iter().flat_map(|a| shown(Subject::Aid(*a))));
+        out.extend(self.cables.iter().flat_map(|k| shown(Subject::Cable(*k))));
+        out.extend(self.wires.iter().flat_map(|w| wires::routes::wire_pages(doc, *w)));
+        out
+    }
+
     /// Add the rows of the PLC model when `reached`: some effect changes it ([`crate::plc::kept::touched`]).
     pub(crate) fn note_plc(&mut self, reached: bool) {
         self.bought.plc |= reached;
@@ -863,6 +969,8 @@ impl Scope {
         use ecad_model::Node;
         self.styles |= crate::styles::checks::touches(effect);
         self.labels |= changes_every_label(effect);
+        self.all_texts |= changes_every_text(effect);
+        self.text_pages.extend(pages_drawn_on(doc, effect));
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         crate::panel::checks::in_depth(doc, effect, &mut self.in_depth);
@@ -1388,8 +1496,8 @@ impl Listed {
     /// Each list in book order.
     pub fn sort(&mut self, doc: &Document) {
         let order = book_order(doc);
-        self.open.sort_by_key(|c| c.order_key(&order));
-        self.ignored.sort_by_key(|r| r.check.order_key(&order));
+        self.open.sort_by_cached_key(|c| c.order_key(&order));
+        self.ignored.sort_by_cached_key(|r| r.check.order_key(&order));
     }
 
     /// What the open rows do not say of `doc`: how many rows are ignored, which checks are off, and which

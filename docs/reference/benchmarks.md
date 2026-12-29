@@ -39,6 +39,46 @@ cargo xtask bench-gate windows-pc --results <file.json>  # compares a run made b
   it brings; figures before that version no longer count.
 - `–` is a figure nobody recorded.
 
+## Why steps are slower than they were
+
+What the steps above their lowest figure do more of than before, found by counting the instructions of each step of the large
+project and what they went on. Shares are of that count, not of time. A cause here moves no target: only a **Reason** on the row
+does, and that takes the owner's yes. The steps marked mended have no new figure yet.
+
+**Mended**
+
+| Steps | What was repeated | Now |
+| --- | --- | --- |
+| Every edit, `switch`, `goto`, `preview`, `plc.…`, `release.prerelrev` | The order of the book was worked out from all pages and folders 2 to 6 times for a page or an edit, 16 times for an export, over 1,000 times for a new revision | The document keeps it until a page or a folder is added, removed or put elsewhere |
+| Every step that draws a page | How each cable of the project is drawn was read for each page | Only the cables on the page |
+| Every edit | The list of connectors was made again from every device | Only the devices the edit touched |
+| `plc.chfence`, `plc.iolistupd`, `plc.plcframeupd`, `plc.plcstyle`, `plc.slotmove`, `plc.plcbuild` | The checks of a slot went through all that its page shows, twice for each slot on it | Once for a page |
+| `release.prerelease` | The Checks list worked out a row's place each time it compared two rows, four fifths of the step | Once for a row |
+| `history.brswitch` | The project left was freed before the other was shown, half of the step or more | Freed beside it |
+| `bom.bomart`, `bom.bomkit`, `bom.bomline`, `finalise`, `renum`, `renumu`, `renumprev`, `strips.trenum`, `strips.acc.lvltrenum`, `strips.spage.…`, `tbupd` | See the linux-arm list: mended between 0.2.7 and 79f8cecd2, and not yet timed on windows-pc | |
+
+Together the first four take a fifth to three tenths off the count of a small edit (`place`, `join`, `tag`, `draw_…`), a fifth
+off a page opened, and a fifth to two fifths off a PLC edit.
+
+**Slower for what they now do**
+
+| Steps | What takes it |
+| --- | --- |
+| `draw_…`, `place`, `join`, `tag`, `swap`, `pnum`, `goto`, `switch`, `text.…`, `x…`, `strips.…`, `reports.boxmove`, `reports.plainmove`, `wires.ccont` | The page is drawn again, 60 to 85 % of a small edit. Since 0.2.0 a page places its tags and wire labels clear of each other and of the lines, draws its cables with their cores, and shows its reference tables |
+| `edit`, `wires.lnet`, `wires.leach` | The wires of the lines an edit touches are worked out again, in the order they are drawn, as part of the edit |
+| `rail` | The Checks list follows the edit: one net of very many wires is cut, and all its wires are read again as one net. The checks are four fifths of the step |
+| `netupd`, `netcut` | The Checks list follows the edit, and with it power and currents: over a quarter of `netupd` and nearly half of `netcut`. Working these out only for the circuits an edit reaches is CHK-40 in the roadmap, not done here |
+| `nets`, `open`, `v2_open`, `v2_open_x10`, `v2_crash_open`, `first_page` | Opening reads one snapshot, makes the nets and the lists of what refers to what (a third of `first_page`), and checks that all of it agrees. The nets also hold jumper bars and potentials |
+| `history.merge`, `history.restore`, `history.pointshow`, `history.pointstep`, `revopen` | Each makes a second whole project from the history, nets included, and compares the two. About a quarter of `history.merge` is the plan of the merge |
+| `renum`, `renumu`, `strips.trenum`, `finalise` (what is left) | Each device or terminal renamed is a change of its own in the step, and the nets settle after them |
+| `strips.stripbuild`, `strips.stripupd`, `strips.acc.…` | A strip plans its tags, accessories, levels and jumper bars |
+| `gridchange`, `reports.reportfirst`, `reports.locset` | Not looked into: no cause is claimed |
+| `devices` | Each row also has its next symbol, its description and the place of each of its symbols |
+| `bom.bomcols`, `bom.bomitem` | The rise from 0.2.7 to c37a6e22a on windows-pc is not explained; on linux-arm both are below their 0.2.7 figure |
+| `release.prerelrev` | A new revision makes the whole Checks list for the project as it would be issued |
+| `save`, `v2_save` | A save waits until the disk has the data, so that a power cut loses nothing. The work of the save itself is under a millisecond; the rest is that wait. Why it is longer on windows-pc than in 0.2.0, which waited too, is not known |
+| `verify`, `verify_chain` | Not looked into: no cause is claimed |
+
 ## The project file by kind of record
 
 `ecad-bench --part sizes <file>` prints how much of a project file each kind of record takes. These are the large project's,

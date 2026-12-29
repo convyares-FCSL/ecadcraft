@@ -518,7 +518,7 @@ fn an_invalid_sheet_falls_back_to_a3_everywhere() {
     let doc = s.h.doc();
     assert_eq!(ecad_model::document::sheet::sheet_of(&doc, s.supply), ecad_model::SheetSpec::default());
     assert_eq!(text_on(&mut s.h, s.field), "1/F3", "references use the same A3 the frame draws");
-    let input = frame::FrameInput::of(&doc, s.supply, &Book::of(&doc));
+    let input = frame::FrameInput::of(&doc, s.supply, Book::of(&doc));
     assert_eq!(input.sheet, ecad_model::SheetSpec::default());
 }
 

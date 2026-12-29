@@ -1023,7 +1023,7 @@ fn sheet_edits(path: &Path, copy: &Path, runs: usize) -> Result<SheetTimes, Stri
                     let page = doc.page_order().first().copied();
                     let t = Instant::now();
                     let n = page.map(|pg| {
-                        let input = ecad_engine::pages::frame::FrameInput::of(doc, pg, &ecad_model::document::book::Book::of(doc));
+                        let input = ecad_engine::pages::frame::FrameInput::of(doc, pg, ecad_model::document::book::Book::of(doc));
                         ecad_engine::pages::frame::parts(&input).len()
                     });
                     std::hint::black_box(n);

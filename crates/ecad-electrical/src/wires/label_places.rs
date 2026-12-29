@@ -4,29 +4,29 @@
 //! - A label takes the first of its usual places that is clear; failing that the clear place nearest the middle of a straight of its
 //!   line, on either side of it, the straight it is on first and then the longest. An inline number that has no such place on the wire
 //!   stands beside it.
-//! - Clear is off every symbol, continuation arrow, cable slash and text of the page, off the labels placed before it and off the
-//!   other wires. With no clear place anywhere it takes the one that covers the least: of texts first, then of symbols.
+//! - Clear is off every symbol, continuation arrow, cable slash and text of the page, off the outlines of its location boxes, off the
+//!   labels placed before it and off the other wires. With no clear place anywhere it takes the one that covers the least: of texts first, then of symbols.
 //! - The free lengths of a straight are found in one look at what lies along it, so the work grows with what is near each wire and
 //!   not with the page.
 
-use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use ecad_model::look::{Look, TextKind, TextStyle};
+use ecad_model::look::{Look, TextStyle};
 use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
 
 use super::LABEL_CLEARANCE;
 use super::label_grid::{Bbox, Grid, grown};
 use super::labels::{Inline, LabelShape, reading_angle, text_box};
 use super::routes::LineWires;
-use crate::cables::layout::{self, CableDrawing};
-use crate::devices::commands::point_heading;
+use crate::cables::layout::CableDrawing;
 use crate::devices::texts::PageText;
 use crate::references::devices::table::{self, Part};
 
 /// How far, in millimetres, a wire label keeps from another text of the page (a measured text box is a little narrower than its
 /// printed letters).
 const TEXT_ROOM: f64 = 0.5;
+/// How far, in millimetres, a wire label keeps from the outline of a location box.
+const OUTLINE_ROOM: f64 = 0.5;
 /// How far, in millimetres, a wire label keeps from the box round a symbol or a continuation arrow.
 const SYMBOL_ROOM: f64 = 0.5;
 /// How far, in millimetres, a wire label keeps from a cable slash: room for the core numbers drawn beside it.
@@ -44,9 +44,6 @@ const BUSBAR_TAG_ROOM: f64 = 1.0;
 pub(super) const ROW_FROM: f64 = 5.0;
 /// How far past the edge of what it keeps clear of a label is put, millimetres, so that rounding never makes the two touch.
 const PAST_EDGE: f64 = 0.001;
-
-/// How near two points of a cable's drawing are one, for where its texts stand.
-const CABLE_TOLERANCE: f64 = 1e-6;
 
 /// The two ends of a straight of a line.
 pub(super) type Straight = (Pt, Pt);
@@ -289,6 +286,8 @@ pub(super) struct Near<'a> {
     slashes: Grid<(Pt, Pt)>,
     /// The symbols, continuation arrows among them.
     symbols: Grid<Bbox>,
+    /// The edges of the location boxes.
+    outlines: Grid<(Pt, Pt)>,
 }
 
 /// What a caller that draws a page has worked out of it already, which its wire labels keep clear of; what is `None` is worked out
@@ -312,7 +311,19 @@ impl<'a> Near<'a> {
     pub(super) fn new(
         doc: &Document, lines: &LineWires<'_>, page: PageId, routes: &'a [(RepresentationId, WireId, Vec<Pt>)], drawn: Drawn<'_>, m: &dyn Look,
     ) -> Near<'a> {
-        let mut near = Near { routes, segments: Grid::default(), texts: Grid::default(), slashes: Grid::default(), symbols: Grid::default() };
+        let mut near = Near {
+            routes,
+            segments: Grid::default(),
+            texts: Grid::default(),
+            slashes: Grid::default(),
+            symbols: Grid::default(),
+            outlines: Grid::default(),
+        };
+        for b in crate::locations::boxes_on(doc, page) {
+            for (p, q) in b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).filter(|(p, q)| p.is_finite() && q.is_finite()) {
+                near.outlines.insert(box_of(*p, *q), (*p, *q));
+            }
+        }
         for (k, (_, _, v)) in routes.iter().enumerate() {
             for s in v.windows(2) {
                 if let (Some(p), Some(q)) = (s.first(), s.get(1)) {
@@ -321,7 +332,8 @@ impl<'a> Near<'a> {
             }
         }
         // The page's other texts, all placed without looking at wire labels, so this never goes round in a circle.
-        for bx in texts_on(doc, lines, page, drawn, m).into_iter().filter(|b| b.0.is_finite() && b.1.is_finite()) {
+        let texts = crate::pages::printed_texts::but_wire_labels(doc, lines, page, drawn, m);
+        for bx in texts.into_iter().map(|t| t.bx).filter(|b| b.0.is_finite() && b.1.is_finite()) {
             near.texts.insert(bx, bx);
         }
         for (_, r) in doc.representations_on(page) {
@@ -364,13 +376,17 @@ impl<'a> Near<'a> {
         !self.slashes.any_near(&grown(bx, SLASH_ROOM), |(p, q)| segment_meets(bx, *p, *q, SLASH_ROOM))
     }
 
+    fn is_clear_of_outlines(&self, bx: &Bbox) -> bool {
+        !self.outlines.any_near(&grown(bx, OUTLINE_ROOM), |(p, q)| segment_meets(bx, *p, *q, OUTLINE_ROOM))
+    }
+
     fn is_clear_of_symbols(&self, bx: &Bbox) -> bool {
         !self.symbols.any_near(&grown(bx, SYMBOL_ROOM), |q| boxes_meet(bx, q, SYMBOL_ROOM))
     }
 
     /// Clear of all of these but the other wires.
     fn is_clear_but_of_wires(&self, bx: &Bbox, off_symbols: bool) -> bool {
-        self.is_clear_of_texts(bx) && self.is_clear_of_slashes(bx) && (!off_symbols || self.is_clear_of_symbols(bx))
+        self.is_clear_of_texts(bx) && self.is_clear_of_slashes(bx) && self.is_clear_of_outlines(bx) && (!off_symbols || self.is_clear_of_symbols(bx))
     }
 
     /// Clear of all of these, for a label on the line of `rep`.
@@ -389,34 +405,10 @@ impl<'a> Near<'a> {
             false => part_near(strip, *p, *q, LABEL_CLEARANCE / 2.0),
         }));
         out.extend(self.slashes.near(&grown(strip, SLASH_ROOM)).into_iter().filter_map(|(p, q)| part_near(strip, *p, *q, SLASH_ROOM)));
+        out.extend(self.outlines.near(&grown(strip, OUTLINE_ROOM)).into_iter().filter_map(|(p, q)| part_near(strip, *p, *q, OUTLINE_ROOM)));
         out.retain(|q| boxes_meet(strip, q, 0.0));
         out
     }
-}
-
-/// The boxes of the texts of `page` but its wire labels.
-fn texts_on(doc: &Document, lines: &LineWires<'_>, page: PageId, drawn: Drawn<'_>, m: &dyn Look) -> Vec<Bbox> {
-    let mut out = written_on(doc, page, m);
-    // Where a contact, a coil and an arrow go on, contact tables, and headings over points; tags, point labels and names.
-    let references = drawn.references.map_or_else(|| table::parts_on_page_measured(doc, page, m).into(), Cow::Borrowed);
-    let texts = drawn.texts.map_or_else(|| crate::devices::texts::texts_beside(doc, page, None, &references, m).into(), Cow::Borrowed);
-    out.extend(texts.iter().filter(|t| t.shown).map(|t| crate::devices::text_place::drawn_box(doc, &t.text, m)));
-    let headings = drawn.headings.map_or_else(|| point_heading::headings_on_page(doc, page, &texts, m).into(), Cow::Borrowed);
-    out.extend(references.iter().chain(headings.iter()).filter_map(|part| part_box(doc, part, m)));
-    // A cable's tag, its cores' labels and its references.
-    let measure = |text: &str| m.stroke_width(text, 1.0);
-    let cables = drawn
-        .cables
-        .map_or_else(|| Cow::Owned(layout::cables_drawn(doc, lines, page, &BTreeSet::new(), CABLE_TOLERANCE, &measure, m).0), Cow::Borrowed);
-    out.extend(cables.values().flat_map(|c| &c.parts).filter_map(|part| match &part.shape {
-        layout::Shape::Text { at, rotation, value } => {
-            let kind = if part.role == layout::Role::ReferenceText { TextKind::Reference } else { TextKind::CableText };
-            let h = m.text_style(doc, kind).height;
-            Some(turned(*at, *rotation, (0.0, 0.0), measure(value) * h, h))
-        }
-        _ => None,
-    }));
-    out
 }
 
 /// The box round `part` when it is a text.
@@ -437,21 +429,11 @@ pub(crate) fn part_box(doc: &Document, part: &Part, m: &dyn Look) -> Option<Bbox
 }
 
 /// The box round a text `w` long and `h` high whose lower left corner is `from` its point `at`, turned `rotation` about it.
-fn turned(at: Pt, rotation: f64, from: (f64, f64), w: f64, h: f64) -> Bbox {
+pub(crate) fn turned(at: Pt, rotation: f64, from: (f64, f64), w: f64, h: f64) -> Bbox {
     let (s, c) = rotation.sin_cos();
     let corner = |x: f64, y: f64| Pt::new(at.x + x * c - y * s, at.y + x * s + y * c);
     let (x, y) = from;
     crate::panel::labels::around(&[corner(x, y), corner(x + w, y), corner(x, y + h), corner(x + w, y + h)])
-}
-
-/// The boxes of the texts written on `page` itself: its location boxes' labels and what a person drafted.
-pub(crate) fn written_on(doc: &Document, page: PageId, m: &dyn Look) -> Vec<Bbox> {
-    let style = m.text_style(doc, TextKind::LocationLabel);
-    let labels = crate::locations::labels_on_page(doc, page).into_iter().map(|l| {
-        let w = m.width(doc, TextKind::LocationLabel, style, &l.text);
-        crate::devices::text_place::turned_box(w, style.height, l.at, l.halign, l.valign, l.rotation)
-    });
-    labels.chain(crate::panel::notes::drafted_texts(doc, page)).collect()
 }
 
 /// A label to place.
@@ -538,7 +520,7 @@ impl Placed {
         }
         // Nowhere clear: the place that covers the least.
         let covers = |s: &Spot| self.covered(&s.bx, wanted, near);
-        let less = |x: &Cover, y: &Cover| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.total_cmp(&y.2)).then(x.3.cmp(&y.3));
+        let less = |x: &Cover, y: &Cover| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.total_cmp(&y.2)).then((x.3, x.4).cmp(&(y.3, y.4)));
         tried.into_iter().map(|s| (covers(&s), s)).min_by(|x, y| less(&x.0, &y.0)).map(|(_, s)| alone(s))
     }
 
@@ -594,7 +576,7 @@ impl Placed {
         let room = grown(bx, TEXT_ROOM);
         let texts: f64 = near.texts.near(&room).into_iter().map(|q| overlap_area(&room, q)).sum();
         let symbols: f64 = if wanted.off_symbols { near.symbols.near(bx).into_iter().map(|q| overlap_area(bx, q)).sum() } else { 0.0 };
-        (labels + texts, !near.is_clear_of_slashes(bx), symbols, !near.is_clear_of_wires(bx, wanted.rep))
+        (labels + texts, !near.is_clear_of_slashes(bx), symbols, !near.is_clear_of_wires(bx, wanted.rep), !near.is_clear_of_outlines(bx))
     }
 
     fn near(&self, bx: &Bbox) -> impl Iterator<Item = (usize, &Label)> + '_ {
@@ -661,5 +643,6 @@ impl Placed {
     }
 }
 
-/// What a place covers: of texts, mm²; whether it is on a cable slash; of symbols, mm²; whether it is on another wire.
-type Cover = (f64, bool, f64, bool);
+/// What a place covers: of texts, mm²; whether it is on a cable slash; of symbols, mm²; whether it is on another wire; whether it
+/// is on a location box's outline.
+type Cover = (f64, bool, f64, bool, bool);

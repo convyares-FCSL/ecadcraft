@@ -724,7 +724,7 @@ fn add_marks(
         lines.extend(b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).map(|(p, q)| line(*p, *q)));
     }
     ground.add_lines(&lines);
-    ground.add_texts(&crate::wires::label_places::written_on(doc, page, m));
+    ground.add_texts(&crate::pages::printed_texts::written_on(doc, page, m).into_iter().map(|t| t.bx).collect::<Vec<_>>());
     ground.add_texts(&references.iter().filter_map(|part| crate::wires::label_places::part_box(doc, part, m)).collect::<Vec<_>>());
     ground.add_texts(&texts.iter().filter(|t| t.shown).map(|t| drawn_box(doc, &t.text, m)).collect::<Vec<_>>());
 }

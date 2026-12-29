@@ -29,7 +29,7 @@ fn report(h: &mut H, name: &str) -> String {
 /// With `from` the page in front, each report added by the page well's **+**.
 fn added_by_the_well(name: &str, from: impl Fn(&[PageId]) -> PageId) {
     let (_tmp, mut h, _) = demo(name);
-    let before = Book::of(&doc(&mut h)).order;
+    let before = Book::of(&doc(&mut h)).order.clone();
     h.state_mut().show_page(from(&before)).unwrap();
     h.run_steps(4);
     let names = ["Wire list", "Device list", "Terminal list", "I/O list"];
@@ -62,7 +62,7 @@ fn reports_added_while_a_panel_page_is_open_stand_in_the_order_they_were_added()
 #[test]
 fn a_panel_page_added_between_reports_keeps_its_place() {
     let (_tmp, mut h, _) = demo("report-order-between");
-    let before = Book::of(&doc(&mut h)).order;
+    let before = Book::of(&doc(&mut h)).order.clone();
     h.state_mut().show_page(before[0]).unwrap();
     h.run_steps(4);
     let add = |h: &mut H, id: Option<String>| {
@@ -88,7 +88,7 @@ fn pages_added_from_the_browsers_list_stand_in_the_order_they_were_added() {
     let (_tmp, mut h, _) = demo("report-order-browser");
     h.state_mut().open_card(ecad_app::shell::cards::Card::Browser);
     h.run_steps(4);
-    let before = Book::of(&doc(&mut h)).order;
+    let before = Book::of(&doc(&mut h)).order.clone();
     h.state_mut().show_page(before[0]).unwrap();
     h.run_steps(4);
     for kind in ["iotest", "contents", "plcnodes", "cover"] {

@@ -434,7 +434,7 @@ fn sheets_parts(
 /// The frame input of `page` with Total counting sheets, and that total.
 pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> (FrameInput, usize) {
     let total = book_sheets_of(doc, reports);
-    (input_in(doc, page, &Book::of(doc), total), total)
+    (input_in(doc, page, Book::of(doc), total), total)
 }
 
 /// The frame input of `page` in `book`, which has `total` sheets.

@@ -142,7 +142,7 @@ pub fn device_entry(doc: &Document, c: DeviceId) -> Option<DeviceEntry> {
     if comp.tag().is_none() && !listed_untagged(doc, c, comp) {
         return None;
     }
-    Some(entry(doc, c, &Book::of(doc)))
+    Some(entry(doc, c, Book::of(doc)))
 }
 
 /// Whether device `c`, which has no tag, is listed: it is drawn somewhere, or it is a sub-part, which its device names.
@@ -167,7 +167,7 @@ pub fn renumber(doc: &Document, entries: &mut [DeviceEntry]) {
     for e in entries {
         for s in &mut e.symbols {
             if let Some(r) = doc.representations().get(&s.rep) {
-                let (_, fresh) = symbol_entry(doc, &book, s.rep, r, s.name.clone());
+                let (_, fresh) = symbol_entry(doc, book, s.rep, r, s.name.clone());
                 *s = fresh;
             }
         }
@@ -229,7 +229,7 @@ pub fn device_entries(doc: &Document, filter: &str) -> Vec<DeviceEntry> {
     let book = Book::of(doc);
     let untagged = doc.devices().iter().filter(|(id, d)| d.tag.is_none() && listed_untagged(doc, **id, d)).map(|(id, _)| *id);
     let mut out: Vec<DeviceEntry> =
-        doc.tagged().map(|(_, c)| c).chain(untagged).map(|c| entry(doc, c, &book)).filter(|e| matches(e, filter)).collect();
+        doc.tagged().map(|(_, c)| c).chain(untagged).map(|c| entry(doc, c, book)).filter(|e| matches(e, filter)).collect();
     out.sort_by_cached_key(sort_key);
     out
 }

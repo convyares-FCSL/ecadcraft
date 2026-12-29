@@ -8,25 +8,18 @@ use std::collections::BTreeMap;
 /// Page places worked out once per page (grid, shown number, whether it is in the book).
 pub struct Places<'a> {
     doc: &'a Document,
-    book: Option<ecad_model::document::book::Book>,
     pages: BTreeMap<PageId, (ecad_model::document::sheet::Grid, String, bool)>,
 }
 
 impl<'a> Places<'a> {
     pub fn new(doc: &'a Document) -> Self {
-        Places { doc, book: None, pages: BTreeMap::new() }
+        Places { doc, pages: BTreeMap::new() }
     }
 
     fn page(&mut self, page: PageId) -> &(ecad_model::document::sheet::Grid, String, bool) {
         let doc = self.doc;
-        let book = &mut self.book;
         self.pages.entry(page).or_insert_with(|| {
-            // A stored number needs no book order (the usual case): the book is built only for a
-            // page shown by its position.
-            let number = match ecad_model::document::book::stored_number(doc, page) {
-                Some(n) => n.to_string(),
-                None => book.get_or_insert_with(|| ecad_model::document::book::Book::of(doc)).number(doc, page),
-            };
+            let number = ecad_model::document::book::page_number(doc, page);
             (ecad_model::document::sheet::Grid::of(doc, page), number, doc.page_order().contains(&page))
         })
     }
@@ -49,13 +42,12 @@ impl<'a> Places<'a> {
     }
 
     /// Where `at` on `page` sorts, by book position, then column,
-    /// then row, and its text; `None` (shown `?`, sorted last) when it cannot be located. The book
-    /// is built at most once per `Places`.
+    /// then row, and its text; `None` (shown `?`, sorted last) when it cannot be located.
     pub fn sorted(&mut self, page: PageId, at: Option<Pt>) -> Option<((usize, u32, u32), String)> {
         let at = at?;
         let style = self.doc.settings().reference_style();
         let doc = self.doc;
-        let position = self.book.get_or_insert_with(|| ecad_model::document::book::Book::of(doc)).position(page)?;
+        let position = ecad_model::document::book::Book::of(doc).position(page)?;
         let (grid, number, located) = self.page(page);
         if !*located {
             return None;
