@@ -244,6 +244,8 @@ pub struct Work {
     pub slots: u64,
     /// Nets the potential that feeds them was looked for again.
     pub fed: u64,
+    /// Wires read to say what another wire for their potential does to them.
+    pub counted: u64,
     /// Pages whose texts were held against what they print over again.
     pub texts: u64,
 }
@@ -262,6 +264,7 @@ impl std::ops::Sub for Work {
             walked: self.walked - before.walked,
             slots: self.slots - before.slots,
             fed: self.fed - before.fed,
+            counted: self.counted - before.counted,
             texts: self.texts - before.texts,
         }
     }
@@ -405,6 +408,14 @@ impl Views {
         }
         self.pages_stale = true;
         self.checks.set(view);
+    }
+
+    /// The wires that the potentials' wires in `after` reach, as they are in `doc`, to say what the change does to them
+    /// ([`crate::wires::followed`]).
+    pub(crate) fn before_rewiring(&mut self, doc: &Document, after: &ecad_model::ProjectSettings) -> Option<crate::wires::followed::Before> {
+        let before = self.given.before(doc, after)?;
+        self.work.counted += before.wires() as u64;
+        Some(before)
     }
 
     /// What following the changes has gone through so far.

@@ -395,6 +395,8 @@ pub fn call<C: Request>(s: &mut Session, params: C::Params) -> Result<C::Reply, 
     reply_of::<C>(reply)
 }
 
+pub use crate::generic::would_answer;
+
 /// `params` as the JSON command `C` reads (for a caller that runs it through its own path, such as
 /// the app's command line).
 ///

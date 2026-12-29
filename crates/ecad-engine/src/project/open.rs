@@ -148,6 +148,7 @@ impl Project {
                 author: Author::User,
                 tx_budget: None,
                 dry_run: false,
+                reply_only: false,
                 control: crate::agent::control::Control::default(),
             },
         }));
@@ -271,6 +272,7 @@ impl Project {
                 author: Author::User,
                 tx_budget: None,
                 dry_run: false,
+                reply_only: false,
                 control: crate::agent::control::Control::default(),
             },
         }));
@@ -471,6 +473,7 @@ impl Project {
                 author: Author::User,
                 tx_budget: None,
                 dry_run: false,
+                reply_only: false,
                 control: crate::agent::control::Control::default(),
             },
         }));

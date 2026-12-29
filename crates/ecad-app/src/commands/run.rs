@@ -37,15 +37,21 @@ impl App {
                 return Some(e);
             }
         }
-        let r = self.run_line(text);
+        let r = self.run_command_line(text);
         if r.is_none() {
             self.command.hint = None;
         }
         r
     }
 
-    /// Run one command line through the command path, as the command field does.
+    /// Run the command line of what a person did on a screen. One that gives a potential another wire, and so changes the
+    /// wires that take it, is asked about first ([`crate::shell::sure`]) and refuses nothing here: a screen asks nothing itself.
     pub(crate) fn run_line(&mut self, text: &str) -> Option<String> {
+        if self.asks_rewiring(text) { None } else { self.run_command_line(text) }
+    }
+
+    /// Run one command line through the command path at once, as the command field does.
+    pub(crate) fn run_command_line(&mut self, text: &str) -> Option<String> {
         self.cad.session.echo(tr!("commands.run.command_text", text = text.to_string()));
         let r = self.cad.cmdline(text);
         if let Some(e) = &r {

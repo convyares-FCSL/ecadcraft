@@ -387,7 +387,13 @@ lines are drawn. Each wire of the potential takes them.
 - Properties says where a value comes from: `Panel wire (from potential 24V)`.
 - **A wire past a contact, a fuse or a breaker**, with no potential of its own, takes those of the potential that feeds it:
   `Panel wire (from L1, which feeds it)`. Fed by two potentials it takes none.
-- Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand.
+- Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand. ECAD asks first and says how
+  many: `24V: 40 wires on 6 pages change from 0.5 to 0.75 mm². 3 set by hand stay.` The wires past a contact, a fuse or a breaker are
+  counted too. **Yes** changes them, in one step to undo; **No** leaves everything as it was. Where no wire would change it asks nothing.
+- It asks when you type a **Smallest size**, when you merge a potential into one with another wire, and when you delete a wire type a
+  potential takes and pick another in its place. If the project is changed by an agent or another window while it asks, **Yes** does
+  nothing and says so: make the change again.
+- A command, also an agent's, asks nothing and answers with the same numbers, as `rewired`.
 - Cable cores take none of it: a core has its cable's size and its own colour.
 
 **Smallest size** in a potential's row is in mm² or AWG: `0.75`, `18 AWG`. It is the size a wire has unless you type another, and the
