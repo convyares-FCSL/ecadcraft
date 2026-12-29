@@ -42,7 +42,29 @@
     "inspector.device.on_the_panel": "On the panel",
     "references.drawn.footprint": "panel footprint",
     "reports.detail.each_device_takes": "Each device takes",
-    "inspector.fields.speed": "{value} rpm"
+    "inspector.fields.speed": "{value} rpm",
+    "history.row.branch_starts_here": "{name} starts here",
+    "history.row.from_branch": "from {name}",
+    "history.row.merged_branch": "{name} merged",
+    "history.row.steps": {
+      "one": "{n} step",
+      "other": "{n} steps"
+    },
+    "history.row.opened": "Opened",
+    "history.row.folded": "Folded",
+    "history.step.on_page": "{words} on page {page}",
+    "history.step.stretch": "Stretch",
+    "history.step.break": "Break",
+    "history.step.break_at_point": "Break at point",
+    "history.step.explode": "Explode",
+    "history.step.divide": "Divide",
+    "history.step.lengthen": "Lengthen",
+    "history.step.polygon": "Polygon",
+    "history.step.edit_polyline": "Edit polyline",
+    "history.step.line_up": "Line up",
+    "history.step.cut": "Cut",
+    "history.step.bring_back": "Bring back erased",
+    "history.panel.could_not_be_read": "The history could not be read: {why}"
   },
   "fr": {
     "pages.browser.move_to_folder": "Déplacer vers le dossier",
@@ -87,7 +109,29 @@
     "inspector.device.on_the_panel": "Dans l'armoire",
     "references.drawn.footprint": "empreinte dans l'armoire",
     "reports.detail.each_device_takes": "Chaque appareil prend",
-    "inspector.fields.speed": "{value} tr/min"
+    "inspector.fields.speed": "{value} tr/min",
+    "history.row.branch_starts_here": "{name} commence ici",
+    "history.row.from_branch": "depuis {name}",
+    "history.row.merged_branch": "{name} fusionnée",
+    "history.row.steps": {
+      "one": "{n} étape",
+      "other": "{n} étapes"
+    },
+    "history.row.opened": "Ouverte",
+    "history.row.folded": "Repliée",
+    "history.step.on_page": "{words} à la page {page}",
+    "history.step.stretch": "Étirer",
+    "history.step.break": "Interrompre",
+    "history.step.break_at_point": "Interrompre au point",
+    "history.step.explode": "Décomposer",
+    "history.step.divide": "Diviser",
+    "history.step.lengthen": "Allonger",
+    "history.step.polygon": "Polygone",
+    "history.step.edit_polyline": "Modifier la polyligne",
+    "history.step.line_up": "Aligner",
+    "history.step.cut": "Couper",
+    "history.step.bring_back": "Rétablir les éléments effacés",
+    "history.panel.could_not_be_read": "L'historique n'a pas pu être lu : {why}"
   },
   "de": {
     "pages.browser.move_to_folder": "In Ordner verschieben",
@@ -132,6 +176,28 @@
     "inspector.device.on_the_panel": "Im Schaltschrank",
     "references.drawn.footprint": "Platz im Schaltschrank",
     "reports.detail.each_device_takes": "Je Betriebsmittel",
-    "inspector.fields.speed": "{value} 1/min"
+    "inspector.fields.speed": "{value} 1/min",
+    "history.row.branch_starts_here": "{name} beginnt hier",
+    "history.row.from_branch": "von {name}",
+    "history.row.merged_branch": "{name} zusammengeführt",
+    "history.row.steps": {
+      "one": "{n} Schritt",
+      "other": "{n} Schritte"
+    },
+    "history.row.opened": "Geöffnet",
+    "history.row.folded": "Eingeklappt",
+    "history.step.on_page": "{words} auf Seite {page}",
+    "history.step.stretch": "Strecken",
+    "history.step.break": "Aufbrechen",
+    "history.step.break_at_point": "An Punkt aufbrechen",
+    "history.step.explode": "Auflösen",
+    "history.step.divide": "Teilen",
+    "history.step.lengthen": "Verlängern",
+    "history.step.polygon": "Polygon",
+    "history.step.edit_polyline": "Polylinie bearbeiten",
+    "history.step.line_up": "Ausrichten",
+    "history.step.cut": "Ausschneiden",
+    "history.step.bring_back": "Gelöschtes zurückholen",
+    "history.panel.could_not_be_read": "Der Verlauf konnte nicht gelesen werden: {why}"
   }
 }

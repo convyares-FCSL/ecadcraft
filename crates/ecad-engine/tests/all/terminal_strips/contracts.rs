@@ -114,7 +114,7 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     assert!(nets.len() == 1 && !nets.contains(&None), "one net: {nets:?}");
     // The cable keeps a member on the net.
     assert!(!doc.cables()[&t.cable].cores.is_empty());
-    assert_eq!(t.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Place terminal block");
+    assert_eq!(t.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Place terminal block: -X01");
     same_as_built(&mut t.h);
     let plan = strip_plan(&mut t.h);
     let row = &plan["strips"][0]["rows"][0];

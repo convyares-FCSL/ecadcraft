@@ -32,7 +32,7 @@ fn every_change_an_agent_made_is_there_again_with_its_author() {
     let mut c = Client::new(s);
     let log = c.log();
     let last = &log[log.len() - 3..];
-    assert!(last.iter().all(|t| t.author == Author::Agent(AGENT.into()) && t.label.as_str() == "Wire"), "{last:?}");
+    assert!(last.iter().all(|t| t.author == Author::Agent(AGENT.into()) && t.label.as_str() == "Wire on page 1"), "{last:?}");
     // Saved, and nothing is put back twice.
     c.ok("save", json!({}));
     drop(c);
@@ -51,7 +51,7 @@ fn with_writes_off_the_work_is_shown_and_nothing_on_the_disk_changes() {
     let (s, summary) = EcadMcp::open(&path, Options::default()).unwrap();
     assert!(summary.contains("2 changes are not in the file yet"), "{summary}");
     let mut c = Client::new(s);
-    assert_eq!(c.log().iter().filter(|t| t.label.as_str() == "Wire").count(), 2);
+    assert_eq!(c.log().iter().filter(|t| t.label.as_str() == "Wire on page 1").count(), 2);
     drop(c);
     assert!(disk() == before, "the file and the journal are as they were");
 }
@@ -89,7 +89,7 @@ impl Process {
 /// How many wires the project at `path` has, opened for reading by another program.
 fn wires(path: &str) -> usize {
     let (s, _) = EcadMcp::open(path, Options::default()).unwrap();
-    Client::new(s).log().iter().filter(|t| t.label.as_str() == "Wire").count()
+    Client::new(s).log().iter().filter(|t| t.label.as_str() == "Wire on page 1").count()
 }
 
 #[test]

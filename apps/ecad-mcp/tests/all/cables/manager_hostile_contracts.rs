@@ -166,7 +166,7 @@ fn cable_manager_actions_are_one_transaction_each_with_exact_undo_and_redo() {
         let v = c.exec(cmd, params.clone());
         let log = c.log();
         assert_eq!(log.len(), n + 1, "{cmd}: one transaction");
-        assert_eq!(log.last().unwrap().label, label);
+        assert_eq!(ecad_electrical::commands::step_words::words_of(&log.last().unwrap().label), label);
         assert_eq!(log.last().unwrap().author, ecad_model::Author::Agent(crate::mcp_contracts::AGENT.into()));
         let after = c.doc();
         c.exec("u", json!({}));
@@ -183,7 +183,7 @@ fn cable_manager_actions_are_one_transaction_each_with_exact_undo_and_redo() {
     assert_eq!(ecad_electrical::cables::gland(&doc, kid, ecad_electrical::cables::Side::To).map(|g| g.0).as_deref(), Some("M25"));
     let spare = exact(&mut c, "cablenew", json!({}), "Create cable")["cable"].as_str().unwrap().to_string();
     exact(&mut c, "cableremove", json!({"cable": spare}), "Remove cable");
-    exact(&mut c, "cableslash", json!({"from": [-5, 25], "to": [15, 25], "cable": k}), "Cable slash");
+    exact(&mut c, "cableslash", json!({"from": [-5, 25], "to": [15, 25], "cable": k}), "Cable");
     let n = c.log().len();
     let m = c.refused("execute", json!({"command": "cableremove", "params": {"cable": k}}));
     assert!(m.contains("is drawn on"), "{m}");

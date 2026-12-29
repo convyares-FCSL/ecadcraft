@@ -683,7 +683,7 @@ fn an_agent_restore_over_the_persons_steps_is_refused_and_over_its_own_works() {
     a.exec(&mut h, "wire", wire(10.0));
     let before = log_len(&mut h);
     let e = a.exec_refused(&mut h, "restore", json!({"seq": start}));
-    assert_eq!(e, ecad_engine::agent::gate::not_own_step(start + 2, "Wire"), "the person's #{} is in the way", start + 2);
+    assert_eq!(e, ecad_engine::agent::gate::not_own_step(start + 2, "Wire on page 1"), "the person's #{} is in the way", start + 2);
     assert_eq!(log_len(&mut h), before, "nothing recorded");
     assert_eq!(conductors(&mut h), 3);
     // Back to just before the agent's own last wire: only its own step is taken back.

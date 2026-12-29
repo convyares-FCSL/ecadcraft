@@ -18,7 +18,7 @@ fn one_by_agent(c: &mut Client, cmd: &str, params: Value, label: &str) -> (Value
     assert_eq!(log.len(), n + 1, "{cmd} {params}: one transaction");
     let t = log.last().unwrap();
     assert_eq!(t.author, Author::Agent(AGENT.into()), "{cmd}");
-    assert_eq!(t.label, label, "{cmd}");
+    assert_eq!(ecad_electrical::commands::step_words::words_of(&t.label), label, "{cmd}: {}", t.label);
     let ops = t.ops.clone();
     c.exec("u", json!({}));
     assert!(c.doc() == before, "{cmd} {params}: one undo restores the document");
@@ -64,7 +64,7 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         // More wires than free cores: refused.
         refused_writes_nothing(&mut c, "cableslash", json!({"from": [-5, 25], "to": [35, 25], "cable": k}), "free cores");
         // Three wires: assigned.
-        let (v, ops) = one_by_agent(&mut c, "cableslash", json!({"from": [-5, 25], "to": [25, 25], "cable": k}), "Cable slash");
+        let (v, ops) = one_by_agent(&mut c, "cableslash", json!({"from": [-5, 25], "to": [25, 25], "cable": k}), "Cable");
         assert_eq!(v["how"], json!("assigned"), "{v}");
         // One ModifyCable for the cable, placing its three stored cores on the lines crossed.
         let placed = |c: &ecad_model::Cable| c.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count() as isize;

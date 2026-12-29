@@ -272,7 +272,7 @@ fn each_change_through_mcp_records_the_json_forms_transaction_as_the_agent_and_u
         }
     }
     // Every changing cable and page command took part in the comparison.
-    let labels: Vec<&str> = agent.iter().map(|t| t.label.as_str()).collect();
+    let labels: Vec<&str> = agent.iter().map(|t| ecad_electrical::commands::step_words::words_of(&t.label)).collect();
     // (A single core by its wire, "Core label", needs a wire: the lines here stay loose.)
     for label in ["Core labels", "Cable join", "Add reference", "Rename page", "Move page"] {
         assert!(labels.contains(&label), "{label} missing from {labels:?}");

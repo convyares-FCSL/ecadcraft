@@ -21,11 +21,35 @@ From the top down the panel shows:
 - **Branches**: the branch shown first ("you are here"), the other open branches with how many
   steps ahead they are and **Merge**, and **New branch**. Tick **Show merged and archived** to list
   those too, greyed.
-- **Changes**: the branch shown's steps, newest first, each with its author, time and branch; an undo reads
-  `Undo: <the change>` and a redo `Redo: <the change>`.
-  **Show earlier changes** reads more.
+- **Changes**: the steps of every branch, newest first, each with its author, time and branch, and the branches drawn as
+  lines beside them (below). A long list has pages; **Show earlier changes** on the last one reads more.
 - **Revisions and checkpoints**: issued revisions and named checkpoints, newest first. **Show older checkpoints**
   reads more.
+
+## The branches as lines
+
+Beside **Changes** each branch has a line in a colour and a column of its own, from the place it left to the place it came
+back. Main has the first column. The branch you are on comes first, has the thicker line, and its newest step says
+**you are here**.
+
+- **Where a branch left** is a row of its own with the branch's name: `Option B starts here`. Double-click it to switch
+  to the branch, or right-click it for the branch's menu, as in **Branches**.
+- **A merged branch is one row**, `Option B merged`, with how many steps came in, who merged it and when. Click it, or press
+  Enter on it, to open it: its steps stand under it in their own column. Click it again to fold it. What was merged into that
+  branch is folded inside it.
+- **A branch that is not merged** has its steps over the place it left.
+- **Update from main** draws a line from main to the step that brought main's changes in.
+
+The steps of one branch stand together, so a row can be older than the row under it: read its time. With more than six
+lines side by side, the rows past the sixth have a **»** in place of a line. Where the list ends before
+the place a branch left, its line runs on to the end: **Show earlier changes** shows the rest.
+
+## What a step says
+
+A step says what was done and what to: the tag of the device or cable (`Set tag: -K1`), or the page (`Wire on page 101`). A
+change over several of them says what was done alone. An edit of the pending revision says its number and its description
+(`Rev B: For approval`) or the field typed (`Rev B, checked: JS`), and an issue reads `Issue Rev B: For approval`. An undo reads
+`Undo: <the change>` and a redo `Redo: <the change>`.
 
 ## Who made each change
 
@@ -104,8 +128,7 @@ branch took the name, add `"name":"Option C (2)"`), `branches {}`.
 4. **Merge**. The project shows main, and the command line says
    `"<branch>" was saved; now on main. Merged "<branch>" into main (2 changes).`
    When the file had every change of the branch already, it starts with `Now on main.` instead.
-   The history has a row `Merged "<branch>"`. A closed branch shows only with
-   **Show merged and archived**.
+   **Changes** has a row `<branch> merged`.
 
 The merge is one step on main. A revision issued after it includes the merged changes.
 

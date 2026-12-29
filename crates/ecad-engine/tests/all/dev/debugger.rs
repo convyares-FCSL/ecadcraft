@@ -924,7 +924,7 @@ fn a_cable_mark_reads_raw_and_readable() {
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
-    let seq = panel.log.iter().rev().find(|t| t.label == "Twisted pair mark").expect("the mark").seq;
+    let seq = panel.log.iter().rev().find(|t| t.label.starts_with("Twisted pair mark: -W")).expect("the mark").seq;
     let views: Vec<_> = panel.tx(seq).ops.iter().map(op_view).collect();
     let rep = views.iter().find(|v| v.name == "LinkRepresentation").and_then(|v| v.after.clone()).expect("the mark's representation");
     assert!(rep.to_string().contains("cable-mark"), "{rep}");

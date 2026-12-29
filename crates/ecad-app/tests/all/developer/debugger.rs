@@ -146,7 +146,7 @@ fn the_quick_start_debugger_example_runs_headless() {
     t.debugger.select_tx(Some(2));
     frame(&mut t, &ctx);
     let place = &t.debugger.log()[1];
-    assert_eq!(place.label, "Place symbol");
+    assert_eq!(place.label, "Place symbol on page 1");
     let names: Vec<&str> = place.ops.iter().map(ecad_model::Op::name).collect();
     assert!(names.contains(&"CreateDevice") && names.contains(&"LinkRepresentation"), "{names:?}");
     assert_eq!(t.debugger.snapshot().unwrap().record_state(2), RecordState::Pending);

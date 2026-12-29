@@ -1266,8 +1266,8 @@ pub(crate) fn release_pending(
     let all_ops: Vec<Op> = before.iter().chain(plan.ops.iter()).cloned().collect();
     // 4. Finalise (when asked) and the issue: ONE transaction, one history entry, one undo. A
     // refused issue writes nothing, so there is nothing to take back.
-    let issued =
-        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops).map_err(ProjectError::from));
+    let issued = injected(p, Step::Issue)
+        .and_then(|()| p.apply_edit(pg, "release", &revisions::issue_words(&rev, &all_ops), all_ops).map_err(ProjectError::from));
     if let Err(e) = issued {
         clear_staging(&staging);
         return Err(e);
