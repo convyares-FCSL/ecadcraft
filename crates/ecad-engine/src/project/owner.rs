@@ -265,6 +265,15 @@ impl DocumentOwner for Project {
         self.drag_meets(uid, drag)?.says()
     }
 
+    fn drag_on_grid(&self, uid: u64, drag: &ecad_canvas::Drag) -> Vec<ecad_canvas::geom::Vec2> {
+        let bodies: Vec<Body> = if drag.clipboard {
+            self.clips.last_key_value().map(|(_, c)| c.symbols.clone()).unwrap_or_default()
+        } else {
+            self.page_of(uid).map(|page| self.symbols_of(page, &drag.handles).into_iter().map(|(_, b)| b).collect()).unwrap_or_default()
+        };
+        bodies.iter().filter_map(Body::stands).map(|p| ecad_canvas::geom::Vec2::new(p.x, p.y)).collect()
+    }
+
     fn drag_extra(&self, s: &Session, uid: u64, drag: &ecad_canvas::Drag) -> Vec<ecad_canvas::doc::EntityKind> {
         let Some(page) = self.page_of(uid) else { return Vec::new() };
         let Some(view) = self.pages.get(&page) else { return Vec::new() };

@@ -179,7 +179,7 @@ as large ones. Each fault gets a failing test before it is mended.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-43 | A symbol always lands on the grid, also after the pointer has rested on another symbol | It can land 0.25 to 0.5 mm off, which gives slanted wires | Audit |
+| DRW-43 W | A symbol always lands on the grid, also after the pointer has rested on another symbol | It can land 0.25 to 0.5 mm off, which gives slanted wires | Audit |
 | CHK-41 | Text that prints over other text, a wire or an arrow is a row in Checks, with a jump to it. A contact table keeps clear of an arrow's text too | Nothing says so. DRW-21 is built and keeps labels clear of each other, but a contact table still printed over an arrow's places | Audit |
 | WIR-93 | A wire's number, size and colour are clearly apart in its label, upright as well: 24V-01 and 0.5 can't be read as one number | The number runs into the size, with no gap between `24V-01` and `0.5` | Audit |
 | WIR-94 | A reference arrow says what it carries: its name, such as 24V or 0V, prints beside its places from the start, on screen, in the PDF and in print. The name keeps clear of the wire's number and other text. It can still be switched off | It prints only the places it goes to. The name is a text setting that is off to start with | Audit |

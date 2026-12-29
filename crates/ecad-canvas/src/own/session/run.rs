@@ -30,7 +30,7 @@ pub struct Running {
 
 impl Running {
     /// Looks something up in the command.
-    fn look<T>(&self, f: impl FnOnce(&dyn Interactive) -> T) -> Option<T> {
+    pub(super) fn look<T>(&self, f: impl FnOnce(&dyn Interactive) -> T) -> Option<T> {
         if self.broken.get() {
             return None;
         }

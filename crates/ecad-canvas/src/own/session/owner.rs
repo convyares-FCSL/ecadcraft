@@ -160,6 +160,11 @@ pub trait DocumentOwner: Send {
     fn drag_says(&self, _s: &Session, _uid: u64, _drag: &Drag) -> Option<Says> {
         None
     }
+    /// Where those of the shapes that follow the cursor stand, not yet moved, that belong on the grid. With snap on, a click
+    /// puts them on it.
+    fn drag_on_grid(&self, _uid: u64, _drag: &Drag) -> Vec<Vec2> {
+        Vec::new()
+    }
     /// The marks over drawing `uid`. Asked for every frame, so it must be quick and only look.
     fn overlay(&self, _s: &Session, _uid: u64) -> Vec<Mark> {
         Vec::new()
@@ -394,6 +399,11 @@ impl Session {
     /// What the owner says of a click that puts `drag` down.
     pub(super) fn owner_drag_says(&self, drag: &Drag) -> Option<Says> {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_says(self, uid, drag))).flatten()
+    }
+
+    /// Where the shapes of `drag` stand that belong on the grid.
+    pub(super) fn owner_drag_on_grid(&self, drag: &Drag) -> Vec<Vec2> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_on_grid(uid, drag))).unwrap_or_default()
     }
 
     /// What lengths measured on the drawing in front are read in.

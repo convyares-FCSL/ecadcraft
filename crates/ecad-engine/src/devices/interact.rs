@@ -772,7 +772,7 @@ impl Interactive for Place {
     }
     fn prompt(&self, s: &Session) -> Prompt {
         match &self.stage {
-            Stage::Symbol => prompt("Enter symbol", TEXT_OR_POINT, &["List", "Rotate", "Mirror"], self.offer()),
+            Stage::Symbol => prompt("Enter symbol", TEXT_OR_POINT, &["List", "Rotate", "Mirror"], self.offer()).on_grid(),
             Stage::DeviceSymbol(c) => {
                 let t = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), *c))).unwrap_or_default();
                 prompt(format!("Enter symbol to add to {t}"), Accept::TEXT, &["List"], self.offer())
@@ -790,7 +790,7 @@ impl Interactive for Place {
                 if self.takes_offer() || self.joined_contacts(s).is_some() {
                     keywords.push(CONTACTS);
                 }
-                prompt(format!("Specify insertion point ({what})"), Accept::POINT, &keywords, None)
+                prompt(format!("Specify insertion point ({what})"), Accept::POINT, &keywords, None).on_grid()
             }
             Stage::Device => {
                 let default = self

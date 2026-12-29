@@ -147,6 +147,10 @@ pub struct Prompt {
     /// The base is a rectangle's first corner, so ortho leaves the opposite one alone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub corner: bool,
+    /// The point is where a thing stands that lines are drawn to: with snap on it is always on the grid, whatever is drawn or was
+    /// pointed at beside it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_grid: bool,
     /// A distance from the base is asked for (a radius); a point answers with how far it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub distance: bool,
@@ -197,6 +201,12 @@ impl Prompt {
     pub fn corner(mut self, p: Vec2) -> Self {
         self.corner = true;
         self.base(p)
+    }
+    /// Keeps the point on the grid (`on_grid`).
+    #[must_use]
+    pub fn on_grid(mut self) -> Self {
+        self.on_grid = true;
+        self
     }
     /// Asks for a distance from the base (`distance`).
     pub fn distance(mut self) -> Self {
