@@ -121,7 +121,8 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   the other groups folded), and **+** to add a page after this one. Hover a page button for a
   preview; right-click it for the page's wheel.
 - **The toggles** left of the view: **Grid**, **Snap**, **Ortho** and **Points** (the connection points' rings),
-  lit while on, as in View ▸ Display.
+  lit while on, as in View ▸ Display; and **Join in line**, which wires a symbol you place to the free points it faces
+  ([Wires](wires.md)).
 - **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the
   [theme](drawing.md#themes) (Auto, Light, Dark or Full dark), **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
 - **Moving it:** drag the grip at its left up or down: it docks at the bottom or under the ribbon, or stays

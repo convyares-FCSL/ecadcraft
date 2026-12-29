@@ -7,6 +7,7 @@ mod from_supply;
 pub(crate) mod grab;
 mod heat_rating;
 pub(crate) mod incoming_supply;
+mod join_in_line;
 pub(crate) mod known_loads;
 pub(crate) mod label_form;
 mod label_shows;

@@ -532,7 +532,7 @@ fn outline_checks(doc: &Document, a: ecad_model::AidId, o: &ecad_model::objects:
 }
 
 /// Connection point `t` and, for a terminal's side, its other sides: one point electrically.
-pub(super) fn one_point(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+pub(crate) fn one_point(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
     let Some(term) = doc.connection_points().get(&t) else { return vec![t] };
     if !term.key.as_ref().is_some_and(|k| k.edge().is_some()) {
         return vec![t];

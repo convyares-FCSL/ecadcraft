@@ -1,13 +1,13 @@
-//! What cutting lines at symbols did ([`super::dropped`]), for the replies and in lines for the person.
+//! What cutting lines at symbols ([`super::dropped`]) and joining them in line ([`super::facing`]) did, for the replies and in lines for the person.
 //!
 //! This module reads the document; it changes nothing.
 
-use ecad_model::{Document, Subject};
+use ecad_model::{ConnectionPointId, Document, RouteId, Subject};
 
 use super::commands::through::{Through, ThroughSymbol};
 use super::dropped::Joined;
 use super::words::route_wire_words;
-use crate::devices::commands::place::CutWire;
+use crate::devices::commands::place::{CutWire, InLineWire};
 
 /// The wires `joined` cut, by their names in `doc`, the document before the edit.
 pub fn cut_wires(doc: &Document, joined: &Joined) -> Vec<CutWire> {
@@ -29,6 +29,24 @@ pub fn said(doc: &Document, joined: &Joined) -> Vec<String> {
         many => Some(format!("Wires {} are cut at the symbol.", many.join(", "))),
     };
     cut.into_iter().chain(not_cut(joined)).collect()
+}
+
+/// The wires drawn straight across from a placed symbol, in words; `doc` is the document after the edit.
+pub fn in_line(doc: &Document, lines: &[(RouteId, [ConnectionPointId; 2])]) -> Vec<InLineWire> {
+    let name = |t| crate::terminal_strips::connection_point_words(doc, t);
+    lines
+        .iter()
+        .map(|(route, [from, to])| InLineWire { route: *route, from: *from, to: *to, words: format!("{} to {}", name(*from), name(*to)) })
+        .collect()
+}
+
+/// How many wires were drawn straight across, in a line for the person.
+pub fn in_line_said(wires: usize) -> Option<String> {
+    match wires {
+        0 => None,
+        1 => Some("1 wire joined in line.".into()),
+        n => Some(format!("{n} wires joined in line.")),
+    }
 }
 
 /// What lines just drawn did at the symbols they run through; `doc` is the document after the edit.

@@ -82,6 +82,9 @@ impl<M: Interactive> Interactive for Safe<M> {
     fn begin(&mut self, s: &mut Session) -> R<Step> {
         self.0.begin(s)
     }
+    fn back(&mut self, s: &mut Session) -> bool {
+        self.0.back(s)
+    }
     fn cancelled(&mut self, s: &mut Session) {
         self.0.cancelled(s);
     }

@@ -204,6 +204,7 @@ pub(crate) fn place_project_key(
         let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
         let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
         ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
+        let across = crate::wires::in_line::join_across(p, page, params.join_in_line, &mut plan.ops)?;
         let label = if plan.additional.is_some() {
             format!("Add main symbol to {}", plan.tag)
         } else if device.is_some() {
@@ -242,6 +243,7 @@ pub(crate) fn place_project_key(
             connection_points,
             cut,
             not_cut: ecad_electrical::wires::cut_words::not_cut(&on_wires),
+            joined_in_line: ecad_electrical::wires::cut_words::in_line(p.ledger.document(), &across),
             proposed,
         }))
     })

@@ -614,6 +614,15 @@ fn action_enabled(t: &mut App, a: &actions::Action) -> Result<(), Greyed> {
     }
 }
 
+/// What a button does, where its name alone does not say it: its tip has it, wherever the button stands.
+fn does(run: Run) -> Option<&'static str> {
+    use ecad_engine::pointer::shown::What;
+    match run {
+        Run::Shell(ShellRun::Show(What::Potential)) => Some(tr!("shell.ribbon.show_potential_does")),
+        _ => None,
+    }
+}
+
 /// Whether button `b`'s tool is the one running, or its mode is on.
 fn lit(t: &mut App, b: &Button) -> bool {
     let running = t.cad.session.running.as_ref().map(|r| r.id.to_ascii_lowercase());
@@ -655,8 +664,11 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let on = lit(t, b);
     let key = key_text(b);
     let w = widget(b, key.as_deref(), one_row).enabled(can.is_ok()).on(on);
-    let name = w.name();
+    let mut name = w.name();
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
+    if let Some(does) = does(b.run) {
+        name = format!("{name}\n{does}");
+    }
     let resp = match &can {
         // Its menu opens under the pointer and says what it is: a tip would stand over the menu.
         Ok(()) if matches!(b.run, Run::Shell(ShellRun::Mode(m)) if crate::shell::toggles::has_popout(m)) => resp,
@@ -818,8 +830,9 @@ fn other_tools(g: &Group) -> Vec<&'static actions::Action> {
 /// The height of a row of a group's panel, and what stands either side of its icon and its key.
 const PANEL_ROW: f32 = 28.0;
 
-/// One row of a group's panel: its icon, its label and its key, greyed with why when it can't run. True when clicked.
-fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, can: &Result<(), Greyed>, on: bool) -> bool {
+/// One row of a group's panel: its icon, its label and its key, greyed when it can't run. Its tip says what it `does`, where
+/// that is given, and why it is greyed. True when clicked.
+fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, does: Option<&str>, can: &Result<(), Greyed>, on: bool) -> bool {
     let s = ecad_widgets::SHELL;
     let sense = if can.is_ok() { egui::Sense::click() } else { egui::Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), PANEL_ROW), sense);
@@ -837,11 +850,10 @@ fn panel_row(ui: &mut egui::Ui, icon: Icon, label: &str, key: Option<&str>, can:
         let at = pos2(r.right() - space::S, r.center().y);
         ui.painter().text(at, egui::Align2::RIGHT_CENTER, k, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
     }
-    if let Err(why) = can {
-        resp.on_hover_text(why.0.as_str());
-        return false;
-    }
-    resp.clicked()
+    let why = can.as_ref().err().map(|why| why.0.as_str());
+    let tip: Vec<&str> = does.into_iter().chain(why).collect();
+    let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip.join("\n")) };
+    can.is_ok() && resp.clicked()
 }
 
 /// The panel a caption opens under `at`: the group's buttons that `shown` leaves off the row, each button's own list, then
@@ -885,7 +897,8 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
                     ui.separator();
                     ui.add_space(space::XS);
                 }
-                if panel_row(ui, icon, label, key.as_deref(), can, on) {
+                let does = if let Ask::Run(run) = ask { does(run) } else { None };
+                if panel_row(ui, icon, label, key.as_deref(), does, can, on) {
                     asks.push(ask);
                     close = true;
                 }
@@ -971,6 +984,7 @@ impl App {
 
     /// Whether shell button `s` can run now, and why not.
     fn shell_run_enabled(&mut self, s: ShellRun) -> Result<(), Greyed> {
+        use ecad_engine::pointer::shown::What;
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
@@ -990,11 +1004,12 @@ impl App {
             ShellRun::ReportPage(r) => need(open).and_then(|()| self.report_page_enabled(r)),
             ShellRun::Fit
             | ShellRun::Filters
-            | ShellRun::Show(_)
+            | ShellRun::Show(What::OpenEnds | What::Symbols | What::Nothing)
             | ShellRun::SheetSettings
             | ShellRun::TitleBlocks
             | ShellRun::Calculations(_)
             | ShellRun::TableExport(_) => need(open),
+            ShellRun::Show(What::Potential) => need(open).and_then(|()| self.can_show_potential()),
             ShellRun::ImportList(_) | ShellRun::Labels => need(open),
             ShellRun::TableAddPage => need(open),
             ShellRun::TableUpdatePage => {

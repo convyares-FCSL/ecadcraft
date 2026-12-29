@@ -170,6 +170,27 @@ impl Body {
         &self.points
     }
 
+    /// The box round its shapes and its connection points, texts left out.
+    pub(crate) fn corners(&self) -> Option<(Pt, Pt)> {
+        self.corners
+    }
+
+    /// The way straight out of the symbol at point `i`, level or upright: against its lead, or without one out of the side of
+    /// the box it is on. `None` when neither says.
+    pub(crate) fn way_out(&self, i: usize) -> Option<Pt> {
+        let square = |u: Pt| (u.x.abs() < 1e-6 || u.y.abs() < 1e-6).then(|| Pt::new(u.x.round(), u.y.round()));
+        if let Some([first, rest @ ..]) = self.leads.get(i).map(Vec::as_slice)
+            && rest.iter().all(|u| u.near(*first, 1e-6))
+        {
+            return square(Pt::new(-first.x, -first.y));
+        }
+        let (p, (lo, hi)) = (*self.points.get(i)?, self.corners?);
+        let sides =
+            [(p.x - lo.x, Pt::new(-1.0, 0.0)), (hi.x - p.x, Pt::new(1.0, 0.0)), (p.y - lo.y, Pt::new(0.0, -1.0)), (hi.y - p.y, Pt::new(0.0, 1.0))];
+        let mut on = sides.into_iter().filter(|(d, _)| d.abs() <= ON_WIRE).map(|(_, u)| u);
+        on.next().filter(|_| on.next().is_none())
+    }
+
     /// Whether a line that leaves point `i` in direction `u` runs into the symbol.
     fn inside(&self, i: usize, u: Pt) -> bool {
         // All of a line is outside a symbol with one point: there is nothing it could bridge.

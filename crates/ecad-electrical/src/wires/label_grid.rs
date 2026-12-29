@@ -1,6 +1,7 @@
 //! Cells for laying out a page's labels: the page's lines, its devices and the labels placed so
 //! far, each kept under the cells its box covers, so trying a place for a label looks only at
-//! what lies near it ([`crate::wires::labels`], [`crate::panel::labels`]). Built for one layout and dropped after it.
+//! what lies near it ([`crate::wires::labels`], [`crate::panel::labels`]). Built for one layout and dropped after it;
+//! [`crate::wires::facing`] files a page's symbols and lines in the same way.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};

@@ -67,30 +67,30 @@
 > di 1000,0 1010,5
   said: Command: DIST
   prompt: "Specify first point:"
-  band: [line #0 a 1000,0 b 1010,5]
+  measured line: [1000,0; 1010,5]
   last point: 1010,5
 > 
   prompt: null
-  band: []
+  measured line: []
 > di 1000,0 m 1010,0
   said: Command: DIST
   prompt: "Specify next point or [Undo/Total] <Total>:"
-  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 0,0]
+  measured line: [1000,0; 1010,0; 0,0]
   last point: 1010,0
 > 1010,10
-  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1010,10; line #0 a 1010,10 b 0,0]
+  measured line: [1000,0; 1010,0; 1010,10; 0,0]
   last point: 1010,10
 > u
-  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 0,0]
+  measured line: [1000,0; 1010,0; 0,0]
 > 1020,0
-  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1020,0; line #0 a 1020,0 b 0,0]
+  measured line: [1000,0; 1010,0; 1020,0; 0,0]
   last point: 1020,0
 > t
   prompt: "Specify first point:"
-  band: [line #0 a 1000,0 b 1010,0; line #0 a 1010,0 b 1020,0]
+  measured line: [1000,0; 1010,0; 1020,0]
 > 
   prompt: null
-  band: []
+  measured line: []
 > line 0,0
   said: Command: LINE
   prompt: "Specify next point or [Undo]:"
@@ -99,12 +99,14 @@
 > 'di 1,1 4,5
   said: >>DIST
   prompt: "Specify first point:"
-  band: [line #0 a 1,1 b 4,5]
+  band: []
+  measured line: [1,1; 4,5]
   last point: 4,5
 > 
   said: Resuming LINE command.
   prompt: "Specify next point or [Undo]:"
   band: [line #0 a 0,0 b 0,0]
+  measured line: []
 > 9,9
   band: [line #0 a 9,9 b 0,0]
   last point: 9,9
