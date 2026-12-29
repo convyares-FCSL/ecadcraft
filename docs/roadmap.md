@@ -653,8 +653,8 @@ A control circuit proved before anyone builds it. Does the emergency stop drop b
 right input? It runs on the page itself, and changes nothing in the project. It starts from the page written in 0.4.0 (SIM-1) and from
 library symbols that say how they work.
 
-**First:** SIM-2 and SIM-3 on one circuit, a motor with its emergency stop, end to end; then the rest. Running a PLC program, or a link to
-TwinCAT or PLCSIM, is not part of it.
+**First:** SIM-2 and SIM-3 on one circuit, a motor with its emergency stop, end to end; then the rest. A link to a real PLC program
+comes after it, in 0.7.2.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
@@ -716,6 +716,19 @@ will: DRW-24, DRW-16, REP-30 and PLC-15 in 0.5.1, SIM-7 and SIM-11 in 0.6.0, CHK
 in 0.7.1. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
 FIL-55 are done; they are what is left of [the format release](archive/plans/release-0.2.8.md). A damaged file already opens read-only at
 what is sound (FIL-12).
+
+## Release 0.7.2: the drawing and the PLC program together
+
+A stretch goal, after the simulation. The PLC program runs in its own software, and the simulated drawing plays the machine it is wired to. ECADCraft never writes to a PLC a
+person has not approved by name for tests, and no address or login goes in the project file. SIM-13 comes first, as the others use it.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| SIM-13 | **The simulation worked from outside:** its PLC outputs set and its PLC inputs read, digital and analogue, by the variable name each channel has. A channel with no name is listed | Not built | Owner |
+| SIM-14 | **OPC UA, built in:** ECADCraft connects to the PLC's own server. Design first. The libraries found are MPL-2.0, so the owner's yes to the licence comes first | Not built | Owner |
+| SIM-15 | **ADS for TwinCAT, as a plugin:** the same names, read and written as an operator panel does | Not built | Owner |
+| SIM-16 | **The drawing's PLC in TwinCAT:** the nodes and slots of the project written out as its I/O, so that a simulated scan finds them and they are linked as real ones are. To try first: whether one computer is enough, and whether a scan finds them. Goes with PLC-16 | Not built | Owner |
+| SIM-17 | **The machine itself, from a plant simulation:** it reads the motors and valves and gives the sensors back | Not built | Owner |
 
 ## Deferred
 
