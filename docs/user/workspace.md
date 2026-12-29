@@ -73,13 +73,8 @@ remembered. Drag the inner edge of a side's cards to make them wider or narrower
   place and its fold under the new tag. A click goes to the device's first symbol and selects its symbols
   on that page; a device on no page, or drawn in part, is placed from here by click or drag
   ([Devices](devices.md#place-a-device-from-the-devices-list)). **Project →** opens the list in Devices ▸ Devices ([Devices](devices.md)).
-- **Symbol library** lists every symbol grouped by type (Basic, Contacts, Protection, Sensors, Actuators,
-  Connectors, PLC, Other), each heading with its count; one type is unfolded at a time. **Find a symbol** searches by
-  name, key, alias, type or tag letter and unfolds every type with a match. The **Built-in** and **Project** chips
-  under it show or hide the built-in symbols and the project's own (their newest versions; one given no type is
-  under Other). Enter in the search starts placing the first match shown. A tile shows the symbol, its name (the whole name on hover) and where it comes from; a click,
-  or Enter on the tile with the keyboard, starts placing it, as choosing it in the Place picker does. Tab reaches
-  the search, the chips, the headings and the tiles; the arrows move between tiles.
+- **Symbol library** lists every symbol in the group of its kind, each heading with its count at the right. How it is searched,
+  its favourites and what a right-click offers are in [Library](library.md#the-symbol-library-panel).
 - **History** shows the pending revision, branches, changes and named versions
   ([History](history.md)).
 

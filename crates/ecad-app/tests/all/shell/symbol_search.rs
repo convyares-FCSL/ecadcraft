@@ -81,14 +81,14 @@ fn enter_with_no_match_leaves_nothing_on_the_cursor() {
             h.state_mut().open_picker();
             h.run_steps(3);
         }
-        h.state_mut().shell.tools.placing.query.clear();
+        h.state_mut().shell.tools.placing.list.query.clear();
         search(&mut h, "zzz");
         assert_eq!(h.state().picker_shown(), Shown::Open, "the picker stays open");
         assert_eq!(placed_symbol(&h), None);
         assert_eq!(on_the_cursor(&mut h), (false, 0), "chosen before: {chosen}");
         // A symbol chosen after it is placed as ever.
         h.state_mut().open_picker();
-        h.state_mut().shell.tools.placing.query.clear();
+        h.state_mut().shell.tools.placing.list.query.clear();
         h.run_steps(3);
         search(&mut h, "fuse");
         assert!(on_the_cursor(&mut h).0);

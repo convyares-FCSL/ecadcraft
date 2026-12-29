@@ -179,8 +179,8 @@ pub enum SymbolDefaultError {
 }
 
 crate::word_enum! {
-    /// What kind of symbol it is: the type the Symbol library groups it under and Find symbol matches by its word.
-    /// Every built-in symbol has one of the first seven; `Other` is for a person's symbol that fits none of them.
+    /// What kind of symbol a project's symbol is: the type the symbol lists group it by. `Basic` says no more than none given:
+    /// the symbol is then listed with the built-in it was drawn from. `Other` is for one that fits none of the types.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum SymbolFamily {
         Basic,

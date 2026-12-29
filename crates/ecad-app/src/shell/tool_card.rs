@@ -151,14 +151,6 @@ pub(crate) struct ToolCard<'a> {
     pub confirm: bool,
 }
 
-/// What the lines are given to stand in.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Lines {
-    pub width: f32,
-    /// The height the person gave them; `None`: as they need.
-    pub height: Option<f32>,
-}
-
 /// What was pressed on the card itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pressed {
@@ -195,11 +187,11 @@ impl App {
         let confirm = !prompt.accept.point && !connector;
         let width = if own { WIDE } else { NARROW };
         let card = ToolCard { tool: &tool, icon, title: &title, name, width, confirm };
-        let pressed = self.tool_card(ui, &card, |t, ui, lines| match picker {
+        let pressed = self.tool_card(ui, &card, |t, ui, height| match picker {
             Shown::Open => {
                 // The search is the question.
                 t.shell.tools.card.says_question = true;
-                t.picker(ui, lines);
+                t.picker(ui, height);
                 t.asked(ui, &prompt, &[], false);
             }
             Shown::Chip => {
@@ -293,8 +285,8 @@ impl App {
         self.intent_title()
     }
 
-    /// Draw `card` with its `lines` where the person has it. What was pressed on it: Enter, or what ends the tool.
-    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui, Lines)) -> Option<Pressed> {
+    /// Draw `card` with its `lines` where the person has it; they are given the height the person made them, if any. What was pressed on it: Enter, or what ends the tool.
+    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui, Option<f32>)) -> Option<Pressed> {
         let (page, slots) = (self.shell.page_rect?, self.shell.slots?);
         let ctx = ui.ctx().clone();
         let kept = self.shell.state.tool_card.clone();
@@ -330,7 +322,7 @@ impl App {
                         if let Some(h) = height {
                             ui.set_min_height(h);
                         }
-                        lines(self, ui, Lines { width: inner, height });
+                        lines(self, ui, height);
                     });
                 });
                 if card.confirm

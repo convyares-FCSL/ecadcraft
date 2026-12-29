@@ -106,12 +106,8 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
     }
     // The project's own symbols, before the built-ins.
     if let Some(doc) = doc {
-        let ql = q.to_lowercase();
         for v in symbols::project::project_symbols(doc) {
-            let Some(key) = v.key() else { continue };
-            if !ql.is_empty() && !v.def.name.to_lowercase().contains(&ql) && !key.to_lowercase().contains(&ql) {
-                continue;
-            }
+            let Some(key) = v.key().filter(|_| symbols::project::search_finds(v.def, &q)) else { continue };
             out.push(Row {
                 text: tr!(
                     "library.search.key_name_project_v_seq_symbol",

@@ -434,8 +434,8 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
         d.bridges = joined_inside(&c.points, &comes.bridges, derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin));
     }
     if seq == 1 && d.defaults.family.is_none() {
-        // A copy of a built-in takes its starter's type when it is made.
-        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.family);
+        // A copy of a built-in takes the type of its starter's group when it is made.
+        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).and_then(|s| s.group.family());
     }
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
@@ -810,8 +810,8 @@ pub struct SymbolPlan {
     pub left: usize,
 }
 
-/// `symbolnew`: version 1 of a new project symbol, copied from definition `from` (a built-in the
-/// project need not have placed) when given, so the copy remembers where it came from.
+/// `symbolnew`: version 1 of a new project symbol, copied from definition `from` (a symbol of
+/// the project, or a built-in it need not have placed) when given, so the copy is the same kind of thing.
 ///
 /// # Errors
 /// The first rule the content breaks, or a `from` that names no definition.
@@ -820,7 +820,9 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
     let comes = match from {
         None => Comes::default(),
         Some(f) => match doc.definitions().get(&f) {
-            Some(d) => Comes::of(d, d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS)),
+            // A project's symbol passes on the built-in it was drawn from.
+            Some(d) if symbols::project::is_project_symbol(d) => Comes::of(d, d.derived_from.clone()),
+            Some(d) => Comes::of(d, d.origin.clone()),
             None => {
                 let s = symbols::catalogue::STARTERS
                     .iter()

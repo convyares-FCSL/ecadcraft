@@ -189,7 +189,7 @@ fn plc_slot_places_a_plc_slot() {
     let (_dir, mut h) = schematic(&Deltas::default());
     crate::shell::on_the_demo::ribbon(&mut h, "PLC slot");
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("place"));
-    assert_eq!(h.state().shell.tools.placing.query, "plc", "the picker shows the PLC slots");
+    assert_eq!(h.state().shell.tools.placing.list.query, "plc", "the picker shows the PLC slots");
     assert!(on_screen(&h).iter().any(|b| b.starts_with("PLC digital input slot")), "{:?}", on_screen(&h));
 }
 

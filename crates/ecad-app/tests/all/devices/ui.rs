@@ -46,14 +46,14 @@ fn zoom(h: &mut H) {
 fn every_starter_symbol_on_one_page() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
-    // The 20 device symbols of the Basic family; tagless symbols such as the continuation are not
-    // devices, and the other families have their own tests.
+    // The 20 device symbols of the catalogue's first block; tagless symbols such as the continuation are not
+    // devices, and the other blocks have their own tests.
     let devices = ecad_electrical::symbols::catalogue::STARTERS
         .iter()
         // Level starters join strips as positions (tested in `levels_contracts`).
         .filter(|s| {
             s.kind != ecad_electrical::symbols::Kind::Tagless
-                && s.family == ecad_model::SymbolFamily::Basic
+                && (s.id.0 >> 8) & 0xff == 0
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key)
         });
     for (i, s) in devices.enumerate() {

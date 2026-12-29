@@ -193,8 +193,9 @@ pub struct ToolStrip {
     pub intent_text: String,
     /// The symbol picker while placing, and the folded chip's text last frame (tests).
     pub placing: crate::shell::placing::State,
-    /// The Symbol library card's search, source chips, open family and focused tile.
-    pub symbol_library: crate::shell::symbol_library::SymbolLibrary,
+    /// The Symbol library card's view of the list of symbols, and the project's symbols for every view of it.
+    pub symbol_library: crate::shell::symbol_library::SymbolList,
+    pub symbols: crate::shell::symbol_library::ProjectSymbols,
     pub chip_text: String,
     /// The connector builder's answers while Device ▸ Connector runs.
     pub builder: crate::shell::connector::State,

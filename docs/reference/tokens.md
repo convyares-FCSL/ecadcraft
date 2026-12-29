@@ -271,6 +271,7 @@ Tool icons echo the schematic.
 | `icon.sun` | Light theme | A ring with eight rays (the light/dark switch) |
 | `icon.help` | Help | A question mark in a ring (the top bar) |
 | `icon.folder` | Page group | A folder with a tab (a page group in the well) |
+| `icon.star` | Favourites | A five-pointed star |
 | `icon.chevrons_left` | Previous group | Two chevrons (the page well) |
 | `icon.chevrons_right` | Next group | Two chevrons (the page well) |
 | `icon.fit` | Fit | Four corner marks (the view group) |

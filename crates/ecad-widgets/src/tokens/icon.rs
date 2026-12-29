@@ -130,6 +130,8 @@ pub enum Icon {
     Help,
     /// Page group: a folder with a tab (a page group in the well).
     Folder,
+    /// Favourites: a five-pointed star.
+    Star,
     /// Previous group: two chevrons (the page well).
     ChevronsLeft,
     /// Next group: two chevrons (the page well).
@@ -192,7 +194,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 89] = [
+    pub const ALL: [Icon; 90] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -253,6 +255,7 @@ impl Icon {
         Icon::Sun,
         Icon::Help,
         Icon::Folder,
+        Icon::Star,
         Icon::ChevronsLeft,
         Icon::ChevronsRight,
         Icon::Fit,
@@ -347,6 +350,7 @@ impl Icon {
             Icon::Sun => "Light theme",
             Icon::Help => "Help",
             Icon::Folder => "Page group",
+            Icon::Star => "Favourites",
             Icon::ChevronsLeft => "Previous group",
             Icon::ChevronsRight => "Next group",
             Icon::Fit => "Fit",

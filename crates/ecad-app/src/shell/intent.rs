@@ -248,10 +248,10 @@ impl App {
             return (ecad_widgets::tokens::Icon::Move, crate::text::label(title).to_string());
         }
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase()).unwrap_or_default();
-        if tool == "place"
-            && let Some(sym) = self.shell.tools.placing.symbol.map(ecad_electrical::symbols::catalogue::starter)
-        {
-            return (ecad_widgets::tokens::Icon::Pin, crate::text::label(sym.name).to_string());
+        let placing = &self.shell.tools.placing;
+        if tool == "place" && (placing.own.is_some() || placing.symbol.is_some()) {
+            let symbol = placing.symbol.map(ecad_electrical::symbols::catalogue::starter);
+            return (ecad_widgets::tokens::Icon::Pin, crate::shell::placing::placed_name(placing.own.as_ref(), symbol).to_string());
         }
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {

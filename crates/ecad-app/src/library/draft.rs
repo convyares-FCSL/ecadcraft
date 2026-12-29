@@ -97,8 +97,12 @@ pub struct Draft {
     /// A device of it works one way round only: Checks reports one whose + and - are swapped.
     #[serde(default)]
     pub has_polarity: bool,
-    /// A new symbol drawn from a built-in (hex definition ID): `symbolnew {from}`, so the copy
-    /// records `derived_from`.
+    /// The type and the search words of the symbol it was opened from, saved as they were.
+    #[serde(default)]
+    pub family: String,
+    #[serde(default)]
+    pub aliases: String,
+    /// A new symbol drawn from another (hex definition ID): `symbolnew {from}`, so the copy is the same kind of thing.
     #[serde(default)]
     pub from: Option<String>,
     pub shape: Shape,
@@ -306,6 +310,8 @@ impl Draft {
             rating: get(ecad_model::SymbolDefault::Rating),
             part: c.defaults.join == Some(ecad_model::Join::Part),
             has_polarity: c.defaults.has_polarity,
+            family: get(ecad_model::SymbolDefault::Family),
+            aliases: get(ecad_model::SymbolDefault::Aliases),
             shape: Shape { graphics: c.graphics.clone(), points: c.points.clone(), slots: c.slots.clone(), offers: Vec::new() },
             ..Draft::default()
         };
@@ -702,7 +708,14 @@ impl Draft {
     /// The defaults it saves.
     fn defaults(&self) -> BTreeMap<String, String> {
         let mut d = BTreeMap::new();
-        for (k, v) in [("key", &self.key), ("prefix", &self.prefix), ("description", &self.description), ("rating", &self.rating)] {
+        for (k, v) in [
+            ("key", &self.key),
+            ("prefix", &self.prefix),
+            ("description", &self.description),
+            ("rating", &self.rating),
+            ("family", &self.family),
+            ("aliases", &self.aliases),
+        ] {
             if !v.trim().is_empty() {
                 d.insert(k.to_string(), v.trim().to_string());
             }

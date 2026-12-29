@@ -84,6 +84,7 @@ pub fn shapes(rect: Rect, icon: Icon, ink: Color32) -> Vec<Shape> {
         Icon::Sun => shell::sun(&mut pen),
         Icon::Help => shell::help(&mut pen),
         Icon::Folder => shell::folder(&mut pen),
+        Icon::Star => shell::star(&mut pen),
         Icon::ChevronsLeft => shell::chevrons_left(&mut pen),
         Icon::ChevronsRight => shell::chevrons_right(&mut pen),
         Icon::Fit => shell::fit(&mut pen),
