@@ -107,7 +107,7 @@ moves along its own part. The short piece from the joint down to the pin belongs
 a longer line; drawn as a line by itself, it names one of the two. A slash takes the core that runs where it crosses the line.
 
 **What it cannot list:** a net has one wire fewer than its points. Where two cables' cores both run between the same two of its
-points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there.
+points, or cables join its points in a ring, one of the cores is listed to another point of the net, or its cable is refused there. Checks says which: [Line missing from the wire list](checks/cables.md#line-missing-from-the-wire-list).
 
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
 it.
