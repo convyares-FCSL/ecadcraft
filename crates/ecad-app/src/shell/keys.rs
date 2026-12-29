@@ -17,8 +17,18 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 use crate::shell::keymap;
 
 /// The workspaces' binding ids, in switcher order.
-const WORKSPACE_KEYS: [&str; 9] =
-    ["workspace.1", "workspace.2", "workspace.3", "workspace.4", "workspace.5", "workspace.6", "workspace.7", "workspace.8", "workspace.9"];
+const WORKSPACE_KEYS: [&str; 10] = [
+    "workspace.1",
+    "workspace.2",
+    "workspace.3",
+    "workspace.4",
+    "workspace.5",
+    "workspace.6",
+    "workspace.7",
+    "workspace.8",
+    "workspace.9",
+    "workspace.10",
+];
 
 use crate::shell::app::App;
 use crate::shell::cards::Column;

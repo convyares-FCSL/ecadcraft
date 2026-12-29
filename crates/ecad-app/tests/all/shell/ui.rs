@@ -121,10 +121,10 @@ fn keys(h: &mut Harness<'static, App>, m: Modifiers, k: Key) {
 
 /// Ctrl and the workspace's number: its place in the switcher.
 fn ctrl_workspace(h: &mut Harness<'static, App>, w: Workspace) {
-    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0];
     let i = Workspace::ALL.iter().position(|x| *x == w).unwrap_or_default();
     keys(h, Modifiers::COMMAND, numbers[i]);
-    assert_eq!(h.state().shell_state().workspace, w, "Ctrl+{} is {w:?}", i + 1);
+    assert_eq!(h.state().shell_state().workspace, w, "Ctrl+{} is {w:?}", (i + 1) % 10);
 }
 
 /// The pointer over the middle of the main view.
@@ -139,11 +139,10 @@ fn workspaces_left_tabs_and_the_text_panel() {
     let mut h = shell_harness();
     assert_eq!(h.state().shell_state().workspace, Workspace::Draw);
     assert!(h.query_by_label("Device (A)").is_some(), "a schematic page's tools in Draw");
-    let numbers = [Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num1];
+    let numbers = [Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0, Key::Num1];
     for (i, k) in numbers.into_iter().enumerate() {
         keys(&mut h, Modifiers::COMMAND, k);
-        // The tenth has no key.
-        let w = Workspace::ALL[(i + 1) % 9];
+        let w = Workspace::ALL[(i + 1) % 10];
         assert_eq!(h.state().shell_state().workspace, w);
         assert_eq!(h.query_by_label("Device (A)").is_some(), w == Workspace::Draw, "{w:?}");
     }

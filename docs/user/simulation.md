@@ -5,8 +5,7 @@ a supply away, and see what is live and what stops. It finds mistakes in the log
 
 It is not an exact picture of the electricity. [What it does not do](#what-it-does-not-do) says where it stops.
 
-Choose **Simulation** in the workspace switcher. It shows the same pages as Draw, with the Browser and the bottom bar as they are. It
-has no key, because Ctrl+0 already gives the interface its own size again.
+Choose **Simulation** in the workspace switcher (Ctrl+8). It shows the same pages as Draw, with the Browser and the bottom bar as they are.
 
 **Live** is the page with the circuit working on it. **Manage** has [the settings](#settings), [every test](#the-tests-of-a-project) and
 [what came of them](#results).

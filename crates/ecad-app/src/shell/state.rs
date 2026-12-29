@@ -22,8 +22,7 @@ pub const MAX_PAGES: usize = 4096;
 pub(crate) const COMPANION_RATIO: f32 = 0.5;
 
 /// The workspaces: one per job, each a focused space with its own ribbon tabs. The switcher
-/// lists them under four headings ([`WorkspaceGroup`]) in this order, and Ctrl+1 to Ctrl+9 follow
-/// it for the first nine; the tenth has no key, as Ctrl+0 gives the interface its own size again.
+/// lists them in this order, and Ctrl+1 to Ctrl+9 follow it; Ctrl+0 is the tenth.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Workspace {
     /// Schematic, single-line and generated pages, and drawings made from 3D: the book's pages.
@@ -70,7 +69,7 @@ impl WorkspaceGroup {
 }
 
 impl Workspace {
-    /// In switcher order, which is the order of the work (Ctrl+1 to Ctrl+9 for the first nine).
+    /// In switcher order, which is the order of the work (Ctrl+1 to Ctrl+9, then Ctrl+0).
     pub const ALL: [Workspace; 10] = [
         Workspace::Draw,
         Workspace::Devices,
@@ -79,9 +78,9 @@ impl Workspace {
         Workspace::Wiring,
         Workspace::Panels,
         Workspace::Calculations,
+        Workspace::Simulation,
         Workspace::Library,
         Workspace::Release,
-        Workspace::Simulation,
     ];
 
     /// Its name on the tile and in the switcher.

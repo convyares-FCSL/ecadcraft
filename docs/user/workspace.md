@@ -24,9 +24,9 @@ From the left:
 
 ## The workspaces
 
-The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 go to the workspaces in its
-order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Library** and
-**Release**. The tenth, **Simulation**, has no key. Each line in the switcher says what the workspace is for and names its tabs.
+The **Workspace** tile at the left of the ribbon opens the switcher; Ctrl+1 to Ctrl+9 and Ctrl+0 go to the workspaces in its
+order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **Calculations**, **Simulation**,
+**Library** and **Release**. Each line in the switcher says what the workspace is for and names its tabs.
 
 | Workspace | Shows |
 | --- | --- |

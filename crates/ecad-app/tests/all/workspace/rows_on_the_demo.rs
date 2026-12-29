@@ -33,12 +33,12 @@ fn picked_devices(h: &H) -> Vec<DeviceId> {
     h.state().panel.devices.table.selection.keys().iter().copied().collect()
 }
 
-/// A relay of the demo with symbols on a drawing page, wired and on the panel.
+/// The contactor -K01 of the demo, with symbols on drawing pages, wired and on the panel.
 fn relay(h: &mut H) -> DeviceId {
     let d = doc(h);
     *d.devices()
         .iter()
-        .filter(|(_, x)| matches!(x.device_type, ecad_model::DeviceType::Switching(_)) && x.main.is_some())
+        .filter(|(_, x)| matches!(x.device_type, ecad_model::DeviceType::Switching(_)) && x.main.is_some() && x.tag() == Some("-K01"))
         .map(|(c, _)| c)
         .find(|c| {
             let roles: Vec<Role> = d.representations_of(Subject::Device(**c)).map(|(_, r)| r.role).collect();

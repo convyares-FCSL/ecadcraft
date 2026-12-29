@@ -2,7 +2,7 @@
 //!
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
 //!   help, the version and the window's buttons ([`title_bar`]);
-//! - the ribbon under it: the workspace tile and its switcher (ten workspaces, Ctrl+1 to Ctrl+9 for the first nine),
+//! - the ribbon under it: the workspace tile and its switcher (ten workspaces, Ctrl+1 to Ctrl+9 and Ctrl+0),
 //!   the workspace's tabs with Search commands (Ctrl+Space) at the right, and the tools in captioned
 //!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
 //!   kept in [`tool_strip`];
@@ -545,7 +545,7 @@ impl App {
         ListsView::of(self.shell.state.workspace, self.shell.state.tab())
     }
 
-    /// A workspace chosen by the person (the switcher, Ctrl+1 to Ctrl+9): Draw and Panels each show
+    /// A workspace chosen by the person (the switcher, Ctrl+1 to Ctrl+9, Ctrl+0): Draw and Panels each show
     /// their own kind of page, the last one shown there, else the book's first, else their empty screen.
     pub fn choose_workspace(&mut self, w: Workspace) {
         self.enter(w);

@@ -6,7 +6,7 @@ placed, so a project never depends on a library file.
 
 ## The Library workspace
 
-**Library** in the workspace switcher (Ctrl+8) opens the browser.
+**Library** in the workspace switcher (Ctrl+9) opens the browser.
 
 - **Tabs** in the ribbon: **Symbols**, **Parts**, **Title blocks** and **Images**. Title blocks are described in
   [Pages](pages.md), images in [Images](images.md).

@@ -7,7 +7,7 @@ nothing. To issue a revision with its PDF and lists, use a release ([releases.md
 
 ## Release ▸ Publish
 
-Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
+Choose **Release** in the workspace switcher (Ctrl+0); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
 
 - **The ribbon**: **Tick all** ticks every page again; **Changed only** ticks the pages that are not as they were in the last
   revision issued: those with a change on them, those added since, and each report whose content now differs (every

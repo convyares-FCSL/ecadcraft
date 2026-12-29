@@ -3,7 +3,7 @@
 //! captions under them. Its contents are data ([`crate::commands::ribbon`]).
 //!
 //! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
-//!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9).
+//!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9, then Ctrl+0).
 //! - **Tabs:** the workspace's tabs; in Draw the first one is named after the open page's type.
 //! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
 //!   place, greyed, and its hover says why. What is not built is not shown.
@@ -292,8 +292,7 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
                 // Its tabs, as the ribbon names them (View is every workspace's, so it is left out).
                 let tabs: Vec<&str> = w.tabs().iter().filter(|t| **t != Tab::View).map(|t| tab_label(*t, *w, PageType::Schematic)).collect();
                 bar::text_at(ui, x, r.top() + 47.0, &tabs.join(" \u{b7} "), ui_type::SMALL, col(s.text_3));
-                if crate::shell::keymap::entry(&format!("workspace.{}", i + 1)).is_some() {
-                    let key = tr!("shell.ribbon.ctrl_n", n = (i + 1).to_string());
+                if let Some(key) = crate::shell::keymap::first_words(&format!("workspace.{}", i + 1)) {
                     keycap(ui, pos2(r.right() - space::M, r.center().y), &key, true);
                 }
                 if resp.clicked() {
