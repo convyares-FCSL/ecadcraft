@@ -122,27 +122,11 @@ impl ShowText {
         Ok(Step::Continue)
     }
 
-    /// The texts on the line a click named: a line beside a symbol may hold two.
-    fn texts_of(of: TextOf, symbol: bool) -> &'static [ShownText] {
-        match of {
-            _ if !symbol => &[ShownText::LocationLabel],
-            TextOf::Tag => &[ShownText::Tag],
-            TextOf::ConnectionPoint(_) => &[ShownText::PointLabel],
-            TextOf::Name => &[ShownText::ContinuationName],
-            TextOf::Places | TextOf::Reference => &[ShownText::Reference],
-            TextOf::ManufacturerPartNo => &[ShownText::Manufacturer, ShownText::ManufacturerPartNo],
-            TextOf::LocationAndFunction => &[ShownText::DeviceLocation, ShownText::Function],
-            TextOf::ChannelNo => &[ShownText::ChannelNumber],
-            TextOf::Caption => &[ShownText::ManufacturerPartNo],
-            TextOf::Description | TextOf::Slot(_) | TextOf::Rating | TextOf::Address | TextOf::ChannelText => &[ShownText::Description],
-        }
-    }
-
     fn change(&self, s: &mut Session, picked: Picked) -> R<Step> {
         let (rep, component, page, kinds, show) = match picked {
             Picked::Wire { wire, on_number } => return Self::change_number(s, wire, on_number),
             Picked::Text { rep, of, component, symbol, shown, page } => {
-                (rep, component, page, Self::texts_of(of, symbol), if shown { ShowAs::No } else { ShowAs::Yes })
+                (rep, component, page, ecad_electrical::devices::hover::texts_of(of, symbol), if shown { ShowAs::No } else { ShowAs::Yes })
             }
             Picked::Symbol { tag_hidden: false, .. } => return Err(other(NOTHING_HIDDEN)),
             Picked::Symbol { rep, component, page, .. } => (rep, Some(component), page, &[ShownText::Tag][..], ShowAs::Yes),

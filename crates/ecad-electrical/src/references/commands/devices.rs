@@ -161,10 +161,10 @@ pub fn plan_mirrormove(doc: &Document, c: DeviceId, at: Option<Pt>, placement: O
     if before.as_deref() == Some(after.as_str()) {
         return Ok(Mirrored { ops: Vec::new(), mirror: Some(after), message: String::new() });
     }
-    let words = match after.as_str() {
-        "off" => "is hidden".to_string(),
-        w if w.starts_with("at ") => "is moved".to_string(),
-        w => format!("is placed {w}"),
+    let words = match <ContactMirror as ecad_model::Word>::parse(&after) {
+        Some(ContactMirror::Off) => "is hidden".to_string(),
+        Some(_) => format!("is placed {after}"),
+        None => "is moved".to_string(),
     };
     let message = format!("{}'s contact table {words}.", crate::devices::tags::tag_words(doc, c));
     let who = crate::devices::tags::tag_words(doc, c);

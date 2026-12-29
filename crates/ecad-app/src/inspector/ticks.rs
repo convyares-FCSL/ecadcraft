@@ -24,10 +24,10 @@ pub(crate) fn name(text: ShownText) -> &'static str {
         ShownText::Reference => tr!("inspector.texts.reference"),
         ShownText::PointLabel => tr!("inspector.layout_tab.pin_labels"),
         ShownText::ContinuationName => tr!("inspector.texts.reference_name"),
-        ShownText::Manufacturer => crate::text::label("Manufacturer"),
+        ShownText::Manufacturer => tr!("checks.which.field_manufacturer"),
         ShownText::ManufacturerPartNo => crate::text::label(ecad_model::objects::fields::FieldId::ManufacturerPartNo.label()),
-        ShownText::DeviceLocation => crate::text::label("Location"),
-        ShownText::Function => crate::text::label("Function"),
+        ShownText::DeviceLocation => tr!("cables.editor.location"),
+        ShownText::Function => tr!("cables.editor.function"),
         _ => tr!("commands.actions.text"),
     }
 }
