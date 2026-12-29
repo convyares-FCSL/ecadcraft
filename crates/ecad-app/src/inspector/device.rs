@@ -251,7 +251,7 @@ fn tag_fixed(ui: &mut egui::Ui, sh: &mut crate::settings::sheets::PropsShared, t
 /// The values of `rows` that are set, the first two, for a folded section's title.
 fn first_values(rows: &[&Row]) -> String {
     let set = rows.iter().filter(|r| !r.value.trim().is_empty() && !r.varies).take(2);
-    set.map(|r| fields::shown_value(&r.value)).collect::<Vec<_>>().join(" \u{b7} ")
+    set.map(|r| fields::row_value(r, &r.value)).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
 fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<InspectorAction>) {
