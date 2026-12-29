@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::canvas::mouse::{Deltas, head, screen};
 use crate::common::{click, drag};
 use crate::pages::project_panel::{doc, take};
-use crate::shell::on_the_demo::from_panel;
+use crate::shell::on_the_demo::on_tab;
 use crate::wires::rating::H;
 use crate::wires::volt_drop::{demo, run};
 
@@ -87,15 +87,15 @@ fn the_ribbon_shows_the_order_and_turns_a_tee() {
     let (_tmp, mut h, _) = run_of_four(&deltas);
     let shown = |h: &mut H| run(h, "showwireorder", json!({"on": true}))["changed"] == json!(false);
     let before = head(&mut h);
-    from_panel(&mut h, "Wire", "Wire order");
+    on_tab(&mut h, ecad_app::shell::Tab::Wire, "Wire order");
     h.run_steps(4);
     assert!(shown(&mut h), "the button turned it on");
     let _ = take(&h, &deltas, "wire-order-on.png");
-    from_panel(&mut h, "Wire", "Wire order");
+    on_tab(&mut h, ecad_app::shell::Tab::Wire, "Wire order");
     h.run_steps(4);
     assert!(!shown(&mut h), "and off");
     assert_eq!(head(&mut h), before, "a view");
-    from_panel(&mut h, "Wire", "Turn");
+    on_tab(&mut h, ecad_app::shell::Tab::Wire, "Turn");
     h.run_steps(3);
     let mut seen = vec![order(&mut h)];
     for _ in 0..3 {
@@ -122,7 +122,7 @@ fn dot_angle_on_the_ribbon_changes_the_project() {
     let before = head(&mut h);
     let _ = take(&h, &deltas, "tee-dot.png");
     for (n, form, on) in [(1, TeeForm::Angle, true), (2, TeeForm::Dot, false)] {
-        from_panel(&mut h, "Wire", "Dot / Angle");
+        on_tab(&mut h, ecad_app::shell::Tab::Wire, "Dot / Angle");
         h.run_steps(4);
         assert_eq!((tee_form(&doc(&mut h)), head(&mut h)), (form, before + n));
         assert_eq!(h.state().toggle_view().tee_angle, on);

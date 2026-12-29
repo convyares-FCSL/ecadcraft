@@ -1091,7 +1091,6 @@
   "inspector.slash_picker.a_new_cable_takes_the_next": "Un nouveau câble prend le prochain repère libre.",
   "inspector.slash_picker.continues_tag_on_this_page": "Prolonge {tag} sur cette page.",
   "inspector.slash_picker.not_drawn": "Non dessiné",
-  "inspector.slash_picker.one_transaction": "une seule transaction",
   "inspector.slash_picker.section_line_mark": "{section} : {line}{mark}",
   "inspector.slash_picker.the_wires_crossed_become_tag_s": "Les fils croisés deviennent les conducteurs de {tag}, dans l'ordre.",
   "inspector.standard": "Norme : ",

@@ -4247,10 +4247,6 @@
     "en": "Not drawn",
     "status": "draft"
   },
-  "inspector.slash_picker.one_transaction": {
-    "en": "one transaction",
-    "status": "draft"
-  },
   "inspector.slash_picker.section_line_mark": {
     "en": "{section}: {line}{mark}",
     "status": "draft"

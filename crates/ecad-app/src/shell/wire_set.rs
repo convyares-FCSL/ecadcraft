@@ -1,4 +1,4 @@
-//! Multi-wire's choices on the intent line, while the tool runs: which wires, how far apart, and how they turn a corner.
+//! Multi-wire's choices in the tool card, while the tool runs: which wires, how far apart, and how they turn a corner.
 //!
 //! The choices are the tool's ([`ecad_engine::wires::multi::Choice`], a session default of the project), so the drawing
 //! under the pointer follows them at once; the window keeps the last ones for next time.
@@ -13,7 +13,7 @@ use ecad_model::naming::words::Word;
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{self, Segmented};
-use ecad_widgets::tokens::{Icon, size, space};
+use ecad_widgets::tokens::{Icon, size};
 use eframe::egui;
 
 use crate::shell::app::App;
@@ -77,8 +77,8 @@ impl App {
         }
     }
 
-    /// The choices, on the intent line's second row.
-    pub(crate) fn wire_set_row(&mut self, ui: &mut egui::Ui) {
+    /// The choices, a line for each.
+    pub(crate) fn wire_set_lines(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project.clone() else { return };
         let shown = project.configure(&mut self.cad.session, |p| {
             let doc = p.ledger.document();
@@ -96,20 +96,15 @@ impl App {
         let unit = self.cad.session.read_in().unit;
         let boxes = &mut self.shell.tools.wire_set;
         let mut again = false;
-        // The words level with the controls.
-        ui.spacing_mut().interact_size.y = size::CONTROL;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::M;
-            wires(ui, &mut choice, &mut boxes.count);
-            if !shown.picked.is_empty() {
+        line(ui, tr!("shell.wire_set.wires"), |ui| wires(ui, &mut choice, &mut boxes.count));
+        if !shown.picked.is_empty() {
+            line(ui, "", |ui| {
                 let chip = prim::Chip::new(&shown.picked.join(", ")).selected(true).show(ui).response;
                 again = chip.on_hover_text(tr!("shell.wire_set.pick_again")).clicked();
-            }
-            ui.separator();
-            spacing(ui, &mut choice, &shown, unit, &mut boxes.spacing);
-            ui.separator();
-            turn(ui, &mut choice);
-        });
+            });
+        }
+        line(ui, tr!("shell.wire_set.spacing"), |ui| spacing(ui, &mut choice, &shown, unit, &mut boxes.spacing));
+        line(ui, tr!("shell.wire_set.turn"), |ui| turn(ui, &mut choice));
         if again {
             let _ = project.configure(&mut self.cad.session, |p| p.defaults.multi_chosen.retain(|part, _| !choice.wires.parts().contains(part)));
         }
@@ -121,9 +116,15 @@ impl App {
     }
 }
 
+/// A line: its words in the label column, then its controls.
+fn line(ui: &mut egui::Ui, words: &str, controls: impl FnOnce(&mut egui::Ui)) {
+    ecad_widgets::control::row(ui, words, |ui| {
+        ui.spacing_mut().interact_size.y = size::CONTROL;
+        controls(ui);
+    });
+}
+
 fn wires(ui: &mut egui::Ui, choice: &mut Choice, count: &mut String) {
-    let title = tr!("shell.wire_set.wires");
-    prim::body(ui, title, true);
     let words: Vec<&str> = Wires::ALL.iter().map(|w| if *w == Wires::Other { tr!("shell.wire_set.other") } else { w.word() }).collect();
     let mut at = Wires::ALL.iter().position(|w| *w == choice.wires).unwrap_or(0);
     Segmented::new(&mut at, &words).name("ecad.wireset.wires").show(ui);
@@ -148,8 +149,6 @@ fn boxed(ui: &mut egui::Ui, show: impl FnOnce(&mut egui::Ui) -> egui::Response) 
 }
 
 fn spacing(ui: &mut egui::Ui, choice: &mut Choice, shown: &Shown, unit: &str, text: &mut String) {
-    let title = tr!("shell.wire_set.spacing");
-    prim::body(ui, title, true);
     // Four decimals: 2.5 mm is 0.0984 in.
     let words = |v: f64| decimal_text(v, if shown.unit < 1.0 { 4 } else { 3 });
     if shown.taken {
@@ -164,7 +163,7 @@ fn spacing(ui: &mut egui::Ui, choice: &mut Choice, shown: &Shown, unit: &str, te
     }
     let read = |t: &str| parse_distance(&t.replace(',', ".")).filter(|v| *v > 0.0);
     let wrong = read(text).is_none().then(|| tr!("shell.wire_set.a_distance"));
-    let entry = TextEntry::new(text, title).id(id).author_id("ecad.wireset.spacing").hint(unit);
+    let entry = TextEntry::new(text, tr!("shell.wire_set.spacing")).id(id).author_id("ecad.wireset.spacing").hint(unit);
     let r = boxed(ui, |ui| entry.invalid(wrong).width(SPACING_W).show(ui));
     if r.changed() {
         to = read(text);
@@ -190,7 +189,6 @@ fn spacing(ui: &mut egui::Ui, choice: &mut Choice, shown: &Shown, unit: &str, te
 }
 
 fn turn(ui: &mut egui::Ui, choice: &mut Choice) {
-    prim::body(ui, tr!("shell.wire_set.turn"), true);
     let words = [tr!("shell.wire_set.lanes"), tr!("shell.wire_set.first_stays")];
     let mut at = usize::from(choice.turn == Turn::FirstStays);
     let hovers = [tr!("shell.wire_set.lanes_hover"), tr!("shell.wire_set.first_stays_hover")];

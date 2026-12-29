@@ -278,7 +278,8 @@ fn nothing_from_the_old_panels_is_lost() {
         assert!(h.query_all_by_label(card.name()).count() > n, "View ▸ Panels ▸ Panels: {card:?}");
     }
     click(&mut h, "Panels");
-    click(&mut h, "Schematic");
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Page);
+    h.run_steps(3);
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
@@ -291,17 +292,19 @@ fn nothing_from_the_old_panels_is_lost() {
     // The Properties section: drawn in the right panel.
     let frames = h.state().props.lock().map(|p| p.frames).unwrap_or(0);
     assert!(frames > 0, "the ECAD properties are drawn");
-    // Every tool of the old flyouts is listed under a ribbon group's caption.
-    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
+    // Every tool of the strip's groups is a button on one of Draw's tabs.
     for g in tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false) && g.group != ecad_app::commands::actions::ToolGroup::Select) {
-        let rg = groups.iter().find(|r| r.tools.contains(&g.group)).unwrap_or_else(|| panic!("{} is on the ribbon", g.label));
-        h.get_by_label(&ecad_app::shell::ribbon::group_name(rg)).click();
-        h.run_steps(3);
-        for a in g.tools().into_iter().filter(|a| !rg.buttons.iter().any(|b| b.run == ecad_app::commands::ribbon::Run::Action(a.id))) {
-            assert!(h.query_all_by_label_contains(a.label).count() >= 1, "{} lists {}", rg.caption, a.label);
+        for a in g.tools() {
+            let run = ecad_app::commands::ribbon::Run::Action(a.id);
+            let on = |t: &ecad_app::shell::Tab| {
+                let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, *t, Default::default());
+                groups.iter().flat_map(|g| g.buttons).find(|b| b.run == run).map(|b| (*t, b.label))
+            };
+            let (tab, label) = Workspace::Draw.tabs().iter().find_map(on).unwrap_or_else(|| panic!("{} is on the ribbon", a.id));
+            h.state_mut().shell.state.set_tab(tab);
+            h.run_steps(3);
+            assert!(h.query_all_by_label_contains(label).count() >= 1, "{tab:?} shows {label}");
         }
-        h.key_press(Key::Escape);
-        h.run_steps(2);
     }
 }
 
@@ -393,17 +396,11 @@ fn screenshots_of_the_four_workspaces() {
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
     }
-    // The flyout, the Text panel.
+    // Draw's Place tab, the Text panel.
     h.state_mut().set_workspace(Workspace::Draw);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Place);
     h.run_steps(3);
-    let place = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
-        .first()
-        .map(ecad_app::shell::ribbon::group_name)
-        .unwrap_or_default();
-    h.get_by_label(&place).click();
-    h.run_steps(3);
-    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-flyout.png"));
-    h.key_press(Key::Escape);
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-place.png"));
     let centre = h.state().shell.slots.map(|s| s.main.center()).unwrap_or_default();
     h.event(Event::PointerMoved(centre));
     h.run_steps(3);

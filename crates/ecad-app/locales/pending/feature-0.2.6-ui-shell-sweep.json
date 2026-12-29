@@ -75,7 +75,6 @@
     "reports.list.no_parts_yet_a_device_with": "No parts yet. A device with a manufacturer part number, or an item, shows here.",
     "library.parts.lists_the_parts_the_project_names": "The parts the project's devices and enclosures name. A part is typed on its device, in Properties under Parts (BOM); nothing is made or changed here.",
     "panels.this_location_has_no_enclosure_enclosure": "This location has no enclosure. Enclosure in the ribbon gives it one at the standard's size.",
-    "commands.ribbon.layout_tab": "Layout",
     "cables.list.no_cables_yet_add_cable": "No cables yet. The ribbon's Add cable builds one; a slash across wires draws one.",
     "cables.editor.core_is_the_earth": "Core {core} is this cable's green/yellow earth (PE): it protects whatever the cable feeds, so it stays in use. Choose an X cable for one with no earth core.",
     "cables.editor.core_carries_wire": "Core {core} carries wire {wire}, so it is in use. Delete wire {wire} first to set the core aside.",

@@ -65,6 +65,7 @@ pub(crate) mod text_panel;
 pub mod theme;
 pub mod title_bar;
 pub mod toggles;
+pub mod tool_card;
 pub mod tool_strip;
 pub mod web;
 pub mod whats_new;

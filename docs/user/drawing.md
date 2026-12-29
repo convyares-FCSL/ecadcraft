@@ -6,24 +6,31 @@ can be done with it. What each tool makes is in its own guide ([Devices](devices
 
 ## The ribbon's tools
 
-Draw's first tab is about the page shown: **Schematic**, **Single-line**, **Report** or **Layout**. On a schematic page it has the drawing tools. Each group has a row
-of buttons and, under its name, a panel with the rest of the group: click the name with the small arrow to open it.
+Draw has a tab for each kind of work. **Home** has what is used all day; the others have everything of their kind, so nothing is
+hidden in a list. What is on two tabs is the same tool.
 
-| Group | In the row | In its panel |
-| --- | --- | --- |
-| Place | Device, Terminal, PLC slot, Connector | Link symbols, Strip accessory, and the terminal and PLC tools |
-| Wire | Wire, Multi-wire, Bridge, Add reference | Go to reference, Potential, Make busbar, Wire order, Turn, Dot / Angle, Join, Connect, Disconnect |
-| Cable | Cable, Cable view | Draw as text, Draw with a slash, Twist or screen mark, Core labels, Add to cable, Take off cable, Join, Add reference, Go to reference |
-| Number | Number wires, Align | The other ways to number wires, Copy number, Above / Inline, Renumber devices, Not used |
-| Modify | Move, Scoot, Rotate | Grab, Mirror X, Mirror Y, Edit, and the tools under [Trim, line up, copy in rows](#trim-line-up-copy-in-rows) |
-| Annotate | Text, Location | Line, Image, Show or hide text, Move text, and the other drawing and text tools |
+| Tab | Its buttons |
+| --- | --- |
+| Home | Device, Terminal, PLC slot, Connector; Wire, Multi-wire, Add reference; Cable, Cable view; Number wires, Align; Move, Scoot, Rotate; Text, Location |
+| Place | **Symbols:** Device, Connector, Link symbols. **Terminals:** Terminal, Across wires, Jumper bar, Accessory, Swap top and bottom, Reorder strip, Renumber, Terminal manager. **PLC:** PLC slot, Nodes and slots, Detail page, Slot…, Channel…, Outline |
+| Wire | **Draw:** Wire, Multi-wire, Bridge. **References:** Add reference, Go to reference. **Potential:** Potential line, Make busbar. **Join:** Join, Connect, Disconnect. **Order:** Wire order, Turn, Dot / Angle. **Tidy:** Tidy wires |
+| Cable | **Draw:** Cable, Join. **Look:** Cable view, As text, As a slash. **Cores:** Core labels, Add to cable, Take off cable, Twist or screen. **References:** Add reference, Go to reference |
+| Number | **Wires:** Number wires, This page only, Renumber all, Edit number, Copy number. **Keep:** Fix number, Free number, Take numbers off, Not used. **Position:** Align, Above / Inline. **Devices:** Renumber devices |
+| Modify | **Move:** Move, Grab, Scoot, Rotate. **Mirror:** Mirror X, Mirror Y, In a line. **Lines:** Trim, Extend. **Align:** In a row, In a column, Array. **Symbol:** Lock, Unlock, Match, Edit |
+| Annotate | **Text:** Text, Move text, Show or hide, Find and replace. **Boxes:** Location, Outline. **Draw:** Line, Polyline, Rectangle, Circle, Arc, Cloud. **Insert:** Image, Background |
 
-On a window narrower than 1920 the buttons at the right go into their groups' panels first. **Wire** and **Move** always stay.
+What Modify's tools do is under [Trim, line up, copy in rows](#trim-line-up-copy-in-rows).
+
+**Pages**, **Check** and **View** follow. **Pages ▸ Project info** opens the project's details: its name, number, customer and the rest
+that the title block prints. A report page, on which nothing is drawn, has one tab, **Report**, in place of the seven above.
+
+On a window narrower than 1920 a group that does not fit shows a small arrow by its name, or becomes one button: click it for the
+rest of the group. On Home the buttons at the right go first, and **Wire** and **Move** always stay.
 
 **PLC slot** starts placing a symbol with the list of PLC symbols: pick one, then click on the page.
 
 A button with a key shows it: **A** Device, **N** Terminal, **W** Wire, **B** Bridge, **H** Add reference, **C** Cable,
-**M** Move, **R** Rotate, **T** Text, **L** Location. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;
+**M** Move, **R** Rotate, **T** Text, **L** Location. These keys work on every one of these tabs. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;
 pressed again while it runs, they step to the next one.
 
 **Snap, Grid and Ortho.** A click flips the mode. Hover a toggle in **View ▸ Display**
@@ -36,9 +43,8 @@ bottom bar has the same toggles with **Points**, which shows or hides the green 
 
 ![Drawing a wire: the line over the page asks for the next point and says what a click will join](../images/guides/drawing-prompt.png)
 
-A running tool prompts in the **intent line** at the top of the canvas: the prompt, its options
-as chips you can click, what you are typing, and, for Wire and Connect, what the click will join
-("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
+A running tool prompts in the **intent line** at the top of the canvas: the prompt, what you are typing, and, for Wire and
+Connect, what the click will join ("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
 ("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
@@ -55,6 +61,19 @@ they move to where there is room.
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
 
+### The tool card
+
+What a tool asks besides a click is in its **card**: its options as buttons, its settings, and a field for an answer you type.
+There is one card for every tool, always in the same place.
+
+- **Where it stands**: top left beside the left panels at first. Its **…** menu has **Top left**, **Top middle**, **Top right** and **Floating**, and
+  dragging it by its head makes it float. It stays as you chose, for every tool and in the next session, and moves along when
+  the panels beside it open, close or change width. **View ▸ Panels ▸ Reset layout** puts it back.
+- **Larger**: drag the corner at its foot. The symbol picker then shows more symbols. A double-click on the corner fits the card to what
+  it asks again. Each tool keeps its own size.
+- **Enter** and **Cancel** are there when there is an answer to confirm; they do the same as the keys Enter and Esc. The **×** ends the tool too.
+- **Typing** goes to the tool without a click into the card: the field shows what you type. Click into a field to change its text.
+
 ## Notes and texts
 
 **Text** (T) asks for a place, a height and a rotation, then for the words, typed where the text stands: Enter starts a
@@ -65,14 +84,14 @@ With one text selected, the Device card has its words, **Height**, **Width** and
 between words so that none is wider; without one they are as long as they were typed. Aligned left, centre or right, the
 text stays in the room it had. A print, a PDF and a DXF (one MTEXT for each text) break the lines where the page does.
 
-**Find and replace** (Ctrl+F, in the list under **Annotate**) looks in the notes and texts drawn on every page. Each row has the page and the
+**Find and replace** (Ctrl+F, or Draw ▸ Annotate) looks in the notes and texts drawn on every page. Each row has the page and the
 field, the line with the words, and the line as it would read; a click goes there. **Replace** changes the ticked rows in
 one step, so one undo takes it all back. Tags, wire numbers and the other texts ECAD writes are not looked in: change those
 on the device or the wire.
 
 ## Revision clouds
 
-**Text ▸ Revision cloud** draws a cloud round a change: a rectangle by two corners, an outline point by point, a
+**Cloud** (Draw ▸ Annotate) draws a cloud round a change: a rectangle by two corners, an outline point by point, a
 freehand line, or round an object you pick. The page keeps it as one closed polyline of arcs: it moves, copies,
 mirrors and erases as one object, and prints as drawn. The arc length it was drawn with is not kept, so editing it
 later changes the outline, not the arc size.
@@ -175,7 +194,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate: click the point to turn about, then type the angle (`90`) and Enter, or click it |
-| X | Swap left and right of the selection where it stands, as **Mirror X** in the ribbon's Modify panel does; **Mirror Y** beside it swaps top and bottom. To mirror in a line you give by two points, use **Mirror in a line** there |
+| X | Swap left and right of the selection where it stands, as **Mirror X** in Draw ▸ Modify does; **Mirror Y** beside it swaps top and bottom. To mirror in a line you give by two points, use **In a line** there |
 | G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
@@ -194,7 +213,7 @@ To move, select the objects and press **M** or **Move** on the ribbon (or right-
 objects), then give a base point and a second point. The end of a wire attached to a moved
 connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
 
-To move symbols with their wires, select them and press **G**, or use **Grab** in the ribbon's Modify panel, then give the same
+To move symbols with their wires, select them and press **G**, or use **Grab** in Draw ▸ Modify, then give the same
 two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
 there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
@@ -204,23 +223,23 @@ To slide a symbol along its wires without bending them, use [Scoot](wires.md#sco
 
 ## Trim, line up, copy in rows
 
-The panel under the ribbon's **Modify** has the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
+Draw ▸ **Modify** has the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
 step to undo.
 
 - **Trim** takes off the part you click, up to the lines that cross it. The dot of a T is no line to trim to: the wire that ends
   there is. A wire keeps its number and the ends you leave.
   A piece cut out of the middle leaves a line at each side, to finish or to join again.
 - **Extend** brings an end on to the next line.
-- **Align in a row** and **Align in a column** bring the selected symbols to the height of the leftmost, or under the topmost.
+- **In a row** and **In a column** bring the selected symbols to the height of the leftmost, or under the topmost.
   Their wires follow as with Grab. It is refused when two would land on each other.
 - **Array** copies what is selected in rows and columns, or round a circle. A copied device is a new device with the next free tag,
   as Duplicate makes it.
-- **Tidy wires** draws the selected wires again, clear and with fewer corners: see [Wires](wires.md#tidy-wires).
-- **Match properties** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
+- **Tidy wires**, in Draw ▸ Wire, draws the selected wires again, clear and with fewer corners: see [Wires](wires.md#tidy-wires).
+- **Match** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
   the words themselves are never copied.
 
-**Lock in place** keeps a symbol where it is: right-click it and hold the pointer over **Rotate**, or switch **Lock** on in its card, under
-Placement. Move, Grab, Align and Array leave it there and say so. It can still be wired and edited. **Unlock** is in the same place.
+**Lock in place** keeps a symbol where it is: right-click it and hold the pointer over **Rotate**, press **Lock** in Draw ▸ Modify, or switch **Lock** on in its
+card, under Placement. Move, Grab, Align and Array leave it there and say so. It can still be wired and edited. **Unlock** is in the same place.
 
 ## Fills, and what lies on top
 

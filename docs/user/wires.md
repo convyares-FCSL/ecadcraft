@@ -92,7 +92,7 @@ Moving a symbol keeps the order while its lines meet the others in the same plac
 T past the middle of a line, can turn a wire or two next to it. A wire that still joins the same two points keeps its number, its
 length and what you typed.
 
-**Seeing the order, and choosing another.** **Wire order**, in the panel under the ribbon's **Wire**, numbers each device of a net of
+**Seeing the order, and choosing another.** **Wire order** (Draw ▸ Wire) numbers each device of a net of
 three or more in the order it is wired in, as in the picture; `1>3` is the third, wired from the first. It is a view: nothing is
 recorded, and the numbers print and go into a DXF only while it is on (never into a release).
 
@@ -100,15 +100,15 @@ Click a wire and **Properties ▸ Wire order** lists the same run. To wire it an
 
 - drag a device up or down the list by its grip, or click the grip and use the up and down arrow keys. It is cut out, its
   neighbours are joined, and it is wired after the device it now stands under;
-- or press **Turn** in the panel under the ribbon's **Wire** and click a T. Each click takes the next of its ways: to one side, to the other, or out to its
+- or press **Turn** (Draw ▸ Wire) and click a T. Each click takes the next of its ways: to one side, to the other, or out to its
   end and back. Enter ends it.
 
 An order you chose stays when things move. A device that leaves the net is cut out of it, and one that joins is wired as the lines
 have it. **Automatic** under the list puts back the order the lines give. Each change is one step of undo. Nothing is refused
 for the wires a terminal then has: Checks says when it has too many.
 
-**A T as a dot or as an angle.** Three ends meet at a T, but a wire runs from one terminal to one other. **Dot / Angle**, in the panel under the
-ribbon's **Wire**, changes how every T of the project is drawn, on screen, in print and in a DXF. A new project has dots.
+**A T as a dot or as an angle.** Three ends meet at a T, but a wire runs from one terminal to one other. **Dot / Angle**, in
+Draw ▸ Wire, changes how every T of the project is drawn, on screen, in print and in a DXF. A new project has dots.
 
 - **Dot**: the lines join, and the page does not say which way the wire goes; **Wire order** and the wire list do.
 - **Angle**: the line turns at the T, with a slant to the side its wire goes to and no dot. The terminal at that end is the one with two
@@ -128,15 +128,15 @@ in **Properties ▸ Symbol ▸ Connection points**, under **Takes** (1 to 64); s
 Checks: **Connection point has more wires than it accepts**.
 
 **A point nothing goes to.** Checks notes every connection point with no wire on it. Mark the ones meant to stay empty: **Not
-used** (in the panel under Draw ▸ Schematic ▸ **Number**), then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
+used** (Draw ▸ Number), then click each point (click a marked one to take the mark off; Enter ends), or tick **Not used** beside it in
 **Properties ▸ Symbol ▸ Connection points**, and untick it to take the mark off. The page prints a small cross on it, so whoever wires the panel sees it was left empty on purpose, and Checks no longer
 lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
 comes back when the wire goes.
 
 ### Several wires at once
 
-**Draw ▸ Multi-wire**, beside Wire on the ribbon, draws several parallel wires in one go. Search finds it by "three phase",
-"bus" or "parallel" too. The line at the top of the page has what to draw, and each can be changed while you draw:
+**Multi-wire**, beside Wire in Draw ▸ Home, draws several parallel wires in one go. Search finds it by "three phase",
+"bus" or "parallel" too. Its [card](drawing.md#the-tool-card) has what to draw, a line for each setting, and each can be changed while you draw:
 
 - **Wires**: **3P**, **3P+N**, **3P+N+PE**, **1P+N**, **1P+N+PE** or **DC** set how many wires there are and give each its potential
   from the project's own, in order. When the project has several to choose from, it asks once, with the potentials as buttons; click
@@ -241,7 +241,7 @@ changes, and no wire bends.
 **Tidy wires** draws wires again: off symbols and other wires, 2.5 mm from the wires beside them, without jogs, and with as few
 corners as that takes. No page is tidied unless you ask.
 
-- Select the wires, click **Modify** on the ribbon, then **Tidy wires**; or type `tidy` in the search. With none selected, click the
+- Select the wires, then **Tidy wires** in Draw ▸ Wire; or type `tidy` in the search. With none selected, click the
   wires one at a time, and press **Esc** to stop.
 - It says what it did: `Tidied 5 wires; 2 were tidy already.` All the wires selected are one step to undo.
 - The ends of a wire and the junctions on it stay where they are. So do the connections, the order of the wires on each terminal, and
@@ -254,7 +254,7 @@ corners as that takes. No page is tidied unless you ask.
   (`end A joins wire … (now one wire)`); the Wire tool shows `join` while you point at the end.
 - **Join off.** Type `J` while drawing: ends that meet another wire stay open. Checks then shows
   **Looks connected** with **Join**.
-- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in the panel under Draw ▸ Schematic ▸ **Wire**): click where two open ends
+- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in Draw ▸ Wire): click where two open ends
   meet.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
@@ -277,7 +277,7 @@ wire of the net on this page.
 A **potential** (`L1`, `N`, `PE`, `24V`, `0V`) is what a net carries. It sets the wire number's
 prefix and the default colour and cross-section. Set it on a wire with the wheel's **Set
 potential** (a short list of the project's potentials), or while drawing: click **Potential** in the
-intent line (or type `P`), before the first point or during a line, and click one of the project's potentials
+tool's card (or type `P`), before the first point or during a line, and click one of the project's potentials
 offered there (or type it); it stays for new wires in this session (`auto` clears it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)).
 
 A line with a free end keeps the potential chosen for it while it carries no wire. When the wire forms (you
@@ -287,7 +287,7 @@ lines carrying different potentials are not joined, as for wires. Select such a 
 
 ### Draw a potential as a line
 
-**Potential** (in the panel under Draw ▸ Schematic ▸ **Wire**) draws a potential as one line across the page (or up it), to hang things from:
+**Potential line** (Draw ▸ Wire) draws a potential as one line across the page (or up it), to hang things from:
 
 1. Pick the potential, or type a new name.
 2. Click where the line starts and where it ends. It is always straight. The next line is of the same potential;
@@ -419,9 +419,9 @@ A wire number is the mark a technician puts on a real wire; the net carries it. 
 which you start, or from a number you type (fixed). A new project does not number wires as they are drawn: turn
 **Number wires as they are drawn** on (below) to have every new wire numbered at once, as the demo project does.
 
-**Number wires** (Draw ▸ Schematic ▸ Number, and Wiring ▸ Wires ▸ Number) numbers the wires you picked that have no number,
+**Number wires** (Draw ▸ Home, and Wiring ▸ Wires ▸ Number) numbers the wires you picked that have no number,
 or with none picked every wire of the project that has none. The bottom bar says what it did: `Numbered 14 wires. 3 fixed
-numbers kept.` Right-click the button, or open its group's list, for the rest:
+numbers kept.` The rest is in Draw ▸ Number, and in the list a right-click on the button opens:
 
 - **This page only**: the wires on the page shown that have no number. A net that goes on to another page is numbered there too.
 - **Renumber all**: every automatic number again, in order. It opens the Renumber dialog with its preview first, as it
@@ -465,7 +465,7 @@ it, whatever is there.
 ([Line tags up](styles.md#line-tags-up)).
 
 **The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
-(Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
+(Draw ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
 Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts the copy where you right-clicked. A copy is
 drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
 number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
@@ -497,7 +497,7 @@ long. It is off by default, because a box in a wire reads as a resistor or a fus
 
 One wire can differ from both: right-click it and click **Inline** on the left of the wheel, or **Above** where its number is
 inline now. The number's own wheel has it at the top right. With several wires picked, one click changes them all, in one step
-of undo; **Above / Inline** in the list of Draw ▸ Schematic ▸ **Number** does the same. **As the setting**, beside the slot,
+of undo; **Above / Inline** in Draw ▸ Number does the same. **As the setting**, beside the slot,
 lets the wire follow its type and the project again. Where a wire's number is shown on another wire of its net, that number
 changes.
 
