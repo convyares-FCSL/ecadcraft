@@ -154,6 +154,9 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
     // The page's own keys, only while it is on the screen: the empty screen and Panels ▸ 3D take those that open a page.
     let page = t.page_in_main() && !t.shell.settings_open;
+    if page {
+        t.search_keys(ctx);
+    }
     let over_main = over_page(ctx, slots);
     let prompting = t.cad.session.prompting();
     if page

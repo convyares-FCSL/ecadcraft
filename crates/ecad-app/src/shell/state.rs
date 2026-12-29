@@ -145,11 +145,13 @@ impl Workspace {
         Workspace::ALL.get(i).copied()
     }
 
-    /// Its ribbon tabs, in order; every workspace ends with View. Draw's first tab is the open
-    /// page's type ([`Tab::Page`]).
+    /// Its ribbon tabs, in order; every workspace ends with View. A report page in Draw has none of
+    /// the tabs that draw ([`Tab::draws`]).
     pub fn tabs(self) -> &'static [Tab] {
         match self {
-            Workspace::Draw => &[Tab::Page, Tab::Pages, Tab::Check, Tab::View],
+            Workspace::Draw => {
+                &[Tab::Page, Tab::Place, Tab::Wire, Tab::Cable, Tab::Number, Tab::Modify, Tab::Annotate, Tab::Pages, Tab::Check, Tab::View]
+            }
             Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
             Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::Connectors, Tab::View],
@@ -180,9 +182,15 @@ impl Workspace {
 /// A ribbon tab. Which workspace shows it is [`Workspace::tabs`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Tab {
-    /// Draw's first tab, named after the open page's type (Schematic, Single-line, Report).
+    /// Draw's first tab: Home, with what is used all day, or Report on a report page.
     #[default]
     Page,
+    Place,
+    Wire,
+    Cable,
+    Number,
+    Modify,
+    Annotate,
     Pages,
     Check,
     View,
@@ -220,10 +228,21 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// Its name on the ribbon (Draw's first tab is named by the page: [`crate::shell::ribbon`]).
+    /// Whether it is one of Draw's tabs for drawing, which a report page has none of.
+    pub fn draws(self) -> bool {
+        matches!(self, Tab::Page | Tab::Place | Tab::Wire | Tab::Cable | Tab::Number | Tab::Modify | Tab::Annotate)
+    }
+
+    /// Its name on the ribbon (Draw's first tab has another on a report page: [`crate::shell::ribbon`]).
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Page => tr!("terminal_strips.detail.schematic"),
+            Tab::Page => tr!("shell.title_bar.home"),
+            Tab::Place => tr!("library.browser.place"),
+            Tab::Wire => tr!("cables.list.wire"),
+            Tab::Cable => tr!("cables.list.cable"),
+            Tab::Number => tr!("wires.detail.number"),
+            Tab::Modify => tr!("shell.ribbon.modify"),
+            Tab::Annotate => tr!("shell.ribbon.annotate"),
             Tab::Pages => tr!("developer.debugger.pages"),
             Tab::Check => tr!("shell.workspace.check"),
             Tab::View => tr!("developer.debugger.view"),
@@ -397,6 +416,8 @@ pub struct ShellState {
     pub last_export: crate::commands::ribbon::TableExport,
     /// What Multi-wire drew last: its choices the next time.
     pub wire_set: ecad_engine::wires::multi::Choice,
+    /// Where the tool card stands and how large it is.
+    pub tool_card: crate::shell::tool_card::Kept,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -434,6 +455,10 @@ pub struct ShellState {
     pub grid_lines: bool,
     /// The connection points' rings are shown (View ▸ Points, the bottom bar's Points), per person; the screen only.
     pub points: bool,
+    /// A symbol placed is wired to the free points it faces (the bottom bar's Join in line), per person.
+    pub join_in_line: bool,
+    /// How far away these may be, in millimetres on the page (Settings ▸ Appearance), per person.
+    pub join_in_line_mm: f64,
     /// The theme in use, or Auto (`ui.theme`, the bottom bar, Settings ▸ Appearance), per computer.
     pub theme: crate::shell::theme::Choice,
     /// The default light theme and the default dark one: what the top bar's light/dark button switches between, and Auto
@@ -502,6 +527,7 @@ impl Default for ShellState {
             table_export: None,
             last_export: Default::default(),
             wire_set: Default::default(),
+            tool_card: Default::default(),
             bar_drag: None,
             right_tab: RightTab::Device,
             companion: None,
@@ -511,6 +537,8 @@ impl Default for ShellState {
             grid: true,
             grid_lines: false,
             points: true,
+            join_in_line: true,
+            join_in_line_mm: ecad_electrical::wires::facing::WITHIN_MM,
             theme: crate::shell::theme::Choice::default(),
             light_theme: ecad_widgets::Theme::LIGHT,
             dark_theme: ecad_widgets::Theme::DARK,
@@ -557,6 +585,7 @@ impl ShellState {
         self.cards = new.cards;
         self.card_size = new.card_size;
         self.side_width = new.side_width;
+        self.tool_card = new.tool_card;
         self.bar_place = new.bar_place;
         self.table_swapped = new.table_swapped;
     }

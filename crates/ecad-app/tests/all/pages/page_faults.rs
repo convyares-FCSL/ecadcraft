@@ -293,9 +293,9 @@ fn tidying_every_wire_of_a_page_leaves_its_circuit_as_it_was() {
     }
 }
 
-/// The ribbon's **Modify** list tidies the wires selected, in one step, and says so.
+/// **Tidy wires**, on the ribbon's Wire tab, tidies the wires selected, in one step, and says so.
 #[test]
-fn the_modify_list_tidies_the_selected_wires() {
+fn the_wire_tab_tidies_the_selected_wires() {
     use eframe::egui::accesskit::Role;
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let (_t, mut h) = crate::plc::counts_on_the_demo::demo(deltas.clone());
@@ -304,9 +304,9 @@ fn the_modify_list_tidies_the_selected_wires() {
     h.state_mut().submit_command("selectall");
     h.run_steps(3);
     let before = crate::pages::project_panel::head(&mut h);
-    h.get_by_label("Modify group").click();
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Wire);
     h.run_steps(3);
-    let _ = crate::pages::project_panel::take(&h, &deltas, "tidy-1-the-list.png");
+    let _ = crate::pages::project_panel::take(&h, &deltas, "tidy-1-the-tab.png");
     h.get_by_role_and_label(Role::Button, "Tidy wires").click();
     h.run_steps(4);
     let _ = crate::pages::project_panel::take(&h, &deltas, "tidy-2-done.png");

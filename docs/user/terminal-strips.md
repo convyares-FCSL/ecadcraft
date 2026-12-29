@@ -9,13 +9,13 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Place terminal blocks
 
-**Terminal** is on the ribbon (Draw ▸ Schematic ▸ **Place**, or **N**); the rest are in the panel under **Place**:
+**Terminal** is in Draw ▸ Home and on **N**. It is in Draw ▸ Place too, with the rest:
 
 | Tool | Does |
 | --- | --- |
-| **Terminal** / **Terminals across wires** | Place Terminals: a line across one or more wires, drawn with two clicks, puts one terminal block on each wire it crosses |
-| **Draw a jumper bar** | Jumper bar: click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
-| **Renumber…** | Renumber the positions in drawing order |
+| **Terminal** / **Across wires** | Place Terminals: a line across one or more wires, drawn with two clicks, puts one terminal block on each wire it crosses |
+| **Jumper bar** | Click the positions of one strip; Enter makes the jumper bar (see [Jumper bars](#jumper-bars)) |
+| **Renumber** | Renumber the positions in drawing order |
 | **Terminal manager** | Opens Terminals ▸ Strips |
 
 Place Terminals asks, in order: the strip (Enter for the last strip, or a new one; `PE` there is a PE block, with no question
@@ -115,8 +115,8 @@ Select a terminal block or its strip:
 A terminal block's wheel (right-click) has **Edit label**, which asks in a small box, **Jumper bar** with **Accessory** beside it,
 **Go to strip plan**, and **Show row**, which picks its row there. At the top left stands **New number after** on a terminal that
 one wire number goes through, and **One number through** on one that gives the wires after it a new number: one click turns it
-over, for this terminal alone (the strip's own setting is in its Properties). The panel under **Place** has **Swap top and bottom**, for the terminal selected on the page, and
-**Reorder the strip…**, which opens the Terminals table to drag its rows.
+over, for this terminal alone (the strip's own setting is in its Properties). Draw ▸ Place has **Swap top and bottom**, for the terminal selected on the page, and
+**Reorder strip**, which opens the Terminals table to drag its rows.
 
 ## Terminals ▸ Strips
 
@@ -255,7 +255,7 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+Space, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
+- **Accessory** (Draw ▸ Place, or **Accessory** beside **Jumper bar** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of
@@ -330,7 +330,7 @@ Jumper bar tool does it before you finish. A hidden jumper bar still joins its p
 parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says
 **1-4 hidden**, and **Show jumper bar 1-4 on the pages** in the same menu draws it again. Typed: `jumperbar {"jumper_bar": {...}, "shown": false}`. Erasing a drawn jumper bar line deletes the jumper bar.
 
-1. Choose **Draw a jumper bar** (the panel under Draw ▸ Schematic ▸ **Place**, or search), or **Jumper bar** on a terminal block's wheel,
+1. Choose **Jumper bar** in Draw ▸ Place, or on a terminal block's wheel,
    and click the positions; Enter ends. Consecutive picks take the positions between them.
 2. Hovering the line shows its positions and the bars needed. Selecting it shows its **Positions** in the
    Device panel; type `1-5` to extend it. Erase the line to delete the jumper bar.

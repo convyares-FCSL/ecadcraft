@@ -136,7 +136,7 @@ Neither the places nor the table can be edited or erased on their own: ECAD answ
 A wire or a cable that goes on elsewhere, on another page or further along the same one, says so with a **reference** at each end.
 **Add reference** places one. It is the same tool for a wire and for a cable: in the ribbon's **Wire** group, in the panel of
 its **Cable** group, on the wheel of a cable and of a wire's free end, and in the search (also under
-cross-reference, continue and off-page). The line at the top of the page asks, in this order:
+cross-reference, continue and off-page). Its [card](drawing.md#the-tool-card) asks, in this order:
 
 1. **What.** Click a wire, a cable or a free place. Or type a cable's tag or a reference's name; `L` lists them. A wire or
    cable you selected first is taken without asking, several wires one after the other. Enter takes the cable that waits.

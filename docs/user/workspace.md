@@ -121,7 +121,8 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
   the other groups folded), and **+** to add a page after this one. Hover a page button for a
   preview; right-click it for the page's wheel.
 - **The toggles** left of the view: **Grid**, **Snap**, **Ortho** and **Points** (the connection points' rings),
-  lit while on, as in View ▸ Display.
+  lit while on, as in View ▸ Display; and **Join in line**, which wires a symbol you place to the free points it faces
+  ([Wires](wires.md)).
 - **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the
   [theme](drawing.md#themes) (Auto, Light, Dark or Full dark), **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
 - **Moving it:** drag the grip at its left up or down: it docks at the bottom or under the ribbon, or stays
@@ -186,7 +187,7 @@ drawing round a small thing; it is greyed while nothing is.
 
 ## What is remembered
 
-Where each panel sits, how wide each side is, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
+Where each panel sits, how wide each side is, its pin, the pins of the sections in it, Auto-collapse, where the [tool card](drawing.md#the-tool-card) stands and each project's page zooms are
 kept in the program's own settings on this computer, not in the `.ecadproj` file. At the start the right panel is
 closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
 cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.

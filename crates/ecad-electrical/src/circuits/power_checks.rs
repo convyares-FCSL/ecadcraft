@@ -15,7 +15,8 @@
 //! reach them ([`touches`]): a page, representation, device, continuation, symbol, property, setting, standard, style,
 //! the project's lists or an enclosure; a connection point, wire or route through the tree.
 //! Every other effect (a layer, a drawn item, a cable's own fields, a version, a folder, a loose part, a
-//! panel item, a background drawing, a device link) does nothing. The sums are those kept with the tree.
+//! panel item, a background drawing, a device link) does nothing. The sums are those kept with the tree; the rows of every
+//! source and every enclosure are made from them each time.
 
 use std::collections::BTreeSet;
 

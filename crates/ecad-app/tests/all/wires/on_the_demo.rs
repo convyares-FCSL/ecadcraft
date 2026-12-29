@@ -5,6 +5,7 @@
 use crate::common::ById;
 use ecad_app::shell::ListsView;
 use ecad_model::WireId;
+use eframe::egui::Key;
 use serde_json::json;
 
 use crate::canvas::mouse::{button, prompt, screen, type_enter};
@@ -98,7 +99,7 @@ fn a_potential_chosen_for_a_free_line_reaches_the_wire_it_becomes() {
 
 /// Wire tool: -K09:A2 to -K10:A2 (the next wire starts at -K10:A2; a double-click there drops that start), then
 /// -K09:A1 to -K10:A1 in the same run (the tool stays on after each wire), then a double-click on a free point ends a
-/// line there with an open end, and Esc with a line begun says it was dropped.
+/// line there with an open end, and leaving the tool with a line begun says it was dropped.
 #[test]
 fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     let (_tmp, mut h, _) = demo("b1");
@@ -116,11 +117,11 @@ fn the_wire_tool_stays_on_until_esc_and_a_double_click_ends_a_free_line() {
     clicks(&mut h, &[(105.0, 155.0), (105.0, 125.0), (105.0, 125.0)]);
     assert!(prompt(&h).starts_with("Specify first point of wire"), "the double-click ended the line: {}", prompt(&h));
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "the free line is kept");
-    // Esc with a line begun: dropped, and said so.
+    // Another tool with a line begun: the line is dropped, and that is said.
     clicks(&mut h, &[(110.0, 120.0), (130.0, 120.0)]);
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    assert!(h.state().cad.session.running.is_none(), "Esc ends the tool");
+    assert!(h.state().cad.session.running.is_none(), "the tool is left");
     let said = h.state().cad.session.log.iter().rev().take(3).cloned().collect::<Vec<_>>();
     assert!(said.iter().any(|l| l.starts_with("The line not finished was dropped")), "{said:?}");
     assert_eq!(doc(&mut h).routes().len(), routes + 3, "nothing drawn for the dropped line");
@@ -1301,4 +1302,77 @@ fn a_wires_number_is_shown_at_another_place_by_a_click() {
         h.run_steps(3);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &dir.join("wires-number-again.png"));
     }
+}
+
+fn esc(h: &mut H) {
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+}
+
+/// A click on another wire finishes the wire there, and the second click of a double-click starts nothing. Esc takes back one
+/// corner at a time, then the start, then leaves the tool ("Draw a wire" in docs/user/wires.md).
+#[test]
+fn a_wire_is_finished_where_it_meets_another_and_esc_takes_back_one_corner() {
+    let (_tmp, mut h, _) = demo("wire-ends");
+    coils_on_page_one(&mut h);
+    ok(&mut h, r#"wire {"points":[[105,120],[145,120]]}"#);
+    let routes = |h: &mut H| doc(h).routes().len();
+    let before = routes(&mut h);
+    button(&mut h, "Wire (W)");
+    clicks(&mut h, &[(115.0, 170.0), (115.0, 120.0)]);
+    assert_eq!(routes(&mut h), before + 1, "finished on the wire: {}", prompt(&h));
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "{}", prompt(&h));
+    clicks(&mut h, &[(115.0, 120.0)]);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the second click of a double-click: {}", prompt(&h));
+
+    clicks(&mut h, &[(130.0, 170.0), (130.0, 150.0), (120.0, 150.0)]);
+    esc(&mut h);
+    assert!(prompt(&h).starts_with("Specify next point"), "the wire goes on: {}", prompt(&h));
+    let known: Vec<_> = doc(&mut h).routes().keys().copied().collect();
+    type_enter(&mut h, "");
+    let d = doc(&mut h);
+    let drawn = d.routes().iter().find(|(r, _)| !known.contains(r)).expect("the rest is kept").1;
+    let ends: Vec<(f64, f64)> = drawn.points.iter().map(|p| (p.x, p.y)).collect();
+    assert_eq!(ends, [(130.0, 170.0), (130.0, 150.0)], "only the last corner went");
+
+    let last = routes(&mut h);
+    clicks(&mut h, &[(165.0, 170.0), (165.0, 160.0)]);
+    esc(&mut h);
+    assert!(prompt(&h).starts_with("Specify next point"), "{}", prompt(&h));
+    esc(&mut h);
+    assert!(prompt(&h).starts_with("Specify first point of wire"), "the wire is left: {}", prompt(&h));
+    esc(&mut h);
+    assert!(h.state().cad.session.running.is_none(), "the tool is left");
+    assert_eq!(routes(&mut h), last, "nothing drawn");
+}
+
+/// Draw > Check > Show > Potential says what it does, and is greyed with why until a wire of a potential is picked.
+#[test]
+fn show_potential_says_what_it_does_and_waits_for_a_wire() {
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (_tmp, mut h, _) = demo("show-potential");
+    coils_on_page_one(&mut h);
+    ok(&mut h, r#"wire {"points":[[150,135],[180,135]],"potential":"L1"}"#);
+    ok(&mut h, r#"wire {"points":[[105,120],[145,120]]}"#);
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Check);
+    h.run_steps(4);
+    // Whether it can be pressed, and whether its tip says each of `words`.
+    let look = |h: &mut H, words: &[&str]| {
+        let tool = |h: &H| h.query_all_by_label("Potential").find(|n| n.accesskit_node().role() == Role::Button).expect("in the ribbon").rect();
+        let at = tool(h).center();
+        crate::common::pointer_to(h, at);
+        h.run_steps(40);
+        let node = h.query_all_by_label("Potential").find(|n| n.accesskit_node().role() == Role::Button).unwrap();
+        let can = !node.accesskit_node().is_disabled();
+        let said: Vec<bool> = words.iter().map(|w| h.query_all_by_label_contains(w).next().is_some()).collect();
+        (can, said)
+    };
+    let what = "Lights every line of the picked wire's potential";
+    let (none, blank) = ("Pick a wire first", "carries no potential");
+    assert_eq!(look(&mut h, &[what, none, blank]), (false, vec![true, true, false]), "nothing picked");
+    clicks(&mut h, &[(125.0, 120.0)]);
+    assert_eq!(look(&mut h, &[what, none, blank]), (false, vec![true, false, true]), "a line of no potential");
+    clicks(&mut h, &[(165.0, 135.0)]);
+    assert_eq!(look(&mut h, &[what, none, blank]), (true, vec![true, false, false]), "a wire of L1");
 }

@@ -3,7 +3,7 @@
 A DXF from another program can lie on a page as a background: a machine's outline, a floor plan, a maker's drawing. It is lines and texts
 only. It names no device, Checks does not look at it, and nothing in the project follows it.
 
-- **Background**, after **Image** in the Draw tools (**D**, or the panel under the ribbon's **Annotate**), asks for the DXF and puts it on the page shown. Ctrl+Space finds it too. Any page takes one: a schematic, a panel
+- **Background**, after **Image** in the Draw tools (**D**, or Draw ▸ Annotate), asks for the DXF and puts it on the page shown. Ctrl+Space finds it too. Any page takes one: a schematic, a panel
   layout, a generated page.
 - It is fitted inside the page's frame, above the title block, at the largest usual scale that fits. It lies on a locked layer of its own under everything
   else, and prints with the page.

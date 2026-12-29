@@ -39,6 +39,17 @@ pub enum Counted {
     DeviceForConnectors,
     /// How a cable is drawn.
     CableForm,
+    /// A source of the load tree, a net, a device and a wire, in a pass through all of them for the power and the currents.
+    Source,
+    Net,
+    Device,
+    Wire,
+    /// A point of a net, to follow what it leads to.
+    Point,
+    /// A net on the way back to a supply.
+    Return,
+    /// A device of an enclosure, for the temperature inside.
+    Enclosed,
 }
 
 /// One more reading of `what` on this thread.

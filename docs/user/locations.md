@@ -176,7 +176,7 @@ assembly box's label usually runs up its right edge. Typed:
 `textplace {"representation":"<box>","kind":"box_label","anchor":"e","rotation":90}`; `"reset":true` puts it back in
 the corner (with `"rotation":0`, upright).
 
-Draw one with **Location** (Draw ▸ Schematic ▸ **Annotate**, or **L**): press at one corner, drag to the other and let go
+Draw one with **Location** (Draw ▸ Home, or **L**): press at one corner, drag to the other and let go
 (or click the two corners). The box stays selected, and in Properties you pick its **Location**, its **Function** or
 both from the project's list. One that is not there yet is added from the same list: type it whole and pick **Add**
 ([Pick from the list](#pick-from-the-list)). Until it says either, a box is labelled `?` and proposes nothing.
@@ -205,7 +205,7 @@ An outline is a frame round what belongs to one device on a page: a drive drawn 
 It carries the device's tag. It is the same device's frame, not a second device: it adds nothing to the parts list, the
 contact table or the tag's count, and it gives no location to what stands inside it.
 
-Select a symbol of the device, then **Device or PLC outline** in the panel under Draw ▸ Schematic ▸ **Annotate**, and drag the frame as for a box.
+Select a symbol of the device, then **Outline** in Draw ▸ Annotate, and drag the frame as for a box.
 With nothing selected it first asks for the device: click a symbol of it, or type its tag. You choose the device; ECAD
 does not work it out from what stands inside. Its grips and moving it work as a box's do.
 

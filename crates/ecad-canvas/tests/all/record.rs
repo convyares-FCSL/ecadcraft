@@ -135,6 +135,7 @@ fn seen(s: &Session) -> Vec<(&'static str, Value)> {
         ("selection", json!(s.selection())),
         ("window", json!(s.pending_window.map(|w| w.corner))),
         ("band", json!(s.preview(s.cursor))),
+        ("measured line", json!(s.measured_line(s.cursor))),
         ("value", json!(s.live_value(s.cursor))),
         ("last point", json!(s.last_point)),
     ];
@@ -170,8 +171,8 @@ fn told(v: &Value) -> String {
 /// How `now` differs from `before`: of two lists, what came or changed, and what went.
 fn change(what: &str, before: &Value, now: &Value) -> Vec<String> {
     let (Value::Array(a), Value::Array(b)) = (before, now) else { return vec![format!("  {what}: {}", told(now))] };
-    if what == "band" {
-        return vec![format!("  band: {}", told(now))];
+    if matches!(what, "band" | "measured line") {
+        return vec![format!("  {what}: {}", told(now))];
     }
     let count = |of: &[Value]| {
         let mut all = BTreeMap::<String, usize>::new();

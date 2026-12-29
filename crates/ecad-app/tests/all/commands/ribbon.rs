@@ -24,17 +24,119 @@ fn every_ribbon_button_runs_something() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
-/// Every tool group the strip offered is listed by a group of the page it belongs to: a schematic
-/// page's in Draw, a panel layout's in Panels ▸ Layout.
+/// Every tool group the strip offered is on the ribbon of the page it belongs to: listed by a group of Panels ▸ Layout for a
+/// panel layout, and with a button for each of its tools in Draw for any other page.
 #[test]
 fn every_tool_group_is_on_the_ribbon_of_its_page() {
     use ecad_app::shell::Tab;
-    let schematic = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic);
+    let drawn = |t: &Tab| ribbon::groups(Workspace::Draw, *t, PageType::Schematic).iter().flat_map(|g| g.buttons).map(|b| b.run);
+    let drawn: Vec<Run> = Workspace::Draw.tabs().iter().flat_map(drawn).collect();
     let layout = ribbon::groups(Workspace::Panels, Tab::Layout, PageType::Panel);
     for g in ToolGroup::ALL.into_iter().filter(|g| *g != ToolGroup::Select) {
-        let groups = if g.on_strip(true) && !g.on_strip(false) { layout } else { schematic };
-        assert!(groups.iter().any(|r| r.tools.contains(&g)), "{g:?} is listed on its page's ribbon");
+        if g.on_strip(true) {
+            assert!(layout.iter().any(|r| r.tools.contains(&g)), "{g:?} is listed on Layout");
+        }
+        if g.on_strip(false) || g == ToolGroup::Modify {
+            let missing: Vec<&str> = g.tools().iter().map(|a| a.id).filter(|id| !drawn.contains(&Run::Action(id))).collect();
+            assert!(missing.is_empty(), "{g:?}: {missing:?} have no button in Draw");
+        }
     }
+}
+
+/// What Draw offers while drawing.
+const DRAWS: &[&str] = &[
+    "place.symbol",
+    "place.connector",
+    "place.terminal_block",
+    "place.terminal_blocks",
+    "terminal_block.jumper_bar",
+    "terminal_block.accessorytool",
+    "terminal_block.swap",
+    "terminal_block.reorder",
+    "terminal_block.renumber",
+    "terminal_block.manager",
+    "place.plc_slot",
+    "plc.nodes",
+    "plc.page",
+    "plc.slot_number",
+    "plc.channels",
+    "device.linksymbols",
+    "wire.tool",
+    "wire.multi",
+    "wire.bridge",
+    "reference.add",
+    "reference.gototool",
+    "wire.potentialline",
+    "wire.busbar",
+    "wire.turn",
+    "wire.jointool",
+    "wire.connecttool",
+    "wire.disconnecttool",
+    "cable.slash",
+    "cable.viewtool",
+    "cable.astext",
+    "cable.asslash",
+    "cable.mark",
+    "cable.corestool",
+    "cable.add",
+    "wire.takeoffcable",
+    "cable.jointool",
+    "numbering.wires.unnumbered",
+    "numbering.wires.page",
+    "numbering.wires",
+    "wire.editnumber",
+    "wire.fix",
+    "wire.free",
+    "numbering.wires.takeoff",
+    "text.aligntool",
+    "wire.numberagain",
+    "wire.turnnumber",
+    "point.notused",
+    "edit.move",
+    "edit.scoot",
+    "edit.rotate",
+    "edit.grab",
+    "edit.mirror",
+    "edit.mirror_y",
+    "edit.mirror_line",
+    "symbol.lock",
+    "symbol.unlock",
+    "edit.trim",
+    "edit.extend",
+    "edit.align_row",
+    "edit.align_column",
+    "edit.array",
+    "edit.match",
+    "edit.tidywires",
+    "text.text",
+    "text.find",
+    "text.cloud",
+    "text.showhidetool",
+    "text.movetool",
+    "box.location",
+    "box.outline",
+    "draw.line",
+    "draw.polyline",
+    "draw.rectangle",
+    "draw.circle",
+    "draw.arc",
+    "draw.image",
+    "draw.background",
+];
+
+/// Every command of drawing has a button in the row of one of Draw's tabs, and so have the modes and boxes that go with them,
+/// and the project's details. Nothing is in a list alone.
+#[test]
+fn every_command_of_drawing_has_a_button_on_a_tab() {
+    use ecad_app::commands::ribbon::ShellRun;
+    let tabs = || Workspace::Draw.tabs().iter().flat_map(|t| ribbon::groups(Workspace::Draw, *t, PageType::Schematic));
+    let row: Vec<Run> = tabs().flat_map(|g| g.buttons).filter(|b| b.stand != Stand::Panel).map(|b| b.run).collect();
+    let modes = [ShellRun::Mode("wireorder"), ShellRun::Mode("teeform"), ShellRun::Renumber, ShellRun::Properties];
+    let want = DRAWS.iter().map(|id| Run::Action(id)).chain(modes.map(Run::Shell));
+    let missing: Vec<Run> = want.filter(|r| !row.contains(r)).collect();
+    assert!(missing.is_empty(), "with no button on a tab: {missing:#?}");
+    let dead: Vec<&&str> = DRAWS.iter().filter(|id| actions::find(id).is_none()).collect();
+    assert!(dead.is_empty(), "{dead:?}");
 }
 
 /// Every workspace's tabs have groups, but Library \u{25b8} Parts, a list to read; and the folding order puts no two groups of a tab together
@@ -60,7 +162,7 @@ fn every_tab_is_in_the_list_of_all_groups() {
     let listed: std::collections::HashSet<String> = ribbon::all().map(|g| format!("{g:?}")).collect();
     for w in Workspace::ALL {
         for tab in w.tabs() {
-            for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+            for page in [PageType::Schematic, PageType::Report, PageType::Panel] {
                 for g in ribbon::groups(w, *tab, page) {
                     assert!(listed.contains(&format!("{g:?}")), "{w:?} {tab:?}: {} is not in the list", g.caption);
                 }
@@ -203,7 +305,7 @@ fn the_fixed_row_of_a_panel_layout() {
 fn no_tab_offers_split() {
     for w in Workspace::ALL {
         for tab in w.tabs() {
-            for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+            for page in [PageType::Schematic, PageType::Report, PageType::Panel] {
                 let split = ribbon::groups(w, *tab, page).iter().flat_map(|g| g.buttons).filter(|b| b.label == "Split").count();
                 assert_eq!(split, 0, "{w:?} {tab:?}");
             }
@@ -211,7 +313,7 @@ fn no_tab_offers_split() {
     }
 }
 
-/// When the ribbon is too narrow, what is used least goes first: on a schematic page the groups fold from the right, and
+/// When the ribbon is too narrow, what is used least goes first: on Draw's Home the groups fold from the right, and
 /// Wire and Modify stay.
 #[test]
 fn the_groups_used_least_fold_first() {
@@ -222,15 +324,15 @@ fn the_groups_used_least_fold_first() {
     assert!(draw.iter().filter(|g| ["Wire", "Modify"].contains(&g.caption)).all(|g| g.fold == ribbon::STAYS));
 }
 
-/// What stands in the row of each group of Draw ▸ Schematic, and that nothing of a group is in its row and its panel.
+/// What stands in the row of each group of Draw ▸ Home, and that no group has a button twice.
 #[test]
-fn the_fixed_row_of_a_schematic_page() {
+fn the_fixed_row_of_draws_home() {
     let groups = ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, PageType::Schematic);
     let row = |g: &ribbon::Group| g.buttons.iter().filter(|b| b.stand != Stand::Panel).map(|b| b.label).collect::<Vec<_>>();
     let rows: Vec<(&str, Vec<&str>)> = groups.iter().map(|g| (g.caption, row(g))).collect();
     let want: [(&str, &[&str]); 6] = [
         ("Place", &["Device", "Terminal", "PLC slot", "Connector"]),
-        ("Wire", &["Wire", "Multi-wire", "Bridge", "Add reference"]),
+        ("Wire", &["Wire", "Multi-wire", "Add reference"]),
         ("Cable", &["Cable", "Cable view"]),
         ("Number", &["Number wires", "Align"]),
         ("Modify", &["Move", "Scoot", "Rotate"]),
@@ -247,4 +349,31 @@ fn the_fixed_row_of_a_schematic_page() {
     // The first to go on a narrow window is never one of those a wire is drawn or moved with.
     let stays: Vec<&str> = groups.iter().flat_map(|g| g.buttons).filter(|b| b.stand == Stand::Row).map(|b| b.label).collect();
     assert!(["Wire", "Move"].iter().all(|b| stays.contains(b)), "{stays:?}");
+}
+
+/// Draw's tabs in their order. No caption of a tab that draws lists more than its row, and a command has one name, icon and key
+/// on every tab it is on.
+#[test]
+fn draws_tabs_have_everything_in_their_rows() {
+    use ecad_app::shell::Tab;
+    use std::collections::HashMap;
+    let tabs = Workspace::Draw.tabs();
+    let names: Vec<&str> = tabs.iter().map(|t| t.label()).collect();
+    assert_eq!(names, ["Home", "Place", "Wire", "Cable", "Number", "Modify", "Annotate", "Pages", "Check", "View"]);
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for tab in tabs.iter().filter(|t| t.draws()) {
+        for g in ribbon::groups(Workspace::Draw, *tab, PageType::Schematic) {
+            assert!(g.tools.is_empty() && !g.adds_more, "{tab:?}: {} opens a list", g.caption);
+            for b in g.buttons {
+                assert_ne!(b.stand, Stand::Panel, "{tab:?}: {} is in a list alone", b.label);
+                let is = format!("{} {:?} {:?}", b.label, b.icon, b.key);
+                let first = seen.entry(format!("{:?}", b.run)).or_insert_with(|| is.clone());
+                assert_eq!(*first, is, "{tab:?}");
+            }
+        }
+        // Nothing draws on a report page.
+        assert_eq!(ribbon::groups(Workspace::Draw, *tab, PageType::Report)[0].caption, "Go to");
+    }
+    let pages = ribbon::groups(Workspace::Draw, Tab::Pages, PageType::Schematic);
+    assert!(pages.iter().flat_map(|g| g.buttons).any(|b| b.label == "Project info"));
 }

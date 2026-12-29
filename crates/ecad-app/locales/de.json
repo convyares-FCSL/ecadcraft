@@ -1090,7 +1090,6 @@
   "inspector.slash_picker.a_new_cable_takes_the_next": "Ein neues Kabel erhält das nächste freie Kennzeichen.",
   "inspector.slash_picker.continues_tag_on_this_page": "Setzt {tag} auf dieser Seite fort.",
   "inspector.slash_picker.not_drawn": "Nicht gezeichnet",
-  "inspector.slash_picker.one_transaction": "eine Transaktion",
   "inspector.slash_picker.section_line_mark": "{section}: {line}{mark}",
   "inspector.slash_picker.the_wires_crossed_become_tag_s": "Die gekreuzten Drähte werden der Reihe nach zu Adern von {tag}.",
   "inspector.standard": "Norm: ",

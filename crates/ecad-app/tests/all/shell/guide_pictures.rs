@@ -79,7 +79,7 @@ const PICTURES: &[Picture] = &[
         s.h.state_mut().open_picker();
         s.h.state_mut().shell.tools.placing.query = "coil".into();
         s.h.run_steps(4);
-        s.area("ecad.shell.placing.picker")
+        s.area("ecad.shell.tool_card")
     }),
     page("quick-start-circuit", Project::New, |s| {
         s.run("place", json!({"symbol": "pbno", "at": [60, 200], "tag": "S01"}));
@@ -99,11 +99,11 @@ const PICTURES: &[Picture] = &[
         s.new_page();
         s.run("place", json!({"symbol": "pbno", "at": [60, 200], "tag": "S91"}));
         s.run("place", json!({"symbol": "coil", "at": [100, 180], "tag": "K91"}));
-        let r = s.crop_in([40.0, 168.0], [150.0, 208.0], Pos2::new(930.0, 390.0));
+        let r = s.crop_in([40.0, 168.0], [150.0, 208.0], Pos2::new(800.0, 390.0));
         s.tool("wire");
         s.point([60.0, 195.0]);
         s.hover([100.0, 185.0]);
-        r.union(s.area("ecad.shell.intent"))
+        r.union(s.area("ecad.shell.intent")).union(s.area("ecad.shell.tool_card"))
     }),
     page("wires-order", Project::Demo, |s| {
         s.new_page();
@@ -173,7 +173,7 @@ const PICTURES: &[Picture] = &[
             s.h.get_by_label(&name).type_text(text);
             s.h.run_steps(2);
         }
-        s.area("ecad.shell.connector.builder")
+        s.area("ecad.shell.tool_card")
     }),
     page("connectors-across-wires", Project::Demo, |s| {
         s.new_page();

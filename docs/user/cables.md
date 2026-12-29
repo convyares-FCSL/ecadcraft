@@ -8,8 +8,8 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 
 ## Make a cable with a slash
 
-1. Press **C** (or **Cable** under Draw ▸ Schematic ▸ **Cable**). The prompt says
-   `Specify first point of cable slash or [Cable]:`.
+1. Press **C** (or **Cable** in Draw ▸ Home). The prompt says
+   `Specify first point of cable slash`. The tool's [card](drawing.md#the-tool-card) offers the cable: **New cable**, or one that is there already.
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).
    Nothing is written yet.
@@ -63,7 +63,7 @@ Right-click the slash for the cable's wheel:
   that core. By keyboard, Tab and the arrows walk the list: Right goes into a cable's cores, Left comes back and Enter
   picks. A core marked **Spare** is left open on purpose: it is never
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
-  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in the panel of the ribbon's **Cable** asks for the
+  click on the slot itself makes a new cable with the wire. With several wires picked, **Add to cable** in Draw ▸ Cable asks for the
   tag: that of a cable there is, or a new one. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
 - **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
@@ -145,7 +145,7 @@ no slash, or in traditional view. Each is a library symbol (**Twisted pair** and
 the Symbol library), drawn on the cable and never a device: it has no connection points, so the cores, their nets and
 the wire list stay exactly as they were, and the cores still list under the cable.
 
-- **Draw one:** pick **Twist or screen mark** in the panel under the ribbon's **Cable** (or **Twisted pair** or **Cable screen** in the Symbol
+- **Draw one:** pick **Twist or screen** in Draw ▸ Cable (or **Twisted pair** or **Cable screen** in the Symbol
   library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.

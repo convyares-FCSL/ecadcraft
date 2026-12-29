@@ -18,17 +18,24 @@
 //!
 //! One walk of the wires of each region, and for each supply only the wires its circuits come back by.
 //!
+//! What is worked out of each region is kept by itself, so a change works out again the regions it reaches, and those their
+//! current goes on to past the pole of a protective device ([`Returns::follow`]).
+//!
 //! Excludes: what the wires can carry ([`super::circuit`]), and the balance of three phases.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use super::paths::Paths;
 use ecad_model::connectivity::wiring::{self, PotentialKind};
 use ecad_model::objects::devices::PowerSupply;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole, Polarity, WireId};
 
+use super::attached::{put, take};
 use super::graph::{Found, Graph};
+use super::links::Links;
 use super::load_tree::{self, LoadTree, Reach, SourceKey, SourceType};
+use super::power_view::different;
 use super::trace;
 use super::upstream::exact;
 
@@ -82,16 +89,56 @@ struct Step {
     pole: Option<DeviceId>,
 }
 
-/// The returns of a project.
+/// The returns of a project, by the area they are in.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Returns {
+    /// Each area by the first net on a return potential in it.
+    areas: BTreeMap<NetKey, Arc<Area>>,
+    /// The areas that came to each net, or looked at it from one of theirs.
+    at: By<NetKey>,
+    /// The areas of every point on a return, and of those a wire would join to one.
+    points: By<ConnectionPointId>,
+    wires: BTreeMap<WireId, NetKey>,
+    /// The areas where the way back of each load starts, and that of each protective device whose pole a neutral goes through.
+    loads: By<DeviceId>,
+    poles: By<DeviceId>,
+    /// The areas whose current goes to each supply or protective device, and those that end at the line side of its pole.
+    roots: By<DeviceId>,
+    pole_in: By<DeviceId>,
+    /// The areas that count a circuit of each device.
+    circuits: By<DeviceId>,
+    /// The running current of the loads whose neutral goes through a pole of each protective device.
+    past: BTreeMap<DeviceId, f64>,
+    /// No source feeds anything: there is no circuit to be the return of.
+    no_circuit: bool,
+}
+
+/// The areas, by their first nets, of each `K`.
+type By<K> = BTreeMap<K, BTreeSet<NetKey>>;
+
+/// One [`Region`], worked out.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Area {
+    nets: BTreeSet<NetKey>,
+    /// Its nets, and those next to them.
+    seen: BTreeSet<NetKey>,
+    points: BTreeSet<ConnectionPointId>,
     wires: BTreeMap<WireId, Back>,
     steps: Vec<Step>,
-    /// Where the way back of each load starts, and that of each protective device whose pole a neutral goes through.
     loads: BTreeMap<DeviceId, usize>,
     poles: BTreeMap<DeviceId, usize>,
-    /// Every point on a return, and those a wire would join to one.
-    points: BTreeSet<ConnectionPointId>,
+    roots: BTreeSet<DeviceId>,
+    pole_in: BTreeSet<DeviceId>,
+    circuits: BTreeSet<DeviceId>,
+}
+
+/// What a change reaches of the returns.
+#[derive(Debug, Default)]
+pub(super) struct Touched {
+    /// The nets that are others, by the keys they had and have.
+    pub(super) nets: BTreeSet<NetKey>,
+    /// The devices that may draw another current, be fed by other circuits, or have another rating, name or line.
+    pub(super) devices: BTreeSet<DeviceId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -122,16 +169,51 @@ struct Region {
     points: BTreeSet<ConnectionPointId>,
     /// Its potential.
     on: Option<String>,
+    nets: BTreeSet<NetKey>,
+    /// Its nets, and those next to them.
+    seen: BTreeSet<NetKey>,
 }
 
-/// What the tree says of the circuits.
+/// The load tree, and which source feeds what.
+#[derive(Clone, Copy)]
+struct Fed<'a> {
+    doc: &'a Paths<'a>,
+    tree: &'a LoadTree,
+    links: &'a Links,
+}
+
+impl<'a> Fed<'a> {
+    /// The circuits that feed device `d`, and the nets it is fed on.
+    fn circuits_of(self, d: DeviceId) -> BTreeMap<&'a SourceKey, BTreeSet<NetKey>> {
+        let mut out: BTreeMap<&SourceKey, BTreeSet<NetKey>> = BTreeMap::new();
+        let circuit = |key: &SourceKey| self.tree.sources.get_key_value(key).filter(|(_, (ty, _))| *ty != SourceType::PlcBackplane);
+        for (key, (_, walk)) in self.links.feeding(d).filter_map(circuit) {
+            let under = walk.branch_nets.range(SourceKey { device: d, output: None }..).take_while(|(k, _)| k.device == d);
+            let supplies = under.filter(|(k, _)| self.tree.sources.get(k).is_some_and(|(ty, _)| !ty.passes_through())).map(|(_, on)| on);
+            for on in walk.loads.get(&d).into_iter().chain(supplies) {
+                out.entry(key).or_default().extend(on);
+            }
+        }
+        // A device with no current typed is no load, and its wires are sized all the same.
+        if matches!(self.doc.devices().get(&d).map(|d| &d.device_type), Some(DeviceType::General)) {
+            for (t, _) in self.doc.connection_points_of(d) {
+                for (key, (_, walk)) in self.links.ending_at(t).filter_map(circuit) {
+                    out.entry(key).or_default().extend(walk.ends.get(&t));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The circuits of one region.
 struct Circuits<'a> {
     doc: &'a Paths<'a>,
-    /// Every source by its tag; a circuit is its place here.
+    /// Each by its tag; a circuit is its place here.
     keys: Vec<&'a SourceKey>,
     amps: Vec<Option<f64>>,
     number: BTreeMap<&'a SourceKey, usize>,
-    /// The circuits that feed each device, and the nets it is fed on.
+    /// The circuits that feed each load, and the nets it is fed on.
     of: BTreeMap<DeviceId, BTreeMap<usize, BTreeSet<NetKey>>>,
     /// The circuits under a power supply or transformer.
     under_supply: BTreeSet<usize>,
@@ -139,34 +221,18 @@ struct Circuits<'a> {
 }
 
 impl<'a> Circuits<'a> {
-    fn of(doc: &'a Paths<'a>, tree: &'a LoadTree) -> Self {
-        let mut keys: Vec<&SourceKey> = tree.sources.iter().filter(|(_, (ty, _))| *ty != SourceType::PlcBackplane).map(|(k, _)| k).collect();
+    fn of(fed: Fed<'a>, r: &Region) -> Self {
+        let doc = fed.doc;
+        let loads: Vec<_> = r.loads.keys().map(|d| (*d, fed.circuits_of(*d))).collect();
+        let poles = r.poles.keys().filter_map(|d| fed.tree.sources.get_key_value(&SourceKey { device: *d, output: None })).map(|(k, _)| k);
+        let all: BTreeSet<&SourceKey> = loads.iter().flat_map(|(_, by)| by.keys().copied()).chain(poles).collect();
+        let mut keys: Vec<&SourceKey> = all.into_iter().collect();
         keys.sort_by_cached_key(|k| crate::locations::natural_key(&trace::device_words(doc, k.device, k.output.as_deref())));
         let number: BTreeMap<&SourceKey, usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
         let amps = keys.iter().map(|k| trace::amps_of(doc, k.device, k.output.as_deref())).collect();
-        let mut of: BTreeMap<DeviceId, BTreeMap<usize, BTreeSet<NetKey>>> = BTreeMap::new();
-        let mut under_supply = BTreeSet::new();
-        for (key, i) in &number {
-            let Some((ty, walk)) = tree.sources.get(*key) else { continue };
-            let mut feeds = |d: DeviceId, on: &mut dyn Iterator<Item = NetKey>| of.entry(d).or_default().entry(*i).or_default().extend(on);
-            walk.loads.iter().for_each(|(d, on)| feeds(*d, &mut on.iter().copied()));
-            for (k, on) in &walk.branch_nets {
-                if tree.sources.get(k).is_some_and(|(ty, _)| !ty.passes_through()) {
-                    feeds(k.device, &mut on.iter().copied());
-                }
-            }
-            // A device with no current typed is no load, and its wires are sized all the same.
-            for (t, n) in &walk.ends {
-                if let Some(c) = doc.connection_points().get(t).and_then(|x| x.device())
-                    && matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::General))
-                {
-                    feeds(c, &mut std::iter::once(*n));
-                }
-            }
-            if !ty.passes_through() {
-                under_supply.extend(under(tree, [*key]).into_iter().filter_map(|k| number.get(k)));
-            }
-        }
+        let numbered = |by: BTreeMap<&SourceKey, BTreeSet<NetKey>>| by.into_iter().filter_map(|(k, on)| Some((*number.get(k)?, on))).collect();
+        let of = loads.into_iter().map(|(d, by)| (d, numbered(by))).collect();
+        let under_supply = number.iter().filter(|(k, _)| fed.links.is_under_a_supply(fed.tree, k)).map(|(_, i)| *i).collect();
         Circuits { doc, keys, amps, number, of, under_supply, lines: BTreeMap::new() }
     }
 
@@ -192,7 +258,7 @@ impl<'a> Circuits<'a> {
 }
 
 /// The sources `from`, and those they feed that current passes through, up to the next power supply or transformer.
-fn under<'a>(tree: &'a LoadTree, from: impl IntoIterator<Item = &'a SourceKey>) -> BTreeSet<&'a SourceKey> {
+pub(super) fn under<'a>(tree: &'a LoadTree, from: impl IntoIterator<Item = &'a SourceKey>) -> BTreeSet<&'a SourceKey> {
     let mut left: Vec<&SourceKey> = from.into_iter().collect();
     let mut out = BTreeSet::new();
     while let Some(k) = left.pop() {
@@ -212,34 +278,38 @@ fn potential(doc: &Document, n: NetKey) -> (Option<PotentialKind>, Option<String
     (kind, name)
 }
 
-/// The regions of `doc`.
-fn regions(doc: &Paths<'_>, circuits: &Circuits<'_>) -> Vec<Region> {
-    // Whether each potential is a return is asked once.
+/// Whether a region starts at net `n`: it is on a return potential and has a wire.
+pub(super) fn starts(doc: &Document, n: NetKey) -> bool {
+    let net = doc.connectivity().net(n);
+    net.is_some_and(|net| !(net.potentials.is_empty() && net.names.is_empty()) && !net.wires.is_empty())
+        && potential(doc, n).0.is_some_and(PotentialKind::goes_back)
+}
+
+/// The regions of the nets `starts`, each by the first of those in it: the nets of a project come in no order of their own.
+fn regions(fed: Fed<'_>, starts: impl IntoIterator<Item = NetKey>) -> BTreeMap<NetKey, Region> {
     let mut seen: BTreeSet<NetKey> = BTreeSet::new();
-    let mut out = Vec::new();
-    if !doc.settings().wiring.potentials.iter().any(|p| p.kind.is_some_and(PotentialKind::goes_back)) {
-        return out;
-    }
-    for (n, net) in doc.connectivity().nets() {
-        if (net.potentials.is_empty() && net.names.is_empty()) || net.wires.is_empty() || seen.contains(&n) {
-            continue;
-        }
-        let (kind, on) = potential(doc, n);
-        if kind.is_some_and(PotentialKind::goes_back) {
-            out.push(region(doc, circuits, n, on, &mut seen));
+    let mut out = BTreeMap::new();
+    for n in starts.into_iter().collect::<BTreeSet<_>>() {
+        if !seen.contains(&n) {
+            out.insert(n, region(fed, n, &mut seen));
         }
     }
     out
 }
 
 /// The region of net `n`.
-fn region(doc: &Paths<'_>, circuits: &Circuits<'_>, n: NetKey, on: Option<String>, seen: &mut BTreeSet<NetKey>) -> Region {
+fn region(fed: Fed<'_>, n: NetKey, seen: &mut BTreeSet<NetKey>) -> Region {
+    let doc = fed.doc;
     let conn = doc.connectivity();
-    let mut r = Region { on, ..Region::default() };
+    let mut r = Region { on: potential(doc, n).1, ..Region::default() };
     let mut left = vec![n];
     seen.insert(n);
+    r.seen.insert(n);
     while let Some(n) = left.pop() {
         let Some(net) = conn.net(n) else { continue };
+        #[cfg(feature = "test-counts")]
+        crate::dev::count(crate::dev::Counted::Return);
+        r.nets.insert(n);
         for w in &net.wires {
             if let Some([a, b]) = doc.wires().get(w).map(|w| w.ends) {
                 r.wires.insert(*w, r.graph.join(Place::Point(a), Place::Point(b)));
@@ -250,12 +320,13 @@ fn region(doc: &Paths<'_>, circuits: &Circuits<'_>, n: NetKey, on: Option<String
             if let Some(first) = inside.iter().min() {
                 r.graph.join(Place::Point(*t), Place::Inside(*first.min(t)));
             }
-            let cross = r.at(doc, circuits, *t);
+            let cross = r.at(fed, *t);
             r.points.insert(*t);
             r.points.extend(cross.iter().copied());
             // To a net that is no line and no earth.
             for x in &cross {
                 let Some(m) = conn.net_of(&Node::ConnectionPoint(*x)) else { continue };
+                r.seen.insert(m);
                 if seen.contains(&m) || matches!(potential(doc, m), (kind, Some(_)) if !kind.is_some_and(PotentialKind::goes_back)) {
                     continue;
                 }
@@ -272,7 +343,8 @@ fn region(doc: &Paths<'_>, circuits: &Circuits<'_>, n: NetKey, on: Option<String
 
 impl Region {
     /// Note what point `t` is; the points of its device that it leads to.
-    fn at(&mut self, doc: &Paths<'_>, circuits: &Circuits<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+    fn at(&mut self, fed: Fed<'_>, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+        let doc = fed.doc;
         let Some(c) = doc.connection_points().get(&t).filter(|x| !x.protective_earth).and_then(|x| x.device()) else { return Vec::new() };
         if let Some(strip) = doc.strip(c) {
             return self.at_terminal(c, t, &strip);
@@ -310,7 +382,7 @@ impl Region {
                 self.loads.entry(c).or_default().push(t);
                 Vec::new()
             }
-            Reach::Stop if circuits.of.contains_key(&c) && !load_tree::is_load(doc, c) => {
+            Reach::Stop if !load_tree::is_load(doc, c) && !fed.circuits_of(c).is_empty() => {
                 self.loads.entry(c).or_default().push(t);
                 Vec::new()
             }
@@ -472,28 +544,234 @@ type Gives = (Option<f64>, Most);
 /// What is given back at each place: each line and circuit, by their numbers, and the running current.
 type Given = Vec<(usize, Vec<(usize, usize)>, f64)>;
 
+/// Put `area` in what `by` has for each of `keys`.
+fn put_all<K: Ord>(by: &mut By<K>, keys: impl IntoIterator<Item = K>, area: NetKey) {
+    keys.into_iter().for_each(|k| put(by, k, area));
+}
+
+fn take_all<'k, K: Ord + 'k>(by: &mut By<K>, keys: impl IntoIterator<Item = &'k K>, area: NetKey) {
+    keys.into_iter().for_each(|k| take(by, k, &area));
+}
+
 impl Returns {
     /// The returns of `doc`, whose loads `tree` has and which draw what `drawn` says.
-    pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, drawn: &dyn Fn(DeviceId) -> f64) -> Returns {
-        let mut out = Returns::default();
-        let mut circuits = Circuits::of(doc, tree);
-        if circuits.keys.is_empty() {
-            return out;
-        }
-        let regions = regions(doc, &circuits);
-        // Loads in a diversity group do not all run at once, so what comes back is not the sum of what each draws.
-        let sums = doc.settings().power.groups.is_empty();
-        let poles = running_past(&regions, drawn);
-        for r in &regions {
-            out.points.extend(r.points.iter().copied());
-            out.add(doc, tree, &mut circuits, r, drawn, &poles, sums);
+    pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64) -> Returns {
+        let mut out = Returns { no_circuit: !has_circuit(tree), ..Returns::default() };
+        if !out.no_circuit {
+            let fed = Fed { doc, tree, links };
+            out.work_out(fed, &regions(fed, doc.every_net().map(|(n, _)| n).filter(|n| starts(doc, *n))), drawn);
         }
         out
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// The returns after a change that reaches `touched`, these being those before it: the areas it reaches again, and those
+    /// their current goes on to.
+    pub(super) fn follow(mut self, doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64, touched: &Touched) -> Returns {
+        if self.no_circuit == has_circuit(tree) {
+            return Returns::of(doc, tree, links, drawn);
+        }
+        if self.no_circuit {
+            return self;
+        }
+        let fed = Fed { doc, tree, links };
+        let conn = doc.connectivity();
+        let mut nets = touched.nets.clone();
+        let mut again: BTreeSet<NetKey> = BTreeSet::new();
+        for d in &touched.devices {
+            nets.extend(doc.connection_points_of(*d).filter_map(|(t, _)| conn.net_of_connection_point(t)));
+            again.extend([&self.circuits, &self.roots, &self.pole_in].into_iter().filter_map(|by| by.get(d)).flatten());
+        }
+        // Until no other area is on a net of theirs, and none has the current of theirs in it.
+        let found = loop {
+            let mut left: Vec<NetKey> = nets.iter().filter_map(|n| self.at.get(n)).flatten().chain(&again).copied().collect();
+            again.clear();
+            while let Some(a) = left.pop() {
+                if let Some(area) = self.areas.get(&a).filter(|_| again.insert(a)) {
+                    nets.extend(&area.nets);
+                    left.extend(area.nets.iter().filter_map(|n| self.at.get(n)).flatten());
+                    left.extend(area.roots.iter().filter_map(|c| self.pole_in.get(c)).flatten());
+                }
+            }
+            let found = regions(fed, nets.iter().copied().filter(|n| starts(doc, *n)));
+            let mut more: BTreeSet<NetKey> = BTreeSet::new();
+            for r in found.values() {
+                more.extend(r.seen.iter().filter_map(|n| self.at.get(n)).flatten());
+                more.extend(r.roots.keys().filter_map(|c| self.pole_in.get(c)).flatten());
+                // What comes past a pole that is new here is not known yet.
+                let new = r.poles.keys().filter(|c| !self.past.contains_key(c));
+                more.extend(new.filter_map(|c| self.roots.get(c)).flatten());
+            }
+            if more.is_subset(&again) {
+                break found;
+            }
+            again.extend(more);
+        };
+        for a in again {
+            self.forget(a);
+        }
+        self.work_out(fed, &found, drawn);
+        self
+    }
+
+    /// Take area `a` out.
+    fn forget(&mut self, a: NetKey) {
+        let Some(area) = self.areas.remove(&a) else { return };
+        take_all(&mut self.at, &area.seen, a);
+        take_all(&mut self.points, &area.points, a);
+        take_all(&mut self.loads, area.loads.keys(), a);
+        take_all(&mut self.poles, area.poles.keys(), a);
+        take_all(&mut self.roots, &area.roots, a);
+        take_all(&mut self.pole_in, &area.pole_in, a);
+        take_all(&mut self.circuits, &area.circuits, a);
+        for w in area.wires.keys() {
+            self.wires.remove(w);
+        }
+    }
+
+    /// Put in the areas of `regions`.
+    fn work_out(&mut self, fed: Fed<'_>, regions: &BTreeMap<NetKey, Region>, drawn: &dyn Fn(DeviceId) -> f64) {
+        for (a, r) in regions {
+            put_all(&mut self.roots, r.roots.keys().copied(), *a);
+            put_all(&mut self.pole_in, r.poles.keys().copied(), *a);
+        }
+        // What is past a pole is kept while it joins two areas: only the one before it may be worked out again.
+        self.past.retain(|c, _| self.roots.contains_key(c) && self.pole_in.contains_key(c));
+        running_past(regions, &self.roots, drawn, &mut self.past);
+        // Loads in a diversity group do not all run at once, so what comes back is not the sum of what each draws.
+        let sums = fed.doc.settings().power.groups.is_empty();
+        for (a, r) in regions {
+            let area = Area::of(fed, r, drawn, &self.past, sums);
+            put_all(&mut self.at, area.seen.iter().copied(), *a);
+            put_all(&mut self.points, area.points.iter().copied(), *a);
+            put_all(&mut self.loads, area.loads.keys().copied(), *a);
+            put_all(&mut self.poles, area.poles.keys().copied(), *a);
+            put_all(&mut self.circuits, area.circuits.iter().copied(), *a);
+            self.wires.extend(area.wires.keys().map(|w| (*w, *a)));
+            self.areas.insert(*a, Arc::new(area));
+        }
+    }
+
+    /// Whether point `t` is on a return, or a wire at it would join one.
+    pub(super) fn has(&self, t: ConnectionPointId) -> bool {
+        self.points.contains_key(&t)
+    }
+
+    /// What wire `w` is the return of.
+    pub(super) fn wire(&self, w: WireId) -> Option<&Back> {
+        self.areas.get(self.wires.get(&w)?)?.wires.get(&w)
+    }
+
+    /// The wires `self` and `other` size for something else, or that they have another current in.
+    pub(super) fn changed(&self, other: &Returns) -> BTreeSet<WireId> {
+        let differ = |a: &Returns, b: &Returns| -> BTreeMap<NetKey, Arc<Area>> {
+            let same = |n: &NetKey, x: &Arc<Area>| b.areas.get(n).is_some_and(|y| Arc::ptr_eq(x, y) || x == y);
+            a.areas.iter().filter(|(n, x)| !same(n, x)).map(|(n, x)| (*n, x.clone())).collect()
+        };
+        let (now, was) = (differ(self, other), differ(other, self));
+        let wires = |of: &BTreeMap<NetKey, Arc<Area>>| -> BTreeMap<WireId, Back> {
+            of.values().flat_map(|a| a.wires.iter().map(|(w, b)| (*w, b.clone()))).collect()
+        };
+        let running = |of: &BTreeMap<NetKey, Arc<Area>>| -> BTreeMap<WireId, u64> {
+            of.values().flat_map(|a| a.steps.iter().filter_map(|s| s.wire)).map(|(w, a)| (w, a.to_bits())).collect()
+        };
+        let mut out = different(&wires(&now), &wires(&was));
+        out.extend(different(&running(&now), &running(&was)));
+        out
+    }
+
+    /// The loads whose way back goes by one of `wires`.
+    pub(super) fn loads_by(&self, wires: &BTreeSet<WireId>) -> BTreeSet<DeviceId> {
+        // The areas with one of them, and those whose current goes on to these.
+        let mut left: Vec<NetKey> = wires.iter().filter_map(|w| self.wires.get(w)).copied().collect();
+        let mut areas: BTreeSet<NetKey> = BTreeSet::new();
+        while let Some(a) = left.pop() {
+            if let Some(area) = self.areas.get(&a).filter(|_| areas.insert(a)) {
+                left.extend(area.pole_in.iter().filter_map(|c| self.roots.get(c)).flatten());
+            }
+        }
+        let mut known: BTreeMap<(NetKey, usize), bool> = BTreeMap::new();
+        let mut by = |from: (NetKey, usize)| {
+            let (mut way, mut at, mut found) = (Vec::new(), Some(from), false);
+            while let Some(i) = at {
+                let Some(s) = self.step(i) else { break };
+                if let Some(k) = known.get(&i) {
+                    found = *k;
+                    break;
+                }
+                // Set now, so that a way that comes round to itself ends.
+                known.insert(i, false);
+                way.push(i);
+                at = self.after(i.0, s);
+            }
+            for i in way.into_iter().rev() {
+                found |= self.step(i).and_then(|s| s.wire).is_some_and(|(w, _)| wires.contains(&w));
+                known.insert(i, found);
+            }
+            found
+        };
+        let loads: BTreeSet<DeviceId> = areas.iter().filter_map(|a| self.areas.get(a)).flat_map(|area| area.loads.keys().copied()).collect();
+        loads.into_iter().filter(|d| self.starts_at(&self.loads, *d, |a| &a.loads).is_some_and(&mut by)).collect()
+    }
+
+    fn step(&self, (area, i): (NetKey, usize)) -> Option<&Step> {
+        self.areas.get(&area)?.steps.get(i)
+    }
+
+    /// Where the way back of device `d` starts, by `of` the areas `by` names: in the last of them.
+    fn starts_at(&self, by: &By<DeviceId>, d: DeviceId, of: impl Fn(&Area) -> &BTreeMap<DeviceId, usize>) -> Option<(NetKey, usize)> {
+        let area = *by.get(&d)?.last()?;
+        Some((area, *of(self.areas.get(&area)?).get(&d)?))
+    }
+
+    fn after(&self, area: NetKey, s: &Step) -> Option<(NetKey, usize)> {
+        s.next.map(|i| (area, i)).or_else(|| self.starts_at(&self.poles, s.pole?, |a| &a.poles))
+    }
+
+    /// The volts lost on the way back of load `d`, with the wire that loses the most of them, `ohms` being the resistance
+    /// of a wire over its length. None when the way, or a wire on it, is not all known.
+    pub(super) fn drop_back(&self, d: DeviceId, ohms: &dyn Fn(WireId) -> Option<f64>) -> Option<Vec<(WireId, f64)>> {
+        let mut out = Vec::new();
+        let mut at = Some(self.starts_at(&self.loads, d, |a| &a.loads)?);
+        let mut seen: BTreeSet<(NetKey, usize)> = BTreeSet::new();
+        while let Some((i, s)) = at.and_then(|i| Some((i, self.step(i)?))) {
+            let next = self.after(i.0, s);
+            // One that comes round to itself has no end.
+            if s.ring || !seen.insert(i) || (s.pole.is_some() && next.is_none()) {
+                return None;
+            }
+            if let Some((w, amps)) = s.wire {
+                out.push((w, ohms(w)? * amps));
+            }
+            at = next;
+        }
+        Some(out)
+    }
+}
+
+/// Whether a source of `tree` is a circuit.
+fn has_circuit(tree: &LoadTree) -> bool {
+    tree.sources.values().any(|(ty, _)| *ty != SourceType::PlcBackplane)
+}
+
+impl Area {
+    /// Region `r`, whose loads draw what `drawn` says and `past` its poles; `sums` when what comes back is the sum of it.
+    fn of(fed: Fed<'_>, r: &Region, drawn: &dyn Fn(DeviceId) -> f64, past: &BTreeMap<DeviceId, f64>, sums: bool) -> Area {
+        let circuits = &mut Circuits::of(fed, r);
+        let mut out = Area {
+            nets: r.nets.clone(),
+            seen: r.seen.clone(),
+            points: r.points.clone(),
+            roots: r.roots.keys().copied().collect(),
+            pole_in: r.poles.keys().copied().collect(),
+            circuits: circuits.keys.iter().map(|k| k.device).chain(r.loads.keys().copied()).collect(),
+            ..Area::default()
+        };
+        out.add(fed, circuits, r, drawn, past, sums);
+        out
+    }
+
     fn add(
-        &mut self, doc: &Paths<'_>, tree: &LoadTree, circuits: &mut Circuits<'_>, r: &Region, drawn: &dyn Fn(DeviceId) -> f64,
+        &mut self, Fed { doc, tree, .. }: Fed<'_>, circuits: &mut Circuits<'_>, r: &Region, drawn: &dyn Fn(DeviceId) -> f64,
         poles: &BTreeMap<DeviceId, f64>, sums: bool,
     ) {
         let ends = r.roots.is_empty();
@@ -606,105 +884,30 @@ impl Returns {
         self.loads.extend(r.loads.iter().filter_map(|(d, points)| Some((*d, at(points)?))));
         self.poles.extend(r.poles.iter().filter_map(|(d, points)| Some((*d, at(points)?))));
     }
-
-    /// Whether point `t` is on a return, or a wire at it would join one.
-    pub(super) fn has(&self, t: ConnectionPointId) -> bool {
-        self.points.contains(&t)
-    }
-
-    /// What wire `w` is the return of.
-    pub(super) fn wire(&self, w: WireId) -> Option<&Back> {
-        self.wires.get(&w)
-    }
-
-    /// The wires `self` and `other` size for something else, or that they have another current in.
-    pub(super) fn changed(&self, other: &Returns) -> BTreeSet<WireId> {
-        if self == other {
-            return BTreeSet::new();
-        }
-        let all = self.wires.keys().chain(other.wires.keys());
-        let mut out: BTreeSet<WireId> = all.filter(|w| self.wires.get(w) != other.wires.get(w)).copied().collect();
-        let running = |r: &Returns| r.steps.iter().filter_map(|s| s.wire).map(|(w, a)| (w, a.to_bits())).collect::<BTreeMap<_, _>>();
-        let (now, was) = (running(self), running(other));
-        out.extend(now.iter().filter(|(w, a)| was.get(w) != Some(a)).map(|(w, _)| *w));
-        out.extend(was.into_keys().filter(|w| !now.contains_key(w)));
-        out
-    }
-
-    /// The loads whose way back goes by one of `wires`.
-    pub(super) fn loads_by(&self, wires: &BTreeSet<WireId>) -> BTreeSet<DeviceId> {
-        if wires.is_empty() || !self.steps.iter().any(|s| s.wire.is_some_and(|(w, _)| wires.contains(&w))) {
-            return BTreeSet::new();
-        }
-        let mut known: Vec<Option<bool>> = vec![None; self.steps.len()];
-        let mut by = |from: usize| {
-            let (mut way, mut at, mut found) = (Vec::new(), Some(from), false);
-            while let Some(i) = at {
-                let Some(s) = self.steps.get(i) else { break };
-                if let Some(k) = known.get(i).copied().flatten() {
-                    found = k;
-                    break;
-                }
-                // Set now, so that a way that comes round to itself ends.
-                if let Some(k) = known.get_mut(i) {
-                    *k = Some(false);
-                }
-                way.push(i);
-                at = self.after(s);
-            }
-            for i in way.into_iter().rev() {
-                found |= self.steps.get(i).and_then(|s| s.wire).is_some_and(|(w, _)| wires.contains(&w));
-                if let Some(k) = known.get_mut(i) {
-                    *k = Some(found);
-                }
-            }
-            found
-        };
-        self.loads.iter().filter(|(_, from)| by(**from)).map(|(d, _)| *d).collect()
-    }
-
-    fn after(&self, s: &Step) -> Option<usize> {
-        s.next.or_else(|| self.poles.get(&s.pole?).copied())
-    }
-
-    /// The volts lost on the way back of load `d`, with the wire that loses the most of them, `ohms` being the resistance
-    /// of a wire over its length. None when the way, or a wire on it, is not all known.
-    pub(super) fn drop_back(&self, d: DeviceId, ohms: &dyn Fn(WireId) -> Option<f64>) -> Option<Vec<(WireId, f64)>> {
-        let mut out = Vec::new();
-        let mut at = Some(*self.loads.get(&d)?);
-        let mut left = self.steps.len();
-        while let Some(s) = at.and_then(|i| self.steps.get(i)) {
-            if s.ring || left == 0 || (s.pole.is_some() && self.after(s).is_none()) {
-                return None;
-            }
-            left -= 1;
-            if let Some((w, amps)) = s.wire {
-                out.push((w, ohms(w)? * amps));
-            }
-            at = self.after(s);
-        }
-        Some(out)
-    }
 }
 
-/// The running current of the loads whose neutral goes through a pole of each protective device.
-fn running_past(regions: &[Region], drawn: &dyn Fn(DeviceId) -> f64) -> BTreeMap<DeviceId, f64> {
-    let of: BTreeMap<DeviceId, usize> = regions.iter().enumerate().flat_map(|(i, r)| r.roots.keys().map(move |c| (*c, i))).collect();
-    let mut out: BTreeMap<DeviceId, f64> = BTreeMap::new();
+/// Put in `past` the running current of the loads whose neutral goes through a pole of each protective device of `regions`;
+/// `roots` says which area each has its load side in, and what is past one whose area is not among `regions` is there already.
+fn running_past(regions: &BTreeMap<NetKey, Region>, roots: &By<DeviceId>, drawn: &dyn Fn(DeviceId) -> f64, past: &mut BTreeMap<DeviceId, f64>) {
+    let of = |c: &DeviceId| regions.get(roots.get(c)?.last()?);
     let mut seen: BTreeSet<DeviceId> = BTreeSet::new();
-    for c in regions.iter().flat_map(|r| r.poles.keys()) {
+    for c in regions.values().flat_map(|r| r.poles.keys()) {
+        if of(c).is_some() {
+            past.remove(c);
+        }
+    }
+    for c in regions.values().flat_map(|r| r.poles.keys()) {
         let mut left = vec![(*c, false)];
         while let Some((c, ready)) = left.pop() {
-            let Some(r) = of.get(&c).and_then(|i| regions.get(*i)) else { continue };
+            let Some(r) = of(&c) else { continue };
             if ready {
-                out.insert(c, r.running(drawn, &out));
+                past.insert(c, r.running(drawn, past));
             } else if seen.insert(c) {
                 left.push((c, true));
                 left.extend(r.poles.keys().map(|c| (*c, false)));
             }
         }
     }
-    out
 }
 
 /// Bring what is given back `at` each place together on the way `to` where it goes, telling `say` each place with the next one

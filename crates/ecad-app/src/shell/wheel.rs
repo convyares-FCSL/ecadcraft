@@ -114,7 +114,7 @@ impl crate::shell::app::App {
     }
 
     /// The wheel's and intent line's part of the main view, each frame after the page: open the wheel on a right
-    /// press over the page while no tool runs, draw it and act on it; then the intent line.
+    /// press over the page while no tool runs, draw it and act on it; then the tool card and the intent line.
     pub(crate) fn wheel_frame(&mut self, ui: &mut egui::Ui) {
         // The page view reports an idle right-click too; the press below is what opens the wheel.
         let _ = self.cad.take_secondary_click();
@@ -135,8 +135,7 @@ impl crate::shell::app::App {
             }
         }
         self.show_wheel(&ctx);
-        self.placing_frame(ui);
-        self.builder_frame(ui);
+        self.tool_card_frame(ui);
         self.intent_frame(ui);
         self.conflicts_frame(ui);
         self.shell.tools.was_running = self.cad.session.running.is_some();

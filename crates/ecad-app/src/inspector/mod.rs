@@ -267,14 +267,8 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         let h = t.header();
         h.name.is_some() && !h.read_only && t.panel.revision.is_none()
     };
-    // The device about to be placed, and while Cable slash runs the cable picker: the Device card's.
-    if card == Card::Device {
-        t.sync_slash_picker();
-    }
+    // The device about to be placed: the Device card's.
     let placing = if card == Card::Device { placing_view::of(t) } else { None };
-    let slash = card == Card::Device && placing.is_none() && t.slash_running();
-    let picker = t.shell.slash_picker.clone();
-    let mut slash_pick = None;
     let standard = match placing {
         Some(_) => {
             let words = t.standard_words();
@@ -291,7 +285,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
     t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
-    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
+    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none());
     let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
     let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
@@ -330,7 +324,6 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             out = cx.panel_out;
                         }
                     }
-                    Card::Device if slash => slash_pick = slash_picker::show(ui, &picker),
                     Card::Page => {
                         if let Some(v) = &panel_view {
                             panel_page::show(t, ui, v, writable, full);
@@ -395,9 +388,6 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // The card asks for its content's height (up to the room there is).
     if let Some(h) = content_h {
         t.shell.state.card_want[card.index()] = h;
-    }
-    if let Some(i) = slash_pick {
-        t.slash_pick(i);
     }
     if let Some(a) = image_act {
         images::run(t, a);

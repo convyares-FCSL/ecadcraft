@@ -9,7 +9,7 @@
 //!   left of it, the pages after it, the groups after (folded to a folder, a count and a ›) and +
 //!   right of it, so the two sides follow as you move through the book. A page button's
 //!   right-click opens the page wheel, as a page row in Book does.
-//! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display).
+//! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display), and Join in line.
 //! - The view: standard (its name; opens Settings ▸ Standards) · sheet size · sheet
 //!   colour, then Fit, zoom out, zoom % (a click types over it; Enter zooms there), zoom in. − and + go
 //!   to the next of the zoom steps (`ZOOM_STEPS`) from wherever the zoom is.
@@ -97,8 +97,13 @@ const BTN: f32 = 22.0;
 const PAGE_BTN: f32 = 32.0;
 /// Zoom steps.
 /// The bottom bar's quick toggles: label, icon and toggle command.
-const QUICK_TOGGLES: [(&str, Icon, &str); 4] =
-    [("Grid", Icon::Grid, "grid"), ("Snap", Icon::Snap, "snap"), ("Ortho", Icon::Ortho, "ortho"), ("Points", Icon::ConnectionPoint, "points")];
+const QUICK_TOGGLES: [(&str, Icon, &str); 5] = [
+    ("Grid", Icon::Grid, "grid"),
+    ("Snap", Icon::Snap, "snap"),
+    ("Ortho", Icon::Ortho, "ortho"),
+    ("Points", Icon::ConnectionPoint, "points"),
+    ("Join in line", Icon::Connect, "joininline"),
+];
 
 /// The zoom steps of the bottom bar's − and +, in %: from any zoom, the next one out or in.
 pub const ZOOM_STEPS: [f64; 16] = [10.0, 25.0, 33.0, 50.0, 67.0, 75.0, 100.0, 125.0, 150.0, 200.0, 300.0, 400.0, 600.0, 800.0, 1200.0, 1600.0];
@@ -715,7 +720,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         }
     });
 
-    // ---- The quick toggles, left of the view: Grid, Snap, Ortho and Points.
+    // ---- The quick toggles, left of the view: Grid, Snap, Ortho, Points and Join in line.
     let settings = t.cad.session.drafting_settings();
     let view = t.toggle_view();
     let tw = QUICK_TOGGLES.len() as f32 * BTN + 2.0 * space::XS;

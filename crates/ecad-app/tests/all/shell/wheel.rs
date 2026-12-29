@@ -380,12 +380,8 @@ fn a_tool_key_starts_its_tool_and_types_nothing() {
 #[test]
 fn the_draw_tools_list_only_tools_that_exist_and_step_with_their_key() {
     let mut h = shell();
-    // Draw's tools are listed under Annotate on the ribbon.
-    let annotate = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
-        .iter()
-        .find(|g| g.caption == "Annotate")
-        .unwrap();
-    h.get_by_label(&ecad_app::shell::ribbon::group_name(annotate)).click();
+    // Draw's tools are on the Annotate tab of the ribbon.
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Annotate);
     h.run_steps(3);
     for name in ["Line", "Polyline", "Rectangle", "Circle", "Arc"] {
         assert!(h.query_all_by_label(name).count() >= 1, "Draw lists {name}");
@@ -479,7 +475,7 @@ fn mirror_y_mirrors_the_selection_in_one_click() {
     let _ = crate::pages::project_panel::take(&h, &deltas, "mirror-y-before.png");
     h.state_mut().submit_command("selectall");
     h.run_steps(2);
-    h.get_by_label("Modify group").click();
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
     h.run_steps(3);
     h.get_by_label("Mirror Y").click();
     h.run_steps(4);
@@ -513,7 +509,7 @@ fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
             h.run_steps(2);
             keys(&mut h, Modifiers::NONE, Key::X);
         } else {
-            h.get_by_label("Modify group").click();
+            h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
             h.run_steps(3);
             h.get_by_label("Mirror X (X)").click();
             h.run_steps(4);
@@ -527,7 +523,7 @@ fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
     }
     h.state_mut().submit_command("selectall");
     h.run_steps(2);
-    h.get_by_label("Modify group").click();
+    h.get_by_label("Mirror X (X)").click_secondary();
     h.run_steps(3);
     h.get_by_label("Mirror in a line").click();
     h.run_steps(4);
@@ -598,13 +594,10 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     shot(&h, "041-intent-wire.png");
     cancel(&mut h);
-    // The drawing tools, listed under their ribbon group's caption.
-    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
-    let draw = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Draw)).expect("the drawing tools");
-    h.get_by_label(&ecad_app::shell::ribbon::group_name(draw)).click();
+    // The drawing tools, on their tab.
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Annotate);
     h.run_steps(3);
-    shot(&h, "041-flyout.png");
-    keys(&mut h, Modifiers::NONE, Key::Escape);
+    shot(&h, "041-annotate.png");
     // Ctrl+Space over actions.
     h.event(Event::PointerMoved(h.state().shell.slots.unwrap().main.center()));
     h.run_steps(2);
@@ -851,20 +844,20 @@ fn a_symbol_is_locked_in_place_from_its_wheel_and_its_card() {
     assert!(!locked(&mut h));
 }
 
-/// The ribbon's Modify group lists the edit tools; each starts its command on what is selected.
+/// The ribbon's Modify tab has the edit tools; each starts its command on what is selected.
 #[test]
-fn the_modify_list_starts_the_edit_tools() {
+fn the_modify_tab_starts_the_edit_tools() {
     let F { mut h, .. } = fixture();
     for (label, id, command) in [
         ("Trim", "edit.trim", "trim"),
         ("Extend", "edit.extend", "extend"),
         ("Array", "edit.array", "array"),
-        ("Match properties", "edit.match", "matchproperties"),
+        ("Match", "edit.match", "matchproperties"),
     ] {
         assert!(ecad_app::commands::actions::find(id).is_some());
         h.state_mut().submit_command("selectall");
         h.run_steps(2);
-        h.get_by_label("Modify group").click();
+        h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
         h.run_steps(3);
         h.get_by_label(label).click();
         h.run_steps(3);
@@ -873,23 +866,17 @@ fn the_modify_list_starts_the_edit_tools() {
     }
 }
 
-/// The ribbon's Modify group and its list at 1920 and 1366 wide, for a person to look at (written only when
+/// The ribbon's Modify tab at 1920 and 1366 wide, for a person to look at (written only when
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_the_modify_group() {
+fn screenshots_of_the_modify_tab() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let F { mut h, .. } = fixture_with(Some(deltas.clone()));
-    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
-    let modify = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Modify)).expect("the edit tools");
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Modify);
     for (w, height) in [(1920.0, 1080.0), (1366.0, 768.0)] {
         h.set_size(eframe::egui::vec2(w, height));
         h.run_steps(6);
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}.png")));
-        h.get_by_label(&ecad_app::shell::ribbon::group_name(modify)).click();
-        h.run_steps(40);
-        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}-list.png")));
-        keys(&mut h, Modifiers::NONE, Key::Escape);
-        h.run_steps(40);
     }
 }

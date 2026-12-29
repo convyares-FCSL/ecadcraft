@@ -223,7 +223,8 @@ fn along(draft: &Draft<'_>, params: &MultiwireParams) -> Drawn {
 /// The keyword that turns the corners from here on the other way.
 pub const TURN: &str = "Turn";
 
-/// `multiwire`: click the first wire's way; a click on a connection point, a double-click or Enter draws the set.
+/// `multiwire`: click the first wire's way; a click on a connection point or on a wire, a double-click or Enter draws the
+/// set. Esc and Undo take back the last click; with none left Esc ends the tool.
 pub(crate) fn multiwire(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
     Ok(Box::new(Safe(Multi::default())))
@@ -373,8 +374,7 @@ impl Multi {
             let (path, turns) = (self.points.clone(), self.turns.clone());
             return self.finish(s, &path, &turns);
         }
-        let landing = Target { wire: false, ..to };
-        let Some(drawn) = self.drawn(s, landing, p) else { return Ok(Step::Continue) };
+        let Some(drawn) = self.drawn(s, to, p) else { return Ok(Step::Continue) };
         if drawn.wires.is_empty() {
             s.echo("There is no room for the wires to turn there.");
             return Ok(Step::Continue);
@@ -383,7 +383,7 @@ impl Multi {
             s.echo(format!("A wire has at most {MAX_WIRE_POINTS} points; press Enter to finish."));
             return Ok(Step::Continue);
         }
-        if to.point {
+        if to.point || to.wire {
             return self.finish(s, &drawn.path, &drawn.turns);
         }
         self.corner.resize(drawn.path.len() - 1, true);
@@ -426,17 +426,7 @@ impl Multi {
                 Ok(Step::Continue)
             }
             Input::Keyword(k) if k == "Undo" => {
-                loop {
-                    self.points.pop();
-                    self.turns.pop();
-                    self.corner.pop();
-                    if self.corner.last() != Some(&true) {
-                        break;
-                    }
-                }
-                if self.points.is_empty() {
-                    self.restart(s);
-                }
+                self.back(s);
                 Ok(Step::Continue)
             }
             Input::Enter => match self.points.len() {
@@ -542,7 +532,7 @@ impl Interactive for Multi {
                 let text = if self.points.len() < 2 {
                     "Specify next point"
                 } else {
-                    "Specify next point (double-click or Enter: end the wires here; Esc: drop them)"
+                    "Specify next point (double-click or Enter: end the wires here; Esc: one corner back)"
                 };
                 Prompt::new(text, Accept::POINT).kw(&[TURN, "Undo"]).base(v2(*last))
             }
@@ -554,6 +544,23 @@ impl Interactive for Multi {
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "multiwire", |s| self.step(s, i))
+    }
+    fn back(&mut self, s: &mut Session) -> bool {
+        if self.points.is_empty() {
+            return false;
+        }
+        loop {
+            self.points.pop();
+            self.turns.pop();
+            self.corner.pop();
+            if self.corner.last() != Some(&true) {
+                break;
+            }
+        }
+        if self.points.is_empty() {
+            self.restart(s);
+        }
+        true
     }
     fn cancelled(&mut self, s: &mut Session) {
         if self.points.len() > 1 {

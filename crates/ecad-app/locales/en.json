@@ -1090,7 +1090,6 @@
   "inspector.slash_picker.a_new_cable_takes_the_next": "A new cable takes the next free tag.",
   "inspector.slash_picker.continues_tag_on_this_page": "Continues {tag} on this page.",
   "inspector.slash_picker.not_drawn": "Not drawn",
-  "inspector.slash_picker.one_transaction": "one transaction",
   "inspector.slash_picker.section_line_mark": "{section}: {line}{mark}",
   "inspector.slash_picker.the_wires_crossed_become_tag_s": "The wires crossed become {tag}'s cores, in order.",
   "inspector.standard": "Standard: ",
