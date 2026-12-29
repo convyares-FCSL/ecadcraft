@@ -324,6 +324,8 @@ pub struct Part {
     pub row: Option<usize>,
     /// The table's top bar (drawn at the wire lineweight).
     pub bar: bool,
+    /// It says where a coil or a contact is: drawn in `sheet.place`, unless its text style has a colour of its own.
+    pub place: bool,
 }
 
 pub(super) fn unit(doc: &Document) -> f64 {
@@ -333,14 +335,34 @@ pub(super) fn unit(doc: &Document) -> f64 {
     }
 }
 
-/// The text under contact `rep` of device `dev`: its head's place (a hand switch's block on another page: its
-/// lead's, [`Device::shown_by`]), where it is drawn, and how it is aligned. `None` when it shows no place or the
-/// contact cannot be drawn, or its text is hidden. A place stored on the contact's symbol (`textplace`) wins.
+/// The place text of contact `rep` of device `dev`: its head's place (a hand switch's block on another page: its
+/// lead's, [`Device::shown_by`]), where it is drawn, and how it is aligned. It stands under the contact's description,
+/// or at the other side of the symbol where the project says so. `None` when it shows no place or the contact cannot be
+/// drawn, or its text is hidden. A place stored on the contact's symbol (`textplace`) wins.
 pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: RepresentationId, look: &dyn Look) -> Option<Part> {
     let head = dev.shown_by(doc, rep)?;
     let h = doc.representations().get(&head)?;
     let value = places.text(h.page, anchor(doc, h));
     let r = doc.representations().get(&rep)?;
+    let target = crate::devices::beside::target(doc, dev.component, rep, r, &mut places.beside);
+    if r.texts.reference.is_none() && look.shown(doc, target, REF) == ecad_model::look::Shown::Off {
+        return None;
+    }
+    let part = |at: Pt, value, halign, valign, turn: ecad_model::TextTurn| Part {
+        rep,
+        index: 0,
+        shape: Shape::Text { kind: REF, at, value, height: ref_height(doc, look), halign, valign, rotation: turn.radians() },
+        aci: None,
+        row: None,
+        bar: false,
+        place: true,
+    };
+    if r.form == Form::Symbol && r.texts.reference.is_none_or(|t| t.shown) && crate::devices::beside::place_in_block(doc, r, look) {
+        let own = crate::devices::tags::rep_definition(doc, r).is_some_and(|(def, _)| def.places_own_texts());
+        if !own && let Some((at, halign, turn)) = crate::devices::beside::place_line(doc, target, r, &value, &mut places.beside, look) {
+            return at.is_finite().then(|| part(at, value, halign_of(halign), VAlign::Top, turn));
+        }
+    }
     let k = unit(doc);
     let pts = connection_point_points(doc, dev.component, r);
     let vertical = match crate::devices::tags::rep_definition(doc, r) {
@@ -376,14 +398,7 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
             (at, halign, valign) = (p, halign_of(h), valign_of(v));
         }
     }
-    at.is_finite().then_some(Part {
-        rep,
-        index: 0,
-        shape: Shape::Text { kind: REF, at, value, height: ref_height(doc, look), halign, valign, rotation: 0.0 },
-        aci: None,
-        row: None,
-        bar: false,
-    })
+    at.is_finite().then(|| part(at, value, halign, valign, ecad_model::TextTurn::Upright))
 }
 
 /// A head's table: where it is, its rows and its parts.
@@ -477,7 +492,7 @@ impl Extent {
         let symbols = RowSymbols::of(doc, rows, text_mm);
         let height = 3.0 + rows.iter().map(|r| symbols.pitch(r.kind)).sum::<f64>() + if gap { GROUP_GAP_MM } else { 0.0 };
         // A title above the bar raises the box's top to the title's top.
-        let rise = title(doc, head, m).map_or(0.0, |(at, _, _)| at.y * k + m.text_style(doc, ecad_model::look::TextKind::Tag).height / 2.0);
+        let rise = title(doc, head, m).map_or(0.0, |(at, _, _)| at.y * k + m.text_style(doc, ecad_model::look::TextKind::TableHeader).height / 2.0);
         Extent { left: 10.0 * k, down: height * k, place: symbols.place_x() * k, widest, up: rise.max(0.0) }
     }
 
@@ -647,24 +662,36 @@ pub fn table_measured(doc: &Document, places: &mut Places<'_>, dev: &Device, m: 
 pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row], look: &dyn Look) -> Vec<Part> {
     use crate::symbols::table_rows::{TablePart, table_symbol};
     use ecad_model::SlotText;
+    /// How a part is drawn: as the rest, as the top bar, or as a place.
+    #[derive(PartialEq, Eq)]
+    enum Drawn {
+        Plain,
+        Bar,
+        Place,
+    }
     let k = unit(doc);
     let at = |x: f64, y: f64| Pt::new(top.x + x * k, top.y + y * k);
     let mut parts = Vec::new();
-    let mut push = |shape: Shape, aci: Option<u8>, row: Option<usize>, bar: bool| {
+    let mut push = |shape: Shape, aci: Option<u8>, row: Option<usize>, drawn: Drawn| {
         let index = u32::try_from(parts.len()).unwrap_or(u32::MAX);
-        parts.push(Part { rep: head, index, shape, aci, row, bar });
+        parts.push(Part { rep: head, index, shape, aci, row, bar: drawn == Drawn::Bar, place: drawn == Drawn::Place });
     };
     // The header symbol, then one row symbol per row: the library's base symbols.
     if let Some(def) = table_symbol(doc, TablePart::Header) {
         for (a, b) in segments(&def.graphics) {
-            push(Shape::Line(at(a.x, a.y), at(b.x, b.y)), None, None, true);
+            push(Shape::Line(at(a.x, a.y), at(b.x, b.y)), None, None, Drawn::Bar);
         }
     }
-    // The title, the device's tag in the tag's text style, where the header puts it.
+    // The title, the device's tag as a table's header, where the header puts it.
     if let Some((slot, halign, tag)) = title(doc, head, look) {
-        let kind = ecad_model::look::TextKind::Tag;
+        let kind = ecad_model::look::TextKind::TableHeader;
         let height = look.text_style(doc, kind).height;
-        push(Shape::Text { kind, at: at(slot.x, slot.y), value: tag, height, halign, valign: VAlign::Middle, rotation: 0.0 }, None, None, false);
+        push(
+            Shape::Text { kind, at: at(slot.x, slot.y), value: tag, height, halign, valign: VAlign::Middle, rotation: 0.0 },
+            None,
+            None,
+            Drawn::Plain,
+        );
     }
     // Contact-table rows are table text.
     let h = look.text_style(doc, ecad_model::look::TextKind::Table).height;
@@ -698,7 +725,7 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         };
         if let Some(def) = symbols.def(r.kind) {
             for (a, b) in segments(&def.graphics) {
-                push(Shape::Line(at(a.x, y + a.y), at(b.x, y + b.y)), aci, Some(i), false);
+                push(Shape::Line(at(a.x, y + a.y), at(b.x, y + b.y)), aci, Some(i), Drawn::Plain);
             }
             let place_x = def.texts.iter().find(|s| s.text == SlotText::ContactPlace).map_or(12.0, |s| s.at.x);
             for s in &def.texts {
@@ -714,7 +741,8 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
                     _ => None,
                 };
                 if let Some(v) = value {
-                    push(text(at(s.at.x, y + s.at.y), &v, halign_of(s.h)), aci, Some(i), false);
+                    let place = s.text == SlotText::ContactPlace && r.state == State::Drawn;
+                    push(text(at(s.at.x, y + s.at.y), &v, halign_of(s.h)), aci, Some(i), if place { Drawn::Place } else { Drawn::Plain });
                 }
             }
         }
@@ -735,7 +763,7 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         let mine: Vec<usize> = rows.iter().enumerate().filter(|(_, x)| x.rep == Some(rep)).map(|(j, _)| j).collect();
         let middle = mine.get(mine.len() / 2).copied().unwrap_or(i);
         let Some(y) = ys.get(middle).copied() else { continue };
-        push(text(at(offset.x, y + offset.y), value, halign), None, Some(middle), false);
+        push(text(at(offset.x, y + offset.y), value, halign), None, Some(middle), Drawn::Plain);
     }
     parts
 }
@@ -880,6 +908,7 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
                 aci: None,
                 row: None,
                 bar: false,
+                place: false,
             },
         ));
     }
@@ -1011,7 +1040,8 @@ pub fn spread(doc: &Document, tables: &mut [Table], arrows: &[Part], m: &dyn Loo
             // Under the tables it meets, from its own place; else where it was (never off the
             // free area it started in).
             // A title above the bar reads apart from the table above it: at least its text height clear.
-            let above = if title(doc, t.head, m).is_some() { gap.max(m.text_style(doc, ecad_model::look::TextKind::Tag).height) } else { gap };
+            let above =
+                if title(doc, t.head, m).is_some() { gap.max(m.text_style(doc, ecad_model::look::TextKind::TableHeader).height) } else { gap };
             let mut down = t.top;
             for _ in 0..MAX_SPREAD_STEPS {
                 let b = extent.at(down);

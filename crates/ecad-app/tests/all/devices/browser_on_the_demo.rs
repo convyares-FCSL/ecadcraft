@@ -2,13 +2,15 @@
 //! row's right-click menu, and a long group folded again. The guide: docs/user/devices.md, "Find and list devices".
 
 use ecad_app::devices::panel::{FILTER, Grouping};
+use ecad_app::settings::Section;
 use ecad_app::shell::LeftTab;
 use ecad_app::shell::cards::Card;
 use eframe::egui::Shape;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::{Deltas, shot};
-use crate::pages::project_panel::{doc, head, ok, open_panel, shots};
+use crate::common::by_id;
+use crate::pages::project_panel::{doc, head, ok, open_panel, project_settings, shots};
 use crate::shell::on_the_demo::{H, demo};
 
 /// The demo with the Device browser open, grouped by `by`.
@@ -63,6 +65,33 @@ fn a_group_says_what_it_is_in_words() {
     assert!(heads.iter().any(|l| l.starts_with("Group +CP1 Feed pumps: ")), "{heads:?}");
     group(&mut h, Grouping::None);
     assert_eq!(named(&h, "Group "), Vec::<String>::new(), "a plain list has no heads");
+}
+
+/// docs/user/devices.md, "Tag settings": what a letter stands for, typed in Settings, heads its group; blank, the types of
+/// the devices under it do.
+#[test]
+fn a_letter_s_words_typed_in_settings_head_its_group() {
+    let (_tmp, mut h) = browser("letters", Grouping::Type);
+    let k = |h: &H| named(h, "Group ").into_iter().find(|l| l.starts_with("Group K ")).expect("the devices under K");
+    let was = k(&h);
+    for (typed, head) in [("Contactors and relays", "Group K Contactors and relays: "), ("", was.as_str())] {
+        let before = crate::pages::project_panel::head(&mut h);
+        project_settings(&mut h, Section::Tags);
+        let id = "ecad.projectsettings.letter.K";
+        h.get(by_id(id)).focus();
+        h.run_steps(2);
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::A);
+        h.key_press(eframe::egui::Key::Delete);
+        h.run_steps(1);
+        if !typed.is_empty() {
+            h.get(by_id(id)).type_text(typed);
+        }
+        h.run_steps(2);
+        h.get_by_label("OK").click();
+        h.run_steps(6);
+        assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
+        assert!(k(&h).starts_with(head), "{}", k(&h));
+    }
 }
 
 /// A row says its tag, description and place; what a device has still to draw is only its button's tip.

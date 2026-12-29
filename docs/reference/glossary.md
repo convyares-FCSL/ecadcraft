@@ -56,7 +56,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **wire** | A conductor as drawn: its route on a page. Continued on another page, the same conductor has a route there too. |
 | **net** | Everything electrically joined: connection points linked by conductors, reference arrows with the same name, and bridges inside a device. Derived from the attachments, never stored; crossings never join; a line that ends on another line (a T) joins it. |
 | **junction** | The dot drawn where a line ends on another line (a T). Drawn from the lines, never stored, and not a connection point. |
-| **reference arrow** | An arrow with a name (`24V`) where a net leaves a page. All reference arrows with one name are one net. Files and commands call it `continuation`. |
+| **reference arrow** | An arrow where a net leaves a page. It is one net with the arrow it is linked with, or else with every arrow of its name (`24V`). Files and commands call it `continuation`. |
 | **potential** | What a wire carries for numbering and defaults: `L`, `L1`…`L3`, `N`, `PE`, `24V`, `0V`. It sets the number prefix, colour and cross-section. Several nets share one potential (`24V-01`, `24V-02`). |
 | **wire number** | The number a net carries and every one of its conductors shows (`24V-07`). Automatic, or **fixed** by hand. Stored on the conductors once issued, so adding a wire never renumbers others. |
 | **wire type** | A library entry a wire refers to: its potential, size, colours, insulation, part, rating and drawn line. Built-in types (L, L1–L3, N, PE, 230 V AC L/N, 24 V, 0 V, signal, analogue) can be edited; standards and projects add their own. How its line and its label look is part of it: there is no separate wire style. In code the record is a `WireType`; a wire's choice is `wire.type`. |
@@ -269,7 +269,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 
 | Word | Means |
 | --- | --- |
-| **reference arrow** | The tagless arrow (`kind = continuation`) that joins its net to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
+| **reference arrow** | The tagless arrow (`kind = continuation`) that joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
 | **other end** | Another arrow with the same name. An arrow shows its other ends' places past its tip (`102/C2, 103/B5`), derived, never typed. |
 | **caption** | A short text on an arrow (`TO CONTROL SUPPLY`) saying where it goes. Display only: it joins nothing. |
 | **caption run** | The arrows on one page with the same caption and direction, next to each other, drawn under one bracket with the caption. |

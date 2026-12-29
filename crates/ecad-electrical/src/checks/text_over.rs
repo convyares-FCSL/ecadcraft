@@ -191,7 +191,7 @@ fn row(doc: &Document, page: PageId, names: &NetNames, texts: &[Printed], i: usi
         }
         Under::Route(_) => Some(Sentence::new("a wire")),
         Under::Arrow(a) => {
-            let arrow = crate::continuations::continuation(doc, *a).and_then(|(name, _)| name).unwrap_or_default();
+            let arrow = crate::continuations::display_name(doc, *a);
             Some(Sentence::new("the arrow {name}").with("name", Fill::name(About::Aid(*a), arrow)))
         }
     };

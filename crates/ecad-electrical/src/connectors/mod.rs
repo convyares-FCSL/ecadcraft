@@ -1052,11 +1052,8 @@ fn same_wire(doc: &Document, a: ConnectionPointId, b: ConnectionPointId, mates: 
         };
         return shared(a).is_some_and(|p| shared(b) == Some(p));
     }
-    let name = |t: ConnectionPointId| {
-        let aid = doc.connection_points().get(&t)?.owner.aid()?;
-        crate::continuations::name_of(doc, aid)
-    };
-    let arrows: Vec<(ConnectionPointId, String)> =
+    let name = |t: ConnectionPointId| crate::continuations::joined(doc, doc.connection_points().get(&t)?.owner.aid()?);
+    let arrows: Vec<(ConnectionPointId, crate::continuations::Joined)> =
         net.and_then(|n| conn.net(n)).into_iter().flat_map(|n| n.connection_points.iter()).filter_map(|t| Some((*t, name(*t)?))).collect();
     let (mut seen, mut next) = (BTreeSet::from([a]), vec![a]);
     while let Some(t) = next.pop() {

@@ -73,14 +73,14 @@ pub(crate) static POINT_LABEL_SHOW: Entry = entry("text.point_label.show", "Conn
 pub(crate) static DESCRIPTION_SHOW: Entry = entry("text.description.show", "Description shown", SHOW, SPGO);
 pub(crate) static PART_NUMBER_SHOW: Entry = entry("text.manufacturer_part_no.show", "Manufacturer Part No shown", SHOW, SPGO);
 /// Read for (symbol, device, page, project): the manufacturer, before the part number on the small lines.
-pub static MANUFACTURER_SHOW: Entry = entry("text.manufacturer.show", "Manufacturer shown", SHOW, SPGO);
+pub(crate) static MANUFACTURER_SHOW: Entry = entry("text.manufacturer.show", "Manufacturer shown", SHOW, SPGO);
 /// Read for (symbol, device, page, project): the device's location on the small lines. `text.location.show` is the label of
 /// a location box.
-pub static DEVICE_LOCATION_SHOW: Entry = entry("text.device_location.show", "Location shown at a symbol", SHOW_PLACE, SPGO);
+pub(crate) static DEVICE_LOCATION_SHOW: Entry = entry("text.device_location.show", "Location shown at a symbol", SHOW_PLACE, SPGO);
 /// Read for (symbol, device, page, project): the device's function on the small lines.
-pub static FUNCTION_SHOW: Entry = entry("text.function.show", "Function shown at a symbol", SHOW_PLACE, SPGO);
+pub(crate) static FUNCTION_SHOW: Entry = entry("text.function.show", "Function shown at a symbol", SHOW_PLACE, SPGO);
 /// Where the place of a symbol's coil or contacts prints.
-pub static PLACE_SIDE: Entry =
+pub(crate) static PLACE_SIDE: Entry =
     entry("text.place.side", "Place of the coil or contacts", Kind::Choice(<ecad_model::look::PlaceSide as ecad_model::Word>::WORDS), SP);
 pub(crate) static CONTINUATION_NAME_SHOW: Entry = entry("text.continuation_name.show", "Reference name shown", SHOW, SPGO);
 pub(crate) static REFERENCE_SHOW: Entry = entry("text.reference.show", "References shown", SHOW, SPG);
@@ -99,10 +99,6 @@ pub(crate) static CABLE_LENGTH_SHOW: Entry = entry("text.cable_length.show", "Ca
 /// The lineweight of bold text drawn in the stroke-font fallback.
 pub(crate) static BOLD_STROKE_WEIGHT: Entry =
     entry("text.bold_stroke_weight", "Bold lineweight in the stroke font", Kind::Length { min: 0.13, max: 2.11 }, SP);
-
-/// What no drawing reads yet: kept by command, and in no list of Settings, where a choice that does nothing would be shown.
-pub static NOT_DRAWN_YET: &[&Entry] =
-    &[&ecad_electrical::defaults::print::TAG_FORM, &MANUFACTURER_SHOW, &DEVICE_LOCATION_SHOW, &FUNCTION_SHOW, &PLACE_SIDE];
 
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[

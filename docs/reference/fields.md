@@ -590,6 +590,7 @@ Stored as `ProjectSettings`.
 | --- | --- | --- | --- |
 | Length unit | `length_unit` | typed | no |
 | Tags: digits, prefix per symbol, cable prefix, busbar prefix | `tag_padding`, `tag_prefixes`, `cable_prefix`, `busbar_prefix` | typed | no |
+| What a type letter stands for (`K`: Contactors and relays) | `letter_words` | typed | no |
 | Wires: numbering, wire labels, potentials | `wiring` | typed, as below | no |
 | Sheet size and grid | `sheet` | typed | no |
 | Step from one page number to the next | `page_number_step` | typed | no |
@@ -777,7 +778,7 @@ Stored as `LocationBox`.
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
-| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction` |
+| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction`, `link` |
 | Device outline | `DeviceOutline` | `device`, `label` |
 | PLC node's overview | `NodeOverview` | `node` |
 

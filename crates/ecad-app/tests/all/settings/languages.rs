@@ -434,8 +434,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
-            "Phase",
             "Agent",
+            "Phase",
             "Excel",
             "Images",
             "Horizontal",

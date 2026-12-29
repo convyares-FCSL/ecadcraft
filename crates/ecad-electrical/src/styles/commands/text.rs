@@ -261,20 +261,25 @@ impl Generic for Pagetexts {
 
 /// The rows of `pagetexts` for `page`, measured with `metrics`.
 pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> PagetextsReply {
-    use crate::devices::text_place::turned_box;
-    use ecad_model::look::TextStyle;
     use ecad_model::objects::styles::text::Weight;
     let all = crate::devices::texts::all_texts_measured(doc, page, None, look);
     let more = all.len().saturating_sub(MAX_TEXT_ROWS);
+    let boxes: Vec<_> = all.iter().map(|t| crate::devices::text_place::drawn_box(doc, &t.text, look)).collect();
+    let mut shown: crate::wires::label_grid::Grid<usize> = Default::default();
+    all.iter().zip(&boxes).enumerate().filter(|(_, (t, _))| t.shown).for_each(|(i, (_, b))| shown.insert(*b, i));
+    let over = |i: usize, b: &crate::devices::text_place::TextBox| {
+        shown.near(b).into_iter().filter(|j| **j != i).filter_map(|j| boxes.get(*j)).any(|o| crate::devices::text_place::overlap_area(b, o) > 0.0)
+    };
     let texts: Vec<PageTextRow> = all
         .iter()
+        .zip(&boxes)
+        .enumerate()
         .take(MAX_TEXT_ROWS)
-        .map(|t| {
+        .map(|(i, (t, b))| {
             let d = &t.text;
             let kind = d.kind;
             let style = look.text_style(doc, kind);
-            let w = look.width(doc, kind, TextStyle { height: d.height, ..style }, &d.value);
-            let (lo, hi) = turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation);
+            let (lo, hi) = *b;
             let component = doc.representations().get(&d.rep).and_then(|r| match r.subject {
                 Subject::Device(c) => Some(c),
                 _ => None,
@@ -294,7 +299,7 @@ pub(crate) fn pagetexts_reply(doc: &Document, page: PageId, look: &dyn Look) -> 
                 weight: weight.to_string(),
                 shown: t.shown,
                 moved: t.moved,
-                overlaps: t.overlaps,
+                overlaps: t.shown && over(i, b),
                 bounds: [Point(lo), Point(hi)],
                 rotation: d.rotation,
                 connection_point: match d.of {

@@ -7,7 +7,7 @@
 [values]
 "continuation.symbol" = "continuation"
 "continuation.places.max" = 3.0
-"continuation.reference.gap" = 1.0
+"continuation.reference.gap" = 0.75
 "continuation.caption.run_gap" = 20.0
 "continuation.caption.gap" = 1.5
 "continuation.caption.tick" = 1.5

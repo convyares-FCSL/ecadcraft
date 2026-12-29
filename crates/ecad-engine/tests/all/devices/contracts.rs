@@ -705,6 +705,28 @@ fn tag_settings_change_padding_and_prefixes_and_survive_reopening() {
     h.check();
 }
 
+/// What a type letter stands for is set by letter, given back with every letter of the project, and taken away by null.
+#[test]
+fn tag_settings_say_what_a_type_letter_stands_for() {
+    let mut h = new_h();
+    place(&mut h, "coil", [0.0, 0.0]);
+    let head = h.head();
+    let r = h.run("tagsettings", json!({"letter_words": {"-k": " Contactors and relays ", "SR": "Safety relays"}})).unwrap();
+    assert_eq!((h.head(), &r["letter_words"]["K"], &r["letter_words"]["SR"]), (head + 1, &json!("Contactors and relays"), &json!("Safety relays")));
+    assert_eq!(r["letter_words"]["Q"], json!(null), "a letter of the symbols with nothing typed is listed: {r}");
+    let r = h.run("tagsettings", json!({"letter_words": {"K": null, "SR": ""}})).unwrap();
+    assert_eq!((&r["letter_words"]["K"], r["letter_words"].get("SR")), (&json!(null), None), "{r}");
+    assert!(h.doc().settings().letter_words.is_empty());
+    for (params, want) in [
+        (json!({"letter_words": {"K1": "Relays"}}), "A type letter is 1 to 10 letters"),
+        (json!({"letter_words": {"K": "x".repeat(61)}}), "What K stands for"),
+    ] {
+        let e = h.run("tagsettings", params.clone()).unwrap_err();
+        assert!(e.contains(want), "{params}: {e}");
+    }
+    h.check();
+}
+
 /// The tag high-water mark travels with the snapshot. Delete -K05, save (the save writes a snapshot
 /// at the head), reopen from that snapshot: the next tag is -K06, never -K05, although the history
 /// before the snapshot is not read.

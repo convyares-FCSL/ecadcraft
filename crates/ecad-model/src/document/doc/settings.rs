@@ -112,6 +112,9 @@ pub struct ProjectSettings {
     /// The prefix of new busbar tags, when the project chose one. `None` follows the built-in `WB`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busbar_prefix: Option<crate::naming::prefix::TagPrefix>,
+    /// What each type letter stands for, in the project's words; left out of the file while empty.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub letter_words: crate::naming::prefix::LetterWords,
     /// How wires are numbered and what each potential defaults to. Left out of
     /// the file while it holds [`WiringSettings::default`](crate::connectivity::wiring::WiringSettings::default).
     pub wiring: crate::connectivity::wiring::WiringSettings,

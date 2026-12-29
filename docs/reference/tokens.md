@@ -330,6 +330,7 @@ the same meanings in a second set. Which one a page is shown on is part of the t
 | `sheet.missing_data` | `#A86400` | `#F2B84B` | yes | triangle |
 | `sheet.provisional` | `#CF1F7A` | `#FF7AB8` | yes | dotted underline |
 | `sheet.jumper_bar` | `#0A8F94` | `#45CFD3` | yes | dashed bar |
+| `sheet.place` | `#C81010` | `#FF6B6B` | yes | none |
 | `sheet.selection` | `#1F6FEB` | `#5B9BFF` | no | outline |
 | `sheet.placement_preview` | `#1F6FEB` | `#5B9BFF` | no | outline |
 | `sheet.agent_write` | `#5F8F00` | `#B9E34A` | no | dashed outline |
@@ -405,7 +406,7 @@ a white one; the others are the same on both.
 | `ecad.wire-label` | 7 (white), ByLayer on the wire label layer | `#FFFFFF` | Wire labels: wire number, cross-section, colour |
 | `ecad.check-warning` | 2 (yellow) | `#FFFF00` | Checks warning ring; the ring on a symbol inside a location box that holds another value |
 | `ecad.provisional` | 30 (orange) | `#FF7F00` | Provisional tags on the sheet, provisional wire labels (`24V-?`), provisional text in lists, fields and the Renumber preview |
-| `ecad.references` | 7, ByLayer on `ECAD-TAGS` | `#FFFFFF` | Device references: contact texts, contact mirror table labels and places. Its text is reference text (the `Reference` text style), never a size of its own |
+| `ecad.references` | 7, ByLayer on `ECAD-TAGS` | `#FFFFFF` | Device references: contact mirror table labels, a connector's other half. The place of a coil or a contact is in `sheet.place`. Its text is reference text (the `Reference` text style), never a size of its own |
 | `ecad.xref-spare` | 8 | `#414141` | Spare rows of a contact mirror table |
 | `ecad.title-red` | 1 (red) | `#FF0000` | A title block field set to Red (house style: the status) |
 

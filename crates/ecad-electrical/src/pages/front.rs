@@ -381,7 +381,7 @@ fn generated_cells(doc: &Document) -> Vec<Cell> {
     if !doc.cables().is_empty() {
         out.push(Cell::Cable);
     }
-    if doc.continuation_names().next().is_some() {
+    if doc.aids().values().any(|a| a.kind() == ecad_model::AidKind::Continuation) {
         out.push(Cell::Continuation);
     }
     out

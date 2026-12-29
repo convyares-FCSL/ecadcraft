@@ -420,13 +420,19 @@ pub(crate) fn fixture() -> Fixture {
         connection_points: Default::default(),
         locked: false,
     };
+    // Two reference arrows joined with each other.
+    let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
+    let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
+    use ecad_model::objects::aid::ReferenceDirection::{From, To};
     f.commit(
-        "Device outline and node overview",
+        "Device outline, node overview and linked references",
         vec![
             Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
             Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
             Op::AddItem { id: corner, item: point },
             Op::LinkRepresentation { id: overview, rep: drawn },
+            Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
+            Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
         ],
     );
     // A sub-part: a device named by its parent, with no tag of its own.
@@ -1668,6 +1674,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         p.test_pulse = Some(ecad_model::objects::test_pulse::TestPulse { name: "T2".parse().unwrap(), from: Some(placed) });
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
+    settings.letter_words.extend(ecad_model::naming::prefix::TagPrefix::stored("K").map(|k| (k, "Contactors and relays".parse().unwrap())));
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),

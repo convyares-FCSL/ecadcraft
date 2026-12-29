@@ -9,11 +9,13 @@ use std::collections::BTreeMap;
 pub struct Places<'a> {
     doc: &'a Document,
     pages: BTreeMap<PageId, (ecad_model::document::sheet::Grid, String, bool)>,
+    /// What the texts beside the symbols read once.
+    pub(crate) beside: crate::devices::beside::Read,
 }
 
 impl<'a> Places<'a> {
     pub fn new(doc: &'a Document) -> Self {
-        Places { doc, pages: BTreeMap::new() }
+        Places { doc, pages: BTreeMap::new(), beside: Default::default() }
     }
 
     fn page(&mut self, page: PageId) -> &(ecad_model::document::sheet::Grid, String, bool) {

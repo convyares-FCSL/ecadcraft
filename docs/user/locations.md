@@ -40,17 +40,20 @@ cable's end, and for **Move to…** and **Merge into…** in Devices ▸ Structu
 A symbol in a box, or on a page, of its own location shows no location: on a page of `+CP1`, everything in
 `+CP1` reads `-K01`. The same goes for the function. The box decides where the symbol is in one; else its page does.
 
-Where they differ, the tag says so: a contact of `-K01` (`=F1+CP1`) drawn on a page whose function is `=F2` and
-location `+CP2` reads `=F1+CP1-K01`. How much it says is the project's choice, in Settings ▸ Tags and numbering:
-**Location on the drawing's tags** and **Function on the drawing's tags**, each one of
+Where they differ, the symbol says so on the last line beside it, the location and then the function: a contact of
+`-K01` (`=F1+CP1`) drawn on a page whose function is `=F2` and location `+CP2` has `+CP1 =F1` there. It is the full
+designation, `+SITE+ROOM+CP1`.
+
+A project can print them in the tag instead, in Settings ▸ Tags and numbering, **Tag at a symbol**:
 
 | Choice | A device in `+SITE+ROOM+CP1`, drawn elsewhere |
 | --- | --- |
-| `full` (the default) | `+SITE+ROOM+CP1-K01` |
-| `local` | its own level only: `+CP1-K01` |
-| `none` | never a location: `-K01` |
+| `tag` (the start value) | `-K01`, with `+SITE+ROOM+CP1` on its last line |
+| `full` | `+SITE+ROOM+CP1-K01`, and no line for it |
 
-Typed: `setdefault {"key": "tags.location", "value": "local"}`, and `tags.function` for the function. Box labels,
+Typed: `setdefault {"key": "tags.form", "value": "full"}`. Whether each is printed at all is a choice of its own:
+`text.device_location.show` and `text.function.show`, each `differs` (the start value), `yes` (also where the page or box
+says the same) or `no`. Only what is printed changes, never where a device is. Box labels,
 title blocks, lists, reports and the card you see over a symbol always give the whole of it.
 
 ## Levels
@@ -236,10 +239,11 @@ device and its outline stays, labelled `?`, with a row in Checks
 A box, a page or the project proposes its location (or function) where you place or move a symbol:
 
 - A device with no value takes the proposal at once. Undo removes the symbol and the value together.
-- A device that already has another value is never changed silently. It is listed under the intent line
-  (`-K05  +CP2 → +CP1`) with **Move all**, **Leave all** and a **Move** per row; its symbols are ringed.
+- A device that already has another value is never changed silently. It is listed in the [tool card](drawing.md#the-tool-card)
+  (`-K05  +CP2 → +CP1`), under **Another location** or **Another function**, with **Move all**, **Leave all** and a **Move** per row;
+  its symbols are ringed.
   For a connector half the row also offers **Half**, which sets only that half. Leave is the default:
-  Esc, or any other edit, leaves them.
+  Esc, the card's **×** or any other edit leaves them.
 - Drawing a box round existing devices, or typing a new tag in a box's Location row, proposes the same
   way.
 - A page's own location or function (its page properties) proposes itself for the unset devices on that

@@ -353,6 +353,8 @@ pub struct DevicesPanel {
     names: std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String>,
     /// The descriptions of the project's locations and functions, by key.
     described: std::collections::HashMap<String, String>,
+    /// What each type letter stands for in the project's words, by its group (`-K`).
+    letters: std::collections::HashMap<String, String>,
 }
 
 /// The field a Properties row edits, for its display name.
@@ -375,6 +377,7 @@ impl Default for DevicesPanel {
         Self {
             names: Default::default(),
             described: Default::default(),
+            letters: Default::default(),
             filter: String::new(),
             list: Default::default(),
             source: Default::default(),
@@ -525,6 +528,7 @@ impl DevicesPanel {
         use ecad_electrical::locations::designations;
         let entries = [designations::Aspect::Location, designations::Aspect::Function].into_iter().flat_map(|a| designations::entries(doc, a));
         self.described = entries.filter_map(|e| Some((e.key, e.description?))).collect();
+        self.letters = doc.settings().letter_words.iter().map(|(l, w)| (format!("-{l}"), w.to_string())).collect();
         self.store.names.clone_from(&self.names);
         self.source.name_columns(&self.names);
         self.table.update(&self.source, changed);
@@ -969,7 +973,10 @@ impl DevicesPanel {
             let shown = path.iter().position(|(k, _)| self.folded.contains(k)).map_or(path.len(), |at| at + 1);
             for (depth, (k, name)) in path.iter().enumerate().take(shown).skip(shared).filter(|_| !flat) {
                 let count = counts.get(k.as_str()).copied().unwrap_or_default();
-                let words = if self.grouping == Grouping::Type { self.type_words(ats) } else { self.described.get(k).cloned().unwrap_or_default() };
+                let words = match self.grouping {
+                    Grouping::Type => self.letters.get(k).cloned().unwrap_or_else(|| self.type_words(ats)),
+                    _ => self.described.get(k).cloned().unwrap_or_default(),
+                };
                 lines.push(Line::Group { key: k.clone(), name: name.clone(), words, depth, count, unplaced: false, access: None });
             }
             if path.iter().any(|(k, _)| self.folded.contains(k)) {

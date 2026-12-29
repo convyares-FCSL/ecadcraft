@@ -391,7 +391,7 @@ pub fn label_of(doc: &Document, t: ConnectionPointId) -> String {
 /// representations of starter-symbol devices the edit unlinks, read on the document before it.
 /// A device keeps its other symbols and loses the terminals only the erased ones showed (their
 /// wire ends are disconnected); a device whose last symbol goes is deleted. Representations of
-/// other components keep today's behaviour (the component stays).
+/// cables and wires leave them as they are. A reference arrow is deleted with its symbol, as a box is with its frame.
 pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representation)]) -> (Vec<Op>, Vec<String>) {
     let mut by_component: BTreeMap<DeviceId, Vec<&(RepresentationId, Representation)>> = BTreeMap::new();
     for e in erased {
@@ -420,6 +420,14 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             ops.push(Op::DeleteAid { id: a, aid: aid.clone() });
         }
     }
+    // A reference arrow goes with its symbol: left behind it would join its other end with a line nobody sees leave.
+    let arrows: BTreeSet<ecad_model::AidId> = erased
+        .iter()
+        .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
+        .filter(|a| doc.aids().get(a).is_some_and(|a| a.kind() == ecad_model::AidKind::Continuation))
+        .filter(|a| doc.representations_of(Subject::Aid(*a)).all(|(id, _)| gone.contains(&id)))
+        .collect();
+    ops.extend(delete_arrows(doc, &arrows));
     // Devices this edit erases themselves: a parent's cascade leaves them to their own turn.
     let erasing: BTreeSet<DeviceId> = by_component.keys().copied().collect();
     for (c, reps) in by_component {
@@ -497,6 +505,15 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
         }
     }
     (ops, notes)
+}
+
+/// The ops that delete reference arrows `arrows`: the lines on them end free, and each one's other end waits.
+pub(crate) fn delete_arrows(doc: &Document, arrows: &BTreeSet<ecad_model::AidId>) -> Vec<Op> {
+    let points: Vec<_> = arrows.iter().flat_map(|a| doc.connection_points_of(*a)).map(|(t, p)| (t, p.clone())).collect();
+    let mut ops = crate::wires::routes::free_points_ops(doc, points.iter().map(|(t, _)| *t));
+    ops.extend(points.into_iter().map(|(id, connection_point)| Op::RemoveConnectionPoint { id, connection_point }));
+    ops.extend(arrows.iter().filter_map(|a| Some(Op::DeleteAid { id: *a, aid: doc.aids().get(a)?.clone() })));
+    ops
 }
 
 fn shown_pages_words(doc: &Document, reps: &[&Representation]) -> String {

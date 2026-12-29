@@ -178,7 +178,7 @@ fn hidden_texts_are_still_data_and_show_hidden_text_draws_them_dimmed() {
 }
 
 #[test]
-fn description_and_part_number_lines_are_hidden_until_asked_for() {
+fn description_and_part_number_lines_are_shown_until_turned_off() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let k = place(&mut h, "coil", [100.0, 150.0], None);
@@ -193,8 +193,9 @@ fn description_and_part_number_lines_are_hidden_until_asked_for() {
             .map(|t| (t.text.of, t.shown))
             .collect()
     };
-    assert_eq!(lines(&mut h), vec![(TextOf::Description, false), (TextOf::ManufacturerPartNo, false)]);
-    h.run("showtext", json!({"kind": "description", "show": "on", "device": c.hex()})).unwrap();
+    assert_eq!(lines(&mut h), vec![(TextOf::Description, true), (TextOf::ManufacturerPartNo, true)]);
+    h.run("showtext", json!({"kind": "manufacturer_part_no", "show": "off", "device": c.hex()})).unwrap();
+    h.run("setdefault", json!({"key": "text.manufacturer.show", "value": "no"})).unwrap();
     assert_eq!(lines(&mut h), vec![(TextOf::Description, true), (TextOf::ManufacturerPartNo, false)]);
     h.check();
 }

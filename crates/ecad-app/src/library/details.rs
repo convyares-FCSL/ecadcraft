@@ -35,6 +35,7 @@ pub const DETAILS: &str = "library.details";
 pub const NAME: &str = "library.details.name";
 pub const KEY: &str = "library.details.key";
 pub const PREFIX: &str = "library.details.prefix";
+pub const LETTER_WORDS: &str = "library.details.letter_words";
 pub const DESCRIPTION: &str = "library.details.description";
 pub const RATING: &str = "library.details.rating";
 pub const JOIN: &str = "library.details.join";
@@ -66,6 +67,8 @@ pub struct Info {
     /// Per default (`prefix`, `description`, `rating`): the project's own value that overrides
     /// the symbol's for its placements.
     pub overrides: Vec<(&'static str, String)>,
+    /// What the type letter typed stands for in the project, if anything.
+    pub letter_words: Option<String>,
     /// `v3 (12 placed) · v2 (1 placed) · v1 (removed)`.
     pub versions: Option<String>,
     /// `Project · from Coil (built-in v1)`.
@@ -195,6 +198,19 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         (tr!("devices.rating"), RATING, 4, "10 A", "rating"),
     ] {
         field(ui, b, label, name, which, hint, false);
+        // What the letter stands for is the project's, for every symbol with it: saved with this one.
+        if which == 2
+            && !b.draft.part
+            && let Some(letter) = ecad_model::naming::prefix::TagPrefix::typed(&b.draft.prefix)
+        {
+            let label = tr!("settings.sheets.letter_stands_for", letter = letter.to_string());
+            ui.label(RichText::new(&label).small().color(c32(s.text_2)));
+            let mut words = b.draft.letter_words.clone().or_else(|| info.letter_words.clone()).unwrap_or_default();
+            let r = TextEntry::new(&mut words, &label).author_id(LETTER_WORDS).placeholder(tr!("library.details.contactors_and_relays")).show(ui);
+            if r.changed() {
+                b.draft.letter_words = Some(words);
+            }
+        }
         if let Some((_, v)) = info.overrides.iter().find(|(k, _)| *k == key) {
             ui.horizontal(|ui| {
                 ecad_widgets::prim::badge(ui, tr!("library.details.project_overrides_this_v", v = v.to_string()), ecad_widgets::prim::Tone::Neutral);

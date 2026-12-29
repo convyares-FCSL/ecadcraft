@@ -300,7 +300,7 @@ impl App {
     pub fn builder_save(&mut self, as_new: bool) {
         let Some(b) = self.library.builder.as_ref() else { return };
         let d = b.draft.clone();
-        let mut params = d.params();
+        let mut params = d.with_letter_words(d.params());
         let r = match &d.source {
             Source::New => {
                 if let Some(f) = &d.from {
@@ -314,7 +314,9 @@ impl App {
                     params["update"] = json!("new");
                     self.cad.run("symboledit", params).map_err(AppError::from)
                 } else {
-                    match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::from)) {
+                    let mut asked = d.params();
+                    asked["definition"] = params["definition"].clone();
+                    match impact((self.cad.run(Symbolimpact::ID, asked)).map_err(AppError::from)) {
                         Ok(v) => {
                             let mut review = Review::of(&v, params, *builtin, d.shown_name());
                             if let Some(p) = self.project.clone() {
@@ -385,7 +387,7 @@ impl App {
         if r.choice == review::Choice::New
             && let Some(b) = self.library.builder.as_ref()
         {
-            let mut fresh = b.draft.params();
+            let mut fresh = b.draft.with_letter_words(b.draft.params());
             fresh["definition"] = params["definition"].clone();
             fresh["update"] = json!("new");
             params = fresh;

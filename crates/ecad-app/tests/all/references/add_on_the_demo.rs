@@ -1,6 +1,7 @@
-//! Add reference by hand on the demo: the line at the top of the page asks To or From with buttons, the one that can't be is
-//! greyed, and the end is linked to the one that is picked.
+//! Add reference by hand on the demo, one end for now: To or From is asked with buttons, the one that can't be is greyed, and
+//! the end is linked to the one that is picked, or waits.
 
+use ecad_electrical::continuations::waits;
 use ecad_model::connectivity::derive::cable_references;
 use ecad_model::objects::aid::ReferenceDirection::{From, To};
 use ecad_model::{Aid, CableId, Document};
@@ -42,6 +43,7 @@ fn a_cable_and_a_wire_are_asked_the_same_from_the_ribbon() {
 
     // The cable: not on this page, so it can only arrive here.
     ribbon(&mut h, "Add reference");
+    h.state_mut().cad.session.cmdline("OneEnd").unwrap();
     h.state_mut().cad.session.cmdline("-W01").unwrap();
     h.run_steps(4);
     assert_eq!(asked(&h), "Does it leave here (To) or arrive here (From)?");
@@ -59,15 +61,12 @@ fn a_cable_and_a_wire_are_asked_the_same_from_the_ribbon() {
     let new = ends.iter().find(|r| r.page == page).expect("its end is on this page");
     assert!(new.direction == From && new.orphan, "{new:?}");
 
-    // A wire, at a free place: the same words, and a name for the link.
+    // A wire, at a free place: the same words, and it waits.
     ribbon(&mut h, "Add reference");
     click(&mut h, 100.0, 100.0);
     assert_eq!(asked(&h), "Does it leave here (To) or arrive here (From)?");
     chip(&mut h, "To");
-    assert_eq!(asked(&h), "Which reference does it belong with? Pick one or type a new name");
-    h.state_mut().cad.session.cmdline("FAR").unwrap();
-    h.run_steps(2);
     let d = doc(&mut h);
-    let made = d.aids().values().any(|a| matches!(a, Aid::Continuation { name: Some(name), direction: Some(To), .. } if *name == "FAR"));
-    assert!(made, "an arrow named FAR that leaves");
+    let made = d.aids().iter().any(|(id, a)| matches!(a, Aid::Continuation { name: None, direction: Some(To), .. }) && waits(&d, *id));
+    assert!(made, "an arrow that leaves, and waits");
 }

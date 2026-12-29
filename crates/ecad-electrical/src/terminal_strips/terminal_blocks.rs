@@ -1131,7 +1131,7 @@ pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet
             let (a, b) = (pl.apply(a), pl.apply(b));
             if a.is_finite() && b.is_finite() {
                 let index = TICK_INDEX + u32::try_from(i).unwrap_or(0);
-                out.push(Part { rep: rid, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false });
+                out.push(Part { rep: rid, index, shape: Shape::Line(a, b), aci: None, row: None, bar: false, place: false });
             }
         }
     }

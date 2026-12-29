@@ -284,6 +284,8 @@ pub enum Role {
     /// A core carried on from where its line stops to its reference end's flag (traditional view).
     ToFlag,
     ReferenceText,
+    /// What a reference end is for (`TO PSU`), past its flag's point.
+    ReferenceDescription,
     /// A core label just past a slash crossing (traditional view).
     CoreAtSlash,
     /// A slash drawn on past its own line to a core it shows (traditional view).
@@ -1197,6 +1199,13 @@ fn cable_unfiltered(
             Part::new(Role::ReferenceText, Shape::Text { at: flag.text_at, rotation: 0.0, value: m.text.clone() }, Weight::Text).of_reference(m.id);
         text.color = m.orphan.then_some(ORPHAN_ACI);
         out.parts.push(text);
+        if let Some(words) = crate::continuations::description_of(doc, m.id) {
+            let kind = TextKind::ContinuationCaption;
+            let (w, h) = (look.text_width(doc, kind, words), look.text_style(doc, kind).height);
+            let at = flag.before(m.side, w, h, crate::continuations::text_gap(doc));
+            let shape = Shape::Text { at, rotation: 0.0, value: words.to_string() };
+            out.parts.push(Part::new(Role::ReferenceDescription, shape, Weight::Text).of_reference(m.id));
+        }
     }
     // At each reference end (at most two per cable), the end of each
     // member route here that leaves for another page (the end nearer the reference point) shows

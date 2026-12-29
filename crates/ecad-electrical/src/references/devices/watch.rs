@@ -21,7 +21,7 @@ pub(super) struct Scope {
     wide: bool,
     /// The continuation names whose arrows' texts and caption runs
     /// are compared, or every page with an arrow (`arrows_wide`).
-    names: BTreeSet<String>,
+    names: BTreeSet<crate::continuations::Joined>,
     arrows_wide: bool,
     /// Pages whose device members' devices, and whose arrows' names, are added once the reference
     /// index of the same state is at hand ([`Scope::resolve`]).
