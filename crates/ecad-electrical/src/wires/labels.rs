@@ -1,4 +1,4 @@
-//! Wire labels and continuation texts.
+//! Wire labels.
 
 use super::label_grid::Bbox;
 pub use super::label_places::Drawn;
@@ -927,35 +927,4 @@ fn point_on(legs: &[(Pt, Pt, f64)], s: f64) -> Option<(Pt, Pt, Pt)> {
 fn cable_text_leg_min(doc: &Document) -> f64 {
     let v = ecad_model::registry::resolve(doc, &crate::defaults::wires::CABLE_TEXT_LEG_MIN, ecad_model::registry::Scope::project()).length(doc);
     if v.is_finite() && v > 0.0 { v } else { 60.0 }
-}
-
-// ---------------------------------------------------------------- continuation texts
-
-/// The text beside a continuation symbol: its name; `None` when `a` is not a
-/// continuation. Its other ends' places are reference parts
-/// ([`crate::continuations`]).
-pub(crate) fn continuation_texts(
-    doc: &Document, a: AidId, rep: RepresentationId, pl: &Placement, m: &dyn ecad_model::look::Look,
-) -> Option<Vec<DerivedText>> {
-    let (name, _) = crate::continuations::continuation(doc, a)?;
-    let name = name.unwrap_or_default().to_string();
-    let mut out = Vec::new();
-    let at = pl.apply(Pt::new(2.5, -4.0));
-    if !at.is_finite() {
-        return Some(out);
-    }
-    out.push(DerivedText {
-        rep,
-        of: TextOf::Name,
-        value: name,
-        at,
-        height: m.text_style(doc, crate::devices::texts::kind_of(TextOf::Name)).height,
-        halign: ecad_model::TextHAlign::Left,
-        valign: ecad_model::TextVAlign::Bottom,
-        aci: None,
-        own: None,
-        kind: crate::devices::texts::kind_of(TextOf::Name),
-        rotation: ecad_model::TextTurn::Upright,
-    });
-    Some(out)
 }
