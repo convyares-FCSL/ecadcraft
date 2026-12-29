@@ -15,7 +15,8 @@ points are in [Wires](wires.md).
    take it (a contact lists the devices with a coil first, and only devices that carry contacts: switching gear,
    protection, sensors, a part that offers contacts, or a device that has one already; never a motor or a lamp).
 3. The picker folds to a chip ("as -K02"), and the intent line says what a click makes. Click on
-   the page; each further click places another. Press **P**, or **Change** on the chip, to open
+   the page; each further click places another. With **Snap** on, a symbol always stands on the grid, whatever the pointer has rested
+   on or is near, also when it is moved, copied or pasted, so wires between symbols run straight. Press **P**, or **Change** on the chip, to open
    the picker again. Esc, or the picker's **×**, ends the tool.
 
 Ctrl+Space finds symbols too. **Place on page N** in the Library places the selected symbol. A new
@@ -444,7 +445,7 @@ answers is in `describe_command`.
 
 ## Numbering and renumbering
 
-**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the Terminal group) opens the Renumber
+**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the panel under **Place**) opens the Renumber
 dialog: **What** (Devices, Cables, Wires, Terminal blocks, All), **Which** (All, the selection,
 Provisional, a Prefix, a Folder), **Start**, and a preview of every row, old → new, in
 **drawing order**: page in book order, then column, then row of the sheet grid. **Apply n** writes

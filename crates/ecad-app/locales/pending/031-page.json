@@ -1,0 +1,17 @@
+{
+  "en": {
+    "checks.kind.passes_point": "Wire runs through a symbol without connecting to it",
+    "checks.which.wire_runs_over_a_point": "{wire} runs over {point} and is not connected to it: move the symbol off the wire and back, or draw the wire to it",
+    "checks.which.line_runs_over_a_point": "A line runs over {point} and is not connected to it: move the symbol off the line and back, or draw the line to it"
+  },
+  "fr": {
+    "checks.kind.passes_point": "Fil qui traverse un symbole sans y être raccordé",
+    "checks.which.wire_runs_over_a_point": "{wire} passe sur {point} sans y être raccordé : écartez le symbole du fil puis remettez-le, ou tracez le fil jusqu'à lui",
+    "checks.which.line_runs_over_a_point": "Une ligne passe sur {point} sans y être raccordée : écartez le symbole de la ligne puis remettez-le, ou tracez la ligne jusqu'à lui"
+  },
+  "de": {
+    "checks.kind.passes_point": "Draht läuft durch ein Symbol, ohne angeschlossen zu sein",
+    "checks.which.wire_runs_over_a_point": "{wire} läuft über {point} und ist dort nicht angeschlossen: Symbol vom Draht weg und wieder darauf schieben oder den Draht dorthin zeichnen",
+    "checks.which.line_runs_over_a_point": "Eine Linie läuft über {point} und ist dort nicht angeschlossen: Symbol von der Linie weg und wieder darauf schieben oder die Linie dorthin zeichnen"
+  }
+}

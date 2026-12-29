@@ -277,18 +277,22 @@ pub struct Shell {
     pub saved_was: Option<(status_bar::SaveState, u64)>,
     /// The + Page picker while it is open.
     pub new_page: Option<new_page::Picker>,
+    /// The page in front when the picker last added one after it that waits in the other workspace, and that page.
+    pub(crate) waits_behind: Option<(PageId, PageId)>,
     /// ECAD draws the window's frame: the title bar has the window's buttons and moves the window.
     pub window_buttons: bool,
     /// The page shown when the workspace last looked ([`App::keep_workspace`]), and the last
     /// page shown in Draw and in Panels.
     decided_for: Option<PageId>,
     last_page: [Option<PageId>; 2],
+    /// The workspace and tab shown in the last frame.
+    tab_seen: Option<(Workspace, Tab)>,
     /// The workspace and tab whose table [`Shell::lists`] was last set for.
     synced: Option<(Workspace, Tab)>,
     /// Draw or Panels shows its empty screen: no page of its own is open.
     pub no_page: bool,
-    /// The page an agent's call opened last. It works on the page that is open: the person's workspace takes no other in its place.
-    pub(crate) agent_page: Option<PageId>,
+    /// The page opened in Draw or in Panels while it was shown, and which of the two: there it is shown whatever its kind.
+    opened_in: Option<(Workspace, PageId)>,
     /// Where the page shown was deleted and nothing was opened since.
     pub(crate) left_empty: Option<LeftEmpty>,
     /// Panels ▸ Panels' tables and picture.
@@ -352,12 +356,14 @@ impl Shell {
             saved_at: None,
             saved_was: None,
             new_page: None,
+            waits_behind: None,
             window_buttons: false,
             decided_for: None,
             last_page: [None; 2],
+            tab_seen: None,
             synced: None,
             no_page: false,
-            agent_page: None,
+            opened_in: None,
             left_empty: None,
             panels: crate::panels::PanelsView::default(),
             lib_parts: crate::library::parts::PartsView::default(),
@@ -373,7 +379,7 @@ impl Shell {
     pub(crate) fn forget_pages(&mut self) {
         self.decided_for = None;
         self.last_page = [None; 2];
-        self.agent_page = None;
+        self.opened_in = None;
         self.left_empty = None;
     }
 
@@ -436,17 +442,17 @@ pub(crate) fn hosted(window: egui::Window<'_>, host: Option<Rect>) -> egui::Wind
 
 /// [`hosted`] as a method, so a window's builder chain (and its body's indentation) stays as it
 /// was: `egui::Window::new(..).open(&mut open).hosted(self.host).show(ctx, ..)`.
-/// The empty screen left where the page shown was deleted, or where an agent works on a page of the other workspace: it
-/// stays until the person goes somewhere, another page is shown, or the page is back.
+/// The empty screen left where the page shown was deleted: it stays until the person goes somewhere, another page is
+/// shown, or the page is back.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LeftEmpty {
     workspace: Workspace,
     tab: Tab,
     active: Option<PageId>,
-    deleted: Option<PageId>,
+    deleted: PageId,
 }
 
-/// Whether workspace `w` shows panel layout pages (Panels) or the others (Draw); `None` where it shows no kind of its own.
+/// Whether workspace `w` is for panel layout pages (Panels) or the others (Draw); `None` where it is for no kind.
 fn own_kind(w: Workspace) -> Option<bool> {
     match w {
         Workspace::Draw => Some(false),
@@ -475,11 +481,11 @@ impl App {
         &self.shell.state
     }
 
-    /// Go to workspace `w` for a button that leads there, remembering the visit for Back. The page shown stays: one that
-    /// leads to Draw's pages goes to Panels ▸ Layout while a panel layout page is shown. The person's own choice of a
+    /// Go to workspace `w` for a button that leads there, remembering the visit for Back. The page shown stays: from
+    /// elsewhere, one that leads to Draw's pages goes to Panels ▸ Layout while a panel layout page is shown. The person's own choice of a
     /// workspace is [`App::choose_workspace`].
     pub fn set_workspace(&mut self, w: Workspace) {
-        if w == Workspace::Draw && self.panel_page_shown() {
+        if w == Workspace::Draw && self.shell.state.workspace != Workspace::Draw && self.panel_page_shown() {
             self.enter(Workspace::Panels);
             self.shell.state.set_tab(Tab::Layout);
         } else {
@@ -492,20 +498,17 @@ impl App {
             return;
         }
         self.shell.state.set_workspace(w);
-        self.end_command_off_the_page();
+        self.shell.opened_in = None;
+        // Beside a list the page is still shown.
+        if !(self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data) {
+            self.end_command();
+        }
         self.enter_workspace();
     }
 
-    /// A command runs on the page shown: in a workspace that shows no page (Library, a table without the page
-    /// beside it, Publish) it ends, as Esc ends it, so nothing waits unseen and refuses what is done there ("finish
-    /// or cancel the current command first"). A command with a prompt inside another takes more than one cancel;
-    /// at most a few are tried.
-    fn end_command_off_the_page(&mut self) {
-        let w = self.shell.state.workspace;
-        let beside = self.shell.state.companion.is_some() && w.group() == crate::shell::WorkspaceGroup::Data;
-        if w.shows_page(self.shell.state.tab()) || beside {
-            return;
-        }
+    /// End the running command, as Esc ends it. It runs on the page the person has left: waiting there unseen it would refuse
+    /// what is done elsewhere. A command with a prompt inside another takes more than one cancel; at most a few are tried.
+    fn end_command(&mut self) {
         for _ in 0..4 {
             if self.cad.session.running.is_none() {
                 break;
@@ -546,6 +549,7 @@ impl App {
     pub fn choose_workspace(&mut self, w: Workspace) {
         self.enter(w);
         self.shell.left_empty = None;
+        self.shell.opened_in = None;
         let Some(panel) = own_kind(w).filter(|_| self.panel.active.is_some()) else { return };
         if self.panel_page_shown() != panel
             && let Some(page) = self.last_page_of(panel).or_else(|| self.first_page_of(panel))
@@ -573,19 +577,43 @@ impl App {
         self.read_doc(|doc| doc.pages().iter().filter(|(_, x)| is_layout(x) == panel).map(|(id, _)| *id).collect())
     }
 
-    /// A page the person picks among the pages (the Browser, the bottom bar) changes no workspace: whether `page` is one of
-    /// the other's, Draw's or Panels', where it is now the page shown next. The person is told so.
-    pub(crate) fn waits_elsewhere(&mut self, page: PageId) -> bool {
-        let Some(own) = own_kind(self.shell.state.workspace) else { return false };
-        let Some(panel) = self.read_doc(|doc| doc.pages().get(&page).map(is_layout)).flatten().filter(|panel| *panel != own) else {
-            return false;
-        };
-        if let Some(slot) = self.shell.last_page.get_mut(usize::from(panel)) {
-            *slot = Some(page);
+    /// Open `page` where the person is, for a page picked among the pages (the Browser, the bottom bar): the workspace stays.
+    /// Panels shows it in Layout, as its other tabs show no page.
+    ///
+    /// # Errors
+    /// As [`App::open_page_here`].
+    pub(crate) fn pick_page(&mut self, page: PageId) -> Result<(), crate::AppError> {
+        self.show_a_page_tab();
+        self.open_page_here(page)
+    }
+
+    /// Panels ▸ Layout, from Panels' tabs that show no page.
+    pub(crate) fn show_a_page_tab(&mut self) {
+        if self.shell.state.workspace == Workspace::Panels && !self.main_is_page() {
+            self.shell.state.set_tab(Tab::Layout);
         }
-        self.panel.reveal(page);
-        self.say_where(page, panel);
-        true
+    }
+
+    /// Whether the tab shown has the page as its main view, or the empty screen in its place.
+    fn main_is_page(&self) -> bool {
+        let (w, tab) = (self.shell.state.workspace, self.shell.state.tab());
+        w.shows_page(tab) && !(w == Workspace::Panels && tab == Tab::ThreeD)
+    }
+
+    /// Whether the main view shows the page now.
+    pub(crate) fn page_in_main(&self) -> bool {
+        self.main_is_page() && !self.shell.no_page
+    }
+
+    /// The page just opened is shown in the workspace the person is in, whatever its kind.
+    pub(crate) fn page_opened_here(&mut self, page: PageId) {
+        self.shell.left_empty = None;
+        self.shell.opened_in = Some((self.shell.state.workspace, page));
+    }
+
+    /// Whether the page open now was opened in the workspace shown.
+    pub(crate) fn opened_here(&self) -> bool {
+        self.panel.active.is_some_and(|page| self.shell.opened_in == Some((self.shell.state.workspace, page)))
     }
 
     /// The page open in the project's page window.
@@ -593,26 +621,9 @@ impl App {
         self.project.clone()?.read(&mut self.cad.session, |p, _| p.active_page()).ok()?
     }
 
-    /// Say that `page` is open in Panels (`panel`) or Draw, with the key that goes there: Panels then shows its Layout.
-    fn say_where(&mut self, page: PageId, panel: bool) {
-        if panel {
-            self.shell.state.tabs.insert(Workspace::Panels, Tab::Layout);
-        }
-        let Some(number) = self.panel.rows().iter().find(|r| r.id == page).map(|r| r.number.clone()) else { return };
-        let w = if panel { Workspace::Panels } else { Workspace::Draw };
-        let workspace = w.label().to_string();
-        let words = match keymap::first_words(&format!("workspace.{}", w.index() + 1)) {
-            Some(key) => tr!("shell.workspace.page_waits_key", number = number, workspace = workspace, key = key),
-            None => tr!("shell.workspace.page_waits", number = number, workspace = workspace),
-        };
-        self.say_in_passing(words.to_string());
-    }
-
     /// Go to the workspace of the page just shown, for a button that leads to it: Panels ▸ Layout for a panel layout page,
     /// Draw for any other. A list with the page beside it stays.
     pub(crate) fn follow_page(&mut self) {
-        // The page may be the one open behind the empty screen.
-        self.shell.left_empty = None;
         if self.page_open().is_none() {
             return;
         }
@@ -627,57 +638,59 @@ impl App {
         }
     }
 
-    /// Draw and Panels each show pages of their own, and only the person changes workspace. The page shown was `was`: where a
-    /// command, an undo or an agent has changed it to one of the other's, the workspace shows its own again; a page of
-    /// Panels' that was deleted leaves its empty screen, and undo brings it back.
+    /// Only the person changes workspace: the page a command or an agent has opened since the last frame (the page shown was
+    /// `was`) is shown where they are. Where the page shown was deleted, the workspace shows a page of its own kind; a page
+    /// of Panels' leaves its empty screen, and undo brings it back.
     fn keep_workspace(&mut self, was: Option<PageId>) {
         let active = self.panel.active;
         let shown_is_panel = self.panel_page_shown();
+        let (w, tab) = (self.shell.state.workspace, self.shell.state.tab());
+        if !self.main_is_page() {
+            self.shell.opened_in = None;
+            // Gone to a tab without the page.
+            if self.shell.tab_seen != Some((w, tab)) && self.shell.page_rect.is_some() && self.shell.state.companion.is_none() {
+                self.end_command();
+            }
+        }
+        self.shell.tab_seen = Some((w, tab));
+        let own = own_kind(w).filter(|_| w.shows_page(tab));
+        let before = own.and_then(|panel| self.last_page_of(panel));
         if let Some(slot) = self.shell.last_page.get_mut(usize::from(shown_is_panel)) {
             *slot = active.or(*slot);
         }
-        let (w, tab) = (self.shell.state.workspace, self.shell.state.tab());
-        let own = own_kind(w).filter(|_| w.shows_page(tab) && active.is_some());
-        let agent = self.shell.agent_page.take().is_some_and(|p| active == Some(p));
-        if let Some(panel) = own.filter(|_| active != was) {
-            let deleted = was.filter(|p| !self.page_exists(*p));
-            let back = match deleted {
-                Some(_) if panel => None,
-                _ if panel == shown_is_panel => active,
-                _ if agent => None,
-                Some(_) => self.first_page_of(panel),
-                None => self.last_page_of(panel).or_else(|| if panel { None } else { self.first_page_of(false) }),
-            };
-            match back {
-                Some(page) if Some(page) == active => {}
-                Some(page) => {
-                    let _ = self.open_page_here(page);
-                    self.refresh_panel();
-                    if let (None, Some(_), Some(other)) = (deleted, was, active) {
-                        self.say_where(other, shown_is_panel);
+        if let (Some(panel), Some(page)) = (own, active.filter(|_| active != was)) {
+            if shown_is_panel && !panel {
+                // Panels, gone to next, shows this page.
+                self.shell.state.tabs.insert(Workspace::Panels, Tab::Layout);
+            }
+            match was.filter(|p| !self.page_exists(*p)) {
+                None => self.shell.opened_in = Some((w, page)),
+                Some(_) if !panel && !shown_is_panel => {}
+                Some(deleted) => match before.or_else(|| if panel { None } else { self.first_page_of(false) }) {
+                    Some(back) => {
+                        let _ = self.open_page_here(back);
+                        self.refresh_panel();
                     }
-                }
-                None => {
-                    self.shell.left_empty = Some(LeftEmpty { workspace: w, tab, active, deleted });
-                    if let Some(other) = active.filter(|_| agent && panel != shown_is_panel) {
-                        self.say_where(other, shown_is_panel);
-                    }
-                }
+                    None => self.shell.left_empty = Some(LeftEmpty { workspace: w, tab, active, deleted }),
+                },
             }
         }
         if let Some(e) = self.shell.left_empty {
-            if let Some(page) = e.deleted.filter(|p| self.page_exists(*p)) {
+            if self.page_exists(e.deleted) {
                 self.shell.left_empty = None;
-                let _ = self.open_page_here(page);
+                let _ = self.open_page_here(e.deleted);
                 self.refresh_panel();
             } else if (e.workspace, e.tab, e.active) != (w, tab, self.panel.active) {
                 self.shell.left_empty = None;
             }
         }
-        self.three_d_sync();
+        // Layout goes to the layout page of the enclosure meant, unless a page of another kind was opened there.
+        if shown_is_panel || !self.opened_here() {
+            self.three_d_sync();
+        }
         let shown_is_panel = self.panel_page_shown();
-        self.shell.no_page =
-            self.panel.active.is_some() && own_kind(w).is_some_and(|panel| self.shell.left_empty.is_some() || panel != shown_is_panel);
+        self.shell.no_page = self.panel.active.is_some()
+            && own_kind(w).is_some_and(|panel| self.shell.left_empty.is_some() || (panel != shown_is_panel && !self.opened_here()));
         self.shell.decided_for = self.panel.active;
     }
 
@@ -800,6 +813,7 @@ impl App {
         self.shell.page_rect = None;
         in_rect(ui, slots.main, "ecad.shell.page", |ui| {
             ui.set_invisible();
+            self.cad.hidden = true;
             self.cad.ui_embedded(ui);
         });
         let under = Rect::from_min_max(egui::pos2(ui.max_rect().left(), slots.title_bar.bottom()), ui.max_rect().max);
@@ -810,15 +824,13 @@ impl App {
 
     /// The main view (and the companion half): the page, or a hosted body.
     fn main_view(&mut self, ui: &mut egui::Ui, slots: &Slots) {
-        let w = self.shell.state.workspace;
-        let page_rect =
-            if w.shows_page(self.shell.state.tab()) && !(w == Workspace::Panels && self.shell.state.tab() == Tab::ThreeD) && !self.shell.no_page {
-                Some(slots.main)
-            } else if self.table_shown().is_some() {
-                slots.companion
-            } else {
-                None
-            };
+        let page_rect = if self.page_in_main() {
+            Some(slots.main)
+        } else if self.table_shown().is_some() {
+            slots.companion
+        } else {
+            None
+        };
         self.shell.page_rect = page_rect;
         self.leave_out_filtered();
         // Read before the page view's drawing takes the keys: Esc, or a click on the page shown.
@@ -843,6 +855,7 @@ impl App {
                 ui.set_invisible();
             }
             self.take_typed_offer(&ctx);
+            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open;
             self.cad.ui_embedded(ui);
         });
         if let Some(shows) = followed {
@@ -1055,7 +1068,7 @@ impl App {
         if let Some(pg) = page {
             self.panel.changed.remove(&pg);
         }
-        let now = Visit { workspace: self.shell.state.workspace, page };
+        let now = Visit { workspace: self.shell.state.workspace, page: page.filter(|_| !self.shell.no_page) };
         if self.shell.last_visit != Some(now) {
             if let Some(prev) = self.shell.last_visit
                 && self.shell.back.last() != Some(&prev)
@@ -1079,18 +1092,19 @@ impl App {
         }
         // The visit we go to is not pushed again.
         self.shell.last_visit = Some(v);
-        self.shell.state.set_workspace(v.workspace);
-        self.enter_workspace();
-        if let Some(pg) = v.page
-            && self.panel.active != Some(pg)
-        {
-            self.shell.restore_view = true;
-            let _ = self.open_page_here(pg);
+        self.enter(v.workspace);
+        match v.page {
+            Some(pg) if self.panel.active != Some(pg) => {
+                self.shell.restore_view = true;
+                let _ = self.open_page_here(pg);
+            }
+            Some(pg) => self.page_opened_here(pg),
+            None => {}
         }
     }
 
     /// Show the sheet or page before or after the shown one (PgUp, PgDn): a report's sheets in turn, then the
-    /// page before or after it in page order, Draw's or Panels' own there; going back into a report shows its last sheet.
+    /// page before or after it in page order, of Draw's or Panels' own there; going back into a report shows its last sheet.
     pub fn step_page(&mut self, next: bool) {
         let s = self.panel.sheets().clone();
         if let Some(pg) = s.page.filter(|p| self.panel.active == Some(*p)) {
@@ -1101,8 +1115,11 @@ impl App {
             }
         }
         let own = self.own_pages();
-        let rows: Vec<PageId> = self.panel.rows().iter().map(|r| r.id).filter(|id| own.as_ref().is_none_or(|own| own.contains(id))).collect();
-        let at = self.panel.active.and_then(|a| rows.iter().position(|r| *r == a));
+        // A page of the other kind opened here is stepped from where it stands in the book.
+        let shown = self.panel.active.filter(|_| !self.shell.no_page);
+        let steps = |id: &PageId| Some(*id) == shown || own.as_ref().is_none_or(|own| own.contains(id));
+        let rows: Vec<PageId> = self.panel.rows().iter().map(|r| r.id).filter(steps).collect();
+        let at = shown.and_then(|a| rows.iter().position(|r| *r == a));
         let to = match at {
             Some(i) if next => rows.get(i + 1),
             Some(i) => i.checked_sub(1).and_then(|j| rows.get(j)),
@@ -1110,7 +1127,7 @@ impl App {
         };
         if let Some(pg) = to.copied() {
             self.shell.restore_view = true;
-            let _ = self.show_page(pg);
+            let _ = self.open_page_here(pg);
             if !next {
                 let last = self.project.clone().and_then(|p| {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), pg, p.last_reports())).ok()

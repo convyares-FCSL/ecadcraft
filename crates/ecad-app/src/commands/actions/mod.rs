@@ -551,6 +551,14 @@ impl Action {
         !matches!(self.params, Params::App(_)) && !READS.contains(&self.command)
     }
 
+    /// Whether it does anything on a panel layout page (`panel`) or on any other page.
+    pub fn is_for_page(&self, panel: bool) -> bool {
+        match self.group {
+            Some((g, _)) if g != ToolGroup::Modify => g.on_strip(panel),
+            _ => !(if panel { ON_DRAWN_PAGES } else { ON_PANEL_PAGES }).contains(&self.id),
+        }
+    }
+
     /// Whether it starts a tool that keeps prompting ([`Params::Start`]).
     pub fn is_tool(&self) -> bool {
         matches!(self.params, Params::Start | Params::StartWith(_))
@@ -570,6 +578,47 @@ impl Action {
 
 /// Commands that change nothing in the project (reads, views and go-tos).
 const READS: &[&str] = &["dist", "area", "cableview", "refgoto", "cablegoto", "net", "contacts", "symbols", "stripplan"];
+
+/// Actions in no tool group that are about symbols, wires and cables: for every page but a panel layout page.
+const ON_DRAWN_PAGES: &[&str] = &[
+    "device.linksymbols",
+    "terminal_block.accessorytool",
+    "wire.busbar",
+    "wire.jointool",
+    "wire.connecttool",
+    "wire.disconnecttool",
+    "wire.editnumber",
+    "wire.numberagain",
+    "wire.turnnumber",
+    "wire.takeoffcable",
+    "numbering.wires.page",
+    "point.notused",
+    "reference.gototool",
+    "cable.viewtool",
+    "cable.astext",
+    "cable.asslash",
+    "cable.corestool",
+    "cable.jointool",
+    "cable.add",
+    "text.aligntool",
+    "symbol.lock",
+    "symbol.unlock",
+    "edit.scoot",
+    "edit.grab",
+];
+
+/// Actions in no tool group that are about what stands on a panel: for a panel layout page only.
+const ON_PANEL_PAGES: &[&str] = &[
+    "panel.fitted_plate",
+    "panel.busbar",
+    "panel.note",
+    "panel.move",
+    "panel.copy",
+    "panel.array",
+    "panel.rotate",
+    "footprint.closeup",
+    "footprint.goto",
+];
 
 /// The project is read only.
 pub const READ_ONLY: &str = "The project is read only.";

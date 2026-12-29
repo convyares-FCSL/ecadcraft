@@ -269,6 +269,9 @@ impl Then for Displace {
     fn joined(&self) -> bool {
         matches!(self.what, What::Grab)
     }
+    fn copies(&self) -> bool {
+        matches!(self.what, What::Copy { .. })
+    }
     fn begin(&mut self, s: &mut Session, _shapes: &[Handle]) -> Result<Step> {
         if let What::Copy { single } = &mut self.what {
             *single = s.settings.copymode;

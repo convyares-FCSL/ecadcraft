@@ -230,7 +230,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(2);
 
-    // The Checks tab: -M01:PE, a click goes to page 4, centres it, selects the motor, rings PE.
+    // The Checks tab: -B01:1, a click goes to page 4, centres it, selects the sensor, rings the pin.
     // Tall enough for its row, below the project's others.
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     h.run_steps(3);
@@ -240,25 +240,26 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
-    // -M01:PE and the sump sensor -B01's three pins unconnected, the required fields the demo leaves blank (seventeen
+    // The sump sensor -B01's three pins unconnected, the required fields the demo leaves blank (seventeen
     // count rows: parts without a maker, part number, quantity or unit, devices without a function or a description,
     // wires without a size or colours, -W01 without a run length, a maker, a part number or an end location, its
     // cable type without a maker or part number, strips without a terminal maker or part number, locations
     // and functions without a description), -K01's function row (it is
-    // =PUMP, which no page or box says), the open core (-W01's unwired GNYE core is an error until ticked Not used),
+    // =PUMP, which no page or box says),
     // -W01's rating rows (its cable type makes it rated: no rating table chosen, the project rows, and no volt drop for
     // want of a length and of a supply for its potentials). -W01 continues on page 4: no orphan reference, no loose
-    // lines, every core landed at both ends. Seven `no-rating` rows, for the demo's devices with no typed rating (as
-    // the MCP demo test lists). Seven power rows: -Q03 has loads and no rated current, its loads have no current data,
-    // so -G01 and -Q11 are not checked against their capacity, and L1, L2 and L3 have no supply typed (24V has the one its name says). Eleven `no-part` rows: the demo buys parts for its supply, motor and
+    // lines, no open core, every core landed at both ends. Every device has a rating, so there is no `no-rating` row. Five
+    // power rows: the supply's own input has no current typed, so its breaker -Q02 is not checked against its capacity and one load
+    // has no current data, and L1, L2 and L3 have no supply typed (24V has the one its name says). Eleven `no-part` rows: the demo
+    // buys parts for its supply, motor and
     // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    assert_eq!(rows.len(), 52, "{rows:?}");
-    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 7, "{rows:?}");
+    assert_eq!(rows.len(), 41, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 5, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
-        rows.iter().any(|r| r.check.kind == Kind::PowerNoCapacity
-            && r.check.which().starts_with("-Q03")
+        rows.iter().any(|r| r.check.kind == Kind::PowerLoadMissing
+            && r.check.which().starts_with("-Q02")
             && matches!(r.check.fix, Some(ecad_electrical::checks::Fix::ShowPower(_)))),
         "{rows:?}"
     );
@@ -268,7 +269,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
             && r.check.fix == Some(ecad_electrical::checks::Fix::OpenPotentials)),
         "{rows:?}"
     );
-    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 7, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 0, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::CoreOneEnd).count(), 0, "{rows:?}");
     // No gland is chosen for -W01, and nothing is said of it; it is rated, and no rating table is chosen yet.
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoGland).count(), 0, "{rows:?}");
@@ -276,19 +277,19 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(rows.iter().any(|r| r.check.kind == Kind::FunctionUnused), "{rows:?}");
     let blank = |end: &str| rows.iter().any(|r| r.check.kind == Kind::RequiredBlank && r.check.which().ends_with(end));
     assert!(blank("no Function"), "{rows:?}");
-    assert!(rows.iter().any(|r| r.check.kind == Kind::CoreOpen), "{rows:?}");
+    assert!(rows.iter().all(|r| r.check.kind != Kind::CoreOpen), "{rows:?}");
     assert!(blank("no Manufacturer Part No"), "{rows:?}");
-    let pe = rows.iter().find(|r| r.check.which() == "-M01:PE").unwrap().clone();
-    assert_eq!(pe.locator, "4/C2");
-    click(&mut h, &panel::row_label(&pe));
+    let pin = rows.iter().find(|r| r.check.which() == "-B01:1").unwrap().clone();
+    assert_eq!(pin.locator, "4/B5");
+    click(&mut h, &panel::row_label(&pin));
     assert_eq!(h.state().panel.active, Some(p4));
-    assert!(!h.state().cad.session.selection().is_empty(), "the motor is selected");
+    assert!(!h.state().cad.session.selection().is_empty(), "the sensor is selected");
     let ring = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| p.display.goto_ring).unwrap()
     };
-    assert!(ring.is_some_and(|(pg, at, _)| pg == p4 && Some(at) == pe.check.at), "{ring:?}");
+    assert!(ring.is_some_and(|(pg, at, _)| pg == p4 && Some(at) == pin.check.at), "{ring:?}");
     save(&h, &deltas, "022-checks.png");
     // The ring clears on Esc, and on a click on empty space.
     let ring_of = |h: &mut H| {
@@ -299,12 +300,12 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.key_press(eframe::egui::Key::Escape);
     h.run_steps(3);
     assert_eq!(ring_of(&mut h), None, "Esc clears the ring");
-    click(&mut h, &panel::row_label(&pe));
+    click(&mut h, &panel::row_label(&pin));
     assert!(ring_of(&mut h).is_some());
     // The page is shown in Draw (Lists ▸ Check list went to the row).
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.run_steps(3);
-    let empty = screen(&h, pe.check.at.unwrap().x + 40.0, pe.check.at.unwrap().y + 40.0);
+    let empty = screen(&h, pin.check.at.unwrap().x + 40.0, pin.check.at.unwrap().y + 40.0);
     pointer_to(&mut h, empty);
     assert!(h.state().cad.canvas.hover.is_none(), "nothing under the pointer");
     crate::common::click(&mut h, empty);
@@ -316,7 +317,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // Back to Lists ▸ Check list for the rows.
     h.state_mut().show_list(ecad_app::shell::ListsView::Checks);
     h.run_steps(3);
-    click(&mut h, &panel::row_label(&pe));
+    click(&mut h, &panel::row_label(&pin));
 
     // A T not joined on a new page: its row, then Join (the line's end lands on the
     // other line, a T; no junction device).

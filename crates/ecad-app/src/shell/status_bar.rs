@@ -204,14 +204,12 @@ impl App {
     /// Show `page` as a plain page switch (its stored view comes back).
     fn well_show(&mut self, page: PageId, sheet: usize) {
         let shown = if self.panel.sheets().page == Some(page) { self.panel.sheets().shown } else { 0 };
-        if (self.panel.active == Some(page) && shown == sheet && !self.shell.no_page) || self.waits_elsewhere(page) {
+        if self.panel.active == Some(page) && shown == sheet && !self.shell.no_page {
             return;
         }
-        // The page is open behind the empty screen.
-        self.shell.left_empty = None;
-        if self.panel.active != Some(page) {
+        if self.panel.active != Some(page) || self.shell.no_page {
             self.shell.restore_view = true;
-            let _ = self.show_page(page);
+            let _ = self.pick_page(page);
         }
         // A report's later sheet (or its first, from a later one): that sheet.
         if sheet > 0 || shown > 0 {
@@ -786,6 +784,9 @@ const CENTRE_TEXT: f32 = 250.0;
 /// towards the divider; right of it the pages after it, the groups after (folded, or opened with
 /// ›) and +.
 fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
+    if t.shell.waits_behind.is_some_and(|(front, _)| t.panel.active != Some(front)) {
+        t.shell.waits_behind = None;
+    }
     let s = ecad_widgets::SHELL;
     ui.painter().rect(
         well,
@@ -900,7 +901,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     if let Some(r) = add {
         let (at, above) = crate::shell::new_page::anchor_of(ui.ctx(), r);
         let at = Some(at);
-        let after = t.panel.active;
+        let after = t.new_page_goes_after();
         t.open_new_page_picker(at, above, after, None);
     }
 }

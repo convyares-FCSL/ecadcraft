@@ -1,5 +1,8 @@
 ## Workspaces
 
-- ECAD no longer changes workspace by itself. A page of Panels picked in Draw, or the other way round, waits there, and a line says so.
+- A page opens where you are. A panel layout page picked in Draw opens in Draw, with the tools that do not apply greyed, and the next and previous check stay in your workspace too.
 - **Ctrl+6** opens the panel of the project you are in, also when another project was open before it.
 - Delete a panel in Panels and you stay there, on the empty screen.
+- Beside a list the right panel is headed by what it shows, such as Potential, Enclosure or Revision, and no longer by Page.
+- The right panel stays open beside a list in a narrow window, where only its head stood and a click on it did nothing.
+- A command left running ends when you leave the page, and a hidden page takes no keys. A refusal names the command that is running.

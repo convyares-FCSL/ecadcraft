@@ -105,7 +105,17 @@ pub(crate) fn supplies(h: &mut H, set: &[(&str, &str)]) {
     run(h, "wiresettings", json!({"potentials": rows}));
 }
 
-/// The demo opened, with the made-up resistances as its rating table.
+/// Take the ratings off the demo's loads and breakers, so a test types each current it counts with and the rest are not known.
+pub(crate) fn unrated(h: &mut H) {
+    for tag in ["K01", "M01", "H01", "H02", "Q02", "Q03"] {
+        let c = device(h, tag);
+        for key in ["rating", "rating.current"] {
+            run(h, "setprop", json!({"device": c.hex(), "key": key, "value": null}));
+        }
+    }
+}
+
+/// The demo opened, with the made-up resistances as its rating table and none of its loads' currents known.
 pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::Builder::new().prefix("ecad-volt-drop-").tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
@@ -114,6 +124,7 @@ pub(crate) fn demo(deltas: Deltas) -> (tempfile::TempDir, H) {
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
+    unrated(&mut h);
     let t = run(&mut h, "ratingtable", json!({"name": "Made up", "csv": "resistance,5,0.5,40\nresistance,5,1.5,12\nresistance,5,2.5,8\n"}));
     run(&mut h, "setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]}));
     (tmp, h)

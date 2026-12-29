@@ -113,7 +113,7 @@ fn pasted(p: &mut Project, of: PageId, page: PageId, add: Vec<Op>) -> Result<Vec
         drawn.push(crate::images::draw::entity(doc, placed, h, &files).ok_or(ProjectError::refused("an image of the page cannot be drawn"))?);
         map.insert_image(id, h);
     }
-    let clips = BTreeMap::from([(0, ClipSnapshot { source: ClipPage::of(doc, of), page: of, map })]);
+    let clips = BTreeMap::from([(0, ClipSnapshot { source: ClipPage::of(doc, of), page: of, map, symbols: Vec::new() })]);
     let copied = |e: &Entity| Provenance { new: e.handle, source: Source::Clipboard { serial: 0, handle: e.handle }, batch: 0 };
     let provenance: Vec<Provenance> = drawn.iter().map(copied).collect();
     let empty = crate::project::base_drawing();

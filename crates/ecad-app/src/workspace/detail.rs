@@ -42,6 +42,8 @@ pub enum Selected {
     Source(usize),
     /// A Project ▸ Power ▸ Heat card.
     Enclosure(usize),
+    /// A row of the Checks list.
+    Check(crate::checks::list::CheckKey),
 }
 
 /// A typed field's stable id (author id), followed by `.<key>` (`size`, `user.1`).
@@ -97,7 +99,7 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
                 _ => p.card.map(Selected::Enclosure),
             }
         }),
-        ListsView::Checks => None,
+        ListsView::Checks => first(&t.panel.checks.table).filter(|k| t.panel.checks.source.row(*k).is_some()).map(Selected::Check),
     }
 }
 
@@ -664,6 +666,8 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         Selected::Report(k) => crate::reports::detail::report(t, k),
         Selected::Source(k) => crate::power::detail::source(t, k),
         Selected::Enclosure(c) => crate::power::detail::enclosure(t, c),
+        // Shown as its card ([`check_card`]).
+        Selected::Check(_) => None,
     }
 }
 
@@ -1469,8 +1473,28 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     show_with(t, ui, rect, key);
 }
 
+/// The check picked in the Checks list, as the Checks card shows it: its words, its fixes and the way to it.
+fn check_card(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: crate::checks::list::CheckKey) {
+    let Some(row) = t.panel.checks.source.row(key).cloned() else { return };
+    let writable = t.project_writable();
+    let mut acts = Vec::new();
+    let body = rect.shrink2(vec2(space::L, space::M));
+    crate::inspector::in_scroll(ui, body, "ecad.check.card", |ui| {
+        // Spoken as it reads: the row beside it has the row's words.
+        let label = crate::inspector::check_card::sentence(&row);
+        crate::inspector::check_card::card(ui, &row, &label, writable, &mut acts);
+    });
+    for a in acts {
+        t.panel_action(a);
+    }
+}
+
 /// [`show`] for the row `key` (Draw's one selected cable shows the Cables detail so).
 pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selected>) {
+    if let Some(Selected::Check(k)) = key {
+        check_card(t, ui, rect, k);
+        return;
+    }
     // What the panel needs read from the project before it is drawn: a picked slot's values, and the part
     // lines of the device or slot shown.
     let slot_info = match key {

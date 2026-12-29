@@ -2,7 +2,6 @@
 
 use super::devices::DEVICES;
 use super::lists::STEP;
-use super::panels::LAYOUT;
 use super::wiring::{FIX_NUMBER, FREE_NUMBER, TAKE_OFF};
 use super::*;
 use crate::commands::reach::{self, Reach};
@@ -38,10 +37,10 @@ impl ReportPageRun {
 pub(super) fn groups(tab: Tab, page: PageType) -> &'static [Group] {
     match tab {
         Tab::Page => match page {
-            PageType::Schematic => SCHEMATIC,
+            // A panel layout page opened in Draw keeps Draw's tools; its own are in Panels.
+            PageType::Schematic | PageType::Panel => SCHEMATIC,
             PageType::SingleLine => SINGLE_LINE,
             PageType::Report => REPORT,
-            PageType::Panel => LAYOUT,
         },
         Tab::Pages => PAGES,
         Tab::Check => CHECK,

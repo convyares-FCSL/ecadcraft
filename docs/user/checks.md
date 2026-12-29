@@ -31,7 +31,7 @@ them; a wire has those on its line; and a wire or a terminal has those on its wh
 joined. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
 **Show** is still in the panels: that only shortens the list on the Checks screen.
 
-Selecting a check marks it on the page and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you
+Selecting a check marks it on the page, shows it in the panel at the right with its fixes, and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you
 to its page, in Draw or Panels, with the place ringed. On a
 report page of several sheets the right sheet is shown.
 
@@ -200,6 +200,7 @@ right**: each topic says what it does not see.
 | [Open end](checks/nets.md#open-end) | `open-end` | Warning |
 | [Loose wire](checks/nets.md#loose-wire) | `loose-wire` | Warning |
 | [Looks connected](checks/nets.md#looks-connected) | `looks-connected` | Warning |
+| [Wire runs through a symbol without connecting to it](checks/nets.md#wire-runs-through-a-symbol-without-connecting-to-it) | `passes-point` | Warning |
 | [End drawn away from its connection point](checks/nets.md#end-drawn-away-from-its-connection-point) | `drawn-away` | Warning |
 | [Net with a single connection point](checks/nets.md#net-with-a-single-connection-point) | `single-point` | Warning |
 | [Connection point not connected](checks/nets.md#connection-point-not-connected) | `unconnected` | Note |

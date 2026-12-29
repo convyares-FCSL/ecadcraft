@@ -667,7 +667,7 @@ impl Checks {
         }
         pages.extend(routes.iter().filter_map(|r| doc.routes().get(r)).map(|r| r.page));
         // Where a line went, another line of its net may show the number now.
-        pages.extend(&scope.slash_pages);
+        pages.extend(scope.slash_pages.iter().chain(&scope.symbol_pages));
         let renumbered: BTreeSet<NetKey> = scope.renumbered.iter().filter_map(|w| conn.net_of_conductor(*w)).collect();
         for w in renumbered.iter().filter_map(|n| conn.net(*n)).flat_map(|n| &n.wires) {
             pages.extend(crate::wires::routes::wire_pages(doc, *w));

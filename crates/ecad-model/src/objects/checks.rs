@@ -193,6 +193,8 @@ check_kinds! {
     OpenEnd = "open-end", Wires, Warning, "Open end";
     LooseWire = "loose-wire", Wires, Warning, "Loose wire";
     LooksConnected = "looks-connected", Wires, Warning, "Looks connected";
+    /// A wire over a connection point of a symbol that it is not joined to.
+    PassesPoint = "passes-point", Wires, Warning, "Wire runs through a symbol without connecting to it";
     DrawnAway = "drawn-away", Wires, Warning, "End drawn away from its connection point";
     SinglePoint = "single-point", Wires, Warning, "Net with a single connection point";
     Unconnected = "unconnected", Wires, Note, "Connection point not connected";

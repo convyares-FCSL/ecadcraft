@@ -1,0 +1,8 @@
+{
+  "en": {
+    "inspector.properties_of": "Properties: {what}",
+    "shell.ribbon.on_a_panel_page": "This is a panel layout page. Its tools are in {workspace}.",
+    "shell.ribbon.not_a_panel_page": "This is not a panel layout page. Its tools are in {workspace}.",
+    "shell.ribbon.on_a_report_page": "This page is made from a list. Nothing is drawn on it."
+  }
+}

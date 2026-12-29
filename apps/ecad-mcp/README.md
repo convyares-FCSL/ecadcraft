@@ -13,6 +13,7 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
   and the caps (`MAX_REQUEST_BYTES`, `MAX_BATCH`).
 - `bridge`: the bridged mode that sends calls to a running ECAD window (`--connect PORT`), over `craft-control`.
 - `args`, `launch`: command-line options, and starting the window (`--launch`).
+- `print_file`: `printbook` with a `path`: the PDF in a file of the write folder ([the gate](../../docs/agents/mcp.md#the-gate)).
 - `script`: a list of commands from a file or stdin, run without a client (`--script`, [scripts](../../docs/agents/scripts.md)).
 - `demo`, `src/bin/ecad-demo.rs`: builds the demo project from [`examples/`](../../examples/README.md) (`cargo xtask demo`).
 

@@ -189,6 +189,28 @@ end just lies on another.
 
 **Settings.** None of its own.
 
+## Wire runs through a symbol without connecting to it
+
+**What it means.** The page shows a wire on a symbol's connection point, and the lists have no connection there. Someone who
+wires from the drawing connects the device; the wire list takes the wire past it.
+
+**The rule.** A line lies on a connection point of a device's symbol, within 0.5 mm, on a straight piece or at a corner,
+and does not end there. One row for each symbol a line runs through, at the first point it passes.
+
+**What it leaves out.** A point that is on the wire's own net by another way: it is connected. A line that crosses a symbol
+between its points. A line's own end near a point, which is an open end or a line drawn away. Reference arrows.
+
+**Fine.** Contact `-K1` stands on wire 101. The wire comes to its point 13 and another wire goes on from 14: two rows in
+the wire list. **Not fine.** Wire 101 runs from `-F1:2` to `-X1:1` straight over 13 and 14 of `-K1`. The wire list has one row,
+`-F1:2` to `-X1:1`, and nothing at `-K1`.
+
+**To put it right.** Move the symbol off the wire and back onto it: it is wired in as it lands. If it is not, the text beside
+the pointer says why: a PE wire is cut only by a terminal or a connector, another wire joins inside the symbol, two wires pass
+one point, the wire has a connection point on one side of the symbol only, or the wire ends on another point of the symbol. Then change that wire, or move the symbol clear
+of it.
+
+**Settings.** None of its own.
+
 ## End drawn away from its connection point
 
 **What it means.** The wire is still connected, but its line no longer ends at the point. The page shows something else

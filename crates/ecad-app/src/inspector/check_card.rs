@@ -20,7 +20,7 @@ const MARK_COLUMN: f32 = 26.0;
 pub(crate) const GO_TO: &str = "Go to the check";
 
 /// The card's sentence: what, which and where.
-fn sentence(r: &Row) -> String {
+pub(crate) fn sentence(r: &Row) -> String {
     let what = crate::checks::what(&r.check);
     // A sentence of its own (`what` or `which`) loses its full stop, so the card ends with one.
     let mut s = what.trim_end_matches('.').to_string();
@@ -39,8 +39,8 @@ fn sentence(r: &Row) -> String {
 }
 
 /// One check as a card: its mark, its sentence (a click goes to it), its fix buttons (the first
-/// primary) and a go-to arrow.
-pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Action>) {
+/// primary) and a go-to arrow. It is spoken as `label`.
+pub(crate) fn card(ui: &mut egui::Ui, r: &Row, label: &str, writable: bool, out: &mut Vec<Action>) {
     let width = ui.available_width();
     ui.add_space(space::M);
     let top = ui.cursor().top();
@@ -56,8 +56,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
             .inner
         })
         .inner;
-    let label = crate::checks::panel::row_label(r);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.on_hover_text(tr!("inspector.checks_tab.show_it_on_the_page")).clicked() {
         out.push(Action::OpenCheck(Box::new(r.check.clone())));
     }
@@ -215,7 +214,7 @@ fn list(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, level: &str, rows:
     let head = ui.label(w::rich(ui, title, ui_type::SMALL, w::text_3()));
     ecad_widgets::prim::author_id(&head, &format!("ecad.inspector.checks.{level}"));
     for r in rows.iter().take(SHOWN) {
-        card(ui, r, cx.fixes, &mut cx.panel_out);
+        card(ui, r, &crate::checks::panel::row_label(r), cx.fixes, &mut cx.panel_out);
     }
     if let Some(n) = rows.len().checked_sub(SHOWN).filter(|n| *n > 0) {
         ui.label(w::rich(ui, tr!("inspector.levels.more_in_checks", n = n as u64), ui_type::SMALL, w::text_3()));

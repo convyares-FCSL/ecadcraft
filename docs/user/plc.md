@@ -417,7 +417,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ## PLC pages and lists
 
-- **Make its page** (on a tile, or **Detail page…** in the PLC group): a new page after the node's last
+- **Make its page** (on a tile, or **Detail page…** in the panel under Draw ▸ Schematic ▸ **Place**): a new page after the node's last
   slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. See
   [How a slot stands on its page](#how-a-slot-stands-on-its-page). A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.

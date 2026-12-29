@@ -473,7 +473,7 @@ pub(crate) fn parts_list_with(more: &[&str]) -> serde_json::Value {
     serde_json::json!({"report": "Parts list", "columns": columns})
 }
 
-/// Go to Panels as the person does: a panel layout page added elsewhere is shown there.
+/// Go to Panels as the person does: the panel layout page opened last is shown there, with its own tools.
 pub(crate) fn to_panels(h: &mut Harness<'static, App>) {
     h.state_mut().choose_workspace(ecad_app::shell::Workspace::Panels);
     h.run_steps(4);

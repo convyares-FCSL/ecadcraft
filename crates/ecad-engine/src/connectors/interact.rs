@@ -536,7 +536,9 @@ impl Interactive for PlaceConnector {
             }),
             Stage::List => Prompt::new("Pin names, comma-separated", text),
             Stage::Draw => with("Draw", DRAW_WORDS, if self.pins_layout { "Pins".into() } else { "Row".into() }),
-            Stage::Point if !self.pins_on_wires() => Prompt::new("Insertion point (R rotates, X swaps the halves)", Accept::POINT).kw(&["R", "X"]),
+            Stage::Point if !self.pins_on_wires() => {
+                Prompt::new("Insertion point (R rotates, X swaps the halves)", Accept::POINT).kw(&["R", "X"]).on_grid()
+            }
             Stage::Point => match self.first {
                 None if self.drawn > 0 => {
                     Prompt::new("Next line across the wires, first point (R turns, X swaps the halves, Enter ends)", Accept::POINT).kw(&["R", "X"])

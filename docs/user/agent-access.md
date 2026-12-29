@@ -15,7 +15,7 @@ to set up the server, its tools and the protocol are in [../agents/mcp.md](../ag
 - **Only ECAD's commands and a few drawing commands** (line, text, move, copy, erase, undo and
   similar). Anything else is refused.
 - **Never**: open, create, close or Save As a project, read or write other files, use your mouse, keyboard or command line, or change agent access itself. A parameter that
-  names a file is refused.
+  names a file is refused, except the PDF an agent may [save in the folder it was given](../agents/mcp.md#the-gate).
 
 An agent's `u` and redo take back only its own steps. One at a time changes the project: you or one agent
 ([Who has control](#who-has-control)).
