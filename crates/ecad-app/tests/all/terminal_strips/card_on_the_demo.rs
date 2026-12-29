@@ -28,7 +28,7 @@ fn wires(h: &mut H) {
     for x in [150, 170, 190, 210] {
         run(h, "wire", json!({"points": [[x, 60], [x, 180]]}));
     }
-    run(h, "zoom", json!({"mode": "window", "p1": [20, 40], "p2": [300, 200]}));
+    run(h, "zoom", json!({"mode": "window", "p1": [-2, 40], "p2": [278, 200]}));
     h.run_steps(20);
 }
 
@@ -173,8 +173,8 @@ fn pictures_of_the_terminal_card() {
         point(&mut h, 170.0, 120.0);
         take(&h, "1-one-terminal");
         space(&mut h);
-        click(&mut h, 160.0, 100.0);
-        point(&mut h, 220.0, 100.0);
+        click(&mut h, 160.0, 90.0);
+        point(&mut h, 213.0, 90.0);
         take(&h, "2-line-across-wires");
         space(&mut h);
         h.get_by_id(STRIP).click();
