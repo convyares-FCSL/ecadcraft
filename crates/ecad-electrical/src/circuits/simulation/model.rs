@@ -9,6 +9,8 @@
 //!   circuit: it stays as at rest.
 //! - Every figure is as the drawing or the part gives it. One it does not give is `None`, never a made-up value.
 
+use std::collections::BTreeSet;
+
 use ecad_model::{DeviceId, PotentialId, WireId};
 
 /// A point's number in its [`Circuit`].
@@ -49,6 +51,9 @@ pub struct Circuit {
     pub joins: Vec<[Point; 2]>,
     pub mains: Vec<Mains>,
     pub devices: Vec<Device>,
+    /// The two points of a feed, a coil, a load or a supply's input that are marked + and -, the one marked + first, in the order
+    /// that thing has them. It works with DC this way round only. Two points with no marks are not here: either way will do.
+    pub polarised: BTreeSet<[Point; 2]>,
 }
 
 /// One wire: a single link between two points.
@@ -296,8 +301,9 @@ pub struct Supply {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Load {
     pub shows: Shows,
-    /// Two points, or the three phases of a motor in order (U, V, W).
+    /// Two points, the three phases of a motor in order (U, V, W), or both ends of its three windings (U1, V1, W1, U2, V2, W2).
     pub ends: Vec<Point>,
+    /// With six ends, as for the motor in delta.
     pub rated: Rated,
 }
 

@@ -5,20 +5,20 @@ use ecad_electrical::circuits::simulation::run::{Fault, Refused};
 use super::*;
 
 /// A motor with its breaker, contactor, overload relay, emergency stop, stop and start buttons.
-struct Starter {
-    bench: Bench,
-    mains: Source,
-    breaker: Part,
-    contactor: Part,
-    overload: Part,
-    motor: Part,
-    emergency: Part,
-    stop: Part,
-    start: Part,
-    control: Vec<WireId>,
+pub(in super::super) struct Starter {
+    pub(in super::super) bench: Bench,
+    pub(in super::super) mains: Source,
+    pub(in super::super) breaker: Part,
+    pub(in super::super) contactor: Part,
+    pub(in super::super) overload: Part,
+    pub(in super::super) motor: Part,
+    pub(in super::super) emergency: Part,
+    pub(in super::super) stop: Part,
+    pub(in super::super) start: Part,
+    pub(in super::super) control: Vec<WireId>,
 }
 
-fn starter() -> Starter {
+pub(in super::super) fn starter() -> Starter {
     let mut d = Drawing::default();
     let mains = d.three_phases();
     let breaker = d.breaker(10.0, Some(10.0), &[("L1", "Q 2"), ("L2", "Q 4"), ("L3", "Q 6")]);

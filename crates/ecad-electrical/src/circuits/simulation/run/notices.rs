@@ -59,8 +59,13 @@ pub enum What {
     WrongSort {
         needs_dc: bool,
     },
+    /// It is made for DC one way round and has it the other way. It does not work.
+    Reversed,
     /// A phase is missing, or two of its points are on the same one.
     PhaseMissing,
+    /// The windings of a motor with six ends each have their voltage and give no field that turns: one is joined the wrong way
+    /// round, or two are on the same phases.
+    WindingsWrong,
     /// Its contacts keep switching its own coil.
     Chatters,
     /// AC and DC on one point.
@@ -80,6 +85,8 @@ pub enum What {
     ChannelStayed {
         channel: u32,
     },
+    /// The reset of a safety relay came while its feedback loop was open: a contactor that hangs, or a contact missing in the loop.
+    FeedbackOpen,
 }
 
 /// Why a breaker, a fuse or an overload relay tripped by itself.
@@ -95,7 +102,7 @@ pub enum Trip {
 
 impl What {
     /// Whether two of them say the same, whatever their figures.
-    pub(super) fn is_like(&self, other: &What) -> bool {
+    pub(in super::super) fn is_like(&self, other: &What) -> bool {
         if let (What::InputUnclear { channel: a, .. }, What::InputUnclear { channel: b, .. }) = (self, other) {
             return a == b;
         }
@@ -116,7 +123,9 @@ impl fmt::Display for What {
             What::Broken { volts, rated } => write!(f, "broken by {volts:.0} V, made for {rated:.0} V"),
             What::WrongSort { needs_dc: true } => write!(f, "made for DC, and has AC"),
             What::WrongSort { needs_dc: false } => write!(f, "made for AC, and has DC"),
+            What::Reversed => write!(f, "plus and minus are the wrong way round"),
             What::PhaseMissing => write!(f, "a phase is missing"),
+            What::WindingsWrong => write!(f, "its windings are joined wrongly: they give no field that turns"),
             What::Chatters => write!(f, "chatters: its own contacts keep switching it"),
             What::Mixed { ac, dc } => write!(f, "{ac:.0} V AC and {dc:.0} V DC on one point"),
             What::InputUnclear { channel, volts, rated } => {
@@ -124,6 +133,7 @@ impl fmt::Display for What {
             }
             What::ChannelsJoined => write!(f, "its two channels are joined to each other"),
             What::ChannelStayed { channel } => write!(f, "only one channel opened: channel {channel} did not"),
+            What::FeedbackOpen => write!(f, "its reset came while its feedback loop is open"),
         }
     }
 }

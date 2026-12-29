@@ -6,11 +6,11 @@
 //! - The time of a timer begins when its contacts that move at once have moved.
 //! - Contacts that are welded stay once they have moved, the delayed ones of a timer too.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
-use super::super::model::{Coil, Figures, Latching, Rated, Timer, TimerFunction, Volts};
+use super::super::model::{Coil, Figures, Latching, Point, Timer, TimerFunction};
 use super::super::solve::Solution;
-use super::felt::{Over, across, feeds};
+use super::felt::{Felt, Over, Taker};
 use super::{Fault, Timing};
 
 /// A coil chatters when it moves more often than this in [`CHATTER_MS`].
@@ -20,7 +20,7 @@ const CHATTER_MS: u64 = 1_000;
 #[derive(Debug, Clone)]
 pub(super) struct CoilPart {
     /// The only coil, or the one that sets.
-    made: Coil,
+    made: Taker,
     works: Works,
     /// Its contacts have moved.
     pub(super) pulled: bool,
@@ -38,7 +38,7 @@ enum Works {
     /// They move while it is pulled in.
     Holds,
     Latches {
-        reset: Coil,
+        reset: Taker,
     },
     /// They change over each time it pulls in.
     Pulses {
@@ -58,33 +58,40 @@ struct TimerPart {
 }
 
 impl CoilPart {
-    fn new(made: Coil, works: Works) -> CoilPart {
+    fn new(made: Coil, works: Works, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
+        let made = Taker::new(made.ends, made.rated, marked);
         CoilPart { made, works, pulled: false, asked_ms: 0, fault: None, broken: None, moved_at: VecDeque::new() }
     }
 
-    pub(super) fn holds(made: Coil) -> CoilPart {
-        CoilPart::new(made, Works::Holds)
+    pub(super) fn holds(made: Coil, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
+        CoilPart::new(made, Works::Holds, marked)
     }
 
-    pub(super) fn pulses(made: Coil) -> CoilPart {
-        CoilPart::new(made, Works::Pulses { pulled_in: false })
+    pub(super) fn pulses(made: Coil, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
+        CoilPart::new(made, Works::Pulses { pulled_in: false }, marked)
     }
 
-    pub(super) fn latches(made: Latching) -> CoilPart {
-        CoilPart::new(made.set, Works::Latches { reset: made.reset })
+    pub(super) fn latches(made: Latching, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
+        CoilPart::new(made.set, Works::Latches { reset: Taker::new(made.reset.ends, made.reset.rated, marked) }, marked)
     }
 
-    pub(super) fn times(made: Timer) -> CoilPart {
-        CoilPart::new(made.coil, Works::Times(TimerPart { function: made.function, time_ms: made.time_ms, ran_ms: 0, moved: false }))
+    pub(super) fn times(made: Timer, marked: &BTreeSet<[Point; 2]>) -> CoilPart {
+        let timer = TimerPart { function: made.function, time_ms: made.time_ms, ran_ms: 0, moved: false };
+        CoilPart::new(made.coil, Works::Times(timer), marked)
+    }
+
+    /// Whether its contacts stay moved with no voltage at any coil.
+    pub(super) fn is_latched(&self) -> bool {
+        self.pulled && matches!(self.works, Works::Latches { .. })
     }
 
     /// The volts of each of its coils, and what that is made for.
-    pub(super) fn voltages(&self, now: &Solution) -> Vec<(Volts, Rated)> {
+    pub(super) fn voltages(&self, now: &Solution) -> Vec<Felt> {
         let reset = match self.works {
             Works::Latches { reset } => Some(reset),
             Works::Holds | Works::Pulses { .. } | Works::Times(_) => None,
         };
-        [Some(self.made), reset].into_iter().flatten().map(|c| (across(now, c.ends), c.rated)).collect()
+        [Some(self.made), reset].into_iter().flatten().map(|c| c.felt(now)).collect()
     }
 
     /// Whether its delayed contacts have moved. Only a timer has any.
@@ -119,7 +126,7 @@ impl CoilPart {
     }
 
     fn move_contacts(&mut self, now: &Solution, figures: &Figures, ms: u32) {
-        let has = |coil: &Coil, part: f64| self.broken.is_none() && feeds(now, coil.ends, coil.rated, part);
+        let has = |coil: &Taker, part: f64| self.broken.is_none() && coil.feeds(now, part);
         // Where the coil is, where its voltage wants it, and the time that takes.
         let holds = |is: bool| {
             let (part, needs) = if is { (figures.let_go, figures.let_go_ms) } else { (figures.pull_in, figures.pull_in_ms) };

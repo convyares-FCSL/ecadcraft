@@ -129,12 +129,36 @@ fn an_automatic_one_comes_back_by_itself_and_one_channel_is_enough_for_one() {
 #[test]
 fn an_open_feedback_loop_stops_the_reset_and_not_the_outputs() {
     let mut r = relay(How::LetGo, true);
-    r.turn(r.feedback);
-    assert_eq!(r.reset(), State::WaitsForReset);
+    assert_eq!(r.turn(r.feedback), State::WaitsForReset, "nobody has reset it yet");
+    assert!(r.b.notices().is_empty());
+    assert_eq!(r.reset(), State::WaitsForFeedback);
+    assert_eq!(r.b.of(r.relay), [What::FeedbackOpen]);
     r.turn(r.feedback);
     assert_eq!(r.b.state(r.relay), State::WaitsForReset, "the reset has to come again");
+    assert!(r.b.notices().is_empty());
     assert_eq!(r.reset(), State::On);
     assert_eq!(r.turn(r.feedback), State::On);
+}
+
+#[test]
+fn an_open_feedback_loop_is_said_for_every_sort_of_reset_and_forgotten_with_a_channel() {
+    let mut r = relay(How::ByItself, true);
+    r.turn(r.feedback);
+    assert_eq!(r.turn(r.channels[0]), State::WaitsForChannel);
+    r.turn(r.channels[1]);
+    r.turn(r.channels[0]);
+    assert_eq!(r.turn(r.channels[1]), State::WaitsForFeedback);
+    assert_eq!(r.b.of(r.relay), [What::FeedbackOpen]);
+    assert_eq!(r.turn(r.feedback), State::On, "this one needs no other reset");
+
+    let mut r = relay(How::ByHand, true);
+    r.turn(r.feedback);
+    assert_eq!(r.reset(), State::WaitsForFeedback);
+    for channel in r.channels {
+        r.turn(channel);
+    }
+    assert_eq!(r.b.state(r.relay), State::Off);
+    assert!(r.b.notices().is_empty());
 }
 
 #[test]
