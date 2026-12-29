@@ -192,6 +192,8 @@ A reference arrow joins its net to every arrow with the same name, on any page (
 [Wires](wires.md)). Each arrow shows where its other ends are, past its tip and reading along the wire:
 `102/C2, 103/B5` (in the project's reference style), in book order. At most three places are shown, then `+n`.
 An arrow too near the sheet's frame for that shows them beside itself and its wire.
+Its **name** (`24V`, `0V`) follows them in line, on screen, in the PDF and in print: `102/C2, 103/B5  24V`. Where that is
+not free, or too near the frame, the name stands beside the arrow. It keeps clear of the wire's number and the other texts. To hide it, see [Show and hide text](styles.md#show-and-hide-text).
 
 ![Two reference arrows, each with the places its other ends are at](../images/guides/references-arrows.png)
 
