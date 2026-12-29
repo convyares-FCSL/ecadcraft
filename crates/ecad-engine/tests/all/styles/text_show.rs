@@ -130,7 +130,7 @@ fn the_narrowest_level_wins() {
     // Refusals.
     for (p, words) in [
         (json!({"kind": "wire_label", "show": "off", "device": c.hex()}), "At device level the kinds are"),
-        (json!({"kind": "description", "show": "first"}), "Shown is yes, no or first"),
+        (json!({"kind": "description", "show": "first"}), "Shown is yes or no; for the tag also first"),
         (json!({"kind": "tag", "show": "off", "page": page.hex(), "device": c.hex()}), "at most one"),
         (json!({"kind": "tag", "show": "off", "representation": "00000000000000000000000000000001"}), "No representation"),
     ] {

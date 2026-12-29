@@ -183,6 +183,9 @@ fn the_demo_nets_and_wire_numbers() {
     assert_eq!(
         checks,
         [
+            // Two descriptions at their fixed places, longer than the room there.
+            "TextOver 1/A1 Incoming supply 400 V 3~ N PE prints over the edge of the frame",
+            "TextOver 3/B1 Pump contactor prints over the symbol -S02",
             // -K01's function =PUMP is stored, and no box, page or project says =PUMP.
             "FunctionUnused 3/C1 -K01 is =PUMP, but none of its symbols is in =PUMP",
             // Notes stand by their kind. The sump sensor's pins are not drawn on.

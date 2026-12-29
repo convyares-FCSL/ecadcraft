@@ -740,7 +740,7 @@ fn textstyle_refusals_write_nothing() {
     refused(&mut h, "textstyle", json!({"kind": "x", "height": 3}), "`kind` must be one of \"tag\", \"point_label\"");
     refused(&mut h, "textstyle", json!({"kind": "tag", "weight": "heavy"}), "`weight` must be one of \"regular\", \"bold\", or null");
     refused(&mut h, "textstyle", json!({"kind": "point_label", "show": "first"}), "Shown is yes, no or first (first: tag only).");
-    refused(&mut h, "textstyle", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", \"differs\", or null");
+    refused(&mut h, "textstyle", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", or null");
     let font = "A font name is 1 to 64 characters with no control characters.";
     refused(&mut h, "textstyle", json!({"font": ""}), font);
     refused(&mut h, "textstyle", json!({"font": "F".repeat(65)}), font);
