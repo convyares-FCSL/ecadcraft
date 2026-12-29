@@ -277,6 +277,8 @@ pub struct Shell {
     pub saved_was: Option<(status_bar::SaveState, u64)>,
     /// The + Page picker while it is open.
     pub new_page: Option<new_page::Picker>,
+    /// The page in front when the picker last added one after it that waits in the other workspace, and that page.
+    pub(crate) waits_behind: Option<(PageId, PageId)>,
     /// ECAD draws the window's frame: the title bar has the window's buttons and moves the window.
     pub window_buttons: bool,
     /// The page shown when the workspace last looked ([`App::keep_workspace`]), and the last
@@ -354,6 +356,7 @@ impl Shell {
             saved_at: None,
             saved_was: None,
             new_page: None,
+            waits_behind: None,
             window_buttons: false,
             decided_for: None,
             last_page: [None; 2],

@@ -27,7 +27,8 @@ Undo and redo bring the page they change to the front.
 
 **+** (in the page well, the Browser's header or a folder row) opens the list of page types, with the number
 the page will get. The page goes right after the open page (or last in the folder) and opens with its
-title ready to type. The Browser footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
+title ready to type. A page that belongs to the other workspace waits there, and the next one you add goes after it, so pages stand in the
+order you added them. The Browser footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
 the project's locations (`+CP1 · Control panel`, with its page number when it has one) and **New location…**,
 which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-the-page).
 

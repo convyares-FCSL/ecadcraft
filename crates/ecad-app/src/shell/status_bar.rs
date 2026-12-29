@@ -784,6 +784,9 @@ const CENTRE_TEXT: f32 = 250.0;
 /// towards the divider; right of it the pages after it, the groups after (folded, or opened with
 /// ›) and +.
 fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
+    if t.shell.waits_behind.is_some_and(|(front, _)| t.panel.active != Some(front)) {
+        t.shell.waits_behind = None;
+    }
     let s = ecad_widgets::SHELL;
     ui.painter().rect(
         well,
@@ -898,7 +901,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     if let Some(r) = add {
         let (at, above) = crate::shell::new_page::anchor_of(ui.ctx(), r);
         let at = Some(at);
-        let after = t.panel.active;
+        let after = t.new_page_goes_after();
         t.open_new_page_picker(at, above, after, None);
     }
 }

@@ -440,7 +440,7 @@ answers is in `describe_command`.
 
 ## Numbering and renumbering
 
-**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the Terminal group) opens the Renumber
+**Renumber devices** (Draw ▸ Schematic ▸ Number, or **Renumber…** in the panel under **Place**) opens the Renumber
 dialog: **What** (Devices, Cables, Wires, Terminal blocks, All), **Which** (All, the selection,
 Provisional, a Prefix, a Folder), **Start**, and a preview of every row, old → new, in
 **drawing order**: page in book order, then column, then row of the sheet grid. **Apply n** writes

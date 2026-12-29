@@ -173,6 +173,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | CHK-48 | The voltage of a coil, a lamp, a power supply and a sensor is held against the supply that feeds it, as a motor's is | Motors only (CHK-31) | Audit |
 | CHK-20 | A signal between two devices whose supplies do not share a 0 V is reported: a PLC input on one supply and its sensor on another reads nothing until the two are joined | Not built | Owner |
 | CHK-44 | Two CPUs in one PLC node are a row in Checks, and the second is asked about when it is added | Nothing is said | Owner |
+| CHK-60 | Going to a cable from a check or a list shows its first drawing in the book | A cable drawn on two pages is gone to on either one, by chance | Building TOOL-34 |
 | CHK-50 | Notes of one kind, such as **No part chosen** and **Required fields**, are one row that opens | A small job had 56 rows, of which 4 were warnings | Audit |
 
 **On the page and on paper**
@@ -186,7 +187,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | DRW-55 | A symbol prints its description, its manufacturer and part number, its location and its function beside its tag, all on from the start, each with a tick to turn it off. The tag is the largest, then the description, then the others in one size. The place of its coil or its contacts prints in red, under the description or on the other side. Looked at first as a picture of a full A3 page at its printed size. Design first. Stores | The description and the part number are off to start with; the manufacturer, the location and the function cannot be shown | Owner |
 | WIR-99 | A cable drawn with its cores fanned out keeps its look, with the name in a box on the trunk, and is right at any number of cores and any distance: where the cores fan in and out, each core's label is centred on its core and all stand in one line, and the trunk meets the middle | With an odd number of cores the label box stands in line with the middle core | Owner |
 | SYM-33 | A terminal's label stands in the same place in the symbol builder and on the page | Inside the box in one, outside it in the other | Audit |
-| REP-37 | Report pages go into the book in the order they were ticked | Ticked in order, they went in as 1, 3, 4, 2 | Audit |
+| REP-37 W | Pages added one after another go into the book in the order they were added ([how](user/pages.md#add-rename-number-and-move-pages)) | Built. The order was lost where a page waits in the other workspace: a report added in Panels, a panel page added in Draw | Audit |
 
 **What the window says and does**
 
@@ -199,6 +200,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-52 | The small menus of the ribbon are as wide as what is in them | Grid's last choice sticks out of its menu | Owner |
 | UI-61 W | The right panel is headed by what it shows, or by nothing | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | One press renumbers every page; Delete takes the picked pages at once, though one undo brings them back | Owner |
+| UI-73 | The wheel of an empty place on a page has **Print…** | Print… and Paste have the same place on it, so Print… never shows | Building TOOL-30 |
 | UI-62 | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | It counts them, opens only the newest and stays | Owner |
 | UI-66 W | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | Built ([how](user/checks.md#where-to-see-them)). Heads that do nothing after a start were found beside a list in a narrow window, and mended; on a page it could not be made to happen, so it is looked for again in the next trial | Use |
 | PAN-44 | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | One row fewer than there are, the last on a second page; "Right side" printed over "Every device of this location is placed" | Owner |
@@ -214,9 +216,9 @@ as large ones. Each fault gets a failing test before it is mended.
 | TOOL-35 | Why the PDF of the drawn pages takes long to make and is large: mended, or its reason written down | 553 ms and 1.0 MB for an 80-page project. Nobody has looked into why | Audit |
 | TOOL-43 | Why the first start of the day is slow: mended, or its reason written down | 5.1 s | Audit |
 | TOOL-44 | What the memory is used for, and what of it can go | 170 MB on an 80-page project | Audit |
-| AGT-9 | A script or an agent saves the PDF to a file in a folder it may use | The program can write it to a file, but an agent is refused that; it gets the PDF back as encoded text | Audit |
-| TOOL-30 | The guides say what the program does | They say one click on a wire places a terminal, a wire's type is set in the Wires list, and the Browser deletes only generated pages; none is so | Reading the code |
-| TOOL-34 | The demo project is right: its motor has an earth wire and its devices have their ratings | No earth wire on the motor, and at least seven devices with no rating | Audit |
+| AGT-9 W | A script or an agent saves the PDF to a file in a folder it may use ([how](agents/mcp.md#the-gate)) | Built. A file that is there already is written over only when the command says so | Audit |
+| TOOL-30 W | The guides say what the program does | Built. The user guides' clicks, menus, tabs and lists are read against the code | Reading the code |
+| TOOL-34 W | The demo project is right: its motor has an earth wire and its devices have their ratings | Built. The earth runs from -X01 through the green-yellow core of -W01 to the motor | Audit |
 | TOOL-26 W | GitHub's checks give no warning about an old Node.js: `actions/checkout` moves to a current version, and every other pinned action is looked at; the left-over clean-up of the cache, which never starts, is taken out. Before each release, a full run's warnings are read and any old action is updated. Straight after 0.3.0 | `actions/checkout` v4 asks for Node.js 20, which GitHub is retiring; it runs on 24 with a warning | Owner |
 
 ## Release 0.3.2: quicker to draw

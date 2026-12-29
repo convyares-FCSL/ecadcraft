@@ -196,7 +196,8 @@ window can be is not used: it then opens in the middle of the screen, as at the 
 ## Limits
 
 - Accounts are not built yet.
-- The Browser's **Delete** removes generated pages and pages holding only a background.
+- The Browser's **Delete** takes any page with everything drawn on it, without asking, except a panel layout page, which
+  asks about its enclosure ([Pages](pages.md#add-rename-number-and-move-pages)). Undo brings the page back.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.
