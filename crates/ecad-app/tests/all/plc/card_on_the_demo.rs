@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ecad_app::commands::actions::find;
 use ecad_app::shell::app::App;
-use ecad_app::shell::plc_card::{EDGE, FROM, LEFT, NEW_NODE, NEW_SLOT, NODE_ROW, PUTS, SLOT, TO};
+use ecad_app::shell::plc_card::{CHANNELS, EDGE, FROM, LEFT, NEW_NODE, NEW_SLOT, NODE_ROW, PUTS, SLOT, TO};
 use ecad_model::{DeviceId, PageId, Pt};
 use eframe::egui::{Event, Key, Modifiers, pos2, vec2};
 use egui_kittest::Harness;
@@ -205,6 +205,36 @@ fn a_new_slot_is_made_on_the_card_and_turned_over_before_it_is_placed() {
     let at = screen(&mut h, 220.0, 120.0);
     assert!(!line.contains(at), "{line:?} over {at:?}");
     assert_eq!(drawn(&mut h, di, page)[0].1.y, 120.0, "its first terminal is where it was clicked");
+}
+
+#[test]
+fn the_channels_of_a_new_slot_are_typed_beside_its_type() {
+    let (_tmp, mut h) = window((1366.0, 768.0), Deltas::default());
+    new_page(&mut h);
+    start(&mut h);
+    press(&mut h, &format!("{NEW_NODE}.CPU"));
+    let mut make = |typed: &str, ty: &str| {
+        let before: BTreeSet<DeviceId> = doc(&mut h).devices().keys().copied().collect();
+        type_in(&mut h, CHANNELS, typed);
+        if typed.is_empty() {
+            h.key_press(Key::Backspace);
+            h.run_steps(3);
+        }
+        assert_eq!(says(&h, CHANNELS), typed);
+        press(&mut h, NEW_SLOT);
+        press(&mut h, &format!("{NEW_SLOT}.{ty}"));
+        let d = doc(&mut h);
+        let made: Vec<DeviceId> = d.devices().keys().copied().filter(|c| !before.contains(c)).collect();
+        (made.iter().map(|c| ecad_electrical::plc::node::channel_count(&d, *c)).collect::<Vec<_>>(), says(&h, CHANNELS))
+    };
+    assert_eq!(make("32", "DI"), (vec![32], String::new()), "as typed, for that one slot");
+    assert_eq!(make("", "DI"), (vec![16], String::new()), "empty: the usual number");
+    assert_eq!(make("4 DI, 2 DQ", "MIXED").0, [6], "so many of each kind");
+    // One without channels is not made with a number typed, and the number stays to be taken out.
+    assert_eq!(make("8", "IM"), (vec![], "8".to_string()));
+    assert_eq!(make("", "IM").0, [0]);
+    let log = &h.state().cad.session.log;
+    assert!(log.iter().any(|l| l.contains("has no channels yet")), "the refusal is said: {log:?}");
 }
 
 #[test]

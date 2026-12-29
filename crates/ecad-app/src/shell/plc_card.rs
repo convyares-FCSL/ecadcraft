@@ -11,6 +11,7 @@ use ecad_canvas::Input;
 use ecad_electrical::commands::input::Words;
 use ecad_electrical::plc::commands::page::left_of;
 use ecad_electrical::plc::node::{SlotType, slots_of};
+use ecad_electrical::plc::types::ChannelsSaid;
 use ecad_electrical::plc::{drawn_overview, node, overview};
 use ecad_engine::plc::commands::place::Edge;
 use ecad_engine::plc::next::{Choice, MAKE, Make, Next, Puts};
@@ -39,21 +40,28 @@ pub const NODE: &str = "ecad.plc.card.node";
 pub const NEW_NODE: &str = "ecad.plc.card.newnode";
 pub const SLOT: &str = "ecad.plc.card.slot";
 pub const NEW_SLOT: &str = "ecad.plc.card.newslot";
+pub const CHANNELS: &str = "ecad.plc.card.channels";
 pub const FROM: &str = "ecad.plc.card.from";
 pub const TO: &str = "ecad.plc.card.to";
 pub const EDGE: &str = "ecad.plc.card.edge";
 pub const LEFT: &str = "ecad.plc.card.left";
+/// The longest text of a new slot's channels.
+const CHANNELS_LONGEST: usize = 64;
 /// The nodes or slots shown before the list goes on to another page, or scrolls.
 const ROWS: usize = 7;
 /// The room of a slot's tag, and of a box for a point.
 const TAG_W: f32 = 88.0;
 const POINT_W: f32 = 56.0;
+/// The room of the box for a new slot's channels: `4 DI, 2 DQ, 2 AI`.
+const CHANNELS_W: f32 = 120.0;
 
 /// What is typed in the points' boxes, and what the lines were last read from.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Boxes {
     from: String,
     to: String,
+    /// The channels of the next new slot, as typed; empty: as many as is usual for its type.
+    channels: String,
     /// The node or slot last scrolled to.
     seen: Option<DeviceId>,
     read: Option<(u64, PageId, Choice, Shown)>,
@@ -203,10 +211,16 @@ impl App {
             return;
         }
         let makes = choice.make.is_some();
+        let makes_slot = matches!(choice.make, Some(Make::Slot(..)));
         self.plc_choice(|p| p.defaults.plc = choice);
         if makes {
             if let Err(e) = self.cad.session.input(Input::Keyword(MAKE.into())) {
                 self.cad.session.echo(e.to_string());
+            }
+            // A slot that was made is the one chosen now; one refused left the choice as it was.
+            let now = self.plc_choice(|p| p.defaults.plc.slot).flatten();
+            if makes_slot && now != was.slot {
+                self.shell.tools.plc.channels.clear();
             }
             self.after_logic();
         }
@@ -284,8 +298,22 @@ impl App {
             row(ui, tr!("shell.plc.new_slot"), |ui| {
                 let list = offers::types(&shown.colours, false);
                 let pick = PickSelect::new(&list, "", tr!("plc.offers.pick_a_type"), tr!("shell.plc.new_slot"));
-                if let Some(ty) = pick.author_id(NEW_SLOT).width(ui.available_width()).show(ui).picked {
-                    choice.make = SlotType::read(&offers::picked_type(ty)).map(Make::Slot);
+                let typed = &mut self.shell.tools.plc.channels;
+                let width = ui.available_width() - CHANNELS_W - space::M;
+                let picked = pick.author_id(NEW_SLOT).width(width).show(ui).picked;
+                ui.add_space(space::M);
+                let refusal = Some(typed.trim()).filter(|t| !t.is_empty()).and_then(|t| ChannelsSaid::read(t).err()).map(|e| e.to_string());
+                let entry = TextEntry::new(typed, tr!("shell.plc.channels_of_the_new_slot")).author_id(CHANNELS).width(CHANNELS_W);
+                let said = refusal.as_deref().map(crate::text::label);
+                let entry = entry.placeholder(tr!("plc.list.channels")).char_limit(CHANNELS_LONGEST).invalid(said);
+                let r = entry.hint(tr!("shell.plc.channels_how")).show(ui);
+                if r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                    self.command.focus_drawing = true;
+                }
+                if let Some(ty) = picked {
+                    // What is typed goes with one slot; one that cannot be made so says why, and keeps it to be mended.
+                    let channels = Some(self.shell.tools.plc.channels.trim().to_string()).filter(|t| !t.is_empty());
+                    choice.make = SlotType::read(&offers::picked_type(ty)).map(|ty| Make::Slot(ty, channels));
                 }
             });
         }

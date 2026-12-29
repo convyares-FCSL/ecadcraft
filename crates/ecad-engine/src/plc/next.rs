@@ -18,8 +18,9 @@ pub const MAKE: &str = "Make";
 pub enum Make {
     /// A node, started by a CPU or a bus coupler.
     Node(SlotType),
-    /// The next slot of the node chosen.
-    Slot(SlotType),
+    /// The next slot of the node chosen, with these channels as typed (`32`, `4 DI, 2 DQ`); none: as many as is usual for
+    /// its type.
+    Slot(SlotType, Option<String>),
 }
 
 /// What a click puts down.

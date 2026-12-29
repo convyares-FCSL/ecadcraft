@@ -28,7 +28,9 @@
     "cmd.plcplace": "Place PLC Slot",
     "cmd.plcoverview": "Place PLC Node Overview",
     "prompt.plc.tool.node_overview": "Node overview",
-    "releases.compare.overview_of": "Overview of {device}"
+    "releases.compare.overview_of": "Overview of {device}",
+    "shell.plc.channels_of_the_new_slot": "Channels of the new slot",
+    "shell.plc.channels_how": "How many, such as 32, or how many of each kind, such as 4 DI, 2 DQ. Empty: as many as is usual for the type."
   },
   "fr": {
     "shell.plc.new_node": "Nouveau nœud",
@@ -59,7 +61,9 @@
     "cmd.plcplace": "Placer un emplacement d'automate",
     "cmd.plcoverview": "Placer la vue d'ensemble d'un nœud d'automate",
     "prompt.plc.tool.node_overview": "Vue d'ensemble du nœud",
-    "releases.compare.overview_of": "Vue d'ensemble de {device}"
+    "releases.compare.overview_of": "Vue d'ensemble de {device}",
+    "shell.plc.channels_of_the_new_slot": "Voies du nouvel emplacement",
+    "shell.plc.channels_how": "Combien, par exemple 32, ou combien de chaque sorte, par exemple 4 DI, 2 DQ. Vide : autant que d'habitude pour le type."
   },
   "de": {
     "shell.plc.new_node": "Neuer Knoten",
@@ -90,6 +94,8 @@
     "cmd.plcplace": "SPS-Steckplatz platzieren",
     "cmd.plcoverview": "Übersicht eines SPS-Knotens platzieren",
     "prompt.plc.tool.node_overview": "Übersicht des Knotens",
-    "releases.compare.overview_of": "Übersicht von {device}"
+    "releases.compare.overview_of": "Übersicht von {device}",
+    "shell.plc.channels_of_the_new_slot": "Kanäle des neuen Steckplatzes",
+    "shell.plc.channels_how": "Wie viele, etwa 32, oder wie viele von jeder Art, etwa 4 DI, 2 DQ. Leer: so viele wie für den Typ üblich."
   }
 }

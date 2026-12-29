@@ -39,7 +39,7 @@ the next. Its card has:
 | **Node** | The node whose slots are listed. **No node** lists the slots in none |
 | **New node** | **CPU** or **Bus coupler**: makes the node with its first slot |
 | The slots | Each with what it is, and at the right the pages it is drawn on, `Not drawn`, or the channels still to place. Click the one to put down |
-| **New slot** | The list of types the PLC workspace has. The new slot is the one on the pointer |
+| **New slot** | The list of types the PLC workspace has, and beside it the new slot's **Channels**: type how many (`32`), or how many of each kind (`4 DI, 2 DQ`), before you pick the type. Empty, it has the usual number for its type. The new slot is the one on the pointer |
 | **Points** | The first and the last channel that go down. At first, those one sheet takes. The line under it says which stay to be placed |
 | **Terminals** | **At the top** or **At the bottom**: turns the slot over before it is placed |
 
@@ -53,7 +53,8 @@ first, 20 mm apart, and put the slot on their ends. A wire that ends beside a te
 At the prompt: `N` for the node, `S` for the slot by its tag, `P` for the points (`4-11`, or `All`), `F` to flip, `A` for a new slot,
 `NewNode` for a new node, and `Overview` for the node itself.
 
-A new slot has the usual number of channels for its type; change **Channels** in Properties for a card of 32.
+**Channels** in Properties changes how many channels a slot has later. A type without channels, such as a power supply, is not made while
+a number is typed.
 
 ### A node on a drawn page
 

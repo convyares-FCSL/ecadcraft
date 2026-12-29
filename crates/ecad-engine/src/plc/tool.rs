@@ -101,7 +101,12 @@ impl Plc {
         let node = read(s, |p, _| Ok(p.defaults.plc.node)).map_err(other)?;
         let params = match make {
             Make::Node(ty) => PlcaddParams { plc_type: Some(Said(ty)), ..PlcaddParams::default() },
-            Make::Slot(ty) => PlcaddParams { plc_type: Some(Said(ty)), node: node.map(|n| Some(n.hex())), ..PlcaddParams::default() },
+            Make::Slot(ty, channels) => PlcaddParams {
+                plc_type: Some(Said(ty)),
+                node: node.map(|n| Some(n.hex())),
+                channels: channels.map(TextOrNumber::Text),
+                ..PlcaddParams::default()
+            },
         };
         let made = commit_of::<Plcadd>(s, &params)?;
         choice(s, |c, doc| {
@@ -160,7 +165,7 @@ impl Plc {
             Asks::Place => Err(not_a_point(text)),
             Asks::NewSlot => {
                 let ty = slot_type()?;
-                self.make(s, Make::Slot(ty))
+                self.make(s, Make::Slot(ty, None))
             }
             Asks::NewNode => {
                 let ty = slot_type()?;
