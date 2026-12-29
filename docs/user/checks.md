@@ -414,6 +414,7 @@ calculate is in [circuits.md](circuits.md).
 | [Mounting plate too large for its enclosure](checks/panel.md#mounting-plate-too-large-for-its-enclosure) | `plate-too-big` | Warning |
 | [A dimension lost its end](checks/panel.md#a-dimension-lost-its-end) | `dimension-orphan` | Note |
 | [Comb busbar not drawn: a device left its rail](checks/panel.md#comb-busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
+| [Comb busbar on two rails, counted on one](checks/panel.md#comb-busbar-on-two-rails-counted-on-one) | `busbar-two-rails` | Warning |
 | [Panel note does not fit its page](checks/panel.md#panel-note-does-not-fit-its-page) | `panel-note-not-shown` | Warning |
 | [Loose part also drawn on a panel](checks/panel.md#loose-part-also-drawn-on-a-panel) | `loose-and-drawn` | Note |
 | [Panel not as in 3D](checks/panel.md#panel-not-as-in-3d) | `differs-from-3d` | Warning |

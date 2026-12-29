@@ -16,7 +16,7 @@ use super::signals::{self, Signal};
 use std::collections::BTreeSet;
 
 use ecad_model::naming::numbering::Places;
-use ecad_model::{Document, LocationId, NetKey, PageId};
+use ecad_model::{Document, EnclosureId, LocationId, NetKey, PageId};
 
 use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
@@ -169,6 +169,7 @@ impl Checks {
         }
         for e in doc.enclosures().keys() {
             ch.set(Key::InDepth(*e), crate::panel::checks::depth_rows(doc, *e));
+            ch.set(Key::BusbarRails(*e), crate::panel::busbar_rails::rows(doc, *e));
         }
         for r in rating.results.values() {
             ch.set(Key::Rating(r.subject), crate::circuits::rows::rows(doc, r));
@@ -721,9 +722,18 @@ impl Checks {
                 self.set(s.key(), s.checks(doc, registry, m));
             }
         }
-        // An enclosure taken away has no rows left.
-        for e in std::mem::take(&mut scope.in_depth) {
+        // An enclosure taken away has no rows left. A row of a busbar on two rails may name a rail of another enclosure.
+        let in_depth = std::mem::take(&mut scope.in_depth);
+        let mut bars = in_depth.clone();
+        if !bars.is_empty() {
+            let had = self.keys_in(Key::BusbarRails(EnclosureId(0))..=Key::BusbarRails(EnclosureId(u128::MAX)));
+            bars.extend(had.filter_map(|k| if let Key::BusbarRails(e) = k { Some(e) } else { None }));
+        }
+        for e in in_depth {
             self.set(Key::InDepth(e), crate::panel::checks::depth_rows(doc, e));
+        }
+        for e in bars {
+            self.set(Key::BusbarRails(e), crate::panel::busbar_rails::rows(doc, e));
         }
         if scope.images {
             self.set(Key::Images, super::images::rows(doc, &self.lost));

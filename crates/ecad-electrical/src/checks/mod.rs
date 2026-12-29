@@ -371,6 +371,7 @@ impl Check {
             | Kind::PlateTooBig
             | Kind::DimensionOrphan
             | Kind::BusbarOffRail
+            | Kind::BusbarTwoRails
             | Kind::PanelNoteNotShown
             | Kind::LooseAndDrawn
             | Kind::ConnectorPartTwice
@@ -600,6 +601,8 @@ pub enum Key {
     Panel,
     /// What meets inside an enclosure with its door shut.
     InDepth(ecad_model::EnclosureId),
+    /// The comb busbars laid in an enclosure that also join devices on another rail ([`crate::panel::busbar_rails`]).
+    BusbarRails(ecad_model::EnclosureId),
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
     /// The images whose picture is lost ([`images`]).
@@ -728,7 +731,8 @@ pub struct Scope {
     pub(crate) panel: bool,
     /// The neutral and earth bond: every net with a row about neutral on earth.
     bond: bool,
-    /// The enclosures to look into again for what meets with the door shut (`crate::panel::checks::in_depth`).
+    /// The enclosures to look into again for what meets with the door shut and for busbars on two rails
+    /// (`crate::panel::checks::in_depth`).
     in_depth: BTreeSet<ecad_model::EnclosureId>,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
@@ -798,7 +802,7 @@ impl Scope {
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
             Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
-            Key::InDepth(e) => _ = self.in_depth.insert(e),
+            Key::InDepth(e) | Key::BusbarRails(e) => _ = self.in_depth.insert(e),
             Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),

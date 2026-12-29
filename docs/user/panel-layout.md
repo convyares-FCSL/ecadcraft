@@ -432,7 +432,8 @@ reaches it. The prompt and Properties say which two devices it finds. Two device
 - On the BOM it is one piece. Counted in metres (**Unit** `m`), it is as long as the devices it lies across, and has no quantity while it is on no panel.
 - **One length cut for several places** is a comb busbar, with a tag of its own, in each place. Give each the same part, **Unit** `m` and the **Stock length** it is
   sold in: the BOM then buys as many lengths as the cuts need ([Parts cut from stock](reports.md#parts-cut-from-stock)). In pieces, each tag is one bought.
-- One comb busbar lies in one place. Lay it again to move it (**Tag** in the prompt offers those laid already); a second bar is a second tag.
+- One comb busbar lies in one place. Lay it again to move it (**Tag** in the prompt offers those laid already); a second bar is a second tag. When its
+  runs also join devices on another rail, [Checks](checks/panel.md#comb-busbar-on-two-rails-counted-on-one) says that the piece there is not counted.
 - **Delete** on the panel takes it off the panel, and the device is still to place. Deleting the device takes both.
 - When a picked end is not on the rail any more, or Auto finds none of its devices there, it is not drawn, and
   [Checks](checks/panel.md#comb-busbar-not-drawn-a-device-left-its-rail) says so.
