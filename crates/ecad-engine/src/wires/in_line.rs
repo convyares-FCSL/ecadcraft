@@ -11,6 +11,7 @@ use ecad_electrical::CmdError;
 use ecad_electrical::wires::facing::{self, Around, Facing};
 use ecad_electrical::wires::in_line::{Body, Line, Why, find, is_earth, will_be_earth};
 use ecad_electrical::wires::placing::landing_point;
+use ecad_electrical::wires::router::Obstacles;
 use ecad_model::{ConnectionPointId, Document, Op, PageId, Pt, RouteId, Subject};
 
 use crate::commands::plain_style;
@@ -23,24 +24,39 @@ const DASH_PX: [f64; 2] = [8.0, 5.0];
 /// The most dashes one wire is shown with.
 const MOST_DASHES: f64 = 400.0;
 
-/// The page last asked for, filed by where its things are ([`Around`]), kept until the project changes: so a move of the
-/// pointer looks only at what the symbol faces.
-#[derive(Debug, Default)]
-pub(crate) struct KeptPage(Mutex<Option<(PageId, u64, Arc<Around>)>>);
+/// What is read of the page last asked for, kept until the project changes: so a move of the pointer reads nothing again.
+#[derive(Debug)]
+pub(crate) struct KeptPage<T>(Mutex<Option<(PageId, u64, Arc<T>)>>);
 
-impl Project {
-    /// What is on `page`, filed by where it is.
-    pub fn around(&self, page: PageId) -> Arc<Around> {
-        let now = self.change_count();
-        let mut kept = self.indexes.facing.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((p, n, around)) = kept.as_ref()
+impl<T> Default for KeptPage<T> {
+    fn default() -> Self {
+        KeptPage(Mutex::new(None))
+    }
+}
+
+impl<T> KeptPage<T> {
+    fn of(&self, page: PageId, now: u64, read: impl FnOnce() -> T) -> Arc<T> {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((p, n, was)) = kept.as_ref()
             && (*p, *n) == (page, now)
         {
-            return Arc::clone(around);
+            return Arc::clone(was);
         }
-        let around = Arc::new(Around::of(self.ledger.document(), page));
-        *kept = Some((page, now, Arc::clone(&around)));
-        around
+        let is = Arc::new(read());
+        *kept = Some((page, now, Arc::clone(&is)));
+        is
+    }
+}
+
+impl Project {
+    /// What is on `page`, filed by where it is, so that a symbol being placed looks only at what it faces.
+    pub fn around(&self, page: PageId) -> Arc<Around> {
+        self.indexes.facing.of(page, self.change_count(), || Around::of(self.ledger.document(), page))
+    }
+
+    /// The symbols and wires on `page` that a new wire keeps clear of.
+    pub(crate) fn obstacles(&self, page: PageId) -> Arc<Obstacles> {
+        self.indexes.obstacles.of(page, self.change_count(), || Obstacles::of_page(self.ledger.document(), page))
     }
 }
 

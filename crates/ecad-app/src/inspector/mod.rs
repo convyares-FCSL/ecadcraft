@@ -47,8 +47,8 @@ pub(crate) mod ticks;
 pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
-pub use details::{ConnRow, DeviceDetails, PointRow};
-pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED};
+pub use details::{DeviceDetails, Neighbour, PointRow};
+pub use device::{ADD, DRAWN_ROW, LINK_ROW, LINK_TO, TAG_FIXED, give_back_id};
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
 use std::collections::{BTreeMap, BTreeSet};
@@ -591,6 +591,8 @@ pub struct Row {
     pub key: &'static str,
     pub label: String,
     pub value: String,
+    /// Its stored word, of a choice or a switch.
+    pub word: String,
     /// Of a text that is shown or not: whether it is, on what is selected.
     pub on: bool,
     /// It is shown only where it is not the page's or the box's.
@@ -879,6 +881,16 @@ const SYMBOL_KINDS: [TextKind; 4] = [TextKind::Tag, TextKind::PointLabel, TextKi
 
 /// Where a row's value comes from (a click opens Settings there), and Reset where it is set here.
 fn origin(ui: &mut egui::Ui, row: &Row, writable: bool, out: &mut Vec<InspectorAction>) {
+    // A wire's type says in its value where it is from; one of its own is given back to the potential.
+    if let Some((_, Target::Wire(c))) = row.here
+        && row.key == ecad_model::connectivity::wiring::WIRE_TYPE
+    {
+        if row.overridden_here() && writable && device::give_back(ui, row.key) {
+            let line = crate::wires::taken::type_line(c, None);
+            out.push(InspectorAction::Run(row.key, line));
+        }
+        return;
+    }
     if writable
         && row.overridden_here()
         && let Some((level, target)) = row.here
@@ -930,12 +942,9 @@ fn style_row(
         let (id, from) = draws.wire_type(doc, c);
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
-        let potential = |p| doc.settings().wiring.potential_name(p);
-        let value = match (name, from) {
-            (Some(n), Some(styles::wire::WireFrom::Potential(p))) => tr!("inspector.n_from_potential_p", n = n, p = potential(p)),
-            (Some(n), Some(styles::wire::WireFrom::FedBy(p))) => tr!("inspector.n_from_p_which_feeds_it", n = n, p = potential(p)),
-            (Some(n), Some(styles::wire::WireFrom::Hand) | None) => n,
-            (None, _) => tr!("cables.editor.none").into(),
+        let value = match name {
+            Some(n) => crate::wires::taken::said(&n, from.or(Some(styles::wire::WireFrom::Hand)), |p| doc.settings().wiring.potential_name(p)),
+            None => tr!("cables.editor.none").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
         let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| tr!("inspector.not_found_drawn_without_a_wire_type").to_string());
@@ -989,7 +998,7 @@ pub(crate) const SYMBOL_UPDATE: &str = "ecad.props.symbol.update";
 /// One of the selected symbol's own texts in its Texts section: its tag, or the label of one of its points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextRow {
-    /// "Tag", "Label A1".
+    /// "Tag", "A1".
     pub name: String,
     /// The point whose label it is; `None` for the tag.
     pub connection_point: Option<ecad_model::ConnectionPointId>,
@@ -1008,7 +1017,7 @@ pub struct SymbolTexts {
 }
 
 /// The Texts section of symbol `rep` of device `c`; `None` when it is not a drawable symbol.
-fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Option<SymbolTexts> {
+fn symbol_texts(doc: &ecad_model::Document, rep: RepresentationId) -> Option<SymbolTexts> {
     let r = doc.representations().get(&rep)?;
     let (def, _) = ecad_electrical::devices::tags::rep_definition(doc, r)?;
     let row = |name: String, connection_point, stored: Option<&ecad_model::TextPlace>| TextRow {
@@ -1023,13 +1032,19 @@ fn symbol_texts(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repres
     };
     let mut rows = vec![row(tr!("inspector.texts.tag").to_string(), None, r.texts.tag.as_ref())];
     let mut seen = BTreeSet::new();
-    for d in &def.connection_points {
-        let Some((t, x)) = doc.connection_points_of(c).find(|(_, x)| x.key.as_ref() == Some(&d.key)) else { continue };
-        let Some(label) = x.label.as_ref().map(ToString::to_string) else { continue };
-        if !seen.insert(label.clone()) {
-            continue;
+    // The points this symbol shows: a contact's are its own, whichever of the device's contacts it is.
+    let mut points: Vec<_> = ecad_model::connectivity::derive::shown_by(doc, r)
+        .into_iter()
+        .filter_map(|(t, _)| doc.connection_points().get(&t).and_then(|x| Some((t, x.key.as_ref()?, x.label.as_ref()?))))
+        .collect();
+    points.sort_by_cached_key(|(_, key, label)| {
+        let place = def.connection_points.iter().position(|d| d.key == **key);
+        (place.is_none(), place, ecad_electrical::references::devices::table::natural_key(label))
+    });
+    for (t, key, label) in points {
+        if seen.insert(label.to_string()) {
+            rows.push(row(label.to_string(), Some(t), r.texts.label(key)));
         }
-        rows.push(row(tr!("inspector.texts.label", label = label), Some(t), r.texts.label(&d.key)));
     }
     Some(SymbolTexts { rep, rows })
 }
@@ -1088,6 +1103,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let at_symbol = |e: &Entry| ecad_model::look::ShownText::AT_SYMBOL.iter().any(|t| ecad_drawing_style::text::shown_entry(*t).key == e.key);
+    let named = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
     let rows = entries
         .into_iter()
         // A text the symbol cannot have (the place of its coil, at a coil) has no row.
@@ -1108,10 +1124,11 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
             };
             Row {
                 key: e.key,
-                label: e.label.to_string(),
+                label: ticks::user_field(e.key).map_or_else(|| e.label.to_string(), |n| ticks::user_name(&named, n)),
                 differs: r.word() == ecad_model::Word::word(ecad_model::look::ShowAs::Differs),
                 on: ticks.as_ref().and_then(|t| t.get(e.key).copied()).unwrap_or_else(|| ecad_model::naming::words::flag(r.word()) != Some(false)),
                 value,
+                word: r.word().to_string(),
                 from: r.from,
                 here: target.filter(|(l, _)| e.allows(*l)),
                 choices: match e.kind {
@@ -1127,6 +1144,8 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                     .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
+        // A user field nobody named has no row where it is off.
+        .filter(|r: &Row| r.on || ticks::user_field(r.key).is_none_or(|n| named.iter().any(|(x, _)| *x == n)))
         .collect();
     let placements = match what {
         What::Device(c, _) => doc.representations_of(Subject::Device(c)).map(|(id, _)| id).collect(),
@@ -1169,7 +1188,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let texts = match what {
-        What::Device(c, Some(rep)) => symbol_texts(doc, c, rep),
+        What::Device(_, Some(rep)) => symbol_texts(doc, rep),
         _ => None,
     };
     Built {
@@ -1355,12 +1374,7 @@ impl Inspector {
                         // A wire's type runs `wiretype`.
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
-                                let p = ecad_electrical::wires::commands::nets::WiretypeParams {
-                                    wire: Some(c),
-                                    value: Some(Some(id.clone())),
-                                    ..Default::default()
-                                };
-                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Wiretype>(&p).map_err(AppError::from)
+                                crate::wires::taken::type_line(c, Some(id.clone()))
                             }
                             _ => setdefault_line(row.key, level, target, Some(&id)),
                         };

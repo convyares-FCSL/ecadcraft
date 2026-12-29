@@ -34,8 +34,8 @@ pub struct PickItem {
     pub text: String,
     /// What it is picked as.
     pub value: String,
-    /// The colour it is marked with.
-    pub swatch: Option<Color>,
+    /// The colour it is marked with, and the second of a two-coloured one.
+    pub swatch: Option<(Color, Option<Color>)>,
 }
 
 /// The last row of a list: a value of the person's own.
@@ -112,7 +112,8 @@ pub struct PickSelect<'a> {
     shown: &'a str,
     name: &'a str,
     author: Option<&'a str>,
-    swatch: Option<Color>,
+    hint: &'a str,
+    swatch: Option<(Color, Option<Color>)>,
     width: Option<f32>,
     open: bool,
     query: String,
@@ -121,14 +122,19 @@ pub struct PickSelect<'a> {
 impl<'a> PickSelect<'a> {
     /// A box over `list` showing `shown`; the item whose value is `current` is ticked. `name` is its accessible name.
     pub fn new(list: &'a PickList, current: &'a str, shown: &'a str, name: &'a str) -> Self {
-        Self { list, current, shown, name, author: None, swatch: None, width: None, open: false, query: String::new() }
+        Self { list, current, shown, name, author: None, hint: "", swatch: None, width: None, open: false, query: String::new() }
     }
     /// Its stable id for tests and the control channel; the search's is it with `.find`, a row's it with its value.
     pub fn author_id(mut self, id: &'a str) -> Self {
         self.author = Some(id);
         self
     }
-    pub fn swatch(mut self, swatch: Option<Color>) -> Self {
+    /// Where the value comes from, at the right of the box.
+    pub fn hint(mut self, hint: &'a str) -> Self {
+        self.hint = hint;
+        self
+    }
+    pub fn swatch(mut self, swatch: Option<(Color, Option<Color>)>) -> Self {
         self.swatch = swatch;
         self
     }
@@ -150,7 +156,7 @@ impl<'a> PickSelect<'a> {
 
     pub fn show(self, ui: &mut Ui) -> PickResponse {
         let mut b = ValueBox::new(self.shown, self.name)
-            .decor(crate::control::Decor { swatch: self.swatch.map(|c| (c, None)), ..crate::control::Decor::default() })
+            .decor(crate::control::Decor { hint: self.hint, swatch: self.swatch, ..crate::control::Decor::default() })
             .chevron(true);
         if let Some(a) = self.author {
             b = b.author_id(a);
@@ -294,7 +300,7 @@ impl<'a> PickSelect<'a> {
     }
 
     /// One row: its colour, its words and a tick on the current one.
-    fn row(&self, ui: &mut Ui, words: &str, swatch: Option<Color>, at: bool, ticked: bool) -> Response {
+    fn row(&self, ui: &mut Ui, words: &str, swatch: Option<(Color, Option<Color>)>, at: bool, ticked: bool) -> Response {
         let s = crate::SHELL;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size::CONTROL_SMALL + space::XS), Sense::click());
         accessible(&r, || WidgetInfo::selected(egui::accesskit::Role::ListBoxOption, true, ticked, words), None);
@@ -307,9 +313,12 @@ impl<'a> PickSelect<'a> {
         } else if r.hovered() {
             p.rect_filled(rect, corner(radius::FIELD), color(s.hover));
         }
-        if let Some(c) = swatch {
+        if let Some((c, second)) = swatch {
             let bar = Rect::from_min_size(pos2(rect.left() + space::S, rect.top() + space::XS), vec2(space::XS, rect.height() - 2.0 * space::XS));
             p.rect_filled(bar, corner(1.0), color(c));
+            if let Some(second) = second {
+                p.rect_filled(Rect::from_min_max(pos2(bar.left(), bar.center().y), bar.max), corner(1.0), color(second));
+            }
         }
         let g = p.layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(s.text));
         p.with_clip_rect(rect).galley(pos2(rect.left() + space::XL, rect.center().y - g.size().y / 2.0), g, color(s.text));

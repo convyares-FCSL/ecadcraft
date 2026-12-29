@@ -127,7 +127,16 @@ lies on its own wire. One with wires both ways goes by the way it is placed. The
 3. for a contact, the place of its coil, in red;
 4. the manufacturer and the Manufacturer Part No, on one line;
 5. the location and the function, on one line, each only where it is not the page's or the box's
-   ([locations](locations.md#how-a-tag-shows-it)).
+   ([locations](locations.md#how-a-tag-shows-it));
+6. the device's [user fields](properties.md#user-fields) you ask for, each on a line of its own in the smallest size. They are off
+   from the start.
+
+A text with nothing to say, such as an empty user field, prints nothing and leaves no gap.
+
+**How far they stand off** the symbol is one length, 1.5 mm from the start, in the project's unit. Set it for the project in
+**Settings ▸ Text styles ▸ Texts beside a symbol**, or for one symbol under **Tag and labels** in Symbol properties (**Offset from the
+symbol**). It moves the whole block away on the side where it stands: left, right, above or below. The terminal labels and the
+rating stay, and so does a block you put somewhere by hand.
 
 - A **contact** of a device with a coil prints the tag, the description and the place of the coil. A contact with no coil to
   point to, as a push button's, prints everything, and so does the coil.
@@ -146,12 +155,14 @@ lies on its own wire. One with wires both ways goes by the way it is placed. The
 | `text.device_location.show`, `text.function.show` | `differs`, `yes`, `no` | the location, the function |
 | `text.place.side` | `under`, `across` | the place of the coil: under the description, or on the symbol's other side |
 | `text.tag.form` | `tag`, `full` | the tag alone, or the full tag with the function and location in it |
+| `text.user_1.show` to `text.user_5.show` | `yes`, `no` | the device's user fields |
+| `text.offset` | a length, 0 to 50 mm | how far the block stands off its symbol, for the project or one symbol |
 | `text.line_pitch` | a number | from one line to the next, in heights of the text |
 
 ## Show and hide text
 
 Every text beside a symbol, and the wire number behind a reference arrow, can be shown or hidden on one symbol, one device, one page or
-the whole project. All are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own
+the whole project. All but the user fields are shown from the start, by the rules above. A PLC cell's channel number is a kind of its own
 (`channel_number`): hiding it leaves the cell's pin numbers. A terminal strip's tag is drawn once per run, beside the first block of each row or column
 of its blocks on a page, however far apart they are (another device's symbol between them, or one wire running from
 block to block, starts a new run);
@@ -169,13 +180,14 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   Texts shown** has them for every symbol of the device. Beside each stands where its value comes from (Built-in, Standard, Project,
   Page, Object, Symbol); click that to open it in Settings, or **Reset** to take off what is set here.
 - Under the tag choose **Tag** or **Full tag** (with the function and location in it).
+- A user field has the name your project gave it. On a symbol or a page it has a tick once it has a name; Settings has all five.
 - The location and the function show by themselves only where they are not the page's or the box's. Tick one to show it always.
 
 Typed: `showtext {"kind":"tag","show":"no"}` (the project; add `"page"`, `"device"`,
 `"representation"` or `"wire"` with an ID for narrower), `"show":"first"` (once per run, tags
 only), `"show":null` (inherit). The kinds beside a symbol are `tag`, `description`, `reference`, `manufacturer`,
-`manufacturer_part_no`, `device_location`, `function` and `point_label`; the location and the function also take `"show":"differs"`. The tag's form at
-one symbol: `setdefault {"key":"text.tag.form","level":"object","representation":"<id>","value":"full"}`.
+`manufacturer_part_no`, `device_location`, `function`, `user_1` to `user_5` and `point_label`; the location and the function also take `"show":"differs"`. The tag's form at
+one symbol: `setdefault {"key":"text.tag.form","level":"object","representation":"<id>","value":"full"}`, and its offset the same way with `"key":"text.offset","value":"4"`.
 `hiddentext {}` toggles the dimmed view; `pagetexts {}` lists every
 derived text on the page, hidden ones too.
 
@@ -197,7 +209,7 @@ Four ways move a tag or label, and each takes one step to undo:
 - **Move text** (search, or beside **Scoot** on its wheel): pick the tag or label, then click where it goes.
   A click near an anchor snaps to it; **Shift**-click places it exactly where you click (**Justify** first to give
   its alignment, such as `LT`). Start Move text again and choose **Reset** to put it back to its default place.
-- **Symbol properties ▸ Tag and labels** of a selected symbol: for its tag and each label, a compass of the eight anchors around
+- **Symbol properties** of a selected symbol: for its tag under **Tag and labels**, and for each label under **Connection points**, a compass of the eight anchors around
   **Auto** (its default place), and **Show**. The text's wheel also has **Position** (the eight anchors).
 
 The text then follows its symbol. Free text is moved with MOVE; texts ECAD derives cannot be edited on their own.

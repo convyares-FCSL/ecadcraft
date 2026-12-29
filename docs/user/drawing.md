@@ -83,6 +83,7 @@ There is one card for every tool, always in the same place.
 - **Enter** and **Cancel** are there when there is an answer to confirm; **Enter** does the same as the key. **Cancel** and the **×** end the tool.
 - **Options**: two to four are buttons side by side; more are a list. Each has its full name, and the letters typed for it at the prompt stay as
   they are.
+- **Wire** and **Multi-wire** have the potential, wire type, colour and size of what you draw next ([Wires](wires.md#several-wires-at-once)).
 - **Typing** goes to the tool without a click into the card: the field shows what you type. Click into a field to change its text.
 
 ## Notes and texts
@@ -187,7 +188,7 @@ Hovering never changes anything.
 ## Select
 
 With no tool running, click an object to select it: a plain click **replaces** the selection, and
-a click anywhere inside a symbol picks it. **Shift+click** adds an object, or takes out one already
+a click anywhere inside a symbol picks it, also where another symbol's text prints over it. **Shift+click** adds an object, or takes out one already
 selected. A click on empty paper clears the selection. To select several at once, **press and drag**
 a box on empty paper (left to right: what is inside it; right to left: what it touches); it replaces
 the selection, and with Shift held it adds instead.

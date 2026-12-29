@@ -1,8 +1,11 @@
 //! Multi-wire: several parallel wires drawn in one go, as a command and as a tool.
 //!
-//! What a set takes at its ends and how it runs is [`ecad_electrical::wires::multi`]'s. The tool's choices (which wires,
-//! their spacing, the turn) are the project's session defaults ([`Choice`]), which the window's strip shows and changes
-//! while the tool runs.
+//! What a set takes at its ends and how it runs is [`ecad_electrical::wires::multi`]'s. The tool's choices (which wires, their
+//! spacing, the turn, their potentials and what is given by hand) are the project's session defaults ([`Choice`], [`Given`]),
+//! which the window's card shows and changes while the tool runs. An agent's `multiwire` says everything itself and never reads
+//! them.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
@@ -10,49 +13,79 @@ use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point};
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::wires::by_hand::ByHand;
 use ecad_electrical::wires::commands::connect::EndParam;
+use ecad_electrical::wires::commands::potentials;
 use ecad_electrical::wires::commands::through::Through;
 use ecad_electrical::wires::multi::hold::Look;
 use ecad_electrical::wires::multi::plan::{self, Common};
 use ecad_electrical::wires::multi::set::{Draft, Drawn};
-use ecad_electrical::wires::multi::{Chosen, Hold, MAX_WIRES, Met, Part, Turn, Wires, hold};
+use ecad_electrical::wires::multi::takes::{self, Picks, Takes};
+use ecad_electrical::wires::multi::{Conductor, Hold, MAX_WIRES, Met, Turn, Wires, hold};
 use ecad_electrical::wires::placing::route_at;
 use ecad_electrical::wires::{ON_WIRE, routes};
+use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::{Document, PageId, Pt, RouteId, WireId};
+use ecad_model::{Document, Op, PageId, Pt, RouteId, StyleRef, WireId, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::input::Command;
 use crate::commands::{MAX_WIRE_POINTS, in_project, on_project, plain_style};
 use crate::pointer::pick::{can_start, connection_point_for, in_range, pick_radius, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, ring_kind};
-use crate::project::Project;
+use crate::pointer::preview::{ATTACHED_ACI, RING_PX, coloured_wire, line_kind, preview_entity, ring_kind};
+use crate::properties::forms::wire::NOT_KEPT;
 use crate::properties::forms::{R, Safe, not_a_point, other, safely};
-use crate::wires::commands::{Attached, JoinedEnd};
+use crate::wires::commands::{Attached, JoinedEnd, wired};
 use crate::wires::in_line::Meets;
 
 // ---------------------------------------------------------------- the choices
 
-/// What Multi-wire draws next.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// What Multi-wire draws next. The potentials and what is given by hand are the project's own ([`Given`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Choice {
-    pub wires: Wires,
-    /// How many wires [`Wires::Other`] is.
-    pub other: usize,
+    pub kind: Wires,
+    /// The wires ticked of each kind; a kind not in it has its usual ones.
+    pub ticked: BTreeMap<Wires, BTreeSet<Conductor>>,
+    /// How many wires [`Wires::Control`] is.
+    pub control: usize,
     /// The spacing in an empty place, in millimetres; none: the project's.
     pub spacing_mm: Option<f64>,
     pub turn: Turn,
+    /// Whether it was chosen in this session of the project: until then the window gives it its last one.
+    #[serde(skip)]
+    pub begun: bool,
 }
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { wires: Wires::default(), other: 8, spacing_mm: None, turn: Turn::default() }
+        Choice { kind: Wires::default(), ticked: BTreeMap::new(), control: 8, spacing_mm: None, turn: Turn::default(), begun: false }
     }
 }
 
+/// The least wires of a set.
+const LEAST: usize = 2;
+
 impl Choice {
+    /// The wires ticked of the kind chosen.
+    pub fn conductors(&self) -> BTreeSet<Conductor> {
+        self.ticked.get(&self.kind).cloned().unwrap_or_else(|| self.kind.usual())
+    }
+
+    /// Ticks wire `c`, or unticks it where enough wires are left to be several.
+    pub fn tick(&mut self, c: Conductor, on: bool) {
+        let mut of = self.conductors();
+        if if on { of.insert(c) } else { of.remove(&c) } && of.len() >= LEAST {
+            self.ticked.insert(self.kind, of);
+        }
+    }
+
+    /// How many wires are drawn.
+    pub fn count(&self) -> usize {
+        if self.kind == Wires::Control { self.control.clamp(LEAST, MAX_WIRES) } else { self.conductors().len() }
+    }
+
     /// The spacing in an empty place, in the project's length unit.
     pub fn spacing(&self, doc: &Document) -> f64 {
         self.spacing_mm.map_or_else(|| ecad_electrical::defaults::wires::set_spacing(doc), |mm| mm * unit_scale(doc.settings().length_unit))
@@ -66,27 +99,72 @@ impl Choice {
     }
 }
 
+/// What the wires are given: the potential picked for each, and the type, colour and size by hand.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Given {
+    pub picks: Picks,
+    pub by_hand: ByHand,
+}
+
+impl Given {
+    /// What each wire of `choice` takes, in order; none for wires that take what they meet.
+    pub fn takes(&self, doc: &Document, choice: &Choice) -> Vec<(Conductor, Takes)> {
+        takes::takes(doc, choice.kind, &choice.conductors(), &self.picks)
+    }
+}
+
+/// The potentials of the wires of `choice` by name, those still to be added among them; none for a wire that is given none, or
+/// for which none is picked.
+fn named(doc: &Document, choice: &Choice, given: &Given) -> Vec<Option<String>> {
+    if choice.kind == Wires::Control {
+        return vec![None; choice.count()];
+    }
+    let name = |t: Takes| match t {
+        Takes::Is(id) => Some(doc.settings().wiring.potential_name(id)),
+        Takes::New(name) => Some(name).filter(|n| !n.is_empty()),
+        Takes::Without | Takes::Several | Takes::Missing => None,
+    };
+    given.takes(doc, choice).into_iter().map(|(_, t)| name(t)).collect()
+}
+
 // ---------------------------------------------------------------- multiwire
 
 /// Several parallel wires in one step of undo. `points` is the first wire's route; the others run beside it, below it
 /// across the page and to its right up and down. An end on a device's connection point takes that one and the next ones of
 /// the device in order, one on a wire a T on it and on the next beside it, and the set takes their spacing. Say which wires
-/// with `kind`, or `potentials` (their number and names), or `wires` (their number, the potentials those of what they
-/// meet).
+/// with `kind`, and `conductors` where they are not the usual ones: each takes the project's potential of its kind, and
+/// where several fit it is refused with their names. Or give `potentials` (their number and names), or `wires` (their
+/// number, the potentials those of what they meet).
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MultiwireParams {
     /// The first wire's route: 2 to 4,096 [x, y] points. Two points not in line are joined by a run clear of the page.
     pub points: Bounded<Point, 2, { MAX_WIRE_POINTS }>,
-    /// Which wires; `other` is as many as `wires` says.
+    /// Which wires: 3P (L1, L2, L3 and PE), 1P (L1, N and PE), DC (+ and 0), or control, as many as `wires` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<Wires>,
+    /// The wires of `kind`, where they are not the usual ones: of L1, L2, L3, N, PE, or of +, 0, -.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conductors: Option<Vec<Conductor>>,
     /// How many wires, 2 to 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<usize>,
     /// Each wire's potential, in order (`null`: that of what it meets).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potentials: Option<Vec<Option<String>>>,
+    /// Potentials to add to the project in the same step, for these wires to take.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add_potentials: Vec<NewPotential>,
+    /// The wires' type by hand, its ID or name (default: their potentials'). It, `colour` and `size` are kept only on a line
+    /// that joins two connection points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire_type: Option<String>,
+    /// The wires' colour by hand (`BU`, `GN/YE`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// The wires' size by hand (`2.5`, `18 AWG`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
     /// How far apart they are in an empty place, in the project's length unit (default: the project's `wire.set_spacing`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<f64>,
@@ -96,6 +174,16 @@ pub struct MultiwireParams {
     /// The turn at each point between the first and the last, where they differ.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns: Option<Vec<Turn>>,
+}
+
+/// A potential to add to the project.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NewPotential {
+    /// Its name (`24V`).
+    pub name: String,
+    /// What it is in a circuit.
+    pub kind: PotentialKind,
 }
 
 /// One wire of the set.
@@ -140,20 +228,39 @@ impl Request for Multiwire {
 
 /// The potentials `params` ask for, one for each wire.
 fn asked(doc: &Document, params: &MultiwireParams) -> Result<Vec<Option<String>>, CmdError> {
-    let count = params.wires.or(params.potentials.as_ref().map(Vec::len));
-    let potentials = match (&params.potentials, params.kind) {
-        (Some(p), _) => p.clone(),
-        (None, Some(Wires::Other)) | (None, None) => {
+    let kind = params.kind.unwrap_or(Wires::Control);
+    let ticked: BTreeSet<Conductor> = params.conductors.as_ref().map_or_else(|| kind.usual(), |c| c.iter().copied().collect());
+    if let Some(no) = ticked.iter().find(|c| !kind.conductors().contains(c)) {
+        let of: Vec<&str> = kind.conductors().iter().map(|c| c.word()).collect();
+        let of = if of.is_empty() { "wires that are only counted (say how many with wires)".into() } else { of.join(", ") };
+        return Err(CmdError::input(format!("There is no {} in {}: it has {of}.", no.word(), kind.word())));
+    }
+    let mut count = params.wires;
+    let potentials = match &params.potentials {
+        Some(p) => {
+            count = count.or((!ticked.is_empty()).then_some(ticked.len()));
+            p.clone()
+        }
+        None if kind == Wires::Control => {
             let n = count.ok_or(CmdError::input("Say which wires with kind, potentials or wires."))?;
             vec![None; n]
         }
-        (None, Some(kind)) => kind.potentials(doc, 0, &Chosen::new()).map_err(|part| {
-            let offers: Vec<String> = part.offers(doc).into_iter().map(|o| o.join(" ")).collect();
-            CmdError::refused(format!("The project has several to choose from: {}. Name each wire's with potentials.", offers.join(", ")))
-        })?,
+        None => {
+            let name = |id| doc.settings().wiring.potential_name(id);
+            let of = |(c, t)| match t {
+                Takes::Is(id) => Ok(Some(name(id))),
+                Takes::Several => {
+                    let offers: Vec<String> = takes::fits(doc, c).into_iter().map(name).collect();
+                    let offers = offers.join(", ");
+                    Err(CmdError::refused(format!("Several potentials fit {}: {offers}. Name each wire's with potentials.", c.word())))
+                }
+                Takes::New(_) | Takes::Without | Takes::Missing => Ok(None),
+            };
+            takes::takes(doc, kind, &ticked, &Picks::new()).into_iter().map(of).collect::<Result<_, _>>()?
+        }
     };
-    if !(2..=MAX_WIRES).contains(&potentials.len()) || count.is_some_and(|n| n != potentials.len()) {
-        return Err(CmdError::input(format!("A set has 2 to {MAX_WIRES} wires, and a potential (or null) for each.")));
+    if !(LEAST..=MAX_WIRES).contains(&potentials.len()) || count.is_some_and(|n| n != potentials.len()) {
+        return Err(CmdError::input(format!("A set has {LEAST} to {MAX_WIRES} wires, and a potential (or null) for each.")));
     }
     Ok(potentials)
 }
@@ -163,21 +270,34 @@ impl Command for Multiwire {
         in_project(s, |p, pg, page| {
             let quiet = crate::wires::commands::quiet_ends(p, page);
             let doc = p.ledger.document();
-            let potentials = asked(doc, &params)?;
-            let spacing = params.spacing.unwrap_or_else(|| ecad_electrical::defaults::wires::set_spacing(doc));
-            if !(spacing.is_finite() && spacing > 0.0) {
-                return Err(CmdError::input("The spacing is a distance above 0."));
-            }
-            let look = Look { wires: potentials.len(), potentials: &potentials, spacing, tolerance: p.tolerance, quiet: &quiet };
-            let drawn = along(&Draft::new(doc, page, look), &params);
-            if !drawn.sound || drawn.wires.len() != potentials.len() {
-                return Err(CmdError::refused("There is no room for the wires to turn there. Nothing was drawn."));
-            }
-            let given = plan::given(doc, &potentials, [&drawn.start, &drawn.end]);
-            let common = Common { page, style: plain_style(p), tolerance: p.tolerance, quiet: &quiet, max_points: MAX_WIRE_POINTS };
-            let (mut ops, plans) = plan::plan(doc, &mut p.ids, &common, &drawn.wires, &given)?;
-            let through = ecad_electrical::wires::dropped::through(&mut p.ledger, &mut p.ids, page, &ops)?;
-            ops.extend(through.ops.iter().cloned());
+            let by_hand = ByHand::read(doc, params.wire_type.as_deref(), params.colour.as_deref(), params.size.as_deref())?;
+            let rows: Vec<(&str, PotentialKind)> = params.add_potentials.iter().map(|n| (n.name.as_str(), n.kind)).collect();
+            let added: Vec<Op> = potentials::add(doc, &rows)?.into_iter().collect();
+            let style = plain_style(p);
+            let obstacles = p.obstacles(page);
+            let (tolerance, ids) = (p.tolerance, &mut p.ids);
+            // Planned on the project with its new potentials, which the same step adds.
+            let planned = p.ledger.with_applied(&added, |doc| {
+                let potentials = asked(doc, &params)?;
+                let spacing = params.spacing.unwrap_or_else(|| ecad_electrical::defaults::wires::set_spacing(doc));
+                if !(spacing.is_finite() && spacing > 0.0) {
+                    return Err(CmdError::input("The spacing is a distance above 0."));
+                }
+                let look = Look { wires: potentials.len(), potentials: &potentials, spacing, tolerance, quiet: &quiet };
+                let drawn = along(&Draft::new(doc, page, look, &obstacles), &params);
+                if !drawn.sound || drawn.wires.len() != potentials.len() {
+                    return Err(CmdError::refused("There is no room for the wires to turn there. Nothing was drawn."));
+                }
+                let given = plan::given(doc, &potentials, [&drawn.start, &drawn.end]);
+                let common = Common { page, style, tolerance, quiet: &quiet, max_points: MAX_WIRE_POINTS };
+                let (ops, plans) = plan::plan(doc, ids, &common, &drawn.wires, &given)?;
+                Ok((ops, plans, given, drawn.spacing))
+            });
+            let (planned, plans, given, spacing) = planned??;
+            let mut ops = added;
+            ops.extend(planned);
+            let routes: Vec<RouteId> = plans.iter().map(|plan| plan.route).collect();
+            let through = wired(p, page, &mut ops, routes, &by_hand)?;
             p.apply_edit(pg, "multiwire", "Multi-wire", ops)?;
             let doc = p.ledger.document();
             let wires = plans
@@ -196,7 +316,7 @@ impl Command for Multiwire {
                     }
                 })
                 .collect();
-            Ok(MultiwireReply { wires, spacing: drawn.spacing, through: ecad_electrical::wires::cut_words::through(doc, &through) })
+            Ok(MultiwireReply { wires, spacing, through: ecad_electrical::wires::cut_words::through(doc, &through) })
         })
     }
 }
@@ -249,20 +369,6 @@ struct Target {
     wire: bool,
 }
 
-/// The potentials of the wires chosen, or the part a potential has to be picked for.
-fn potentials(p: &Project) -> Result<Vec<Option<String>>, Part> {
-    let c = &p.defaults.multi;
-    c.wires.potentials(p.ledger.document(), c.other, &p.defaults.multi_chosen)
-}
-
-/// What is asked before the set can be drawn: which of several potentials a part is.
-fn question(s: &Session) -> Option<(Part, Vec<String>)> {
-    read(s, |p, _| Ok(potentials(p).err().map(|part| (part, part.offers(p.ledger.document())))))
-        .ok()
-        .flatten()
-        .map(|(part, offers)| (part, offers.into_iter().map(|o| o.join(" ")).collect()))
-}
-
 impl Multi {
     fn target(s: &Session, p: Vec2) -> Target {
         if let Some((_, at, _)) = connection_point_for(s, p) {
@@ -286,10 +392,9 @@ impl Multi {
             let doc = p.ledger.document();
             let quiet = crate::wires::commands::quiet_ends(p, page);
             let c = &p.defaults.multi;
-            let wires = c.wires.count(c.other);
-            let potentials = potentials(p).unwrap_or_else(|_| vec![None; wires]);
-            let look = Look { wires, potentials: &potentials, spacing: c.spacing(doc), tolerance: p.tolerance, quiet: &quiet };
-            Ok(f(&Draft::new(doc, page, look), c.turn, doc))
+            let potentials = named(doc, c, &p.defaults.multi_given);
+            let look = Look { wires: potentials.len(), potentials: &potentials, spacing: c.spacing(doc), tolerance: p.tolerance, quiet: &quiet };
+            Ok(f(&Draft::new(doc, page, look, &p.obstacles(page)), c.turn, doc))
         })
         .ok()
     }
@@ -312,18 +417,25 @@ impl Multi {
     /// Draws the set along `path`.
     fn finish(&mut self, s: &mut Session, path: &[Pt], turns: &[Turn]) -> R<Step> {
         let params = read(s, |p, _| {
-            let c = &p.defaults.multi;
+            let (doc, c, given) = (p.ledger.document(), &p.defaults.multi, &p.defaults.multi_given);
+            let new = |(c, t): (Conductor, Takes)| if let Takes::New(name) = t { Some(NewPotential { name, kind: c.kind() }) } else { None };
             Ok(MultiwireParams {
                 points: Bounded(path.iter().copied().map(Point).collect()),
                 kind: None,
-                wires: Some(c.wires.count(c.other)),
-                potentials: potentials(p).ok(),
-                spacing: Some(c.spacing(p.ledger.document())),
+                conductors: None,
+                wires: None,
+                potentials: Some(named(doc, c, given)),
+                add_potentials: given.takes(doc, c).into_iter().filter_map(new).filter(|n| !n.name.is_empty()).collect(),
+                wire_type: given.by_hand.wire_type.as_ref().map(StyleRef::text),
+                colour: given.by_hand.colours.as_ref().map(ToString::to_string),
+                size: given.by_hand.size.map(|x| x.to_string()),
+                spacing: Some(c.spacing(doc)),
                 turn: Some(c.turn),
                 turns: Some(turns.iter().copied().skip(1).collect()),
             })
         })
         .map_err(other)?;
+        let by_hand = params.wire_type.is_some() || params.colour.is_some() || params.size.is_some();
         match crate::commands::call::<Multiwire>(s, params) {
             Ok(r) => {
                 let on = |w: &SetWire, end: EndParam| w.attached.iter().any(|a| a.end == end) || w.joined.iter().any(|j| j.end == end);
@@ -334,6 +446,9 @@ impl Multi {
                     n => format!(", {n} ends connected"),
                 };
                 s.echo(format!("{} wires drawn{ends}.", r.wires.len()));
+                if by_hand && r.wires.iter().any(|w| w.wire.is_none()) {
+                    s.echo(NOT_KEPT);
+                }
                 ecad_electrical::wires::cut_words::through_said(&r.through).into_iter().for_each(|m| s.echo(m));
                 self.ended = path.last().copied();
                 self.restart(s);
@@ -394,21 +509,6 @@ impl Multi {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        if let Some((part, offers)) = question(s) {
-            let answer = match &i {
-                Input::Keyword(k) | Input::Text(k) => k.trim().to_string(),
-                Input::Enter => offers.first().cloned().unwrap_or_default(),
-                Input::Cancel => return Ok(Step::Done),
-                _ => return Ok(Step::Continue),
-            };
-            let Some(chosen) = offers.into_iter().find(|o| o.eq_ignore_ascii_case(&answer)) else { return Err(other("Pick one of the potentials.")) };
-            on_project(s, |p, _, _| {
-                let first = part.offers(p.ledger.document()).into_iter().find(|o| o.join(" ") == chosen).and_then(|o| o.into_iter().next());
-                p.defaults.multi_chosen.extend(first.map(|f| (part, f)));
-                Ok(())
-            })?;
-            return Ok(Step::Continue);
-        }
         match i {
             Input::Point(p) => {
                 // The corner at the last click turns as chosen now.
@@ -460,11 +560,36 @@ impl Multi {
         self.drawn(s, to, cursor)
     }
 
+    /// The wires with their next click at `cursor`, each in its colours: those by hand, else those of the potential it takes or
+    /// is on already. Those whose colour is not known come second, as their corners.
+    fn shown(&self, s: &Session, cursor: Vec2) -> (Vec<Entity>, Vec<Vec<Pt>>) {
+        let Some(drawn) = self.paths(s, cursor) else { return Default::default() };
+        let (mut out, mut plain) = (Vec::new(), Vec::new());
+        let colours = read(s, |p, _| {
+            let doc = p.ledger.document();
+            let given = &p.defaults.multi_given;
+            let named = named(doc, &p.defaults.multi, given);
+            let of = |i: usize| {
+                let met = [&drawn.start, &drawn.end].into_iter().find_map(|h| h.potential(doc, i));
+                given.by_hand.colours_on(doc, met.as_deref().or(named.get(i)?.as_deref()))
+            };
+            Ok(((0..drawn.wires.len()).map(of).collect::<Vec<_>>(), p.display.sheet))
+        });
+        let (colours, sheet) = colours.unwrap_or((Vec::new(), &ecad_model::palette::sheet::PAPER));
+        for (i, path) in drawn.wires.into_iter().enumerate() {
+            match colours.get(i).and_then(Option::as_ref).and_then(|c| coloured_wire(s, &path, c, sheet)) {
+                Some(lines) => out.extend(lines),
+                None => plain.push(path),
+            }
+        }
+        (out, plain)
+    }
+
     /// The symbols the wires run through with their next click at `cursor`.
     fn through(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
         let drawn = self.paths(s, cursor)?;
         read(s, |p, page| {
-            let given = potentials(p).unwrap_or_default();
+            let given = named(p.ledger.document(), &p.defaults.multi, &p.defaults.multi_given);
             let paths = drawn.wires.into_iter().enumerate().map(|(i, w)| (w, given.get(i).cloned().flatten())).collect();
             Ok(Meets::drawn(p.ledger.document(), page, paths))
         })
@@ -507,27 +632,11 @@ impl Multi {
     }
 }
 
-/// How a part is asked for.
-fn asks(part: Part) -> &'static str {
-    match part {
-        Part::Phases => "Which three phases?",
-        Part::Phase => "Which phase?",
-        Part::Neutral => "Which neutral?",
-        Part::Earth => "Which earth?",
-        Part::Plus => "Which plus?",
-        Part::Minus => "Which minus?",
-    }
-}
-
 impl Interactive for Multi {
     fn name(&self) -> &'static str {
         "MULTIWIRE"
     }
-    fn prompt(&self, s: &Session) -> Prompt {
-        if let Some((part, offers)) = question(s) {
-            let keys: Vec<&str> = offers.iter().map(String::as_str).collect();
-            return Prompt::new(asks(part), Accept::TEXT).kw(&keys);
-        }
+    fn prompt(&self, _s: &Session) -> Prompt {
         match self.points.last() {
             None => Prompt::new("Specify first point of the first wire", Accept::POINT).kw(&[TURN]),
             Some(last) => {
@@ -569,10 +678,10 @@ impl Interactive for Multi {
         }
         self.restart(s);
     }
-    /// Every wire of the set, as a click there would draw it.
+    /// Every wire of the set whose colour is not known, as a click there would draw it.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
         let legs = |w: &Vec<Pt>| w.windows(2).filter_map(|x| if let [a, b] = x { Some(line_kind(*a, *b)) } else { None }).collect::<Vec<_>>();
-        self.paths(s, cursor).map(|d| d.wires.iter().flat_map(legs).collect()).unwrap_or_default()
+        self.shown(s, cursor).1.iter().flat_map(legs).collect()
     }
     fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
         let through = self.through(s, cursor).and_then(|m| m.says());
@@ -581,9 +690,10 @@ impl Interactive for Multi {
         }
         self.over(s, cursor).map(|(_, text)| Says { text, refused: false }).or(through)
     }
-    /// A ring on each place a click would take, and what the wires run through.
+    /// The wires in their colours, a ring on each place a click would take, and what the wires run through.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
-        let mut out = self.through(s, cursor).map(|m| m.shown(s)).unwrap_or_default();
+        let mut out = self.shown(s, cursor).0;
+        out.extend(self.through(s, cursor).map(|m| m.shown(s)).unwrap_or_default());
         if let (Some((on, _)), Some(px)) = (self.over(s, cursor), pixel(s)) {
             let taken = on.at.iter().zip(&on.on).filter(|(_, m)| **m != Met::Free);
             out.extend(taken.map(|(p, _)| preview_entity(s, ring_kind(*p, RING_PX, px), ATTACHED_ACI)));

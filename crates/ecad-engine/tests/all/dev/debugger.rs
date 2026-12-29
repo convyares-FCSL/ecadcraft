@@ -521,27 +521,54 @@ fn what_a_fuse_supplies_and_a_checked_date_read_raw() {
     }
 }
 
-/// A symbol's description in the debugger: the op's Readable view carries it, and the saved record holds it (Raw).
+/// A reference's description in the debugger: the op's Readable view carries it, and the saved record holds it (Raw).
 #[test]
-fn a_symbol_description_reads_raw_and_readable() {
+fn a_reference_description_reads_raw_and_readable() {
     let d = TempDir::new("description");
     let (mut h, _c1, _c2, _w) = small_project(48);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("description.ecadproj")})).unwrap();
-    let k: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "coil", "at": [0, 80]})).unwrap(), "device");
-    let no: ecad_model::RepresentationId =
-        common::id(&h.run("place", json!({"symbol": "no", "at": [60, 80], "device": k.hex()})).unwrap(), "representation");
-    h.run("contactdescription", json!({"representation": no.hex(), "text": "Stops the pump"})).unwrap();
+    h.run("addreference", json!({"direction": "to", "at": [60, 80], "description": "TO PSU"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
     assert!(panel.refresh(&mut h).unwrap());
     let snap = panel.snap();
-    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::ModifyRepresentation { .. }))).expect("the edit").seq;
-    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "ModifyRepresentation").unwrap();
-    assert_eq!(v.after.expect("after")["description"], json!("Stops the pump"));
+    let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::LinkRepresentation { .. }))).expect("the edit").seq;
+    let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "LinkRepresentation").unwrap();
+    assert_eq!(v.after.expect("after")["description"], json!("TO PSU"));
     let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
     assert_eq!(rec.check, Ok(()));
-    assert!(objects::printable(&rec.shown).contains("Stops the pump"), "the record holds it");
+    assert!(objects::printable(&rec.shown).contains("TO PSU"), "the record holds it");
+}
+
+/// How far a symbol's texts stand off and a user field shown beside it, in the debugger: the op's Readable view names the key
+/// and its value, and the saved record holds them (Raw).
+#[test]
+fn a_symbols_offset_and_user_field_read_raw_and_readable() {
+    let d = TempDir::new("offset");
+    let (mut h, _c1, _c2, _w) = small_project(52);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("offset.ecadproj")})).unwrap();
+    let rep = h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap()["representation"].as_str().unwrap().to_string();
+    h.write().unwrap();
+    for (command, params, value) in [
+        ("setdefault", json!({"key": "text.offset", "level": "object", "representation": rep, "value": "4"}), "4"),
+        ("showtext", json!({"kind": "user_2", "show": "yes", "representation": rep}), "yes"),
+    ] {
+        h.run(command, params).unwrap();
+        h.write().unwrap();
+        let mut panel = Panel::default();
+        assert!(panel.refresh(&mut h).unwrap());
+        let snap = panel.snap();
+        let seq = panel.log.last().expect("the edit").seq;
+        let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == "SetProperty").unwrap();
+        let after = v.after.expect("after");
+        assert!(after.as_object().unwrap().values().any(|x| *x == json!(value)), "{after}");
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        let shown = objects::printable(&rec.shown);
+        assert!(shown.contains(if command == "showtext" { ".user_2.show" } else { ".offset" }) && shown.contains(value), "{shown}");
+    }
 }
 
 /// The neutral and earth bond, and a neutral, in the debugger: the op's Readable view and the Settings object name them, and

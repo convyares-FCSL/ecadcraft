@@ -311,7 +311,7 @@ pub struct ContactRow {
     pub representation: Option<RepresentationId>,
     /// Its place (none for a spare row).
     pub place: Option<String>,
-    /// Its contact's description (what it switches), when set.
+    /// Its device's description, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }

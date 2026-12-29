@@ -437,7 +437,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
             ecad_widgets::prim::author_id(&r, &id);
             return;
         }
-        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| h.shown());
+        let swatch = info.colours.hue(SlotKind::of_stated(shown)).map(|h| (h.shown(), None));
         let current = offers::value_of(shown);
         let r = ui
             .add_enabled_ui(writable, |ui| ecad_widgets::pick::PickSelect::new(&list, &current, &words, label).author_id(&id).swatch(swatch).show(ui))

@@ -16,6 +16,12 @@
 "text.manufacturer.show" = "yes"
 "text.device_location.show" = "differs"
 "text.function.show" = "differs"
+# A user field prints beside a symbol only where someone asks for it.
+"text.user_1.show" = "no"
+"text.user_2.show" = "no"
+"text.user_3.show" = "no"
+"text.user_4.show" = "no"
+"text.user_5.show" = "no"
 "text.place.side" = "under"
 "text.continuation_name.show" = "yes"
 "text.reference.show" = "yes"

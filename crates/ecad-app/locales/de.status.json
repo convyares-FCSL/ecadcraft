@@ -2164,7 +2164,7 @@
     "status": "draft"
   },
   "commands.tools.delete_electrical_object_select_one": {
-    "en": "Delete Electrical Object: select one device, wire or cable slash to fill in its ID (use \"wire\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then press Enter.",
+    "en": "Delete Electrical Object: select one device, wire or cable to fill in its ID (use \"wire\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then press Enter.",
     "status": "draft"
   },
   "commands.tools.developer": {
@@ -3755,14 +3755,6 @@
     "en": "not connected",
     "status": "draft"
   },
-  "inspector.details.wire_n": {
-    "en": "wire {n}",
-    "status": "draft"
-  },
-  "inspector.device.connections": {
-    "en": "Connections",
-    "status": "draft"
-  },
   "inspector.device.contacts_offered": {
     "en": "Contacts offered",
     "status": "draft"
@@ -3781,10 +3773,6 @@
   },
   "inspector.device.no_checks_on_tag": {
     "en": "No checks on {tag}",
-    "status": "draft"
-  },
-  "inspector.device.no_connection_points": {
-    "en": "No connection points.",
     "status": "draft"
   },
   "inspector.device.none_yet": {
@@ -3879,20 +3867,12 @@
     "en": "Contact table",
     "status": "draft"
   },
-  "inspector.layout_tab.drawn_in_the_symbol_s_own": {
-    "en": "Drawn in the symbol's own line and colour. Nothing is set here.",
-    "status": "draft"
-  },
   "inspector.layout_tab.every_text_already_follows_the_standard": {
     "en": "Every text already follows the standard",
     "status": "draft"
   },
   "inspector.layout_tab.from_standard": {
     "en": "from {standard}",
-    "status": "draft"
-  },
-  "inspector.layout_tab.from_the_symbol": {
-    "en": "from the symbol",
     "status": "draft"
   },
   "inspector.layout_tab.here_set_here": {
@@ -3905,10 +3885,6 @@
   },
   "inspector.layout_tab.how_it_is_drawn": {
     "en": "How it is drawn",
-    "status": "draft"
-  },
-  "inspector.layout_tab.line_and_colour": {
-    "en": "Line and colour",
     "status": "draft"
   },
   "inspector.layout_tab.lists_each_contact_with_its_type": {
@@ -4007,10 +3983,6 @@
     "en": "Used only",
     "status": "draft"
   },
-  "inspector.layout_tab.variant": {
-    "en": "Variant",
-    "status": "draft"
-  },
   "inspector.layout_tab.where": {
     "en": "Where",
     "status": "draft"
@@ -4032,7 +4004,7 @@
     "status": "draft"
   },
   "inspector.n_from_potential_p": {
-    "en": "{n} (from potential {p})",
+    "en": "{n} (from {p})",
     "status": "draft"
   },
   "inspector.n_project_default": {
@@ -5483,12 +5455,12 @@
     "en": "Specify where the cable joins",
     "status": "draft"
   },
-  "prompt.cables.interact.slash.specify_first_point_of_cable_slash": {
-    "en": "Specify first point of cable slash",
+  "prompt.cables.interact.slash.specify_first_point_of_cable_line": {
+    "en": "Specify first point of cable line",
     "status": "draft"
   },
-  "prompt.cables.interact.slash.specify_second_point_of_cable_slash": {
-    "en": "Specify second point of cable slash",
+  "prompt.cables.interact.slash.specify_second_point_of_cable_line": {
+    "en": "Specify second point of cable line",
     "status": "draft"
   },
   "prompt.cables.interact.view.select_a_cable_to_switch_its": {
@@ -8481,14 +8453,6 @@
   },
   "wires.detail.ferrules": {
     "en": "Ferrules",
-    "status": "draft"
-  },
-  "wires.detail.from_wire_type": {
-    "en": "from wire type",
-    "status": "draft"
-  },
-  "wires.detail.from_the_wire_type": {
-    "en": "from the wire type",
     "status": "draft"
   },
   "wires.detail.from_the_drawing": {

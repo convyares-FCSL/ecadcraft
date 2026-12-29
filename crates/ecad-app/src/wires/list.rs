@@ -13,8 +13,10 @@
 
 use ecad_electrical::checks::{About, Severity};
 use ecad_electrical::reports::kept::{self, ReportModels, WireColumn};
+use ecad_electrical::styles::wire::WireFrom;
 use ecad_model::naming::order::Rank;
 use ecad_model::objects::report::SortLine;
+use ecad_model::objects::wire::WireSize;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -102,7 +104,7 @@ pub const FROM: ColumnId = ColumnId(1);
 pub const TO: ColumnId = ColumnId(2);
 pub const COLOUR: ColumnId = ColumnId(3);
 pub const SIZE: ColumnId = ColumnId(4);
-pub(crate) const WIRE_TYPE: ColumnId = ColumnId(5);
+pub const WIRE_TYPE: ColumnId = ColumnId(5);
 pub const FERRULES: ColumnId = ColumnId(6);
 pub const LENGTH: ColumnId = ColumnId(7);
 pub const PAGE: ColumnId = ColumnId(8);
@@ -137,8 +139,10 @@ enum Shows {
     Status,
     /// The wire report's colour, with its swatch.
     Colour,
-    /// The wire report's cross-section, as a number with its unit.
+    /// The wire report's cross-section, with its unit and where it comes from.
     Size,
+    /// The wire's type, and where it comes from.
+    WireType,
     /// What the wire may carry, from its rating.
     Rating,
     /// Its run length in metres, typed here.
@@ -154,6 +158,7 @@ impl Shows {
             Shows::Status => en!("cables.list.status"),
             Shows::Colour => WireColumn::Colour.header(),
             Shows::Size => WireColumn::CrossSection.header(),
+            Shows::WireType => WireColumn::WireType.header(),
             Shows::Rating => en!("cables.detail.rating"),
             Shows::Length => en!("cables.editor.length"),
         }
@@ -166,6 +171,7 @@ impl Shows {
             Shows::Ferrules => Some(WireColumn::Ferrule),
             Shows::Colour => Some(WireColumn::Colour),
             Shows::Size => Some(WireColumn::CrossSection),
+            Shows::WireType => Some(WireColumn::WireType),
             Shows::Length => Some(WireColumn::Length),
             Shows::Status | Shows::Rating => None,
         }
@@ -175,7 +181,9 @@ impl Shows {
     fn from(self) -> From {
         match self {
             Shows::Report(c) => From::Header(c.header()),
-            Shows::Marked(_) | Shows::Ferrules | Shows::Status | Shows::Colour | Shows::Size | Shows::Rating | Shows::Length => From::Derived,
+            Shows::Marked(_) | Shows::Ferrules | Shows::Status | Shows::Colour | Shows::Size | Shows::WireType | Shows::Rating | Shows::Length => {
+                From::Derived
+            }
         }
     }
 }
@@ -186,9 +194,9 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
     (POTENTIAL, Shows::Report(WireColumn::Potential), Width::Initial(90.0), true),
     (FROM, Shows::Report(WireColumn::From), Width::Initial(260.0), true),
     (TO, Shows::Report(WireColumn::To), Width::Initial(260.0), true),
-    (COLOUR, Shows::Colour, Width::Initial(110.0), true),
-    (SIZE, Shows::Size, Width::Initial(110.0), true),
-    (WIRE_TYPE, Shows::Report(WireColumn::WireType), Width::Initial(110.0), true),
+    (COLOUR, Shows::Colour, Width::Initial(150.0), true),
+    (SIZE, Shows::Size, Width::Initial(150.0), true),
+    (WIRE_TYPE, Shows::WireType, Width::Initial(180.0), true),
     (RATING, Shows::Rating, Width::Initial(90.0), true),
     (FERRULES, Shows::Ferrules, Width::Initial(140.0), true),
     (LENGTH, Shows::Length, Width::Initial(90.0), true),
@@ -229,6 +237,7 @@ const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable)
 pub fn columns() -> Vec<Column> {
     let column = |id: ColumnId, shows: Shows, width| match shows {
         Shows::Length => Column::set(id.0, shows.title(), width),
+        Shows::Colour | Shows::Size | Shows::WireType => Column::pick(id.0, shows.title(), width),
         _ => Column::read(id.0, shows.title(), width),
     };
     SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width)).collect()
@@ -247,6 +256,12 @@ pub struct WiresSource {
     pub cut: Vec<bool>,
     /// Each row's words for the search ([`ReportModels::wire_words`]); read while there is a search, else empty.
     words: Vec<String>,
+    /// Where each row's wire takes its type, colour and size from.
+    taken: Vec<Taken>,
+    /// The potentials' names.
+    names: std::collections::BTreeMap<ecad_model::PotentialId, String>,
+    /// The wire types and colours there are to pick from.
+    offers: crate::settings::potential_wire::Offers,
     /// The ferrule each row's wire type names.
     pub ferrules: Vec<Option<String>>,
     /// The project can be changed here: a length is a field, else read text.
@@ -264,6 +279,9 @@ impl Default for WiresSource {
             ids: Vec::new(),
             pages: Vec::new(),
             cut: Vec::new(),
+            taken: Vec::new(),
+            names: Default::default(),
+            offers: Default::default(),
             words: Vec::new(),
             ferrules: Vec::new(),
             writable: false,
@@ -273,7 +291,32 @@ impl Default for WiresSource {
     }
 }
 
+/// Where a row's wire takes its type, colour and size from.
+#[derive(Debug, Clone, Default)]
+struct Taken {
+    from: [Option<WireFrom>; 3],
+    wire_type: Option<ecad_model::StyleRef>,
+    /// A cable's core, whose size and colour are the cable's.
+    core: bool,
+}
+
 impl WiresSource {
+    /// `value`, which is in `col` of row `k`, with where it comes from ([`super::taken`]); empty for none.
+    pub(crate) fn said(&self, k: usize, col: ColumnId, value: &str) -> String {
+        if value.trim().is_empty() {
+            return String::new();
+        }
+        let part = [WIRE_TYPE, COLOUR, SIZE].iter().position(|c| *c == col);
+        let from = part.and_then(|i| self.taken.get(k)?.from[i]);
+        super::taken::said(value, from, |p| self.names.get(&p).cloned().unwrap_or_default())
+    }
+
+    /// The size of row `k`'s wire, with its unit when it is one.
+    pub(crate) fn size(&self, k: usize) -> String {
+        let text = self.rows.text(k, WireColumn::CrossSection.header());
+        WireSize::parse(&text).map_or(text, |s| s.shown())
+    }
+
     /// The severity of the worst check on row `k`'s wire.
     fn worst(&self, k: usize) -> Option<Severity> {
         self.worst.as_ref().and_then(|w| w.get(k).copied().flatten())
@@ -291,6 +334,12 @@ impl WiresSource {
 }
 
 impl WiresSource {
+    /// The cell of `value` in `col` of row `k`: picked here, but for a cable's core.
+    fn picked(&self, k: usize, col: ColumnId, value: &str) -> Cell {
+        let said = self.said(k, col, value);
+        if self.is_picked_here(k, col) { Cell::Input(said) } else { Cell::Text(said) }
+    }
+
     /// What row `k` says that no report does: its rating and status, in lower case.
     fn words_on_screen(&self, k: usize) -> String {
         let words = ecad_widgets::table::Words::default();
@@ -315,14 +364,12 @@ impl ReportColumns for WiresSource {
             COLOUR => {
                 let code = self.rows.text(k, WireColumn::Colour.header());
                 match crate::workspace::detail::swatch(&code) {
-                    Some((solid, dashes)) => Cell::Colour(std::iter::once(solid).chain(dashes).collect(), code),
-                    None => self.rows.cell(k, WireColumn::Colour.header()),
+                    Some((solid, dashes)) => Cell::Colour(std::iter::once(solid).chain(dashes).collect(), self.said(k, COLOUR, &code)),
+                    None => self.picked(k, COLOUR, &code),
                 }
             }
-            SIZE => match self.rows.text(k, WireColumn::CrossSection.header()).trim().parse::<f64>() {
-                Ok(mm2) => Cell::Number(mm2, "mm\u{b2}"),
-                Err(_) => self.rows.cell(k, WireColumn::CrossSection.header()),
-            },
+            SIZE => self.picked(k, SIZE, &self.size(k)),
+            WIRE_TYPE => self.picked(k, WIRE_TYPE, crate::text::label(&self.rows.text(k, WireColumn::WireType.header()))),
             // What it may carry, in the tone of its worst rating row.
             RATING => match self.rating(k).and_then(|r| r.iz.map(|iz| (iz, r.fails(), r.status().is_some()))) {
                 Some((iz, fails, issue)) => Cell::Badge(
@@ -387,6 +434,22 @@ impl TableSource for WiresSource {
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         crate::reports::report::cell(self, key, col)
     }
+    fn is_picked_here(&self, k: usize, _: ColumnId) -> bool {
+        self.writable && self.taken.get(k).is_some_and(|t| !t.core)
+    }
+    fn picks(&self, k: usize, col: ColumnId) -> ecad_widgets::pick::PickList {
+        use crate::settings::potentials as p;
+        let Some(t) = self.taken.get(k) else { return Default::default() };
+        let of = t.wire_type.as_ref().map(ecad_model::StyleRef::text);
+        let size = WireSize::parse(&self.rows.text(k, WireColumn::CrossSection.header()));
+        let col = match col {
+            WIRE_TYPE => p::WIRE_TYPE,
+            COLOUR => p::COLOUR,
+            _ => p::SMALLEST_SIZE,
+        };
+        let own = size.filter(|_| t.from[2] == Some(WireFrom::Hand)).map(|s| s.shown());
+        self.offers.of_wire(col, of.as_deref(), size, own.unwrap_or_default())
+    }
     fn own_words(&self) -> bool {
         true
     }
@@ -403,12 +466,29 @@ impl TableSource for WiresSource {
     }
 }
 
-/// A run length typed in the table, not yet written.
+/// A value of a wire set in the table, not yet written.
 #[derive(Debug, Clone, PartialEq)]
-pub struct TypedLength {
+pub struct Typed {
     pub row: usize,
+    pub col: ColumnId,
     pub wire: ecad_model::WireId,
+    /// Empty for none of its own: a type, colour or size is its potential's again.
     pub value: String,
+}
+
+impl Typed {
+    /// The command line that writes it.
+    pub(crate) fn line(&self) -> Result<String, crate::error::AppError> {
+        use ecad_electrical::properties::commands::{Setprop, SetpropParams};
+        let value = Some(self.value.trim().to_string()).filter(|v| !v.is_empty());
+        let key = match self.col {
+            WIRE_TYPE => return super::taken::type_line(self.wire, value),
+            COLOUR => "colours",
+            SIZE => "size",
+            _ => "length",
+        };
+        ecad_engine::commands::line::<Setprop>(&SetpropParams::wire(self.wire, key, value)).map_err(crate::error::AppError::from)
+    }
 }
 
 /// The Wires tab's state.
@@ -422,9 +502,6 @@ pub struct WiresView {
     group_picked: bool,
     /// Where each row's wire is drawn (its go-to).
     pub gos: Vec<Option<(ecad_model::PageId, ecad_model::Pt)>>,
-    /// Whether each row's colour and cross-section are its own, overriding its wire type's (the
-    /// right panel's hints: "set here" or "from wire type").
-    pub own: Vec<(bool, bool)>,
     seen: Option<(u64, u64)>,
     /// What the worst checks were read at: the project's serial, its change count, the checks' and this copy's.
     checked: Option<(u64, u64, u64, u64)>,
@@ -447,7 +524,6 @@ impl Default for WiresView {
             group: 0,
             group_picked: false,
             gos: Vec::new(),
-            own: Vec::new(),
             pending_select: Vec::new(),
             seen: None,
             checked: None,
@@ -494,7 +570,14 @@ impl WiresView {
         self.source.pages = wires.iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
         self.source.cut = wires.iter().map(|w| w.busbar.is_none()).collect();
         self.source.ferrules = wires.iter().map(|w| w.ferrule.clone()).collect();
-        self.own = wires.iter().map(|w| (w.colour_own, w.cross_section_own)).collect();
+        let taken = |w: &ecad_electrical::reports::WireRow| Taken {
+            from: w.taken,
+            wire_type: w.wire_type.as_ref().map(|(id, _)| id.clone()),
+            core: ecad_model::connectivity::wiring::is_core(doc, w.conductor),
+        };
+        self.source.taken = wires.iter().map(|w| taken(w)).collect();
+        self.source.names = doc.settings().wiring.potentials.iter().map(|p| (p.id, p.name.to_string())).collect();
+        self.source.offers = crate::settings::potential_wire::Offers::read(doc);
         self.copies += 1;
         self.table.update(&self.source, Changed::All);
         self.apply_group();
@@ -637,15 +720,14 @@ impl WiresView {
         (keys.len(), prov, flagged)
     }
 
-    /// Draw the table. Returns where to go (a double-click or a read cell's go-to), and the row and wire whose length was
-    /// typed.
-    pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> (Option<(ecad_model::PageId, ecad_model::Pt)>, Option<TypedLength>) {
+    /// Draw the table. Returns where to go (a double-click or a read cell's go-to), and what was set in it.
+    pub fn show(&mut self, ui: &mut eframe::egui::Ui) -> (Option<(ecad_model::PageId, ecad_model::Pt)>, Option<Typed>) {
         let (mut go, mut typed) = (None, None);
         for e in self.table.show(ui, &self.source) {
             match e {
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = self.gos.get(key).copied().flatten(),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
-                TableEvent::Commit { key, col: LENGTH, value } => typed = self.source.ids.get(key).map(|w| TypedLength { row: key, wire: *w, value }),
+                TableEvent::Commit { key, col, value } => typed = self.source.ids.get(key).map(|w| Typed { row: key, col, wire: *w, value }),
                 _ => {}
             }
         }

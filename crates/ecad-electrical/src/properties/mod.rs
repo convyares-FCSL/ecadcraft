@@ -166,6 +166,8 @@ pub struct Row {
     pub says: Vec<(String, crate::checks::Sentence)>,
     /// What is said under the row, of its value.
     pub below: Option<Sentence>,
+    /// A wire's own value, which wins over its potential's: cleared, it has the potential's again.
+    pub by_hand: bool,
 }
 
 /// Where the Device tab shows a row of a device. Every row of another object, and every device
@@ -228,6 +230,7 @@ impl Row {
             place: DevicePlace::Notes,
             says: Vec::new(),
             below: None,
+            by_hand: false,
         }
     }
     /// The sentence that `shown` (this row's value or one of its choices, in English) reads as, if it is one.
@@ -1318,6 +1321,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
                 .map(|c| c.shown(doc.settings().wiring.colour_style()).to_string())
                 .collect();
         }
+        row.by_hand = stored.is_some() && !wiring::is_core(doc, w);
         if stored.is_none()
             && let Some((value, from)) = default
         {

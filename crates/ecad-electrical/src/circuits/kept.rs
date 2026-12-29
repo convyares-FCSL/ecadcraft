@@ -177,7 +177,20 @@ impl Touch {
                     self.all_traces = true;
                 }
             }
-            Effect::ConnectionPoint { id, .. } => net_of_connection_point(*id, self),
+            Effect::ConnectionPoint { id, before, after } => {
+                net_of_connection_point(*id, self);
+                // Its role and its label also tell how the other points of its device are crossed.
+                if let (Some(before), Some(after)) = (before, after)
+                    && (before.role, &before.label) != (after.role, &after.label)
+                    && let Some(c) = after
+                        .device()
+                        .filter(|c| !matches!(doc.devices().get(c).map(|d| &d.device_type), Some(ecad_model::DeviceType::TerminalStrip(_))))
+                {
+                    for (t, _) in doc.connection_points_of(c) {
+                        net_of_connection_point(t, self);
+                    }
+                }
+            }
             // A location box made or deleted.
             Effect::Aid { id, before: None, after: Some(aid) } | Effect::Aid { id, before: Some(aid), after: None } => {
                 if let Some(b) = aid.as_box() {

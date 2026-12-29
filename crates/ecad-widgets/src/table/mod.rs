@@ -404,7 +404,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
         let picks = src.columns().iter().any(|c| c.id == col && c.kind == ColumnKind::Set(Editor::Pick));
         match src.cell(key, col) {
-            Cell::Colour(_, v) if picks => {
+            Cell::Colour(_, v) if picks && src.is_picked_here(key, col) => {
                 self.edit = Some(CellEdit::new(key, col, v));
                 self.refusal = None;
                 self.cursor_col = Some(col);
@@ -1180,7 +1180,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     }
                                     let at_cursor = focused && selected && self.selection.cursor() == Some(k) && self.cursor_col == Some(c.id);
                                     let id = self.id.with(("cell", k, c.id));
-                                    if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) {
+                                    if c.kind == ColumnKind::Set(Editor::Pick) && matches!(cell, Cell::Colour(..)) && src.is_picked_here(k, c.id) {
                                         cells::input_frame(ui, rect, at_cursor);
                                     }
                                     match cells::draw_with_id(ui, rect, &cell, c.align, at_cursor, id) {

@@ -1,32 +1,24 @@
 //! What the inspector reads about one selected device to lay
 //! its Device and Symbol levels out: the bands' words, the rows of Symbols, the
-//! connections, the symbol's placement and the size each text slot takes. A plain copy built
+//! connection points, the symbol's placement and the size each text slot takes. A plain copy built
 //! with the inspector's other rows (the same update map); nothing here writes.
 
 use ecad_text_macros::tr;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::look::TextKind;
 use ecad_model::{ConnectionPointId, DeviceId, Document, ObjectRef, PageId, RepresentationId};
 
-/// At most this many rows in "Where it is drawn" and "Connections" (hostile files can hold
+/// At most this many rows in "Where it is drawn" and "Connection points" (hostile files can hold
 /// thousands; the full lists are in Project).
 pub(crate) const MAX_ROWS: usize = 64;
-/// At most this many names of other connection points on one connection row.
-const MAX_OTHERS: usize = 3;
-
-/// One row of "Connections": a connection point, its wire and what else is on that wire.
+/// A device a connection point goes to, once whatever the number of its points it goes to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnRow {
-    pub pin: String,
-    /// `wire 24V-04`; `not connected`.
-    pub wire: String,
-    /// No wire reaches the connection point.
-    pub open: bool,
-    /// `-S02:14, -K01:14`.
-    pub others: String,
-    /// The connection point is drawn on the selected symbol (the Symbol level lists these; Device counts all).
-    pub on_symbol: bool,
+pub struct Neighbour {
+    /// Its tag and those points (`-X1:3, 4`).
+    pub words: String,
+    /// The symbol a click goes to; `None` for one that is not drawn.
+    pub rep: Option<RepresentationId>,
 }
 
 /// One row of the Symbol level's "Connection points": a point drawn on the selected symbol, and what is set on it.
@@ -44,6 +36,10 @@ pub struct PointRow {
     pub heading: Option<String>,
     /// Whether a line ends on it: a wired point is not marked.
     pub wired: bool,
+    /// The numbers of its wires, each once (`24V-04`).
+    pub wire: String,
+    /// The devices it goes to, each once.
+    pub goes_to: Vec<Neighbour>,
 }
 
 /// One row of "Linked devices": the device at the other end of a link.
@@ -86,7 +82,6 @@ pub struct DeviceDetails {
     pub drawn: Vec<crate::references::drawn::DrawnRow>,
     /// How many rows of [`DeviceDetails::drawn`] are drawn.
     pub drawn_count: usize,
-    pub connections: Vec<ConnRow>,
     /// The devices linked with it.
     pub links: Vec<LinkRow>,
     /// The points drawn on the selected symbol, each once.
@@ -100,8 +95,8 @@ pub struct DeviceDetails {
     pub on_symbol: BTreeSet<ConnectionPointId>,
     /// The size each text slot takes (`2.5 B`), by kind.
     pub sizes: Vec<(TextKind, String)>,
-    /// The selected symbol's own description (a contact: what it switches), empty when none.
-    pub symbol_description: String,
+    /// The project's length unit, which lengths are typed in.
+    pub unit: ecad_model::LengthUnit,
     /// The selected symbol is locked in place.
     pub locked: bool,
     /// The selected symbol is an additional main symbol: it can be made the main one.
@@ -158,12 +153,13 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
         } else if dev.children.contains(&rep) {
             (tr!("inspector.details.contact").to_string(), crate::references::drawn::pins(&labels))
         } else {
-            (d.symbol_name.clone(), labels.join(", "))
+            // A terminal shows one point on several sides: its label is read once.
+            let mut seen = BTreeSet::new();
+            (d.symbol_name.clone(), labels.iter().filter(|l| seen.insert(*l)).cloned().collect::<Vec<_>>().join(", "))
         };
         d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
         d.additional = r.role.part() == Some(ecad_model::PartRole::Additional);
-        d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
         d.locked = r.locked;
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
             Some(ecad_model::DeviceType::Switching(s)) => match s.contact_table {
@@ -182,6 +178,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
             _ => None,
         });
         let scope = ecad_model::registry::Scope::symbol(doc, rep);
+        d.unit = doc.settings().length_unit;
         d.sizes = kinds.iter().map(|k| (*k, size_words(&ecad_drawing_style::text::text_style_at(doc, *k, scope)))).collect();
     }
     let (drawn, drawn_count) = crate::references::drawn::rows(doc, c, rep, &dev, &mut places, deps);
@@ -190,9 +187,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
     d.links = links(doc, c, deps);
     d.has_sides = doc.devices().get(&c).is_some_and(|x| matches!(x.device_type, ecad_model::DeviceType::PowerSupply(_)))
         || ecad_electrical::circuits::trace::is_protective_component(doc, c);
-    // Connections: each connection point, its net's wire number and the other points on it, and whether it is
-    // drawn on the selected symbol.
-    let conn = doc.connectivity();
+    // Every point of the device for the checks; a row for each point drawn on the selected symbol, with its wires.
     let on_rep: BTreeSet<ConnectionPointId> = rep
         .and_then(|r| doc.representations().get(&r))
         .map(|r| ecad_model::connectivity::derive::connection_point_positions(doc, r.page))
@@ -201,63 +196,86 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
         .filter(|(_, r, _)| Some(*r) == rep)
         .map(|(t, _, _)| t)
         .collect();
-    let mut points: Vec<(ConnectionPointId, String)> =
-        doc.connection_points_of(c).take(MAX_ROWS).map(|(t, x)| (t, x.label.as_ref().map_or_else(|| "?".into(), ToString::to_string))).collect();
-    points.sort_by_key(|p| ecad_electrical::references::devices::table::natural_key(&p.1));
-    for (t, pin) in points {
+    // A terminal shows one point on several sides: the points of one name are one row.
+    let mut named: BTreeMap<String, Vec<ConnectionPointId>> = BTreeMap::new();
+    for (t, _) in doc.connection_points_of(c).take(MAX_ROWS) {
         d.connection_points.insert(t);
-        let net = conn.net_of_connection_point(t).and_then(|n| conn.net(n));
-        let on_symbol = on_rep.contains(&t);
-        if on_symbol {
+        named.entry(ecad_electrical::devices::merge::label_of(doc, t)).or_default().push(t);
+        if on_rep.contains(&t) {
             d.on_symbol.insert(t);
-            let name = ecad_electrical::devices::merge::label_of(doc, t);
-            // A terminal shows one point on several sides.
-            if let Some(x) = doc.connection_points().get(&t).filter(|_| !d.points.iter().any(|p| p.name == name)) {
-                let wired = ecad_electrical::devices::commands::point_not_used::wired;
-                let wired = doc.connection_points_of(c).any(|(o, _)| wired(doc, o) && ecad_electrical::devices::merge::label_of(doc, o) == name);
-                d.points.push(PointRow {
-                    name,
-                    takes: x.accepts.get(),
-                    role: doc.point_role(t),
-                    polarity: x.polarity,
-                    not_used: x.not_used,
-                    heading: x.heading.as_ref().map(ToString::to_string),
-                    wired,
-                });
-            }
         }
-        let Some(net) = net else {
-            d.connections.push(ConnRow { pin, wire: tr!("inspector.details.not_connected").into(), open: true, others: String::new(), on_symbol });
-            continue;
-        };
-        deps.extend(net.wires.iter().take(MAX_ROWS).map(|w| ObjectRef::Wire(*w)));
-        let open = net.wires.is_empty();
-        let wire = match ecad_model::connectivity::wiring::net_number(doc, net) {
-            Some(n) => tr!("inspector.details.wire_n", n = n.to_string()),
-            None if open => tr!("inspector.details.not_connected").into(),
-            None => "wire".into(),
-        };
-        let mut others = Vec::new();
-        let mut more = 0usize;
-        for o in net.connection_points.iter().filter(|o| **o != t) {
-            let Some(ot) = doc.connection_points().get(o) else { continue };
-            let Some(oc) = ot.device() else { continue };
-            deps.insert(ObjectRef::Device(oc));
-            // Junctions and other untagged helpers are not named.
-            let Some(tag) = ecad_electrical::devices::tags::tag_of(doc, oc) else { continue };
-            if others.len() < MAX_OTHERS {
-                others.push(format!("{tag}:{}", ot.label.as_deref().unwrap_or("?")));
-            } else {
-                more += 1;
-            }
-        }
-        let mut others = others.join(", ");
-        if more > 0 {
-            others.push_str(&format!(" +{more}"));
-        }
-        d.connections.push(ConnRow { pin, wire, open, others, on_symbol });
     }
+    for (name, points) in named {
+        let shown = points.iter().copied().find(|t| on_rep.contains(t));
+        let Some((t, x)) = shown.and_then(|t| Some((t, doc.connection_points().get(&t)?))) else { continue };
+        let (wire, goes_to) = goes(doc, &points, deps);
+        d.points.push(PointRow {
+            name,
+            takes: x.accepts.get(),
+            role: doc.point_role(t),
+            polarity: x.polarity,
+            not_used: x.not_used,
+            heading: x.heading.as_ref().map(ToString::to_string),
+            wired: points.iter().any(|p| ecad_electrical::devices::commands::point_not_used::wired(doc, *p)),
+            wire,
+            goes_to,
+        });
+    }
+    d.points.sort_by_cached_key(|p| ecad_electrical::references::devices::table::natural_key(&p.name));
     d
+}
+
+/// The wires on `points`, the sides of one point, by number, and the devices at their other ends. Where no tagged device is at
+/// one, the others on their net.
+fn goes(doc: &Document, points: &[ConnectionPointId], deps: &mut BTreeSet<ObjectRef>) -> (String, Vec<Neighbour>) {
+    let (mut numbers, mut far): (Vec<String>, Vec<ConnectionPointId>) = (Vec::new(), Vec::new());
+    for w in points.iter().flat_map(|t| doc.ends_at(*t)).map(|(w, _)| w) {
+        deps.insert(ObjectRef::Wire(w));
+        numbers.extend(ecad_electrical::wires::words::number_known(doc, w));
+        far.extend(doc.wires().get(&w).into_iter().flat_map(|x| x.ends));
+    }
+    let tagged = |t: &ConnectionPointId| {
+        let c = doc.connection_points().get(t)?.device()?;
+        Some((c, ecad_electrical::devices::tags::tag_of(doc, c)?.to_string()))
+    };
+    far.retain(|t| !points.contains(t));
+    let none = !far.iter().any(|t| tagged(t).is_some());
+    let conn = doc.connectivity();
+    for net in points.iter().filter_map(|t| conn.net(conn.net_of_connection_point(*t)?)) {
+        deps.extend(net.wires.iter().take(MAX_ROWS).map(|w| ObjectRef::Wire(*w)));
+        if numbers.is_empty() {
+            numbers.extend(ecad_model::connectivity::wiring::net_number(doc, net));
+        }
+        if none {
+            far.extend(net.connection_points.iter().filter(|t| !points.contains(t)));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    numbers.retain(|n| seen.insert(n.clone()));
+    // Junctions and other untagged helpers are not named.
+    let mut to: BTreeMap<(DeviceId, String), Vec<(ConnectionPointId, String)>> = BTreeMap::new();
+    for t in far {
+        let Some(c) = tagged(&t) else { continue };
+        let name = ecad_electrical::devices::merge::label_of(doc, t);
+        let points = to.entry(c).or_default();
+        if !points.iter().any(|(_, n)| *n == name) {
+            points.push((t, name));
+        }
+    }
+    let mut rows = Vec::new();
+    for ((c, tag), mut points) in to {
+        deps.insert(ObjectRef::Device(c));
+        points.sort_by_cached_key(|(_, n)| ecad_electrical::references::devices::table::natural_key(n));
+        // The symbol that shows the point, else any of the device's.
+        let reps: Vec<_> = doc.representations_of(ecad_model::Subject::Device(c)).collect();
+        let shows = |r: &ecad_model::Representation, t| ecad_model::connectivity::derive::shown_by(doc, r).iter().any(|(x, _)| *x == t);
+        let shown = points.first().and_then(|(t, _)| reps.iter().find(|(_, r)| shows(r, *t)));
+        let rep = shown.or(reps.first()).map(|(id, _)| *id);
+        let names: Vec<&str> = points.iter().map(|(_, n)| n.as_str()).collect();
+        rows.push(Neighbour { words: format!("{tag}:{}", names.join(", ")), rep });
+    }
+    rows.sort_by_cached_key(|r| ecad_electrical::references::devices::table::natural_key(&r.words));
+    (numbers.join(", "), rows)
 }
 
 /// The page a symbol is on (for the header of a page).

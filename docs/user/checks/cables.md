@@ -124,7 +124,7 @@ only.`
 
 **Settings.** None of its own.
 
-## Cable slash does not meet a core it shows
+## Cable line does not meet a core it shows
 
 **What it means.** The slash says the cable has a core that it no longer crosses. On paper the wire looks as if it were
 in no cable.

@@ -188,7 +188,9 @@ impl App {
         let (terminal, plc, boxed) = (self.terminal_running(), self.plc_running(), self.box_asks());
         let reference = self.reference_running();
         let cable_drawn = self.cable_asks();
-        let own = connector || wires || cable || terminal || plc || boxed || reference;
+        // While Wire asks for a typed answer, the card shows that question.
+        let wire = self.wire_running() && prompt.accept.point;
+        let own = wire || connector || wires || cable || terminal || plc || boxed || reference;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
         let in_panels = placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
@@ -209,6 +211,9 @@ impl App {
             } else if wires {
                 t.wire_set_lines(ui);
                 t.asked(ui, &prompt, &[ecad_engine::wires::multi::TURN], true);
+            } else if wire {
+                t.wire_lines(ui);
+                t.asked(ui, &prompt, crate::shell::wire_card::OWN, true);
             } else if plc {
                 // Its lines have everything the tool asks.
                 t.plc_lines(ui);

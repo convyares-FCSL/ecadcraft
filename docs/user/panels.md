@@ -19,8 +19,8 @@ Four panels, each with its own header, pin and fold:
   of all its symbols: click one to go there. A wire or another object shows its own fields here.
 - **Symbol properties**: this one drawing of the device. Its position, rotation and mirror; for each of its texts,
   whether it shows, where it sits and how big it is. The position is one box that names where the text is now
-  (`Above right`, `Auto`, or `Moved by hand` after a drag); click it to pick another place. Its connections:
-  each connection point, its wire and what else is on that wire.
+  (`Above right`, `Auto`, or `Moved by hand` after a drag); click it to pick another place. Its connection points,
+  each in one row: its label, its wire and what it goes to.
 - **Check**: the checks about what you have selected, grouped: the page's (a duplicate page number), the
   device's (a missing part) and the symbol's (an open connection point). Each finding is listed once, here
   only.

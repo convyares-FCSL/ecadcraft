@@ -6,7 +6,8 @@
 //!   drag draws a selection window; a click never leaves one following the pointer.
 //! - A plain click on a selected symbol's grip picks the symbol; it does not start stretching it.
 //!   Moving a symbol is the wheel's Move.
-//! - A click inside a symbol's body picks the symbol and not an image that lies under it.
+//! - A click inside a symbol's body picks the symbol and not an image that lies under it, nor the text of another symbol that
+//!   prints over it. A click on that text beside the body takes the text.
 //! - On a panel layout page a device, a rail, a trunking run or a cut-out is one thing: a click anywhere inside its outline
 //!   takes all of it, the one on top where several are. So does a click on its tag or name, where that lies on it; with the
 //!   thing selected, a click there takes the text, to be dragged or deleted.
@@ -63,6 +64,7 @@ impl App {
         });
         let press = ctx.input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten());
         if let Some(p) = self.shell.page_press.take() {
+            self.symbol_first(&p);
             self.panel_thing_first(p);
         }
         if let Some(at) = press.and_then(|at| self.pressed_on_page(ctx, at)) {
@@ -70,9 +72,6 @@ impl App {
         }
         self.grip_drag(ctx, shift);
         self.number_drag(ctx);
-        if let Some(at) = press {
-            self.symbol_over_image(ctx, at, shift);
-        }
         if down {
             return;
         }
@@ -140,16 +139,27 @@ impl App {
         project.read(&mut self.cad.session, |p, _| ecad_engine::pointer::pick::panel_thing_at(p, uid, &drawing, at, taken)).ok().flatten()
     }
 
-    /// The press just read at `at` took an image: the symbol whose body lies over it there is picked instead.
-    fn symbol_over_image(&mut self, ctx: &egui::Context, at: egui::Pos2, shift: bool) {
-        let Some(p) = self.pressed_on_page(ctx, at) else { return };
-        let image = self.cad.session.pick_candidates(p).first().copied().filter(|h| self.is_image(*h));
-        let Some((image, symbol)) = image.and_then(|h| Some((h, self.symbol_under(p)?))) else { return };
-        if shift {
-            // The press took the image in or out: put that back.
-            self.pick(image, true);
+    /// Where the page view took an image or another symbol's text, the symbol whose body is there is taken instead.
+    fn symbol_first(&mut self, press: &PagePress) {
+        let Some(taken) = self.cad.session.selection().into_iter().find(|h| !press.selected.contains(h)) else { return };
+        let Some(symbol) = self.symbol_under(press.at) else { return };
+        if !self.is_image(taken) && !self.text_of_another(taken, symbol) {
+            return;
         }
-        self.pick(symbol, shift);
+        // With Shift the press put it with the others: put that back.
+        self.cad.session.set_selection(press.selected.clone());
+        self.pick(symbol, press.shift);
+    }
+
+    /// Whether `text` belongs to a symbol other than `symbol` that is not drawn inside it: the texts of what stands in a box
+    /// are not the box's.
+    fn text_of_another(&mut self, text: Handle, symbol: Handle) -> bool {
+        let (Some(rep), Some(project)) = (self.symbol_of_tag(text), self.project.clone()) else { return false };
+        let of = project.read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|(_, _, own)| own));
+        let (Some(own), Ok(d)) = (of.ok().flatten(), self.cad.session.doc()) else { return false };
+        let bounds = |h: Handle| d.entity(h).map(|e| ecad_canvas::doc::entity_bounds(d, e, 0));
+        let Some(body) = bounds(symbol) else { return false };
+        !own.contains(&symbol) && !own.iter().filter_map(|h| bounds(*h)).any(|b| body.contains(b.min) && body.contains(b.max))
     }
 
     fn is_image(&self, h: Handle) -> bool {

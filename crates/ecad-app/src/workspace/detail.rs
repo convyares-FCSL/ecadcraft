@@ -52,8 +52,6 @@ pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 pub const NOTHING: &str = "Select a row to see it here.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
-/// A cross-section's unit.
-pub(crate) const MM2: &str = "mm\u{b2}";
 
 fn first<K: Copy + Ord>(t: &ecad_widgets::table::Table<K>) -> Option<K> {
     t.selection.cursor().or_else(|| t.selection.keys().iter().next().copied())
@@ -117,17 +115,12 @@ pub(crate) struct Prop {
     pub(crate) value: String,
     /// Where it comes from (`from page`, `auto`), at the right.
     pub(crate) hint: String,
-    /// Its unit (`mm²`), whether it is the key identity value (bold) and its colour swatch.
-    pub(crate) unit: &'static str,
+    /// Whether it is the key identity value (bold) and its colour swatch.
     pub(crate) bold: bool,
     pub(crate) swatch: Option<(ecad_model::palette::Color, Option<ecad_model::palette::Color>)>,
 }
 
 impl Prop {
-    pub(crate) fn unit(mut self, unit: &'static str) -> Self {
-        self.unit = unit;
-        self
-    }
     pub(crate) fn bold(mut self) -> Self {
         self.bold = true;
         self
@@ -150,7 +143,7 @@ pub(crate) fn swatch(code: &str) -> Option<(ecad_model::palette::Color, Option<e
 }
 
 pub(crate) fn read(label: impl Into<std::borrow::Cow<'static, str>>, value: impl Into<String>) -> Prop {
-    Prop { label: label.into(), value: value.into(), hint: String::new(), unit: "", bold: false, swatch: None }
+    Prop { label: label.into(), value: value.into(), hint: String::new(), bold: false, swatch: None }
 }
 
 /// What a section's last button did, in words.
@@ -197,6 +190,8 @@ pub(crate) struct Section {
     pub(crate) views: Option<crate::panels::views::Views>,
     /// An enclosure's heat, typed and worked out (drawn by [`crate::power::heat_form`]).
     pub(crate) heat: Option<crate::power::heat_form::HeatForm>,
+    /// The wire of the potential picked (drawn by [`crate::settings::potential_wire`]).
+    pub(crate) potential: Option<crate::settings::potential_wire::Panel>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
     pub(crate) note: Option<&'static str>,
@@ -724,7 +719,7 @@ fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Det
 
 /// One value row: the label, the value with no box, its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
-    let decor = ecad_widgets::control::Decor { hint: &p.hint, unit: p.unit, bold: p.bold, swatch: p.swatch };
+    let decor = ecad_widgets::control::Decor { hint: &p.hint, bold: p.bold, swatch: p.swatch, ..Default::default() };
     panel::value_row(ui, &p.label, &p.value, decor);
 }
 
@@ -777,6 +772,12 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
             store.wrote = Some(sec.title);
         }
+        if let Some(p) = &sec.potential
+            && let Some((col, value)) = p.show(ui, store, sec.title, writable)
+        {
+            out.push(Out::Potential(p.row, col, value));
+            store.wrote = Some(sec.title);
+        }
         for p in &sec.props {
             prop_row(ui, p);
         }
@@ -811,7 +812,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             }
         }
         // Heat says its own, between its fields.
-        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none()) {
+        if let Some(e) = store.refused_in(sec.title).filter(|_| sec.heat.is_none() && sec.potential.is_none()) {
             ui.add(egui::Label::new(egui::RichText::new(e).size(ui_type::SMALL.size).color(ecad_widgets::color(s.error))).wrap());
         }
         if sec.addresses
@@ -1512,6 +1513,8 @@ enum Out {
     Library,
     /// A command line to run; its refusal shows in the section it came from.
     Line(String),
+    /// A part of the wire of the potential in this row of its table, and what it was picked as.
+    Potential(usize, ecad_widgets::table::ColumnId, String),
     /// Why what was typed is no command: shown where a refusal is.
     Refused(ecad_electrical::CmdError),
     /// A slot's Identity field, by its key, and the line to run.
@@ -1800,6 +1803,13 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         match o {
             Out::Line(line) => {
                 let refusal = t.run_line(&line);
+                t.panel.devices.store.ran(refusal);
+            }
+            Out::Potential(row, col, value) => {
+                let refusal = match t.settings.potentials.commit(row, col, value) {
+                    Ok(line) => t.run_line(&line),
+                    Err(e) => Some(e.to_string()),
+                };
                 t.panel.devices.store.ran(refusal);
             }
             Out::Refused(why) => t.panel.devices.store.ran(Some(why.to_string())),

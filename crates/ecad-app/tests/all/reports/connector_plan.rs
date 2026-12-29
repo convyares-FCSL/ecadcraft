@@ -94,7 +94,8 @@ fn every_pin_is_listed_with_both_its_halves_and_opens_where_it_is_drawn() {
     h.state_mut().dialogs.reports.as_mut().unwrap().connectors.table.selection.set([key]);
     h.run_steps(4);
     assert_eq!(h.state().panel.devices.selected, Some(x));
-    assert!(h.query_by_label("-X20").is_some() && h.query_by_label("Select a row to see it here.").is_none(), "Properties has it");
+    assert_eq!(h.get_by_id("ecad.props.device.tag").accesskit_node().value().as_deref(), Some("-X20"), "Properties has it");
+    assert!(h.query_by_label("Select a row to see it here.").is_none());
     ribbon(&mut h, "Its page");
     let page = h.state().panel.active.unwrap();
     assert_eq!(doc(&mut h).pages()[&page].title.to_string(), "Pump plug");

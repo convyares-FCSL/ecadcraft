@@ -274,10 +274,6 @@ const DEVICES: &[(&str, Params)] = &[
         let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         json!({"kind": "mechanical_interlock", "devices": [f.coil, other]})
     }),
-    ("contactdescription", |c, f| {
-        let no = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
-        json!({"representation": no["representation"], "text": "Stops the pump"})
-    }),
     ("linksymbols", |c, f| {
         let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"symbols": [f.coil_rep, again["representation"]]})

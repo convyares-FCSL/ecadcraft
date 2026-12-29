@@ -138,7 +138,7 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
         // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
@@ -160,8 +160,9 @@ fn record_and_definition_hashes_are_pinned() {
         // walls with a hole in one.
         // A wire type with two sizes and every figure of one; a potential's wire type, colour, smallest size, look and test
         // pulse; the pulse a connection point expects and the one a channel gives. A PLC node's overview. The words of a type letter.
-        // Two reference arrows with no name, linked with each other, and an arrow's symbol with a slot for each of its texts.
-        ("head", "08e347b3f9e42c24a9e45bcfb28d7c5305f784fcc1bad584097ada200a0b1898"),
+        // Two reference arrows with no name, linked with each other, and a cable's reference end with where it leads. An arrow's
+        // symbol with a slot for each of its texts. How far the texts stand off, and a user field shown at one symbol.
+        ("head", "ba322d5d45558b44e5f7705f59c77a02584cdc72eccbbd427e8402a8d4a58ce3"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -176,8 +177,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 17,
-    records: "08e347b3f9e42c24a9e45bcfb28d7c5305f784fcc1bad584097ada200a0b1898",
-    snapshot: "650f51a80eabb33a90ad5399d0a2a4faaa54f921f56b33407d8313c65427177b",
+    records: "ba322d5d45558b44e5f7705f59c77a02584cdc72eccbbd427e8402a8d4a58ce3",
+    snapshot: "8263384a9d999f3fcfac0de6197bec3ea199176d3e47d8e6f1073f9c024557c3",
 };
 
 /// See [`PIN`].

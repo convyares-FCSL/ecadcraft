@@ -82,12 +82,12 @@ fn a_cable_is_made_by_two_clicks_from_the_ecad_tab() {
     let before = head(&mut h);
     common::press(&mut h, "Cable");
     h.run_steps(3);
-    assert_eq!(prompt(&h), "Specify first point of cable slash or [Cable]:");
+    assert_eq!(prompt(&h), "Specify first point of cable line or [Cable]:");
     assert!(h.state().command.text.is_empty(), "the Command field stays empty");
     // First point by a click in empty space below the wires, second typed exactly.
     let below = screen(&h, 28.0, -3.0);
     click(&mut h, below);
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:");
     let above = screen(&h, 32.0, 18.0);
     pointer_to(&mut h, above);
     let cursor = h.state().cad.canvas.cursor.unwrap();
@@ -129,7 +129,7 @@ fn a_refused_slash_keeps_the_first_point_and_esc_writes_nothing() {
     type_enter(&mut h, "40,3");
     type_enter(&mut h, "40,7");
     assert!(h.state().cad.session.running.is_some(), "refused: the command goes on");
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:");
     h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());
@@ -346,14 +346,14 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     // Leave text in the Command field to check the click clears it.
     h.state_mut().command.text = "stale text".into();
     common::press(&mut h, "Cable");
-    assert_eq!(prompt(&h), "Specify first point of cable slash or [Cable]:");
+    assert_eq!(prompt(&h), "Specify first point of cable line or [Cable]:");
     assert!(h.state().command.text.is_empty(), "the Command field is left empty");
     assert!(h.state().command_hint().is_none(), "no template note");
     assert_eq!(head(&mut h), before, "starting writes nothing");
     // First click, then the cursor at the second point: the preview (green rings, count).
     let a = screen(&h, 28.0, -3.0);
     click(&mut h, a);
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:");
     let b = screen(&h, 32.0, 18.0);
     pointer_to(&mut h, b);
     h.run_steps(3);
@@ -423,7 +423,7 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     let head1 = head(&mut h);
     click(&mut h, q);
     assert_eq!(head(&mut h), head1, "refused: nothing written");
-    assert_eq!(prompt(&h), "Specify second point of cable slash or [Undo/Cable]:", "the first point is kept");
+    assert_eq!(prompt(&h), "Specify second point of cable line or [Undo/Cable]:", "the first point is kept");
     h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());

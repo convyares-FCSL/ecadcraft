@@ -145,6 +145,13 @@ pub fn line_potential(doc: &Document, r: RouteId) -> Option<String> {
     }
 }
 
+/// The potential of the net connection point `t` is on.
+pub fn point_potential(doc: &Document, t: ConnectionPointId) -> Option<String> {
+    let conn = doc.connectivity();
+    let net = conn.net(conn.net_of_connection_point(t)?)?;
+    ecad_model::connectivity::wiring::net_potential(doc, net).name
+}
+
 /// Every line that carries potential `name` (by [`line_potential`]), in ID order; each net's potential is worked out once.
 pub fn lines_of_potential(doc: &Document, name: &str) -> Vec<RouteId> {
     let mut nets: std::collections::HashMap<ecad_model::NetKey, bool> = std::collections::HashMap::new();

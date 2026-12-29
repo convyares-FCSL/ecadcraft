@@ -63,7 +63,7 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   side; a breaker's or fuse's `1`, `3`, `5`, `7`, `L1`–`L3` and `N1` are its supply side, its `2`, `4`, `6`, `8`, `T1`–`T3` and
   `N2` its outputs, as are the numbers of a fuse bank and an electronic circuit protector. An auxiliary contact has none, whatever
   its number. A symbol of your own can say it for each point in the symbol builder ([Draw a new symbol](library.md#draw-a-new-symbol)),
-  and then every copy starts with it. Change one in **Symbol properties ▸ Connection points**, under **Side**, or with
+  and then every copy starts with it. Change one in **Symbol properties ▸ Connection points**, at **Side** in the point's opened row, or with
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Power reads the roles of these devices only; on another
   device a point set to the supply side says that it takes its supply there and gives none to a motor
   ([Checks](checks/ratings.md#rating-differs-from-its-supply)). A connector pin or a point added later has none. A breaker or a fuse with no role on

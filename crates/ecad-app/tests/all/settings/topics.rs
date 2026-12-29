@@ -241,3 +241,36 @@ fn terminals_keeps_the_saved_connector_types_and_picks_the_default_from_the_list
     assert!(saved::list(&doc(&mut h)).is_empty());
     assert_eq!(stored(&mut h), None);
 }
+
+/// The value the drop-down of `key` on Text styles shows, in `language`.
+fn text_choice(h: &mut H, language: &str, key: &str) -> String {
+    use egui_kittest::kittest::NodeT;
+    h.state_mut().language_command(&format!("ui.language {language}"));
+    h.run_steps(4);
+    h.get_by_id(&format!("{}.{key}", topic::VALUE)).accesskit_node().value().unwrap_or_default()
+}
+
+/// Settings ▸ Text styles (docs/user/styles.md, "Show and hide text"): a drop-down says its choice in words, not in the
+/// word it is stored as.
+#[test]
+fn a_text_setting_reads_as_words_in_every_language() {
+    use ecad_model::registry::Kind;
+    let (_tmp, mut h) = demo("words");
+    h.state_mut().open_settings(Section::TextStyles);
+    h.run_steps(4);
+    for e in topic::entries(Section::TextStyles) {
+        let Kind::Choice(raw) = e.kind else { continue };
+        let shown = text_choice(&mut h, "en", e.key);
+        assert!(!shown.is_empty() && !raw.contains(&shown.as_str()), "{} shows {shown:?}", e.key);
+    }
+    for (key, words) in [
+        ("text.tag.show", ["Shown", "Affiché", "Angezeigt"]),
+        ("text.tag.form", ["Tag", "Repère", "Kennzeichen"]),
+        ("text.function.show", ["Only where it differs from the page", "Seulement s'il diffère de la page", "Nur wo abweichend vom Blatt"]),
+        ("text.place.side", ["Under the description", "Sous la description", "Unter der Beschreibung"]),
+    ] {
+        for (language, want) in ["en", "fr", "de"].into_iter().zip(words) {
+            assert_eq!(text_choice(&mut h, language, key), want, "{key} in {language}");
+        }
+    }
+}

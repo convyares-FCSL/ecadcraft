@@ -367,7 +367,7 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
 pub enum WireFrom {
     /// Set by hand on the wire.
     Hand,
-    /// Its net's potential's (`From potential 24V`).
+    /// Its net's potential's (`from 24V`).
     Potential(PotentialId),
     /// That of the one potential that feeds its net, which has none of its own (`from L1, which feeds it`).
     FedBy(PotentialId),
@@ -517,7 +517,7 @@ impl WireFrom {
         use crate::checks::Sentence;
         let said = match self {
             WireFrom::Hand => return Sentence::new("{value}").with("value", value),
-            WireFrom::Potential(_) => Sentence::new("{value} (from potential {potential})"),
+            WireFrom::Potential(_) => Sentence::new("{value} (from {potential})"),
             WireFrom::FedBy(_) => Sentence::new("{value} (from {potential}, which feeds it)"),
         };
         said.with("value", value).with("potential", self.row(doc).map(|p| p.name.to_string()).unwrap_or_default())
@@ -597,23 +597,69 @@ impl WireDraws {
         let colour = own_colours.or_else(|| wired.and_then(|(p, g)| Some((p.colours.clone()?, g))));
         let cross_section = own_size.or_else(|| wired.and_then(|(p, g)| Some((p.smallest_size?, g))));
         let none = LineLook::default();
-        let look = row.map_or(&none, |p| &p.look);
-        let f = |key: &str| wire_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None));
-        let line_colour = look.line_colour.or_else(|| f("line_colour").and_then(|r| LineColour::parse(&r.text()))).unwrap_or(LineColour::Wire);
-        let line_type = match look.line_type.map(Word::word).or_else(|| f("line_type").map(|r| r.word())) {
-            Some("dashed") => "dashed",
-            Some("dashdot") => "dashdot",
-            _ => "continuous",
-        };
-        let line_weight = look.line_weight.map(|w| w.0).or_else(|| f("line_weight").map(|r| r.number())).unwrap_or(0.25);
-        let label_rule = match look.label_rule.map(Word::word).or_else(|| f("label_rule").map(|r| r.word())) {
-            None | Some("project" | "") => crate::wires::label_rule::label_rule_word(doc).to_string(),
-            Some(other) => other.to_string(),
-        };
-        // `project` (or none) takes the project's.
-        let form = look.label_form.map(Word::word).or_else(|| f("label_form").map(|r| r.word()));
-        let label_form = form.and_then(Word::parse).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
+        let line = LineShown::of(doc, wire_type.as_ref(), row.map_or(&none, |p| &p.look));
+        let LineShown { line_colour: (line_colour, _), line_type: (line_type, _), line_weight: (line_weight, _), .. } = line;
+        let (label_rule, label_form) = (line.label_rule.0, line.label_form.0);
         WireDraw { wire_type, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
+    }
+}
+
+/// Where a part of a line's look comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LookFrom {
+    /// The potential says it.
+    Potential,
+    /// The wire type, or what every wire type has until it says otherwise.
+    WireType,
+    /// The project's rule for wire labels.
+    Project,
+    /// There is no wire type: ECAD's own.
+    Builtin,
+}
+
+/// How a line is drawn and labelled, each part with where it comes from: the potential's, else the wire type's, else the
+/// project's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineShown {
+    pub line_colour: (LineColour, LookFrom),
+    /// `continuous`, `dashed`, `dashdot`.
+    pub line_type: (&'static str, LookFrom),
+    /// Millimetres.
+    pub line_weight: (f64, LookFrom),
+    /// `net`, `each` or `none`.
+    pub label_rule: (String, LookFrom),
+    pub label_form: (ecad_model::connectivity::wiring::LabelForm, LookFrom),
+}
+
+impl LineShown {
+    /// The line of a potential that says `look`, with wires of type `wire_type`.
+    pub fn of(doc: &Document, wire_type: Option<&StyleRef>, look: &LineLook) -> LineShown {
+        let of_type = |key: &str| wire_type.and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None));
+        // The potential's value, else the wire type's; none where neither says one.
+        fn first<T>(own: Option<T>, of_type: Option<T>) -> Option<(T, LookFrom)> {
+            own.map(|v| (v, LookFrom::Potential)).or_else(|| of_type.map(|v| (v, LookFrom::WireType)))
+        }
+        let line_colour = first(look.line_colour, of_type("line_colour").and_then(|r| LineColour::parse(&r.text())));
+        let line_type = first(look.line_type.map(Word::word), of_type("line_type").map(|r| r.word()));
+        let line_type = line_type.map_or(("continuous", LookFrom::Builtin), |(word, from)| match word {
+            "dashed" => ("dashed", from),
+            "dashdot" => ("dashdot", from),
+            _ => ("continuous", from),
+        });
+        let line_weight = first(look.line_weight.map(|w| w.0), of_type("line_weight").map(|r| r.number()));
+        // `project` (or none) takes the project's.
+        let rule = first(look.label_rule.map(Word::word), of_type("label_rule").map(|r| r.word())).filter(|(w, _)| !matches!(*w, "project" | ""));
+        let form = first(look.label_form.map(Word::word), of_type("label_form").map(|r| r.word()));
+        LineShown {
+            line_colour: line_colour.unwrap_or((LineColour::Wire, LookFrom::Builtin)),
+            line_type,
+            line_weight: line_weight.unwrap_or((0.25, LookFrom::Builtin)),
+            label_rule: rule
+                .map_or_else(|| (crate::wires::label_rule::label_rule_word(doc).to_string(), LookFrom::Project), |(w, from)| (w.to_string(), from)),
+            label_form: form
+                .and_then(|(w, from)| Some((Word::parse(w)?, from)))
+                .unwrap_or_else(|| (crate::defaults::wires::label_form(doc), LookFrom::Project)),
+        }
     }
 }
 

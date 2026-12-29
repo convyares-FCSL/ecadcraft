@@ -58,7 +58,7 @@ pub struct Row {
     pub at: Option<Pt>,
     /// Its place, or [`SPARE_PLACE`].
     pub place: String,
-    /// Its contact symbol's description, printed once beside that symbol's rows.
+    /// Its device's description, printed once beside its symbol's rows.
     pub description: Option<String>,
 }
 

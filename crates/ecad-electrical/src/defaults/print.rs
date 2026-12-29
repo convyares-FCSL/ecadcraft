@@ -57,7 +57,7 @@ pub static MISSING_BOX_INSET: Entry = entry("print.missing_box_inset", "Missing 
 /// How far under its coil's lower connection point (or another head's) a contact table's heading starts.
 pub static CONTACT_TABLE_GAP: Entry = entry("print.contact_table_gap", "Contact table below its coil", Kind::Length { min: 0.0, max: 100.0 });
 
-/// Whether contact tables print their contacts' descriptions (a switching device may say otherwise).
+/// Whether contact tables print their device's description beside each contact (a switching device may say otherwise).
 pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
     "print.contact_table_descriptions",
     "Contact table descriptions",

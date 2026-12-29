@@ -7,6 +7,7 @@
 //! an implementation of [`Look`] answers from the project's styles and the fonts the drawing
 //! engine has.
 
+use crate::UserFieldNo;
 use std::sync::Arc;
 
 use crate::document::sheet::{Margins, SheetSpec};
@@ -294,7 +295,7 @@ impl ShowAs {
             ShowAs::Yes => Shown::On.label(),
             ShowAs::No => Shown::Off.label(),
             ShowAs::First => Shown::First.label(),
-            ShowAs::Differs => "Where it differs",
+            ShowAs::Differs => "Only where it differs from the page",
         }
     }
 }
@@ -343,12 +344,27 @@ crate::word_enum! {
         ChannelNumber,
         /// A cable's length beside its text cable.
         CableLength,
+        /// A device's user field 1 beside its symbol.
+        #[strum(serialize = "user_1")]
+        User1,
+        /// A device's user field 2 beside its symbol.
+        #[strum(serialize = "user_2")]
+        User2,
+        /// A device's user field 3 beside its symbol.
+        #[strum(serialize = "user_3")]
+        User3,
+        /// A device's user field 4 beside its symbol.
+        #[strum(serialize = "user_4")]
+        User4,
+        /// A device's user field 5 beside its symbol.
+        #[strum(serialize = "user_5")]
+        User5,
     }
 }
 
 impl ShownText {
     /// The texts at a symbol, in the order they stand beside it, then its pin labels.
-    pub const AT_SYMBOL: [ShownText; 8] = [
+    pub const AT_SYMBOL: [ShownText; 13] = [
         ShownText::Tag,
         ShownText::Description,
         ShownText::Reference,
@@ -356,8 +372,29 @@ impl ShownText {
         ShownText::ManufacturerPartNo,
         ShownText::DeviceLocation,
         ShownText::Function,
+        ShownText::User1,
+        ShownText::User2,
+        ShownText::User3,
+        ShownText::User4,
+        ShownText::User5,
         ShownText::PointLabel,
     ];
+
+    /// The text of a device's user field `n`.
+    pub fn of_user_field(n: UserFieldNo) -> ShownText {
+        match n {
+            UserFieldNo::One => ShownText::User1,
+            UserFieldNo::Two => ShownText::User2,
+            UserFieldNo::Three => ShownText::User3,
+            UserFieldNo::Four => ShownText::User4,
+            UserFieldNo::Five => ShownText::User5,
+        }
+    }
+
+    /// The user field it prints, of one that prints a user field.
+    pub fn user_field(self) -> Option<UserFieldNo> {
+        UserFieldNo::ALL.iter().copied().find(|n| ShownText::of_user_field(*n) == self)
+    }
 
     /// The kind whose text style it is drawn in.
     pub fn kind(self) -> TextKind {
@@ -366,6 +403,7 @@ impl ShownText {
             ShownText::Description => TextKind::Description,
             ShownText::Reference => TextKind::Reference,
             ShownText::Manufacturer | ShownText::ManufacturerPartNo | ShownText::DeviceLocation | ShownText::Function => TextKind::ManufacturerPartNo,
+            ShownText::User1 | ShownText::User2 | ShownText::User3 | ShownText::User4 | ShownText::User5 => TextKind::ManufacturerPartNo,
             ShownText::PointLabel => TextKind::PointLabel,
             ShownText::ContinuationName => TextKind::ContinuationName,
             ShownText::LocationLabel => TextKind::LocationLabel,
@@ -387,6 +425,11 @@ impl ShownText {
             ShownText::Manufacturer => "manufacturer",
             ShownText::DeviceLocation => "location",
             ShownText::Function => "function",
+            ShownText::User1 => "user field 1",
+            ShownText::User2 => "user field 2",
+            ShownText::User3 => "user field 3",
+            ShownText::User4 => "user field 4",
+            ShownText::User5 => "user field 5",
             other => other.kind().words(),
         }
     }
@@ -397,6 +440,11 @@ impl ShownText {
             ShownText::Manufacturer => "Manufacturer".to_string(),
             ShownText::DeviceLocation => "Location".to_string(),
             ShownText::Function => "Function".to_string(),
+            ShownText::User1 => "User field 1".to_string(),
+            ShownText::User2 => "User field 2".to_string(),
+            ShownText::User3 => "User field 3".to_string(),
+            ShownText::User4 => "User field 4".to_string(),
+            ShownText::User5 => "User field 5".to_string(),
             other => other.kind().shown_name(),
         }
     }
@@ -434,6 +482,8 @@ pub struct SmallLines {
     pub part_number: bool,
     pub location: ShownPlace,
     pub function: ShownPlace,
+    /// The user fields, by number.
+    pub user: [bool; 5],
 }
 
 /// What a text belongs to, for [`Look::shown`]: a symbol (its representation, device and page),

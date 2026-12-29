@@ -9,7 +9,7 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
 ## Make a cable with a slash
 
 1. Press **C** (or **Cable** in Draw ▸ Home). The prompt says
-   `Specify first point of cable slash`. The tool's [card](drawing.md#the-tool-card) offers the cable: **New cable**, or one that is there already.
+   `Specify first point of cable line`. The tool's [card](drawing.md#the-tool-card) offers the cable: **New cable**, or one that is there already.
 2. Click on one side of the wires and move across them. Before the second click a ring marks each
    wire the slash takes and the intent line counts them (`-> 3 wires, 1 other object ignored`).
    Nothing is written yet.
@@ -415,7 +415,7 @@ with one core. A device with no location is not judged.
 
 Among the rows ([Checks](checks.md)): **Two cables share a tag**, **More cores used than the cable
 offers**, **Core used by two wires**, **Cables without a core count**, **Cable reference with no
-other end**, **Drain core on a cable with no shield**, **Cable slash does not meet a core it shows**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Note), a core not assigned, a core landed at one end
+other end**, **Drain core on a cable with no shield**, **Cable line does not meet a core it shows**, **Cable cores do not run between the same two places**, a cable not in the drawing yet (Note), a core not assigned, a core landed at one end
 only, a drawn end no gland type suits and a gland that does not suit its cable (with **Set gland**), and **Style not found** for a cable whose
 type is not in the project.
 

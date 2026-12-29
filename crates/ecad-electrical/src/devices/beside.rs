@@ -1,5 +1,5 @@
 //! The texts beside a symbol, one under the other: the tag, the description, the place of its coil, the manufacturer and
-//! part number, then the location and function.
+//! part number, the location and function, then the user fields.
 //!
 //! # Semantics
 //! - The places are fixed: left of a symbol whose wires run up and down, from its top down; above one whose wires run level, so
@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::devices::text_place::{self, BlockPlace};
 use crate::locations::{BoxCache, full_tag, places_beside};
-use ecad_model::look::{Look, OwnStyle, PlaceSide, RunRule, Shown, ShownPlace, ShownText, TextKind, TextSet, TextStyle, TextTarget};
+use ecad_model::UserFieldNo;
+use ecad_model::look::{Look, OwnStyle, PlaceSide, RunRule, Shown, ShownPlace, ShownText, SmallLines, TextKind, TextSet, TextStyle, TextTarget};
 use ecad_model::registry::{Scope, resolve};
 
 /// What the texts of a page's symbols read once: its location boxes, and each device's head.
@@ -87,6 +88,7 @@ pub fn shown_at(doc: &Document, rep: RepresentationId, m: &dyn Look) -> BTreeMap
             ShownText::ManufacturerPartNo => small.part_number,
             ShownText::DeviceLocation => place(small.location, location),
             ShownText::Function => place(small.function, function),
+            other if let Some(on) = user_shown(&small, other) => on,
             _ => match m.shown(doc, target, text.kind()) {
                 Shown::On => true,
                 Shown::Off => false,
@@ -156,8 +158,26 @@ pub(crate) fn lines(
             push(TextOf::LocationAndFunction, value, on);
         }
     }
+    for (n, on) in UserFieldNo::ALL.iter().copied().zip(small.user) {
+        let value = crate::user_fields::text(&device.user, n);
+        if !value.trim().is_empty() {
+            push(TextOf::User(n), value.trim().to_string(), on);
+        }
+    }
     out.sort_by_key(|l| !l.shown);
     out
+}
+
+/// Whether user field `text` is shown, of a text that is one.
+fn user_shown(small: &SmallLines, text: ShownText) -> Option<bool> {
+    let n = text.user_field()?;
+    UserFieldNo::ALL.iter().copied().zip(small.user).find(|(x, _)| *x == n).map(|(_, on)| on)
+}
+
+/// How far the block of texts of symbol `rep` of device `c` stands off it, in drawing units: its own, else the project's.
+pub(crate) fn offset(doc: &Document, c: Option<DeviceId>, rep: Option<RepresentationId>) -> f64 {
+    let at = Scope { component: c, rep, ..Scope::project() };
+    resolve(doc, &crate::defaults::text::OFFSET, at).length(doc)
 }
 
 /// Two texts on one line: those shown, or, with none shown, those there are, as a hidden line.
@@ -167,13 +187,13 @@ fn one_line(parts: [(Option<String>, bool); 2]) -> Option<(String, bool)> {
     (!words.is_empty()).then(|| (words.join(" "), on))
 }
 
-/// Where `lines` stand beside symbol `r`, placed at `pl` as `def`, and whether a person put them there. Hidden lines count
+/// Where `lines` stand beside symbol `target` (`r`), placed at `pl` as `def`, and whether a person put them there. Hidden lines count
 /// for the size only where none is shown.
 pub(crate) fn stand(
-    doc: &Document, r: &Representation, def: &Definition, pl: &Placement, lines: &[Line], m: &dyn Look,
+    doc: &Document, target: TextTarget, r: &Representation, def: &Definition, pl: &Placement, lines: &[Line], m: &dyn Look,
 ) -> Option<(BlockPlace, bool)> {
     let (lo, hi) = placed_box(def, pl)?;
-    let gap = TagSizes::of(doc, m).gap;
+    let gap = offset(doc, target.component, target.representation);
     let mine = tag_place(doc, r);
     let any = lines.iter().any(|l| l.shown);
     let sized: Vec<&Line> = lines.iter().filter(|l| l.shown || !any).collect();
@@ -233,7 +253,7 @@ pub(crate) fn place_line(
 ) -> Option<(Pt, HAlign, ecad_model::TextTurn)> {
     let (def, pl) = rep_definition(doc, r)?;
     let lines = lines(doc, target, r, Some(value), target.run == RunRule::None, read, m);
-    let (place, _) = stand(doc, r, def, &pl, &lines, m)?;
+    let (place, _) = stand(doc, target, r, def, &pl, &lines, m)?;
     let i = lines.iter().position(|l| l.of == TextOf::Reference)?;
     Some((*points(doc, &place, &lines).get(i)?, place.line_halign(), place.turn))
 }

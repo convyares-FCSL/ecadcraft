@@ -177,6 +177,11 @@ pub struct ToolStrip {
     pub intent: crate::shell::intent::Intent,
     /// Multi-wire's boxes in the tool card.
     pub(crate) wire_set: crate::shell::wire_set::Boxes,
+    /// What Wire's lines in the tool card were last read from, and whether the name of a new potential is being typed there.
+    pub(crate) wire_read: Option<crate::shell::wire_card::Read>,
+    pub(crate) wire_adding: bool,
+    /// The colour and the size typed for new wires.
+    pub(crate) wire_typed: crate::shell::wire_given::Typed,
     /// Terminal's boxes in the tool card.
     pub(crate) terminal: crate::shell::terminal_card::Boxes,
     /// The Location Box tool that runs draws for a function; and what its lines in the tool card were last read from.

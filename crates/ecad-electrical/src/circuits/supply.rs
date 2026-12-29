@@ -463,8 +463,13 @@ pub(crate) fn passed(doc: &Paths<'_>, n: NetKey) -> BTreeSet<NetKey> {
 pub(crate) fn feeding(doc: &Paths<'_>, n: NetKey) -> (BTreeSet<PotentialId>, BTreeSet<NetKey>) {
     let mut seen = BTreeSet::new();
     let named = trace_back(doc, n, Ways::Every, &mut |_| (), &mut seen);
-    let nets = named.into_iter().filter_map(|n| doc.connectivity().net(n));
-    (nets.flat_map(|net| net.potentials.keys().copied().chain(net_potential(doc, net).id)).collect(), seen)
+    (named.into_iter().flat_map(|n| potentials_on(doc, n)).collect(), seen)
+}
+
+/// Every potential on net `n` itself: more than one where a wire joins two.
+pub(crate) fn potentials_on(doc: &Document, n: NetKey) -> BTreeSet<PotentialId> {
+    let net = doc.connectivity().net(n).into_iter();
+    net.flat_map(|net| net.potentials.keys().copied().chain(net_potential(doc, net).id)).collect()
 }
 
 /// Whether the volt drop of subject `s` is checked: no line it is on, or is traced back to, is left out of the checks.

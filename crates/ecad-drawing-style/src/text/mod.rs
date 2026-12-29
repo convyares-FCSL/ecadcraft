@@ -91,6 +91,11 @@ pub fn shown_entry(text: ecad_model::look::ShownText) -> &'static Entry {
         S::ManufacturerPartNo => &d::PART_NUMBER_SHOW,
         S::DeviceLocation => &d::DEVICE_LOCATION_SHOW,
         S::Function => &d::FUNCTION_SHOW,
+        S::User1 => &d::USER_1_SHOW,
+        S::User2 => &d::USER_2_SHOW,
+        S::User3 => &d::USER_3_SHOW,
+        S::User4 => &d::USER_4_SHOW,
+        S::User5 => &d::USER_5_SHOW,
         S::PointLabel => &d::POINT_LABEL_SHOW,
         S::ContinuationName => &d::CONTINUATION_NAME_SHOW,
         S::LocationLabel => &d::LOCATION_SHOW,
@@ -314,6 +319,7 @@ pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> Sm
         part_number: flag(&d::PART_NUMBER_SHOW),
         location: place_shown(doc, target, first, &d::DEVICE_LOCATION_SHOW),
         function: place_shown(doc, target, first, &d::FUNCTION_SHOW),
+        user: [&d::USER_1_SHOW, &d::USER_2_SHOW, &d::USER_3_SHOW, &d::USER_4_SHOW, &d::USER_5_SHOW].map(flag),
     }
 }
 

@@ -409,6 +409,7 @@ pub(crate) fn fixture() -> Fixture {
     let of_symbol = f.ledger.document().representations().get(&rid).and_then(|r| f.ledger.document().items().get(r.items.first()?)).unwrap();
     let point = ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at: Pt::new(30.0, 250.0) });
     let point = ecad_model::Item::new(of_symbol.page, of_symbol.style.clone(), point);
+    let leads_point = point.clone();
     let drawn = ecad_model::Representation {
         texts: Default::default(),
         description: None,
@@ -420,10 +421,22 @@ pub(crate) fn fixture() -> Fixture {
         connection_points: Default::default(),
         locked: false,
     };
+    // A cable's reference end, with where it leads.
+    let (leads, leads_at): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
+    let of = *f.ledger.document().cables().keys().next().expect("a cable");
+    let end = ecad_model::Representation {
+        description: Some("TO PSU".parse().unwrap()),
+        subject: Subject::Cable(of),
+        form: Form::CableEnd { direction: ecad_model::objects::aid::ReferenceDirection::To, link: None },
+        role: ecad_model::Role::Reference,
+        items: vec![leads_at],
+        ..drawn.clone()
+    };
     // Two reference arrows joined with each other.
     let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
     let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
     use ecad_model::objects::aid::ReferenceDirection::{From, To};
+    let text = |object, key, value: &str| Op::SetProperty { object, key, before: None, after: Some(value.into()) };
     // The symbol of one, with a slot for each of its three texts.
     let head: DefinitionId = f.ids.fresh();
     let slots = ecad_model::SlotText::ARROW.map(|text| ecad_model::TextSlot {
@@ -445,6 +458,11 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
             Op::AddItem { id: corner, item: point },
             Op::LinkRepresentation { id: overview, rep: drawn },
+            Op::AddItem { id: leads_at, item: leads_point },
+            Op::LinkRepresentation { id: leads, rep: end },
+            // How far the texts of one symbol stand off, and a user field shown there.
+            text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.offset", rid), "4"),
+            text(ObjectRef::Device(c1), ecad_model::registry::symbol_key("text.user_1.show", rid), "yes"),
             Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
             Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
             Op::EmbedDefinition { id: head, definition: symbol },
@@ -662,7 +680,7 @@ pub(crate) fn fixture() -> Fixture {
             },
         ],
     );
-    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there, with a description.
+    // An additional main symbol of c1: its symbol drawn again, showing its point A1 there.
     let (extra_rep, extra_item): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
     let (instance, main) = {
         let doc = f.ledger.document();
@@ -684,7 +702,7 @@ pub(crate) fn fixture() -> Fixture {
                     items: vec![extra_item],
                     connection_points: [(t1[0], Pt::new(0.0, 0.0))].into_iter().collect(),
                     texts: Default::default(),
-                    description: Some("Kills supply 1".parse().unwrap()),
+                    description: None,
                     ..main
                 },
             },

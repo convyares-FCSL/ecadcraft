@@ -349,7 +349,7 @@ pub fn placement_of(doc: &Document, c: DeviceId) -> (Placement, bool) {
     }
 }
 
-/// The property key of whether a switching device's contact table prints its contacts' descriptions
+/// The property key of whether a switching device's contact table prints its device's description beside each contact
 /// (`shown`, `hidden`, or null for the project's default).
 pub const DESCRIPTIONS_KEY: &str = "contact_descriptions";
 
@@ -375,7 +375,7 @@ pub(crate) fn with_descriptions(d: &StoredDevice, who: &str, value: Option<&str>
     Ok(out)
 }
 
-/// Whether device `c`'s contact table prints its contacts' descriptions: its own setting, else the project's.
+/// Whether device `c`'s contact table prints its device's description beside each contact: its own setting, else the project's.
 pub fn descriptions_shown(doc: &Document, c: DeviceId) -> bool {
     use ecad_model::objects::devices::TableDescriptions;
     let own = match doc.devices().get(&c).map(|d| &d.device_type) {

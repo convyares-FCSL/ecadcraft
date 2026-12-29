@@ -17,7 +17,7 @@ use crate::shell::on_the_demo::{H, demo};
 const POINTS: &str = "ecad.inspector.points";
 const HEADINGS: &str = "ecad.inspector.points.heading";
 
-/// The device tagged `tag` selected by the symbol that shows its point `label`, with the Symbol card's Connection points open.
+/// The device tagged `tag` selected by the symbol that shows its point `label`, with that point's row of the Symbol card opened.
 fn points_of(h: &mut H, tag: &str, label: &str) -> DeviceId {
     h.set_size(vec2(1920.0, 1400.0));
     let d = doc(h);
@@ -33,8 +33,9 @@ fn points_of(h: &mut H, tag: &str, label: &str) -> DeviceId {
     // The ticks folded away: the points in view.
     h.state_mut().settings.inspector.folded.set_folded("texts", false, true);
     h.run_steps(5);
+    // What is set on the point, under its row.
     if h.query_by_id(&format!("{POINTS}.{label}.wires")).is_none() {
-        h.get_by_id(&inspector::section_name("points")).click();
+        h.get_by_id(&format!("{POINTS}.{label}")).click();
         h.run_steps(3);
     }
     c
@@ -58,6 +59,88 @@ fn takes(h: &mut H, label: &str, n: &str) {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
+}
+
+fn rows(h: &H) -> Vec<inspector::PointRow> {
+    h.state().settings.inspector.device.as_ref().expect("a device").points.clone()
+}
+
+/// Each point is one row, whatever the number of its wires, with the devices at their other ends: all of them and none twice.
+/// A click on one goes to it.
+#[test]
+fn each_point_is_one_row_that_names_what_it_goes_to() {
+    let (_tmp, mut h, _) = demo("point-rows");
+    let d = doc(&mut h);
+    let ends = |t: ConnectionPointId| -> std::collections::BTreeSet<String> {
+        let far = d.ends_at(t).into_iter().flat_map(|(w, _)| d.wires()[&w].ends).filter(|x| *x != t);
+        far.filter_map(|x| ecad_electrical::devices::tags::tag_of(&d, d.connection_points()[&x].device()?).map(String::from)).collect()
+    };
+    // The demo's point with the most devices on it, each side of a terminal counted by itself.
+    let reps = d.representations().iter().filter(|(_, r)| d.pages().contains_key(&r.page) && !r.connection_points.is_empty());
+    let (rep, most) = reps
+        .filter_map(|(id, r)| {
+            let Subject::Device(c) = r.subject else { return None };
+            ecad_electrical::devices::tags::tag_of(&d, c)?;
+            Some((*id, r.connection_points.keys().map(|t| ends(*t)).max_by_key(|n| n.len())?))
+        })
+        .max_by_key(|(_, n)| n.len())
+        .unwrap();
+    assert!(most.len() > 1, "a point with several devices: {most:?}");
+    h.set_size(vec2(1920.0, 1400.0));
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.state_mut().open_inspector();
+    crate::inspector::tabs::only(&mut h, Card::Symbol);
+    h.state_mut().settings.inspector.folded.set_folded("texts", false, true);
+    h.run_steps(5);
+    let all = rows(&h);
+    let head = h.state().settings.inspector.device.as_ref().unwrap().symbol_words.clone();
+    assert!(all.iter().all(|p| head.matches(p.name.as_str()).count() == 1), "read once in the header too: {head}");
+    let names: std::collections::BTreeSet<_> = all.iter().map(|p| &p.name).collect();
+    assert_eq!(names.len(), all.len(), "each point once");
+    let tags = |p: &inspector::PointRow| p.goes_to.iter().map(|n| n.words.rsplit_once(':').unwrap().0.to_string()).collect::<Vec<_>>();
+    let row = all.iter().find(|p| most.iter().all(|t| tags(p).contains(t))).unwrap_or_else(|| panic!("{most:?} in {all:?}"));
+    let once: std::collections::BTreeSet<_> = tags(row).into_iter().collect();
+    assert_eq!(once.len(), row.goes_to.len(), "none twice: {:?}", row.goes_to);
+    for (n, to) in row.goes_to.iter().enumerate() {
+        let link = h.get_by_id(&format!("{POINTS}.{}.to.{n}", row.name));
+        assert_eq!(link.accesskit_node().label().as_deref(), Some(to.words.as_str()));
+    }
+    let to = row.goes_to.iter().position(|n| n.rep.is_some_and(|r| r != rep)).expect("one that is drawn");
+    h.get_by_id(&format!("{POINTS}.{}.to.{to}", row.name)).click();
+    h.run_steps(5);
+    let tag = h.state().settings.inspector.device.as_ref().unwrap().component.and_then(|c| ecad_electrical::devices::tags::tag_of(&d, c));
+    assert_eq!(tag, Some(tags(row)[to].as_str()));
+}
+
+/// A point's label is ticked and placed in its own row, nowhere else on the card.
+#[test]
+fn a_points_label_is_ticked_in_its_row() {
+    let (_tmp, mut h, _) = demo("point-label");
+    points_of(&mut h, "-K01", "A1");
+    let texts = |h: &H| h.state().settings.inspector.texts.as_ref().unwrap().rows.clone();
+    let i = texts(&h).iter().position(|r| r.connection_point.is_some() && r.name == "A1").expect("A1's label");
+    assert!(texts(&h)[i].shown);
+    assert!(h.query_by_id(&format!("{}.{i}", inspector::POSITION)).is_some(), "its place");
+    let before = head(&mut h);
+    let tick = h.get_by_id(&format!("{}.{i}.show", inspector::POSITION));
+    assert!(tick.accesskit_node().label().is_some_and(|l| l.starts_with("A1")));
+    tick.click();
+    h.run_steps(4);
+    assert_eq!((texts(&h)[i].shown, head(&mut h)), (false, before + 1), "hidden, in one step");
+}
+
+/// A contact's labels are its own: the second contact of a relay ticks and places its 23 and 24, not the first one's 13 and 14.
+#[test]
+fn a_contacts_labels_are_its_own() {
+    let (_tmp, mut h, _) = demo("contact-labels");
+    points_of(&mut h, "-K01", "23");
+    let labels = |h: &H| h.state().settings.inspector.texts.as_ref().unwrap().rows[1..].iter().map(|r| (r.name.clone(), r.shown)).collect::<Vec<_>>();
+    assert_eq!(labels(&h), [("23".to_string(), true), ("24".to_string(), true)]);
+    h.get_by_id(&format!("{}.1.show", inspector::POSITION)).click();
+    h.run_steps(4);
+    assert_eq!(labels(&h), [("23".to_string(), false), ("24".to_string(), true)]);
+    // What a point goes to can always be gone to when it is drawn.
+    assert!(rows(&h).iter().flat_map(|p| &p.goes_to).all(|n| n.rep.is_some()), "{:?}", rows(&h));
 }
 
 fn over_count(h: &mut H) -> usize {
@@ -233,7 +316,7 @@ fn a_picture_of_a_heading_over_points() {
     run(&mut h, "zoom", json!({"mode": "window", "p1": [50, 70], "p2": [150, 125]}));
     h.run_steps(20);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("pin-headings.png"));
-    for id in ["placement", "texts", "connections"] {
+    for id in ["placement", "texts"] {
         h.state_mut().settings.inspector.folded.set_folded(id, false, true);
     }
     h.state_mut().settings.inspector.folded.set_folded("points", true, false);

@@ -1,29 +1,23 @@
 //! The Symbol level of Properties: this one drawing of the selected device. Its symbol and library update,
-//! Placement (position, rotation and mirror read from the drawing; the lock that keeps it in place; its variant), Texts (per
-//! text: shown, its position as one box that reads the stored anchor with a list to change it, and its size from
-//! the standard, with Reset to standard), Connections (each connection point drawn here, its wire and what else is
-//! on it), Connection points ([`super::points`]), the contact table under a coil, Line and colour (folded), and the checks about this symbol. With no
-//! device selected it says so in one line.
+//! Placement (position, rotation and mirror read from the drawing; the lock that keeps it in place), Texts (per
+//! text: shown, where that is set, the tag's position and the size, then how far the block stands off, with Reset to standard),
+//! the contact table under a coil, and Connection points ([`super::points`]). With no device selected it says so in one line.
 
 use ecad_drawing_style::text::shown_entry;
 use ecad_model::look::ShownText;
 use ecad_text_macros::tr;
 use ecad_widgets::control::Select;
 use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Sense, pos2, vec2};
+use eframe::egui::{self, Sense, vec2};
 
 use crate::inspector::widgets as w;
 use crate::inspector::{Cx, InspectorAction};
 
-/// The Shown column's width (its check box).
-const SHOWN_WIDTH: f32 = 30.0;
-
 /// The most the tag's position box takes of its line.
 const POSITION_WIDTH: f32 = 110.0;
 
-/// The text size box: a size such as 3.5 B and its chevron; the Size column round it.
+/// The text size box: a size such as 3.5 B and its chevron.
 const SIZE_WIDTH: f32 = 70.0;
-const SIZE_COLUMN: f32 = 64.0;
 
 /// The segmented controls' stable ids (each segment's author id is `<id>.<its text in lower case>`).
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";
@@ -34,7 +28,7 @@ pub(crate) const CONTACT_ROWS: &str = "ecad.inspector.layout.contact-rows";
 pub(crate) const MAIN_SYMBOL: &str = "ecad.inspector.symbol.main";
 /// The button that resets every text set here.
 pub(crate) const RESET_TEXTS: &str = "Reset to standard";
-/// A text's position box: `<POSITION>.<its row>` (the tag is row 0, then each labelled point), its shown box
+/// A text's position box: `<POSITION>.<its row>` (the tag is row 0, then each labelled point), a point's tick
 /// `<POSITION>.<row>.show`.
 pub const POSITION: &str = "ecad.inspector.texts";
 /// Where a text sits, in the position box's list: its default place first, then the eight anchors.
@@ -43,15 +37,13 @@ const PLACES: [Option<ecad_model::Compass8>; 9] = {
     [None, Some(C::Nw), Some(C::N), Some(C::Ne), Some(C::W), Some(C::E), Some(C::Sw), Some(C::S), Some(C::Se)]
 };
 
-/// A place's words: `Auto` (the symbol's default), `Above right`…
-/// The edit buffer of the symbol's description.
-const DESCRIPTION_EDIT: &str = "symbol.description";
 /// The edit buffers of the contact table's offset.
 const OFFSET_X: &str = "table.offset_x";
 const OFFSET_Y: &str = "table.offset_y";
 /// The stable id of the table's descriptions choice.
 const TABLE_DESCRIPTIONS: &str = "ecad.inspector.table.descriptions";
 
+/// A place's words: `Auto` (the symbol's default), `Above right`…
 pub(crate) fn place_words(c: Option<ecad_model::Compass8>) -> &'static str {
     use ecad_model::Compass8 as C;
     match c {
@@ -67,7 +59,7 @@ pub(crate) fn place_words(c: Option<ecad_model::Compass8>) -> &'static str {
     }
 }
 
-/// A slot's name on the sheet.
+/// The card of the selected symbol.
 pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
     let full = cx.full;
     let Some(d) = cx.insp.device.clone() else {
@@ -102,32 +94,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     // A contact table selected: only its own settings.
     let table = cx.insp.table;
     if !table {
-        // What this drawing is for (a contact: what it switches); the contact table prints it beside its rows.
-        if let Some(rep) = d.rep {
-            let label = tr!("cables.editor.description");
-            let buf = cx.insp.edits.entry(DESCRIPTION_EDIT).or_insert_with(|| d.symbol_description.clone());
-            let writable = cx.writable;
-            let mut done = None;
-            w::row(ui, label, |ui| {
-                let r = ecad_widgets::control::TextEntry::new(buf, label)
-                    .author_id("ecad.inspector.symbol.description")
-                    .id(egui::Id::unique(("ecad.symbol.description", rep)))
-                    .read_only(!writable)
-                    .show(ui);
-                if r.lost_focus() && buf.trim() != d.symbol_description.trim() {
-                    done = Some(buf.trim().to_string());
-                }
-            });
-            if let Some(text) = done {
-                cx.insp.edits.remove(DESCRIPTION_EDIT);
-                let text = if text.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(text) };
-                out.push(InspectorAction::RunLine(Ok(format!(
-                    "contactdescription {}",
-                    serde_json::json!({"representation": rep.hex(), "text": text})
-                ))));
-            }
-        }
-        // Placement.
         // Placement.
         w::section(ui, &mut folded, full, "placement", tr!("inspector.layout_tab.placement"), &d.place, false, |ui| {
             let why = tr!("inspector.layout_tab.read_from_the_drawing_move_rotate");
@@ -164,7 +130,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                     );
                 }
             }
-            w::read(ui, tr!("inspector.layout_tab.variant"), &d.symbol_name, "ecad.inspector.layout.variant");
             let mut locked = d.locked;
             let label = tr!("inspector.layout_tab.lock");
             let says = if d.locked { tr!("inspector.symbol.stays_where_it_is") } else { tr!("inspector.symbol.can_be_moved") };
@@ -180,9 +145,9 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 out.push(InspectorAction::RunLine(Ok(format!("locksymbols {}", serde_json::json!({"symbols": [rep.hex()], "locked": locked})))));
             }
         });
-        // Texts: each with its tick and its size, the tag's position; under the pin labels, each labelled point's own.
+        // Texts: each with its tick and its size, the tag's position.
         let insp = &mut *cx.insp;
-        let writable = cx.writable;
+        let (writable, unit) = (cx.writable, d.unit);
         let texts: Vec<ShownText> = ShownText::AT_SYMBOL.into_iter().filter(|t| insp.rows.iter().any(|r| r.key == shown_entry(*t).key)).collect();
         let of_texts = |r: &crate::inspector::Row| {
             crate::inspector::ticks::entries().any(|e| e.key == r.key)
@@ -203,10 +168,8 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                     insp.tag_form(ui, writable, out);
                 }
                 insp.own_size(ui, text, writable, out);
-                if text == ShownText::PointLabel {
-                    insp.point_labels(ui, writable, out);
-                }
             }
+            insp.offset(ui, unit, writable, out);
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let why = if here.is_empty() { Some(tr!("inspector.layout_tab.every_text_already_follows_the_standard")) } else { None };
@@ -217,34 +180,6 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 }
             });
         });
-        // Connections: each connection point drawn on this symbol.
-        let here: Vec<&crate::inspector::ConnRow> = d.connections.iter().filter(|c| c.on_symbol).collect();
-        let connected = here.iter().filter(|c| !c.open).count();
-        w::section(ui, &mut folded, full, "connections", tr!("inspector.device.connections"), &connected.to_string(), false, |ui| {
-            if here.is_empty() {
-                ui.label(w::rich(ui, tr!("inspector.device.no_connection_points"), ui_type::SMALL, w::text_3()));
-            }
-            for (i, c) in here.iter().enumerate() {
-                crate::inspector::device::connection_row(ui, c, i);
-            }
-        });
-        // Connection points: what is set on each.
-        if !d.points.is_empty() {
-            let insp = &mut *cx.insp;
-            let writable = cx.writable;
-            let polarity =
-                section.and_then(|s| s.rows.iter().find(|r| r.key == ecad_electrical::devices::polarity::HAS_POLARITY_KEY).map(|r| (s, r)));
-            let sh = &mut *cx.sh;
-            w::section(ui, &mut folded, full, "points", tr!("library.details.connection_points"), &d.points.len().to_string(), true, |ui| {
-                if let Some((s, row)) = polarity
-                    && let Some(value) = crate::inspector::points::polarity_switch(ui, row, sh.writable && row.editable)
-                    && let Some(t) = &s.target
-                {
-                    sh.edits.push((t.clone(), row.key.clone(), value.map(String::from)));
-                }
-                insp.show_points(ui, &d, writable, out);
-            });
-        }
     }
     // The contact table under a coil.
     if table {
@@ -386,19 +321,21 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             }
         });
     }
-    if !table {
-        w::section(
-            ui,
-            &mut folded,
-            full,
-            "line",
-            tr!("inspector.layout_tab.line_and_colour"),
-            tr!("inspector.layout_tab.from_the_symbol"),
-            true,
-            |ui| {
-                ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.drawn_in_the_symbol_s_own"), ui_type::SMALL, w::text_3())).wrap());
-            },
-        );
+    // Connection points: each once, with its label, its wire and what it goes to.
+    if !table && !d.points.is_empty() {
+        let insp = &mut *cx.insp;
+        let writable = cx.writable;
+        let polarity = section.and_then(|s| s.rows.iter().find(|r| r.key == ecad_electrical::devices::polarity::HAS_POLARITY_KEY).map(|r| (s, r)));
+        let sh = &mut *cx.sh;
+        w::section(ui, &mut folded, full, "points", tr!("library.details.connection_points"), &d.points.len().to_string(), false, |ui| {
+            insp.show_points(ui, &d, writable, out);
+            if let Some((s, row)) = polarity
+                && let Some(value) = crate::inspector::points::polarity_switch(ui, row, sh.writable && row.editable)
+                && let Some(t) = &s.target
+            {
+                sh.edits.push((t.clone(), row.key.clone(), value.map(String::from)));
+            }
+        });
     }
     cx.insp.folded = folded;
     cx.sh.view = view;
@@ -461,39 +398,10 @@ impl crate::inspector::Inspector {
         }
         self.refused(ui, s.key);
     }
-
-    /// Under Pin labels: each labelled point of the symbol, its own shown box and position box.
-    fn point_labels(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<InspectorAction>) {
-        let Some(st) = self.texts.clone() else { return };
-        for (i, row) in st.rows.iter().enumerate().filter(|(_, r)| r.connection_point.is_some()) {
-            ui.horizontal(|ui| {
-                ui.set_min_height(w::FIELD_H + 2.0);
-                let (r, _) = ui.allocate_exact_size(vec2((ui.available_width() * 0.3).max(40.0), w::FIELD_H), Sense::hover());
-                ui.painter().text(
-                    pos2(r.left() + space::M, r.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &row.name,
-                    w::font(ui, ui_type::SMALL),
-                    w::text_2(),
-                );
-                let mut on = row.shown;
-                let id = format!("{POSITION}.{i}.show");
-                let name = tr!("inspector.texts.show", name = row.name.clone());
-                ui.allocate_ui(vec2(SHOWN_WIDTH, w::FIELD_H), |ui| {
-                    ui.add_enabled_ui(writable, |ui| ecad_widgets::control::Toggle::new(&mut on, &name).author_id(&id).show(ui));
-                });
-                if on != row.shown {
-                    out.push(place_line(st.rep, row, None, None, Some(on)));
-                }
-                let where_w = (ui.available_width() - SIZE_COLUMN - 4.0).max(40.0);
-                position_box(ui, st.rep, i, row, where_w, writable, out);
-            });
-        }
-    }
 }
 
 /// The `textplace` run for text `row` of symbol `rep`: a new anchor, back to its default place, or shown.
-fn place_line(
+pub(super) fn place_line(
     rep: ecad_model::RepresentationId, row: &crate::inspector::TextRow, anchor: Option<ecad_model::Compass8>, reset: Option<bool>,
     shown: Option<bool>,
 ) -> InspectorAction {
@@ -522,7 +430,7 @@ fn place_line(
 /// A text's position: one box that names where it is now, read from its stored place (`Above right`, `Auto`, or
 /// `Moved by hand` after a drag away from the anchors), and lists the places to put it (its stable id
 /// `<POSITION>.<i>`).
-fn position_box(
+pub(super) fn position_box(
     ui: &mut egui::Ui, rep: ecad_model::RepresentationId, i: usize, row: &crate::inspector::TextRow, width: f32, writable: bool,
     out: &mut Vec<InspectorAction>,
 ) {

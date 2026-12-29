@@ -1032,7 +1032,7 @@ fn counts_orphans_and_duplicate_tags() {
 // ------------------------------------------------------------------ translate.rs
 
 /// Texts and tables are refused alone (rotate, mirror, erase, copy, a table part moved on its own); a whole table
-/// moves as one object (`contact_description`); they follow
+/// moves as one object (`contact_table`); they follow
 /// a rotated or mirrored coil; a copy of a coil with its table copies no derived parts.
 #[test]
 fn parts_follow_their_owner_and_are_refused_alone() {

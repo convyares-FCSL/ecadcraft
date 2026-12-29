@@ -345,13 +345,7 @@ impl<'a> Compare<'a> {
             let (was, now) = if was == now { (None, None) } else { (was, now) };
             self.push(row(Kind::Changed, thing.clone(), "symbol", was.unwrap_or_default(), now.unwrap_or_default(), marks.clone()));
         }
-        self.differ(
-            &thing,
-            "symbol description",
-            a.description.as_ref().map(ToString::to_string),
-            b.description.as_ref().map(ToString::to_string),
-            &marks,
-        );
+        self.differ(&thing, "description", a.description.as_ref().map(ToString::to_string), b.description.as_ref().map(ToString::to_string), &marks);
         if a.texts != b.texts {
             self.push(row(Kind::Moved, thing, "texts", String::new(), String::new(), marks));
         }

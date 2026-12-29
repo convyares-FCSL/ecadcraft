@@ -221,7 +221,7 @@ impl ContactTable {
 }
 
 crate::word_enum! {
-    /// Whether a contact table prints its contacts' descriptions.
+    /// Whether a contact table prints its device's description beside each contact.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum TableDescriptions {
         Shown,

@@ -1,4 +1,5 @@
 mod align_tags;
+mod drawn_under_the_pointer;
 mod dropped_on_a_line;
 mod facing;
 mod followed;

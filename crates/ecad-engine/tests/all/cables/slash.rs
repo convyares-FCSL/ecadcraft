@@ -168,9 +168,9 @@ fn the_interactive_form_records_the_json_forms_transaction() {
     let h = &mut clicks.h;
     let head = h.head();
     h.s.start("cableslash").unwrap();
-    assert_eq!(prompt(h), "Specify first point of cable slash or [Cable]:");
+    assert_eq!(prompt(h), "Specify first point of cable line or [Cable]:");
     click(h, 28.0, -3.0);
-    assert_eq!(prompt(h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(h), "Specify second point of cable line or [Undo/Cable]:");
     let cursor = Vec2::new(32.0, 18.0);
     h.s.cursor = cursor;
     let preview = h.s.preview(cursor);
@@ -196,9 +196,9 @@ fn undo_enter_esc_and_a_repeated_point_write_nothing() {
     h.s.start("cableslash").unwrap();
     click(h, 28.0, -3.0);
     click(h, 28.0, -3.0);
-    assert_eq!(prompt(h), "Specify second point of cable slash or [Undo/Cable]:", "the same point is ignored");
+    assert_eq!(prompt(h), "Specify second point of cable line or [Undo/Cable]:", "the same point is ignored");
     h.s.cmdline("U").unwrap();
-    assert_eq!(prompt(h), "Specify first point of cable slash or [Cable]:", "Undo drops the first point");
+    assert_eq!(prompt(h), "Specify first point of cable line or [Cable]:", "Undo drops the first point");
     click(h, 28.0, -3.0);
     h.s.input(Input::Enter).unwrap();
     assert!(h.s.running.is_none(), "Enter at step 2 ends the command");
@@ -352,9 +352,9 @@ fn refusals_write_nothing_and_say_why() {
     click(&mut f.h, 40.0, 3.0);
     click(&mut f.h, 40.0, 7.0);
     assert!(f.h.s.running.is_some(), "the command goes on after a refusal");
-    assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:");
     click(&mut f.h, f64::NAN, 0.0);
-    assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:");
     f.h.s.cancel();
     assert_eq!(f.h.head(), head);
     // The preview says so in red before the click.
@@ -993,19 +993,19 @@ fn interactive_refusal_keeps_the_first_point() {
     slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
     let head = f.h.head();
     f.h.s.start("cableslash").unwrap();
-    assert_eq!(prompt(&f.h), "Specify first point of cable slash or [Cable]:");
+    assert_eq!(prompt(&f.h), "Specify first point of cable line or [Cable]:");
     click_crossing(&mut f.h, 50.0, 3.0);
-    assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:");
     click_crossing(&mut f.h, 50.0, 7.0);
     assert_eq!(f.h.head(), head, "refused: nothing written");
     assert!(last_log(&f.h).contains("already in cable"), "{}", last_log(&f.h));
     assert!(f.h.s.running.is_some(), "the command goes on");
-    assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:");
     // Same first point, a second point in empty space: crosses no wires, refused, prompt stays.
     click_crossing(&mut f.h, 50.0, 4.0);
     assert_eq!(f.h.head(), head);
     assert_eq!(last_log(&f.h), "The slash crosses no wires; nothing was created.");
-    assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:");
+    assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:");
     // Esc: nothing written, command ends.
     f.h.s.input(Input::Cancel).unwrap();
     assert!(f.h.s.running.is_none());
@@ -1212,11 +1212,11 @@ fn prompt_machine_steps() {
     f.h.s.start("cableslash").unwrap();
     click_crossing(&mut f.h, 100.0, 100.0);
     f.h.s.cmdline("u").unwrap();
-    assert_eq!(prompt(&f.h), "Specify first point of cable slash or [Cable]:", "Undo drops the first point");
+    assert_eq!(prompt(&f.h), "Specify first point of cable line or [Cable]:", "Undo drops the first point");
     click_crossing(&mut f.h, 28.0, -3.0);
     let logs = f.h.s.log.len();
     click_crossing(&mut f.h, 28.0, -3.0);
-    assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:", "a repeated point is ignored");
+    assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:", "a repeated point is ignored");
     assert_eq!(f.h.s.log.len(), logs, "with no message");
     f.h.s.input(Input::Enter).unwrap();
     assert!(f.h.s.running.is_none(), "Enter at step 2 ends");
@@ -1229,7 +1229,7 @@ fn prompt_machine_steps() {
     interactive_slash(&mut f.h, (28.0, -3.0), (32.0, 18.0));
     assert_eq!(f.h.head(), head + 1);
     f.h.s.input(Input::Enter).unwrap();
-    assert_eq!(prompt(&f.h), "Specify first point of cable slash or [Cable]:", "Enter repeats cableslash");
+    assert_eq!(prompt(&f.h), "Specify first point of cable line or [Cable]:", "Enter repeats cableslash");
     f.h.s.input(Input::Cancel).unwrap();
 }
 
@@ -1411,12 +1411,12 @@ fn hostile_typed_points_and_huge_valid_coordinates() {
     for text in ["nan,0", "1e309,0", "1e13,0", "0,-1e13"] {
         let _ = f.h.s.cmdline(text);
         assert!(f.h.s.running.is_some(), "{text}: the prompt repeats");
-        assert_eq!(prompt(&f.h), "Specify first point of cable slash or [Cable]:", "{text}");
+        assert_eq!(prompt(&f.h), "Specify first point of cable line or [Cable]:", "{text}");
     }
     click_crossing(&mut f.h, 28.0, -3.0);
     for text in ["nan,0", "inf,0", "1e13,0", "@1e13,0"] {
         let _ = f.h.s.cmdline(text);
-        assert_eq!(prompt(&f.h), "Specify second point of cable slash or [Undo/Cable]:", "{text}");
+        assert_eq!(prompt(&f.h), "Specify second point of cable line or [Undo/Cable]:", "{text}");
     }
     let _ = f.h.s.input(Input::Point(Vec2::new(f64::NAN, 1.0)));
     let _ = f.h.s.input(Input::Point(Vec2::new(f64::INFINITY, 1.0)));

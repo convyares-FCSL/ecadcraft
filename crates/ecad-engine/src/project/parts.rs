@@ -165,7 +165,9 @@ pub(crate) struct Indexes {
     /// The use index of the project's list of functions and locations.
     pub(crate) designation_uses: ecad_electrical::locations::designations::Uses,
     /// The page a symbol is being placed on, filed by where its things are.
-    pub(crate) facing: crate::wires::in_line::KeptPage,
+    pub(crate) facing: crate::wires::in_line::KeptPage<ecad_electrical::wires::facing::Around>,
+    /// The page a wire is being drawn on: what it keeps clear of.
+    pub(crate) obstacles: crate::wires::in_line::KeptPage<ecad_electrical::wires::router::Obstacles>,
 }
 
 /// What a connector being built is given besides the answers to the prompts.
@@ -219,12 +221,15 @@ pub struct Defaults {
     pub(crate) last_continuation: Option<String>,
     /// The last caption given, Caption Continuations' default.
     pub(crate) last_caption: Option<String>,
-    /// The Wire tool's potential for new wires; `None` is `auto`.
+    /// The Wire tool's potential for new wires; `None` is `auto`. A name the project has no potential of is added with the
+    /// wire.
     pub wire_potential: Option<String>,
+    /// The type, colour and size the Wire tool gives new wires by hand.
+    pub wire_by_hand: ecad_electrical::wires::by_hand::ByHand,
     /// What Multi-wire draws next.
     pub multi: crate::wires::multi::Choice,
-    /// The potential chosen for a part of a set, where the project has several.
-    pub multi_chosen: ecad_electrical::wires::multi::Chosen,
+    /// The potentials picked for its wires, and what they are given by hand.
+    pub multi_given: crate::wires::multi::Given,
     /// The spacing the set begun takes from what it starts on.
     pub multi_taken: Option<f64>,
     /// What the connector builder's table and ticks say of the connector being placed; taken by the first placement.

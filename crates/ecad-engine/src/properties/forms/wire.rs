@@ -4,14 +4,18 @@ use super::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, from_cursor, in_range, pick_radius, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, capture_says, line_kind, preview_entity, ring_kind};
+use crate::pointer::preview::{
+    ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, capture_says, coloured_wire, line_kind, preview_entity, ring_kind,
+};
 use crate::wires::in_line::Meets;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
+use ecad_electrical::styles::wire::CATALOGUE;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
 use ecad_electrical::wires::ON_WIRE;
+use ecad_electrical::wires::by_hand::ByHand;
 use ecad_electrical::wires::cut_words::through_said;
 use ecad_model::Pt;
 use serde_json::{Value, json};
@@ -48,10 +52,8 @@ struct Wire {
     asking_potential: bool,
     /// Ends that meet other wires join them (the Join keyword turns it off).
     join: bool,
-    /// Asking for the wire type of new wires, and the one chosen
-    /// for this run of the tool (`None`: auto, from the potential).
+    /// Asking for the wire type of new wires.
     asking_wire_type: bool,
-    wire_type: Option<String>,
 }
 
 /// Where a click lands: the place, its connection point, and whether it is on another wire that the end joins.
@@ -74,6 +76,22 @@ fn quiet_on(p: &crate::project::Project, page: ecad_model::PageId) -> Vec<Pt> {
 fn wire_potential(s: &Session) -> Option<String> {
     read(s, |p, _| Ok(p.defaults.wire_potential.clone())).ok().flatten()
 }
+
+/// What the Wire tool gives new wires by hand.
+fn by_hand(s: &Session) -> ByHand {
+    read(s, |p, _| Ok(p.defaults.wire_by_hand.clone())).unwrap_or_default()
+}
+
+/// The name of the wire type given by hand; `auto` with none.
+fn type_name(s: &Session) -> String {
+    let id = by_hand(s).wire_type;
+    let name = id.and_then(|id| read(s, |p, _| Ok(ecad_model::registry::styles::name(p.ledger.document(), &CATALOGUE, &id))).ok());
+    name.unwrap_or_else(|| "auto".into())
+}
+
+/// Said of a line that has no wire yet to keep what is given by hand on.
+pub(crate) const NOT_KEPT: &str =
+    "The wire type, colour or size by hand is not kept on a line with an open end: set it in Properties once the line joins two points.";
 
 impl Wire {
     /// Whether `target` is on the symbol the last wire ended on, while the tool goes on from there: a wire to it would run
@@ -124,8 +142,15 @@ impl Wire {
         if !self.join {
             params["join"] = json!(false);
         }
-        if let Some(c) = &self.wire_type {
-            params["wire_type"] = json!(c);
+        let by_hand = by_hand(s);
+        for (key, value) in [
+            ("wire_type", by_hand.wire_type.as_ref().map(ecad_model::StyleRef::text)),
+            ("colour", by_hand.colours.as_ref().map(ToString::to_string)),
+            ("size", by_hand.size.map(|x| x.to_string())),
+        ] {
+            if let Some(v) = value {
+                params[key] = json!(v);
+            }
         }
         // A refusal draws nothing; the tool keeps its points, so the user can
         // type J and finish.
@@ -169,6 +194,9 @@ impl Wire {
             })
             .collect();
         s.echo(format!("Wire {number} drawn; {}.", outcome.join(", ")));
+        if !by_hand.is_empty() && r.get("wire").is_none_or(Value::is_null) {
+            s.echo(NOT_KEPT);
+        }
         let through: ecad_electrical::wires::commands::through::Through = serde_json::from_value(r).unwrap_or_default();
         through_said(&through).into_iter().for_each(|m| s.echo(m));
         // The tool stays on for the next wire until Esc.
@@ -195,9 +223,9 @@ impl Wire {
         let bodies = read(s, |p, page| {
             let doc = p.ledger.document();
             let body = |t: Option<ecad_model::ConnectionPointId>| t.and_then(|t| ecad_electrical::wires::placing::body_of(doc, page, t));
-            Ok((body(start), body(target), ecad_electrical::wires::router::Obstacles::of_page(doc, page)))
+            Ok((body(start), body(target), p.obstacles(page)))
         });
-        let (start, end, o) = bodies.unwrap_or((None, None, ecad_electrical::wires::router::Obstacles::default()));
+        let (start, end, o) = bodies.unwrap_or_default();
         // A leg drawn straight is kept as drawn unless it lies along a wire already there.
         let lined_up = (last.x - to.x).abs() < 1e-9 || (last.y - to.y).abs() < 1e-9;
         if lined_up && ecad_electrical::wires::router::straight_clear(last, to, &o) {
@@ -218,18 +246,20 @@ impl Wire {
             };
             self.asking_wire_type = false;
             if choice.eq_ignore_ascii_case("auto") || choice.is_empty() {
-                self.wire_type = None;
+                on_project(s, |p, _, _| {
+                    p.defaults.wire_by_hand.wire_type = None;
+                    Ok(())
+                })?;
                 s.echo("New wires: wire type auto (from their potential).");
                 return Ok(Step::Continue);
             }
-            let id = read(s, |p, _| {
-                ecad_electrical::styles::find(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &choice).map_err(ProjectError::from)
-            })
-            .map_err(other)?;
-            let name = read(s, |p, _| Ok(ecad_model::registry::styles::name(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &id)))
-                .unwrap_or_default();
-            self.wire_type = Some(id.text());
-            s.echo(format!("New wires: wire type {name}."));
+            let id =
+                read(s, |p, _| ecad_electrical::styles::find(p.ledger.document(), &CATALOGUE, &choice).map_err(ProjectError::from)).map_err(other)?;
+            on_project(s, |p, _, _| {
+                p.defaults.wire_by_hand.wire_type = Some(id);
+                Ok(())
+            })?;
+            s.echo(format!("New wires: wire type {}.", type_name(s)));
             return Ok(Step::Continue);
         }
         if self.asking_potential {
@@ -394,6 +424,23 @@ impl Wire {
         Some(before.chain([run.start]).chain(run.corners).chain([run.end]).collect())
     }
 
+    /// The line with its next click at `cursor`, as the legs of a band where its colour is not known, or in its colours: those
+    /// by hand, else those of its potential or of the net it starts on.
+    fn drawn(&self, s: &Session, cursor: Vec2) -> Result<Vec<Entity>, Vec<Pt>> {
+        if self.points.is_empty() {
+            return Err(Vec::new());
+        }
+        let path = if in_range(cursor) { self.path(s, cursor).unwrap_or_default() } else { self.points.clone() };
+        let coloured = read(s, |p, _| {
+            let doc = p.ledger.document();
+            let own = p.defaults.wire_potential.clone();
+            let potential = own.or_else(|| ecad_electrical::wires::joining::point_potential(doc, self.first_point?));
+            let colours = p.defaults.wire_by_hand.colours_on(doc, potential.as_deref());
+            Ok(colours.and_then(|c| coloured_wire(s, &path, &c, p.display.sheet)))
+        });
+        coloured.ok().flatten().ok_or(path)
+    }
+
     /// The symbols the line runs through with its next click at `cursor`.
     fn through(&self, s: &Session, cursor: Vec2) -> Option<Meets> {
         let path = self.path(s, cursor)?;
@@ -423,11 +470,11 @@ impl Interactive for Wire {
         if self.asking_wire_type {
             let names = read(s, |p, _| {
                 let doc = p.ledger.document();
-                Ok(ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect::<Vec<_>>())
+                Ok(ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().map(|r| r.name).collect::<Vec<_>>())
             });
             // Whole names to pick from: `auto` is no option with a short form, which a type could be called.
             let offered = std::iter::once("auto".to_string()).chain(names.unwrap_or_default()).collect();
-            return Prompt::new("Wire type for new wires", Accept::TEXT).offer(offered).default("auto");
+            return Prompt::new("Wire type for new wires", Accept::TEXT).offer(offered).default(type_name(s));
         }
         if self.asking_potential {
             let names = read(s, |p, _| Ok(crate::wires::commands::potential_choices(p))).unwrap_or_default();
@@ -490,12 +537,8 @@ impl Interactive for Wire {
     }
     /// The wire so far, and the rubber band to the cursor (or to the connection point it captures), in orthogonal legs.
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        let legs = |path: &[Pt]| path.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))).collect();
-        if self.points.is_empty() || !in_range(cursor) {
-            return legs(&self.points);
-        }
-        // Where the click would start a wire there is no run to it.
-        self.path(s, cursor).map(|path| legs(&path)).unwrap_or_default()
+        let path = self.drawn(s, cursor).err().unwrap_or_default();
+        path.windows(2).filter_map(|w| Some(line_kind(*w.first()?, *w.get(1)?))).collect()
     }
     /// Why the line can't be wired to a symbol it runs through, else the name of the connection point, or how the line meets the
     /// wire, that a click would land on, else the symbol it runs through.
@@ -510,7 +553,8 @@ impl Interactive for Wire {
     /// attaches.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let captured = capture_at(s, cursor);
-        let mut out = captured.as_ref().map(|c| capture_preview(s, c, ATTACHED_ACI)).unwrap_or_default();
+        let mut out = self.drawn(s, cursor).unwrap_or_default();
+        out.extend(captured.as_ref().map(|c| capture_preview(s, c, ATTACHED_ACI)).unwrap_or_default());
         out.extend(self.through(s, cursor).map(|m| m.shown(s)).unwrap_or_default());
         if captured.is_none()
             && let (Some(px), Some((at, _, refused))) = (pixel(s), self.meets(s, cursor))

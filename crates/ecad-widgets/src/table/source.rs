@@ -428,6 +428,11 @@ pub trait TableSource {
         None
     }
 
+    /// Whether this cell of an [`Editor::Pick`] column that shows a colour is picked here; false leaves it read.
+    fn is_picked_here(&self, _key: Self::Key, _col: ColumnId) -> bool {
+        true
+    }
+
     /// What an [`Editor::Pick`] cell offers.
     fn picks(&self, _key: Self::Key, _col: ColumnId) -> crate::pick::PickList {
         crate::pick::PickList::default()
