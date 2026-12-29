@@ -284,7 +284,8 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
 pub(super) use crate::objects::user::UserValues as UserFields;
 
 /// Merge a device's type: a PLC node's and slot's fields one by one, and a terminal strip's items and jumper bars
-/// (`strips`), when all three keep the same group (a node is shown by its tag); otherwise the type whole.
+/// (`strips`), when all three keep the same group (a node is shown by its tag); otherwise the type whole. A comparison
+/// lists each value of a type by itself (`device_types`).
 pub(super) fn merge_device_type(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, docs: &[&Document], a: &crate::DeviceType, t: &crate::DeviceType, s: &crate::DeviceType,
 ) -> crate::DeviceType {
@@ -395,6 +396,10 @@ pub(super) fn merge_device_type(
             start: field(ctx, obj, "plc.address.start", format!("{what} · first input and output byte"), &a.start, &t.start, &s.start, &starts_words),
         }),
         (T::TerminalStrip(a), T::TerminalStrip(t), T::TerminalStrip(s)) => T::TerminalStrip(super::strips::merge_strip(ctx, obj, what, a, t, s)),
+        (_, t, s) if ctx.comparing && t.group() == s.group() => {
+            super::device_types::compare(ctx, obj, what, t, s);
+            t.clone()
+        }
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }
 }

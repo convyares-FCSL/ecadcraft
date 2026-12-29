@@ -3,6 +3,8 @@
 //!
 //! Each record is written here with a value in every field. A field added to one stops its test until it has a value
 //! here too: the test compares the fields the record has with those written.
+//!
+//! In the same way, no comparison hides one: each value of a device's type that differs is listed with what it was and is.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -12,6 +14,7 @@ use std::fmt::Debug;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 
+use super::compare::fields_between;
 use super::conflicts::merge_objects;
 use super::state::{Ctx, Inputs, Obj, RuleError, Scope};
 use crate::connectivity::wiring::PotentialDef;
@@ -135,6 +138,13 @@ fn part_line() -> Value {
         "datasheet": "https://example.com/d", "link": "https://example.com/l", "qty": "2", "unit": "m", "pack_size": [5],
         "on_bom": "consumables", "stock_length": "6", "contacts": [{"poles": {"count": 1}, "kind": "no"}]
     })
+}
+
+/// The part of a connector's half: counted in pieces, with no stock length.
+fn part_line_in_pieces() -> Value {
+    let mut p = part_line();
+    p.as_object_mut().unwrap().insert("unit".into(), json!("each"));
+    p
 }
 
 fn sheet() -> Value {
@@ -603,4 +613,181 @@ fn the_project_its_settings_and_its_standard() {
         get: |d| d.standard.as_ref().unwrap(),
     }
     .check();
+}
+
+/// A comparison lists each value of a device's type that differs, with what it was and what it is, whichever way round:
+/// from `unset`, each field of `set` is changed on its own.
+fn each_is_listed<T: DeserializeOwned + Debug>(unset: Value, set: Value, of: fn(T) -> DeviceType) {
+    let read = |v: &Map<String, Value>| -> T { serde_json::from_value(Value::Object(v.clone())).unwrap_or_else(|e| panic!("{e}: {v:?}")) };
+    let (unset, set) = (unset.as_object().unwrap(), set.as_object().unwrap());
+    let full = read(set);
+    assert_eq!(fields_of(&full).len(), set.len(), "a value for every field: it has {:?}", fields_of(&full));
+    let document = |v: &Map<String, Value>| {
+        let mut d = Document::default();
+        put_type(&mut d, of(read(v)));
+        d
+    };
+    let before = document(unset);
+    for (field, value) in set {
+        assert_ne!(unset.get(field), Some(value), "{field} has a value of its own");
+        let mut v = unset.clone();
+        v.insert(field.clone(), value.clone());
+        let after = document(&v);
+        for (from, to) in [(&before, &after), (&after, &before)] {
+            let rows = fields_between(from, to, &[Obj::Device(DeviceId(ID))]);
+            assert!(!rows.is_empty(), "{field} is listed");
+            for r in rows {
+                assert_ne!(r.was, r.now, "{field} says what it was and is: {r:?}");
+            }
+        }
+    }
+}
+
+fn contacts() -> Value {
+    json!([{"poles": {"count": 1}, "kind": "no"}])
+}
+
+fn volts() -> Value {
+    json!({"volts": 400.0, "current": "ac"})
+}
+
+fn fuse() -> Value {
+    json!({"rated_current": 4.0, "class": "gg", "size": "10x38", "breaking": 50.0, "rated_voltage": volts()})
+}
+
+#[test]
+fn a_comparison_lists_each_value_of_a_protective_device() {
+    use crate::objects::devices::Protection as P;
+    use crate::objects::devices::protection::{Breaker, ElectronicProtector, Fuse, FuseBank, MotorBreaker, Overload, Rcbo, Rcd, SingleFuse};
+    let range = json!({"low": 4.0, "high": 6.3});
+    each_is_listed(unset::<Fuse>(), fuse(), |rating: Fuse| DeviceType::Protection(P::Fuse(SingleFuse { rating, serves: None })));
+    each_is_listed(unset::<Fuse>(), fuse(), |f: Fuse| {
+        DeviceType::Protection(P::FuseBank(FuseBank { ways: 2, outputs: [(2, f)].into(), ..FuseBank::default() }))
+    });
+    each_is_listed(unset::<SingleFuse>(), json!({"rating": fuse(), "serves": "Valves"}), |f| DeviceType::Protection(P::FuseTerminalBlock(f)));
+    each_is_listed(
+        json!({"ways": 2}),
+        json!({"ways": 3, "outputs": {"1": fuse()}, "serves": {"1": "Valves"}, "marks": {"1": "F01"}}),
+        |b: FuseBank| DeviceType::Protection(P::FuseBank(b)),
+    );
+    each_is_listed(
+        unset::<Breaker>(),
+        json!({"rated_current": 16.0, "curve": "c", "breaking": 6.0, "poles": "2p", "rated_voltage": volts(), "contacts": contacts()}),
+        |b| DeviceType::Protection(P::Mcb(b)),
+    );
+    each_is_listed(
+        unset::<Rcd>(),
+        json!({"rated_current": 25.0, "residual": 30.0, "residual_type": "a", "conditional_short_circuit": 10.0, "poles": "2p", "rated_voltage": volts(),
+            "contacts": contacts()}),
+        |r| DeviceType::Protection(P::Rcd(r)),
+    );
+    each_is_listed(
+        unset::<Rcbo>(),
+        json!({"rated_current": 16.0, "curve": "c", "residual": 30.0, "residual_type": "a", "breaking": 6.0, "poles": "2p", "rated_voltage": volts(),
+            "contacts": contacts()}),
+        |r| DeviceType::Protection(P::Rcbo(r)),
+    );
+    each_is_listed(
+        unset::<MotorBreaker>(),
+        json!({"rated_current": 6.3, "current_range": range, "trip_class": "class10", "breaking": 50.0, "poles": "3p", "rated_voltage": volts(),
+            "contacts": contacts()}),
+        |b| DeviceType::Protection(P::MotorBreaker(b)),
+    );
+    each_is_listed(unset::<Overload>(), json!({"current_range": range, "trip_class": "class10", "contacts": contacts()}), |o| {
+        DeviceType::Protection(P::Overload(o))
+    });
+    each_is_listed(
+        json!({"channels": 2}),
+        json!({"channels": 4, "settings": {"1": 4.0}, "current_range": range, "poles": "1p", "rated_voltage": volts(), "contacts": contacts()}),
+        |p: ElectronicProtector| DeviceType::Protection(P::ElectronicProtector(p)),
+    );
+}
+
+#[test]
+fn a_comparison_lists_each_value_of_a_motor_a_load_and_what_feeds_them() {
+    use crate::objects::devices::power_supply::{Psu, Transformer};
+    use crate::objects::devices::{Busbar, Load, Motor, PowerSupply};
+    each_is_listed(
+        unset::<Motor>(),
+        json!({"kind": "dc", "rated_power": 2200.0, "rated_voltage": 400.0, "rated_current": 4.9, "rated_frequency": 50.0, "rated_speed": 1450.0,
+            "power_factor": 0.8, "efficiency": 85.0, "efficiency_class": "ie3", "connection": "delta", "duty": "s1", "insulation_class": "f",
+            "ip_rating": "IP55", "starting": "vfd"}),
+        DeviceType::Motor,
+    );
+    each_is_listed(
+        unset::<Load>(),
+        json!({"rated_power": 500.0, "rated_voltage": volts(), "rated_current": 2.0, "phases": "single"}),
+        DeviceType::Load,
+    );
+    each_is_listed(
+        unset::<Psu>(),
+        json!({"input": volts(), "output": {"volts": 24.0, "current": "dc"}, "output_current": 10.0, "output_power": 240.0, "rated_frequency": 50.0,
+            "input_current": 1.2, "efficiency": 92.0}),
+        |p| DeviceType::PowerSupply(PowerSupply::Psu(p)),
+    );
+    each_is_listed(
+        unset::<Transformer>(),
+        json!({"input": volts(), "output": {"volts": 230.0, "current": "ac"}, "rated_power": 250.0, "output_current": 1.1, "phases": "single",
+            "rated_frequency": 50.0, "impedance_voltage": 4.0}),
+        |t| DeviceType::PowerSupply(PowerSupply::Transformer(t)),
+    );
+    each_is_listed(unset::<Busbar>(), json!({"poles": "3p", "rated_current": 63.0}), DeviceType::Busbar);
+}
+
+#[test]
+fn a_comparison_lists_each_value_of_a_switch_a_sensor_a_lamp_and_a_connector() {
+    use crate::objects::devices::switching::{Control, Operator};
+    use crate::objects::devices::{Connector, Indicator, Sensor, Switching};
+    each_is_listed(unset::<Control>(), json!({"voltage": {"volts": 24.0, "current": "dc"}, "power": 3.0}), |c| {
+        DeviceType::Switching(Switching { operator: Operator::Coil(c), ..Switching::default() })
+    });
+    each_is_listed(
+        json!({"operator": {"coil": {}}}),
+        json!({"operator": {"solid_state": {}}, "ac3_current": 9.0, "ac3_power": 4000.0, "operational_voltage": 400.0, "thermal_current": 25.0,
+            "insulation_voltage": 690.0, "contacts": contacts(), "contact_table": {"at": {"dx": 5.0, "dy": -10.0}},
+            "contact_table_descriptions": "shown", "contact_table_rows": "all"}),
+        DeviceType::Switching,
+    );
+    each_is_listed(
+        unset::<Sensor>(),
+        json!({"sensing": "pressure", "output": "npn", "signal": {"analog_in": "current_4_to_20"}, "range": {"min": 0.0, "max": 10.0, "unit": "bar"},
+            "safety": "safety", "supply": {"volts": 24.0, "current": "dc"}, "contacts": contacts(), "output_current": 0.2, "no_load_current": 15.0,
+            "ip_rating": "IP67"}),
+        |s| DeviceType::Sensor(Box::new(s)),
+    );
+    each_is_listed(
+        unset::<Indicator>(),
+        json!({"signal": "flashing", "colour": "red", "rated_voltage": volts(), "power": 2.0, "rated_current": 20.0, "ip_rating": "IP65"}),
+        DeviceType::Indicator,
+    );
+    each_is_listed(
+        unset::<Connector>(),
+        json!({"family": "m12", "pins": 4, "pin_names": ["1", "2"], "pin_descriptions": {"1": "24 V"}, "socket": part_line_in_pieces(),
+            "plug": part_line_in_pieces(), "mating": true, "rated_current": 4.0, "rated_voltage": 250.0, "ip_rating": "IP67", "cross_section_max": 0.75}),
+        |c| DeviceType::Connector(Box::new(c)),
+    );
+    // Each half is a part, listed field by field.
+    each_is_listed(json!({}), part_line_in_pieces(), |plug: PartLine| DeviceType::Connector(Box::new(Connector { plug, ..Connector::default() })));
+}
+
+/// A device that became another of its group says what it was and is, beside the values that came with it.
+#[test]
+fn a_comparison_says_what_a_device_was_and_is() {
+    let of = |t: Value| {
+        let mut d = Document::default();
+        put_type(&mut d, serde_json::from_value(t).unwrap());
+        d
+    };
+    let said = |from: Value, to: Value| -> Vec<(String, Option<String>, Option<String>)> {
+        fields_between(&of(from), &of(to), &[Obj::Device(DeviceId(ID))]).into_iter().map(|r| (r.field, r.was, r.now)).collect()
+    };
+    let row = |field: &str, was: &str, now: &str| {
+        (field.to_string(), (!was.is_empty()).then(|| was.to_string()), (!now.is_empty()).then(|| now.to_string()))
+    };
+    let breaker = |low: f64, high: f64| json!({"protection": {"motor_breaker": {"current_range": {"low": low, "high": high}, "poles": "3p"}}});
+    assert_eq!(said(breaker(2.5, 4.0), breaker(4.0, 6.3)), [row("Current setting range", "2.5–4 A", "4–6.3 A")]);
+    let mcb = json!({"protection": {"mcb": {"rated_current": 16.0}}});
+    let rcbo = json!({"protection": {"rcbo": {"rated_current": 16.0, "residual": 30.0}}});
+    assert_eq!(said(mcb.clone(), rcbo), [row("type", "MCB", "RCBO"), row("Residual current", "", "30 mA")]);
+    assert_eq!(said(mcb, json!({"load": {}})), [row("type", "Protection", "Load")]);
 }

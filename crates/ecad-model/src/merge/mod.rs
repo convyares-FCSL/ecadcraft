@@ -42,6 +42,7 @@
 pub mod apply;
 pub mod compare;
 mod conflicts;
+mod device_types;
 #[cfg(test)]
 mod every_field;
 pub(crate) mod fields;

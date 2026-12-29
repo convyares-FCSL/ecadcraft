@@ -721,6 +721,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in (manufacturer, supplier, description, pack sizes, links); filtered by poles, contact, standard and manufacturer. What is typed on a device is its override, and blank is as the part says | **Library ▸ Parts** lists the parts the project uses | Owner |
 | SYM-11 | A part sets its device's ratings and size, terminal types and PLC channels included, and a check shows a typed value that differs ([brief](briefs/README.md)) | Not built | Owner |
 | REP-31 | A report of your own (its data, columns, headings, filter, sort and group) kept in a library and used in other projects | A report belongs to its project | Owner |
+| REP-33 ✓ | Comparing two revisions names every value of a device that changed, with what it was and what it is: a breaker's poles, current, curve and breaking capacity, a coil's voltage, a motor's power, a connector's pins | Built: a changed value was listed as "Type", with nothing under Was and Now | Use |
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |
 | SYM-17 | Cordsets: a cable with its connectors as one part | Not built | Owner |
