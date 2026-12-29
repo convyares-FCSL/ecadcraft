@@ -27,6 +27,7 @@ fn of_a_net(kind: Kind) -> bool {
         Kind::JoinsPotentials
             | Kind::PotentialsToCheck
             | Kind::MixedPotentials
+            | Kind::NeutralEarth
             | Kind::TwoFixed
             | Kind::SharedNumber
             | Kind::SinglePoint

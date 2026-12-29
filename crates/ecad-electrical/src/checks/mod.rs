@@ -29,6 +29,7 @@
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
 //! | a device link made or removed; a symbol of a device | also the devices linked to it and its sub-parts, whose contacts its coil may work |
 //! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table), or the default `wiring.minimum_sizes` | every net (rare and explicit) |
+//! | `SetProjectSettings` marking the neutral and earth bond, or that point made or deleted | the nets with neutral on earth, and those of the marked points |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
@@ -168,6 +169,9 @@ pub enum Fix {
     MoveTable(DeviceId),
     /// **Make main symbol**: `mainsymbol` on this additional main symbol.
     MainSymbol(ecad_model::RepresentationId),
+    /// **This is the bond**: mark this connection point as the project's neutral and earth bond (`wiresettings
+    /// neutral_earth_bond`).
+    MarkBond(ConnectionPointId),
     /// **Renumber…** opens this page's number field.
     RenumberPage(PageId),
     /// **Move to next free** (the level drawn twice, to the next position of its type
@@ -315,6 +319,8 @@ impl Check {
             Kind::ConnectorPinTwice
             | Kind::NothingWorksIt
             | Kind::SecondCoil
+            | Kind::CoilOpen
+            | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
@@ -702,6 +708,8 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
+    /// The neutral and earth bond: every net with a row about neutral on earth.
+    bond: bool,
     /// The enclosures to look into again for what meets with the door shut (`crate::panel::checks::in_depth`).
     in_depth: BTreeSet<ecad_model::EnclosureId>,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
@@ -730,6 +738,7 @@ impl Scope {
     pub fn extend(&mut self, other: Scope) {
         self.all |= other.all;
         self.relocate |= other.relocate;
+        self.bond |= other.bond;
         self.nodes.extend(other.nodes);
         self.old_nets.extend(other.old_nets);
         self.numbers.extend(other.numbers);
@@ -865,6 +874,7 @@ impl Scope {
             // Added, removed, or both (a relabel).
             Effect::ConnectionPoint { id, before, after } => {
                 self.connection_points.insert(*id);
+                self.bond |= doc.settings().wiring.neutral_earth_bond == Some(*id) && before.is_some() != after.is_some();
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 self.node(doc, Node::ConnectionPoint(*id));
                 self.wires.extend(doc.ends_at(*id).into_iter().map(|(w, _)| w));
@@ -1037,6 +1047,12 @@ impl Scope {
                     self.devices.extend(crate::references::devices::read::placed_tables(doc));
                 }
                 let (b, a) = (&before.wiring, &after.wiring);
+                if b.neutral_earth_bond != a.neutral_earth_bond {
+                    self.bond = true;
+                    for t in b.neutral_earth_bond.iter().chain(&a.neutral_earth_bond) {
+                        self.node(doc, Node::ConnectionPoint(*t));
+                    }
+                }
                 if b.scheme != a.scheme || b.digits != a.digits || b.unclassified_prefix != a.unclassified_prefix || b.potentials != a.potentials {
                     self.all = true;
                 } else if before.sheet != after.sheet

@@ -603,6 +603,7 @@ Stored as `WiringSettings`.
 | Numbering: scheme, digits, one number for a net or for each wire | `scheme`, `digits`, `number_by` | typed | no |
 | Prefix of a wire with no potential | `unclassified_prefix` | typed | no |
 | Potentials | `potentials` | typed | no |
+| The connection point where neutral and earth are joined on purpose | `neutral_earth_bond` | typed | no |
 | Wire labels: how colours are written, height, which wires have one, the shortest wire that has | `colour_style`, `label_height`, `label_rule`, `label_min_length` | typed | no |
 
 ### Potential
@@ -616,7 +617,7 @@ Stored as `PotentialDef`.
 | Description | `description` | typed | no |
 | Number prefix, and whether its wires are counted | `prefix`, `numbered` | typed | no |
 | Supply, or that it follows the incoming one | `supply`, `follows_incoming` | typed | no |
-| Kind: line, return or earth | `kind` | typed | no |
+| Kind: line, neutral, return or earth | `kind` | typed | no |
 | The device that feeds it | `fed_by` | typed | no |
 | What its own supply is protected at | `protected_at` | typed | no |
 | Smallest size of its panel wires | `minimum_size` | typed | no |

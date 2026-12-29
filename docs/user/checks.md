@@ -181,6 +181,7 @@ right**: each topic says what it does not see.
 | --- | --- | --- |
 | [Load with both sides on one net](checks/wiring.md#load-with-both-sides-on-one-net) | `load-shorted` | Error |
 | [Contact with both sides on one net](checks/wiring.md#contact-with-both-sides-on-one-net) | `contact-bypassed` | Warning |
+| [Coil with one side open](checks/wiring.md#coil-with-one-side-open) | `coil-open` | Warning |
 | [Supply that goes nowhere](checks/wiring.md#supply-that-goes-nowhere) | `supply-dead-end` | Warning |
 | [Supply with its outputs joined](checks/wiring.md#supply-with-its-outputs-joined) | `supply-shorted` | Error |
 | [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
@@ -192,6 +193,7 @@ right**: each topic says what it does not see.
 | --- | --- | --- |
 | [Net joins two potentials](checks/nets.md#net-joins-two-potentials) | `joins-potentials` | Error |
 | [Potentials joined that may be one supply](checks/nets.md#potentials-joined-that-may-be-one-supply) | `potentials-to-check` | Warning |
+| [Neutral joined to earth](checks/nets.md#neutral-joined-to-earth) | `neutral-earth` | Warning |
 | [Two nets share a number](checks/nets.md#two-nets-share-a-number) | `shared-number` | Error |
 | [One net, two fixed numbers](checks/nets.md#one-net-two-fixed-numbers) | `two-fixed` | Error |
 | [Open end](checks/nets.md#open-end) | `open-end` | Warning |

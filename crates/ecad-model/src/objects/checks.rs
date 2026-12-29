@@ -186,6 +186,8 @@ check_kinds! {
     JoinsPotentials = "joins-potentials", Wires, Error, "Net joins two potentials";
     /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
     PotentialsToCheck = "potentials-to-check", Wires, Warning, "Potentials joined that may be one supply";
+    /// Neutral and earth on one conductor, but at the project's one neutral and earth bond.
+    NeutralEarth = "neutral-earth", Wires, Warning, "Neutral joined to earth";
     SharedNumber = "shared-number", Wires, Error, "Two nets share a number";
     TwoFixed = "two-fixed", Wires, Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Wires, Warning, "Open end";
@@ -202,6 +204,8 @@ check_kinds! {
     ContactBypassed = "contact-bypassed", Faults, Warning, "Contact with both sides on one net";
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
+    /// A coil, or a solid-state relay's input, with a wire on one side only.
+    CoilOpen = "coil-open", Faults, Warning, "Coil with one side open";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
     StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.

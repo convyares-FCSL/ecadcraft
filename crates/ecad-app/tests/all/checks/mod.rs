@@ -1,4 +1,5 @@
 mod between_enclosures;
+mod bond;
 mod coils;
 mod every_panel;
 pub(crate) mod help;

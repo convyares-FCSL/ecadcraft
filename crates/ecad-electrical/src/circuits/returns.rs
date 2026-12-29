@@ -217,7 +217,7 @@ fn regions(doc: &Paths<'_>, circuits: &Circuits<'_>) -> Vec<Region> {
     // Whether each potential is a return is asked once.
     let mut seen: BTreeSet<NetKey> = BTreeSet::new();
     let mut out = Vec::new();
-    if !doc.settings().wiring.potentials.iter().any(|p| p.kind == Some(PotentialKind::Return)) {
+    if !doc.settings().wiring.potentials.iter().any(|p| p.kind.is_some_and(PotentialKind::goes_back)) {
         return out;
     }
     for (n, net) in doc.connectivity().nets() {
@@ -225,7 +225,7 @@ fn regions(doc: &Paths<'_>, circuits: &Circuits<'_>) -> Vec<Region> {
             continue;
         }
         let (kind, on) = potential(doc, n);
-        if kind == Some(PotentialKind::Return) {
+        if kind.is_some_and(PotentialKind::goes_back) {
             out.push(region(doc, circuits, n, on, &mut seen));
         }
     }
@@ -256,7 +256,7 @@ fn region(doc: &Paths<'_>, circuits: &Circuits<'_>, n: NetKey, on: Option<String
             // To a net that is no line and no earth.
             for x in &cross {
                 let Some(m) = conn.net_of(&Node::ConnectionPoint(*x)) else { continue };
-                if seen.contains(&m) || matches!(potential(doc, m), (kind, Some(_)) if kind != Some(PotentialKind::Return)) {
+                if seen.contains(&m) || matches!(potential(doc, m), (kind, Some(_)) if !kind.is_some_and(PotentialKind::goes_back)) {
                     continue;
                 }
                 seen.insert(m);

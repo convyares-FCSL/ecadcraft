@@ -106,6 +106,8 @@ pub const INCOMING: &str = "ecad.projectsettings.potentials.incoming";
 pub const INCOMING_PROTECTED_AT: &str = "ecad.projectsettings.potentials.incoming.protected_at";
 /// The line a new potential's name is typed in.
 pub const NEW_NAME: &str = "ecad.projectsettings.potentials.new";
+/// Takes the mark of the neutral and earth bond away.
+pub const CLEAR_BOND: &str = "ecad.potentials.bond.clear";
 /// The answers to what a new potential is in a circuit: this, a dot, and `line`, `return`, `earth` or `blank`.
 pub const NEW_KIND: &str = "ecad.projectsettings.potentials.new.kind";
 pub const EMPTY: &str = "No potentials. Add one, or set one on a wire.";
@@ -119,6 +121,8 @@ pub struct PotentialsSource {
     pub incoming: IncomingSetting,
     /// The minimum sizes the defaults give the potentials with none of their own, by name.
     minimum_sizes: BTreeMap<String, Mm2>,
+    /// The connection point marked as the neutral and earth bond.
+    bond: Option<String>,
     keys: Vec<usize>,
     /// The project can be changed here: cells are fields, else read text.
     pub writable: bool,
@@ -127,7 +131,7 @@ pub struct PotentialsSource {
 }
 
 /// Kind's words, the empty one for none.
-const KINDS: &[&str] = &["", "line", "return", "earth"];
+const KINDS: &[&str] = &["", "line", "neutral", "return", "earth"];
 
 /// What Kind says when none is typed: what it counts as.
 pub const KIND_BLANK: &str = en!("settings.potentials.line_not_set");
@@ -523,6 +527,27 @@ impl Potentials {
         self.set_incoming(&ecad_electrical::defaults::wires::INCOMING_PROTECTED_AT, set)
     }
 
+    /// Where neutral and earth are joined on purpose, marked from its row in Checks, and **Clear**. Returns the line to run.
+    fn show_bond(&mut self, ui: &mut egui::Ui, writable: bool) -> Option<Ask> {
+        let mut clear = false;
+        ui.horizontal(|ui| {
+            ui.set_min_height(ecad_widgets::tokens::size::CONTROL);
+            ecad_widgets::prim::note(ui, tr!("settings.potentials.neutral_and_earth_bond"), ecad_widgets::prim::Tone::Neutral);
+            let Some(at) = &self.source.bond else {
+                ecad_widgets::prim::note(ui, tr!("settings.potentials.no_bond_marked"), ecad_widgets::prim::Tone::Neutral);
+                return;
+            };
+            ui.label(at);
+            if writable {
+                let r = ui.add(ecad_widgets::prim::Button::new(tr!("pages.project_panel.clear")).small());
+                ecad_widgets::prim::author_id(&r, CLEAR_BOND);
+                clear = r.clicked();
+            }
+        });
+        let p = WiresettingsParams { neutral_earth_bond: Some(String::new()), ..WiresettingsParams::default() };
+        ecad_engine::commands::line::<Wiresettings>(&p).ok().filter(|_| clear).map(Ask::Table)
+    }
+
     /// The line that sets `entry` of the incoming supply to `set`, empty for not known.
     fn set_incoming(&mut self, entry: &ecad_model::registry::Entry, set: String) -> Option<Ask> {
         let value = if set.is_empty() { ecad_electrical::wires::incoming::NONE.to_string() } else { set };
@@ -537,7 +562,7 @@ impl Potentials {
         }
     }
 
-    /// What the potential just named is in a circuit: line, return or earth, or left blank, which counts as a line. The
+    /// What the potential just named is in a circuit: line, neutral, return or earth, or left blank, which counts as a line. The
     /// one its name suggests has the focus, so Enter takes it; Esc adds nothing. Returns the line that adds it.
     fn ask_kind(&mut self, ui: &mut egui::Ui) -> Option<Ask> {
         use ecad_model::connectivity::wiring::PotentialKind;
@@ -552,6 +577,7 @@ impl Potentials {
             ecad_widgets::prim::note(ui, &tr!("settings.potentials.what_is_it", name = name.clone()), ecad_widgets::prim::Tone::Neutral);
             let answers = [
                 (Some(PotentialKind::Line), "line", tr!("settings.potentials.kind_line")),
+                (Some(PotentialKind::Neutral), "neutral", tr!("settings.potentials.kind_neutral")),
                 (Some(PotentialKind::Return), "return", tr!("settings.potentials.kind_return")),
                 (Some(PotentialKind::Earth), "earth", tr!("settings.potentials.kind_earth")),
                 (None, "blank", tr!("settings.potentials.leave_kind_blank")),
@@ -601,6 +627,7 @@ impl Potentials {
             out.extend(self.show_incoming(ui, writable));
             out.extend(self.show_protected_at(ui, writable));
         });
+        out.extend(self.show_bond(ui, writable));
         if let Some(e) = &self.incoming_refusal {
             ecad_widgets::live::announce_new(ui.ctx(), "ecad.potentials.incoming", e);
             ecad_widgets::prim::note(ui, e, ecad_widgets::prim::Tone::Error);
@@ -877,11 +904,11 @@ impl App {
         let mut incoming = None;
         view.refresh(count, || {
             let w = self.call::<Wiresettings>(WiresettingsParams::default()).ok()?;
-            incoming = Some((w.incoming, w.minimum_sizes_by_default));
+            incoming = Some((w.incoming, w.minimum_sizes_by_default, w.neutral_earth_bond));
             Some(w.potentials)
         });
-        if let Some((i, sizes)) = incoming {
-            (view.source.incoming, view.source.minimum_sizes) = (i, sizes);
+        if let Some((i, sizes, bond)) = incoming {
+            (view.source.incoming, view.source.minimum_sizes, view.source.bond) = (i, sizes, bond);
             view.table.update(&view.source, Changed::All);
         }
         // What the wire list and Power say of each potential, read again when they change.

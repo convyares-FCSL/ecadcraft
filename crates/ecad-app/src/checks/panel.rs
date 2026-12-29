@@ -536,6 +536,7 @@ impl ChecksPanel {
             (Fix::PlaceMates(c, side), _) => Action::PlaceMates(c, side),
             (Fix::MoveTable(_), _) => Action::MoveTable(Box::new(r.check.clone())),
             (Fix::MainSymbol(rep), _) => Action::RunLine(format!("mainsymbol {{\"representation\": \"{}\"}}", rep.hex())),
+            (Fix::MarkBond(t), _) => Action::RunLine(format!("wiresettings {{\"neutral_earth_bond\": \"{}\"}}", t.hex())),
             (Fix::RenumberPage(page), _) => Action::RenumberPage(page),
             // Use its usual type, Reset, Remove.
             (Fix::Page(f), _) => Action::RunLine(f.line()),

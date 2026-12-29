@@ -132,3 +132,25 @@ fn a_coil_with_points_of_its_own_and_a_part_drawn_apart_have_no_row() {
     d.place("tc", "E87", [240.0, 200.0]);
     assert_eq!(d.rows(Kind::SecondCoil), Vec::<String>::new());
 }
+
+/// A coil wired on one side can never pull in; with neither side wired it is still being drawn.
+#[test]
+fn a_coil_with_one_side_open_is_a_warning() {
+    let mut d = Drawn::new("half-coil");
+    assert_eq!(d.rows(Kind::CoilOpen), Vec::<String>::new(), "the demo's coils are wired on both sides");
+    d.place("coil", "K88", [100.0, 200.0]);
+    d.place("terminal_block", "X88", [100.0, 240.0]);
+    let notes = |d: &mut Drawn| d.rows(Kind::Unconnected).into_iter().filter(|r| r.contains("-K88")).count();
+    assert_eq!((d.rows(Kind::CoilOpen).len(), notes(&mut d)), (0, 2));
+    d.wire(&[[100.0, 240.0], [100.0, 205.0]]);
+    assert_eq!(d.rows(Kind::CoilOpen), ["-K88:A2 has no wire and the other side of the coil, A1, has: it can never pull in"]);
+    assert_eq!(notes(&mut d), 0, "said once, as the warning");
+    d.place("terminal_block", "X88", [100.0, 160.0]);
+    d.wire(&[[100.0, 195.0], [100.0, 160.0]]);
+    assert_eq!(d.rows(Kind::CoilOpen), Vec::<String>::new());
+    d.run("u", json!({}));
+    assert_eq!(d.rows(Kind::CoilOpen).len(), 1);
+    // The side marked not used is meant.
+    d.run("pointnotused", json!({"device": "-K88", "point": "A2"}));
+    assert_eq!(d.rows(Kind::CoilOpen), Vec::<String>::new());
+}

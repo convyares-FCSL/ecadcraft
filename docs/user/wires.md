@@ -266,13 +266,13 @@ nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
   negative line has its minus: `-15 V DC`. Typing `0 V DC` makes the row a return. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
-- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
-  **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
+- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **neutral** (it carries an AC supply's
+  current back: `N`), **return** (a DC supply's: `0V`) or **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
   [Power](power.md) walks only line potentials and those with no kind, so a `0V`
   shared by two power supplies never puts one supply's loads under the other. A new project's table
-  has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+  has `L`, `L1`–`L3` and `24V` as line, `N` as neutral, `0V` as return and `PE` as earth.
   A new potential takes what its name says, here or typed on a wire: `24V`, `+24` and `24V-2` are a line at 24 V DC, `-10V` one at
-  -10 V DC, `0V` and `N` a return, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
+  -10 V DC, `0V` a return, `N` a neutral, `L1` a line, `PE` an earth. Above 60 V only a sign or `DC` makes it DC, so `230V` is a line
   with no supply. It is only filled in: change the kind and the supply as you like, or clear them. Another name says nothing.
 - **Description**: what it is, in your own words (`55-0-55, centre tapped`). Nothing reads it.
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without reference
@@ -345,16 +345,19 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `neutral`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
 **Merge** and **Cancel**, and says that arrows of the two names become one net. The ribbon's **Add potential** opens a name field: Enter then
-asks what it is in a circuit (**Line**, **Return**, **Earth** or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
+asks what it is in a circuit (**Line**, **Neutral**, **Return**, **Earth** or left blank; Enter again takes the one its name suggests) and adds the row (numbered, no prefix), Esc
 or a click elsewhere while naming it adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
 project cannot be changed here (a release, or writes off), the table is read only and the ribbon's Add
 potential and Remove say why. A Checks row about a potential's supply offers **Open
 potentials**, which opens this table.
+
+**Neutral and earth bond**, above the table, is the one connection point where the project joins neutral to earth ([Neutral joined to
+earth](checks/nets.md#neutral-joined-to-earth)). It is marked from its row in Checks; **Clear** takes the mark away.
 
 A row that wires, or lines with a free end, carry cannot be deleted: `L1 is on 38 wires. Rename it into another
 potential, or set those wires first.` A wire type naming a row that goes is cleared in the same step.

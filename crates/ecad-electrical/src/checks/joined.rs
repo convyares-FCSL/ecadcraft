@@ -11,7 +11,8 @@
 //!     DC of one voltage, both come from one line through fuses, breakers or contacts, or each is behind a
 //!     contactor of its own (a reversing starter's motor side). Those are **to check**.
 //!   - A potential with no kind and no supply, with any other: to check.
-//!   - Returns with each other or with an earth: said by the net's own note, not here.
+//!   - A neutral with an earth: a row, but at the project's one neutral and earth bond ([`Bonds`]).
+//!   - Neutrals and returns with each other, or a return with an earth: said by the net's own note, not here.
 //! - A potential left out of the checks is read as not named: what joins it to another has no row, and what joins two
 //!   others through it still has.
 //! - A bar straight across a pole of a device is that device's row ([`super::miswired`]), not one here.
@@ -44,6 +45,8 @@ enum By {
 pub(super) enum Verdict {
     /// The same, or returns and earths.
     Fine,
+    /// A neutral with an earth.
+    Bond,
     /// A pole of a device is bypassed: that device's row says it.
     Said,
     ToCheck,
@@ -62,6 +65,48 @@ pub(super) struct Joined {
     pub(super) said: bool,
     /// Whether a strip joins a line to a return or an earth.
     pub(super) shorts_a_line: bool,
+    /// Whether a strip joins neutral to earth, at the marked bond or not.
+    pub(super) bonds: bool,
+    /// Whether one of those is the marked bond.
+    pub(super) at_bond: bool,
+}
+
+/// The project's one neutral and earth bond, as the rows about neutral on earth speak of it.
+pub(super) struct Bonds<'a> {
+    doc: &'a Document,
+    marked: Option<ConnectionPointId>,
+    /// The mark is used up by another place of the net asked about.
+    elsewhere: bool,
+}
+
+impl<'a> Bonds<'a> {
+    pub(super) fn of(doc: &'a Document) -> Bonds<'a> {
+        Bonds { doc, marked: doc.settings().wiring.bond(doc), elsewhere: false }
+    }
+
+    /// The same, of a net that has the marked bond at another place than the ones asked about.
+    pub(super) fn elsewhere(self) -> Bonds<'a> {
+        Bonds { elsewhere: true, ..self }
+    }
+
+    /// Whether the marked point is one of `points` (a terminal's sides are one point).
+    pub(super) fn at(&self, points: &[ConnectionPointId]) -> bool {
+        !self.elsewhere && self.marked.is_some_and(|b| super::nets::one_point(self.doc, b).iter().any(|t| points.contains(t)))
+    }
+
+    /// `first`, what neutral and earth joined at a place says, or `second` when the project's bond is at another.
+    pub(super) fn said(&self, first: Sentence, second: Sentence) -> Sentence {
+        match self.marked {
+            None => first,
+            Some(b) => second.with("bond", Fill::name(About::ConnectionPoint(b), wires::words::point_words(self.doc, b))),
+        }
+    }
+}
+
+/// Whether `potentials` have a neutral and an earth.
+pub(super) fn neutral_and_earth<'a>(potentials: impl IntoIterator<Item = &'a PotentialDef>) -> bool {
+    let kinds: BTreeSet<PotentialKind> = potentials.into_iter().filter_map(kind).collect();
+    kinds.contains(&PotentialKind::Neutral) && kinds.contains(&PotentialKind::Earth)
 }
 
 /// A net's connection points in parts, each with the potentials its wires and arrows name.
@@ -154,6 +199,7 @@ fn joins(doc: &Document, net: &NetData) -> Vec<(By, DeviceId, Vec<ConnectionPoin
 pub(super) fn joined_on_strips(doc: &Document, id: NetKey, net: &NetData) -> Joined {
     let mut out = Joined::default();
     let mut parts = Parts::new(doc, net);
+    let bonds = Bonds::of(doc);
     out.apart = parts.potentials.iter().filter(|p| p.len() > 1).cloned().collect();
     for (by, strip, points) in joins(doc, net) {
         let met: BTreeSet<usize> = points.iter().filter_map(|t| parts.of.get(t).copied()).collect();
@@ -163,8 +209,12 @@ pub(super) fn joined_on_strips(doc: &Document, id: NetKey, net: &NetData) -> Joi
                 worst = worst.max(between(doc, id, net, &parts, (*a, *b), &mut out));
             }
         }
-        if worst >= Verdict::ToCheck {
-            out.rows.extend(row(doc, by, strip, &points, &parts, worst));
+        let bond = worst == Verdict::Bond;
+        out.bonds |= bond;
+        if bond && bonds.at(&points) {
+            out.at_bond = true;
+        } else if bond || worst >= Verdict::ToCheck {
+            out.rows.extend(row(doc, by, strip, &points, &parts, worst, &bonds));
         }
         out.said |= worst == Verdict::Said;
         // What a bar joins wrongly stays apart, so that a second bar over the same terminals has its row too. A
@@ -184,14 +234,15 @@ fn between(doc: &Document, id: NetKey, net: &NetData, parts: &Parts, (a, b): (us
     // One both have joins nothing new.
     for x in pa.difference(pb).filter_map(|p| w.by_id(*p)) {
         for y in pb.difference(pa).filter_map(|p| w.by_id(*p)) {
-            use PotentialKind::{Earth, Line, Return};
+            use PotentialKind::{Earth, Line, Neutral, Return};
             let v = match (kind(x), kind(y)) {
                 (Some(Line), Some(Line)) => lines(doc, id, net, (x, &parts.points(a)), (y, &parts.points(b)), &mut out.nets),
-                (Some(Line), Some(Return | Earth)) | (Some(Return | Earth), Some(Line)) => {
+                (Some(Line), Some(Neutral | Return | Earth)) | (Some(Neutral | Return | Earth), Some(Line)) => {
                     out.shorts_a_line = true;
                     Verdict::Short
                 }
-                (Some(Return | Earth), Some(Return | Earth)) => Verdict::Fine,
+                (Some(Neutral), Some(Earth)) | (Some(Earth), Some(Neutral)) => Verdict::Bond,
+                (Some(Neutral | Return | Earth), Some(Neutral | Return | Earth)) => Verdict::Fine,
                 (None, _) | (_, None) => Verdict::ToCheck,
             };
             worst = worst.max(v);
@@ -320,7 +371,7 @@ fn supply_side(doc: &Paths<'_>, t: ConnectionPointId, contacts: &mut BTreeSet<De
 }
 
 /// The row of what joins `points` of strip `strip`: its terminals by potential, at the first of them.
-fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], parts: &Parts, verdict: Verdict) -> Option<Check> {
+fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], parts: &Parts, verdict: Verdict, bonds: &Bonds<'_>) -> Option<Check> {
     // Potential words -> the terminals carrying them, in the strip's order.
     let mut named: Vec<(String, ConnectionPointId, String)> = points
         .iter()
@@ -345,7 +396,22 @@ fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], pa
     // What is joined, by id: the terminals and their potentials.
     let on = points.iter().filter_map(|t| Some((t, parts.potentials.get(*parts.of.get(t)?)?))).filter(|(_, p)| !p.is_empty());
     let joined: BTreeSet<About> = on.flat_map(|(t, p)| p.iter().map(|p| About::Potential(*p)).chain([About::ConnectionPoint(*t)])).collect();
+    let bond = verdict == Verdict::Bond;
     let said = match (by, short) {
+        (By::Bar, _) if bond => bonds.said(
+            Sentence::new("{strip}: a jumper bar joins {first} to {others}: neutral joined to earth"),
+            Sentence::new("{strip}: a jumper bar joins {first} to {others}: neutral joined to earth, a second time (the bond is at {bond})"),
+        ),
+        (By::Bridge, _) if bond => bonds.said(
+            Sentence::new("{strip}: a wire bridge joins {first} to {others}: neutral joined to earth"),
+            Sentence::new("{strip}: a wire bridge joins {first} to {others}: neutral joined to earth, a second time (the bond is at {bond})"),
+        ),
+        (By::Inside, _) if bond => bonds.said(
+            Sentence::new("{strip}: a terminal joins its own levels {first} to {others}: neutral joined to earth"),
+            Sentence::new(
+                "{strip}: a terminal joins its own levels {first} to {others}: neutral joined to earth, a second time (the bond is at {bond})",
+            ),
+        ),
         (By::Bar, true) => Sentence::new("{strip}: a jumper bar joins {first} to {others}: a short circuit"),
         (By::Bar, false) => Sentence::new("{strip}: a jumper bar joins {first} to {others}: check that it is meant"),
         (By::Bridge, true) => Sentence::new("{strip}: a wire bridge joins {first} to {others}: a short circuit"),
@@ -359,6 +425,10 @@ fn row(doc: &Document, by: By, strip: DeviceId, points: &[ConnectionPointId], pa
         .with("first", Fill::own(terminals.next()?))
         .with("others", Fill::names(joined, terminals.collect::<Vec<_>>().join(", ")));
     let (page, at) = connection_point_place(doc, first);
-    let kind = if short { Kind::JoinsPotentials } else { Kind::PotentialsToCheck };
-    Some(Check { kind, page, at, object: Object::ConnectionPoint(first), said, fix: None })
+    let kind = match verdict {
+        Verdict::Short => Kind::JoinsPotentials,
+        Verdict::Bond => Kind::NeutralEarth,
+        Verdict::Fine | Verdict::Said | Verdict::ToCheck => Kind::PotentialsToCheck,
+    };
+    Some(Check { kind, page, at, object: Object::ConnectionPoint(first), said, fix: bond.then_some(Fix::MarkBond(first)) })
 }

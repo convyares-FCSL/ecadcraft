@@ -868,6 +868,9 @@ pub struct WiringSettings {
     /// What one wire number counts, `net` or `conductor`; left out at `net`.
     #[serde(default, skip_serializing_if = "m::connectivity::wiring::NumberBy::is_net")]
     pub number_by: m::connectivity::wiring::NumberBy,
+    /// The connection point marked as the neutral and earth bond; left out when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neutral_earth_bond: Option<ConnectionPointId>,
 }
 
 impl Default for WiringSettings {
@@ -910,6 +913,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
             label_rule: w.label_rule,
             label_min_length: w.label_min_length,
             number_by: w.number_by,
+            neutral_earth_bond: w.neutral_earth_bond,
         }
     }
 }
@@ -975,6 +979,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
             label_rule: w.label_rule,
             label_min_length: w.label_min_length,
             number_by: w.number_by,
+            neutral_earth_bond: w.neutral_earth_bond,
         }
     }
 }

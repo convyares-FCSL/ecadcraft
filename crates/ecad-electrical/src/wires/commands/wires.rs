@@ -632,6 +632,8 @@ pub(crate) struct WireSettingsChange {
     pub label_min_length: Option<f64>,
     /// What one wire number counts.
     pub number_by: Option<wiring::NumberBy>,
+    /// The neutral and earth bond; `Some(None)` takes the mark away.
+    pub neutral_earth_bond: Option<Option<ecad_model::ConnectionPointId>>,
     pub unclassified_prefix: Option<String>,
     /// The whole table.
     pub potentials: Option<Vec<PotentialRow>>,
@@ -670,6 +672,9 @@ pub(crate) fn wire_settings(
     }
     if let Some(b) = change.number_by {
         w.number_by = b;
+    }
+    if let Some(b) = change.neutral_earth_bond {
+        w.neutral_earth_bond = b;
     }
     if let Some(u) = &change.unclassified_prefix {
         w.unclassified_prefix = wiring::valid_value("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?;
@@ -922,6 +927,7 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
         label_min_length: wires::label_rule::label_min_length(doc),
         digits: w.digits(),
         number_by: w.number_by,
+        neutral_earth_bond: w.bond(doc).map(|t| wires::words::point_words(doc, t)),
         unclassified_prefix: w.unclassified_prefix.clone(),
         potentials: w
             .potentials
