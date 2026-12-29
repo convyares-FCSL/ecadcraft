@@ -114,6 +114,7 @@ const DRAWS: &[&str] = &[
     "text.showhidetool",
     "text.movetool",
     "box.location",
+    "box.function",
     "box.outline",
     "draw.line",
     "draw.polyline",
@@ -336,7 +337,7 @@ fn the_fixed_row_of_draws_home() {
         ("Cable", &["Cable", "Cable view"]),
         ("Number", &["Number wires", "Align"]),
         ("Modify", &["Move", "Scoot", "Rotate"]),
-        ("Annotate", &["Text", "Location"]),
+        ("Annotate", &["Text", "Location", "Function"]),
     ];
     assert_eq!(rows, want.map(|(g, b)| (g, b.to_vec())));
     for g in groups {

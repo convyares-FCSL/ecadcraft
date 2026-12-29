@@ -168,6 +168,7 @@ impl App {
         self.builder_state();
         self.follow_wire_set();
         self.follow_terminal();
+        self.follow_box();
         let prompt = self.cad.session.current_prompt();
         let on_page = self.shell.state.workspace.shows_page(self.shell.state.tab()) && self.shell.page_rect.is_some();
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase());
@@ -176,7 +177,8 @@ impl App {
             return;
         };
         let (connector, wires, cable, terminal) = (self.builder_shown(), self.wire_set_running(), self.slash_running(), self.terminal_running());
-        let own = connector || wires || cable || terminal;
+        let boxed = self.box_asks();
+        let own = connector || wires || cable || terminal || boxed;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
         let in_panels = placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
@@ -199,6 +201,9 @@ impl App {
             } else if terminal {
                 // Its lines answer everything the prompt asks.
                 t.terminal_lines(ui);
+            } else if boxed {
+                // What is typed over the page still answers the prompt.
+                t.box_lines(ui);
             } else if cable {
                 t.cable_line(ui);
                 t.asked(ui, &prompt, &[ecad_engine::cables::CABLE], true);
