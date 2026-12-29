@@ -415,7 +415,7 @@ fn check_offer(doc: &Document, k: CableId, next: &ecad_model::Cable) -> Result<(
 }
 
 /// The refusal when another device or cable holds `typed`.
-fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<(), CmdError> {
+pub(crate) fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<(), CmdError> {
     let Ok(ecad_model::naming::tag::Entry::Tag(given)) = ecad_model::naming::tag::enter(typed, crate::defaults::print::tag_style(doc)) else {
         return Ok(());
     };

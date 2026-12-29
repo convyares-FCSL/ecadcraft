@@ -918,11 +918,15 @@ fn slash_labels(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &d
             text.map(|x| (key(m.position), shorten(x, MAX_CORE_CHARS)))
         })
         .collect();
-    if core_of.is_empty() {
-        return Vec::new();
-    }
-    let h = label_height(doc, look);
+    labels_at(slashes, &core_of, label_height(doc, look))
+}
+
+/// The labels `core_of`, `h` high, just past where each of `slashes` meets their cores.
+fn labels_at(slashes: &[ShownSlash], core_of: &BTreeMap<CorePosition, String>, h: f64) -> Vec<Part> {
     let mut out = Vec::new();
+    if core_of.is_empty() {
+        return out;
+    }
     for (w, p, dir) in slashes.iter().flat_map(|s| s.crossings.iter().copied()) {
         let Some(text) = core_of.get(&key(w)) else { continue };
         let len = dir.x.hypot(dir.y);
@@ -952,15 +956,25 @@ fn slash_tag(
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     let Some(tag) = c.tag_shown() else { return Vec::new() };
     let kind = crate::cables::kind_words(doc, cable).filter(|_| crate::defaults::wires::slash_type(doc));
+    let length = || crate::cables::read(doc, cable, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of);
+    let mut lines = tag_lines(doc, tag, kind, &length);
+    lines.extend(crate::cables::shields::earthed_lines(doc, cable));
+    lines_at(slashes, &lines, labels, measure, label_height(doc, look))
+}
+
+/// The tag of a cable, what it is and its length, as they stand under each other at its slash.
+fn tag_lines(doc: &Document, tag: String, kind: Option<String>, length: &dyn Fn() -> Option<f64>) -> Vec<String> {
     let length = (crate::defaults::wires::slash_length(doc) == crate::defaults::wires::SlashLength::Show)
-        .then(|| crate::cables::read(doc, cable, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of))
+        .then(length)
         .flatten()
         .map(|m| format!("LEN = {}m", crate::cables::marks::metres(m)));
-    let h = label_height(doc, look);
+    [Some(tag), kind.map(|k| shorten(&k, MAX_SLASH_TYPE_CHARS)), length].into_iter().flatten().collect()
+}
+
+/// `lines`, `h` high, beside each slash's right-hand end, past the cores and their `labels`.
+fn lines_at(slashes: &[ShownSlash], lines: &[String], labels: &[Part], measure: &dyn Fn(&str) -> f64, h: f64) -> Vec<Part> {
     let mut out = Vec::new();
-    let mut lines: Vec<String> = [Some(tag), kind.map(|k| shorten(&k, MAX_SLASH_TYPE_CHARS)), length].into_iter().flatten().collect();
-    lines.extend(crate::cables::shields::earthed_lines(doc, cable));
-    let below = (lines.len() - 1) as f64 * box_line_pitch(h);
+    let below = lines.len().saturating_sub(1) as f64 * box_line_pitch(h);
     for slash in slashes {
         let (a, b) = (slash.from, slash.to);
         let (end, other) = if (b.x, b.y) >= (a.x, a.y) { (b, a) } else { (a, b) };
@@ -975,6 +989,22 @@ fn slash_tag(
         }
     }
     out
+}
+
+/// The texts at the slash of a cable that is not made yet, as they are drawn once it is: `tag`, what it is and its length
+/// at the end of `slash`, and `cores`, each crossed core's label.
+pub(crate) fn before_it_is_made(
+    doc: &Document, slash: &ShownSlash, cores: &BTreeMap<CorePosition, String>, tag: String, kind: Option<String>, length: Option<f64>,
+    measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> Vec<Part> {
+    let (slashes, h) = (std::slice::from_ref(slash), label_height(doc, look));
+    let cores = cores.iter().map(|(at, l)| (key(*at), shorten(l, MAX_CORE_CHARS))).collect();
+    let mut parts = labels_at(slashes, &cores, h);
+    let kind = kind.filter(|_| crate::defaults::wires::slash_type(doc));
+    let texts = lines_at(slashes, &tag_lines(doc, tag, kind, &|| length), &parts, measure, h);
+    parts.extend(texts);
+    parts.retain(|p| shape_finite(&p.shape));
+    parts
 }
 
 /// How far up (`up`: the slash ends above its cores), else down, the texts at a slash's end move so that they are not
