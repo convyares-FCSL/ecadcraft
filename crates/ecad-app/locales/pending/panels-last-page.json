@@ -1,0 +1,11 @@
+{
+  "en": {
+    "shell.empty.no_panel_page_open": "No panel layout page open",
+    "shell.empty.no_drawn_page_open": "No drawn page open",
+    "shell.empty.no_drawn_page": "No drawn page",
+    "shell.empty.open_one": "Open one in the Browser, or add one with + in the bottom bar.",
+    "shell.empty.add_one": "Add one with + in the bottom bar.",
+    "shell.workspace.page_waits_key": "Page {number} is open in {workspace} ({key}).",
+    "shell.workspace.page_waits": "Page {number} is open in {workspace}."
+  }
+}

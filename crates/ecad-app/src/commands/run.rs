@@ -409,12 +409,16 @@ impl App {
         self.panel.note = None;
         match a {
             A::Open(page) => {
-                // A plain page switch gets the page's stored view back.
-                self.shell.restore_view = true;
-                let _ = self.show_page(page);
+                if !self.waits_elsewhere(page) {
+                    // A plain page switch gets the page's stored view back.
+                    self.shell.restore_view = true;
+                    let _ = self.show_page(page);
+                }
             }
             A::OpenSheet(page, sheet) => {
-                self.show_sheet(page, sheet);
+                if !self.waits_elsewhere(page) {
+                    self.show_sheet(page, sheet);
+                }
             }
             A::New => self.open_new_page_box(),
             A::Rename(page, title) => match self.run_typed::<page_edits::Renamepage>(&page_edits::RenamepageParams { page, title: title.clone() }) {
@@ -948,13 +952,23 @@ impl App {
         }
     }
 
-    /// Make `page` the active page, as a click on its row does: a command waiting at a prompt is
-    /// cancelled first (nothing written), then the page is shown in the one page window. A
-    /// preview of that page closes.
+    /// Go to `page`, for a button that leads there: it is made the active page ([`App::open_page_here`]), in the workspace
+    /// that shows its kind.
     ///
     /// # Errors
     /// No project, or the page cannot be shown (echoed at the command line).
     pub fn show_page(&mut self, page: PageId) -> Result<(), AppError> {
+        self.open_page_here(page)?;
+        self.follow_page();
+        Ok(())
+    }
+
+    /// Make `page` the active page: a command waiting at a prompt is cancelled first (nothing written), then the page is
+    /// shown in the one page window. A preview of that page closes. The workspace stays.
+    ///
+    /// # Errors
+    /// No project, or the page cannot be shown (echoed at the command line).
+    pub(crate) fn open_page_here(&mut self, page: PageId) -> Result<(), AppError> {
         let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
@@ -982,6 +996,9 @@ impl App {
         }
         self.panel.reveal(page);
         self.after_logic();
+        if r.is_ok() {
+            self.follow_page();
+        }
         r.is_ok()
     }
 

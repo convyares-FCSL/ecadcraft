@@ -37,6 +37,7 @@ fn window(exchange: Option<Folder>) -> H {
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
     run(&mut h, "newpage", json!({"location": "+CP1"}));
+    crate::common::to_panels(&mut h);
     h.run_steps(3);
     h
 }
@@ -112,6 +113,7 @@ fn everything_on_the_3d_card_is_inside_its_edges() {
         let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
         run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
         run(&mut h, "newpage", json!({"location": "+CP1"}));
+        crate::common::to_panels(&mut h);
         h.run_steps(3);
         h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::ThreeD);
         h.run_steps(4);

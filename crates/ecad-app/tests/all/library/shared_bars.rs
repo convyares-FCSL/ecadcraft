@@ -349,6 +349,7 @@ fn place_from_the_library_goes_to_a_schematic_page() {
     h.state_mut().cad.run("setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
     h.state_mut().cad.run("newpage", json!({"location": "+CP1"})).unwrap();
     h.run_steps(4);
+    crate::common::to_panels(&mut h);
     assert_eq!(h.state().shell.state.workspace, Workspace::Panels, "the layout page is shown in Panels");
     h.state_mut().set_workspace(Workspace::Library);
     h.state_mut().library.browser.selected = Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil));

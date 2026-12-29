@@ -40,7 +40,7 @@ fn running(h: &H) -> Option<String> {
 }
 
 #[test]
-fn a_panel_layout_page_opens_in_panels_with_its_tools_and_a_listed_item_starts_its_tool() {
+fn a_panel_layout_page_is_shown_in_panels_with_its_tools_and_a_listed_item_starts_its_tool() {
     let mut h = shell();
     assert_eq!((h.query_by_label("Wire (W)").is_some(), h.query_by_label("Rail (I)").is_some()), (true, false), "a schematic page's set");
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
@@ -49,7 +49,9 @@ fn a_panel_layout_page_opens_in_panels_with_its_tools_and_a_listed_item_starts_i
     let d = doc(&mut h);
     assert!(d.pages().values().any(|p| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })));
     h.run_steps(3);
-    // The page decides the workspace: a panel layout page is shown in Panels ▸ Layout.
+    // The page waits in Panels, which then shows it in Layout.
+    assert_eq!(h.state().shell_state().workspace, ecad_app::shell::Workspace::Draw, "adding it changes no workspace");
+    crate::common::to_panels(&mut h);
     let s = h.state().shell_state();
     assert_eq!((s.workspace, s.tab()), (ecad_app::shell::Workspace::Panels, ecad_app::shell::Tab::Layout));
     for g in ["Rail (I)", "Trunking (U)", "Cut-out (O)", "Dimension (J)", "From list", "By tag", "Text (T)"] {

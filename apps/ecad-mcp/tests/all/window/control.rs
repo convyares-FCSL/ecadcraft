@@ -282,3 +282,21 @@ impl std::io::Write for Answers {
         Ok(())
     }
 }
+
+/// A page an agent opens stays the one it works on: the person's workspace stays too, and shows no other page in its place.
+#[test]
+fn an_agents_page_of_the_other_workspace_stays_open_and_the_person_stays_in_draw() {
+    let (mut h, port) = live_app();
+    let mut a = server(port, true, "tester");
+    a.exec(&mut h, "designationadd", json!({"aspect": "location", "tag": "+CP1"}));
+    let page = a.exec(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().map(str::to_string);
+    let here = |h: &H| (h.state().shell.state.workspace, h.state().shell.no_page, h.state().panel.active.map(|p| p.hex()));
+    assert!(page.is_some());
+    assert_eq!(here(&h), (Workspace::Draw, true, page.clone()), "added");
+    let first = h.state().panel.rows()[0].id.hex();
+    a.exec(&mut h, "openpage", json!({"page": first}));
+    assert_eq!(here(&h), (Workspace::Draw, false, Some(first)), "a page of Draw's");
+    a.exec(&mut h, "openpage", json!({"page": page}));
+    h.run_steps(5);
+    assert_eq!(here(&h), (Workspace::Draw, true, page), "opened, some frames on");
+}
