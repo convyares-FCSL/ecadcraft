@@ -22,7 +22,7 @@ fn added(h: &mut H, before: &[PageId]) -> Vec<(String, String)> {
 
 fn report(h: &mut H, name: &str) -> String {
     let d = doc(h);
-    let (id, _) = ecad_electrical::reports::commands::report::in_order(&d).into_iter().find(|(_, r)| r.name.to_string() == name).expect("the report");
+    let (id, _) = ecad_electrical::reports::commands::report::in_order(&d).into_iter().find(|(_, r)| r.name == name).expect("the report");
     format!("ecad.newpage.report.{}", id.hex())
 }
 

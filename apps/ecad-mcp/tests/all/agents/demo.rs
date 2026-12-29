@@ -172,7 +172,7 @@ fn the_demo_nets_and_wire_numbers() {
     let core =
         |wire: ecad_model::WireId| doc.cables().values().flat_map(|c| c.cores.iter()).find(|m| m.wire() == Some(wire)).and_then(|m| m.label_str());
     let x2 = doc.components_tagged("-X02")[0];
-    let at_pe = doc.connection_points_of(x2).filter(|(_, t)| t.label.as_ref().is_some_and(|l| l.to_string() == "4")).map(|(t, _)| t);
+    let at_pe = doc.connection_points_of(x2).filter(|(_, t)| t.label.as_ref().is_some_and(|l| *l == "4")).map(|(t, _)| t);
     let landed: Vec<_> = at_pe.flat_map(|t| doc.ends_at(t)).filter_map(|(w, _)| core(w)).collect();
     assert_eq!(landed, ["GNYE"], "the PE terminal has the green-yellow core");
     // The start button and the contactor's hold-in contact are in parallel; the overload's NC feeds the coil.

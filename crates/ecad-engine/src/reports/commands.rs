@@ -148,7 +148,7 @@ impl PrintbookReply {
         for (i, f) in self.files.iter().enumerate() {
             let path = printbook::volume_path(path, i);
             ecad_canvas::file_access::check_write(&path).map_err(|e| ProjectError::refused(format!("{e}. Nothing was written.")))?;
-            if !replace && std::path::Path::new(&path).exists() {
+            if !replace && ecad_store::disk::exists(std::path::Path::new(&path)) {
                 return Err(in_the_way(&path));
             }
             let bytes = f.data.as_deref().and_then(crate::images::data::bytes_of);
