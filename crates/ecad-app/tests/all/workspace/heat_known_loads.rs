@@ -34,9 +34,9 @@ fn heat_from_the_known_loads_only_says_so() {
     }
     // Its capacity is 5 W/K × (40 − 30) K = 50 W.
     run(&mut h, "enclosure", json!({"location": "+CP1", "ambient": 30, "inside_limit": 40, "transfer": "5 W/K"}));
-    draws(&mut h, "K01", Some("2"));
+    draws(&mut h, "K01", Some("1.5"));
 
-    // 2 A known of 5 A: 40 W × 2 / 5 = 16 W, and the lamps add to it. 30 + 16 / 5 = 33.2 °C.
+    // 2 A known of 5 A, 0.5 A of them the PLC's side: 40 W × 2 / 5 = 16 W, and the lamps add to it. 30 + 16 / 5 = 33.2 °C.
     let (card, row) = heat(&mut h);
     assert_eq!((card["heat_loss"].as_f64(), card["at_least"].as_bool()), (Some(16.0), Some(true)), "{card}");
     assert_eq!((row["heat_loss"].as_f64(), row["at_least"].as_bool()), (Some(16.0), Some(true)), "{row}");
@@ -102,7 +102,8 @@ fn a_supply_derated_by_such_a_temperature_gives_at_most() {
         run(&mut h, "setprop", json!({"device": g.hex(), "key": key, "value": v}));
     }
     run(&mut h, "enclosure", json!({"location": "+CP1", "ambient": 30, "inside_limit": 60, "transfer": "5 W/K"}));
-    for (tag, amps) in [("K01", "2"), ("H01", "0.3"), ("H02", "0.2")] {
+    // With the 0.5 A of the PLC's side, 2.5 A.
+    for (tag, amps) in [("K01", "1.5"), ("H01", "0.3"), ("H02", "0.2")] {
         draws(&mut h, tag, Some(amps));
     }
     let g01 = |h: &mut H| source(h, "-G01");

@@ -179,12 +179,15 @@ fn the_pages_made_for_plc_slots_have_no_row() {
     let d = doc(&mut h);
     let slots: Vec<_> = d.devices().keys().copied().filter(|c| ecad_electrical::plc::slot_kind_of(&d, *c).is_some()).collect();
     for s in slots {
-        run(&mut h, "plcpage", json!({"slot": s.hex()}));
+        // The demo's own slots are drawn already.
+        if d.representations_of(ecad_model::Subject::Device(s)).all(|(_, r)| r.form.footprint().is_some()) {
+            run(&mut h, "plcpage", json!({"slot": s.hex()}));
+        }
     }
     for form in ["above", "inline"] {
         run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": form}));
         let d = doc(&mut h);
-        assert!(d.page_order().iter().skip(9).map(|p| texts(&d, *p).len()).sum::<usize>() > 200, "the slots' texts");
+        assert!(d.page_order().iter().skip(11).map(|p| texts(&d, *p).len()).sum::<usize>() > 200, "the slots' texts");
         let found = rows(&mut h);
         assert!(found.is_empty(), "{form}: {:?}", said(&found));
     }

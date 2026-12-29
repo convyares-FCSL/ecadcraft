@@ -115,6 +115,10 @@ fn check(d: &Document, page: PageId, what: &str) -> (usize, usize) {
         let (Some(lo), Some(hi)) = (l.to_page(f.place.face, FacePt::new(r.x0, r.y0)), l.to_page(f.place.face, FacePt::new(r.x1, r.y1))) else {
             continue;
         };
+        // A rail's page shows its band of the plate: what lies outside it is another page's.
+        if l.window.is_some_and(|w| r.x1 <= w.lo.x.0 || r.x0 >= w.hi.x.0 || r.y1 <= w.lo.y.0 || r.y0 >= w.hi.y.0) {
+            continue;
+        }
         // Its tag, whole and at its own size, in it or outside every device with a leader to its edge.
         let tag = ecad_electrical::devices::tags::tag_words(d, f.device);
         let own = PanelObject::Label(LabelKey { of: Labelled::Footprint(f.rep), shows: LabelShows::Tag });
@@ -187,13 +191,14 @@ fn no_line_of_a_panel_layout_runs_through_a_text_or_a_device() {
     let panels: Vec<PageId> = d.page_order().iter().copied().filter(|p| matches!(d.pages()[p].kind, PageKind::PanelLayout { .. })).collect();
     let read = panels.iter().map(|p| check(&d, *p, "the demo")).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     assert!(read.0 > 5 && read.1 > 0, "the demo's plate has texts and an upright dimension: {read:?}");
-    // The same plate smaller, where fewer tags fit their devices, and its rail's detail page.
+    // The same plate smaller, where fewer tags fit their devices, and its rails' detail pages.
     let overview = panels[0];
     run(&mut h, "pageprops", json!({"page": overview.hex(), "scale": "1:10"}));
     check(&doc(&mut h), overview, "the demo at 1:10");
-    let rail = doc(&mut h).panel_items().iter().find(|(_, it)| it.is_rail()).map(|(id, _)| *id).unwrap();
-    let detail = run(&mut h, "newpage", json!({"location": "+CP1", "rail": rail.hex()}));
-    check(&doc(&mut h), PageId::parse(detail["page"].as_str().unwrap()).unwrap(), "the demo's rail in detail");
+    for rail in super::demo_rails(&doc(&mut h)) {
+        let detail = run(&mut h, "newpage", json!({"location": "+CP1", "rail": rail.hex()}));
+        check(&doc(&mut h), PageId::parse(detail["page"].as_str().unwrap()).unwrap(), "the demo's rail in detail");
+    }
 
     // Plates of devices of `size`, the first `from` along the rail and the rest `step` apart, a trunking run through the
     // rails and one down the side, a dimension each way.

@@ -196,7 +196,7 @@ pub struct DeviceRow {
     /// does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The value a sensor with a signal gives, or of each channel of a PLC card.
+    /// The value a sensor with a signal gives, or of each channel of a PLC slot.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<ValueRow>,
 }

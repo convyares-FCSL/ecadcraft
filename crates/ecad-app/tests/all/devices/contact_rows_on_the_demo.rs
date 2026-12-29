@@ -26,7 +26,7 @@ fn relays(deltas: &Deltas) -> (tempfile::TempDir, H) {
     run(&mut h, "ecadduplicate", json!({"device": k01.hex()}));
     run(&mut h, "ecadduplicate", json!({"device": k01.hex()}));
     empty_page(&mut h);
-    for (tag, x) in [("-K02", 60), ("-K03", 200)] {
+    for (tag, x) in [("-K12", 60), ("-K13", 200)] {
         contacts(&mut h, tag, "3P, 11/12 NC");
         for (symbol, dx) in [("coil", 0), ("power3", 30), ("nc", 70)] {
             run(&mut h, "place", json!({"device": tag, "symbol": symbol, "at": [x + dx, 220]}));
@@ -43,11 +43,11 @@ fn the_symbol_card_chooses_which_contacts_the_table_lists() {
     let (_t, mut h) = relays(&deltas);
     // Tall enough that the card shows its sections without scrolling.
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
-    shown(&mut h, "-K02");
+    shown(&mut h, "-K12");
     crate::inspector::tabs::only(&mut h, Card::Symbol);
     h.state_mut().settings.inspector.folded.set_folded("contacts", false, false);
     h.run_steps(6);
-    let k = named(&doc(&mut h), "-K02");
+    let k = named(&doc(&mut h), "-K12");
     let steps = head(&mut h);
     assert_eq!(rows_listed(&doc(&mut h), k), (TableRows::All, false), "the project's at first");
     h.get_by_id(&format!("{ROWS}.used only")).click();

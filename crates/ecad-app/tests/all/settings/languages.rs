@@ -523,6 +523,19 @@ fn demo_data() -> Vec<String> {
     let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
     // What a connector's pins carry, as the project says it.
     let pins = d.devices().values().filter_map(|x| x.device_type.as_connector()).flat_map(|c| c.pin_descriptions.values().map(ToString::to_string));
+    // What a PLC's channels are for, their variables and what their values stand for.
+    let channels: Vec<String> = d
+        .devices()
+        .keys()
+        .filter_map(|c| ecad_electrical::plc::edit::slot_of(&d, *c))
+        .flat_map(|s| s.channels().iter().map(|(_, c)| *c).collect::<Vec<_>>())
+        .flat_map(|c| {
+            let range = c.range.as_ref().map(|r| r.text());
+            let unit = range.as_ref().and_then(|r| Some(r.rsplit_once(' ')?.1.to_string()));
+            [c.text.as_ref().map(ToString::to_string), c.plc_variable.as_ref().map(ToString::to_string), range, unit]
+        })
+        .flatten()
+        .collect();
     // A symbol's name is library data (the symbols are imported, not part of the interface), and a device takes it as its description.
     let symbols = ecad_electrical::symbols::catalogue::STARTERS.iter().map(|s| s.name.to_string());
     // Every wire type's name on its own, as the legend gives it.
@@ -544,6 +557,7 @@ fn demo_data() -> Vec<String> {
         .chain(built_in)
         .chain(descriptions)
         .chain(pins)
+        .chain(channels)
         .chain(in_brackets)
         .chain(symbols)
         .chain(wire_types)

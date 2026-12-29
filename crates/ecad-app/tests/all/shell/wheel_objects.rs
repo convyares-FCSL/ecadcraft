@@ -346,11 +346,13 @@ fn an_arrow_to_another_page() {
 fn a_device_and_the_items_of_a_panel() {
     let (_tmp, mut h, _) = demo("wheel-panel");
     let d = doc(&mut h);
+    // On the rail with the breakers: a PLC's slot has its tag from its node.
+    let [upper, _] = crate::panel::demo_rails(&d);
     let (rep, device, page) = d
         .representations()
         .iter()
         .find_map(|(rep, r)| match (&r.form, r.subject) {
-            (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(c)) if place.rail.is_some() => Some((*rep, c, r.page)),
+            (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(c)) if place.rail == Some(upper) => Some((*rep, c, r.page)),
             _ => None,
         })
         .expect("the demo has a device on a rail");
@@ -437,7 +439,7 @@ fn a_device_and_the_items_of_a_panel() {
 fn show_row_of_a_panel_item_picks_its_part() {
     let (_tmp, mut h, _) = demo("wheel-panel-row");
     let d = doc(&mut h);
-    let rail = *d.panel_items().iter().find(|(_, i)| i.is_rail()).expect("the demo has a rail").0;
+    let rail = crate::panel::demo_rails(&d)[0];
     let mut on_it = d.representations().values().filter_map(|r| match (&r.form, r.subject) {
         (ecad_model::Form::Footprint(place), ecad_model::Subject::Device(_)) if place.rail == Some(rail) => Some(r.page),
         _ => None,

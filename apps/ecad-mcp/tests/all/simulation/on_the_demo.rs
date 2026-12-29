@@ -1,4 +1,4 @@
-//! The demo project tried whole: a pump started and stopped by buttons, with two lamps that say which.
+//! The demo project tried whole: a pump started and stopped by buttons or by a PLC, with two lamps that say which.
 
 use std::collections::BTreeMap;
 
@@ -11,13 +11,19 @@ use ecad_model::Document;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::geometry::units::Volts;
 
-/// What is typed for the trial: 400/230 V, as the demo says of its incoming terminals in words only.
+/// What is typed for a trial where the project does not say it.
 const INCOMING: Assumed =
     Assumed { incoming: Some(Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: None }) };
 
 fn on_the_demo(test: impl FnOnce(&Document)) {
+    after(&[], test);
+}
+
+/// The demo after these further commands.
+fn after(more: &[&str], test: impl FnOnce(&Document)) {
     let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
     demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    demo::run(&mut mcp, &more.join("\n")).unwrap_or_else(|e| panic!("{e}"));
     let doc = mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone())).unwrap().unwrap();
     test(&doc);
 }
@@ -70,9 +76,10 @@ const RUNS: [State; 4] = [State::PulledIn, State::Turning { forward: true, speed
 const STANDS: [State; 4] = [State::Off, State::Off, State::Off, State::Lit];
 const DEAD: [State; 4] = [State::Off; 4];
 
+/// The demo without what it says of its incoming supply.
 #[test]
-fn nothing_feeds_the_demo_until_a_supply_is_assumed() {
-    on_the_demo(|doc| {
+fn nothing_feeds_it_until_a_supply_is_said_or_assumed() {
+    after(&[r#"{"command": "setdefault", "params": {"key": "wiring.incoming_supply", "value": "none"}}"#], |doc| {
         let plain = read(doc);
         let lines = plain.unfed.iter().map(|p| doc.settings().wiring.potential_name(*p)).collect::<Vec<_>>();
         assert_eq!((plain.circuit.mains.len(), lines), (0, ["L1", "L2", "L3"].map(String::from).to_vec()));
@@ -84,6 +91,14 @@ fn nothing_feeds_the_demo_until_a_supply_is_assumed() {
         let mains = read.circuit.mains.iter().map(|m| m.lines.iter().map(|l| doc.settings().wiring.potential_name(l.potential)).collect::<Vec<_>>());
         assert_eq!(mains.collect::<Vec<_>>(), [["L1", "L2", "L3", "N"].map(String::from).to_vec()]);
         assert!(read.unfed.is_empty());
+    });
+    // As it is, the project says it: nothing has to be asked.
+    on_the_demo(|doc| {
+        let read = read(doc);
+        assert!(read.unfed.is_empty() && read.supposed.is_empty());
+        let mut t = Tried::of(doc, &read);
+        t.push("-S02");
+        assert_eq!(t.pump(), RUNS);
     });
 }
 
@@ -138,8 +153,8 @@ fn what_the_demo_does_not_say_is_known() {
         let devices = read.circuit.devices.iter().enumerate();
         let unknown: BTreeMap<String, Vec<Unknown>> =
             devices.filter(|(_, d)| !d.unknown.is_empty()).map(|(i, d)| (names.name(Thing::Part(Part(i))), d.unknown.clone())).collect();
-        // Every device has its ratings; what the level sensor draws is not typed.
-        assert_eq!(unknown, BTreeMap::from([("-B01".to_string(), vec![Unknown::Amps])]));
+        // Every device has its ratings.
+        assert_eq!(unknown, BTreeMap::new());
         assert!(read.circuit.devices.iter().all(|d| d.kind.is_some()));
         // Every thing of it has a name of its own, that leads back to it.
         let parts = (0..read.circuit.devices.len()).map(|i| Thing::Part(Part(i)));

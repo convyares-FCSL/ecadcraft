@@ -23,6 +23,7 @@ use ecad_model::{
 };
 
 use crate::CmdError;
+use crate::checks::{Fill, Sentence};
 use crate::plc::draw::Stand;
 use crate::plc::points::wiring_of;
 
@@ -111,8 +112,8 @@ pub fn role_words(role: TerminalRole) -> &'static str {
     }
 }
 
-/// `2 supply out, 9 common`: the terminals of [`beside`], in the words `say` gives; those of one role together (`1, 5 supply in`).
-pub(crate) fn beside_words(terminals: &[(TerminalRole, String)], say: impl Fn(&'static str) -> String) -> Vec<String> {
+/// `2 supply out`, `9 common`: the terminals of [`beside`] in words; those of one role together (`1, 5 supply in`).
+pub(crate) fn beside_words(terminals: &[(TerminalRole, String)]) -> Vec<Sentence> {
     let mut by_role: Vec<(TerminalRole, Vec<&str>)> = Vec::new();
     for (role, name) in terminals {
         match by_role.iter_mut().find(|(r, _)| r == role) {
@@ -120,7 +121,10 @@ pub(crate) fn beside_words(terminals: &[(TerminalRole, String)], say: impl Fn(&'
             None => by_role.push((*role, vec![name])),
         }
     }
-    by_role.into_iter().map(|(r, names)| format!("{} {}", names.join(", "), say(role_words(r)))).collect()
+    let words = |(role, names): (TerminalRole, Vec<&str>)| {
+        Sentence::new("{names} {role}").with("names", names.join(", ")).with("role", Fill::Word(role_words(role)))
+    };
+    by_role.into_iter().map(words).collect()
 }
 
 /// The labels of the supply terminals that feed channel `i` of slot `c`; `None` when nobody says which do.

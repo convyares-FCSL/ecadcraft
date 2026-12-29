@@ -461,6 +461,8 @@ fn merging_two_nets_is_only_offered_where_an_arrow_can_land() {
         if let Some(n) = conn.net_of_conductor(*id)
             && let Some(net) = conn.net(n)
             && ecad_model::connectivity::wiring::net_potential(&d, net).name.as_deref() == Some("24V")
+            // Not the signal whose number is fixed for its arrow: two fixed numbers are another reason.
+            && !net.numbers.contains_key("24V-20")
             && seen.insert(n)
         {
             picks.push(*id);
@@ -1074,10 +1076,10 @@ fn joined_on_the_demo(fixed: Option<&str>, kept: &str, dropped: &str) {
         let dev = d.components_tagged(tag)[0];
         d.connection_points_of(dev).find(|(_, x)| x.label.as_ref().is_some_and(|l| l.as_str() == label)).unwrap().0
     };
-    for (tag, x) in [("K11", 200), ("K12", 230)] {
+    for (tag, x) in [("K91", 200), ("K92", 230)] {
         ok(&mut h, &format!(r#"place {{"symbol":"coil","at":[{x},140],"tag":"{tag}"}}"#));
     }
-    for (a, b, number) in [("-K09", "-K10", "914"), ("-K11", "-K12", "912")] {
+    for (a, b, number) in [("-K09", "-K10", "914"), ("-K91", "-K92", "912")] {
         let (from, to) = (point(&mut h, a, "A2"), point(&mut h, b, "A2"));
         let r = h.state_mut().cad.run("connectpoints", json!({"from": from.hex(), "to": to.hex()})).unwrap();
         assert!(r.get("kept_number").is_none(), "{r}");
@@ -1087,7 +1089,7 @@ fn joined_on_the_demo(fixed: Option<&str>, kept: &str, dropped: &str) {
             h.state_mut().cad.run("wirenumber", json!({"wire": r["wire"], "value": null})).unwrap();
         }
     }
-    let (from, to) = (point(&mut h, "-K10", "A2"), point(&mut h, "-K11", "A2"));
+    let (from, to) = (point(&mut h, "-K10", "A2"), point(&mut h, "-K91", "A2"));
     let r = h.state_mut().cad.run("connectpoints", json!({"from": from.hex(), "to": to.hex()})).unwrap();
     assert_eq!(r["number"], json!(kept), "{r}");
     assert_eq!(r["kept_number"]["dropped"], json!([dropped]), "{r}");

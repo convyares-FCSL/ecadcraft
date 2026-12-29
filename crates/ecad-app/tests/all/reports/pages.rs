@@ -133,6 +133,8 @@ fn a_new_report_page_takes_its_folders_start() {
 fn each_sheet_of_the_demo_report_is_a_book_row() {
     use egui_kittest::kittest::{NodeT, Queryable};
     let (_tmp, mut h, _) = demo("rows");
+    // High enough for every row of the Book.
+    h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     let (page, sheets) = long_plan(&mut h);
     h.state_mut().show_page(page).unwrap();
     h.run_steps(4);
