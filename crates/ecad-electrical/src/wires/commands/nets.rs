@@ -21,6 +21,7 @@ use crate::commands::input::MAX_HANDLES;
 use crate::commands::input::{Bounded, TextOrNumber, nullable};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
+use crate::wires::followed::PotentialRewired;
 
 // ---------------------------------------------------------------- nets and net
 
@@ -550,6 +551,9 @@ pub struct WiresettingsReply {
     pub incoming: crate::wires::incoming::IncomingSetting,
     /// The potentials table.
     pub potentials: Vec<PotentialSetting>,
+    /// What the change of a potential's wire does to the wires that take it, for each potential (empty: no wire changes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewired: Vec<PotentialRewired>,
 }
 impl Reply for WiresettingsReply {}
 
@@ -937,11 +941,15 @@ impl Generic for Wiresettings {
         let before = cx.doc.settings().clone();
         let after = rules::wire_settings(&before, crate::wires::incoming::chosen(cx.doc).0, &change)?;
         super::potentials::removed_rows(cx.doc, &after)?;
+        let rewiring = cx.derived.before_rewiring(cx.doc, &after);
         let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
         // A scheme chosen is the one used: the project's own pattern goes.
         ops.extend(pattern.map(|p| Op::SetProperty { object: ObjectRef::Project, key: NUMBER_PATTERN_KEY.into(), before: Some(p), after: None }));
         let registry = cx.registry;
-        Ok(Outcome::edit_then("Wire settings", ops, move |doc| rules::settings(doc, registry)))
+        Ok(Outcome::edit_then("Wire settings", ops, move |doc| WiresettingsReply {
+            rewired: rewiring.map(|r| r.rewired(doc)).unwrap_or_default(),
+            ..rules::settings(doc, registry)
+        }))
     }
 }
 

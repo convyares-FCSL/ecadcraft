@@ -71,6 +71,7 @@ fn show(h: &mut H, page: PageId) {
 fn two_ends_clicked_on_two_pages_are_joined_in_one_step() {
     let (mut h, pages, lines) = two_pages(35_100);
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
     let head = h.head();
     next(&mut h, |c| c.description = "TO FIELD".into());
     click(&mut h, 40.0, 0.0);
@@ -111,6 +112,7 @@ fn an_end_placed_alone_is_found_by_its_description_or_page_and_joined() {
     h.activate(pages[1]);
     let _ = h.s.zoom_extents();
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
     click(&mut h, 40.0, 0.0);
     h.s.cmdline("nothing like it").unwrap();
     assert!(h.s.running.is_some() && arrows(&mut h).len() == 1, "a word that finds none is said, and nothing is guessed");
@@ -147,6 +149,7 @@ fn ends_of_two_potentials_are_joined_after_it_is_said() {
     }
     let _ = h.s.zoom_extents();
     h.s.start("addreference").unwrap();
+    h.s.cmdline("TwoEnds").unwrap();
     click(&mut h, 40.0, 0.0);
     click(&mut h, 40.0, 20.0);
     assert!(prompt(&h).contains("24V") && prompt(&h).contains("0V") && prompt(&h).contains("Join them?"), "{}", prompt(&h));
@@ -189,7 +192,7 @@ fn the_three_texts_stand_at_their_places_every_way_the_arrow_points() {
         let a = continuations::arrow(&doc, rep).unwrap();
         let d = Pt::new(a.tip.x - a.foot.x, a.tip.y - a.foot.y);
         let along = |p: Pt| ((p.x - a.foot.x) * d.x + (p.y - a.foot.y) * d.y) / (d.x * d.x + d.y * d.y);
-        let at = |of| continuations::text_set(&a, of, 1.0).at;
+        let at = |of| continuations::text_set(&a, of).at;
         let (number, place, words) = (at(TextPlaceOf::Number), at(TextPlaceOf::Place), at(TextPlaceOf::Description));
         assert!(along(number).abs() < 1e-6 && along(place).abs() < 1e-6, "behind, where the wire meets it: {a:?}");
         assert!(along(words) > 1.0, "in front: {a:?}");

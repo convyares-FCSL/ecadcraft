@@ -514,9 +514,10 @@ fn references_on_a_name_of(m: usize) {
     assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
 }
 
-/// An arrow's other-end text is drawn in Ink 2 of the sheet, not in a cable colour; its caption and bracket in ink (ByLayer).
+/// The place of an arrow's other end is drawn in the sheet's colour of a place, as beside a contact; its caption and bracket in ink
+/// (ByLayer).
 #[test]
-fn the_reference_text_is_ink_2_and_the_caption_ink() {
+fn the_place_is_in_the_colour_of_places_and_the_caption_in_ink() {
     use ecad_canvas::doc::color::Color;
     let mut f = fixture(0x4916);
     let (a_c, a) = f.arrows[0];
@@ -529,13 +530,13 @@ fn the_reference_text_is_ink_2_and_the_caption_ink() {
             d.model.iter().find(|e| e.handle == hd).map(|e| e.common.color).unwrap()
         })
     };
-    let ink2 = ecad_model::palette::sheet::PAPER.color(ecad_model::palette::Meaning::Ink2);
-    assert_eq!(colour_of(&mut f.h, 0), Color::True(ecad_canvas::doc::color::Rgb(ink2.r, ink2.g, ink2.b)));
+    let place = ecad_model::palette::sheet::PAPER.color(ecad_model::palette::Meaning::Place);
+    assert_eq!(colour_of(&mut f.h, 0), Color::True(ecad_canvas::doc::color::Rgb(place.r, place.g, place.b)));
     assert_eq!(colour_of(&mut f.h, 1), Color::ByLayer, "the bracket");
     assert_eq!(colour_of(&mut f.h, 4), Color::ByLayer, "the caption");
 }
 
-/// A page with arrows, captions and their Ink 2 texts reads back as the
+/// A page with arrows, captions and their coloured places reads back as the
 /// document in the recovery check (`verify_page`), so a rebuilt page stays available.
 #[test]
 fn a_page_with_arrows_verifies() {

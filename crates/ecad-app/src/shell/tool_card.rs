@@ -198,7 +198,7 @@ impl App {
         let waiting = self.waiting_conflicts();
         let (icon, title) = self.tool_name(&tool);
         let name = if connector { crate::text::label(crate::shell::connector::BUILDER) } else { title.as_str() };
-        let confirm = !prompt.accept.point && !connector;
+        let confirm = (!prompt.accept.point && !connector) || self.reference_on_selected();
         let width = if own { WIDE } else { NARROW };
         let card = ToolCard { tool: &tool, icon, title: &title, name, width, confirm };
         let pressed = self.tool_card(ui, &card, |t, ui| {
@@ -488,27 +488,19 @@ pub(crate) fn question(message: &str) -> String {
 /// The most choices shown as buttons side by side; more are a list.
 pub(crate) const BUTTONS: usize = 4;
 
-/// One answer to pick: its words, why it can't be taken now, and whether Enter takes it.
+/// One answer to pick: its words, and whether Enter takes it.
 pub(crate) struct Answer<'a> {
     pub words: &'a str,
-    pub off: Option<&'a str>,
     pub default: bool,
 }
 
 /// The options of `prompt` but those of `own` lines, and the answers it offers to pick from, each by its full name: what
-/// Enter takes is marked, one that can't be taken is greyed and says why. The one pressed.
+/// Enter takes is marked. The one pressed.
 pub(crate) fn options(ui: &mut egui::Ui, prompt: &Prompt, own: &[&str]) -> Option<Input> {
     let default = |w: &str| prompt.default.as_deref() == Some(w);
-    let choices: Vec<_> = prompt.choices.iter().map(|c| Answer { words: crate::text::label(c), off: None, default: default(c) }).collect();
+    let choices: Vec<_> = prompt.choices.iter().map(|c| Answer { words: crate::text::label(c), default: default(c) }).collect();
     let keywords: Vec<&String> = prompt.keywords.iter().filter(|k| !own.contains(&k.as_str())).collect();
-    let options: Vec<_> = keywords
-        .iter()
-        .map(|k| Answer {
-            words: crate::text::label(prompt.name_of(k)),
-            off: prompt.off.iter().find(|(o, _)| o == *k).map(|(_, why)| why.as_str()),
-            default: default(k),
-        })
-        .collect();
+    let options: Vec<_> = keywords.iter().map(|k| Answer { words: crate::text::label(prompt.name_of(k)), default: default(k) }).collect();
     let choice = pick(ui, "ecad.tool_card.choices", &choices).and_then(|i| prompt.choices.get(i)).map(|c| Input::Text(c.clone()));
     let option = pick(ui, "ecad.tool_card.options", &options).and_then(|i| keywords.get(i)).map(|k| Input::Keyword((*k).clone()));
     choice.or(option)
@@ -521,11 +513,10 @@ pub(crate) fn pick(ui: &mut egui::Ui, id: &str, answers: &[Answer<'_>]) -> Optio
     }
     if answers.len() > BUTTONS {
         let words: Vec<&str> = answers.iter().map(|a| a.words).collect();
-        let off: Vec<Option<&str>> = answers.iter().map(|a| a.off).collect();
         // Nothing is chosen yet, so that the one Enter takes can be picked as well.
         let mut at = usize::MAX;
         let start = answers.iter().find(|a| a.default).map_or(tr!("inspector.fields.choose"), |a| a.words);
-        let list = Select::new(&mut at, &words, tr!("shell.tool_card.options")).author_id(id).off(&off).placeholder(start);
+        let list = Select::new(&mut at, &words, tr!("shell.tool_card.options")).author_id(id).placeholder(start);
         list.width(ui.available_width().min(LIST_W)).show(ui);
         return (at < answers.len()).then_some(at);
     }
@@ -533,7 +524,7 @@ pub(crate) fn pick(ui: &mut egui::Ui, id: &str, answers: &[Answer<'_>]) -> Optio
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(space::S, space::S);
         for (i, a) in answers.iter().enumerate() {
-            if prim::Chip::new(a.words).selected(a.default).off(a.off).show(ui).response.clicked() {
+            if prim::Chip::new(a.words).selected(a.default).show(ui).response.clicked() {
                 taken = Some(i);
             }
         }

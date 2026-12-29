@@ -317,7 +317,7 @@ fn type_answer(ui: &mut egui::Ui, name: &str, text: &mut String, send: &mut Opti
 
 /// One of `rows`, each its words and the answer it gives the form: buttons, or a list where there are many.
 fn pick_word(ui: &mut egui::Ui, id: &str, rows: &[(String, &str)], default: Option<&str>, send: &mut Option<String>) {
-    let answers: Vec<_> = rows.iter().map(|(words, k)| Answer { words, off: None, default: default == Some(*k) }).collect();
+    let answers: Vec<_> = rows.iter().map(|(words, k)| Answer { words, default: default == Some(*k) }).collect();
     if let Some((_, k)) = pick(ui, id, &answers).and_then(|i| rows.get(i)) {
         *send = Some((*k).to_string());
     }

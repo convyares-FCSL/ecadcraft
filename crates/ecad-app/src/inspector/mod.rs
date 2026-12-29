@@ -809,6 +809,8 @@ pub enum InspectorAction {
     PageFolder(PageId, Option<ecad_model::FolderId>),
     /// Open Settings ▸ Page types at this type.
     PageTypes(ecad_model::StyleRef),
+    /// Show this symbol of a reference arrow in the Library.
+    ArrowSymbol(crate::library::browser::Tile),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -856,6 +858,8 @@ pub struct Inspector {
     pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
+    /// The symbols an arrow can be drawn with.
+    pub(crate) arrows: std::rc::Rc<Vec<crate::shell::arrow_tiles::ArrowSymbol>>,
     /// The order the selected wire's net is wired in.
     pub wire_order: Option<wire_order::WireOrder>,
     /// With nothing selected, the page's number and title (the header).
@@ -1234,6 +1238,8 @@ fn sync(t: &mut App) {
         (count, Some((page, what, what.map(|w| rows_for(doc, w)), words, table)))
     });
     let Ok((count, fresh)) = built else { return };
+    t.settings.inspector.arrows = t.arrow_symbols();
+    let i = &mut t.settings.inspector;
     match fresh {
         None => {
             if let Some(s) = &mut i.seen {
@@ -1528,6 +1534,7 @@ impl App {
                     }
                 }
             }
+            InspectorAction::ArrowSymbol(tile) => self.go_to_arrow_symbol(tile),
             InspectorAction::PageType(page, to) => self.ask_page_type(page, to),
             InspectorAction::PageFolder(page, folder) => self.set_page_folder(page, folder),
             InspectorAction::PageTypes(id) => {

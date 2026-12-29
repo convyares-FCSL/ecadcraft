@@ -36,10 +36,10 @@ fn groups() {
         (SymbolFamily::Supplies, vec!["psu", "trafo"]),
         (SymbolFamily::Signals, vec!["lamp"]),
         (SymbolFamily::Terminals, vec!["terminal_block", "terminal_block_pe"]),
-        (SymbolFamily::References, vec!["continuation", "continuation_filled"]),
+        (SymbolFamily::References, vec!["continuation", "continuation_filled", "continuation_hexagon"]),
         (SymbolFamily::Plc, vec!["di", "do"]),
     ];
-    assert_eq!(first.iter().map(|(_, keys)| keys.len()).sum::<usize>(), 22);
+    assert_eq!(first.iter().map(|(_, keys)| keys.len()).sum::<usize>(), 23);
     for (group, keys) in first {
         for k in keys {
             assert_eq!(s(k).group, group, "{k}");

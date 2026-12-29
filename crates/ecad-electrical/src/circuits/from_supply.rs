@@ -414,11 +414,11 @@ impl FromSupply {
         self.worst(wires.iter().filter_map(|w| doc.wires().get(w)).flat_map(|w| w.ends))
     }
 
-    /// To load `d`, at the worst of its points on the nets `on`.
+    /// To load `d`, at the worst of its points on the nets `on`; a relay's contacts are none of them.
     pub fn of_load(&self, doc: &Document, d: DeviceId, on: &BTreeSet<NetKey>) -> Option<Dropped> {
         let conn = doc.connectivity();
         let here = |t: &ConnectionPointId| conn.net_of(&On::ConnectionPoint(*t)).is_some_and(|n| on.contains(&n));
-        self.worst(doc.connection_points_of(d).map(|(t, _)| t).filter(here))
+        self.worst(doc.connection_points_of(d).map(|(t, _)| t).filter(|t| here(t) && !super::load_tree::is_contact(doc, *t)))
     }
 
     fn worst(&self, points: impl IntoIterator<Item = ConnectionPointId>) -> Option<Dropped> {

@@ -260,7 +260,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **project symbol** | A symbol made or edited in this project. Its source reads "Project". |
 | **version** | One saved content of a symbol. Versions of one symbol share a **lineage**; the newest is what Place uses. |
 | **placed copy** | One symbol representation showing a version of a symbol. |
-| **text slot** | Where a device text (tag, description, rating…) of a placed copy goes, in the symbol's frame. |
+| **text slot** | Where a device text (tag, description, rating…) of a placed copy goes, in the symbol's frame. A reference arrow's symbol has slots for its number, place and description. |
 | **origin** (tool) | The symbol's base point, (0, 0) of its frame: the point the cursor holds when placing. Where provenance is shown it is called **source**, never origin. |
 | **update available** | A placed copy whose symbol has a newer version in the project. |
 | **clash** | A change an update cannot make to a placed copy without losing a connection. |
@@ -270,7 +270,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | Word | Means |
 | --- | --- |
 | **reference arrow** | The tagless arrow (`kind = continuation`) that joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page. Not a *continuation sheet* (a generated report's next page). |
-| **other end** | Another arrow with the same name. An arrow shows its other ends' places past its tip (`102/C2, 103/B5`), derived, never typed. |
+| **other end** | Another arrow with the same name. An arrow shows its other ends' places (`102/C2, 103/B5`) where its symbol has the slot for them, derived, never typed. |
 | **caption** | A short text on an arrow (`TO CONTROL SUPPLY`) saying where it goes. Display only: it joins nothing. |
 | **caption run** | The arrows on one page with the same caption and direction, next to each other, drawn under one bracket with the caption. |
 

@@ -137,6 +137,21 @@ A wire or a cable that goes on elsewhere, on another page or further along the s
 its **Cable** group, on the wheel of a cable and of a wire's free end, and in the search (also under
 cross-reference, continue and off-page).
 
+The [card](drawing.md#the-tool-card) starts on **One end** and keeps your last choice while you work.
+
+**One end.** One click places it, and it waits for its other end with a red `?` for its place.
+
+1. In the card choose **To**, it leaves here, or **From**, it arrives here.
+2. Click a wire near its loose end, a cable or a free place. The arrow goes on the wire's end; a cable's end goes just past the loose
+   ends of its wires, on the side you clicked. Where a cable has no loose end on the page, click where it goes as well.
+
+Wires or a cable you selected first get their ends when you press Enter, so that you can choose in the card before that.
+
+To finish one that waits, start **Add reference** and:
+
+- click the end that waits, then where the other one goes; or
+- pick it in the card's list, then click the other place. Type part of its number, name, description, place or page to find it.
+
 **Join two ends.** Click one end, then the other, on any page. While the tool runs you can open another page: the first end is kept.
 
 1. Click a wire near its loose end, a cable or a free place. On a wire the arrow goes on its end. For a cable, click where its reference goes as well.
@@ -144,19 +159,18 @@ cross-reference, continue and off-page).
 
 The first end leaves its page (**To**) and the other arrives (**From**).
 
-**One end for now.** Choose it in the [card](drawing.md#the-tool-card), and one end is placed alone: say **To**, it leaves here, or **From**, it
-arrives here. Its place shows a red `?` while it waits for its other end. To finish it, start **Add reference** and:
-
-- click the end that waits, then where the other one goes; or
-- click the new end first, then pick the one that waits in the card's list. Type part of its number, name, description, place or page to find it.
-
 **Description.** What the end is for, such as `TO PSU`: type it in the card before you click that end. It stands in front of the arrow, or past
 the flag of a cable. Each end has its own.
+
+**Symbol.** The pictures in the card are the arrows you can use: open, filled, hexagon and the project's own. The card starts on the
+project's arrow; the one you click is used for every end you place from then on. The button after them opens the one chosen in the
+Library, to look at it or [change it](#the-arrows-symbol). **Back to Add reference** there, or any way back to a page, goes on with the tool
+as you left it. A cable's end is a flag and has no arrow.
 
 **Two potentials.** Where the two wires carry different potentials, ECAD says which before it joins them, and joins them if you say **Yes**:
 they are one net then.
 
-Esc goes back to the first end, and again ends the tool. A wire or cable you selected first is taken without asking, several wires one after the other.
+Esc goes back to the first end, and again ends the tool. Joining two ends, a wire or cable you selected first is the first end, several wires one after the other.
 
 **Join by name.** Type a name, such as `24V`, instead of clicking the first end: the arrow then belongs with every arrow of that name, two or more. Type a
 cable's tag to take the cable.
@@ -166,7 +180,8 @@ cable's tag to take the cable.
 **Go to reference** is the way across: click a reference, of a wire or of a cable, and its other end is shown. Where there are
 several, it lists them. It stands in the panels of **Wire** and **Cable** and on a reference's wheel.
 
-**In Properties** a reference shows its **Direction**, To or From, its **Description** and what it is **Linked to**. All can be changed there:
+**In Properties** a reference shows its **Direction**, To or From, its **Description** and what it is **Linked to**, and a wire's also its
+**Symbol**. All can be changed there:
 
 - Turning a wire's reference turns its arrow, and the wire stays where it is. Turning a cable's end turns the end it is linked to
   as well, as one of the two leaves and the other arrives.
@@ -179,7 +194,7 @@ A **cable reference** (more about [cables](cables.md)) marks where a cable's wir
 other wires of another page (its signal cores on one page, its power cores on another), you need no
 reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cable-with-a-slash)).
 
-1. On the first page choose **Add reference** and **One end for now**, click the cable, then **To**, then where it leaves. Until it is linked it shows `?`.
+1. On the first page choose **Add reference**, **One end** and **To**, and click the cable. Until it is linked it shows `?`.
 2. On the other page choose **Add reference** and press Enter to take the cable that waits. Click
    where the cable arrives, then point the way the wires should run. ECAD draws short wires that are the same wires as on the
    first page, and a slash across them.
@@ -202,14 +217,14 @@ end**; undo brings it back.
 ## Reference arrows
 
 A reference arrow joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page (see
-[Wires](wires.md)). Three texts stand on it, always at the same places, on screen, in the PDF and in print:
+[Wires](wires.md)). Three texts stand on it, where [its symbol](#the-arrows-symbol) puts them, on screen, in the PDF and in print:
 
 - **Behind the arrow, above the line**, the wire's number; a wire with no number shows its potential.
 - **Behind the arrow, below the line**, where its other end is, in the project's reference style: `102/C2`. Arrows joined by name show up to three places in
-  book order (`102/C2, 103/B5`), then `+n`. One that waits shows a red `?`.
+  book order (`102/C2, 103/B5`), then `+n`. It is red, as the place beside a contact is, and black when printed in Black. One that waits shows `?`.
 - **In front of the arrow**, its description: `TO PSU`.
 
-On an upright wire they read up the page, the number to its left. The texts never move or drop to find room: where one runs into something, move
+On an upright wire they read up the page, the number to its left. The texts never move or drop by themselves to find room: where one runs into something, move
 the arrow or the thing it meets. To hide the number, see [Show and hide text](styles.md#show-and-hide-text).
 
 ![Two reference arrows, each with the places its other ends are at](../images/guides/references-arrows.png)
@@ -217,11 +232,11 @@ the arrow or the thing it meets. To hide the number, see [Show and hide text](st
 - Place one with [**Add reference**](#add-a-reference). To points away from the wire, From points into it.
 - An arrow is a drawing aid, not a device: it has no tag and is not in the device list, the BOM or
   numbering.
-- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption**, **Description**, **Linked to** and
+- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption**, **Symbol**, **Description**, **Linked to** and
   **Other ends**, each other end with a **Go to** button.
 - **Go to the other end** on the reference's wheel opens the first other end; again, the next. **Edit name** at the
   top of the wheel asks for its name in a small box, **Preview** shows the other end's page read-only, **Show row** opens Wiring ▸
-  Potentials with its potential picked, and **Arrow head** changes how the arrow is drawn.
+  Potentials with its potential picked, and **Arrow head** changes the [symbol](#the-arrows-symbol) it is drawn with.
 - A **caption** (`TO CONTROL SUPPLY`) says where a group of arrows goes; for one arrow use its description. Arrows on one page with the same caption
   and direction, close together, share one bracket with the caption under it. The caption joins
   nothing. Set it in Symbol properties or with **Caption References** (`contcaption`): select the arrows,
@@ -231,6 +246,21 @@ the arrow or the thing it meets. To hide the number, see [Show and hide text](st
 Settings ▸ Standards ▸ **Reference arrows** holds how many places show before `+n` (3), the gaps, and the
 most space between arrows under one caption (20 mm). The caption's text style is **reference
 caption**.
+
+### The arrow's symbol
+
+An arrow is drawn with a symbol of the library. Three are built in: **open**, **filled** and **hexagon**, a flag with the description
+inside it. The project's setting says which one new arrows take (Settings ▸ **References and contacts**).
+
+To make your own, open **Library ▸ Symbols**, find the one nearest to it under **References** and edit it: a built-in one
+is saved to the project as a copy. In the [symbol builder](library.md#draw-a-new-symbol) it has:
+
+- two connection points: `1`, where the wire lands on an arrow that leaves (**To**), and `2`, the tip, where it lands on one that arrives (**From**);
+- a text slot for each of its three texts, **Number**, **Place** and **Description**. Drag one to where the text should stand. A text without a slot
+  stands where the open arrow has it.
+
+It has no tag, prefix or other values of a device. When you save a change to a symbol of the project, the arrows drawn with it follow, in one
+step to undo. An arrow drawn with another symbol keeps its place on the wire.
 
 ## Limits
 
@@ -292,6 +322,7 @@ addreference {"direction": "to", "at": [x, y], "description": "TO PSU"}
 addreference {"direction": "from", "at": [x, y], "link": "<reference id>"}
 addreference {"direction": "to", "at": [x, y], "other": {"page": "<page id>", "at": [x, y], "description": "FROM PLC"}}
 addreference {"name": "24V", "direction": "to", "at": [x, y]}
+addreference {"direction": "to", "at": [x, y], "symbol": "continuation_hexagon"}
 setprop {"reference": "<id>", "key": "direction", "value": "from"}
 setprop {"reference": "<id>", "key": "link", "value": "none"}
 setprop {"aids": ["<aid>"], "key": "direction", "value": "from"}
@@ -299,7 +330,8 @@ setprop {"aids": ["<aid>"], "key": "link", "value": "<reference id>"}
 setprop {"aids": ["<aid>"], "key": "description", "value": "TO PSU"}
 ```
 
-With no `cable` it is a wire's. `other` makes both ends in one step and links them; `page` is the active page when left out. Of a cable, `link` can be
+With no `cable` it is a wire's. `symbol` is `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's key, and the
+project's arrow when left out. `other` makes both ends in one step and links them; `page` is the active page when left out. Of a cable, `link` can be
 `auto`, the end that waits; it is refused when none does. Joining two potentials is said in `messages`, not refused.
 
 **Cables across pages**

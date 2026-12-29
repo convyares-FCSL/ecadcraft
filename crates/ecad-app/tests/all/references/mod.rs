@@ -1,4 +1,5 @@
 mod add_on_the_demo;
+mod arrow_symbol_on_the_demo;
 pub(crate) mod cables;
 pub(crate) mod devices;
 mod follow;

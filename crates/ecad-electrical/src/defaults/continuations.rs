@@ -16,9 +16,9 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 
 /// How many other ends an arrow lists before `+n`.
 pub(crate) static PLACES_MAX: Entry = entry("continuation.places.max", "Other ends shown before +n", Kind::Number { min: 1.0, max: 10.0 });
-/// The gap between an arrow's tip and its reference text.
+/// The gap between a cable's reference and its description, and between an arrow and a text a person puts beside it.
 pub(crate) static REFERENCE_GAP: Entry =
-    entry("continuation.reference.gap", "Gap from arrow or line to its texts", Kind::Length { min: 0.0, max: 10.0 });
+    entry("continuation.reference.gap", "Gap from a reference to a text beside it", Kind::Length { min: 0.0, max: 10.0 });
 /// The most space between neighbouring arrows under one caption.
 pub(crate) static CAPTION_RUN_GAP: Entry =
     entry("continuation.caption.run_gap", "Most space between arrows under one caption", Kind::Length { min: 1.0, max: 200.0 });
@@ -28,8 +28,8 @@ pub(crate) static CAPTION_GAP: Entry =
 /// The length of the ticks at the bracket's ends.
 pub(crate) static CAPTION_TICK: Entry = entry("continuation.caption.tick", "Caption bracket end tick", Kind::Length { min: 0.0, max: 10.0 });
 
-/// The symbol new continuation arrows are drawn with: a starter key (`continuation` open head, `continuation_filled`) or
-/// the key of a project symbol made as a continuation.
+/// The symbol new continuation arrows are drawn with: a starter key (`continuation` open head,
+/// `continuation_filled`, `continuation_hexagon`) or the key of a project symbol of the type References.
 pub(crate) static SYMBOL: Entry = entry("continuation.symbol", "Symbol of new reference arrows", Kind::Text { max_chars: 64 });
 
 /// Every entry of this file, in the order `defaults` lists them.

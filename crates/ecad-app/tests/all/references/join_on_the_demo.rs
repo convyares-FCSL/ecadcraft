@@ -78,6 +78,8 @@ fn join(h: &mut H, take: &dyn Fn(&H, &str)) -> [PageId; 2] {
     let before = arrows(h);
 
     press(h, "Add Reference");
+    h.get_by_id(&format!("{WHAT}.join two ends")).click();
+    h.run_steps(4);
     typed(h, DESCRIPTION, "TO PSU");
     click(h, 170.0, UPPER);
     assert_eq!(arrows(h), before, "nothing is made before the other end is known");
@@ -97,12 +99,10 @@ fn join(h: &mut H, take: &dyn Fn(&H, &str)) -> [PageId; 2] {
 
     // One end alone, on the other wire of this page.
     press(h, "Add Reference");
-    h.get_by_id(&format!("{WHAT}.one end for now")).click();
+    h.get_by_id(&format!("{WHAT}.one end")).click();
     h.run_steps(4);
     typed(h, DESCRIPTION, "TO PUMP 2");
     click(h, 170.0, LOWER);
-    h.get_by_label("Enter").click();
-    h.run_steps(6);
     let waits: Vec<_> = waiting::all(&doc(h)).into_iter().filter(|w| w.page == far).collect();
     assert_eq!(waits.iter().map(|w| w.description.as_str()).collect::<Vec<_>>(), ["TO PUMP 2"]);
     h.state_mut().cad.session.cancel();

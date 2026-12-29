@@ -1076,7 +1076,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
 }
 
 /// Continuation arrows' section: **Name**, **Caption** (blank
-/// when they differ), and for one arrow its **Description**, what it is **Linked to** and its **Other ends** with Go to
+/// when they differ), its **Symbol** (the word or key that picks it), and for one arrow its **Description**, what it is **Linked to** and its **Other ends** with Go to
 /// (`refgoto:<source>:<target>:<label>`).
 pub fn continuation_section(doc: &Document, arrows: &BTreeSet<ecad_model::AidId>, symbol: Option<ecad_model::RepresentationId>) -> Section {
     use crate::continuations as k;
@@ -1115,6 +1115,12 @@ fn continuation_rows(
         if captions.len() == 1 { captions.into_iter().next().flatten().unwrap_or_default().to_string() } else { String::new() },
     );
     r.varies = arrows.iter().map(|c| k::caption_of(doc, *c)).collect::<BTreeSet<_>>().len() > 1;
+    rows.push(r);
+    let drawn: BTreeSet<Option<String>> = arrows.iter().map(|a| k::symbol_of(doc, *a)).collect();
+    let varies = drawn.len() > 1;
+    let mut r = Row::rw(k::SYMBOL_KEY, "Symbol", drawn.into_iter().next().flatten().filter(|_| !varies).unwrap_or_default());
+    r.varies = varies;
+    r.choices = k::arrow_symbols(doc).into_iter().map(|(_, key)| key).collect();
     rows.push(r);
     let Some((sym, arrow)) = symbol.and_then(|s| Some((s, k::arrow(doc, s)?))) else { return };
     rows.push(Row::rw(change::DESCRIPTION_KEY, "Description", k::description_of(doc, sym).unwrap_or_default().to_string()));

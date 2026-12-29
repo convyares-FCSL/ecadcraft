@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
+use crate::wires::followed::PotentialRewired;
 
 /// The wires carrying potential `id`, in ID order.
 pub(crate) fn wires_on(doc: &Document, id: PotentialId) -> Vec<WireId> {
@@ -302,6 +303,9 @@ pub struct RenamepotentialReply {
     pub arrows: usize,
     /// How many wires have another number, as theirs was made from the old name.
     pub numbers: usize,
+    /// What the change of a potential's wire does to the wires that take it, for each potential (empty: no wire changes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewired: Vec<PotentialRewired>,
 }
 impl Reply for RenamepotentialReply {}
 
@@ -335,13 +339,19 @@ impl Generic for Renamepotential {
             merged: done.merged,
             arrows: done.arrows,
             numbers: done.numbers,
+            rewired: Vec::new(),
         };
+        let rewiring = done.ops.iter().find_map(|op| match op {
+            Op::SetProjectSettings { after, .. } => cx.derived.before_rewiring(cx.doc, after),
+            _ => None,
+        });
         let label = if done.merged {
             format!("Merge potential {} into {}", p.from.trim(), p.to.trim())
         } else {
             format!("Rename potential {} to {}", p.from.trim(), p.to.trim())
         };
-        Ok(Outcome::edit_if_any(label, done.ops, reply).echo((!said.is_empty()).then(|| said.join(" "))))
+        let answer = move |doc: &Document| RenamepotentialReply { rewired: rewiring.map(|r| r.rewired(doc)).unwrap_or_default(), ..reply };
+        Ok(Outcome::edit_then(label, done.ops, answer).echo((!said.is_empty()).then(|| said.join(" "))))
     }
 }
 

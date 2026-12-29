@@ -1,5 +1,4 @@
-//! The engine half of [`crate::continuations`]: the reference parts laid out with the canvas's fonts,
-//! and an arrow's other-end text coloured in the sheet's ink.
+//! The engine half of [`crate::continuations`]: the reference parts laid out with the canvas's fonts.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,17 +17,6 @@ pub fn parts_on_page(doc: &Document, places: &mut Places<'_>, page: PageId) -> V
 /// ([`ecad_electrical::continuations::shown_measured`]).
 pub fn shown(doc: &Document, places: &mut Places<'_>, joined: &BTreeSet<ecad_electrical::continuations::Joined>) -> BTreeMap<PageId, Vec<Part>> {
     ecad_electrical::continuations::shown_measured(doc, places, joined, &LOOK)
-}
-
-/// Colour a drawn continuation part (canvas colours): an
-/// arrow's other-end text in Ink 2 of `sheet`, the sheet the page is projected for, as zone labels,
-/// pin labels and references are, unless it waits (its own red); the bracket and caption stay ByLayer (ink). Other parts unchanged.
-pub fn colour(doc: &Document, part: &Part, e: &mut ecad_canvas::doc::Entity, sheet: &ecad_model::palette::Sheet) {
-    if part.index == ecad_electrical::continuations::REF_INDEX && part.aci.is_none() && ecad_electrical::continuations::arrow(doc, part.rep).is_some()
-    {
-        let ink2 = sheet.color(ecad_model::palette::Meaning::Ink2);
-        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(ink2));
-    }
 }
 
 #[cfg(test)]

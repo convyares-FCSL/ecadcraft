@@ -70,6 +70,7 @@ impl App {
             None => Listing::read(None, &drafts),
         };
         let was = self.library.browser.selected;
+        self.library.browser.waits = self.reference_away().then(|| tr!("commands.actions.add_reference").to_string());
         let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| browser::show(ui, main, &mut self.library.browser, &listing, sheet));
         self.library.listing = listing;
         // A symbol picked opens Properties on it.
@@ -122,6 +123,10 @@ impl App {
                 browser::Act::Resume(n) | browser::Act::Place(Tile::Draft(n)) | browser::Act::Edit(Tile::Draft(n)) => {
                     self.library.back_to_page = false;
                     self.resume_draft(n);
+                    Ok(())
+                }
+                browser::Act::Return => {
+                    self.set_workspace(crate::shell::Workspace::Draw);
                     Ok(())
                 }
                 browser::Act::Forget(n) => {

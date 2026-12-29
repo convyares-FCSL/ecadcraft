@@ -169,7 +169,7 @@ impl SymbolList {
 /// One of the project's symbols, its newest version.
 #[derive(Debug, Clone)]
 pub(crate) struct ProjectSymbol {
-    lineage: DefinitionId,
+    pub lineage: DefinitionId,
     /// What it is placed by; one without cannot be.
     pub key: Option<String>,
     pub name: String,
@@ -760,7 +760,7 @@ impl App {
     }
 
     /// Open Library on the symbol `tile`, in its group.
-    fn show_symbol_in_library(&mut self, tile: Tile) {
+    pub(crate) fn show_symbol_in_library(&mut self, tile: Tile) {
         let group = match tile {
             Tile::Builtin(k) => Some(symbols::catalogue::starter(k).group),
             Tile::Project(l) => self.listed_symbols().iter().find(|p| p.lineage == l).map(|p| p.group),

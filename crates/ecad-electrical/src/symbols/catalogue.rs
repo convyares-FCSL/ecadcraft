@@ -171,6 +171,7 @@ pub const STARTERS: &[Starter] = &[
     st(K::Do, "PLC digital output", &["plc", "output", "do"], Kind::Channel(Wiring::Dq), def_id(18)),
     st(K::Continuation, "Reference arrow", &["continuation", "arrow", "potential", "link"], Kind::Tagless, def_id(20)),
     st(K::ContinuationFilled, "Reference arrow, filled head", &["continuation", "arrow", "filled", "link"], Kind::Tagless, def_id(22)),
+    st(K::ContinuationHexagon, "Reference arrow, hexagon", &["continuation", "arrow", "hexagon", "flag", "link"], Kind::Tagless, def_id(24)),
     // ---- Contacts and protection.
     st(K::Co, "Change-over contact", &["change-over", "changeover", "c/o", "spdt", "contact", "relay"], Kind::ChangeOver, cp(1))
         .of(SymbolFamily::Contacts),

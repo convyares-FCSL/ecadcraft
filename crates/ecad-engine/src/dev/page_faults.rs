@@ -136,7 +136,7 @@ fn runs_over(b0: &Bbox, a: Pt, b: Pt, hair: f64) -> bool {
 
 /// `guess`, the box the canvas takes text `t` to have, which it guesses the width of, with the width it has in `font`: a
 /// level or upright line keeps the place it is written from.
-fn in_its_font(font: &ecad_canvas::fonts::TextFont, t: &ecad_canvas::doc::Text, guess: Bbox) -> Bbox {
+pub fn in_its_font(font: &ecad_canvas::fonts::TextFont, t: &ecad_canvas::doc::Text, guess: Bbox) -> Bbox {
     use ecad_canvas::doc::HAlign;
     let (lo, hi) = guess;
     let upright = t.rotation.sin().abs() > 0.5;

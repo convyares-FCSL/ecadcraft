@@ -161,9 +161,6 @@ pub struct Prompt {
     /// Answers to pick from beside the options, each the whole text it answers with (a name, a place): never short for one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
-    /// The options that can't be taken now, each with why: shown, but greyed.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub off: Vec<(String, String)>,
     pub default: Option<String>,
     pub accept: Accept,
     /// Where the rubber band starts: a typed distance, ortho and polar go from here.
@@ -218,11 +215,6 @@ impl Prompt {
     /// Answers to pick from (`choices`).
     pub fn offer(mut self, choices: Vec<String>) -> Self {
         self.choices = choices;
-        self
-    }
-    /// Options that can't be taken now, with why (`off`).
-    pub fn off(mut self, off: Vec<(String, String)>) -> Self {
-        self.off = off;
         self
     }
     pub fn base(mut self, p: Vec2) -> Self {
@@ -293,8 +285,7 @@ impl Prompt {
     /// As the command line shows it: "Specify next point or [Undo/Close] <default>:".
     pub fn display(&self) -> String {
         let mut out = self.message.clone();
-        let options: Vec<&str> =
-            self.choices.iter().chain(&self.keywords).map(String::as_str).filter(|k| !self.off.iter().any(|(o, _)| o == k)).collect();
+        let options: Vec<&str> = self.choices.iter().chain(&self.keywords).map(String::as_str).collect();
         if !options.is_empty() {
             out.push_str(self.keyword_lead());
             out.push_str(&options.join("/"));

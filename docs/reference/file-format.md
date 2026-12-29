@@ -849,7 +849,8 @@ Each field is left out while empty.
   the aid as its subject, and one point: the top left corner of its first slot. The slots shown are read from the node, and none is stored with
   it. It has no connection points. The node may be gone.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
-  common, NC side and NO side) or `contact_place` (where that contact is drawn). Its `defaults.family` (left out when none)
+  common, NC side and NO side) or `contact_place` (where that contact is drawn). A reference arrow's symbol has `wire_number`
+  (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)
   is `contacts`, `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc`
   or `other`.
 - A polyline's `bulges` (left out while every segment is straight) are `{"<n>": <bulge>}`: the arc of the segment starting at

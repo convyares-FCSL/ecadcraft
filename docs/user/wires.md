@@ -212,8 +212,9 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   tip normally, past the tail when the wire runs on the way the arrow points (it lands on the tip, or the arrow lies
   along its wire). Where the reference would leave the sheet's frame there, it stands beside the arrow and its wire, on the side
   that is freer.
-  An arrow's head is a symbol: the built-in `continuation` (open head) or `continuation_filled` (solid head), or a
-  project symbol made with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it). The
+  An arrow is drawn with a symbol: the built-in `continuation` (open), `continuation_filled` or `continuation_hexagon`, or a
+  project symbol of the type References with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it;
+  [References](references.md#the-arrows-symbol)). The
   project setting `continuation.symbol` names the one new arrows use (default `continuation`).
   Right-click the arrow or its reference and choose **Arrow head** to change that one; it keeps its pairing, name and landing.
   The tip is where the symbol's pin `2` is, so a longer arrow made as a project symbol ends further on.
@@ -251,7 +252,7 @@ corners as that takes. No page is tidied unless you ask.
   wires one at a time, and press **Esc** to stop.
 - It says what it did: `Tidied 5 wires; 2 were tidy already.` All the wires selected are one step to undo.
 - The ends of a wire and the junctions on it stay where they are. So do the connections, the order of the wires on each terminal, and
-  the numbers. A wire whose better run would change that order is left as you drew it, and the message says so.
+  the numbers.
 - A wire number placed by hand keeps its place on its piece of the wire.
 
 ## Join, connect and disconnect
@@ -387,7 +388,13 @@ lines are drawn. Each wire of the potential takes them.
 - Properties says where a value comes from: `Panel wire (from potential 24V)`.
 - **A wire past a contact, a fuse or a breaker**, with no potential of its own, takes those of the potential that feeds it:
   `Panel wire (from L1, which feeds it)`. Fed by two potentials it takes none.
-- Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand.
+- Change the potential's and every wire of it follows, drawn and listed, but for what is set by hand. ECAD asks first and says how
+  many: `24V: 40 wires on 6 pages change from 0.5 to 0.75 mm². 3 set by hand stay.` The wires past a contact, a fuse or a breaker are
+  counted too. **Yes** changes them, in one step to undo; **No** leaves everything as it was. Where no wire would change it asks nothing.
+- It asks when you type a **Smallest size**, when you merge a potential into one with another wire, and when you delete a wire type a
+  potential takes and pick another in its place. If the project is changed by an agent or another window while it asks, **Yes** does
+  nothing and says so: make the change again.
+- A command, also an agent's, asks nothing and answers with the same numbers, as `rewired`.
 - Cable cores take none of it: a core has its cable's size and its own colour.
 
 **Smallest size** in a potential's row is in mm² or AWG: `0.75`, `18 AWG`. It is the size a wire has unless you type another, and the
@@ -498,7 +505,7 @@ renumbers another net.
 
 **Where a number stands.** The program puts a number at the middle of its wire's longest straight, and never on a symbol, a
 reference arrow, another text or the outline of a location box while the wire has a free place: it goes to the other side of the wire, further along it, or to
-another straight of the same line. When a number put inline has no room, the number beside it moves along its own wire.
+another straight of the same line. It starts at least 2.5 mm from the end of a reference arrow's texts, which stand in the same line. When a number put inline has no room, the number beside it moves along its own wire.
 Where no place is free it takes the one that covers least, texts first. A number you moved by hand stays where you put
 it, whatever is there.
 
@@ -692,7 +699,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 - **How a new wire runs:** `connectpoints` with `via` points sets the run itself.
   `place {"symbol": "continuation", "at": [x, y], "tip": true}` puts an arrow's tip, not its tail, at `at`: place it where the
   wire starts and draw the wire from there.
-- `place {"symbol": "continuation"}` draws the project's arrow; `continuation_open`, `continuation_filled` or a project symbol's
+- `place {"symbol": "continuation"}` draws the project's arrow; `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's
   key override it. `setprop {"aids": ["<aid>"], "key": "symbol", "value": "continuation_filled"}` switches a placed one.
 - `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places an arrow's reference text, with `at`, `rotation`,
   `shown` and `reset` as for a tag.

@@ -307,6 +307,11 @@ fn dry_run<P: Declared>(
             diff: Diff::default(),
             reply: reply(out.answer, proj.ledger.document(), &mut views),
         },
+        Some(e) if proj.caller.reply_only => {
+            let answer = out.answer;
+            let (_, reply) = proj.trial_edit(pg, &e.label, e.ops, |after, _| reply(answer, after, &mut views))?;
+            DryRun { dry_run: true, label: Some(e.label), ops: Vec::new(), diff: Diff::default(), reply }
+        }
         Some(e) => {
             let before = proj.ledger.document().clone();
             let answer = out.answer;
@@ -322,6 +327,19 @@ fn dry_run<P: Declared>(
         }
     };
     serde_json::to_value(run).map_err(|e| CmdError::refused(format!("the dry run could not be written: {e}")))
+}
+
+/// What generic command `C`, by its id, would answer with `params`, with nothing recorded: a dry run that leaves out the ops
+/// and what they change, so that it copies nothing. For a question before the command.
+///
+/// # Errors
+/// The command's refusal, in the words the command would give.
+pub fn would_answer(s: &mut Session, p: &crate::access::ProjectHandle, id: &str, params: &Value) -> Result<Value, CmdError> {
+    let only = |s: &mut Session, on: bool| p.configure(s, |p| (p.caller.dry_run, p.caller.reply_only) = (on, on)).map_err(CmdError::from);
+    only(s, true)?;
+    let ran = s.execute(id, params).map_err(|e| crate::commands::take_refusal(s).unwrap_or_else(|| CmdError::refused(e.to_string())));
+    only(s, false)?;
+    ran.map(|mut v| v.get_mut("reply").map(Value::take).unwrap_or_default())
 }
 
 /// A file the command returned that could not be written after its edit was committed: the path and why.
