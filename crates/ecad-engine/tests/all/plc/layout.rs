@@ -589,3 +589,63 @@ fn a_slot_put_across_a_wire_cuts_it_at_each_terminal() {
     // Four channels, the supply on the wire's end, and the common beside it.
     assert_eq!(wires_at(&h.doc(), page, c), [2, 2, 2, 2, 1, 0]);
 }
+
+/// Slots of every way a channel is wired, of several kinds together, and with no channels, on pages made for them on sheet `size`:
+/// each drawn line and text, long ones included, stays in the frame.
+fn inside_the_frame(seed: u64, size: &str) {
+    let mut h = new(seed);
+    h.run("projectprops", json!({ "sheet": size })).unwrap();
+    for (kind, signal, channels) in [
+        ("DI", "", "16"),
+        ("DQ", "relay", "8"),
+        ("AI", "", "8"),
+        ("AI", "pt100", "4"),
+        ("AI", "thermocouple_k", "4"),
+        ("AO", "", "4"),
+        ("IOL", "", "4"),
+        ("MIXED", "", "4 DI, 2 DQ, 2 AI, 1 AO"),
+        ("SERVO DRIVE", "", ""),
+        ("CPU", "", ""),
+    ] {
+        let mut ask = json!({ "plc_type": kind });
+        for (key, value) in [("signal", signal), ("channels", channels)].into_iter().filter(|(_, v)| !v.is_empty()) {
+            ask[key] = json!(value);
+        }
+        let c: DeviceId = id(&h.run("plcadd", ask).unwrap(), "device");
+        for (key, value) in [
+            ("description", "Hydraulic power unit, pressure and tank level, hall 2 east side"),
+            ("manufacturer", "Example Automation Components"),
+            ("manufacturer_part_no", "EX-134-6GD01-0BA1"),
+        ] {
+            h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
+        }
+        let pages = made(&mut h, c);
+        let d = h.doc();
+        for page in pages {
+            let (left, right, low, high) = frame(&d, page);
+            let inside = |p: &Pt| (left..=right).contains(&p.x) && (low..=high).contains(&p.y);
+            let (lines, _) = drawn(&d, page);
+            assert!(!lines.is_empty(), "{size}: {kind} {signal} is drawn");
+            let past: Vec<_> = lines.iter().filter(|(a, b)| !inside(a) || !inside(b)).collect();
+            assert!(past.is_empty(), "{size}: {kind} {signal}: {past:?}");
+            for t in ecad_electrical::pages::printed_texts::on_page(&d, page, &ecad_engine::styles::draw::LOOK) {
+                assert!(inside(&t.bx.0) && inside(&t.bx.1), "{size}: {kind} {signal}: {} at {:?}", t.text, t.bx);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_a3() {
+    inside_the_frame(7720, "A3");
+}
+
+#[test]
+fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_letter() {
+    inside_the_frame(7721, "Letter");
+}
+
+#[test]
+fn a_page_made_for_a_slot_keeps_it_inside_the_frame_on_a4_portrait() {
+    inside_the_frame(7722, "A4 portrait");
+}
