@@ -200,7 +200,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-61 W | The right panel is headed by what it shows, or by nothing | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-40 | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | One press renumbers every page; Delete takes the picked pages at once, though one undo brings them back | Owner |
 | UI-62 | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | It counts them, opens only the newest and stays | Owner |
-| UI-66 | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | After a start the heads do nothing until `]` is pressed once; a picked check says "Select a row to see it here." | Use |
+| UI-66 W | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | Built ([how](user/checks.md#where-they-show)) | Use |
 | PAN-44 | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | One row fewer than there are, the last on a second page; "Right side" printed over "Every device of this location is placed" | Owner |
 | DEV-93 | **Choose part…** says what it does until there is a catalogue (SYM-10): it opens a field to type in | It promises a choice | Audit |
 | FIL-51 | A merge that asks about two ratings names what differs and shows both values | It probably reads "Protection" or "Protection"; read in the code, not yet tried | Building REP-33 |

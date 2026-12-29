@@ -103,7 +103,7 @@ With nothing selected for a panel it says so in one line (`No device selected`).
 [Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
 panels on its side fold, so it has their room)
 ([Agent access](agent-access.md#the-agent-panel)). `]` folds the panels on the right and `[` those on the left; pressed again,
-each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)).
+each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)). Beside a list **Device** is always open, in a narrow window too.
 
 The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 
