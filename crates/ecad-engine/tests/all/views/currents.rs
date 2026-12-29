@@ -892,6 +892,31 @@ fn drawing_and_wiring_a_device_by_command_works_out_its_own_circuit_alone() {
     assert!(few.iter().all(|(_, n)| *n > 0), "{few:?}");
 }
 
+/// A size or colour set on one wire, and given back, works out no device's current again, and the checks are as built new.
+#[test]
+fn a_wires_value_set_by_hand_and_given_back_works_out_no_current_again() {
+    // The debug build's own check of the kept views works everything out: not while counting.
+    ecad_model::document::ledger::set_verify_every(1_000_000);
+    let mut h = H::new(0x0255_0910);
+    for x in [20.0, 40.0, 60.0] {
+        h.run("place", json!({"symbol": "mcb1", "at": [x, 100.0]})).unwrap();
+        let lamp = h.run("place", json!({"symbol": "lamp", "at": [x, 40.0]})).unwrap()["device"].clone();
+        h.run("setprop", json!({"device": lamp, "key": "rating.current", "value": "2 A"})).unwrap();
+        h.wire_pp(&[(x, 95.0), (x, 45.0)]).unwrap();
+    }
+    h.run("checks", json!({})).unwrap();
+    let wire = h.doc().wires().keys().next().unwrap().hex();
+    for (key, value) in [("size", "6"), ("colours", "BK")] {
+        for value in [json!(value), json!(null)] {
+            let before = worked_out();
+            h.run("setprop", json!({"wire": wire, "key": key, "value": value})).unwrap();
+            h.cfg(|p| p.catch_up());
+            assert_eq!(worked_out() - before, 0, "{key} {value}");
+            h.checks_as_built(&format!("{key} {value}"));
+        }
+    }
+}
+
 /// A supply of 24 V, and past the device -K10 the potential 24V-S, with volts and no Fed by, on the breaker -Q05 and a load.
 struct Behind {
     p: P,
