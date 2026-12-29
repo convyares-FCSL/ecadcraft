@@ -24,7 +24,8 @@ placed, so a project never depends on a library file.
   **New symbol** in that group, **Fold all** and **Open all**.
 - **Properties** on the right opens on the picked symbol and shows it: its picture, its name, what it is and where it comes
   from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
-  project**. A draft shows **Resume** and **Discard** there. **Show in Library**, on a right-click in the Symbol library
+  project**: the pages of a reference arrow or a cable's mark, and for any other where to find its devices. The picture names each text
+  slot where there is room for the name. A draft shows **Resume** and **Discard** there. **Show in Library**, on a right-click in the Symbol library
   panel, opens Library on that symbol.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part

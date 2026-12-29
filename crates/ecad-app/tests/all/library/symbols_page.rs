@@ -1,14 +1,15 @@
 //! docs/user/library.md, "The Library workspace" and "The Symbol library panel": Library ▸ Symbols on the demo project. Its
-//! groups fold and stay folded, its right-click is the panel's, and a symbol in use is not deleted. `ECAD_TESTER_SHOTS` takes the pictures.
+//! groups fold and stay folded, its right-click is the panel's, a symbol in use is not deleted, and the picture at the side
+//! names each text slot where it can be read. `ECAD_TESTER_SHOTS` takes the pictures.
 
-use ecad_app::library::browser::{Category, GROUP, REFUSED, TILE, Tile};
+use ecad_app::library::browser::{Category, GROUP, REFUSED, TILE, Tile, USED};
 use ecad_app::shell::Workspace;
 use ecad_app::shell::state::ShellState;
 use ecad_app::shell::symbol_library::{Heading, MENU};
 use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::symbols::project::project_by_key;
 use ecad_model::{SymbolFamily, Word as _};
-use eframe::egui::epaint::{ClippedShape, Shape};
+use eframe::egui::epaint::{ClippedShape, Shape, TextShape};
 use eframe::egui::{self, Rect, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -81,6 +82,14 @@ fn painted(h: &H) -> Vec<(Rect, Shape)> {
         flat(*clip_rect, shape, &mut out);
     }
     out
+}
+
+fn texts_in(h: &H, room: Rect) -> Vec<(String, Rect)> {
+    let text = |s: &Shape| match s {
+        Shape::Text(TextShape { pos, galley, .. }) => Some((galley.text().to_string(), Rect::from_min_size(*pos, galley.size()))),
+        _ => None,
+    };
+    painted(h).iter().filter_map(|(_, s)| text(s)).filter(|(_, r)| room.contains(r.center())).collect()
 }
 
 /// How many symbols are painted on a tile's paper.
@@ -190,7 +199,71 @@ fn a_symbol_in_use_says_where_and_one_that_is_not_is_deleted() {
     assert!(h.query_by_id(&id).is_some(), "one Undo brings it back");
 }
 
-/// The page with some groups folded and each menu open (written only when `ECAD_TESTER_SHOTS` names
+/// Two arrows on one page, their symbol picked in Library.
+fn arrow_picked(h: &mut H) -> String {
+    let page = doc(h).page_order()[1];
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(3);
+    for y in [100, 120] {
+        h.state_mut().cad.run("place", json!({"symbol": "continuation_hexagon", "at": [100, y], "name": "A1"})).unwrap();
+    }
+    library(h);
+    click(h, "library.category.references");
+    click(h, &tile(StarterKey::ContinuationHexagon));
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Device);
+    h.run_steps(8);
+    ecad_electrical::references::cables::page_number(&doc(h), page)
+}
+
+#[test]
+fn an_arrows_picture_names_its_slots_apart_and_it_names_its_pages() {
+    let (_t, mut h, _) = demo("library-arrow");
+    let page = arrow_picked(&mut h);
+    assert_eq!(says(&h, USED), format!("On page {page}."));
+    for k in [StarterKey::Continuation, StarterKey::ContinuationFilled, StarterKey::ContinuationHexagon, StarterKey::Coil] {
+        h.state_mut().library.browser.selected = Some(Tile::Builtin(k));
+        h.run_steps(6);
+        // The picture is the one at the top of the side card.
+        let paper = ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet);
+        let side = h.state().shell.slots.unwrap().right;
+        let picture = painted(&h)
+            .into_iter()
+            .find_map(|(_, s)| match s {
+                Shape::Rect(r) if r.fill == paper && side.contains(r.rect.center()) => Some(r.rect),
+                _ => None,
+            })
+            .expect("the picture");
+        let texts = texts_in(&h, picture);
+        if k.is_continuation() {
+            for name in ["Number", "Place", "Description"] {
+                assert!(texts.iter().any(|(t, _)| t == name), "{k}: {name} in {texts:?}");
+            }
+        }
+        for (i, (a, ra)) in texts.iter().enumerate() {
+            assert!(picture.contains_rect(*ra), "{k}: {a} is cut off");
+            for (b, rb) in &texts[i + 1..] {
+                assert!(!ra.intersects(*rb), "{k}: {a} is over {b}");
+            }
+        }
+    }
+    // A tile under the pointer marks its points and names no slot.
+    let at = h.get_by_id(&tile(StarterKey::ContinuationHexagon)).rect();
+    crate::common::pointer_to(&mut h, at.center());
+    h.run_steps(3);
+    assert!(!texts_in(&h, at).iter().any(|(t, _)| t == "Description" || t == "Place"));
+}
+
+#[test]
+fn a_symbol_of_devices_says_where_its_devices_are() {
+    let (_t, mut h, _) = demo("library-devices");
+    library(&mut h);
+    h.state_mut().library.browser.selected = Some(Tile::Builtin(StarterKey::Coil));
+    h.state_mut().open_card(ecad_app::shell::cards::Card::Device);
+    h.run_steps(6);
+    assert_eq!(says(&h, USED), "Its devices are listed in Project ▸ Devices.");
+}
+
+/// The page with some groups folded and each menu open, and an arrow's picture (written only when `ECAD_TESTER_SHOTS` names
 /// a folder).
 #[test]
 fn pictures_of_the_library() {
@@ -215,5 +288,7 @@ fn pictures_of_the_library() {
         picture(&h, "3-heading-menu");
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
+        arrow_picked(&mut h);
+        picture(&h, "4-arrow");
     }
 }

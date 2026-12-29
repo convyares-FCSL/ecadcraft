@@ -186,7 +186,9 @@ impl App {
             return;
         }
         if self.library.builder.is_none() {
-            let acts = browser::details(ui, &self.library.browser, &self.library.listing);
+            let picked = self.library.browser.selected;
+            let pages = picked.and_then(|t| self.read_doc(|doc| browser::pages_without_devices(doc, t))).flatten();
+            let acts = browser::details(ui, &self.library.browser, &self.library.listing, pages.as_deref());
             self.browser_acts(acts);
             return;
         }

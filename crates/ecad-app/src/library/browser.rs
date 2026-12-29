@@ -21,6 +21,9 @@ use crate::shell::symbol_library::{Ask, Heading, Offers, OnHeading, head as head
 /// A point mark's ring stroke, px, and where its label sits.
 const PIN_PX: f32 = 1.25;
 const PIN_LABEL: egui::Vec2 = egui::vec2(5.0, -5.0);
+/// A point mark's radius and a slot mark's, px.
+const POINT_R: f32 = 3.5;
+const SLOT_R: f32 = 2.0;
 /// A chip's height in the filter row.
 const CHIP_H: f32 = 22.0;
 /// A symbol tile: its picture's height, and its name's inset and height.
@@ -43,6 +46,8 @@ pub const PLACED_NEXT: &str = "library.browser.placed-next";
 pub const TILE: &str = "library.browser.tile";
 /// A group's heading is `library.browser.group.<word>` ([`Heading::word`]).
 pub const GROUP: &str = "library.browser.group";
+/// Where the symbol picked is used, in the panel at the right.
+pub const USED: &str = "library.browser.used";
 /// Why what a right-click asked was not done.
 pub const REFUSED: &str = "library.browser.refused";
 /// The tree's width inside the main view.
@@ -286,6 +291,23 @@ fn heading_of(e: &Entry) -> Heading {
     e.group.map_or(Heading::Drafts, Heading::Group)
 }
 
+/// The numbers of the pages symbol `tile` is on, in the order of the book, where no copy of it is a device's: a reference
+/// arrow, a cable's mark. `None` when it is on no page or stands for devices.
+pub fn pages_without_devices(doc: &Document, tile: Tile) -> Option<Vec<String>> {
+    let defs: Vec<DefinitionId> = match tile {
+        Tile::Project(l) => symbols::project::versions_of(doc, l).iter().map(|v| v.id).collect(),
+        Tile::Builtin(k) => symbols::catalogue::embedded(doc, symbols::catalogue::starter(k)).into_iter().collect(),
+        Tile::Draft(_) => Vec::new(),
+    };
+    let copies = || defs.iter().flat_map(|d| doc.items_using(*d)).filter_map(|i| doc.representation_of_item(i));
+    if copies().any(|(_, r)| matches!(r.subject, ecad_model::Subject::Device(_))) {
+        return None;
+    }
+    let on: BTreeSet<ecad_model::PageId> = copies().map(|(_, r)| r.page).collect();
+    let pages = doc.page_order().iter().filter(|p| on.contains(p)).map(|p| ecad_model::document::book::page_number(doc, *p));
+    Some(pages.collect::<Vec<_>>()).filter(|p| !p.is_empty())
+}
+
 /// What the browser asks of the window.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
@@ -305,8 +327,32 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
 }
 
-/// Draw definition `d` fitted in `rect` in `ink`; `marks`: its points and slots too (hover).
-pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: Color32, marks: Option<(Color32, Color32)>) {
+/// The connection points and text slots drawn over a symbol.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Marks {
+    point: Color32,
+    slot: Color32,
+    /// Each slot's name beside it, where there is room: in the card at the side. A tile has only its dot, and its hint the name.
+    names: bool,
+}
+
+/// Where a slot's name of `size` stands for its dot at `at`: beside the symbol, which is drawn in `symbol`, at the height of
+/// the dot or a line or two off it; with no room there, beside the dot. It is inside `room` and clear of `taken`. `left`: the
+/// slot is left of the symbol's middle, so its name goes that way first.
+fn name_place(at: egui::Pos2, size: egui::Vec2, left: bool, symbol: Rect, room: Rect, taken: &[Rect]) -> Option<Rect> {
+    let step = size.y + 1.0;
+    let heights = [0.0, step, -step, 2.0 * step, -2.0 * step].map(|dy| at.y + dy - size.y / 2.0);
+    let left_of = |x: f32| x.min(at.x) - space::S - size.x;
+    let right_of = |x: f32| x.max(at.x) + space::S;
+    let beside = [left_of(symbol.left()), right_of(symbol.right())];
+    let near = [left_of(at.x), right_of(at.x)];
+    let sides = [beside, near].map(|[l, r]| if left { [l, r] } else { [r, l] });
+    let mut places = sides.into_iter().flatten().flat_map(|x| heights.map(|y| Rect::from_min_size(pos2(x, y), size)));
+    places.find(|r| room.contains_rect(*r) && !taken.iter().any(|t| t.intersects(*r)))
+}
+
+/// Draw definition `d` fitted in `rect` in `ink`, with its points and slots where `marks` are given.
+pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: Color32, marks: Option<Marks>) {
     let (lo, hi) = symbols::graphics::bounds(d);
     let (w, h) = ((hi.x - lo.x).max(5.0), (hi.y - lo.y).max(5.0));
     let s = ((rect.width() as f64) / w).min((rect.height() as f64) / h).min(8.0);
@@ -328,20 +374,26 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
             _ => crate::sketch::paint_shape(p, place, g, st, false),
         }
     }
-    if let Some((ring, slot)) = marks {
-        for t in &d.connection_points {
-            p.circle_stroke(at(t.at), 3.5, Stroke::new(PIN_PX, ring));
-            p.text(at(t.at) + PIN_LABEL, Align2::LEFT_BOTTOM, &t.key, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::MICRO.size), ring);
-        }
-        for sl in &d.texts {
-            p.circle_filled(at(sl.at), 2.0, slot);
-            p.text(
-                at(sl.at) + vec2(ecad_widgets::tokens::space::XS, 0.0),
-                Align2::LEFT_CENTER,
-                crate::library::draft::slot_label(&sl.text.word()),
-                ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::MICRO.size),
-                slot,
-            );
+    let Some(marks) = marks else { return };
+    let small = || ecad_widgets::style::ui_font(ui_type::MICRO.size);
+    let mut taken = Vec::new();
+    for t in &d.connection_points {
+        p.circle_stroke(at(t.at), POINT_R, Stroke::new(PIN_PX, marks.point));
+        taken.push(Rect::from_center_size(at(t.at), egui::Vec2::splat(2.0 * POINT_R)));
+        taken.push(p.text(at(t.at) + PIN_LABEL, Align2::LEFT_BOTTOM, &t.key, small(), marks.point));
+    }
+    for sl in &d.texts {
+        p.circle_filled(at(sl.at), SLOT_R, marks.slot);
+        taken.push(Rect::from_center_size(at(sl.at), egui::Vec2::splat(2.0 * SLOT_R)));
+    }
+    for sl in d.texts.iter().filter(|_| marks.names) {
+        let name = p.layout_no_wrap(crate::library::draft::slot_label(&sl.text.word()), small(), marks.slot);
+        let symbol = Rect::from_two_pos(at(lo), at(hi));
+        if let Some(r) = name_place(at(sl.at), name.size(), sl.at.x < c.x, symbol, p.clip_rect(), &taken) {
+            let end = if r.center().x < at(sl.at).x { r.right_center() } else { r.left_center() };
+            p.line_segment([at(sl.at), end], Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, marks.slot));
+            p.galley(r.min, name, marks.slot);
+            taken.push(r);
         }
     }
 }
@@ -652,7 +704,7 @@ fn paint_tile(ui: &egui::Ui, r: Rect, resp: &egui::Response, chosen: bool, e: &E
     );
     p.rect_filled(pic, 3.0, c32(sheet.sheet));
     if let Some(d) = &e.def {
-        let marks = resp.hovered().then(|| (c32(sheet.connection_point), c32(sheet.placement_preview)));
+        let marks = resp.hovered().then(|| Marks { point: c32(sheet.connection_point), slot: c32(sheet.placement_preview), names: false });
         paint_symbol(&p, pic.shrink(10.0), d, c32(sheet.ink), marks);
     }
     let name = p.layout(e.name.clone(), ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::BODY.size), c32(s.text), r.width() - 20.0);
@@ -676,8 +728,9 @@ fn paint_tile(ui: &egui::Ui, r: Rect, resp: &egui::Response, chosen: bool, e: &E
     );
 }
 
-/// The selected symbol in the right panel.
-pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
+/// The selected symbol in the right panel; `pages`: those it is on, when no device is drawn with it
+/// ([`pages_without_devices`]).
+pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[String]>) -> Vec<Act> {
     let s = ecad_widgets::SHELL;
     let mut acts = Vec::new();
     let Some(e) = b.selected.and_then(|t| list.get(t)) else {
@@ -689,7 +742,8 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), Sense::hover());
         let sheet = &ecad_model::palette::sheet::PAPER;
         ui.painter().rect_filled(r, 4.0, c32(sheet.sheet));
-        paint_symbol(ui.painter(), r.shrink(24.0), d, c32(sheet.ink), Some((c32(sheet.connection_point), c32(sheet.placement_preview))));
+        let marks = Marks { point: c32(sheet.connection_point), slot: c32(sheet.placement_preview), names: true };
+        paint_symbol(&ui.painter_at(r), r.shrink(24.0), d, c32(sheet.ink), Some(marks));
     }
     ui.add_space(space::M);
     ui.label(egui::RichText::new(&e.name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
@@ -737,11 +791,14 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     if !matches!(e.tile, Tile::Draft(_)) {
         let n = e.placed;
         fold(ui, tr!("library.browser.used_in_this_project"), &n.to_string(), &mut |ui| {
-            if n == 0 {
-                ui.label(egui::RichText::new(tr!("library.browser.not_placed_yet")).small().color(c32(s.text_3)));
-            } else {
-                ui.label(egui::RichText::new(tr!("library.browser.its_devices_are_listed_in_project")).small().color(c32(s.text_3)));
-            }
+            let words = match pages {
+                _ if n == 0 => tr!("library.browser.not_placed_yet").to_string(),
+                Some([page]) => tr!("library.browser.on_page", page = page.clone()),
+                Some(pages) => tr!("library.browser.on_pages", pages = pages.join(", ")),
+                None => tr!("library.browser.its_devices_are_listed_in_project").to_string(),
+            };
+            let l = ui.label(egui::RichText::new(words).small().color(c32(s.text_3)));
+            ecad_widgets::prim::author_id(&l, USED);
         });
     }
     ui.add_space(space::M);

@@ -10,7 +10,9 @@
     "shell.symbol_library.delete": "Delete",
     "shell.symbol_library.deleted": "{name} is deleted. Undo brings it back.",
     "shell.symbol_library.fold_all": "Fold all",
-    "shell.symbol_library.open_all": "Open all"
+    "shell.symbol_library.open_all": "Open all",
+    "library.browser.on_page": "On page {page}.",
+    "library.browser.on_pages": "On pages {pages}."
   },
   "fr": {
     "shell.symbol_library.family_one": "{family}, 1 symbole",
@@ -23,7 +25,9 @@
     "shell.symbol_library.delete": "Supprimer",
     "shell.symbol_library.deleted": "{name} est supprimé. Annuler le rétablit.",
     "shell.symbol_library.fold_all": "Tout replier",
-    "shell.symbol_library.open_all": "Tout déplier"
+    "shell.symbol_library.open_all": "Tout déplier",
+    "library.browser.on_page": "Sur la page {page}.",
+    "library.browser.on_pages": "Sur les pages {pages}."
   },
   "de": {
     "shell.symbol_library.family_one": "{family}, 1 Symbol",
@@ -36,6 +40,8 @@
     "shell.symbol_library.delete": "Löschen",
     "shell.symbol_library.deleted": "{name} ist gelöscht. Rückgängig holt es zurück.",
     "shell.symbol_library.fold_all": "Alle zuklappen",
-    "shell.symbol_library.open_all": "Alle aufklappen"
+    "shell.symbol_library.open_all": "Alle aufklappen",
+    "library.browser.on_page": "Auf Seite {page}.",
+    "library.browser.on_pages": "Auf den Seiten {pages}."
   }
 }
