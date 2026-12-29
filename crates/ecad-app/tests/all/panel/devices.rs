@@ -55,6 +55,7 @@ fn a_panel_layout_page_lists_what_is_still_to_place_and_a_row_starts_placing_it(
     device(&mut h, 140.0, Some("+CP1"), None);
     device(&mut h, 180.0, None, Some("22x45x60"));
     let page = run(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().unwrap().to_string();
+    crate::common::to_panels(&mut h);
     click(&mut h, project_panel::DEVICES_TAB);
     h.run_steps(3);
     let g = h.state().panel.devices.panel.clone().expect("the panel layout page's groups");
@@ -79,9 +80,11 @@ fn a_panel_layout_page_lists_what_is_still_to_place_and_a_row_starts_placing_it(
     let g = h.state().panel.devices.panel.clone().unwrap();
     assert_eq!(g.to_place.len(), 1, "one left");
 
-    // On a schematic page there are no panel groups.
+    // On a schematic page, in Draw, there are no panel groups.
+    h.state_mut().choose_workspace(ecad_app::shell::Workspace::Draw);
+    h.run_steps(4);
     let first = crate::pages::project_panel::doc(&mut h).page_order()[0];
-    run(&mut h, "openpage", json!({"page": first.hex()}));
+    assert_eq!(h.state().panel.active, Some(first));
     assert!(h.state().panel.devices.panel.is_none());
     assert!(h.query_by_id(NOT_IN_PANEL_GROUP).is_none());
 }

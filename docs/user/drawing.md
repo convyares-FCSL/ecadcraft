@@ -256,7 +256,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool; Esc closes it |
 | Ctrl+F | Find and replace in the notes and texts on the pages |
 | Ctrl+/ | Open or close the command window (the Text panel) |
-| PgUp, PgDn | The previous or next page (a report's sheets in turn) |
+| PgUp, PgDn | The previous or next page of the workspace, Draw or Panels (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
 | F3, F4 | The [previous or next check](checks.md), in every workspace |
 | F | Fit the whole sheet, frame and title block, between the panels at both sides, as View ▸ Fit does (wherever the pointer is) |

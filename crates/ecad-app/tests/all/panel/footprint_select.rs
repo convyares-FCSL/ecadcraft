@@ -33,6 +33,7 @@ fn a_placed_footprint_on_the_demo_is_clicked_selected_and_moved_along_its_rail()
     // The demo lays out +CP1: -K01 sits on its DIN rail. `newpage {location}` opens that layout page.
     let k01 = doc(&mut h).components_tagged("-K01")[0];
     let page = run(&mut h, "newpage", json!({"location": "+CP1"}))["page"].as_str().unwrap().to_string();
+    crate::common::to_panels(&mut h);
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let rep = doc(&mut h)

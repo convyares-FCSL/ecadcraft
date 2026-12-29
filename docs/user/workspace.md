@@ -36,6 +36,12 @@ order: **Draw**, **Devices**, **Terminals**, **PLC**, **Wiring**, **Panels**, **
 | **Library** | The symbol library and the symbol builder ([Library](library.md)) |
 | **Release** | **Publish** (output sets, the pages to print, PDF and DXF: [Publish](publish.md)), **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)) |
 
+Draw and Panels each show their own pages, and each keeps the one you had open there. ECAD never changes workspace by itself: pick a
+page of the other one in the Browser or the bottom bar and it waits there, with a line that says so (`Page 3 is open in Panels
+(Ctrl+6).`). PgUp, PgDn and the arrows in the bottom bar step through the pages of the workspace you are in. **Go to**, a link and
+Search commands do take you to the workspace of what they show, and Alt+Left goes back. With no page of its own open, a
+workspace says so, and how to open or add one.
+
 Library and Release ▸ Publish keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 

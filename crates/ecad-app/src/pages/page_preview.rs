@@ -95,7 +95,8 @@ impl App {
             Some(crate::pages::preview::Action::Close) => self.dialogs.preview = None,
             Some(crate::pages::preview::Action::Open(page, view)) => {
                 self.dialogs.preview = None;
-                if self.show_page(page).is_ok()
+                if !self.waits_elsewhere(page)
+                    && self.show_page(page).is_ok()
                     && let Ok(st) = self.cad.session.state_mut()
                 {
                     let c = ecad_canvas::geom::Vec2::new(view.center.x, view.center.y);

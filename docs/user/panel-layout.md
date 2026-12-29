@@ -309,6 +309,8 @@ stay in the project, off the panel.`, `3 rails, 5 trunking runs and 2 cut-outs g
 go too, and the question says so. **Delete** takes them in one step, and one undo brings all of it back; **Cancel** or Esc changes
 nothing. A page with drawing on it besides the layout cannot go: the question says so instead.
 
+Panels then shows no page: open another in the Browser, or add one with **+** in the bottom bar.
+
 It is in five places:
 
 - in the panel under **Panels ▸ Layout ▸ This panel**, for the page shown;
@@ -320,7 +322,7 @@ It is in five places:
 
 ## Draw by clicks
 
-**Panels ▸ Layout**, which is also Draw's first tab while a panel layout page is shown, has:
+**Panels ▸ Layout** has:
 
 | Group | In the row | In its panel |
 | --- | --- | --- |

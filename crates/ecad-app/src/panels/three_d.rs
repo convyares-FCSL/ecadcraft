@@ -172,6 +172,7 @@ impl App {
         let (tab, on_layout, layout) = (self.shell.state.tab(), cur.on_layout, cur.layout);
         if tab == Tab::Layout
             && !on_layout
+            && self.shell.left_empty.is_none()
             && let Some(page) = layout
         {
             let _ = self.show_page(page);
