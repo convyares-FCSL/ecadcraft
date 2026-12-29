@@ -41,10 +41,9 @@ pub(in super::super) fn is_put(run: &Run, device: Part, on: bool) -> bool {
 }
 
 pub(in super::super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Result<Planned, Wrong> {
-    let find = |name: &str| names.find(name).ok_or_else(|| Wrong::Name(name.to_string()));
     match step {
         Step::Do { action, what } => {
-            let thing = find(what)?;
+            let thing = what.thing(names)?;
             let planned = deed(*action, thing, run).ok_or_else(|| Wrong::DoesNotFit(Box::new(step.clone())))?;
             let to = match planned {
                 Planned::Act(Act::Set { to, .. } | Act::ForceValue { to, .. }) | Planned::Ramp { to, .. } => Some(to),
@@ -57,7 +56,7 @@ pub(in super::super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Resul
         }
         Step::Wait { ms } => Ok(Planned::Wait { ms: *ms }),
         Step::Check(Check { what, expect, within_ms, for_ms }) => {
-            let thing = find(what)?;
+            let thing = what.thing(names)?;
             if !can_look(run, thing, *expect) {
                 return Err(Wrong::DoesNotFit(Box::new(step.clone())));
             }

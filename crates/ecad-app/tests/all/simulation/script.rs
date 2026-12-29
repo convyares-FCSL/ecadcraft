@@ -122,6 +122,73 @@ fn a_test_that_fails_says_what_it_found_and_no_other_text_takes_its_place() {
     assert!(s.h.query_by_label("Stop test").is_none());
 }
 
+/// A file with names alone gets its ids whether it is loaded before the first Run or after it, and is as its file has it still. From then on
+/// the test follows its devices, says when one is deleted, and does not run until that is put right.
+#[test]
+fn a_test_follows_the_devices_of_the_drawing() {
+    let first = |is_run_first: bool| {
+        let mut s = Stage::new(Theme::DARK);
+        s.page("Control");
+        s.enter();
+        if is_run_first {
+            s.run_fed();
+        }
+        s.h.state_mut().load_test(PUMP);
+        s.wait(1);
+        s
+    };
+    let (mut s, after) = (first(false), first(true));
+    // Every one of its 26 steps is about a device. The demo is another project each time, with ids of its own.
+    let ids = |s: &Stage| s.kept().matches("\"id\"").count();
+    assert_eq!((ids(&s), ids(&after)), (26, 26), "{}", s.kept());
+    let is_saved = |s: &Stage| s.h.state().shell.views.projects.values().any(|v| v.simulated_tests.tests.iter().any(|t| t.saved));
+    assert!(is_saved(&s) && is_saved(&after), "ids are no change of a test");
+    drop(after);
+    s.restart();
+    s.page("Control");
+
+    let d = doc(&mut s.h);
+    let [contactor, button] = ["-K01", "-S02"].map(|tag| {
+        let is_it = |c: &&ecad_model::DeviceId| ecad_electrical::devices::tags::tag_shown_of(&d, **c).as_deref() == Some(tag);
+        *d.devices().keys().find(is_it).unwrap()
+    });
+    s.run("setprop", serde_json::json!({"device": contactor.hex(), "key": "tag", "value": "-K77"}));
+    s.enter();
+    assert!(s.kept().contains("-K77") && !s.kept().contains("-K01"), "{}", s.kept());
+    assert!(!is_saved(&s), "its file has another name");
+    s.run_fed();
+    s.h.get_by_label("Run test").click();
+    s.wait(4);
+    s.run_out();
+    let outcome = s.outcome();
+    assert!(outcome.passed && outcome.steps.iter().any(|x| x.step.contains("-K77")), "{outcome:?}");
+    s.press_ribbon(SimulationRun::Stop);
+
+    // Its symbol on the page; it has a place on the panel too, with nothing of its own drawn there.
+    let symbol = d.representations_of(ecad_model::Subject::Device(button)).find(|(_, r)| !r.items.is_empty()).unwrap().1;
+    let handle = {
+        let app = s.h.state_mut();
+        let project = app.project().unwrap().clone();
+        project.read(&mut app.cad.session, |p, _| p.pages[&symbol.page].map.item(symbol.items[0])).unwrap().unwrap()
+    };
+    s.run("erase", serde_json::json!({"handles": [handle.hex()]}));
+    s.wait(1);
+    let kept = s.kept();
+    assert!(kept.contains("-S02"), "the step stays");
+    let is_said = |s: &Stage| s.h.query_all_by_label_contains("-S02 is not in the drawing").next().is_some();
+    s.tab(ecad_app::shell::Tab::Manage);
+    s.h.get_by_label("Tests").click();
+    s.wait(1);
+    assert!(is_said(&s), "Manage says it before anything runs");
+    s.tab(ecad_app::shell::Tab::Live);
+    s.run_fed();
+    s.h.get_by_label("Run test").click();
+    s.wait(1);
+    assert!(s.h.query_by_label("Stop test").is_none(), "it does not run");
+    assert!(is_said(&s));
+    assert_eq!(s.kept(), kept);
+}
+
 #[test]
 fn a_slider_sets_a_sensor_and_an_output_and_the_inputs_read_them() {
     let mut s = Stage::new(Theme::LIGHT);

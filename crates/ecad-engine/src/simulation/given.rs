@@ -9,7 +9,9 @@
 //!
 //! Excluded: which kinds there are and what each needs ([`ecad_electrical::circuits::simulation::setup::kinds`]).
 
+use ecad_electrical::circuits::simulation::held::Held;
 use ecad_electrical::circuits::simulation::model::{Names, Thing, TimerFunction};
+use ecad_electrical::circuits::simulation::names::device_of;
 use ecad_electrical::circuits::simulation::read::wrong_kinds;
 use ecad_electrical::circuits::simulation::script::Wrong;
 use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, GivenWay, KindName, Of, WayMoves, can_be, named, proposal, symbol_name};
@@ -70,12 +72,13 @@ impl Drawn {
     /// The devices drawn with the symbol, or the device, that `of` names.
     pub fn devices_for(&self, of: &Of) -> Vec<DeviceId> {
         let doc = self.doc();
+        let device = if let Of::Device(held) = of { device_of(doc, held).ok() } else { None };
         let is_it = |c: &DeviceId| match of {
             Of::Symbol(_) => {
                 let mut drawn = doc.representations_of(Subject::Device(*c)).filter_map(|(_, r)| symbol_name(doc, r));
                 drawn.any(|name| of.is(&Of::Symbol(name)))
             }
-            Of::Device(_) => tags::tag_shown_of(doc, *c).is_some_and(|tag| of.is(&Of::Device(tag))),
+            Of::Device(_) => device == Some(*c),
         };
         doc.devices().keys().copied().filter(is_it).collect()
     }
@@ -120,7 +123,7 @@ impl Drawn {
 
     /// The form for a device as one of kind `is`, filled in from the marks of its points, or empty where these say nothing.
     pub fn first_form(&self, asked: &Asked, is: KindName) -> GivenKind {
-        let of = asked.symbol.as_ref().map_or_else(|| Of::Device(asked.name.clone()), |(name, _)| Of::Symbol(name.clone()));
+        let of = asked.symbol.as_ref().map_or_else(|| Of::Device(asked.held()), |(name, _)| Of::Symbol(name.clone()));
         proposal(self.doc(), asked.device, is).unwrap_or_else(|| GivenKind::new(of, is))
     }
 
@@ -150,6 +153,13 @@ impl Drawn {
     pub fn device_called(&self, name: &str) -> Option<DeviceId> {
         let names: &dyn Names = self.names();
         names.find(name).and_then(|thing| self.device_of(thing))
+    }
+}
+
+impl Asked {
+    /// The device as a kind is given for it.
+    pub fn held(&self) -> Held<DeviceId> {
+        Held { name: self.name.clone(), id: Some(self.device) }
     }
 }
 

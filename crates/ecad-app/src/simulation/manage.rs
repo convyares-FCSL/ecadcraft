@@ -83,6 +83,8 @@ pub(crate) struct Manage {
     pub(super) batch: Option<Batch>,
     /// Why tests did not begin.
     pub(super) refused: Option<String>,
+    /// The drawing that the tests and the settings were held against last, the trial that ran then, and whether Manage was shown.
+    pub(super) held_on: Option<(Arc<Reading>, Option<u64>, bool)>,
     /// The device to go to once the page is there.
     go: Option<DeviceId>,
 }
@@ -357,6 +359,7 @@ impl App {
 
     /// Changes the setup of the project. A test shown is held against it again.
     pub(super) fn set_settings(&mut self, setup: Setup) {
+        let setup = self.drawn().map(|reading| reading.drawn.held_setup(&setup)).unwrap_or(setup);
         self.keep_simulation_view(|v| v.setup = setup);
         self.simulation.bar.supply = None;
         self.check_script();

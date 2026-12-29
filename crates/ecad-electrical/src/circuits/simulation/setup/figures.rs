@@ -126,7 +126,7 @@ impl Setting {
         if takes.contains(&value) {
             return Ok(value);
         }
-        let step = Box::new(Step::Do { action: Action::Set { to: value }, what: self.word().to_string() });
+        let step = Box::new(Step::Do { action: Action::Set { to: value }, what: self.word().into() });
         Err(Wrong::Outside { step, takes: format!("{}..{} {}", takes.start(), takes.end(), self.unit()) })
     }
 }

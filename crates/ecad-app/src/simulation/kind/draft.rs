@@ -213,7 +213,7 @@ fn picked(points: &[String]) -> Vec<String> {
 pub(super) fn movements(is: KindName) -> Vec<WayMoves> {
     let fits = |moves: &WayMoves| {
         let way = GivenWay { moves: *moves, ..GivenWay::contact(PoleKind::No, &["1", "2"]) };
-        let probe = GivenKind { ways: vec![way], ..GivenKind::new(Of::Device(String::new()), is) };
+        let probe = GivenKind { ways: vec![way], ..GivenKind::new(Of::Device("".into()), is) };
         !probe.wrong().iter().any(|w| matches!(w, Wrong::MovesNot { .. }))
     };
     WayMoves::ALL.iter().copied().filter(fits).collect()
@@ -435,6 +435,7 @@ impl Draft {
             | Wrong::Unknown { .. }
             | Wrong::Outside { .. }
             | Wrong::Name(_)
+            | Wrong::Gone(_)
             | Wrong::DoesNotFit(_)
             | Wrong::NotThen { .. }
             | Wrong::TakesTime(_)

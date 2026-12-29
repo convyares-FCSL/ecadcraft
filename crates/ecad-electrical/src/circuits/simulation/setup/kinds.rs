@@ -28,9 +28,12 @@ use ecad_model::naming::words::Word;
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
+use ecad_model::{DeviceId, Document};
 
+use super::super::held::Held;
 pub use super::super::kinds::symbol_name;
 use super::super::model::{Positions, TimerFunction};
+use super::super::names::{device_called, device_of, held_device};
 use super::super::script::Wrong;
 use super::super::signals::{Carries, carries};
 pub use proposals::{can_be, named, proposal};
@@ -42,25 +45,52 @@ pub(super) use json::{read, schema};
 pub enum Of {
     /// Every device drawn with this symbol, by its key, or by its name when it has none.
     Symbol(String),
-    /// One device, by its name on the drawing. It is heard before its symbol.
-    Device(String),
+    /// One device. It is heard before its symbol.
+    Device(Held<DeviceId>),
 }
 
 impl Of {
     pub fn name(&self) -> &str {
         match self {
-            Of::Symbol(name) | Of::Device(name) => name,
+            Of::Symbol(name) => name,
+            Of::Device(held) => &held.name,
         }
     }
 
-    /// Whether both are the same: capitals and the spaces around a name do not count.
+    pub(in super::super) fn forget_id(&mut self) {
+        if let Of::Device(held) = self {
+            held.id = None;
+        }
+    }
+
+    /// Whether both are the same. Capitals and the spaces around a name do not count.
     pub fn is(&self, other: &Of) -> bool {
-        let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
         match (self, other) {
-            (Of::Symbol(a), Of::Symbol(b)) | (Of::Device(a), Of::Device(b)) => same(a, b),
+            (Of::Symbol(a), Of::Symbol(b)) => a.trim().to_lowercase() == b.trim().to_lowercase(),
+            (Of::Device(a), Of::Device(b)) => a.is_like(b),
             (Of::Symbol(_), Of::Device(_)) | (Of::Device(_), Of::Symbol(_)) => false,
         }
     }
+}
+
+/// `kinds` with the id and the name each device has in `doc` now ([`Held`]). What is not found stays as it is.
+pub fn held_kinds(doc: &Document, kinds: &[GivenKind]) -> Vec<GivenKind> {
+    let held = |kind: &GivenKind| {
+        let mut kind = kind.clone();
+        if let Of::Device(of) = &mut kind.of
+            && let Ok(c) = device_of(doc, of)
+        {
+            let now = held_device(doc, c);
+            // One that still leads to it stays as it was written.
+            let is_right = device_called(doc, &of.name) == Some(c);
+            *of = if is_right { Held { id: now.id, name: of.name.clone() } } else { now };
+        }
+        for also in &mut kind.also {
+            also.of = kind.of.clone();
+        }
+        kind
+    };
+    kinds.iter().map(held).collect()
 }
 
 ecad_model::word_enum! {

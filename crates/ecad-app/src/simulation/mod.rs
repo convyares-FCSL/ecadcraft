@@ -301,6 +301,7 @@ impl App {
         }
         let there = self.trial(|_, _| ()).is_some();
         self.read_kept();
+        self.hold_tests();
         self.manage_goes_on(ctx);
         self.ask_about_tests(ctx);
         self.give_a_kind(ctx);

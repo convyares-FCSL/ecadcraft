@@ -3,6 +3,7 @@
 //! # Semantics
 //! - A step is an object with `do`, `wait_ms` or `check`, and the words that go with it. Any other word is refused, with the
 //!   number of the step: a word spelt wrong must not make a check that checks nothing.
+//! - A thing is its name, and beside it under `id` what the project knows it by ([`Kept`]). Without that it is found by its name.
 //! - A test written is the test read. What is as usual (no notes, once, no time) is left out.
 //! - A test that is [`Given`] for a circuit is read and held against it in one go, so that whoever wrote it is told of every bad step
 //!   and every bad name at once, of its setup too.
@@ -15,6 +16,7 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::super::held::{Held, Kept};
 use super::super::model::Figures;
 use super::super::run::Run;
 use super::super::setup::{Basis, GivenSetup, Setup};
@@ -136,11 +138,14 @@ impl Read {
         let run = Run::new(circuit.clone(), Figures::default());
         let given = beside.read_for(&run, names);
         let script = self.made(self.setup.read_for(&run, names), |value| {
-            let noted = noted(value)?;
-            plan(&noted.step, &run, names).map(|_| noted)
+            let Noted { step, note } = noted(value)?;
+            let step = step.held(names);
+            plan(&step, &run, names).map(|_| Noted { step, note })
         });
-        let (given, mut script) = both(given, script)?;
+        let (mut given, mut script) = both(given, script)?;
         script.setup = script.setup.over(under, names);
+        // These have the ids of their devices.
+        (given.kinds, script.setup.kinds) = (Vec::new(), basis.kinds.clone());
         Runner::new(circuit, &given, script, names)
     }
 }
@@ -202,6 +207,9 @@ ecad_model::word_enum! {
     }
 }
 
+/// What an id is to be.
+pub(in super::super) const ID: &str = "the id the program wrote, or left out: a thing with none is found by its name";
+
 /// The words of a step that were not read yet.
 pub(in super::super) struct Words(Map<String, Value>);
 
@@ -236,6 +244,17 @@ impl Words {
             Some(other) => Err(Wrong::Unfit { word, needs, found: other.to_string() }),
             None => Err(Wrong::Missing { word, needs }),
         }
+    }
+
+    /// The id under `word`, when there is one.
+    pub(in super::super) fn id(&mut self, word: &'static str) -> Result<Option<Kept>, Wrong> {
+        let Some(value) = self.0.remove(word) else { return Ok(None) };
+        Kept::of_value(&value).map(Some).ok_or_else(|| Wrong::Unfit { word, needs: ID, found: value.to_string() })
+    }
+
+    /// A thing by its name under `word` and its id under `id`.
+    pub(in super::super) fn thing(&mut self, word: &'static str, needs: &'static str, id: &'static str) -> Result<Held, Wrong> {
+        Ok(Held { name: self.text(word, needs)?, id: self.id(id)? })
     }
 
     /// One of a closed set of words.
@@ -285,7 +304,7 @@ fn noted(value: &Value) -> Result<Noted, Wrong> {
 pub(in super::super) fn step(mut words: Words) -> Result<Step, Wrong> {
     let step = if words.has("do") {
         let action = action(&mut words)?;
-        Step::Do { action, what: words.text("what", "the name of a thing")? }
+        Step::Do { action, what: words.thing("what", "the name of a thing", "id")? }
     } else if let Some(ms) = words.whole("wait_ms")? {
         Step::Wait { ms }
     } else if words.has("check") {
@@ -321,7 +340,7 @@ fn action(words: &mut Words) -> Result<Action, Wrong> {
 }
 
 fn check(words: &mut Words) -> Result<Check, Wrong> {
-    let what = words.text("check", "the name of a thing")?;
+    let what = words.thing("check", "the name of a thing", "id")?;
     let is = if words.0.contains_key("is") { Some(words.one::<Is>("is", "state")?) } else { None };
     let expect = match (is, words.number("above")?, words.number("below")?) {
         (Some(is), None, None) => Expect::Is(is),
@@ -343,13 +362,19 @@ fn said(of: Measure) -> Option<Measure> {
     Some(of).filter(|of| *of != Measure::Value)
 }
 
+/// Writes a thing under the words for its name and its id.
+pub(in super::super) fn write_thing<M: SerializeMap>(map: &mut M, (word, id): (&str, &str), what: &Held) -> Result<(), M::Error> {
+    map.serialize_entry(word, &what.name)?;
+    what.id.as_ref().map_or(Ok(()), |held| map.serialize_entry(id, &held.to_value()))
+}
+
 impl Serialize for Step {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let mut map = to.serialize_map(None)?;
         match self {
             Step::Do { action, what } => {
                 map.serialize_entry("do", &action.word())?;
-                map.serialize_entry("what", what)?;
+                write_thing(&mut map, ("what", "id"), what)?;
                 match action {
                     Action::Turn { to } => map.serialize_entry("to", to)?,
                     Action::Force { to } => map.serialize_entry("to", &to.map(plain))?,
@@ -373,7 +398,7 @@ impl Serialize for Step {
             }
             Step::Wait { ms } => map.serialize_entry("wait_ms", ms)?,
             Step::Check(check) => {
-                map.serialize_entry("check", &check.what)?;
+                write_thing(&mut map, ("check", "id"), &check.what)?;
                 match check.expect {
                     Expect::Is(is) => map.serialize_entry("is", &is)?,
                     Expect::Above { of, than } => {

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
+pub use ecad_electrical::circuits::simulation::held::Kept;
 use ecad_electrical::circuits::simulation::model::{Kind, Moves, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::read::{Is, Read};
 use ecad_electrical::circuits::simulation::run::{Act, Open, Source, State, Timing};
@@ -18,7 +19,6 @@ use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, WireId};
-use serde::{Deserialize, Serialize};
 
 use super::{NotDone, Refused, Trial};
 use crate::project::Project;
@@ -67,28 +67,6 @@ pub enum Reading {
     Mains {
         there: bool,
     },
-}
-
-/// A thing by what the project keeps of it, so that the next trial finds it again.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Kept {
-    Device {
-        device: DeviceId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        part: Option<String>,
-    },
-    Output {
-        device: DeviceId,
-        channel: u32,
-    },
-    Input {
-        device: DeviceId,
-        channel: u32,
-    },
-    Wire(WireId),
-    /// By the potential of its first line.
-    Mains(PotentialId),
 }
 
 impl Trial {
@@ -273,30 +251,12 @@ impl Trial {
 
     /// `thing` as it is kept for the next trial.
     pub fn kept(&self, thing: Thing) -> Option<Kept> {
-        let device = |part: Part| self.run().circuit().devices.get(part.0).map(|d| d.id);
-        Some(match thing {
-            Thing::Part(part) => Kept::Device { device: device(part)?, part: self.read.part_of(part.0).map(str::to_string) },
-            Thing::Output(part, channel) => Kept::Output { device: device(part)?, channel },
-            Thing::Input(part, channel) => Kept::Input { device: device(part)?, channel },
-            Thing::Wire(wire) => Kept::Wire(wire),
-            Thing::Mains(mains) => Kept::Mains(self.run().circuit().mains.get(mains)?.lines.first()?.potential),
-        })
+        self.named.id(thing)
     }
 
     /// The thing `kept` stands for. `None`: the drawing has it no more.
     pub fn thing_of(&self, kept: &Kept) -> Option<Thing> {
-        let parts = |device: &DeviceId| self.read.devices_of(*device).iter().copied();
-        let found = match kept {
-            Kept::Device { device, part } => Thing::Part(Part(parts(device).find(|i| self.read.part_of(*i) == part.as_deref())?)),
-            Kept::Output { device, channel } => parts(device).map(|i| Thing::Output(Part(i), *channel)).find(|t| self.reading(*t).is_some())?,
-            Kept::Input { device, channel } => parts(device).map(|i| Thing::Input(Part(i), *channel)).find(|t| self.reading(*t).is_some())?,
-            Kept::Wire(wire) => Thing::Wire(*wire),
-            Kept::Mains(p) => {
-                let is_it = |m: &ecad_electrical::circuits::simulation::model::Mains| m.lines.first().is_some_and(|l| l.potential == *p);
-                Thing::Mains(self.run().circuit().mains.iter().position(is_it)?)
-            }
-        };
-        self.reading(found).map(|_| found)
+        self.named.with_id(kept)
     }
 }
 

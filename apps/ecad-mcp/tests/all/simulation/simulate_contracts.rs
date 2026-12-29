@@ -138,6 +138,21 @@ fn the_demo_as_drawn_is_told_device_by_device() {
     assert!(c.log() == before && c.doc() == doc, "nothing is stored");
 }
 
+/// A thing by its id is found whatever name stands beside it, and an id that nothing has is refused though the name is there.
+#[test]
+fn a_thing_is_found_by_its_id_before_its_name() {
+    let mut c = on_the_demo();
+    let doc = c.doc();
+    let is_it = |d: &&ecad_model::DeviceId| ecad_electrical::devices::tags::tag_shown_of(&doc, **d).as_deref() == Some("-K01");
+    let contactor = doc.devices().keys().find(is_it).unwrap().hex();
+    let steps = |name: &str, id: &str| test(json!([{"check": name, "id": {"device": id}, "is": "off"}]));
+    let r = simulate(&mut c, json!({"test": steps("-K00", &contactor)}));
+    let outcome = r.outcome.unwrap();
+    assert_eq!((outcome.passed, outcome.steps[0].step.as_str()), (true, "check -K01 is off"));
+    let (kind, said) = refused(&mut c, json!({"test": steps("-K01", &"0".repeat(32))}));
+    assert!(kind == json!("not_found") && said.contains("step 1: -K01 is not in the drawing"), "{kind}: {said}");
+}
+
 /// What `examples/README.md` says of the test kept with the demo.
 #[test]
 fn the_example_test_of_the_demo_passes() {

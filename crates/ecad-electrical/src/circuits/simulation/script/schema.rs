@@ -91,13 +91,33 @@ fn step(says: &str, properties: Value, needed: &[&str]) -> Value {
 
 /// An action that takes more than the name of a thing.
 fn action(of: Do, word: &str, takes: Value) -> Value {
-    let properties = json!({"do": {"const": of.word()}, "what": thing(), word: takes});
+    let properties = json!({"do": {"const": of.word()}, "what": thing(), "id": id(), word: takes});
     step(does(of), properties, &["do", "what", word])
 }
 
 pub(in super::super) fn thing() -> Value {
     json!({"type": "string", "description": "A thing by its name on the drawing: a device `-K1`, a part of one `-X1:4`, a channel of a PLC \
         `%I0.0` or `-A1:DI0`, a wire by its two ends `-Q1:2 to -K1:1` or by its number, a mains by its first line `L1`."})
+}
+
+/// The id beside a name.
+pub(in super::super) fn id() -> Value {
+    let hex = |of: &str| json!({"type": "string", "pattern": "^[0-9a-fA-F]{32}$", "description": of});
+    let place = |of: &str| json!({"type": "integer", "minimum": 0, "description": format!("Of {of} of a PLC card, its place there, from 0.")});
+    json!({
+        "type": "object",
+        "description": "What the project knows the thing by, as the program writes it: it is found by that, whatever it is called now. Leave it \
+            out in a test you write, and the thing is found by its name. An id that is not in the drawing is refused.",
+        "properties": {
+            "device": hex("A device."),
+            "part": {"type": "string", "description": "One part of it."},
+            "input": place("an input"),
+            "output": place("an output"),
+            "wire": hex("A wire."),
+            "potential": hex("A mains, by its first line."),
+        },
+        "additionalProperties": false,
+    })
 }
 
 pub(in super::super) fn ms(says: &str) -> Value {
@@ -111,6 +131,7 @@ const FIGURE: &str = "In A, V or percent, as `of` says; without `of` in the unit
 fn check(says: &str, properties: [(&str, Value); 2], needed: &[&str]) -> Value {
     let mut all = json!({
         "check": thing(),
+        "id": id(),
         "within_ms": ms("It has so many milliseconds to come true. Left out: it is to be true at once."),
         "for_ms": ms("It is to stay true for so many milliseconds."),
     });
@@ -130,7 +151,7 @@ fn value() -> Value {
 pub(in super::super) fn deeds() -> Vec<Value> {
     let plain = |action: &Do| !matches!(action, Do::Turn | Do::Fail | Do::Force | Do::Set | Do::Ramp);
     vec![
-        step("Does something to a thing.", json!({"do": words(does, plain), "what": thing()}), &["do", "what"]),
+        step("Does something to a thing.", json!({"do": words(does, plain), "what": thing(), "id": id()}), &["do", "what"]),
         action(Do::Turn, "to", json!({"type": "integer", "minimum": 0, "description": "The position, counted from 0."})),
         action(Do::Fail, "fault", words(fault, |_| true)),
         action(Do::Force, "to", json!({"oneOf": [value(), {"const": null}]})),
@@ -140,7 +161,8 @@ pub(in super::super) fn deeds() -> Vec<Value> {
 
 /// Every step of a test.
 fn steps() -> Vec<Value> {
-    let ramp = json!({"do": {"const": Do::Ramp.word()}, "what": thing(), "to": value(), "over_ms": ms("How long it takes, in milliseconds.")});
+    let ramp =
+        json!({"do": {"const": Do::Ramp.word()}, "what": thing(), "id": id(), "to": value(), "over_ms": ms("How long it takes, in milliseconds.")});
     let of = || ("of", words(figure, |_| true));
     let than = |says: &str| json!({"type": "number", "description": says});
     let mut steps = deeds();

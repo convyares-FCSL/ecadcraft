@@ -68,8 +68,8 @@ impl TableSource for Sensors {
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         let Some(at) = self.rows.get(key) else { return Cell::Empty };
         match col {
-            SENSOR => Cell::Input(at.sensor.clone()),
-            FOLLOWS => Cell::Input(at.follows.clone()),
+            SENSOR => Cell::Input(at.sensor.name.clone()),
+            FOLLOWS => Cell::Input(at.follows.name.clone()),
             AFTER => Cell::Input(format!("{} ms", at.after_ms)),
             THEN => Cell::Input(match at.then {
                 Then::On => "on".to_string(),
@@ -103,8 +103,8 @@ impl Sensors {
         let at = rows.get_mut(key)?;
         let value = value.trim();
         match col {
-            SENSOR => at.sensor = value.to_string(),
-            FOLLOWS => at.follows = value.to_string(),
+            SENSOR => at.sensor = value.into(),
+            FOLLOWS => at.follows = value.into(),
             AFTER => {
                 let ms = read_number(value.trim_end_matches("ms"))?;
                 // Within its range.
@@ -360,7 +360,7 @@ impl Form {
                 // One with a value goes to the high end of its range.
                 let takes = reading.drawn.names().find(&sensor).and_then(|thing| reading.drawn.run().circuit().takes(thing));
                 let then = takes.map_or(Then::On, |takes| Then::To(takes.high));
-                rows.push(Follower { sensor, follows, after_ms: AFTER_MS, then });
+                rows.push(Follower { sensor: sensor.into(), follows: follows.into(), after_ms: AFTER_MS, then });
                 self.new_sensor = [None, None];
                 out = Some(rows);
             }
@@ -426,7 +426,7 @@ pub(super) fn summary(setup: &Setup) -> Option<String> {
     });
     let start = setup.start.iter().map(|step| said(&step.sentence()));
     let sensors = setup.sensors.iter().map(|f| {
-        let (sensor, device, ms) = (f.sensor.clone(), f.follows.clone(), f.after_ms);
+        let (sensor, device, ms) = (f.sensor.name.clone(), f.follows.name.clone(), f.after_ms);
         match f.then {
             Then::On => tr!("simulation.settings.goes_on", sensor = sensor, ms = ms, device = device),
             Then::Off => tr!("simulation.settings.goes_off", sensor = sensor, ms = ms, device = device),

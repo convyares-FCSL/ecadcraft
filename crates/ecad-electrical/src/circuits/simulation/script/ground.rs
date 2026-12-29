@@ -9,7 +9,7 @@ use ecad_model::connectivity::supply::Supply;
 use super::super::model::{Circuit, Names};
 use super::super::names::Named;
 use super::super::read::{Assumed, Read, read_given, wrong_kinds};
-use super::super::setup::kinds::GivenKind;
+use super::super::setup::kinds::{GivenKind, held_kinds};
 use super::Wrong;
 
 /// A circuit that tests are run on.
@@ -19,6 +19,9 @@ pub trait Ground {
 
     /// All that does not fit the drawing in `kinds`, each with the place of its kind among them.
     fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)>;
+
+    /// `kinds` with the id and the name each device has now. What is not found stays as it is.
+    fn held_kinds(&self, kinds: &[GivenKind]) -> Vec<GivenKind>;
 }
 
 /// A circuit that is what it is, whatever supply is to come in. There is no drawing to give kinds for.
@@ -34,6 +37,10 @@ impl Ground for Fixed<'_> {
 
     fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
         kinds.iter().enumerate().map(|(i, kind)| (i, Wrong::Name(kind.of.name().to_string()))).collect()
+    }
+
+    fn held_kinds(&self, kinds: &[GivenKind]) -> Vec<GivenKind> {
+        kinds.to_vec()
     }
 }
 
@@ -83,5 +90,9 @@ impl Ground for Drawing<'_> {
 
     fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
         wrong_kinds(self.doc, kinds)
+    }
+
+    fn held_kinds(&self, kinds: &[GivenKind]) -> Vec<GivenKind> {
+        held_kinds(self.doc, kinds)
     }
 }

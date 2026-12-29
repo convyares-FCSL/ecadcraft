@@ -168,7 +168,7 @@ impl Giving {
     fn of(&self) -> Of {
         match &self.asked.symbol {
             Some((name, _)) if self.for_all => Of::Symbol(name.clone()),
-            Some(_) | None => Of::Device(self.asked.name.clone()),
+            Some(_) | None => Of::Device(self.asked.held()),
         }
     }
 
@@ -223,7 +223,7 @@ const OFTEN: [KindName; 6] =
 /// What a device that is `main` can be beside that, the likeliest first, with the points and the contacts of that alone. A release only where there is a breaker to trip.
 fn further(main: KindName) -> Vec<KindName> {
     let is_refused = |also: &KindName| {
-        let of = || Of::Device(String::new());
+        let of = || Of::Device("".into());
         let form = GivenKind { also: vec![GivenKind::new(of(), *also)], ..GivenKind::new(of(), main) };
         form.wrong().iter().any(|w| matches!(w, Wrong::InAlso { why, .. } if matches!(**why, Wrong::NoBreaker(_))))
     };
@@ -307,7 +307,7 @@ impl App {
     /// Keeps `made` with the settings, in place of what was said there for the same, and begins the trial again.
     fn use_kind(&mut self, made: GivenKind, asked: &Asked) {
         let mut setup = self.simulation_view().setup;
-        let own = Of::Device(asked.name.clone());
+        let own = Of::Device(asked.held());
         // What this one device was given would be heard before what its symbol is given now.
         setup.kinds.retain(|k| !k.of.is(&made.of) && !(matches!(made.of, Of::Symbol(_)) && k.of.is(&own)));
         setup.kinds.push(made);

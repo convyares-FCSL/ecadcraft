@@ -249,6 +249,12 @@ Try it on the demo project. Its test is `examples/demo/test-pump.json`.
 - **Load…** puts the test of a file beside those you have, and **Save…** writes the test as a file, with what it needs of the Settings, so that it does
   the same for someone else. Under **Result**, **Save result…** writes what came of it.
 
+**A test follows its devices.** When it is loaded or typed, each device, wire, channel and supply in it is looked up once by its name, and from then on
+it is held by what the project knows it by. Call `-K01` something else and the test says the new name and still runs. Delete it and the step
+says that it is not in the drawing: the test does not run until you take that step off or give it another device. It never takes another device that has the old
+name. In **JSON** this stands as `id` beside the name. Leave it out in a test you write yourself. To have a step mean another device there, change the
+name and take the `id` out.
+
 While a test runs the page can't be worked by hand; **Stop test** ends it where it is. Pause, Step and Speed work as ever. It stops at the
 first step that fails.
 
@@ -272,6 +278,9 @@ Try it on the demo project. Its tests are in `examples/demo/tests-pump.json`, an
 - **Drag a row** to move a step, or use **Move up** and **Move down**.
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
+
+A file with names alone can be loaded in any project that has those names. One that was saved here has the ids of this project too, and says so of every
+step in another one: take each `id` out of the file to use it there.
 
 Loading a file asks where it has another test by a name you have: **Replace** yours, **Keep both**, or **Leave it** as it is. It says so when no
 file has yours. Deleting a test that no file has asks too.

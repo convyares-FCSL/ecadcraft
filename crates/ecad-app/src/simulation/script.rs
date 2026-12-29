@@ -8,6 +8,8 @@
 //!   refused with each thing that is wrong at its step, and the test there was stays.
 //! - A step whose thing the circuit does not have, or does not fit, is said at that step as soon as a circuit is tried. The test does not
 //!   run then.
+//! - The things of every test are held by their ids ([`App::hold_tests`]), so that a test follows a device that is called otherwise. They are
+//!   filled in when a test comes in, before a circuit is tried or after.
 //! - The settings of the project hold for a test where it does not say otherwise itself.
 //! - While it runs on the page it is not changed, and the page is the test's ([`ecad_engine::simulation::tests`]).
 
@@ -287,8 +289,71 @@ impl App {
         }
     }
 
+    /// `tests` with the id and the name each thing in them has now, in the drawing and in the circuit that is tried: that can have a supply
+    /// which the drawing does not say.
+    pub(super) fn held_tests(&mut self, tests: Vec<Script>) -> Vec<Script> {
+        let settings = self.simulation_view().setup;
+        let Some(reading) = self.drawn() else { return tests };
+        let held = reading.drawn.held(&tests, &settings);
+        if !self.simulation.is_on {
+            return held;
+        }
+        self.trial(|_, t| held.iter().map(|test| t.held(test)).collect()).unwrap_or(held)
+    }
+
+    /// Holds the tests and the settings against the drawing, where that is another than last time or a trial began: each thing has its id from
+    /// then on, and the name it has now. A test that says the same as before is as its file has it still, and so is what came of it.
+    pub(super) fn hold_tests(&mut self) {
+        if self.simulation.script.at.is_some() {
+            return;
+        }
+        let Some(reading) = self.drawn() else { return };
+        let trial = self.simulation.is_on.then_some(self.simulation.serial);
+        let is_manage = self.manage_shown();
+        if let Some((on, of, was_manage)) = &mut self.simulation.manage.held_on
+            && Arc::ptr_eq(on, &reading)
+            && *of == trial
+        {
+            // While nothing runs only Manage says what is wrong with a test.
+            if std::mem::replace(was_manage, is_manage) != is_manage {
+                self.check_script();
+            }
+            return;
+        }
+        let settings = self.simulation_view().setup;
+        let held = reading.drawn.held_setup(&settings);
+        if held != settings {
+            if self.simulation.began == settings {
+                self.simulation.began.clone_from(&held);
+            }
+            self.keep_simulation_view(|v| v.setup = held);
+        }
+        self.simulation.manage.held_on = Some((reading, trial, is_manage));
+        let tests = self.simulation.script.tests.iter().map(|t| t.script.clone()).collect();
+        let tests = self.held_tests(tests);
+        let editor = &mut self.simulation.script;
+        let mut is_new = false;
+        for (i, (entry, held)) in editor.tests.iter_mut().zip(tests).enumerate() {
+            if entry.script == held {
+                continue;
+            }
+            // Ids alone are no change of a test, another name is.
+            let saved = entry.kept.saved && entry.script.without_ids() == held.without_ids();
+            let kept = KeptTest { text: held.to_json().unwrap_or_default(), saved, passed: entry.kept.passed };
+            (entry.script, entry.kept) = (held, kept);
+            is_new |= i == editor.open;
+        }
+        // Text that a person is changing stays.
+        if is_new && !editor.is_changed {
+            editor.text = editor.tests.get(editor.open).map(|t| t.kept.text.clone()).unwrap_or_default();
+        }
+        self.keep_tests();
+        self.check_script();
+    }
+
     /// Shows `script` in place of the test that is open, and keeps it. What came of another one is gone.
     pub(super) fn set_script(&mut self, script: Script) {
+        let script = self.held_tests(vec![script.clone()]).pop().unwrap_or(script);
         let editor = &mut self.simulation.script;
         let Some(entry) = editor.tests.get_mut(editor.open) else { return };
         if entry.script != script {

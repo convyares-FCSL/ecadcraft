@@ -11,7 +11,7 @@
 //! - **The figures** a simulation works with ([`Setting`]), only those that are to differ, each within a range that makes sense.
 //! - **The sensors that follow a device** ([`Follower`]).
 //! - It is JSON too ([`Setup::to_json`], [`Setup::from_json`]), without what is as usual. A word that is not known is refused.
-//! - Its names are those of the drawing. All that is wrong with it is said at once, before anything runs.
+//! - Its things are held as those of a test, by their names and their ids ([`Held`]). All that is wrong with it is said at once, before anything runs.
 //! - One setup goes over another ([`Setup::over`]): where both say the same thing the upper one is heard.
 //!
 //! Nothing of it is stored in the project.
@@ -42,6 +42,7 @@ use std::fmt;
 
 use ecad_model::connectivity::supply::Supply;
 
+use super::held::Held;
 use super::model::{Circuit, Names, Part, Thing};
 use super::run::{Act, Begins, Follow, Run, Then};
 use super::script::plan::{Planned, is_put, plan};
@@ -94,10 +95,9 @@ impl Basis {
 /// A sensor that follows a device. It reads as a sentence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Follower {
-    /// The sensor's name.
-    pub sensor: String,
-    /// The name of the device it follows.
-    pub follows: String,
+    pub sensor: Held,
+    /// The device it follows.
+    pub follows: Held,
     pub after_ms: u32,
     pub then: Then,
 }
@@ -172,7 +172,7 @@ impl Follower {
             Then::Off => Action::Off,
             Then::To(to) => Action::Set { to },
         };
-        let no_sensor = || Wrong::NoSuchSensor(self.sensor.clone());
+        let no_sensor = || Wrong::NoSuchSensor(self.sensor.name.clone());
         // What a step can do to the sensor it can do by itself.
         let sensor = match plan(&Step::Do { action, what: self.sensor.clone() }, run, names) {
             Ok(Planned::Act(Act::Sense { device, .. } | Act::Set { thing: Thing::Part(device), .. })) => device,
@@ -182,12 +182,13 @@ impl Follower {
             }
             Err(wrong) => return Err(wrong),
         };
-        match names.find(&self.follows) {
-            Some(thing @ Thing::Part(device)) if looks::can_look(run, thing, Expect::Is(Is::On)) => {
+        match self.follows.thing(names)? {
+            thing @ Thing::Part(device) if looks::can_look(run, thing, Expect::Is(Is::On)) => {
                 Ok(Follow { sensor, device, after_ms: self.after_ms, then: self.then })
             }
-            Some(_) => Err(Wrong::NeverRuns(self.follows.clone())),
-            None => Err(Wrong::Name(self.follows.clone())),
+            Thing::Part(_) | Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => {
+                Err(Wrong::NeverRuns(self.follows.name.clone()))
+            }
         }
     }
 }
@@ -200,9 +201,12 @@ fn is_a_start(step: &Step) -> Result<(), Wrong> {
     }
 }
 
-/// Whether two names are of one thing.
-fn is_same(names: &dyn Names, a: &str, b: &str) -> bool {
-    a == b || names.find(a).is_some_and(|thing| names.find(b) == Some(thing))
+/// Whether two are of one thing.
+fn is_same(names: &dyn Names, a: &Held, b: &Held) -> bool {
+    match (a.thing(names), b.thing(names)) {
+        (Ok(a), Ok(b)) => a == b,
+        (Err(_), _) | (_, Err(_)) => a.is_like(b),
+    }
 }
 
 impl Setup {
@@ -211,16 +215,39 @@ impl Setup {
         *self == Setup::default()
     }
 
+    /// What its start and its sensors are about.
+    pub(super) fn things_mut(&mut self) -> impl Iterator<Item = &mut Held> {
+        let sensors = self.sensors.iter_mut().flat_map(|f| [&mut f.sensor, &mut f.follows]);
+        self.start.iter_mut().filter_map(Step::what_mut).chain(sensors)
+    }
+
+    pub(super) fn held(mut self, names: &dyn Names) -> Setup {
+        self.things_mut().for_each(|what| *what = what.held(names));
+        self
+    }
+
+    /// The setup with the id and the name each of its things has now ([`Held::held`]), on `on` as it has it. What is not found stays as it is.
+    #[must_use]
+    pub fn held_on(&self, on: &mut dyn Ground) -> Setup {
+        let mut out = Setup { kinds: on.held_kinds(&self.kinds), ..self.clone() };
+        if out.things_mut().next().is_none() {
+            return out;
+        }
+        let (_, names) = on.with(out.supply, &out.kinds);
+        out.held(names)
+    }
+
     pub(super) fn basis(&self) -> Basis {
         Basis { supply: self.supply, kinds: self.kinds.clone() }
     }
 
-    /// This setup with what `under` says of the things this one is silent about.
+    /// This setup with what `under` says of the things this one is silent about. Kinds are told apart by the ids of their devices where both
+    /// have them, else by the names.
     #[must_use]
     pub fn over(&self, under: &Setup, names: &dyn Names) -> Setup {
         let is_started = |step: &Step| {
-            let Step::Do { what, .. } = step else { return false };
-            self.start.iter().any(|s| matches!(s, Step::Do { what: own, .. } if is_same(names, own, what)))
+            let Some(what) = step.what() else { return false };
+            self.start.iter().filter_map(Step::what).any(|own| is_same(names, own, what))
         };
         let follows = |f: &Follower| self.sensors.iter().any(|own| is_same(names, &own.sensor, &f.sensor));
         let Basis { supply, kinds } = self.basis().over(under.basis());
@@ -239,7 +266,7 @@ impl Setup {
     /// # Errors
     /// [`Refusal::Setup`] with all that names nothing, does not fit what it names, or is outside its range.
     pub fn begins(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Refusal> {
-        self.held_on(circuit, names).map_err(refused)
+        self.tried_on(circuit, names).map_err(refused)
     }
 
     /// All that is wrong with it on this drawing, each with its place: what [`Setup::begins`] refuses it for, and before that its kinds. While a
@@ -250,10 +277,10 @@ impl Setup {
             return kinds.into_iter().map(|(place, why)| (Place::Kind(place), why)).collect();
         }
         let (circuit, names) = on.with(self.supply, &self.kinds);
-        self.held_on(circuit, names).err().unwrap_or_default()
+        self.tried_on(circuit, names).err().unwrap_or_default()
     }
 
-    fn held_on(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Vec<Placed>> {
+    fn tried_on(&self, circuit: &Circuit, names: &dyn Names) -> Result<Begins, Vec<Placed>> {
         let mut wrong: Vec<Placed> = Vec::new();
         let figures = figures::made(&self.figures, &mut wrong);
         let devices = circuit.devices.iter().enumerate().filter(|(_, d)| d.is_switched_on() && self.breakers == Some(Breakers::Off));
@@ -263,7 +290,7 @@ impl Setup {
         for (i, follower) in self.sensors.iter().enumerate() {
             match follower.follow(&run, names) {
                 Ok(new) if follows.iter().any(|f| f.sensor == new.sensor) => {
-                    wrong.push((Place::Sensor(i), Wrong::FollowsAlready(follower.sensor.clone())));
+                    wrong.push((Place::Sensor(i), Wrong::FollowsAlready(follower.sensor.name.clone())));
                 }
                 Ok(new) => follows.push(new),
                 Err(why) => wrong.push((Place::Sensor(i), why)),

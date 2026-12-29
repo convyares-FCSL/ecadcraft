@@ -15,6 +15,7 @@ use std::fmt;
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
+use super::held::Kept;
 use super::signals::Span;
 use crate::checks::Sentence;
 
@@ -45,6 +46,17 @@ pub trait Names {
 
     /// The name of `thing`: [`Names::find`] leads back to it.
     fn name(&self, thing: Thing) -> String;
+
+    /// What the project knows `thing` by: [`Names::with_id`] leads back to it. `None`: there is no project, or nothing in it tells the thing
+    /// from another.
+    fn id(&self, _thing: Thing) -> Option<Kept> {
+        None
+    }
+
+    /// The thing that `id` stands for. `None`: there is none.
+    fn with_id(&self, _id: &Kept) -> Option<Thing> {
+        None
+    }
 }
 
 /// A circuit read from a drawing.

@@ -16,6 +16,7 @@
 
 pub mod command;
 mod gaps;
+pub mod held;
 pub(crate) mod kinds;
 pub mod model;
 pub mod names;

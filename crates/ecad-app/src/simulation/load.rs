@@ -78,6 +78,8 @@ impl App {
 
     /// Puts `tests` beside those there are, or asks first.
     fn take_tests(&mut self, tests: Vec<Script>) {
+        // Those that are there are held already: a file with names alone is the same as they are.
+        let tests = self.held_tests(tests);
         let settings = self.simulation_view().setup;
         let drawn = self.drawn();
         let as_run = |t: &Script| drawn.as_ref().map_or_else(|| t.clone(), |d| d.drawn.over(t, &settings));

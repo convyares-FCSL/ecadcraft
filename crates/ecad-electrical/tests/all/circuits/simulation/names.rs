@@ -39,6 +39,8 @@ fn named(doc: &Document) -> (Read, Named) {
         assert_eq!(names.find(&name), Some(*thing), "{name}");
         assert_eq!(names.find(&format!(" {} ", name.to_uppercase())), Some(*thing), "{name}");
         assert!(seen.insert(name.to_lowercase()), "{name} twice");
+        let id = names.id(*thing).unwrap_or_else(|| panic!("{name} has no id"));
+        assert_eq!(names.with_id(&id), Some(*thing), "{name}");
     }
     (read, names)
 }

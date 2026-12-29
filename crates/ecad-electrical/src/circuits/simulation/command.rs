@@ -60,7 +60,8 @@ const LIKELIEST: usize = 5;
 /// motor 1 s, so a check after a press needs `within_ms`.
 ///
 /// Things are named as on the drawing: a device `-K1`, a part of one `-X1:4`, a channel of a PLC `%I0.0` or `-A1:DI0`, a wire by its two
-/// ends `-Q1:2 to -K1:1` or its number, a mains by its first line `L1`. The program of a PLC does not run: a test sets its outputs.
+/// ends `-Q1:2 to -K1:1` or its number, a mains by its first line `L1`. Beside a name a test that was saved by the program has an `id`, which comes
+/// before the name: leave it out in one you write. The program of a PLC does not run: a test sets its outputs.
 ///
 /// `setup` says how the circuit begins: the supply that comes in, whether all breakers are off, how single devices stand, figures as the time a motor runs up, and sensors
 /// that follow a device: `{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}` is a flow switch that goes on 2 s after

@@ -12,7 +12,7 @@ use ecad_electrical::circuits::simulation::read::{Assumed, read_given, wrong_kin
 use ecad_electrical::circuits::simulation::record::{Shown, shown_of};
 use ecad_electrical::circuits::simulation::run::Run;
 use ecad_electrical::circuits::simulation::script::{Ground, Refusal, Runner, Script, Step, Wrong, steps_for};
-use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, can_be};
+use ecad_electrical::circuits::simulation::setup::kinds::{GivenKind, can_be, held_kinds};
 use ecad_electrical::circuits::simulation::setup::{Place, Setup, WrongSetup};
 use ecad_electrical::devices::tags;
 use ecad_model::connectivity::supply::Supply;
@@ -178,6 +178,18 @@ impl Drawn {
         if wrong.is_empty() { Ok(()) } else { Err(refused_kinds(wrong)) }
     }
 
+    /// Each of `scripts` with the id and the name everything in it has now, with `settings` under its own setup. What is not found stays as
+    /// it is. Those with one supply and the same kinds follow each other best: the drawing is read once for them.
+    pub fn held(&self, scripts: &[Script], settings: &Setup) -> Vec<Script> {
+        let mut on = Beside { drawn: self, other: None };
+        scripts.iter().map(|script| script.held_on(&mut on, settings)).collect()
+    }
+
+    /// [`Drawn::held`] of a setup alone.
+    pub fn held_setup(&self, setup: &Setup) -> Setup {
+        setup.held_on(&mut Beside { drawn: self, other: None })
+    }
+
     /// `script` with `settings` under its own setup.
     pub fn over(&self, script: &Script, settings: &Setup) -> Script {
         Script { setup: script.setup.over(settings, &self.rest.named), ..script.clone() }
@@ -197,13 +209,20 @@ struct Beside<'d> {
 
 impl Ground for Beside<'_> {
     fn with(&mut self, supply: Option<Supply>, kinds: &[GivenKind]) -> (&Circuit, &dyn Names) {
-        let is_so = supply == self.drawn.supply && kinds == self.drawn.kinds;
-        let on = if is_so { self.drawn } else { self.other.insert(Drawn::new(self.drawn.doc.clone(), supply, kinds)) };
+        let is_so = |of: &Drawn| supply == of.supply && kinds == of.kinds;
+        if !is_so(self.drawn) && !self.other.as_ref().is_some_and(is_so) {
+            self.other = Some(Drawn::new(self.drawn.doc.clone(), supply, kinds));
+        }
+        let on = self.other.as_ref().filter(|other| is_so(other)).unwrap_or(self.drawn);
         (on.run().circuit(), &on.rest.named)
     }
 
     fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
         self.drawn.wrong_kinds(kinds)
+    }
+
+    fn held_kinds(&self, kinds: &[GivenKind]) -> Vec<GivenKind> {
+        held_kinds(&self.drawn.doc, kinds)
     }
 }
 
@@ -217,5 +236,9 @@ impl Ground for Drawn {
 
     fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
         wrong_kinds(&self.doc, kinds)
+    }
+
+    fn held_kinds(&self, kinds: &[GivenKind]) -> Vec<GivenKind> {
+        held_kinds(&self.doc, kinds)
     }
 }

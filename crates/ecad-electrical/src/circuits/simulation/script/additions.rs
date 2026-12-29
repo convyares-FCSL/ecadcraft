@@ -6,6 +6,7 @@
 //! - One way of saying a thing is enough: a button is pressed and let go, and not turned on as well.
 //! - A check has some time to come true: a contactor takes 20 ms and a motor runs up.
 
+use super::super::held::Held;
 use super::super::model::{Device, Kind, Names, Thing};
 use super::super::run::{Fault, Run};
 use super::super::signals::{Span, tidy};
@@ -21,7 +22,7 @@ const RAMP_MS: u32 = 3_000;
 
 /// The steps for `thing`, the best first. Each reads as a sentence. None for what can neither be worked nor looked at.
 pub fn steps_for(run: &Run, names: &dyn Names, thing: Thing) -> Vec<Step> {
-    let what = names.name(thing);
+    let what = Held::of(names, thing);
     let device = match thing {
         Thing::Part(part) => run.circuit().devices.get(part.0),
         Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => None,

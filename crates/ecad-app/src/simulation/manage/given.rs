@@ -57,7 +57,7 @@ impl TableSource for Rows {
         let Some(at) = self.rows.get(key) else { return Cell::Empty };
         match col {
             FOR => Cell::Text(match &at.kind.of {
-                Of::Device(name) => name.clone(),
+                Of::Device(held) => held.name.clone(),
                 Of::Symbol(name) => tr!("simulation.kind.symbol_n", name = name.clone(), n = at.devices.len()),
             }),
             KIND => Cell::read(words::functions(&at.kind)),

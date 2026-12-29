@@ -76,8 +76,8 @@ fn wrong(refusal: Result<Script, Refusal>) -> String {
 
 /// Every step there is, with its sentence.
 fn all_steps() -> Vec<(&'static str, Step, &'static str)> {
-    let act = |action, what: &str| Step::Do { action, what: what.to_string() };
-    let check = |what: &str, expect, within_ms, for_ms| Step::Check(Check { what: what.to_string(), expect, within_ms, for_ms });
+    let act = |action, what: &str| Step::Do { action, what: what.into() };
+    let check = |what: &str, expect, within_ms, for_ms| Step::Check(Check { what: what.into(), expect, within_ms, for_ms });
     vec![
         (r#"{"do":"on","what":"-Q1"}"#, act(Action::On, "-Q1"), "turn on -Q1"),
         (r#"{"do":"off","what":"-Q1"}"#, act(Action::Off, "-Q1"), "turn off -Q1"),

@@ -118,6 +118,7 @@ fn wrongs() -> Vec<Wrong> {
         Wrong::Unknown { word: "x".into(), what: "step", allowed: &["on", "off"] },
         Wrong::Outside { step: step(), takes: "0..10 V".into() },
         Wrong::Name(name()),
+        Wrong::Gone(name()),
         Wrong::DoesNotFit(step()),
         Wrong::NotMade(KindName::Drive.word()),
         Wrong::NotThen { step: step(), why: Refused::IsOff },

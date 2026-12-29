@@ -10,7 +10,7 @@ impl Step {
     /// What it does or looks at, with its thing and its figures filled in.
     pub fn sentence(&self) -> Sentence {
         match self {
-            Step::Do { action, what } => action.sentence().with("what", what.as_str()),
+            Step::Do { action, what } => action.sentence().with("what", what.name.as_str()),
             Step::Wait { ms } => Sentence::new("wait {ms} ms").with("ms", *ms),
             Step::Check(check) => check.sentence(),
         }
@@ -62,7 +62,7 @@ impl Check {
                 Sentence::new("check {what} {expect} within {within_ms} ms for {for_ms} ms").with("within_ms", within).with("for_ms", stays)
             }
         };
-        sentence.with("what", self.what.as_str()).with("expect", self.expect.sentence())
+        sentence.with("what", self.what.name.as_str()).with("expect", self.expect.sentence())
     }
 }
 

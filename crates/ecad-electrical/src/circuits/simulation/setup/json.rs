@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use super::super::model::Names;
 use super::super::run::{Run, Then};
 use super::super::script::plan::plan;
-use super::super::script::{Ground, Refusal, Words, Wrong, plain, read_step, schema};
+use super::super::script::{Ground, Refusal, Words, Wrong, plain, read_step, schema, write_thing};
 use super::kinds::{self, GivenKind};
 use super::{Basis, Breakers, Follower, Place, Placed, Setting, Setup, is_a_start, refused};
 
@@ -86,8 +86,8 @@ impl<'de> Deserialize<'de> for Setup {
 impl Serialize for Follower {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let mut map = to.serialize_map(None)?;
-        map.serialize_entry("sensor", &self.sensor)?;
-        map.serialize_entry("follows", &self.follows)?;
+        write_thing(&mut map, ("sensor", "sensor_id"), &self.sensor)?;
+        write_thing(&mut map, ("follows", "follows_id"), &self.follows)?;
         map.serialize_entry("after_ms", &self.after_ms)?;
         match self.then {
             Then::On => map.serialize_entry("then", &Goes::On)?,
@@ -100,8 +100,8 @@ impl Serialize for Follower {
 
 fn follower(value: &Value) -> Result<Follower, Wrong> {
     let mut words = Words::of(value)?;
-    let sensor = words.text("sensor", "the name of a sensor")?;
-    let follows = words.text("follows", "the name of the device it follows")?;
+    let sensor = words.thing("sensor", "the name of a sensor", "sensor_id")?;
+    let follows = words.thing("follows", "the name of the device it follows", "follows_id")?;
     let after_ms =
         words.whole("after_ms")?.ok_or(Wrong::Missing { word: "after_ms", needs: "how long the device runs until the sensor has moved" })?;
     let then = if words.has("to") {
@@ -160,12 +160,13 @@ impl GivenSetup {
         Err(refused(wrong))
     }
 
-    /// What it says of what the circuit is. `None`: something in that is wrong, by itself or on this drawing.
+    /// What it says of what the circuit is, each kind with the id of its device. `None`: something in that is wrong, by itself or on this drawing.
     pub(in super::super) fn basis(&self, on: &dyn Ground) -> Option<Basis> {
         let mut wrong = Vec::new();
         let kinds = self.kinds(&mut wrong);
-        (wrong.is_empty() && held(on, &kinds).is_empty())
-            .then_some(Basis { supply: self.supply().ok()?, kinds: kinds.into_iter().map(|(_, kind)| kind).collect() })
+        let is_right = wrong.is_empty() && held(on, &kinds).is_empty();
+        let kinds: Vec<GivenKind> = kinds.into_iter().map(|(_, kind)| kind).collect();
+        is_right.then_some(Basis { supply: self.supply().ok()?, kinds: on.held_kinds(&kinds) })
     }
 
     /// The kinds that read, each with its place. What is wrong with the others goes to `wrong`.
@@ -301,7 +302,9 @@ impl JsonSchema for GivenSetup {
         let sensor = |goes: &str, needs: Value| {
             let mut properties = json!({
                 "sensor": schema::thing(),
+                "sensor_id": schema::id(),
                 "follows": schema::thing(),
+                "follows_id": schema::id(),
                 "after_ms": schema::ms("How long the device runs until the sensor has moved."),
             });
             properties[goes] = needs;

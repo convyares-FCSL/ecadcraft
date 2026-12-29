@@ -4,8 +4,8 @@
 //! - A test is a list of steps: do something to a thing, wait, or check how a thing stands. The same test is built by clicking,
 //!   written by hand, and run by the screen, an agent or the command line.
 //! - It is saved as JSON ([`Script::from_json`], [`Script::to_json`]), each step one flat object, and so is its [`Outcome`].
-//! - The things are named as on the drawing ([`Names`](super::model::Names)). A name nobody knows, and a step that does not fit
-//!   its thing, are said before anything runs.
+//! - The things are named as on the drawing ([`Names`](super::model::Names)), and once they were looked up each has its id beside its name
+//!   ([`Held`], [`Script::held`]). An id or a name nobody knows, and a step that does not fit its thing, are said before anything runs.
 //! - A check with no time looks at once. `within_ms` gives it so long to come true, `for_ms` has it stay true that long, and with
 //!   both it comes true in the first and then stays for the second.
 //! - The test stops at the first step that fails. Repeated, it goes on from where the circuit stands, not from the beginning.
@@ -42,12 +42,14 @@ pub use additions::steps_for;
 pub use compare::{Compared, Failed, StillFails, compare};
 pub use ground::{Drawing, Fixed, Ground};
 pub use json::Given;
-pub(super) use json::{Words, plain, step as read_step};
+pub(super) use json::{ID, Words, plain, step as read_step, write_thing};
 pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
 pub use set::{MOST_TESTS, SetOutcome, SetOutcomeFormat, SetRunner, TestSet};
 
 use serde::Serialize;
 
+use super::held::Held;
+use super::model::Names;
 use super::run::{Fault, Refused};
 use super::setup::{Setup, WrongSetup};
 
@@ -88,9 +90,72 @@ impl From<Step> for Noted {
 /// One step of a test. It reads as a sentence.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
-    Do { action: Action, what: String },
+    Do { action: Action, what: Held },
     Wait { ms: u32 },
     Check(Check),
+}
+
+impl Step {
+    /// What it is about. `None`: it waits.
+    pub fn what(&self) -> Option<&Held> {
+        match self {
+            Step::Do { what, .. } | Step::Check(Check { what, .. }) => Some(what),
+            Step::Wait { .. } => None,
+        }
+    }
+
+    pub fn what_mut(&mut self) -> Option<&mut Held> {
+        match self {
+            Step::Do { what, .. } | Step::Check(Check { what, .. }) => Some(what),
+            Step::Wait { .. } => None,
+        }
+    }
+
+    fn held(mut self, names: &dyn Names) -> Step {
+        if let Some(what) = self.what_mut() {
+            *what = what.held(names);
+        }
+        self
+    }
+}
+
+impl Script {
+    /// All that its steps and its setup are about, but for the devices its kinds are given for.
+    fn things_mut(&mut self) -> impl Iterator<Item = &mut Held> {
+        self.setup.things_mut().chain(self.steps.iter_mut().filter_map(|noted| noted.step.what_mut()))
+    }
+
+    /// The test with the id and the name each of its things has now ([`Held::held`]). What is not found stays as it is.
+    #[must_use]
+    pub fn held(&self, names: &dyn Names) -> Script {
+        let mut out = self.clone();
+        out.things_mut().for_each(|what| *what = what.held(names));
+        out
+    }
+
+    /// [`Script::held`] on `on` as the test has it, with `under` for what its setup leaves open, and so for its kinds too.
+    #[must_use]
+    pub fn held_on(&self, on: &mut dyn Ground, under: &Setup) -> Script {
+        let mut out = self.clone();
+        out.setup.kinds = on.held_kinds(&self.setup.kinds);
+        if out.things_mut().next().is_none() {
+            return out;
+        }
+        let basis = out.setup.basis().over(under.basis());
+        let (_, names) = on.with(basis.supply, &basis.kinds);
+        out.held(names)
+    }
+
+    /// The test with names alone.
+    #[must_use]
+    pub fn without_ids(&self) -> Script {
+        let mut out = self.clone();
+        out.things_mut().for_each(|what| what.id = None);
+        for kind in &mut out.setup.kinds {
+            kind.of.forget_id();
+        }
+        out
+    }
 }
 
 /// What is done to a thing.
@@ -134,7 +199,7 @@ pub enum Action {
 /// A look at a thing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
-    pub what: String,
+    pub what: Held,
     pub expect: Expect,
     /// It has so long to come true. `None`: it is to be true at once.
     pub within_ms: Option<u32>,
@@ -209,8 +274,8 @@ impl Refusal {
     /// Whether nothing is wrong but names that nothing has.
     pub fn is_of_names(&self) -> bool {
         match self {
-            Refusal::Steps(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_))),
-            Refusal::Setup(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::NoSymbol(_))),
+            Refusal::Steps(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::Gone(_))),
+            Refusal::Setup(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::Gone(_) | Wrong::NoSymbol(_))),
             Refusal::Tests(wrong) => wrong.iter().all(|(_, why)| why.is_of_names()),
             Refusal::Several(wrong) => wrong.iter().all(Refusal::is_of_names),
             Refusal::NotATest(_) | Refusal::Repeats(_) | Refusal::TooMany(_) | Refusal::Twice(_) | Refusal::TooManyTests(_) => false,
@@ -253,7 +318,10 @@ pub enum Wrong {
         step: Box<Step>,
         takes: String,
     },
+    /// A name alone that nothing has, or more than one thing.
     Name(String),
+    /// The last name of what an id stood for that nothing has.
+    Gone(String),
     DoesNotFit(Box<Step>),
     /// A kind, of which nothing can be made with what is given for it.
     NotMade(&'static str),

@@ -19,7 +19,7 @@ use ecad_model::objects::devices::PoleKind;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, Polarity, Subject};
 
 use super::super::super::kinds::{built_in_of, symbol_name};
-use super::super::super::names::{device_called, device_names};
+use super::super::super::names::{device_called, held_device};
 use super::{GivenKind, GivenWay, KindName, Of, Role, WayMoves};
 use crate::circuits::trace::contact_points;
 
@@ -345,6 +345,9 @@ pub fn named(doc: &Document, c: DeviceId) -> Option<Of> {
         Some((symbol, r)) if points(&mut crate::devices::merge::shown_connection_points(doc, c, r).into_iter().map(|(t, _)| t)) == all => {
             Some(Of::Symbol(symbol))
         }
-        _ => device_names(doc, c).into_iter().find(|name| device_called(doc, name) == Some(c)).map(Of::Device),
+        _ => {
+            let held = held_device(doc, c);
+            (device_called(doc, &held.name) == Some(c)).then_some(Of::Device(held))
+        }
     }
 }

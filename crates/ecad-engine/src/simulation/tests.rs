@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::model::{Kind, Names, Thing};
+use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::run::{Run, Source};
 use ecad_electrical::circuits::simulation::script::{Action, Outcome, Refusal, Runner, Script, Step, StepResult, steps_for};
 use ecad_electrical::circuits::simulation::setup::Setup;
@@ -49,6 +49,12 @@ impl Trial {
     /// `script` with `settings` under its own setup.
     pub fn over(&self, script: &Script, settings: &Setup) -> Script {
         Script { setup: script.setup.over(settings, &self.named), ..script.clone() }
+    }
+
+    /// `script` with the id and the name each of its things has in the circuit that is tried. What is not found, and what its kinds are given
+    /// for, stays as it is.
+    pub fn held(&self, script: &Script) -> Script {
+        script.held(&self.named)
     }
 
     fn runner(&self, script: &Script) -> Result<Runner, Refusal> {
@@ -126,7 +132,7 @@ impl Trial {
         for (i, result) in (test.read..).zip(new) {
             let step = i.checked_rem(test.script.steps.len()).and_then(|place| test.script.steps.get(place));
             if let Some(Step::Do { action, what }) = step.map(|noted| &noted.step).filter(|_| result.ok == Some(true))
-                && let Some(thing) = self.named.find(what)
+                && let Ok(thing) = what.thing(&self.named)
             {
                 self.note_fault(*action, thing);
             }

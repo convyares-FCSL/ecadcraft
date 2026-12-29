@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{Action, Check, Expect, Is, Measure, Noted, Step};
+use ecad_electrical::circuits::simulation::script::{Action, Expect, Is, Measure, Noted, Step};
 use ecad_model::naming::words::Word;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::{PickItem, PickList, PickSelect, Picked};
@@ -257,10 +257,11 @@ impl Rows {
         let mut out = at.clone();
         match col {
             NOTE => out.note = Some(value.trim().to_string()).filter(|n| !n.is_empty()),
-            THING => match &mut out.step {
-                Step::Do { what, .. } | Step::Check(Check { what, .. }) => *what = value.to_string(),
-                Step::Wait { .. } => {}
-            },
+            THING => {
+                if let Some(what) = out.step.what_mut() {
+                    *what = value.into();
+                }
+            }
             DO => {
                 let fits = name_of(&at.step).map(|name| self.fitting(name)).unwrap_or_default();
                 if let Some(step) = value.parse::<usize>().ok().and_then(|i| fits.into_iter().nth(i)) {
@@ -353,10 +354,7 @@ impl TableSource for Rows {
 
 /// What a step is about. `None`: it waits.
 fn name_of(step: &Step) -> Option<&str> {
-    match step {
-        Step::Do { what, .. } | Step::Check(Check { what, .. }) => Some(what),
-        Step::Wait { .. } => None,
-    }
+    step.what().map(|what| what.name.as_str())
 }
 
 /// The value of a step as its cell has it.
@@ -514,6 +512,8 @@ fn times(text: &str) -> Option<Vec<(Option<Stays>, u32)>> {
 
 #[cfg(test)]
 mod tests {
+    use ecad_electrical::circuits::simulation::script::Check;
+
     use super::*;
 
     #[test]

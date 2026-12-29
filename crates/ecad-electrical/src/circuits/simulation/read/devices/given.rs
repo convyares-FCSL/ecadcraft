@@ -17,7 +17,7 @@ use super::super::super::kinds::symbol_name;
 use super::super::super::model::{
     Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, SafetyRelay, SafetyReset, Timer, Transmitter as Made, Wired as By,
 };
-use super::super::super::names::{device_called, device_names};
+use super::super::super::names::{device_names, device_of};
 use super::super::super::script::Wrong;
 use super::super::super::setup::kinds::{GivenWay, KindName, Of, Resets, Role, WayMoves, no_ways};
 use super::super::super::signals::{Carries, Span, carries};
@@ -36,8 +36,8 @@ impl<'k> Kinds<'k> {
         for kind in kinds {
             match &kind.of {
                 Of::Symbol(_) => out.symbols.push(kind),
-                Of::Device(name) => {
-                    if let Some(c) = device_called(&source.doc, name) {
+                Of::Device(held) => {
+                    if let Ok(c) = device_of(&source.doc, held) {
                         out.devices.entry(c).or_insert(kind);
                     }
                 }
@@ -54,24 +54,28 @@ impl<'k> Kinds<'k> {
 /// All that is wrong with `kinds` on this drawing, each with the place of its kind among them.
 pub(in super::super) fn wrong_kinds(source: &Source<'_>, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {
     let mut out: Vec<(usize, Wrong)> = Vec::new();
+    let device = |of: &Of| if let Of::Device(held) = of { device_of(&source.doc, held).ok() } else { None };
     for (i, kind) in kinds.iter().enumerate() {
         let mut say = |why: Wrong| out.push((i, why));
-        if kinds.iter().take(i).any(|before| before.of.is(&kind.of)) {
+        let own = device(&kind.of);
+        // One can be written by its id and the other by its name.
+        let is_same = |of: &Of| if own.is_some() { device(of) == own } else { of.is(&kind.of) };
+        if kinds.iter().take(i).any(|before| is_same(&before.of)) {
             say(Wrong::TwiceGiven(kind.of.name().to_string()));
             continue;
         }
-        let own = kind.wrong();
-        if !own.is_empty() {
-            own.into_iter().for_each(say);
+        let by_itself = kind.wrong();
+        if !by_itself.is_empty() {
+            by_itself.into_iter().for_each(say);
             continue;
         }
         let devices: Vec<Drawn<'_, '_>> = match &kind.of {
-            Of::Device(name) => device_called(&source.doc, name).and_then(|c| Drawn::of(source, c)).into_iter().collect(),
+            Of::Device(_) => own.and_then(|c| Drawn::of(source, c)).into_iter().collect(),
             Of::Symbol(_) => source.doc.devices().keys().filter_map(|c| Drawn::of(source, *c)).filter(|x| x.is_drawn_with(&kind.of)).collect(),
         };
         if devices.is_empty() {
             say(match &kind.of {
-                Of::Device(name) => Wrong::Name(name.clone()),
+                Of::Device(held) => device_of(&source.doc, held).err().unwrap_or_else(|| Wrong::Name(held.name.clone())),
                 Of::Symbol(name) => Wrong::NoSymbol(name.clone()),
             });
         }

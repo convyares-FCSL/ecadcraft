@@ -14,8 +14,9 @@ use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
 use serde_json::{Map, Value, json};
 
+use super::super::super::held::{Held, Kept};
 use super::super::super::model::TimerFunction;
-use super::super::super::script::{Words, Wrong, plain, schema as steps};
+use super::super::super::script::{ID, Words, Wrong, plain, schema as steps};
 use super::{GivenKind, GivenWay, KindName, Of, Resets, Role, SIGNAL, Takes, Told, VOLTAGE, WayMoves, unfit};
 
 /// The form that `value` is.
@@ -25,7 +26,7 @@ use super::{GivenKind, GivenWay, KindName, Of, Resets, Role, SIGNAL, Takes, Told
 pub(in super::super) fn read(value: &Value) -> Result<GivenKind, Vec<Wrong>> {
     let mut words = Words::of(value).map_err(|why| vec![why])?;
     let mut wrong: Vec<Wrong> = Vec::new();
-    let of = keep(of(&mut words), &mut wrong).unwrap_or(Of::Device(String::new()));
+    let of = keep(of(&mut words), &mut wrong).unwrap_or_else(|| Of::Device("".into()));
     let mut also: Vec<GivenKind> = Vec::new();
     match words.take(Told::Also.word()) {
         None => {}
@@ -86,7 +87,19 @@ fn of(words: &mut Words) -> Result<Of, Wrong> {
             Err(Wrong::OneOf { one: "symbol", other: "device" })
         }
         (true, false) => words.text("symbol", "the name of a symbol").map(Of::Symbol),
-        (false, _) => words.text("device", "the name of a device, or \"symbol\" with that of a symbol").map(Of::Device),
+        (false, _) => {
+            let name = words.text("device", "the name of a device, or \"symbol\" with that of a symbol");
+            let id = match words.take("id") {
+                None => None,
+                Some(value) => match Kept::of_value(&value) {
+                    Some(Kept::Device { device, part: None }) => Some(device),
+                    Some(Kept::Device { part: Some(_), .. } | Kept::Output { .. } | Kept::Input { .. } | Kept::Wire(_) | Kept::Mains(_)) | None => {
+                        return Err(unfit("id", ID, value));
+                    }
+                },
+            };
+            Ok(Of::Device(Held { name: name?, id }))
+        }
     }
 }
 
@@ -202,11 +215,13 @@ impl GivenKind {
     /// It as JSON, without what is not filled in: as it is given back in the `kinds` of a setup.
     pub fn to_value(&self) -> Value {
         let mut out = Map::new();
-        let (word, name) = match &self.of {
-            Of::Symbol(name) => ("symbol", name),
-            Of::Device(name) => ("device", name),
-        };
-        out.insert(word.into(), name.as_str().into());
+        match &self.of {
+            Of::Symbol(name) => _ = out.insert("symbol".into(), name.as_str().into()),
+            Of::Device(held) => {
+                out.insert("device".into(), held.name.as_str().into());
+                out.extend(held.id.map(|device| ("id".to_string(), Kept::Device { device, part: None }.to_value())));
+            }
+        }
         out.extend(self.function());
         Value::Object(out)
     }
@@ -287,6 +302,7 @@ pub(in super::super) fn schema() -> Value {
         "device",
         json!({"type": "string", "description": "For one device, by its name `-K3`; it comes before its symbol. One of the two is given."}),
     );
+    put("id", steps::id());
     let kinds: Vec<Value> = KindName::ALL
         .iter()
         .map(|is| {

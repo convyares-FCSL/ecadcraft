@@ -179,13 +179,14 @@ impl Called {
 
 impl Runner {
     /// A test ready to run on `circuit`, that begins as `beside` and the test's own setup have it. Whoever read the circuit saw to the
-    /// supply that comes in.
+    /// supply that comes in and to the kinds. What came of it has every thing by the name it has now.
     ///
     /// # Errors
     /// [`Refusal`] with everything of the setup and every step that names nothing or does not fit what it names.
     pub fn new(circuit: &Circuit, beside: &Setup, mut script: Script, names: &dyn Names) -> Result<Runner, Refusal> {
         script.may_repeat()?;
         script.setup = beside.over(&script.setup, names);
+        script = script.held(names);
         let begins = script.setup.begins(circuit, names);
         let plain = Run::new(circuit.clone(), Figures::default());
         let planned = each(&script.steps, |noted| plan(&noted.step, &plain, names));

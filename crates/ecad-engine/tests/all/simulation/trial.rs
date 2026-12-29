@@ -511,6 +511,48 @@ fn a_test_drives_the_circuit_shown_and_leaves_its_faults() {
     });
 }
 
+/// A test read before a trial and one read after it began get the same ids. The device can be called otherwise then, and when it is
+/// deleted the test says so and does not begin.
+#[test]
+fn a_test_follows_its_device_and_says_when_it_is_deleted() {
+    use ecad_electrical::circuits::simulation::script::{Refusal, Script, Wrong, WrongStep};
+    use ecad_electrical::circuits::simulation::setup::Setup;
+    use ecad_engine::simulation::batch::Batch;
+    use ecad_engine::simulation::drawn::Drawn;
+    let mut s = Starter::drawn(0x5d);
+    let none = Setup::default();
+    let drawn = |s: &mut Starter| Drawn::new(s.h.p(|p| p.ledger.shared()), None, &[]);
+    let begun = |s: &mut Starter, script: &Script| s.h.cfg(|p| p.start_trial().unwrap().begin_test(script));
+    let [motor, start] = [s.motor, s.start].map(|c| ecad_electrical::devices::tags::tag_shown_of(&s.h.doc(), c).unwrap());
+    let steps = json!([{"do": "press", "what": start}, {"check": motor, "is": "on", "within_ms": 200}]);
+    let by_name = Script::from_json(&json!({"format": "ecad-test/1", "test": "runs", "steps": steps}).to_string()).unwrap();
+
+    let before = drawn(&mut s).held(std::slice::from_ref(&by_name), &none).remove(0);
+    assert_ne!(before, by_name);
+    let after = s.h.cfg(|p| p.start_trial().unwrap().held(&by_name));
+    assert_eq!(after, before);
+    s.h.cfg(|p| p.stop_trial());
+
+    s.h.run("setprop", json!({"device": s.motor.hex(), "key": "tag", "value": "-M77"})).unwrap();
+    let on = drawn(&mut s);
+    assert_eq!(on.held(std::slice::from_ref(&before), &none)[0].steps[1].step.to_string(), "check -M77 is on within 200 ms");
+    assert!(on.check_test(&before, &none).is_ok() && on.check_test(&by_name, &none).is_err());
+    assert_eq!(begun(&mut s, &before), Ok(()));
+    let said = s.h.cfg(|p| p.trial().unwrap().outcome().unwrap().steps[1].step.clone());
+    assert_eq!(said, "check -M77 is on within 200 ms");
+    s.h.cfg(|p| p.stop_trial());
+
+    s.h.activate(s.power);
+    let symbols = s.h.rep_handles(s.power, s.motor);
+    s.h.run("erase", json!({"handles": symbols})).unwrap();
+    let held = drawn(&mut s).held(std::slice::from_ref(&before), &none).remove(0);
+    assert_eq!(held, before, "the step stays, with its last name");
+    let gone = Refusal::Steps(vec![WrongStep { step: 2, why: Wrong::Gone(motor) }]);
+    assert_eq!(begun(&mut s, &before), Err(gone.clone()));
+    assert!(!s.h.p(|p| p.trial().unwrap().is_testing()));
+    assert_eq!(Batch::one(drawn(&mut s), &before, &none).err(), Some(gone));
+}
+
 /// What went wrong is written at every step, with from when to when, and stays until it is cleared.
 #[test]
 fn what_went_wrong_is_kept_with_its_times_until_it_is_cleared() {

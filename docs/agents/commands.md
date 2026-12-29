@@ -174,6 +174,7 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 - **Values** begin at their low end (0 V, 4 mA, 0 bar), and one outside is refused with the range. A sensor takes the values of its measuring
   range, a channel those of its signal; a thermometer is read in °C. An input reads what is really on its wires, so check it, and not the
   output, to find a fault in the drawing.
+- **Ids** go beside names when the program writes a test, and you leave them out. See [Held by id](#held-by-id).
 - **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`, the lamp in a push button `-S1:X1/X2`), a channel of a PLC by its address or its card (`%I0.0`,
   `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
   tells them apart, as `devices` shows.
@@ -184,6 +185,32 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 
 [`examples/demo/test-pump.json`](../../examples/demo/test-pump.json) is a whole test, of the pump of the demo project. Its supply is
 `400/230 V 3~ 50 Hz`.
+
+### Held by id
+
+A test you write names its things and nothing more. When the program reads it into a project it looks each name up and puts what the project knows
+the thing by beside it, so that the test still means the same device when that is called otherwise:
+
+```json
+{ "do": "press", "what": "-S02", "id": { "device": "0192f3a4b5c6d7e8f90123456789abcd" } }
+```
+
+| `id` | Of |
+| --- | --- |
+| `{"device": …}` | a device |
+| `{"device": …, "part": "4"}` | one part of it, as in its name `-X1:4` |
+| `{"device": …, "input": 0}`, `"output"` | a channel of a PLC card, by its place there counted from 0, whatever number the card begins with |
+| `{"wire": …}` | a wire |
+| `{"potential": …}` | a mains, by the potential of its first line |
+
+- **It stands** beside `what` and `check` as `id`, in a sensor that follows a device as `sensor_id` and `follows_id`, and in a kind for one device as
+  `id`. A kind for a symbol has none.
+- **The id counts.** The thing is found by it, whatever the name beside it says, and what came of the test has the name of today. To mean another thing
+  change the name and take the id out.
+- **With no id** the name is looked up, as ever. `simulate` stores nothing, so it does not fill in ids: loading the test in the Simulation
+  workspace does.
+- **An id that is not in the drawing** is refused at its step: the thing was deleted, or the test comes from another project. It is `not_found`, and the
+  name is not used in its place, also where a thing here has it. Take the ids out to have a test found by its names in another project.
 
 ### How the circuit begins
 

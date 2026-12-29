@@ -169,7 +169,7 @@ fn shared(on: &mut dyn Ground, basis: &Basis, beside: &GivenSetup, own: &GivenSe
     let (circuit, names) = on.with(basis.supply, &basis.kinds);
     let run = Run::new(circuit.clone(), Figures::default());
     let (beside, own) = both(beside.read_for(&run, names), own.read_for(&run, names))?;
-    let setup = beside.over(&own, names);
+    let setup = Setup { kinds: basis.kinds.clone(), ..beside.over(&own, names) }.held(names);
     setup.begins(circuit, names).map(|_| setup)
 }
 
