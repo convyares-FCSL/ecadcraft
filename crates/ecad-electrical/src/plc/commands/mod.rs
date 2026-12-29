@@ -699,7 +699,7 @@ impl Cells {
 /// Where `plcchannels rest` draws: the first cell's place and the distance between cells.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RestAt {
-    /// The first cell's place (absent: right of the slot's last cell on the page).
+    /// The first cell's place (absent: right of the slot's last cell on the page, else as on a page made for the slot).
     pub at: Option<Pt>,
     /// From one cell's centre to the next, mm (absent: as the slot's last two cells on that line, else the cell's
     /// own width).
@@ -709,15 +709,18 @@ pub struct RestAt {
 /// The widest pitch `plcchannels rest` takes, mm.
 pub const MAX_PITCH: f64 = 500.0;
 
-/// The rest: every channel of `c` not drawn yet, as cells in a row to the right
-/// of its last cell on `page`, or at `at`, a pitch apart ([`RestAt`]). No wires.
+/// The rest: the channels of `c` not drawn yet, as cells in a row to the right of its last cell on `page`, or at `at`, a pitch
+/// apart ([`RestAt`]), as far as they fit inside the page's frame. On a page with no cell of it, and no `at`, they stand where a page
+/// made for the slot has them. No wires. The plan, and the channels then still to place, by index.
 ///
 /// # Errors
-/// Every channel is drawn, no cell is on the page and no `at`, or a pitch narrower than the cell or over
-/// [`MAX_PITCH`].
+/// Every channel is drawn, none fits, something is drawn where they go on a page with no cell of the slot, or a pitch narrower than
+/// the cell or over [`MAX_PITCH`].
+#[allow(clippy::too_many_arguments)]
 pub fn plan_rest(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, c: DeviceId, t: SlotKind, place: RestAt,
-) -> Result<ChannelsPlan, CmdError> {
+    ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, c: DeviceId, t: SlotKind, place: RestAt,
+) -> Result<(ChannelsPlan, Vec<u32>), CmdError> {
+    let doc = ledger.document();
     let at = place.at;
     let tag = crate::devices::tags::tag_words(doc, c);
     let n = channel_count(doc, c);
@@ -729,7 +732,7 @@ pub fn plan_rest(
     }
     let cells_of = Cells::of(doc, c, &missing);
     let starter = cells_of.first().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
-    let missing: Vec<u32> = cells_of.0.iter().map(|(i, _)| *i).collect();
+    let whole: Vec<u32> = cells_of.0.iter().map(|(i, _)| *i).collect();
     let width = cells_of.widest();
     if let Some(p) = place.pitch
         && !(p.is_finite() && p >= width - 1e-6 && p <= MAX_PITCH)
@@ -769,6 +772,16 @@ pub fn plan_rest(
     let pitch = place.pitch.or(drawn_pitch);
     let first_width = starter.size().0;
     let first_points = roles_of(starter).len();
+    let pc = page::page_slot(doc, &c.hex())?;
+    let left_after = |now: &[u32]| whole.iter().copied().filter(|i| !now.contains(i)).collect::<Vec<u32>>();
+    if at.is_none() && last.is_none() {
+        let (ops, placed) = page::plan_on_page(ledger, ids, high, page, &style, &pc)?;
+        let left = left_after(&placed);
+        return Ok((
+            ChannelsPlan { ops, slot: c, tag, ty: t, starter: starter.key, placed, first, pins: Vec::new(), wires: 0, renumbered: false },
+            left,
+        ));
+    }
     // To the right of the slot's last cell on this page and turned as it is (so they join its frame), else at `at`.
     let (start, stand) = match at {
         Some(q) => (q, draw::Stand::TOP),
@@ -778,8 +791,14 @@ pub fn plan_rest(
                 let half = (first_points as f64 + 1.0) * crate::plc::points::POINT_PITCH / 2.0;
                 (Pt::new(terminal_end.map_or(next, |x| next.max(x + half)), q.y), stand)
             })
-            .ok_or(CmdError::refused("No cell of this slot is on this page: give `at`, the first cell's place."))?,
+            .ok_or_else(|| page::none_fits(doc, &pc))?,
     };
+    let right = page::right_on(doc, page);
+    let missing = page::fitting(doc, &pc, right - (start.x - first_width / 2.0), pitch);
+    if missing.is_empty() {
+        return Err(page::none_fits(doc, &pc));
+    }
+    let cells_of = Cells::of(doc, c, &missing);
     let mut ops = Vec::new();
     let defs = cells_of.definitions(doc, ids, &mut ops)?;
     let mut used = crate::devices::placing::labels_of(doc, c);
@@ -806,8 +825,12 @@ pub fn plan_rest(
         plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
         drawn.extend(edge::Drawn::of(*i, starter, &pl));
     }
-    edge::place_with(doc, ids, page, &style, c, &drawn, true, edge::is_free(doc, page), &mut ops)?;
-    Ok(ChannelsPlan { ops, slot: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0, renumbered: false })
+    let is_free = edge::is_free(doc, page);
+    let free = |q: Pt| q.x + crate::plc::points::POINT_PITCH / 2.0 <= right + 1e-6 && is_free(q);
+    edge::place_with(doc, ids, page, &style, c, &drawn, true, free, &mut ops)?;
+    let left = left_after(&missing);
+    let plan = ChannelsPlan { ops, slot: c, tag, ty: t, starter: starter.key, placed: missing, first, pins: Vec::new(), wires: 0, renumbered: false };
+    Ok((plan, left))
 }
 
 /// The terminals of slot `c` that go with its channel `index`, just planned by cell `s` at `pl`: its own, and with the

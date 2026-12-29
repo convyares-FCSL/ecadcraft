@@ -91,6 +91,8 @@ pub struct Info {
     pub page: Option<(PageId, String, String)>,
     /// The channels drawn of those used or reserved, and how many those are.
     pub drawn: (usize, usize),
+    /// The channels a symbol can draw that no page draws yet, by the numbers shown (`4-7`), and how many.
+    pub to_place: (String, usize),
     pub manufacturer: String,
     pub manufacturer_part_no: String,
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
@@ -230,6 +232,9 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
                 (pg, ecad_electrical::references::cables::page_number(doc, pg), doc.pages().get(&pg).map(|x| x.title.to_string()).unwrap_or_default())
             }),
             drawn: (drawn, used.len()),
+            to_place: ecad_electrical::plc::commands::page::left_of(doc, c)
+                .map(|l| (crate::shell::plc_card::runs(slot.first, &l.missing), l.missing.len()))
+                .unwrap_or_default(),
             manufacturer: own("manufacturer").unwrap_or_default(),
             manufacturer_part_no: own("manufacturer_part_no").unwrap_or_default(),
             parts,
@@ -663,10 +668,10 @@ pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
 /// channels not drawn yet, or make its page when it is on none.
 pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
     let Some(c) = info.slot else { return Vec::new() };
-    let (d, u) = info.drawn;
+    let left = info.to_place.1;
     match &info.page {
-        Some(_) if u > d => {
-            let words = if u - d == 1 { tr!("plc.slot_editor.draw_the_missing_channel") } else { tr!("plc.slot_editor.draw_the_missing_channels") };
+        Some(_) if left > 0 => {
+            let words = if left == 1 { tr!("plc.slot_editor.draw_the_missing_channel") } else { tr!("plc.slot_editor.draw_the_missing_channels") };
             let p = PlcchannelsParams { slot: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
             line::<Plcchannels>(&p).ok().map(|l| (words.to_string(), l)).into_iter().collect()
         }

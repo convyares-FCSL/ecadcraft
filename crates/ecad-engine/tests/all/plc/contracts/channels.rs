@@ -492,7 +492,7 @@ fn rest_draws_the_remaining_channels_as_spare() {
 fn rest_at_a_point() {
     let (mut p, c) = with_slots(0x7045_f103);
     p.h.activate(p.outputs);
-    step(&mut p.h, "plcchannels", json!({"slot": c["-N01S06"].hex(), "rest": true, "at": [300, 100]}));
+    step(&mut p.h, "plcchannels", json!({"slot": c["-N01S06"].hex(), "rest": true, "at": [60, 100]}));
     assert_eq!(drawn_channels(&p.h.doc(), c["-N01S06"]).len(), 16);
 }
 

@@ -141,8 +141,8 @@ pub(crate) fn place_channel(
 
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in
 /// order (at most 256; a cell with several points spans its own wires when they are spaced as its points; turned
-/// over where the wires run down), or with `{slot, rest: true, at?, pitch?}` every channel not drawn yet as cells in a
-/// row, without wires.
+/// over where the wires run down), or with `{slot, rest: true, at?, pitch?}` the channels not drawn yet as cells in a
+/// row, without wires, as far as the page's frame; `left` names those still to place, which the same call draws on another page.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcchannelsParams {
@@ -168,10 +168,11 @@ pub struct PlcchannelsParams {
     /// The other end of the line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<Point>,
-    /// Every channel not drawn yet, as cells in a row (no wires).
+    /// The channels not drawn yet that fit inside the frame, as cells in a row (no wires).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<bool>,
-    /// With `rest`: the first cell's place.
+    /// With `rest`: the first cell's place (absent: beside the slot's last cell on the page, else where a page made for the
+    /// slot has it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
     /// With `rest`: from one cell's centre to the next (absent: as the slot's last two cells on the line, else
@@ -197,10 +198,18 @@ pub struct PlcchannelsReply {
     pub tag: String,
     /// The channels drawn, by number as shown.
     pub channels: Vec<u32>,
+    /// With `rest`: the channels still to place, by number as shown, that did not fit inside the page's frame.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<u32>,
     /// What to tell the person.
     pub message: String,
 }
 impl Reply for PlcchannelsReply {}
+
+/// ` Still to place: channels 8–15.`, or nothing when `left` is empty.
+pub(super) fn still_to_place(first: u32, left: &[u32]) -> String {
+    if left.is_empty() { String::new() } else { format!(" Still to place: {}.", channels_words(first, left)) }
+}
 
 /// `plcchannels`: draw channel cells.
 pub enum Plcchannels {}
@@ -222,13 +231,14 @@ impl Command for Plcchannels {
                 Some(t) => Some(rules::channel_slot(doc, t)?),
                 None => None,
             };
-            let plan = if rest {
+            let (plan, left) = if rest {
                 let (c, t) = slot.ok_or(CmdError::input("`slot` is required with `rest`."))?;
                 let at = match params.at {
                     Some(q) if bad(q.0) => return Err(CmdError::input("`at` must be a point [x, y] on the sheet")),
                     other => other.map(|q| q.0),
                 };
-                rules::plan_rest(doc, &mut p.ids, page, style, c, t, rules::RestAt { at, pitch: params.pitch })?
+                let place = rules::RestAt { at, pitch: params.pitch };
+                rules::plan_rest(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, c, t, place)?
             } else {
                 let from = params.from.ok_or(CmdError::input("`from` [x,y] is required"))?.0;
                 let to = params.to.ok_or(CmdError::input("`to` [x,y] is required"))?.0;
@@ -250,14 +260,16 @@ impl Command for Plcchannels {
                     to,
                 };
                 let tol = p.tolerance;
-                rules::plan_channels(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, slot, &input, tol)?
+                (rules::plan_channels(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, slot, &input, tol)?, Vec::new())
             };
             let (c, tag, first) = (plan.slot, plan.tag.clone(), plan.first);
             let channels: Vec<u32> = plan.placed.iter().map(|i| i + first).collect();
+            let still = still_to_place(first, &left);
+            let left: Vec<u32> = left.iter().map(|i| i + first).collect();
             if rest {
                 p.apply_edit(pg, "plcchannels", "Draw remaining channels", plan.ops)?;
-                let message = format!("Drew {tag} {} ({} spare).", channels_words(first, &plan.placed), plan.placed.len());
-                return Ok(PlcchannelsReply { slot: c, tag, channels, message });
+                let message = format!("Drew {tag} {} ({} spare).{still}", channels_words(first, &plan.placed), plan.placed.len());
+                return Ok(PlcchannelsReply { slot: c, tag, channels, left, message });
             }
             p.apply_edit(pg, "plcchannels", "Place channels", plan.ops)?;
             p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(plan.starter), device: c });
@@ -270,7 +282,7 @@ impl Command for Plcchannels {
             let over = plan.placed.iter().filter(|i| **i >= count).count();
             let message = if plan.renumbered { message + RENUMBERED } else { message };
             let message = if over > 0 { format!("{message} {over} beyond its {count} channels: raise its count in Properties.") } else { message };
-            Ok(PlcchannelsReply { slot: c, tag, channels, message })
+            Ok(PlcchannelsReply { slot: c, tag, channels, left, message })
         })?;
         s.echo(reply.message.clone());
         Ok(reply)
