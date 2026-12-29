@@ -4,12 +4,6 @@
 use crate::shell::app::App;
 use crate::workspace::detail::*;
 use ecad_text_macros::tr;
-use ecad_widgets::prim::Tone;
-
-/// What Checks says of the node or slot `c`, as its Properties lists it.
-fn checks_on(t: &App, c: ecad_model::DeviceId) -> Vec<(String, Tone)> {
-    crate::checks::said_of(t, |k| k.object == ecad_electrical::checks::Object::Device(c))
-}
 
 /// A node: a group like a terminal strip (its name, description, location and function are edited as the
 /// device it is), then its network and what it holds.
@@ -20,7 +14,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
         title: pick.title.clone(),
         subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
         editor: true,
-        checks: io.node().map(|c| checks_on(t, c)).unwrap_or_default(),
+        about: io.node().map(About::Device).into_iter().collect(),
         slot: false,
         group: true,
         sections: vec![
@@ -117,7 +111,7 @@ pub(crate) fn slot(t: &App, i: usize) -> Option<Detail> {
         go: (!head_reps.is_empty())
             .then(|| (info.page.as_ref().map_or_else(|| tr!("cables.detail.page").to_string(), |(_, n, _)| n.clone()), Go::Symbols(head_reps))),
         slot: true,
-        checks: checks_on(t, c),
+        about: vec![About::Device(c)],
         sections: vec![parts_section(Parts { owner: PartsOwner::Device(c), lines }), network_section(t, c), symbol],
         ..Detail::default()
     })

@@ -613,7 +613,7 @@ pub(super) fn not_walked(doc: &Document, n: NetKey) -> bool {
         return super::supply::is_return(doc, n);
     }
     let kind = name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).and_then(|p| p.kind);
-    matches!(kind, Some(PotentialKind::Return | PotentialKind::Earth))
+    matches!(kind, Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth))
 }
 
 /// The poles of source `key` whose outputs are `outs`: the supply point and the output of each.
@@ -880,7 +880,7 @@ pub(super) fn attach_through(doc: &Paths<'_>, t: &mut LoadTree) {
     for (n, net) in conn.nets() {
         let Some(name) = wiring::net_potential(doc, net).name else { continue };
         let def = doc.settings().wiring.potential(&name);
-        if matches!(def.and_then(|p| p.kind), Some(PotentialKind::Return | PotentialKind::Earth)) {
+        if matches!(def.and_then(|p| p.kind), Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)) {
             continue;
         }
         let key = def.map_or(name.clone(), |p| p.name.to_string());

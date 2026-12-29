@@ -17,8 +17,19 @@ on the drawing, never a block on your work. Every check is worked out from the p
   table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
-- **Properties** shows only the checks about what is selected, each once, at the end of its level: the
-  page's under Page (on a panel layout page also those of the enclosure, its rails and its trunking), the device's under Device, and the selected symbol's connection points' under Symbol.
+- **Properties ▸ Checks** shows what Checks has on what you look at, each row once. With nothing selected on a page it lists
+  every check on that page, those on its wires, points and devices too. With something selected it lists the checks on that:
+  a device and the symbol picked, a wire, a line, a cable, an arrow, or several of them together; the checks on the page
+  itself stay above, with how many more there are on other things on the page.
+- **Every other panel** (a picked row of a list: a wire, cable, terminal, strip, device, PLC slot, supply, potential, location
+  or enclosure) asks the same list. It shows the worst check at the top and them all under **Checks**, each with a link to its
+  place. It says **No checks on …** only when Checks has none.
+- **Wiring ▸ Wires ▸ Status** has a tick only for a wire with no error and no warning.
+
+What counts as being on a thing: a device has the checks on its connection points, its symbols and the lines that end on
+them; a wire has those on its line; and a wire or a terminal has those on its whole net, as when two potentials are
+joined. An ignored row and a check that is off are left out, in the panels as in the counters. A kind you leave out with
+**Show** is still in the panels: that only shortens the list on the Checks screen.
 
 Selecting a check marks it on the page, shows it in the panel at the right with its fixes, and leaves you in the list. The page's number, the mark beside it, **Go to** or a double-click on the row takes you
 to its page, in Draw or Panels, with the place ringed. On a
@@ -170,6 +181,7 @@ right**: each topic says what it does not see.
 | --- | --- | --- |
 | [Load with both sides on one net](checks/wiring.md#load-with-both-sides-on-one-net) | `load-shorted` | Error |
 | [Contact with both sides on one net](checks/wiring.md#contact-with-both-sides-on-one-net) | `contact-bypassed` | Warning |
+| [Coil with one side open](checks/wiring.md#coil-with-one-side-open) | `coil-open` | Warning |
 | [Supply that goes nowhere](checks/wiring.md#supply-that-goes-nowhere) | `supply-dead-end` | Warning |
 | [Supply with its outputs joined](checks/wiring.md#supply-with-its-outputs-joined) | `supply-shorted` | Error |
 | [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
@@ -181,11 +193,11 @@ right**: each topic says what it does not see.
 | --- | --- | --- |
 | [Net joins two potentials](checks/nets.md#net-joins-two-potentials) | `joins-potentials` | Error |
 | [Potentials joined that may be one supply](checks/nets.md#potentials-joined-that-may-be-one-supply) | `potentials-to-check` | Warning |
+| [Neutral joined to earth](checks/nets.md#neutral-joined-to-earth) | `neutral-earth` | Warning |
 | [Two nets share a number](checks/nets.md#two-nets-share-a-number) | `shared-number` | Error |
 | [One net, two fixed numbers](checks/nets.md#one-net-two-fixed-numbers) | `two-fixed` | Error |
 | [Open end](checks/nets.md#open-end) | `open-end` | Warning |
 | [Loose wire](checks/nets.md#loose-wire) | `loose-wire` | Warning |
-| [Line not connected at both ends: no wire yet](checks/nets.md#line-not-connected-at-both-ends-no-wire-yet) | `no-wire-yet` | Note |
 | [Looks connected](checks/nets.md#looks-connected) | `looks-connected` | Warning |
 | [End drawn away from its connection point](checks/nets.md#end-drawn-away-from-its-connection-point) | `drawn-away` | Warning |
 | [Net with a single connection point](checks/nets.md#net-with-a-single-connection-point) | `single-point` | Warning |
@@ -218,7 +230,9 @@ right**: each topic says what it does not see.
 | [Symbol tied to multiple functions](checks/devices.md#symbol-tied-to-multiple-functions) | `symbol-tied-functions` | Error |
 | [Function or location no longer in the list](checks/devices.md#function-or-location-no-longer-in-the-list) | `designation-missing` | Warning |
 | [A device with two heads](checks/devices.md#a-device-with-two-heads) | `two-heads` | Warning |
+| [A second coil under one tag](checks/devices.md#a-second-coil-under-one-tag) | `second-coil` | Warning |
 | [Additional main symbol without a main symbol](checks/devices.md#additional-main-symbol-without-a-main-symbol) | `additional-alone` | Warning |
+| [Contacts that nothing works](checks/devices.md#contacts-that-nothing-works) | `nothing-works-it` | Warning |
 | [Busbar not drawn](checks/devices.md#busbar-not-drawn) | `busbar-not-drawn` | Note |
 | [Outline of a device that is gone](checks/devices.md#outline-of-a-device-that-is-gone) | `outline-alone` | Warning |
 | [Location box outline crosses itself](checks/devices.md#location-box-outline-crosses-itself) | `box-crosses` | Warning |

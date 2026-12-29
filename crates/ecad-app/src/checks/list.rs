@@ -95,6 +95,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::PlaceByRule(_) => crate::text::label(cp::PLACE_THEM),
             Fix::MoveTable(_) => crate::text::label(cp::MOVE_TABLE),
             Fix::MainSymbol(_) => crate::text::label(cp::MAKE_MAIN_SYMBOL),
+            Fix::MarkBond(_) => tr!("checks.panel.this_is_the_bond"),
             Fix::RenumberPage(_) => crate::text::label(cp::RENUMBER_PAGE),
             Fix::Page(f) => f.label(),
             // Named by `PanelFix::labels` above.

@@ -510,8 +510,6 @@ pub struct CablesView {
     /// The three panels: their order and which are folded.
     pub(crate) stack: crate::workspace::panels::Stack,
     pub detail_tab: usize,
-    pub cable_checks: Vec<(ecad_electrical::checks::Check, String)>,
-    checks_of: Option<(CableId, u64)>,
 }
 
 impl Default for CablesView {
@@ -546,8 +544,6 @@ impl Default for CablesView {
             pages: Pages::default(),
             stack: crate::workspace::panels::Stack::new(3),
             detail_tab: 0,
-            cable_checks: Vec::new(),
-            checks_of: None,
         }
     }
 }
@@ -760,35 +756,6 @@ impl CablesView {
             .map(|end| (0..rows).map(|k| selected.map(|cab| beyond(doc, cab, &c.rows.text(k, end.header()))).unwrap_or_default()).collect());
         self.core_table.update(&self.cores, Changed::All);
         self.selected_typed = selected.and_then(|k| doc.cables().get(&k)).is_some_and(|x| x.cable_type.is_some());
-    }
-
-    /// The selected cable's Checks rows (the kept list's rows about it),
-    /// read again only when the selection or the project's change count changed.
-    pub(crate) fn sync_checks(&mut self, p: &mut ecad_engine::project::Project, count: u64) {
-        let selected = self.selected().and_then(|k| self.ids.get(k).copied());
-        let want = selected.map(|k| (k, count));
-        if want == self.checks_of {
-            return;
-        }
-        self.checks_of = want;
-        self.cable_checks.clear();
-        let Some(k) = selected else { return };
-        let rows: Vec<ecad_electrical::checks::Check> =
-            p.checks().rows().filter(|c| c.object == ecad_electrical::checks::Object::Cable(k)).cloned().collect();
-        let doc = p.ledger.document();
-        let style = doc.settings().reference_style();
-        let mut rows = ecad_electrical::checks::sort(doc, rows);
-        rows.truncate(200);
-        self.cable_checks = rows
-            .into_iter()
-            .map(|c| {
-                let place = match (c.page, c.at) {
-                    (Some(pg), Some(at)) => ecad_model::connectivity::wiring::place(doc, pg, at).map(|x| x.text(style)).unwrap_or_default(),
-                    _ => String::new(),
-                };
-                (c, place)
-            })
-            .collect();
     }
 
     /// The selected cable as drawn.

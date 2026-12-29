@@ -159,6 +159,16 @@ impl Fill {
         }
     }
 
+    /// The objects it names, added to `about`.
+    fn names_in(&self, about: &mut Vec<About>) {
+        match self {
+            Fill::Name(_, of) => about.extend(of),
+            Fill::Said(s) => s.names(about),
+            Fill::Saids(ss) => ss.iter().for_each(|s| s.names(about)),
+            Fill::Text(_) | Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => {}
+        }
+    }
+
     /// A number shown with up to three decimals.
     pub fn number(v: f64) -> Self {
         Fill::Number(v, 3)
@@ -254,6 +264,11 @@ impl Sentence {
     /// The objects it names and the facts it states, added to `about` and `facts`.
     pub fn state(&self, about: &mut Vec<About>, facts: &mut Vec<String>) {
         self.values.iter().for_each(|(_, v)| v.state(about, facts));
+    }
+
+    /// The objects it names, added to `about`.
+    pub(crate) fn names(&self, about: &mut Vec<About>) {
+        self.values.iter().for_each(|(_, v)| v.names_in(about));
     }
 
     /// Whether the text of one of its values holds one of `words`.

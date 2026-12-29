@@ -84,12 +84,6 @@ fn slot_number_words(k: TextKind) -> &'static str {
     }
 }
 
-/// The checks about the selected symbol: about a connection point drawn on it.
-pub(crate) fn own_checks<'r>(cx: &Cx<'r>) -> Vec<&'r crate::checks::panel::Row> {
-    let Some(d) = &cx.insp.device else { return Vec::new() };
-    cx.checks.iter().filter(|r| matches!(r.check.object, ecad_electrical::checks::Object::ConnectionPoint(t) if d.on_symbol.contains(&t))).collect()
-}
-
 pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
     let full = cx.full;
     let Some(d) = cx.insp.device.clone() else {

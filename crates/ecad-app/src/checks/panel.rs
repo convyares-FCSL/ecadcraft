@@ -9,8 +9,10 @@
 //! that appeared or went; this tab is its host until the shell places it.
 
 use ecad_text_macros::tr;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use ecad_electrical::checks::{About, shown::Shown};
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
@@ -246,7 +248,14 @@ pub struct ChecksPanel {
     /// What the last copy did to the table (tests).
     pub last_change: Option<ecad_widgets::table::Changed<CheckKey>>,
     asking: Option<Asking>,
+    /// How many times the project's rows changed: what was read from them is of that number.
+    changed: u64,
+    /// What was found on what the panels show, and the project's serial, its change count and `changed` it is of.
+    found: ((u64, u64, u64), BTreeMap<Vec<About>, Arc<Vec<Row>>>),
 }
+
+/// How many answers of [`ChecksPanel::on`] are kept: more than the panels on the screen at once.
+const FOUND_KEPT: usize = 16;
 
 impl Default for ChecksPanel {
     fn default() -> Self {
@@ -270,6 +279,8 @@ impl Default for ChecksPanel {
             table,
             last_change: None,
             asking: None,
+            changed: 0,
+            found: Default::default(),
         }
     }
 }
@@ -278,6 +289,31 @@ impl ChecksPanel {
     /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
         self.source.open_rows()
+    }
+
+    /// How many times the project's rows changed.
+    pub(crate) fn changed(&self) -> u64 {
+        self.changed
+    }
+
+    /// The project's open rows about `of`, in book order, the worst first; read again only after a change.
+    pub(crate) fn on(&mut self, serial: u64, p: &ecad_engine::Project, of: &[About]) -> crate::checks::Found {
+        let Some(kept) = p.kept_checks() else { return crate::checks::Found { reading: true, ..Default::default() } };
+        let key = (serial, p.change_count(), self.changed);
+        if self.found.0 != key || self.found.1.len() >= FOUND_KEPT {
+            self.found = (key, BTreeMap::new());
+        }
+        if let Some(rows) = self.found.1.get(of) {
+            return crate::checks::Found { reading: false, rows: rows.clone() };
+        }
+        let doc = p.ledger.document();
+        let shown = Shown::new(doc, of.iter().copied());
+        let checks = ecad_electrical::checks::sort(doc, kept.rows().filter(|c| shown.has(doc, c)).cloned().collect());
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        let rows = checks.into_iter().map(|check| Row { locator: check.locator(&mut places), check, ignored: None });
+        let rows = Arc::new(rows.collect::<Vec<_>>());
+        self.found.1.insert(of.to_vec(), rows.clone());
+        crate::checks::Found { reading: false, rows }
     }
 
     /// The page whose checks alone are listed.
@@ -339,6 +375,7 @@ impl ChecksPanel {
         {
             return;
         }
+        self.changed += 1;
         let p: &ecad_engine::Project = p;
         let doc = p.ledger.document();
         // The page listed may have another number or title now, or be gone.
@@ -499,6 +536,7 @@ impl ChecksPanel {
             (Fix::PlaceMates(c, side), _) => Action::PlaceMates(c, side),
             (Fix::MoveTable(_), _) => Action::MoveTable(Box::new(r.check.clone())),
             (Fix::MainSymbol(rep), _) => Action::RunLine(format!("mainsymbol {{\"representation\": \"{}\"}}", rep.hex())),
+            (Fix::MarkBond(t), _) => Action::RunLine(format!("wiresettings {{\"neutral_earth_bond\": \"{}\"}}", t.hex())),
             (Fix::RenumberPage(page), _) => Action::RenumberPage(page),
             // Use its usual type, Reset, Remove.
             (Fix::Page(f), _) => Action::RunLine(f.line()),

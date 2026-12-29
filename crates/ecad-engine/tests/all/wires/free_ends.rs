@@ -10,9 +10,9 @@ use crate::common::{H, id};
 
 const SEED: u64 = 0x72_d0;
 
-/// The `no-wire-yet` rows of the checks.
-fn no_wire_yet(h: &mut H) -> Vec<Value> {
-    let v = h.run("checks", json!({"kinds": ["no-wire-yet"]})).unwrap();
+/// The rows of the checks about lines that end on nothing.
+fn loose(h: &mut H) -> Vec<Value> {
+    let v = h.run("checks", json!({"kinds": ["open-end", "loose-wire"]})).unwrap();
     v["checks"].as_array().cloned().unwrap_or_default()
 }
 
@@ -40,18 +40,18 @@ fn loose_line(h: &mut H) -> (ConnectionPointId, RouteId) {
 /// Workflow 1: A line from a connection point into free space: no wire, and the checks say why, naming
 /// the page and the free end.
 #[test]
-fn a_line_into_free_space_has_no_wire_and_a_no_wire_yet_row() {
+fn a_line_into_free_space_has_no_wire_and_one_row() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let (_, route) = loose_line(&mut h);
     let doc = h.doc();
     assert!(doc.wires().is_empty(), "no wire");
     assert!(doc.routes().contains_key(&route), "the line is a route");
-    let rows = no_wire_yet(&mut h);
+    let rows = loose(&mut h);
     assert_eq!(rows.len(), 1, "{rows:?}");
     let row = &rows[0];
     assert_eq!(row["object"], json!({"route": route.hex()}));
-    assert_eq!(row["text"], json!("Line not connected at both ends: no wire yet"));
+    assert_eq!(row["text"], json!("Open end"));
     assert_eq!(row["page"], json!(ecad_model::document::book::page_number(&doc, page)), "names the page");
     assert_eq!(row["at"], json!([60.0, 0.0]), "at the free end");
     h.check();
@@ -85,14 +85,14 @@ fn a_slashed_loose_line_gets_its_wire_when_extended_to_a_point() {
     want.sort();
     assert_eq!(ends, want, "between the two points");
     assert_eq!(core_position(&mut h, k), CorePosition::Wire(w), "the core moves onto the wire");
-    assert!(no_wire_yet(&mut h).is_empty(), "the no-wire-yet row is gone");
+    assert!(loose(&mut h).is_empty(), "the row is gone");
     h.check();
 
     h.cmdline("u");
     assert!(h.doc() == before, "one undo puts the line and the core back");
     assert!(h.doc().wires().is_empty());
     assert_eq!(core_position(&mut h, k), CorePosition::Route { route, landed: Some(a) });
-    assert_eq!(no_wire_yet(&mut h).len(), 1);
+    assert_eq!(loose(&mut h).len(), 1);
     h.check();
 }
 
@@ -168,7 +168,7 @@ fn cablecontinue_across_two_pages_gives_one_wire_and_one_net() {
         })
         .collect();
     assert_eq!(with_both.len(), 1, "one net: {nets}");
-    assert!(no_wire_yet(&mut c.h).is_empty());
+    assert!(loose(&mut c.h).is_empty());
     c.h.check();
 }
 

@@ -39,7 +39,6 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         let place = d.entry.symbols.first().map_or_else(|| tr!("cables.detail.page").to_string(), |s| s.place.clone());
         (place, Go::Symbols(d.entry.symbols.iter().map(|s| s.rep).collect()))
     });
-    let checks = v.rows_on(ecad_electrical::checks::Object::Device(l.key.device));
     let mut capacity =
         vec![read(tr!("wires.rating.rated"), b.rated.map_or_else(|| DASH.into(), a)).hint_text(tr!("power.detail.from_the_device_s_rating"))];
     if let Some((f, temp)) = b.derate {
@@ -185,7 +184,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
             None => tr!("power.detail.source_type", kind = crate::text::label(&r.r#type).to_string()).to_string(),
         },
         go,
-        checks,
+        about: vec![About::Device(l.key.device)],
         sections,
         ..Detail::default()
     })
@@ -196,7 +195,6 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let v = &t.dialogs.reports.as_ref()?.power;
     let (id, row) = v.cards.get(c)?;
     let b = v.heat_budgets.iter().find(|b| b.enclosure == *id)?;
-    let checks = v.rows_on(ecad_electrical::checks::Object::Enclosure(*id));
     // Each value keeps its room: no long hint beside it. The faces are lines of their own.
     let faces: Vec<(String, String)> = b.faces.iter().map(|(f, m)| (crate::text::label(f).to_string(), format!("{m:.2} m\u{b2}"))).collect();
     let size = v.size_words(*id);
@@ -280,7 +278,7 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
         subtitle: kind_line(tr!("inspector.panel_page.enclosure"), &[&v.size_words(*id), &tr!("workspace.frame.n_device", n = row.devices as u64)]),
         // To its panel layout page.
         go: v.pages.get(id).map(|pg| (tr!("cables.detail.page").to_string(), Go::Place(*pg, ecad_model::Pt::default()))),
-        checks,
+        about: vec![About::Enclosure(*id)],
         sections,
         ..Detail::default()
     })

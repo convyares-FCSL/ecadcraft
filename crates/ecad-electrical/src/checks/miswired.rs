@@ -112,6 +112,18 @@ pub(crate) fn sides_of_load(doc: &Document, c: DeviceId) -> Vec<ConnectionPointI
     load_points(doc, c, &if switching { poles(doc, c) } else { Vec::new() })
 }
 
+/// The side of a coil, or of a solid-state relay's input, across from its bare point `t`, when something is drawn to it.
+pub(super) fn coil_wired_at(doc: &Document, t: ConnectionPointId) -> Option<ConnectionPointId> {
+    let c = doc.connection_points().get(&t)?.device()?;
+    coil_sides(doc, c).into_iter().find_map(|(a, b)| if a == t { Some(b) } else { (b == t).then_some(a) }).filter(|other| !bare(doc, *other))
+}
+
+/// The two sides of each coil of device `c`, or of its input; none for a device worked any other way.
+pub(super) fn coil_sides(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, ConnectionPointId)> {
+    let worked = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Switching(s)) if s.operator != Operator::Manual);
+    if worked { never_joined(doc, &sides_of_load(doc, c), false) } else { Vec::new() }
+}
+
 pub(super) fn net_of(doc: &Document, t: ConnectionPointId) -> Option<(NetKey, &NetData)> {
     let conn = doc.connectivity();
     conn.net_of_connection_point(t).and_then(|n| Some((n, conn.net(n)?)))
@@ -386,7 +398,7 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
         if (r.load && !main)
             || r.unknown
             || r.free_end
-            || !(r.fed || matches!(potential(doc, net).1, Some(PotentialKind::Line | PotentialKind::Return)))
+            || !(r.fed || matches!(potential(doc, net).1, Some(PotentialKind::Line | PotentialKind::Neutral | PotentialKind::Return)))
         {
             continue;
         }

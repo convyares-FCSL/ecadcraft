@@ -3,7 +3,7 @@
 pub mod list;
 pub mod panel;
 
-use ecad_electrical::checks::{Check, Kind, Severity};
+use ecad_electrical::checks::{About, Check, Kind, Severity};
 use ecad_widgets::prim::Tone;
 
 /// The message id of a check kind's words (the Show list's): `checks.kind.<its JSON name>`, `open-end` as
@@ -17,30 +17,35 @@ pub fn kind_words(k: Kind) -> String {
     crate::text::by_id(&kind_id(k)).to_string()
 }
 
-/// What Checks says of the rows that `of` picks, the worst first, as Properties lists them. While Checks is being read it says
-/// so: nothing found yet is not a pass.
-pub(crate) fn said_of(t: &crate::shell::app::App, of: impl Fn(&Check) -> bool) -> Vec<(String, Tone)> {
-    if t.panel.checks.building {
-        return vec![(ecad_text_macros::tr!("plc.detail.checks_being_read").to_string(), Tone::Neutral)];
+/// What Checks has on what a panel shows, the worst first.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Found {
+    /// The checks are still being read: nothing found yet is not a pass.
+    pub(crate) reading: bool,
+    pub(crate) rows: std::sync::Arc<Vec<panel::Row>>,
+}
+
+impl crate::shell::app::App {
+    /// What Checks has on the objects `of` and what belongs to them ([`ecad_electrical::checks::shown`]): what every panel
+    /// that shows checks asks. Neither an ignored row nor a check that is off is in it; a kind the Checks screen is told
+    /// not to list is.
+    pub(crate) fn checks_on(&mut self, of: &[About]) -> Found {
+        if self.panel.checks.building {
+            return Found { reading: true, ..Found::default() };
+        }
+        let (serial, panel) = (self.seen.project_serial, &mut self.panel.checks);
+        let Some(p) = self.project.clone() else { return Found::default() };
+        p.read(&mut self.cad.session, |p, _| panel.on(serial, p, of)).unwrap_or_default()
     }
-    let mut found: Vec<(&Check, u8, Tone)> = t
-        .panel
-        .checks
-        .rows()
-        .iter()
-        .map(|r| &r.check)
-        .filter(|c| of(c))
-        .map(|c| {
-            let (rank, tone) = match c.severity() {
-                Severity::Error => (0, Tone::Error),
-                Severity::Warning => (1, Tone::Warning),
-                Severity::Note => (2, Tone::Neutral),
-            };
-            (c, rank, tone)
-        })
-        .collect();
-    found.sort_by_key(|(_, rank, _)| *rank);
-    found.into_iter().map(|(c, _, tone)| (line(c), tone)).collect()
+}
+
+/// The tone a severity is shown in.
+pub(crate) fn tone(s: Severity) -> Tone {
+    match s {
+        Severity::Error => Tone::Error,
+        Severity::Warning => Tone::Warning,
+        Severity::Note => Tone::Neutral,
+    }
 }
 
 /// A row's text in the language shown: its kind's words, or the sentence the row says of its own ([`which`]).

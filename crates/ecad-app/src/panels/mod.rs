@@ -236,8 +236,6 @@ pub struct PanelsView {
     seen: Option<((u64, bool), Option<usize>)>,
     /// The picked row's enclosure, as Properties shows it.
     pub(crate) picked_enclosure: Option<(ecad_model::Enclosure, LocationWords)>,
-    /// The items on it, for what Checks says of them.
-    pub(crate) picked_items: std::collections::BTreeSet<ecad_model::PanelItemId>,
     /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
     pub(crate) on_page: Option<EnclosureId>,
     /// Its heat, as Properties shows it.
@@ -281,7 +279,6 @@ impl Default for PanelsView {
             stack: Stack::new(3),
             seen: None,
             picked_enclosure: None,
-            picked_items: Default::default(),
             on_page: None,
             heat: Default::default(),
             three_d: three_d::ThreeD::default(),
@@ -355,11 +352,9 @@ impl PanelsView {
         let mut picture = Picture::default();
         self.picked_enclosure =
             self.picked().and_then(|r| r.enclosure).and_then(|e| doc.enclosures().get(&e)).map(|e| (e.clone(), LocationWords::of(doc, e)));
-        self.picked_items.clear();
         if let Some(e) = self.picked().and_then(|r| r.enclosure)
             && let Some(enc) = doc.enclosures().get(&e)
         {
-            self.picked_items = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(id, _)| *id).collect();
             let on = panel::checks::on_faces(doc, e);
             let used = ecad_model::objects::panel::View::ALL.into_iter().filter_map(ecad_model::objects::panel::View::face);
             let used = used.filter(|f| !matches!(f, Face::Plate | Face::DoorOutside) && on.contains_key(f));
@@ -816,22 +811,6 @@ impl App {
         let r = self.shell.panels.picked()?;
         r.enclosure.map(|e| (e, r.code.clone()))
     }
-}
-
-/// What Checks says of enclosure `e`: of itself, of what is on its layout page `page` and of its `items`, which have no page
-/// when it has none.
-pub(crate) fn checks_of(
-    t: &App, e: EnclosureId, page: Option<PageId>, items: &std::collections::BTreeSet<ecad_model::PanelItemId>,
-) -> Vec<(String, ecad_widgets::prim::Tone)> {
-    use ecad_electrical::checks::Object;
-    crate::checks::said_of(t, |c| {
-        (page.is_some() && c.page == page)
-            || match c.object {
-                Object::Enclosure(x) => x == e,
-                Object::PanelItem(i) => items.contains(&i),
-                _ => false,
-            }
-    })
 }
 
 /// A panel layout page's scales, as `pageprops` takes them.

@@ -114,7 +114,6 @@ impl App {
 pub struct Cx<'a> {
     pub sh: &'a mut crate::settings::sheets::PropsShared,
     pub insp: &'a mut Inspector,
-    pub checks: &'a [crate::checks::panel::Row],
     pub writable: bool,
     /// A check's fix may run (writable, and no old revision shown).
     pub fixes: bool,
@@ -293,6 +292,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
     let background_view = if card == Card::Page { background::current(t) } else { None };
+    let on_selection = if card == Card::Checks { check_card::OnSelection::of(t) } else { Default::default() };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
@@ -304,7 +304,6 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let device = t.settings.inspector.device.as_ref().and_then(|d| d.component);
     // A section opened in this card folds the card's other unpinned sections; the shell keeps the pins.
     t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse, &t.shell.state.pinned_sections);
-    let page = t.panel.active;
     let salt = format!("ecad.shell.right.scroll.{}", card.word());
     let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
         egui::ScrollArea::vertical()
@@ -313,15 +312,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
             .show(ui, |ui| {
                 macro_rules! cx {
                     () => {
-                        Cx {
-                            sh: &mut sh,
-                            insp: &mut t.settings.inspector,
-                            checks: t.panel.checks.rows(),
-                            writable,
-                            fixes,
-                            full,
-                            panel_out: Vec::new(),
-                        }
+                        Cx { sh: &mut sh, insp: &mut t.settings.inspector, writable, fixes, full, panel_out: Vec::new() }
                     };
                 }
                 let mut out = Vec::new();
@@ -383,7 +374,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                     }
                     _ => {
                         let mut cx = cx!();
-                        check_card::selection(ui, &mut cx, page);
+                        check_card::selection(ui, &mut cx, &on_selection);
                         out = cx.panel_out;
                     }
                 }
@@ -423,6 +414,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
 pub const LEVEL_PAGE: &str = "page";
 pub const LEVEL_DEVICE: &str = "device";
 pub const LEVEL_SYMBOL: &str = "symbol";
+pub const LEVEL_OBJECTS: &str = "objects";
 
 /// The Device level's Row button, at its right: the device's row in Project ▸ Devices. Returns whether it was pressed.
 fn row_button(ui: &mut egui::Ui) -> bool {

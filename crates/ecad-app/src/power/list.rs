@@ -49,12 +49,6 @@ pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a l
 pub const EMPTY_HEAT_SOURCES: &str = "No heat sources yet. A device with its heat loss typed in its datasheet values appears here.";
 const DASH: &str = "\u{2014}";
 
-/// Whether a Checks row is one of Power's or Heat's.
-fn is_power_row(kind: ecad_electrical::checks::Kind) -> bool {
-    let id = kind.name();
-    id.starts_with("power-") || id.starts_with("heat-")
-}
-
 /// A check word's tone.
 pub fn tone_of(check: &str) -> Tone {
     match check {
@@ -308,8 +302,6 @@ pub struct PowerView {
     pub card: Option<usize>,
     pub heat: HeatTable,
     pub heat_table: Table<usize>,
-    /// The Power and Heat rows of the Checks list, for the right panel and the foot.
-    pub checks: Vec<ecad_electrical::checks::Check>,
     seen: Option<(u64, u64, bool, bool)>,
     /// Full copies (tests: the copy follows the project, not the frame).
     pub copies: u64,
@@ -341,7 +333,6 @@ impl Default for PowerView {
             card: None,
             heat: HeatTable { cols: HeatTable::columns(true), ..HeatTable::default() },
             heat_table,
-            checks: Vec::new(),
             seen: None,
             copies: 0,
         }
@@ -527,7 +518,6 @@ impl PowerView {
             let unreached: Vec<String> = power_command::unreached_rows(doc, view.tree()).into_iter().map(|r| r.device).collect();
             (lines, b, (heat, heat_rows), warn, (cards, sizes, derating, pages), (tags, unreached))
         });
-        self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
         let was_line = self.selected_key();
         let was_card = self.card.and_then(|c| self.cards.get(c)).map(|(id, _)| *id);
@@ -566,23 +556,6 @@ impl PowerView {
     fn selected_key(&self) -> Option<SourceKey> {
         let k = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())?;
         self.current.lines.get(k).map(|l| l.key.clone())
-    }
-
-    /// The Checks rows on `object`, as the right panel lists them.
-    pub fn rows_on(&self, object: ecad_electrical::checks::Object) -> Vec<(String, Tone)> {
-        use ecad_electrical::checks::Severity;
-        self.checks
-            .iter()
-            .filter(|c| c.object == object)
-            .map(|c| {
-                let tone = match c.severity() {
-                    Severity::Error => Tone::Error,
-                    Severity::Warning => Tone::Warning,
-                    Severity::Note => Tone::Neutral,
-                };
-                (crate::checks::what(c), tone)
-            })
-            .collect()
     }
 
     /// How enclosure `id` is cooled, in words: `no cooling`, or how many devices of it that cool are counted.

@@ -20,7 +20,7 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
     let r = t.dialogs.reports.as_ref()?;
     // Counted when the copy is taken, not each frame.
     let flagged = if rep.tab == Some(r.tab) { r.flagged } else { 0 };
-    let checks = if flagged > 0 {
+    let says = if flagged > 0 {
         vec![(tr!("reports.detail.flagged_marked", flagged = tr!("reports.detail.n_cell", n = flagged as u64)), Tone::Warning)]
     } else {
         Vec::new()
@@ -36,7 +36,8 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         provisional: false,
         subtitle: tr!("reports.detail.report_generated_on_demand").into(),
         go: None,
-        checks,
+        about: Vec::new(),
+        says,
         editor: false,
         slot: false,
         cable_editor: None,

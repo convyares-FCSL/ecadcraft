@@ -1090,6 +1090,7 @@ impl App {
         let previewed = self.dialogs.preview.as_ref().map(|v| v.page);
         let number = std::mem::take(&mut self.seen.bom_number_shown);
         let checks = &mut self.panel.checks;
+        let wires = self.dialogs.reports.as_mut().filter(|r| r.wires_shown).map(|r| &mut r.wires);
         let _ = p.configure(&mut self.cad.session, |p| {
             p.warm.inline = inline;
             checks.building = !p.pump_checks();
@@ -1101,6 +1102,9 @@ impl App {
             p.catch_up();
             if !checks.building {
                 checks.sync(serial, p);
+                if let Some(wires) = wires {
+                    wires.sync_checks(serial, checks.changed(), p);
+                }
             }
         });
         p.follow_reports(&mut self.cad.session, false);

@@ -204,8 +204,9 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     assert!(!refused.1.is_empty(), "a Go to per page");
     assert!(h.query_by_id("ecad.lists.cables.remove.refused").is_some());
     // The Checks tab lists -W01's own rows (its open core) with a Go to.
-    let rows = h.state().dialogs.reports.as_ref().unwrap().cables.cable_checks.clone();
-    assert!(rows.iter().any(|(c, _)| c.kind == ecad_electrical::checks::Kind::CoreOpen), "{rows:?}");
+    let words = ecad_app::checks::kind_words(ecad_electrical::checks::Kind::CoreOpen);
+    let words = words.split(" (").next().unwrap();
+    assert!(h.query_all_by_label_contains(words).next().is_some(), "its open core");
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.detail_tab = 1;
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("-W01 4").next().is_some(), "the Checks tab lists it");

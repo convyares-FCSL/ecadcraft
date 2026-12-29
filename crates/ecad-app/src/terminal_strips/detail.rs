@@ -13,9 +13,9 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
         return None;
     };
     let strip = r.strips.iter().find(|(c, _)| *c == k.0).map_or_else(|| tag.clone(), |(_, t)| t.clone());
-    let mut checks = Vec::new();
+    let mut says = Vec::new();
     if !row.open.is_empty() || row.clamps.iter().flatten().any(|c| c.target.is_none()) {
-        checks.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
+        says.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
     }
     let go = row.go.map(|(pg, at)| Go::Place(pg, at));
     // The same as a device: Identity, Parts (BOM), Symbol; plus a Terminal section only a terminal has.
@@ -25,7 +25,8 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
         provisional: false,
         subtitle: kind_line(tr!("commands.actions.terminal"), &[row.ty.name, &strip]),
         go: go.clone().map(|g| (place.clone(), g)),
-        checks,
+        about: row.points.iter().copied().map(About::ConnectionPoint).collect(),
+        says,
         editor: false,
         slot: false,
         cable_editor: None,
