@@ -1,34 +1,41 @@
 //! How each device stands while a circuit is tried, and how it moves with time.
 
-use std::collections::VecDeque;
-
-use super::super::model::{Breaker, Coil, Device, Figures, Kind, Load, Moves, Point, Rated, Shows, Supply, Volts, Way};
-use super::super::solve::{CLEAR_VOLTS, Solution};
+use super::super::model::{Breaker, Device, Figures, Hand, Kind, Load, Moves, Rated, Shows, Supply, Volts, Way};
+use super::super::solve::Solution;
+use super::coils::CoilPart;
+use super::fed::{CardPart, FeedPart, SensorPart};
+use super::felt::{Over, across, is_enough, over, too_little, wrong_sort};
 use super::notices::{Trip, What};
-use super::{Fault, Refused, State};
+use super::safety::SafetyPart;
+use super::{Fault, Refused, State, Timing};
 
 /// How many times its current a jammed motor draws.
 const JAMMED: f64 = 6.0;
-/// A coil chatters when it moves more often than this in [`CHATTER_MS`].
-const CHATTER_MOVES: usize = 10;
-const CHATTER_MS: u64 = 1_000;
 /// From this part of a whole turning field a motor knows which way to turn: 1 with three good phases, 0 with one missing.
 const CLEAR_TURN: f64 = 0.5;
 
 /// A device as it stands.
 #[derive(Debug, Clone)]
-pub(super) enum Part {
+pub(super) enum Standing {
     /// Nothing says what it is.
     Unknown,
     Joined,
-    /// A disconnect, a switch worked by hand or a sensor.
+    /// A disconnect, a switch worked by hand or a sensor that is a contact.
     Switch {
         on: bool,
     },
+    /// A switch that turns.
+    Turns {
+        positions: u32,
+        at: u32,
+    },
+    Sensor(SensorPart),
     Breaker(BreakerPart),
     Coil(CoilPart),
     Supply(SupplyPart),
     Load(LoadPart),
+    Safety(SafetyPart),
+    Card(CardPart),
 }
 
 #[derive(Debug, Clone)]
@@ -51,18 +58,6 @@ pub(super) enum Tripped {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct CoilPart {
-    made: Coil,
-    pulled: bool,
-    /// How long its voltage has asked for the other position, without a pause.
-    asked_ms: u32,
-    fault: Option<Fault>,
-    broken: Option<Over>,
-    /// When it moved, in the last second.
-    moved_at: VecDeque<u64>,
-}
-
-#[derive(Debug, Clone)]
 pub(super) struct SupplyPart {
     made: Supply,
     /// Taken away by a person.
@@ -82,13 +77,6 @@ pub(super) struct LoadPart {
     speed: f64,
 }
 
-/// A voltage and what the device is made for.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Over {
-    volts: f64,
-    rated: f64,
-}
-
 /// What a load has at its points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fed {
@@ -97,15 +85,17 @@ enum Fed {
     Enough { forward: bool },
 }
 
-impl Part {
+impl Standing {
     /// The device as drawn: a breaker, a disconnect and a supply on, everything else at rest.
-    pub(super) fn new(device: &Device) -> Part {
+    pub(super) fn new(device: &Device) -> Standing {
         match &device.kind {
-            None => Part::Unknown,
-            Some(Kind::Passthrough) => Part::Joined,
-            Some(Kind::Disconnect) => Part::Switch { on: true },
-            Some(Kind::Hand(_) | Kind::Sensor) => Part::Switch { on: false },
-            Some(Kind::Breaker(made)) => Part::Breaker(BreakerPart {
+            None => Standing::Unknown,
+            Some(Kind::Passthrough) => Standing::Joined,
+            Some(Kind::Disconnect) => Standing::Switch { on: true },
+            Some(Kind::Hand(Hand::SpringsBack | Hand::Stays) | Kind::Sensor) => Standing::Switch { on: false },
+            Some(Kind::Hand(Hand::Turns { positions })) => Standing::Turns { positions: *positions, at: 0 },
+            Some(Kind::FedSensor(feed)) => Standing::Sensor(SensorPart { feed: FeedPart::new(Some(*feed)), on: false }),
+            Some(Kind::Breaker(made)) => Standing::Breaker(BreakerPart {
                 made: *made,
                 poles: device.ways.iter().enumerate().filter(|(_, w)| w.power).map(|(i, _)| i).collect(),
                 switches: device.ways.iter().any(|w| w.moves == Moves::WithDevice),
@@ -113,29 +103,90 @@ impl Part {
                 tripped: None,
                 over_ms: 0,
             }),
-            Some(Kind::Coil(made)) => {
-                Part::Coil(CoilPart { made: *made, pulled: false, asked_ms: 0, fault: None, broken: None, moved_at: VecDeque::new() })
-            }
+            Some(Kind::Coil(made)) => Standing::Coil(CoilPart::holds(*made)),
+            Some(Kind::Impulse(made)) => Standing::Coil(CoilPart::pulses(*made)),
+            Some(Kind::Latching(made)) => Standing::Coil(CoilPart::latches(*made)),
+            Some(Kind::Timer(made)) => Standing::Coil(CoilPart::times(*made)),
+            Some(Kind::SafetyRelay(made)) => Standing::Safety(SafetyPart::new(*made)),
+            Some(Kind::Card(made)) => Standing::Card(CardPart::new(made, &device.ways)),
             Some(Kind::Supply(made)) => {
-                Part::Supply(SupplyPart { made: made.clone(), lost: false, gives: false, shut: None, broken: None, over_ms: 0 })
+                Standing::Supply(SupplyPart { made: made.clone(), lost: false, gives: false, shut: None, broken: None, over_ms: 0 })
             }
-            Some(Kind::Load(made)) => Part::Load(LoadPart { made: made.clone(), fault: None, broken: None, speed: 0.0 }),
+            Some(Kind::Load(made)) => Standing::Load(LoadPart { made: made.clone(), fault: None, broken: None, speed: 0.0 }),
         }
     }
 
-    /// Whether a way of it is closed.
+    /// Whether a way of it is closed. One that it cannot move is as at rest.
     pub(super) fn closes(&self, way: &Way) -> bool {
-        let (moved, tripped) = match self {
-            Part::Unknown => return false,
-            Part::Joined | Part::Supply(_) | Part::Load(_) => (false, false),
-            Part::Switch { on } => (*on, false),
-            Part::Breaker(b) => (b.on, b.tripped.is_some()),
-            Part::Coil(c) => (c.pulled, false),
+        let moved = match (self, way.moves) {
+            (Standing::Unknown, _) => return false,
+            // Its output is electronics: dead, it gives nothing whichever way it is at rest.
+            (Standing::Sensor(s), Moves::WithDevice) if !s.feed.is_fed() => return false,
+            (Standing::Turns { at, .. }, Moves::InPositions(positions)) => return positions.has(*at),
+            (_, Moves::WithDevice) => self.is_moved(),
+            (_, Moves::OnTrip) => matches!(self, Standing::Breaker(b) if b.tripped.is_some()),
+            (_, Moves::AfterItsTime) => match self {
+                Standing::Coil(c) => c.is_timed(),
+                Standing::Safety(s) => s.is_delayed_on(),
+                Standing::Unknown
+                | Standing::Joined
+                | Standing::Switch { .. }
+                | Standing::Turns { .. }
+                | Standing::Sensor(_)
+                | Standing::Breaker(_)
+                | Standing::Supply(_)
+                | Standing::Load(_)
+                | Standing::Card(_) => false,
+            },
+            (_, Moves::Channel(channel)) => matches!(self, Standing::Card(c) if c.gives(channel)),
+            (_, Moves::Never | Moves::InPositions(_)) => false,
         };
-        match way.moves {
-            Moves::WithDevice => way.closed_at_rest != moved,
-            Moves::OnTrip => way.closed_at_rest != tripped,
-            Moves::Never => way.closed_at_rest,
+        way.closed_at_rest != moved
+    }
+
+    /// Whether the ways that move with it have moved.
+    fn is_moved(&self) -> bool {
+        match self {
+            Standing::Switch { on } => *on,
+            Standing::Sensor(s) => s.on,
+            Standing::Breaker(b) => b.on,
+            Standing::Coil(c) => c.pulled,
+            Standing::Safety(s) => s.is_on(),
+            Standing::Unknown | Standing::Joined | Standing::Turns { .. } | Standing::Supply(_) | Standing::Load(_) | Standing::Card(_) => false,
+        }
+    }
+
+    /// Where it is fed, if it has electronics in it.
+    fn feed(&self) -> Option<&FeedPart> {
+        match self {
+            Standing::Sensor(s) => Some(&s.feed),
+            Standing::Safety(s) => Some(&s.feed),
+            Standing::Card(c) => Some(&c.feed),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Breaker(_)
+            | Standing::Coil(_)
+            | Standing::Supply(_)
+            | Standing::Load(_) => None,
+        }
+    }
+
+    /// How far the time of a timer or of delayed outputs is, while it runs.
+    pub(super) fn timing(&self, figures: &Figures) -> Option<Timing> {
+        match self {
+            Standing::Coil(c) => c.timing(figures),
+            Standing::Safety(s) => s.timing(figures),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Breaker(_)
+            | Standing::Supply(_)
+            | Standing::Load(_)
+            | Standing::Card(_) => None,
         }
     }
 
@@ -146,11 +197,19 @@ impl Part {
             Fault::Jammed | Fault::BurntOut => false,
         };
         match self {
-            Part::Coil(c) if of_a_coil => c.fault = Some(fault),
-            Part::Load(l) if !of_a_coil && !(fault == Fault::Jammed && l.made.shows == Shows::Lights) => l.fault = Some(fault),
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Breaker(_) | Part::Coil(_) | Part::Supply(_) | Part::Load(_) => {
-                return Err(Refused::NotThisKind);
-            }
+            Standing::Coil(c) if of_a_coil => c.fault = Some(fault),
+            Standing::Load(l) if !of_a_coil && !(fault == Fault::Jammed && l.made.shows == Shows::Lights) => l.fault = Some(fault),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Breaker(_)
+            | Standing::Coil(_)
+            | Standing::Supply(_)
+            | Standing::Load(_)
+            | Standing::Safety(_)
+            | Standing::Card(_) => return Err(Refused::NotThisKind),
         }
         Ok(())
     }
@@ -158,41 +217,66 @@ impl Part {
     /// Makes it whole again.
     pub(super) fn mend(&mut self) -> Result<(), Refused> {
         match self {
-            Part::Coil(c) => (c.fault, c.broken) = (None, None),
-            Part::Load(l) => (l.fault, l.broken) = (None, None),
-            Part::Supply(s) => s.broken = None,
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Breaker(_) => return Err(Refused::NotThisKind),
+            Standing::Coil(c) => (c.fault, c.broken) = (None, None),
+            Standing::Load(l) => (l.fault, l.broken) = (None, None),
+            Standing::Supply(s) => s.broken = None,
+            Standing::Sensor(SensorPart { feed, .. }) => feed.mend(),
+            Standing::Safety(s) => s.feed.mend(),
+            Standing::Card(c) => c.feed.mend(),
+            Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => {
+                return Err(Refused::NotThisKind);
+            }
         }
         Ok(())
     }
 
     /// How many times its rated current it takes at its voltage.
     pub(super) fn takes(&self) -> f64 {
+        if self.feed().is_some_and(|feed| feed.broken().is_some()) {
+            return 0.0;
+        }
         match self {
-            Part::Coil(c) if c.broken.is_some() => 0.0,
-            Part::Load(l) if l.is_open() => 0.0,
-            Part::Load(l) if l.fault == Some(Fault::Jammed) && l.made.shows == Shows::Turns => JAMMED,
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Breaker(_) | Part::Coil(_) | Part::Supply(_) | Part::Load(_) => 1.0,
+            Standing::Coil(c) if c.broken.is_some() => 0.0,
+            Standing::Load(l) if l.is_open() => 0.0,
+            Standing::Load(l) if l.fault == Some(Fault::Jammed) && l.made.shows == Shows::Turns => JAMMED,
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Breaker(_)
+            | Standing::Coil(_)
+            | Standing::Supply(_)
+            | Standing::Load(_)
+            | Standing::Safety(_)
+            | Standing::Card(_) => 1.0,
         }
     }
 
     pub(super) fn state(&self, now: &Solution, figures: &Figures) -> State {
         let on_or_off = |on: bool| if on { State::On } else { State::Off };
+        if self.feed().is_some_and(|feed| feed.broken().is_some()) {
+            return State::Broken;
+        }
         match self {
-            Part::Unknown => State::Unknown,
-            Part::Joined => State::Joined,
-            Part::Switch { on } => on_or_off(*on),
-            Part::Breaker(b) if b.tripped.is_some() => State::Tripped,
-            Part::Breaker(b) => on_or_off(b.on),
-            Part::Coil(c) if c.broken.is_some() => State::Broken,
-            Part::Coil(c) if c.pulled => State::PulledIn,
-            Part::Coil(_) => State::Off,
-            Part::Supply(s) if s.broken.is_some() => State::Broken,
-            Part::Supply(s) if s.shut.is_some() => State::Tripped,
-            Part::Supply(s) => on_or_off(s.gives),
-            Part::Load(l) if l.is_open() => State::Broken,
-            Part::Load(l) if l.fault == Some(Fault::Jammed) => State::Jammed,
-            Part::Load(l) => match (l.made.shows, l.fed(now, figures)) {
+            Standing::Unknown => State::Unknown,
+            Standing::Joined => State::Joined,
+            Standing::Switch { on } => on_or_off(*on),
+            Standing::Turns { at, .. } => State::At { position: *at },
+            Standing::Sensor(s) => on_or_off(s.on && s.feed.is_fed()),
+            Standing::Safety(s) => s.state(),
+            Standing::Card(c) => on_or_off(c.feed.is_fed()),
+            Standing::Breaker(b) if b.tripped.is_some() => State::Tripped,
+            Standing::Breaker(b) => on_or_off(b.on),
+            Standing::Coil(c) if c.broken.is_some() => State::Broken,
+            Standing::Coil(c) if c.pulled => State::PulledIn,
+            Standing::Coil(_) => State::Off,
+            Standing::Supply(s) if s.broken.is_some() => State::Broken,
+            Standing::Supply(s) if s.shut.is_some() => State::Tripped,
+            Standing::Supply(s) => on_or_off(s.gives),
+            Standing::Load(l) if l.is_open() => State::Broken,
+            Standing::Load(l) if l.fault == Some(Fault::Jammed) => State::Jammed,
+            Standing::Load(l) => match (l.made.shows, l.fed(now, figures)) {
                 (Shows::Turns, _) if l.speed != 0.0 => State::Turning { forward: l.speed > 0.0, speed: l.speed.abs() },
                 (Shows::Turns, Fed::Enough { forward }) => State::Turning { forward, speed: 0.0 },
                 (Shows::Lights, Fed::Enough { .. }) => State::Lit,
@@ -202,34 +286,45 @@ impl Part {
         }
     }
 
-    /// Lets the time pass. Whether a way moved.
+    /// Lets the time pass. Whether something moved, or came or went, that shows.
     pub(super) fn pass(&mut self, device: usize, now: &Solution, figures: &Figures, ms: u32, at_ms: u64) -> bool {
         match self {
-            Part::Coil(c) => c.pass(now, figures, ms, at_ms),
-            Part::Load(l) => {
+            Standing::Coil(c) => c.pass(now, figures, ms, at_ms),
+            Standing::Load(l) => {
                 l.pass(now, figures, ms);
                 false
             }
-            Part::Breaker(b) => {
+            Standing::Breaker(b) => {
                 let over = b.may_trip() && b.made.rated.is_some_and(|rated| b.amps(device, now) > figures.holds * rated);
                 b.over_ms = if over { b.over_ms.saturating_add(ms) } else { 0 };
                 false
             }
-            Part::Supply(s) => {
+            Standing::Supply(s) => {
                 let over = s.gives && s.made.output_amps.is_some_and(|rated| now.drawn(device).amps > figures.holds * rated);
                 s.over_ms = if over { s.over_ms.saturating_add(ms) } else { 0 };
                 false
             }
-            Part::Unknown | Part::Joined | Part::Switch { .. } => false,
+            Standing::Sensor(s) => s.feed.pass(now, figures),
+            Standing::Safety(s) => s.pass(now, figures, ms),
+            Standing::Card(c) => c.pass(now, figures),
+            Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } => false,
         }
     }
 
     /// How many times its rating it has carried for too long: its time is over.
     pub(super) fn is_due(&self, device: usize, now: &Solution, figures: &Figures) -> Option<f64> {
         let (over_ms, amps, rated) = match self {
-            Part::Breaker(b) => (b.over_ms, b.amps(device, now), b.made.rated?),
-            Part::Supply(s) => (s.over_ms, now.drawn(device).amps, s.made.output_amps?),
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Coil(_) | Part::Load(_) => return None,
+            Standing::Breaker(b) => (b.over_ms, b.amps(device, now), b.made.rated?),
+            Standing::Supply(s) => (s.over_ms, now.drawn(device).amps, s.made.output_amps?),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Coil(_)
+            | Standing::Load(_)
+            | Standing::Safety(_)
+            | Standing::Card(_) => return None,
         };
         (over_ms > 0 && over_ms >= figures.trips_ms).then(|| amps / rated)
     }
@@ -237,39 +332,62 @@ impl Part {
     /// It has carried too much for too long, and opens.
     pub(super) fn trip_after_its_time(&mut self, device: usize, now: &Solution) {
         match self {
-            Part::Breaker(b) => {
+            Standing::Breaker(b) => {
                 if let Some(rated) = b.made.rated {
                     b.trip(Tripped::ByItself(Trip::AfterItsTime { amps: b.amps(device, now), rated }));
                 }
             }
-            Part::Supply(s) => {
+            Standing::Supply(s) => {
                 if let Some(rated) = s.made.output_amps {
                     s.shut(What::Overloaded { amps: now.drawn(device).amps, rated });
                 }
             }
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Coil(_) | Part::Load(_) => {}
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Coil(_)
+            | Standing::Load(_)
+            | Standing::Safety(_)
+            | Standing::Card(_) => {}
         }
     }
 
     /// Its time over the rating begins again.
     pub(super) fn starts_anew(&mut self) {
         match self {
-            Part::Breaker(b) => b.over_ms = 0,
-            Part::Supply(s) => s.over_ms = 0,
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Coil(_) | Part::Load(_) => {}
+            Standing::Breaker(b) => b.over_ms = 0,
+            Standing::Supply(s) => s.over_ms = 0,
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Coil(_)
+            | Standing::Load(_)
+            | Standing::Safety(_)
+            | Standing::Card(_) => {}
         }
     }
 
-    /// Breaks it when its voltage is far too high. Whether it broke.
+    /// Breaks it when a voltage of it is far too high. Whether it broke.
     pub(super) fn breaks(&mut self, now: &Solution, figures: &Figures) -> bool {
-        let Some((volts, rated)) = self.voltage(now) else { return false };
-        let Some(over) = over(volts, rated.volts, figures.breaks) else { return false };
+        let voltages = self.voltages(now).into_iter().chain(self.readings(now));
+        let Some(over) = voltages.filter_map(|(volts, rated)| over(volts, rated.volts, figures.breaks)).next() else { return false };
         let broken = match self {
-            Part::Coil(c) => &mut c.broken,
-            Part::Supply(s) => &mut s.broken,
-            Part::Load(l) if l.is_open() => return false,
-            Part::Load(l) => &mut l.broken,
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Breaker(_) => return false,
+            Standing::Coil(c) => &mut c.broken,
+            Standing::Supply(s) => &mut s.broken,
+            Standing::Load(l) if l.is_open() => return false,
+            Standing::Load(l) => &mut l.broken,
+            Standing::Sensor(SensorPart { feed, .. }) | Standing::Safety(SafetyPart { feed, .. }) | Standing::Card(CardPart { feed, .. }) => {
+                let breaks = feed.broken().is_none();
+                if breaks {
+                    feed.breaks(over);
+                }
+                return breaks;
+            }
+            Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => return false,
         };
         let breaks = broken.is_none();
         if breaks {
@@ -278,63 +396,85 @@ impl Part {
         breaks
     }
 
-    /// The highest voltage at its points, and what it is made for.
-    fn voltage(&self, now: &Solution) -> Option<(Volts, Rated)> {
+    /// Each voltage it works from, the highest of a load over three phases, and what it is made for.
+    fn voltages(&self, now: &Solution) -> Vec<(Volts, Rated)> {
         match self {
-            Part::Coil(c) => Some((across(now, c.made.ends), c.made.rated)),
+            Standing::Coil(c) => c.voltages(now),
             // A supply that gives AC takes its angle from its input, so DC there is of no use to it.
-            Part::Supply(s) => {
+            Standing::Supply(s) => {
                 let dc = if s.made.output_dc { None } else { Some(false) };
-                Some((across(now, s.made.input), Rated { volts: s.made.input_volts, dc, amps: None }))
+                vec![(across(now, s.made.input), Rated { volts: s.made.input_volts, dc, amps: None })]
             }
-            Part::Load(l) => Some((l.highest(now), l.rated())),
-            Part::Unknown | Part::Joined | Part::Switch { .. } | Part::Breaker(_) => None,
+            Standing::Load(l) => vec![(l.highest(now), l.rated())],
+            Standing::Sensor(_) | Standing::Safety(_) | Standing::Card(_) => self.feed().and_then(|feed| feed.voltage(now)).into_iter().collect(),
+            Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => Vec::new(),
         }
     }
 
-    /// What is wrong with it.
+    /// Each voltage it only reads, where a low one is nothing wrong.
+    fn readings(&self, now: &Solution) -> Vec<(Volts, Rated)> {
+        if let Standing::Card(c) = self { c.readings(now) } else { Vec::new() }
+    }
+
+    /// What is wrong with it, each sort of thing once.
     pub(super) fn wrongs(&self, now: &Solution, figures: &Figures) -> Vec<What> {
         let mut out = Vec::new();
         let broken = match self {
-            Part::Breaker(b) => {
+            Standing::Breaker(b) => {
                 if let Some(Tripped::ByItself(trip)) = b.tripped {
                     out.push(What::Tripped(trip));
                 }
                 None
             }
-            Part::Coil(c) => {
+            Standing::Coil(c) => {
                 if c.chatters() {
                     out.push(What::Chatters);
                 }
                 c.broken
             }
-            Part::Supply(s) => {
+            Standing::Supply(s) => {
                 out.extend(s.shut);
                 s.broken
             }
-            Part::Load(l) => {
+            Standing::Load(l) => {
                 if !l.is_open() && l.fed(now, figures) == Fed::PhaseMissing {
                     out.push(What::PhaseMissing);
                 }
                 l.broken
             }
-            Part::Unknown | Part::Joined | Part::Switch { .. } => None,
+            Standing::Safety(s) => {
+                out.extend(s.wrongs());
+                s.feed.broken()
+            }
+            Standing::Card(c) => {
+                out.extend(c.unclear(now, figures));
+                c.feed.broken()
+            }
+            Standing::Sensor(s) => s.feed.broken(),
+            Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } => None,
+        };
+        let mut say = |what: What| {
+            if !out.iter().any(|said| said.is_like(&what)) {
+                out.push(what);
+            }
         };
         if let Some(Over { volts, rated }) = broken {
-            out.push(What::Broken { volts, rated });
+            say(What::Broken { volts, rated });
         }
-        if let Some((volts, rated)) = self.voltage(now) {
+        let works = self.voltages(now).into_iter().map(|v| (v, true));
+        for ((volts, rated), works) in works.chain(self.readings(now).into_iter().map(|v| (v, false))) {
             if broken.is_none()
                 && let Some(Over { volts, rated }) = over(volts, rated.volts, figures.too_high)
             {
-                out.push(What::TooHigh { volts, rated });
+                say(What::TooHigh { volts, rated });
             }
             if let Some(needs_dc) = wrong_sort(volts, rated.dc) {
-                out.push(What::WrongSort { needs_dc });
-            } else if broken.is_none()
+                say(What::WrongSort { needs_dc });
+            } else if works
+                && broken.is_none()
                 && let Some(Over { volts, rated }) = too_little(volts, rated.volts, figures.pull_in)
             {
-                out.push(What::TooLow { volts, rated });
+                say(What::TooLow { volts, rated });
             }
         }
         out
@@ -355,43 +495,6 @@ impl BreakerPart {
         self.tripped = Some(why);
         self.on = !self.switches;
         self.over_ms = 0;
-    }
-}
-
-impl CoilPart {
-    fn pass(&mut self, now: &Solution, figures: &Figures, ms: u32, at_ms: u64) -> bool {
-        while self.moved_at.front().is_some_and(|t| t + CHATTER_MS <= at_ms) {
-            self.moved_at.pop_front();
-        }
-        if self.wants(now, figures) == self.pulled {
-            self.asked_ms = 0;
-            return false;
-        }
-        self.asked_ms = self.asked_ms.saturating_add(ms);
-        let needs = if self.pulled { figures.let_go_ms } else { figures.pull_in_ms };
-        if self.asked_ms < needs {
-            return false;
-        }
-        self.asked_ms = 0;
-        self.pulled = !self.pulled;
-        self.moved_at.push_back(at_ms);
-        true
-    }
-
-    /// Whether it is to be pulled in.
-    fn wants(&self, now: &Solution, figures: &Figures) -> bool {
-        match self.fault {
-            Some(Fault::CoilStuck) => return self.pulled,
-            Some(Fault::Welded) if self.pulled => return true,
-            Some(Fault::Welded | Fault::Jammed | Fault::BurntOut) | None => {}
-        }
-        let volts = across(now, self.made.ends);
-        let part = if self.pulled { figures.let_go } else { figures.pull_in };
-        self.broken.is_none() && wrong_sort(volts, self.made.rated.dc).is_none() && is_enough(volts, self.made.rated.volts, part)
-    }
-
-    fn chatters(&self) -> bool {
-        self.moved_at.len() > CHATTER_MOVES
     }
 }
 
@@ -491,33 +594,4 @@ fn turn([uv, vw, wu]: [Volts; 3]) -> f64 {
         return 0.0;
     }
     2.0 * 3.0_f64.sqrt() * (uv.ac[0] * vw.ac[1] - uv.ac[1] * vw.ac[0]) / squares
-}
-
-/// The volts between two points; none when nothing joins them.
-fn across(now: &Solution, ends: [Point; 2]) -> Volts {
-    now.between(ends[0], ends[1]).unwrap_or_default()
-}
-
-/// Whether a voltage is at least `part` of what is needed; any clear one, when that is not known.
-fn is_enough(volts: Volts, rated: Option<f64>, part: f64) -> bool {
-    let size = volts.size();
-    size >= CLEAR_VOLTS && rated.is_none_or(|rated| size >= part * rated)
-}
-
-/// The voltage, when it is over `part` of what the device is made for.
-fn over(volts: Volts, rated: Option<f64>, part: f64) -> Option<Over> {
-    let (volts, rated) = (volts.size(), rated?);
-    (volts >= CLEAR_VOLTS && volts > part * rated).then_some(Over { volts, rated })
-}
-
-/// The voltage, when there is a clear one but under `part` of what the device is made for.
-fn too_little(volts: Volts, rated: Option<f64>, part: f64) -> Option<Over> {
-    let (volts, rated) = (volts.size(), rated?);
-    (volts >= CLEAR_VOLTS && volts < part * rated).then_some(Over { volts, rated })
-}
-
-/// Whether there is a voltage of the wrong sort: `Some(true)` when DC is needed and it is AC.
-fn wrong_sort(volts: Volts, needs_dc: Option<bool>) -> Option<bool> {
-    let is_dc = volts.dc.abs() > volts.ac_size();
-    needs_dc.filter(|needs| volts.size() >= CLEAR_VOLTS && *needs != is_dc)
 }

@@ -8,13 +8,13 @@ use super::*;
 struct Starter {
     bench: Bench,
     mains: Source,
-    breaker: DeviceId,
-    contactor: DeviceId,
-    overload: DeviceId,
-    motor: DeviceId,
-    emergency: DeviceId,
-    stop: DeviceId,
-    start: DeviceId,
+    breaker: Part,
+    contactor: Part,
+    overload: Part,
+    motor: Part,
+    emergency: Part,
+    stop: Part,
+    start: Part,
     control: Vec<WireId>,
 }
 

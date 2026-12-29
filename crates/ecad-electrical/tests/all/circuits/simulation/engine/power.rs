@@ -5,7 +5,7 @@ use ecad_electrical::circuits::simulation::run::Trip;
 use super::*;
 
 /// 230 V through a breaker of 10 A, curve B, into a lamp.
-fn one_breaker(amps: f64) -> (Bench, DeviceId) {
+fn one_breaker(amps: f64) -> (Bench, Part) {
     let mut d = Drawing::default();
     d.one_phase();
     let breaker = d.breaker(10.0, Some(3.0), &[("L", "a")]);
@@ -139,7 +139,7 @@ fn too_much_voltage_is_said_and_far_too_much_breaks_the_motor() {
 }
 
 /// A motor behind a breaker and two contactors, the second with two phases changed over; each is worked by a switch.
-fn reversing() -> (Bench, [DeviceId; 4]) {
+fn reversing() -> (Bench, [Part; 4]) {
     let mut d = Drawing::default();
     d.three_phases();
     let breaker = d.breaker(10.0, Some(10.0), &[("L1", "Q 2"), ("L2", "Q 4"), ("L3", "Q 6")]);
@@ -192,4 +192,47 @@ fn a_motor_with_a_phase_missing_does_not_start() {
     b.run.advance(2_000);
     assert_eq!(b.state(motor), State::Turning { forward: true, speed: 1.0 });
     assert!(b.notices().is_empty());
+}
+
+#[test]
+fn two_mains_share_one_return() {
+    let mut d = Drawing::default();
+    d.mains(&[("L", ac(230.0, 0.0)), ("N", Volts::default())]);
+    let dc = d.mains(&[("+", Volts { ac: [0.0; 2], dc: 24.0 }), ("N", Volts::default())]);
+    let (high, low) = (d.lamp("L", "N", 230.0, Some(1.0)), d.lamp("+", "N", 24.0, Some(2.0)));
+    let mut b = d.tried();
+    b.run.advance(100);
+    near(b.volts("L", "N"), 230.0);
+    near(b.volts("+", "N"), 24.0);
+    assert!(b.notices().is_empty(), "{:?}", b.notices());
+    b.act(Act::Lose(dc));
+    assert_eq!((b.state(high), b.state(low)), (State::Lit, State::Off));
+}
+
+#[test]
+fn of_two_parts_of_one_device_only_the_one_with_too_much_trips() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let parts = [d.breaker(2.0, Some(5.0), &[("L", "a")]), d.breaker(2.0, Some(5.0), &[("L", "b")])];
+    d.circuit.devices[parts[1].0].id = d.circuit.devices[parts[0].0].id;
+    d.lamp("a", "N", 230.0, Some(1.0));
+    d.lamp("b", "N", 230.0, Some(3.0));
+    let mut b = d.tried();
+    b.run.advance(5_100);
+    assert_eq!(parts.map(|p| b.state(p)), [State::On, State::Tripped]);
+    assert_eq!((b.of(parts[0]).len(), b.of(parts[1]).len()), (0, 1));
+    b.act(Act::Switch { device: parts[0], on: false });
+    assert!(!b.is_live("a"));
+}
+
+#[test]
+fn what_has_no_kind_lets_nothing_through_whatever_its_ways_say() {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let unknown = d.device(None, &[("L", "a", NC), ("L", "a", NO)]);
+    let lamp = d.load(Shows::Lights, &["L", "N"], Rated { volts: None, dc: None, amps: Some(2.0) });
+    let b = d.tried();
+    assert_eq!((b.state(unknown), b.closed(unknown), b.is_live("a")), (State::Unknown, vec![false, false], false));
+    assert_eq!(b.state(lamp), State::Lit, "one that says its amps and not its volts works at any");
+    assert!(!b.run.drawn(lamp).unwrap().complete);
 }
