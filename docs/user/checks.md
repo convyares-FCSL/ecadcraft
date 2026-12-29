@@ -229,6 +229,7 @@ right**: each topic says what it does not see.
 | [Function or location no longer in the list](checks/devices.md#function-or-location-no-longer-in-the-list) | `designation-missing` | Warning |
 | [A device with two heads](checks/devices.md#a-device-with-two-heads) | `two-heads` | Warning |
 | [Additional main symbol without a main symbol](checks/devices.md#additional-main-symbol-without-a-main-symbol) | `additional-alone` | Warning |
+| [Contacts that nothing works](checks/devices.md#contacts-that-nothing-works) | `nothing-works-it` | Warning |
 | [Busbar not drawn](checks/devices.md#busbar-not-drawn) | `busbar-not-drawn` | Note |
 | [Outline of a device that is gone](checks/devices.md#outline-of-a-device-that-is-gone) | `outline-alone` | Warning |
 | [Location box outline crosses itself](checks/devices.md#location-box-outline-crosses-itself) | `box-crosses` | Warning |

@@ -200,6 +200,31 @@ stays: `-E01 has additional main symbols but no main symbol`.
 
 **Settings.** None of its own.
 
+## Contacts that nothing works
+
+**What it means.** The drawing has the contacts of a relay or contactor, but not its coil. The contacts will never change over, so
+whatever they switch stays on or stays off. Most often the coil has another tag by mistake, or was never drawn.
+
+**The rule.** The device is a relay, a contactor or a solid-state relay, at least one of its contacts is drawn, and no page has its
+coil (or the input of a solid-state relay). One row for the device, at its first contact.
+
+**Exceptions.** What works its contacts some other way has no row:
+
+- a device worked by hand: a push button, a selector, a switch-disconnector;
+- a breaker, a motor breaker or an overload, whose auxiliary contacts follow it;
+- a sensor, a limit switch or a door switch;
+- a [sub-part](../devices.md) of a device whose coil is drawn;
+- an auxiliary block with a link of the kind **auxiliary block** to a device whose coil is drawn (`linkdevices`).
+
+**What it leaves out.** A coil on another page counts, whatever kind of page that is. Whether the coil is wired is another check.
+
+**Fine.** -K05 has its coil on page 101 and three contacts on page 104. **Not fine.** Page 104 has the three contacts of -K05 and the coil
+on page 101 is tagged -K06: `-K05 has contacts but no coil: nothing drawn works them`.
+
+**To put it right.** Draw the coil with the device's tag, or give the contacts the tag of the coil that works them.
+
+**Settings.** None of its own.
+
 ## Busbar not drawn
 
 **What it means.** A [busbar](../wires.md#busbars) is bought and is on no page, so nobody can see what it joins.

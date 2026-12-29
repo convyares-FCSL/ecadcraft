@@ -236,6 +236,8 @@ check_kinds! {
     TwoHeads = "two-heads", Devices, Warning, "A device with two heads";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
     AdditionalAlone = "additional-alone", Devices, Warning, "Additional main symbol without a main symbol";
+    /// A relay, contactor or solid-state relay with contacts drawn and no coil or input.
+    NothingWorksIt = "nothing-works-it", Devices, Warning, "Contacts that nothing works";
     /// A busbar none of whose runs is drawn.
     BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.

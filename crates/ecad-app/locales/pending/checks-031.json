@@ -9,7 +9,10 @@
     "inspector.levels.more_in_checks": {
       "one": "{n} more in Release ▸ Checks",
       "other": "{n} more in Release ▸ Checks"
-    }
+    },
+    "checks.kind.nothing_works_it": "Contacts that nothing works",
+    "checks.which.who_has_contacts_but_no_coil": "{who} has contacts but no coil: nothing drawn works them",
+    "checks.which.who_has_contacts_but_no_input": "{who} has contacts but no input: nothing drawn works them"
   },
   "fr": {
     "inspector.levels.checks_on_selection": "Vérifications sur la sélection",
@@ -21,7 +24,10 @@
     "inspector.levels.more_in_checks": {
       "one": "{n} de plus dans Diffusion ▸ Vérifications",
       "other": "{n} de plus dans Diffusion ▸ Vérifications"
-    }
+    },
+    "checks.kind.nothing_works_it": "Contacts que rien n'actionne",
+    "checks.which.who_has_contacts_but_no_coil": "{who} a des contacts mais pas de bobine : rien de dessiné ne les actionne",
+    "checks.which.who_has_contacts_but_no_input": "{who} a des contacts mais pas d'entrée : rien de dessiné ne les actionne"
   },
   "de": {
     "inspector.levels.checks_on_selection": "Prüfungen zur Auswahl",
@@ -33,6 +39,9 @@
     "inspector.levels.more_in_checks": {
       "one": "{n} weitere unter Freigabe ▸ Prüfungen",
       "other": "{n} weitere unter Freigabe ▸ Prüfungen"
-    }
+    },
+    "checks.kind.nothing_works_it": "Kontakte ohne Betätigung",
+    "checks.which.who_has_contacts_but_no_coil": "{who} hat Kontakte, aber keine Spule: nichts Gezeichnetes betätigt sie",
+    "checks.which.who_has_contacts_but_no_input": "{who} hat Kontakte, aber keinen Eingang: nichts Gezeichnetes betätigt sie"
   }
 }

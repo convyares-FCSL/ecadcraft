@@ -27,6 +27,7 @@
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
+//! | a device link made or removed; a symbol of a device | also the devices linked to it and its sub-parts, whose contacts its coil may work |
 //! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table), or the default `wiring.minimum_sizes` | every net (rare and explicit) |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
@@ -59,6 +60,7 @@ mod between_enclosures;
 pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
+mod coils;
 pub(crate) mod devices;
 mod grid;
 pub mod images;
@@ -311,6 +313,7 @@ impl Check {
             // Joined on a terminal strip: where, and what is joined.
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
+            | Kind::NothingWorksIt
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
             | Kind::ConnectorSize
@@ -1109,7 +1112,8 @@ impl Scope {
             | Effect::Folder { .. }
             | Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Project | ObjectRef::Standard, .. } => self.relocate = true,
             // No check or report reads a device link yet.
-            Effect::DeviceLink { .. } => {}
+            // An auxiliary block's contacts are worked by the device it is linked to.
+            Effect::DeviceLink { before, after, .. } => self.devices.extend(before.iter().chain(after.iter()).flat_map(|l| [l.a, l.b])),
             // A box's values are a context for the devices on its pages; a
             // continuation's names join nets.
             Effect::Aid { id, before, after } => {
@@ -1282,6 +1286,9 @@ impl Scope {
             Subject::Device(c) => {
                 // Its points moved: the routes landing on them may now be drawn away.
                 self.component(doc, c);
+                // Its coil works the contacts of its sub-parts and of an auxiliary block linked to it.
+                self.devices.extend(doc.all_sub_parts_of(c));
+                self.devices.extend(doc.links_of(c).map(|(_, l)| l.other(c)));
                 // Inside the device, the symbol may join a point it shows to those with its label: their nets may be others.
                 let labels: BTreeSet<_> = r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref()).collect();
                 for (t, x) in doc.connection_points_of(c) {
