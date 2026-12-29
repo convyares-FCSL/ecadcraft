@@ -361,7 +361,9 @@ impl Wire {
                 Ok(step)
             }
             Input::Keyword(k) if k == "Undo" => {
-                self.back(s);
+                if self.takes_back(s) {
+                    self.back(s);
+                }
                 Ok(Step::Continue)
             }
             Input::Enter => match self.points.len() {
@@ -458,15 +460,16 @@ impl Interactive for Wire {
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "wire", |s| self.step(s, i))
     }
+    fn takes_back(&self, _s: &Session) -> bool {
+        self.asking_potential || self.asking_wire_type || !self.points.is_empty()
+    }
     /// Closes a question, or takes back the last click and the corners it put in.
-    fn back(&mut self, _s: &mut Session) -> bool {
+    fn back(&mut self, _s: &mut Session) {
         if self.asking_potential || self.asking_wire_type {
             (self.asking_potential, self.asking_wire_type) = (false, false);
-            return true;
+            return;
         }
-        if self.points.pop().is_none() {
-            return false;
-        }
+        self.points.pop();
         self.corner.pop();
         while self.corner.last() == Some(&true) {
             self.points.pop();
@@ -475,7 +478,6 @@ impl Interactive for Wire {
         if self.points.is_empty() {
             self.restart();
         }
-        true
     }
     /// Another tool starting with a line begun: it is dropped, and the person is told so.
     fn cancelled(&mut self, s: &mut Session) {

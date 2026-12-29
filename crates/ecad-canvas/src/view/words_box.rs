@@ -22,7 +22,7 @@ pub const ID: &str = "ecad.page.words";
 #[derive(Clone, Debug, Default)]
 pub struct Words {
     pub typed: String,
-    /// It has asked for the keyboard.
+    /// It has the keyboard: the click that opened it is over.
     asked: bool,
 }
 
@@ -73,8 +73,10 @@ pub(super) fn show(app: &mut CadApp, ctx: &egui::Context) {
         egui::Frame::new().fill(t.field).stroke(edge).inner_margin(PAD).show(ui, |ui| {
             let edit = TextEdit::multiline(&mut words.typed).id(id).font(font).text_color(t.text).frame(egui::Frame::NONE);
             let r = ui.add(edit.margin(Vec2::ZERO).desired_width(width).desired_rows(1).align(egui::Align2([align, Align::Min])).lock_focus(true));
-            if !std::mem::replace(&mut words.asked, true) {
+            // The click that opened the box takes the keyboard from it again as its button comes up.
+            if !words.asked {
                 r.request_focus();
+                words.asked = ui.input(|i| !i.pointer.any_down() && !i.pointer.any_released());
             }
         });
     });

@@ -55,6 +55,7 @@ pub mod recents;
 pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;
+pub(crate) mod spacing;
 pub mod state;
 pub mod status_bar;
 pub mod sure;

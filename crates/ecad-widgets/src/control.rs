@@ -10,6 +10,7 @@
 //! - [`Select`]: one of a list, a box with a chevron that opens the list.
 //! - [`crate::prim::Segmented`]: one of two to six short choices, all visible.
 //! - [`Toggle`]: on or off.
+//! - [`slider`]: a number slid from step to step, beside the box it is typed in.
 //! - [`ValueBox`]: a value whose box opens its editor when it is clicked: the box with its value, unit,
 //!   colour swatch and the hint that says where it comes from. Never for a value a click does nothing to.
 //! - [`read_text`]: a value read from the drawing, plain. [`crate::prim::read_value`] is the same
@@ -750,6 +751,27 @@ pub fn number_drag(ui: &mut Ui, field: egui::DragValue<'_>) -> Response {
     ui.scope(|ui| {
         ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(line::HAIRLINE_PX, color(crate::SHELL.line_strong));
         ui.add(field)
+    })
+    .inner
+}
+
+/// A number slid from the first of `ends` to the last, in steps as large as the first; the arrow keys go one step. A number
+/// between two steps or past the ends stays as it is until it is moved. `name` is its accessible name, the words a screen
+/// reader says.
+pub fn slider(ui: &mut Ui, value: &mut f64, ends: (f64, f64), name: &str, width: f32) -> Response {
+    let s = crate::SHELL;
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = width;
+        ui.spacing_mut().interact_size.y = size::CONTROL_SMALL;
+        let v = ui.visuals_mut();
+        v.selection.bg_fill = color(s.accent);
+        v.widgets.inactive.bg_fill = color(s.line_strong);
+        v.widgets.inactive.fg_stroke = Stroke::new(line::HAIRLINE_PX, color(s.text_3));
+        let rail = egui::Slider::new(value, ends.0..=ends.1).step_by(ends.0).show_value(false).trailing_fill(true);
+        let r = ui.add(rail.clamping(egui::SliderClamping::Never));
+        let (enabled, now) = (ui.is_enabled(), *value);
+        accessible(&r, || WidgetInfo::slider(enabled, now, name), None);
+        r
     })
     .inner
 }

@@ -112,9 +112,6 @@ impl TextSection {
     pub fn from_reply(v: &TextstyleReply) -> Self {
         let mut rows = Vec::new();
         for k in &v.kinds {
-            if k.kind == TextKind::Free {
-                continue;
-            }
             // Wire labels and kinds with no show setting keep their visibility rules.
             let show_fixed = k.kind == TextKind::WireLabel || k.show.is_none();
             let font = k.font.clone().unwrap_or_default();
@@ -347,7 +344,7 @@ mod tests {
     fn nothing_changed_writes_nothing_and_a_change_is_one_line() {
         let mut t = read();
         assert_eq!(t.line(), Ok(None));
-        assert!(t.rows.iter().all(|r| r.kind != TextKind::Free));
+        assert!(t.rows.iter().any(|r| r.kind == TextKind::Free), "new texts start at its height");
         let tag = t.rows.iter_mut().find(|r| r.kind == TextKind::Tag).unwrap();
         tag.height = "3".into();
         tag.bold = false;

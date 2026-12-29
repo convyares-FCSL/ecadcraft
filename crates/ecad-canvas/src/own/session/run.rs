@@ -343,16 +343,26 @@ impl Session {
             let _ = self.feed(Some(Input::Cancel));
             return;
         }
-        if let Some(mut run) = self.running.take() {
-            let step = run.act(|m| Ok(if m.back(self) { Step::Continue } else { Step::Cancel }));
+        if self.escape_takes_back()
+            && let Some(mut run) = self.running.take()
+        {
+            let step = run.act(|m| {
+                m.back(self);
+                Ok(Step::Continue)
+            });
             self.running = Some(run);
-            if matches!(step, Ok(Step::Continue)) {
+            if step.is_ok() {
                 self.point_words.clear();
                 self.inputs = self.inputs.wrapping_add(1);
                 return;
             }
         }
         self.cancel();
+    }
+
+    /// Whether the next Esc takes back a step of the command that is asking and leaves it running ([`Session::escape`]).
+    pub fn escape_takes_back(&self) -> bool {
+        self.suspended.is_none() && self.running.as_ref().and_then(|r| r.look(|m| m.takes_back(self))).unwrap_or(false)
     }
 
     /// Ends the command that is asking; with none, gives up the selection window and the selection.

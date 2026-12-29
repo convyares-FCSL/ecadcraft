@@ -469,7 +469,7 @@ fn oops_twice_after_the_delete_key_and_after_a_later_erase_of_a_wire() {
 fn a_note_of_several_lines_is_kept_as_one_text_and_goes_with_one_undo() {
     let mut h = fixture();
     let before = h.s.doc().unwrap().model.len();
-    h.cmdline("text 10,60 2.5 0");
+    h.cmdline("text 10,60");
     for line in ["first line", "second line", ""] {
         h.cmdline(line);
     }

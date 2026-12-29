@@ -227,7 +227,7 @@ impl Stage {
         let mut app = rev3_app();
         app.shell.state.theme = Choice::One(theme);
         // Neither is printed.
-        (app.shell.state.grid, app.shell.state.points) = (false, false);
+        (app.shell.state.grid, app.shell.state.points_shown) = (false, false);
         let mut h = Harness::builder()
             .with_context_setup(ecad_app::shell::runtime::install_headless)
             .with_size(vec2(1920.0, 1080.0))

@@ -1,22 +1,55 @@
 //! The marks drawn over a page: connection point rings, wire end dots and squares, cable slash
 //! crossings, cable reference rings and the Checks tab's go-to ring. Display only; none prints.
 
+use ecad_canvas::Session;
 use ecad_canvas::ext::{Mark, MarkShape};
-use ecad_model::RouteEnd;
 use ecad_model::connectivity::derive::connection_point_positions;
+use ecad_model::{Pt, RouteEnd};
 
-use super::pick::v2;
+use super::pick::{pixel, pt, v2};
 use crate::project::Project;
+
+/// The tools whose clicks land on connection points: every point's ring shows while one runs.
+const NEED_POINTS: &[&str] = &[
+    "wire",
+    "multiwire",
+    "connect",
+    "disconnect",
+    "potentialline",
+    "bridge",
+    "jumperbar",
+    "accessory",
+    "pointnotused",
+    "addconnectionpoint",
+    "place",
+];
+
+/// [`overlay_marks`] as window `s` shows them. With the points hidden their rings and dots still show while a tool that needs them
+/// runs, and those under the pointer always do.
+pub(crate) fn overlay_shown(p: &Project, s: &Session, uid: u64) -> Vec<Mark> {
+    let needed = s.running.as_ref().is_some_and(|r| NEED_POINTS.iter().any(|n| r.id.eq_ignore_ascii_case(n)));
+    if needed || p.display.show_points {
+        return marks(p, uid, |_| true);
+    }
+    let reach = pixel(s).map_or(0.0, |px| px * s.settings.aperture.max(1.0));
+    let pointer = pt(s.pointed_at().unwrap_or(s.cursor));
+    marks(p, uid, |at| at.dist(pointer) <= reach)
+}
 
 /// Crossing dot of a cable slash on a member wire (`ecad.crossing-size`).
 const CROSSING_PX: f32 = 5.0;
 
-/// The marks shown over page drawing `uid`: a ring on every connection point shown (while the display's
-/// `show_points` is on), a dot on every attached wire end, a square on every loose one; a magenta dot
+/// The marks shown over page drawing `uid`: while the display's `show_points` is on a ring on every
+/// connection point and a dot in it where a wire ends; a square on every loose one; a magenta dot
 /// where a cable slash crosses one of its own members; and a bold ring past the point of
 /// every cable reference's flag, magenta when linked and red for an orphan, with no end mark on a
 /// wire end that leaves toward a reference. Display only.
 pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
+    marks(p, uid, |_| p.display.show_points)
+}
+
+/// The marks, with the rings and dots of the connection points that are `ringed`.
+fn marks(p: &Project, uid: u64, ringed: impl Fn(Pt) -> bool) -> Vec<Mark> {
     // Colours and sizes from the canvas palette (`ecad_model::palette`) by meaning, on the sheet the
     // project is shown on. An orphan reference (error) and an end that looks connected (warning) are painted by the app in
     // shapes these marks lack (`draw::painted_marks`); none of them is an entity, so none prints.
@@ -33,7 +66,7 @@ pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
     // A cable reference's named points are drawn by its marker, never as rings or dots.
     let mut out: Vec<Mark> = positions
         .iter()
-        .filter(|(t, _, _)| p.display.show_points && doc.named_points(*t).is_none())
+        .filter(|(t, _, at)| ringed(*at) && doc.named_points(*t).is_none())
         .map(|(_, _, at)| Mark { at: v2(*at), shape: MarkShape::Ring, size: CONNECTION_POINT_PX, stroke: 1.0, color: ring })
         .collect();
     // Rings at the flags of the reference ends; loose-end squares are left out where a cable stops
@@ -47,7 +80,7 @@ pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
             match landed {
                 // An end on a connection point shown on this page: a dot on the point.
                 RouteEnd::Point(t) => {
-                    if let Some((_, _, q)) = positions.iter().find(|(x, _, _)| *x == t && doc.named_points(t).is_none()) {
+                    if let Some((_, _, q)) = positions.iter().find(|(x, _, q)| *x == t && ringed(*q) && doc.named_points(t).is_none()) {
                         let color = colour(ecad_model::palette::Meaning::WireEndAttached);
                         out.push(Mark { at: v2(*q), shape: MarkShape::Dot, size: WIRE_END_ATTACHED_PX, stroke: 0.0, color });
                     }

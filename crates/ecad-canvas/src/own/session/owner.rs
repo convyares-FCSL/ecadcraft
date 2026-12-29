@@ -173,6 +173,10 @@ pub trait DocumentOwner: Send {
     fn read_in(&self, _uid: u64) -> ReadIn {
         ReadIn::default()
     }
+    /// How high a new text on drawing `uid` is, in the drawing's unit. `None`: as the drawing says itself.
+    fn text_height(&self, _uid: u64) -> Option<f64> {
+        None
+    }
     /// How `command` takes typed points while it asks `prompt`, when it wants them as typed and not as points of drawing
     /// `uid`; `cursor` is where the pointer is. `None`: points of the drawing, as from a click.
     fn typed_from(&self, _uid: u64, _command: &str, _prompt: &Prompt, _cursor: Vec2) -> Option<TypedFrom> {
@@ -409,6 +413,12 @@ impl Session {
     /// What lengths measured on the drawing in front are read in.
     pub fn read_in(&self) -> ReadIn {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.read_in(uid))).unwrap_or_default()
+    }
+
+    /// How high a new text on the drawing in front is.
+    pub(crate) fn text_height(&self) -> Result<f64> {
+        let own = self.owner().and_then(|(uid, owner)| look(&owner, |o| o.text_height(uid))).flatten();
+        own.map_or_else(|| Ok(self.doc()?.header.f64("TEXTSIZE", 2.5)), Ok)
     }
 
     /// How X and Y are typed and shown now: from the drawing's own origin, unless the prompt or the owner says otherwise.

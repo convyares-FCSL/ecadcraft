@@ -426,7 +426,9 @@ impl Multi {
                 Ok(Step::Continue)
             }
             Input::Keyword(k) if k == "Undo" => {
-                self.back(s);
+                if self.takes_back(s) {
+                    self.back(s);
+                }
                 Ok(Step::Continue)
             }
             Input::Enter => match self.points.len() {
@@ -545,10 +547,10 @@ impl Interactive for Multi {
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "multiwire", |s| self.step(s, i))
     }
-    fn back(&mut self, s: &mut Session) -> bool {
-        if self.points.is_empty() {
-            return false;
-        }
+    fn takes_back(&self, _s: &Session) -> bool {
+        !self.points.is_empty()
+    }
+    fn back(&mut self, s: &mut Session) {
         loop {
             self.points.pop();
             self.turns.pop();
@@ -560,7 +562,6 @@ impl Interactive for Multi {
         if self.points.is_empty() {
             self.restart(s);
         }
-        true
     }
     fn cancelled(&mut self, s: &mut Session) {
         if self.points.len() > 1 {

@@ -626,33 +626,26 @@ fn text_and_its_words() {
     same(
         "text_and_its_words",
         "text 1000,0
-        5
-        30
         One line of text
         and another
 
         dt 1000,100
-        :at 1000,103
-        1000,103
-        1010,110
         T
 
         text j mc
         1000,200
-
-        :at 4,4
-
         Middle 2
 
-        text j tr 1000,250 -1
-        4 0
+        text j tr 1000,250
         Right
 
+        text 1000,300
+        :esc
         ed 1000,3000
         1001,1
         New words
         m s
-        1003,101
+        1001,101
         Now this
         ed
 
