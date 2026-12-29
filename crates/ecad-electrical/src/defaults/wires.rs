@@ -393,6 +393,8 @@ pub fn dot_radius(doc: &ecad_model::Document) -> f64 {
 
 /// How cable `k` is drawn: its own form, else the project's ([`CABLE_FORM`]).
 pub fn cable_form(doc: &ecad_model::Document, k: ecad_model::CableId) -> ecad_model::CableForm {
+    #[cfg(feature = "test-counts")]
+    crate::dev::count(crate::dev::Counted::CableForm);
     doc.cables()
         .get(&k)
         .and_then(|c| c.form)

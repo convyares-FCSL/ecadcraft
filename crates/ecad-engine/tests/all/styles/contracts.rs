@@ -245,7 +245,7 @@ fn a_location_style_restyles_boxes_and_a_page_frame_style_one_page() {
     assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, page).border, 100);
     assert!(!ecad_drawing_style::catalogues::frame::frame_draw(&doc, page).grid_labels);
     assert_eq!(ecad_drawing_style::catalogues::frame::frame_draw(&doc, p2).border, 35);
-    let parts = ecad_engine::pages::frame::parts(&ecad_engine::pages::frame::FrameInput::of(&doc, page, &ecad_model::document::book::Book::of(&doc)));
+    let parts = ecad_engine::pages::frame::parts(&ecad_engine::pages::frame::FrameInput::of(&doc, page, ecad_model::document::book::Book::of(&doc)));
     assert!(parts.iter().any(|p| p.weight == Some(100)));
 }
 

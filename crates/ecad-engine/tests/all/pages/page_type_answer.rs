@@ -43,7 +43,7 @@ fn a_pages_location_and_the_projects_function_show_in_the_title_block() {
     let frame = |h: &mut H| {
         let doc = h.doc();
         let book = ecad_model::document::book::Book::of(&doc);
-        let inp = FrameInput::with(&doc, page, &book, &ecad_engine::styles::draw::LOOK, ecad_engine::styles::draw::LOOK.frame_text(&doc).sizes());
+        let inp = FrameInput::with(&doc, page, book, &ecad_engine::styles::draw::LOOK, ecad_engine::styles::draw::LOOK.frame_text(&doc).sizes());
         (inp.location, inp.function)
     };
     assert_eq!(frame(&mut h), ("+CP7".to_string(), "=F1".to_string()));

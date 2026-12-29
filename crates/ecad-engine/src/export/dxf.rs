@@ -318,7 +318,7 @@ pub fn export(
     let numbers: Vec<String> = plan
         .iter()
         .map(|(page, sheet)| {
-            ecad_electrical::pages::generated::sheet_numbers(doc, &book, *page, reports)
+            ecad_electrical::pages::generated::sheet_numbers(doc, book, *page, reports)
                 .get(*sheet)
                 .cloned()
                 .unwrap_or_else(|| book.number(doc, *page))

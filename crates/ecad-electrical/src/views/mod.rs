@@ -115,8 +115,8 @@ impl<T: Send + 'static> Whole<T> {
 }
 
 /// Free `old` on a thread of its own: a model of a large project is very many small pieces, and giving them back takes
-/// far longer than the edit that made it old. Where no thread can be started it is freed here.
-fn free_apart<T: Send + 'static>(old: Option<T>) {
+/// far longer than what made it old. Where no thread can be started it is freed here.
+pub fn free_apart<T: Send + 'static>(old: Option<T>) {
     if let Some(old) = old {
         let _ = std::thread::Builder::new().name("ecad-free".into()).spawn(move || drop(old));
     }
@@ -749,7 +749,7 @@ impl Views {
         if raised.is_some() {
             self.raised = Raised::build(doc);
         }
-        self.references.check(doc).into_iter().chain(power).chain(raised).collect()
+        self.references.check(doc).into_iter().chain(self.connectors.check(doc)).chain(power).chain(raised).collect()
     }
 
     /// Open, reload, branch switch: rebuild every kept view from `doc`.

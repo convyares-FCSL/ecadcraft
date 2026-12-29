@@ -1496,8 +1496,8 @@ impl Listed {
     /// Each list in book order.
     pub fn sort(&mut self, doc: &Document) {
         let order = book_order(doc);
-        self.open.sort_by_key(|c| c.order_key(&order));
-        self.ignored.sort_by_key(|r| r.check.order_key(&order));
+        self.open.sort_by_cached_key(|c| c.order_key(&order));
+        self.ignored.sort_by_cached_key(|r| r.check.order_key(&order));
     }
 
     /// What the open rows do not say of `doc`: how many rows are ignored, which checks are off, and which

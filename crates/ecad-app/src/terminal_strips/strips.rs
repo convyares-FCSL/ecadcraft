@@ -175,7 +175,7 @@ impl StripsView {
         let shown = o.strips.sorted();
         self.source.keys = shown.iter().map(|s| s.component).collect();
         let book = ecad_model::document::book::Book::of(doc);
-        self.source.rows = shown.iter().map(|s| (s.component, StripRow::of(s, doc, &book))).collect();
+        self.source.rows = shown.iter().map(|s| (s.component, StripRow::of(s, doc, book))).collect();
         self.table.update(&self.source, Changed::All);
         self.wanted.retain(|c| doc.devices().contains_key(c));
         self.pick_wanted();
