@@ -3,8 +3,9 @@
 //!
 //! # Update map
 //! - A net an edit touches ([`Touch::nets`]) is read again: its own potential, or the one that feeds it.
-//! - A net that is fed through a touched one is read again too, unless the touched net has the potential of its own it had: a
-//!   wire more on 24V changes nothing past 24V's contacts. A wire deleted may leave a part of the net without it: the nets
+//! - A net that is fed through a touched one is read again too, unless the touched net has the potentials of its own it had: a
+//!   wire more on 24V changes nothing past 24V's contacts, and one that joins 24V to L1 does. A wire deleted may leave a part
+//!   of the net without it: the nets
 //!   across the devices of that part are read again ([`Given::past`]).
 //! - The wire of a potential changed ([`Touch::potentials`]): the wires that take it, which are kept by potential.
 //! - Any other change of the potentials table, and the standard ([`Touch::all_traces`]), is read by every net: all are read
@@ -20,7 +21,7 @@ use crate::circuits::RatedSubject;
 use crate::circuits::incoming::crossed_from;
 use crate::circuits::kept::Touch;
 use crate::circuits::paths::Paths;
-use crate::circuits::supply::is_named;
+use crate::circuits::supply::{is_named, potentials_on};
 use crate::styles::wire::{WireFrom, taken_from};
 
 /// See the module's page.
@@ -30,8 +31,8 @@ pub(crate) struct Given {
     wires: BTreeMap<WireId, WireFrom>,
     /// The wires that take from each potential: `wires` the other way round.
     takers: BTreeMap<PotentialId, BTreeSet<WireId>>,
-    /// What every net with a wire and a potential of its own takes from.
-    named: BTreeMap<NetKey, WireFrom>,
+    /// The potentials on every net with a wire and a potential of its own: what is past it reads them all.
+    named: BTreeMap<NetKey, BTreeSet<PotentialId>>,
     /// The nets passed to tell what feeds each other net with a wire.
     fed: BTreeMap<NetKey, BTreeSet<NetKey>>,
     /// The nets each net feeds: `fed` the other way round.
@@ -102,8 +103,8 @@ impl Given {
     fn follow(&mut self, doc: &Document, touch: &Touch) -> BTreeSet<WireId> {
         let mut again: BTreeSet<NetKey> = touch.nets.clone();
         for n in &touch.nets {
-            let now = is_named(doc, *n).then(|| taken_from(doc, *n).0).flatten();
-            if now.is_none() || self.named.get(n).copied() != now {
+            let now = potentials_on(doc, *n);
+            if now.is_empty() || self.named.get(n) != Some(&now) {
                 again.extend(self.feeds.get(n).into_iter().flatten());
             }
         }
@@ -183,8 +184,8 @@ impl Given {
         let Some(net) = doc.connectivity().net(n).filter(|net| !net.wires.is_empty()) else { return Vec::new() };
         let (from, by) = taken_from(doc, n);
         match from {
-            Some(own @ WireFrom::Potential(_)) => {
-                self.named.insert(n, own);
+            Some(WireFrom::Potential(_)) => {
+                self.named.insert(n, potentials_on(doc, n));
             }
             _ => {
                 for x in &by {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ecad_electrical::circuits::kept::Kept;
 use ecad_electrical::circuits::load::NetLoads;
-use ecad_electrical::circuits::{load_tree, power_checks};
+use ecad_electrical::circuits::{RatedSubject, load_tree, power_checks};
 use ecad_electrical::dev::{Counted, counted, worked_out};
 use ecad_electrical::views::{EngineInputs, Pending, Views};
 use ecad_model::connectivity::supply::Supply;
@@ -286,12 +286,7 @@ impl P {
         let kept = &self.views.rating(self.ledger.document()).results;
         assert_eq!(kept.len(), fresh.len(), "{what}: the wires rated");
         for (s, r) in &fresh {
-            let mut now = kept.get(s).cloned();
-            // Why a wire has no volt drop is not compared: a kept rating may still give the reason of before an edit further on.
-            if let Some(now) = now.as_mut().filter(|now| now.voltdrop.is_err() && r.voltdrop.is_err()) {
-                now.voltdrop = r.voltdrop.clone();
-            }
-            assert_eq!(now.as_ref(), Some(r), "{what}: the rating of {s:?}");
+            assert_eq!(kept.get(s), Some(r), "{what}: the rating of {s:?}");
         }
     }
 }
@@ -676,6 +671,61 @@ fn what_is_kept_is_what_the_whole_project_gives_after_any_edit_and_undo() {
     for seed in [3, 5, 8, 10] {
         many_edits(seed * 0x9e37_79b9, 30);
     }
+}
+
+/// A lamp behind a breaker of its own on `on`, with the wire to the lamp and the breaker's points.
+fn behind_a_breaker(p: &mut P, on: &str) -> (DeviceId, Points, Points, WireId) {
+    let from = p.device(DeviceType::General, &[("1", None)]).1[0];
+    let ((breaker, q), (_, x)) = (p.breaker(2.0), p.load(0));
+    p.wire(from, q[0], Some(on));
+    let past = p.wire(q[1], x[0], None);
+    (breaker, q, x, past)
+}
+
+/// A wire past a breaker reads its supply through it, where its own trace does not go: a second potential joined to the
+/// first there, and the breaker's sides told otherwise, reach it.
+#[test]
+fn a_wire_past_a_breaker_follows_what_its_supply_is_read_through() {
+    let mut p = P::new(1);
+    p.length = Some(Qty(3_000));
+    let (breaker, q, _, _) = behind_a_breaker(&mut p, "24V");
+    p.check("as drawn");
+    let other = p.device(DeviceType::General, &[("1", None)]).1[0];
+    p.wire(other, q[0], Some("L1"));
+    p.check("24V joined to L1 before the breaker");
+    p.undo();
+    p.check("undone");
+    let (line, load) = (p.point(breaker, "1"), p.point(breaker, "2"));
+    let ops = vec![p.with_role(line, None)];
+    p.edit(ops);
+    p.check("the line side told no more");
+    let ops = vec![p.with_role(load, None)];
+    p.edit(ops);
+    p.check("nor the load side");
+    p.undo();
+    p.undo();
+    p.check("both undone");
+}
+
+/// A wire fed by two potentials takes its wire from neither, whichever they are; its supply still changes with them.
+#[test]
+fn a_wire_fed_by_two_potentials_follows_either() {
+    let mut p = P::new(1);
+    p.length = Some(Qty(3_000));
+    let (_, near, x, past) = behind_a_breaker(&mut p, "24V");
+    let (_, _, y, _) = behind_a_breaker(&mut p, "L1");
+    p.wire(x[0], y[0], None);
+    p.check("fed by both");
+    let drop = |p: &mut P| p.views.rating(p.ledger.document()).results[&RatedSubject::Wire(past)].voltdrop.clone();
+    let was = drop(&mut p);
+    let wire = p.wires_at(near[0])[0];
+    let before = p.doc().wires()[&wire].clone();
+    let after = Wire { potential: Some(default_potential_id("0V")), ..before.clone() };
+    p.edit(vec![Op::ModifyWire { id: wire, before, after }]);
+    p.check("one of them another potential");
+    assert_ne!(drop(&mut p), was, "its supply is another");
+    p.undo();
+    p.check("undone");
 }
 
 #[test]
