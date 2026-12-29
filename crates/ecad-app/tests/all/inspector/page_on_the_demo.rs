@@ -192,6 +192,36 @@ fn a_type_is_one_the_page_can_be_and_a_loss_is_said_first() {
     assert_eq!(doc(&mut h).pages()[&empty].page_type.as_ref().map(|t| t.text()).as_deref(), Some("plain"));
 }
 
+/// With more rows than the card has room for, its scroll bar stands clear of the rows at the smallest window: right of each.
+#[test]
+fn the_scroll_bar_stands_clear_of_the_page_s_rows() {
+    let (_tmp, mut h, _) = demo("page-scroll-bar");
+    h.set_size(vec2(1366.0, 768.0));
+    let page = schematic(&doc(&mut h));
+    show(&mut h, page);
+    h.get_by_id(&section_name("page-wires")).click();
+    // The pointer over the card, where the bar shows.
+    let at = h.get_by_id(&section_name("page-wires")).rect().center();
+    h.event(eframe::egui::Event::PointerMoved(at));
+    h.run_steps(20);
+    // What is painted at the card's rows: right of where their names start.
+    let left = h.get_by_id(&section_name("page-wires")).rect().left();
+    let painted: Vec<eframe::egui::Rect> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            eframe::egui::Shape::Rect(r) if r.rect.left() > left && c.clip_rect.contains(r.rect.center()) => Some(r.rect),
+            _ => None,
+        })
+        .collect();
+    let bar = painted.iter().filter(|r| r.width() < 10.0 && r.height() > 100.0).map(|r| r.left()).fold(f32::INFINITY, f32::min);
+    assert!(bar.is_finite(), "the rows run on below the card, so it has a scroll bar");
+    let right = painted.iter().filter(|r| r.width() > 20.0 && r.height() < 40.0).map(|r| r.right()).fold(0.0, f32::max);
+    assert!(right > at.x, "the rows' boxes");
+    assert!(bar >= right + 1.0, "the bar starts at {bar}, a box ends at {right}");
+}
+
 /// The card on a drawn page, a panel layout page and a report page, its groups shut and one open, dark, as pictures.
 #[test]
 fn look_check_page_properties() {

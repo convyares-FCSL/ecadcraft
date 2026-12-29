@@ -299,11 +299,14 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // A section opened in this card folds the card's other unpinned sections; the shell keeps the pins.
     t.settings.inspector.folded.begin(t.shell.state.card_open.auto_collapse, &t.shell.state.pinned_sections);
     let salt = format!("ecad.shell.right.scroll.{}", card.word());
-    let content_h = Some(crate::shell::in_rect(ui, body, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
+    // The scroll bar stands in the card's margin, clear of the values.
+    let scrolled = Rect::from_min_max(body.min, pos2(rect.right() - space::XXS, body.bottom()));
+    let content_h = Some(crate::shell::in_rect(ui, scrolled, &format!("ecad.shell.right.body.{}", card.word()), |ui| {
         egui::ScrollArea::vertical()
             .id_salt(salt)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.set_max_width(body.width());
                 macro_rules! cx {
                     () => {
                         Cx { sh: &mut sh, insp: &mut t.settings.inspector, writable, fixes, full, panel_out: Vec::new() }
