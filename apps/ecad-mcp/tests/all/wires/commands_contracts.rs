@@ -64,7 +64,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         let n = c.log().len();
         let b = c.exec("wire", json!({"points": [[50, 0], [50, -20]]}));
         let Transaction { label, ops, .. } = assert_one_by_agent(&mut c, n, "wire merge");
-        assert_eq!(label, "Wire");
+        assert_eq!(label, "Wire on page 1");
         assert!(!ops.iter().any(|o| matches!(o, Op::AddRoute { .. })), "{ops:?}");
         assert_eq!(b["created"], json!(false), "{b}");
         assert_eq!(hex(&b, "route"), first, "{b}");
@@ -79,7 +79,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         let n = c.log().len();
         let v = c.exec("wire", json!({"points": [[50, 200], [100, 200]]}));
         let Transaction { label, ops, .. } = assert_one_by_agent(&mut c, n, "wire fold");
-        assert_eq!(label, "Wire");
+        assert_eq!(label, "Wire on page 1");
         assert_eq!(v["created"], json!(false), "{v}");
         assert_eq!(hex(&v, "route"), left, "{v}");
         assert_eq!(v["removed"], json!([right]), "{v}");
@@ -102,7 +102,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         let n = c.log().len();
         let j = c.exec("joinwires", json!({"at": [250, 0]}));
         let Transaction { label, .. } = assert_one_by_agent(&mut c, n, "joinwires");
-        assert_eq!(label, "Join wires");
+        assert_eq!(label, "Join wires on page 1");
         assert_eq!(j["how"], "merged", "{j}");
         let survivor = hex(&j, "route");
 
@@ -130,7 +130,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         let n = c.log().len();
         let v = c.exec("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"}));
         let Transaction { label, ops, .. } = assert_one_by_agent(&mut c, n, "cableslash continue");
-        assert_eq!(label, "Cable slash");
+        assert_eq!(label, "Cable: -W04");
         assert_eq!(v["how"], json!("continued"), "{v}");
         assert!(!ops.iter().any(|o| matches!(o, Op::ModifyCable { .. })), "no new member: {ops:?}");
         assert_eq!(v["cores"].as_array().map_or(0, Vec::len), 3, "{v}");

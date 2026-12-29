@@ -336,7 +336,7 @@ fn one_exact(h: &mut H, label: &str, act: impl FnOnce(&mut H)) -> Document {
     act(h);
     h.run_steps(6);
     assert_eq!(head(h), n + 1, "{label}: one transaction");
-    assert_eq!(last_label(h), label);
+    assert_eq!(ecad_electrical::commands::step_words::words_of(&last_label(h)), label);
     let after = doc(h);
     ok(h, "u");
     h.run_steps(4);

@@ -198,7 +198,7 @@ fn renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
         matches!(ops.as_slice(), [Op::ModifyDevice { before, after, .. }] if before.tag() == Some("-K01") && after.tag() == Some("-K05") && after.is_fixed()),
         "{ops:?}"
     );
-    assert_eq!(f.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Set tag");
+    assert_eq!(f.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Set tag: -K05");
     assert_eq!(tag_texts(&mut f.h, f.p2), ["-K05", "-K05"]);
     f.h.activate(f.p1);
     assert_eq!(tag_texts(&mut f.h, f.p1), ["-K05"]);

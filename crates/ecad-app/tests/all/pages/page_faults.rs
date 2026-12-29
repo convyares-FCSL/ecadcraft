@@ -245,7 +245,7 @@ fn untidy_page(h: &mut H) -> PageId {
     run(h, "wire", json!({"points": [[60, 200], [200, 200]]}));
     run(h, "wire", json!({"points": [[80, 200], [80, 180], [90, 180], [90, 170]]}));
     // Three wires round a corner for nothing, each with a third coil's wire on it: on the way round, where it holds the wire; before
-    // it, where it doesn't; and after it, nearer to the far end only while the wire goes round.
+    // it; and after it, past the middle of the wire only once that runs straight.
     for (at, points, branch) in [
         ([300, 340], json!([[300, 145], [300, 130], [320, 130], [320, 90], [300, 90], [300, 65]]), json!([[320, 110], [340, 110], [340, 65]])),
         ([360, 385], json!([[360, 145], [360, 125], [375, 125], [375, 105], [360, 105], [360, 65]]), json!([[360, 140], [385, 140], [385, 65]])),
@@ -297,7 +297,7 @@ fn tidying_every_wire_of_a_page_leaves_its_circuit_as_it_was() {
         // What a person laid well, such as five wires in their order, is not laid again.
         assert!(page == untidy || v["changed"] == 0, "{title:?}: {v}");
         if page == untidy {
-            assert_eq!(v["message"], "Tidied 5 wires; 7 were tidy already. Left 1 wire as drawn: a better run would change the wire order.");
+            assert_eq!(v["message"], "Tidied 6 wires; 7 were tidy already.");
             assert!(n[4..].iter().all(|n| *n == 0), "{n:?}");
         }
         if let Some(dir) = crate::pages::project_panel::shots().filter(|_| v["changed"] != 0) {
@@ -339,6 +339,6 @@ fn the_wire_tab_tidies_the_selected_wires() {
     let _ = crate::pages::project_panel::take(&h, &deltas, "tidy-2-done.png");
     assert_eq!(crate::pages::project_panel::head(&mut h), before + 1, "one step");
     let said = &h.state().shell.tools.intent.note;
-    assert!(said.as_ref().is_some_and(|l| l.starts_with("Tidied 5 wires;")), "the line over the page says it: {said:?}");
+    assert!(said.as_ref().is_some_and(|l| l == "Tidied 6 wires; 7 were tidy already."), "the line over the page says it: {said:?}");
     assert!(h.state().cad.session.running.is_none(), "with wires selected it asks nothing");
 }

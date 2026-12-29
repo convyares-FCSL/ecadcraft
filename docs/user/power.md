@@ -139,7 +139,8 @@ one note for the source.
 or breaker`). It is a load with a wire on it: one just placed is not named, nor a contact that draws nothing. A load past a
 device that is not followed, or on a potential no one supply gives, is in the list with that as its `why`; Checks names that
 device or potential instead. So is a breaker behind such a device: 24 V behind a safety relay that is drawn as a plain box is no
-supply, whatever volts its potential has, until you set its **Fed by**. Nothing drawn leads to a potential that comes in from outside: a
+supply, whatever volts its potential has, until you set its **Fed by**. A potential behind a contact that is drawn, such as a control
+potential that a relay switches, is on the supply that leads to the contact, and needs no **Fed by**. Nothing drawn leads to a potential that comes in from outside: a
 breaker on that is not named.
 
 **Sources that feed each other in a loop** leave one draw out, as `power-loop` in Checks says. So each of them, every

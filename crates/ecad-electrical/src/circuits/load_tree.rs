@@ -454,6 +454,18 @@ pub(crate) fn lines(doc: &Paths<'_>, key: &SourceKey, ty: SourceType, walk: &Wal
     outs.into_iter().map(|n| (Some(n), with_loose(doc, walk, &all, BTreeSet::from([n])))).collect()
 }
 
+/// Whether point `t` is of a contact that is followed. A relay draws its current at its coil, none at its contacts.
+pub(super) fn is_contact(doc: &Document, t: ConnectionPointId) -> bool {
+    let device = doc.connection_points().get(&t).and_then(|x| x.device());
+    device.is_some_and(|c| crossed(doc, c)) && !contact_points(doc, t).is_empty()
+}
+
+/// Whether a load draws its current at point `t`.
+pub(super) fn draws_at(doc: &Document, t: ConnectionPointId) -> bool {
+    let device = doc.connection_points().get(&t).and_then(|x| x.device());
+    device.is_some_and(|c| is_load(doc, c)) && !is_contact(doc, t)
+}
+
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
 /// input, a CPU or bus coupler, a PLC slot with a typed power, or any device with a typed current drawn.
 pub fn is_load(doc: &Document, c: DeviceId) -> bool {

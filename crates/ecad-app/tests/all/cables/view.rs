@@ -307,7 +307,7 @@ fn cable_view_by_label_with_screenshots() {
         shot(&h, &deltas, &dir.join("005-traditional.png"))
     });
     // A running Cable Slash is cancelled by the Cable View click; the Command field is emptied.
-    common::press(&mut h, "Cable Slash");
+    common::press(&mut h, "Cable");
     h.run_steps(3);
     h.state_mut().command.text = "stale text".into();
     common::press(&mut h, "Cable View");

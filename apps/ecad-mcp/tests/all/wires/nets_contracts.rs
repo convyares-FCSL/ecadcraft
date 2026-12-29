@@ -33,7 +33,7 @@ fn wire_merging_through_execute() {
     assert_eq!(r["route"], first["route"]);
     assert_eq!(r["wire"], Value::Null, "its ends are free: no wire yet");
     let t = last(&mut c);
-    assert_eq!(t.label, "Wire");
+    assert_eq!(t.label, "Wire on page 1");
     assert!(!t.ops.iter().any(|o| matches!(o, Op::AddRoute { .. })), "{:?}", t.ops);
     // Both ends: the folded line is reported and no longer exists.
     let other = c.exec("wire", json!({"points": [[100, -20], [140, -20]]}));
@@ -53,7 +53,7 @@ fn joinwires_through_execute() {
     let r = c.exec("joinwires", json!({"at": [50, 0]}));
     assert_eq!(r["how"], json!("merged"), "{r}");
     assert_eq!(c.log().len(), n + 1);
-    assert_eq!(last(&mut c).label, "Join wires");
+    assert_eq!(last(&mut c).label, "Join wires on page 1");
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn cableslash_continuing_and_cablecontinue_through_execute() {
     assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(r["cores"].as_array().map_or(0, Vec::len), 3, "{r}");
     let t = last(&mut c);
-    assert_eq!(t.label, "Cable slash");
+    assert_eq!(t.label, "Cable: -W04");
     assert!(!t.ops.iter().any(|o| matches!(o, Op::ModifyCable { .. })), "no new member: {:?}", t.ops);
     assert!(t.ops.iter().any(|o| matches!(o, Op::LinkRepresentation { .. })));
     assert!(!t.ops.iter().any(|o| matches!(o, Op::CreateCable { .. })));

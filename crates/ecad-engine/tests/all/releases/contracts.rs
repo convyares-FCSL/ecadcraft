@@ -316,7 +316,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
         let t = p.ledger.log().last().unwrap();
         (t.label.clone(), t.ops.clone())
     });
-    assert_eq!(label, "Issue Rev B");
+    assert_eq!(label, "Issue Rev B: Terminals added");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. }
         if ecad_electrical::releases::revisions::field_of(after, 2, "released").as_deref() == Some("release/Rev B"))),
@@ -449,11 +449,11 @@ fn provisional_items_need_a_release_choice() {
         let log: Vec<String> = f.h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect());
         match way {
             "finalise" => {
-                assert_eq!(log, ["Issue Rev B"], "{v}");
+                assert_eq!(log, ["Issue Rev B: Terminals added"], "{v}");
                 assert_eq!(v["transactions"], json!([head + 1]));
             }
             _ => {
-                assert_eq!(log, ["Issue Rev B"], "{v}");
+                assert_eq!(log, ["Issue Rev B: Terminals added"], "{v}");
                 assert!(v["message"].as_str().unwrap().contains("issued)"), "{v}");
             }
         }
@@ -1126,7 +1126,7 @@ fn finalise_then_issue_and_the_folder_shows_the_finalised_tags() {
     assert_eq!(h.head(), head);
     assert!(!dir.join("release").exists());
     let v = h.s.execute("release", &json!({"provisional": "finalise"})).unwrap();
-    assert_eq!(labels_since(&mut h, head), ["Issue Rev B"], "Finalise and the issue are one transaction: {v}");
+    assert_eq!(labels_since(&mut h, head), ["Issue Rev B: Terminals added"], "Finalise and the issue are one transaction: {v}");
     let out = rel(&dir, "B");
     let checks = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
     assert!(!checks.contains("Provisional"), "{checks}");

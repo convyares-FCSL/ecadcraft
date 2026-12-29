@@ -812,7 +812,7 @@ fn end_to_end_is_one_conductor_one_net() {
     assert!(same_pts(&vertices(&doc, first), &[(1.0, 0.0), (50.0, 0.0), (50.0, -19.0)]), "{:?}", vertices(&doc, first));
     assert_eq!(ecad_engine::wires::draw::labels_on_page(&doc, page).len(), 1, "one wire, one label");
     let tx = last_tx(&mut h);
-    assert_eq!(tx.label, "Wire");
+    assert_eq!(tx.label, "Wire on page 1");
     assert!(!tx.ops.iter().any(|o| matches!(o, Op::AddRoute { .. })), "no new route: {:?}", tx.ops);
     assert_eq!(checks(&mut h, &["looks-connected"]).len(), 0);
     undo_is_one_step(&mut h, &before);
@@ -1021,7 +1021,7 @@ fn joinwires_repairs_and_refuses_nothing_to_join() {
     let gone = if survivor == a { b } else { a };
     assert_eq!(r["removed"], json!([gone.hex()]), "{r}");
     assert_eq!(r["at"], json!([50.0, 0.0]), "{r}");
-    assert_eq!(last_tx(&mut h).label, "Join wires");
+    assert_eq!(last_tx(&mut h).label, "Join wires on page 1");
     let doc = h.doc();
     assert_eq!(doc.routes().keys().copied().collect::<Vec<_>>(), vec![survivor]);
     assert!(same_pts(&vertices(&doc, survivor), &[(0.0, 0.0), (50.0, 0.0), (50.0, -20.0)]));
@@ -1190,7 +1190,7 @@ fn a_cable_continued_on_a_second_page() {
         assert_eq!(row["core"], json!(offer[i]), "{r}");
     }
     let tx = last_tx(&mut f.h);
-    assert_eq!(tx.label, "Cable slash");
+    assert_eq!(tx.label, "Cable: -W04");
     assert!(!tx.ops.iter().any(|o| matches!(o, Op::CreateCable { .. })), "no new cable: {:?}", tx.ops);
     assert!(!tx.ops.iter().any(|o| matches!(o, Op::ModifyCable { .. })), "no new member: {:?}", tx.ops);
     assert!(tx.ops.iter().any(|o| matches!(o, Op::LinkRepresentation { .. })));

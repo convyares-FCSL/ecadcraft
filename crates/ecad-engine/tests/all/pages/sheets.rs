@@ -141,7 +141,7 @@ fn page_properties_are_one_transaction_each_and_the_title_block_follows() {
     s.h.run("pageprops", json!({"number": "100"})).unwrap();
     assert_eq!(s.h.head(), head + 1);
     let (label, ops) = last_ops(&mut s.h);
-    assert_eq!(label, "Page properties");
+    assert_eq!(label, "Page properties: 100");
     assert!(matches!(ops.as_slice(), [Op::ModifyPage { id, before, after }] if *id == s.supply && before.change(after).number));
     assert!(frame_texts(&mut s.h, s.supply).iter().any(|t| t == "100"));
     assert_eq!(text_on(&mut s.h, s.field), "100/F3", "the other end names the new number");
@@ -296,7 +296,7 @@ fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
     assert_eq!(v["rev"], "A");
     assert_eq!(s.h.head(), at + 1);
     let (label, ops) = last_ops(&mut s.h);
-    assert_eq!(label, "Issue Rev A");
+    assert_eq!(label, "Issue Rev A: First issue");
     assert!(
         ops.iter().any(
             |o| matches!(o, Op::NameVersion { name, at: a, .. } if *name == ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 }) && *a == at)

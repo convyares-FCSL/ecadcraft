@@ -504,6 +504,14 @@ pub(crate) fn taken_from(doc: &Document, n: NetKey) -> (Option<WireFrom>, BTreeS
 }
 
 impl WireFrom {
+    /// The potential it names; none for a value set by hand.
+    pub fn potential(self) -> Option<PotentialId> {
+        match self {
+            WireFrom::Hand => None,
+            WireFrom::Potential(id) | WireFrom::FedBy(id) => Some(id),
+        }
+    }
+
     /// `value` as shown, with where it comes from when that is not the wire itself: `2.5 (from L1, which feeds it)`.
     pub(crate) fn said(self, doc: &Document, value: String) -> crate::checks::Sentence {
         use crate::checks::Sentence;
@@ -517,17 +525,24 @@ impl WireFrom {
 
     /// The row of the potential it names; none for a value set by hand.
     fn row(self, doc: &Document) -> Option<&ecad_model::connectivity::wiring::PotentialDef> {
-        match self {
-            WireFrom::Hand => None,
-            WireFrom::Potential(id) | WireFrom::FedBy(id) => doc.settings().wiring.by_id(id),
-        }
+        doc.settings().wiring.by_id(self.potential()?)
     }
 }
 
 impl WireDraws {
     /// For the wires of `doc`, so a loop over many (a page, a report, the checks) builds this once and asks it per wire.
     pub fn new(doc: &Document) -> Self {
-        WireDraws { label_shows: crate::defaults::wires::label_shows(doc), nets: Mutex::default() }
+        WireDraws::of(doc, BTreeMap::new())
+    }
+
+    /// As [`WireDraws::new`], where `nets` is known to take from.
+    pub(crate) fn of(doc: &Document, nets: BTreeMap<NetKey, Option<WireFrom>>) -> Self {
+        WireDraws { label_shows: crate::defaults::wires::label_shows(doc), nets: Mutex::new(nets) }
+    }
+
+    /// Where wire `c` takes from what is not set by hand on it.
+    pub fn given(&self, doc: &Document, c: WireId) -> Option<WireFrom> {
+        self.of_net(doc, doc.connectivity().net_of_conductor(c)?)
     }
 
     /// Where the wires of net `n` take what is not set by hand ([`taken_from`]).
@@ -543,10 +558,7 @@ impl WireDraws {
 
     /// The potential wire `c` takes its type, colour and size from when it has none of its own.
     pub(crate) fn potential_of(&self, doc: &Document, c: WireId) -> Option<PotentialId> {
-        match self.of_net(doc, doc.connectivity().net_of_conductor(c)?)? {
-            WireFrom::Hand => None,
-            WireFrom::Potential(id) | WireFrom::FedBy(id) => Some(id),
-        }
+        self.given(doc, c)?.potential()
     }
 
     /// The wire type of conductor `c` and where it came from.
@@ -576,7 +588,7 @@ impl WireDraws {
         let (wire_type, from) = self.wire_type(doc, c);
         let wire = doc.wires().get(&c);
         let core = !doc.cables_of(c).is_empty();
-        let given = doc.connectivity().net_of_conductor(c).and_then(|n| self.of_net(doc, n));
+        let given = self.given(doc, c);
         let row = given.and_then(|g| g.row(doc));
         // A core takes the look of its potential's lines, and nothing else of it.
         let wired = row.zip(given).filter(|_| !core);

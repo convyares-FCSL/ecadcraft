@@ -35,6 +35,12 @@ fn pairs(h: &mut H, devices: &[DeviceId]) -> Vec<(usize, usize)> {
     out.into_iter().map(|(_, _, p)| p).collect()
 }
 
+/// What is picked to move symbol `rep` of `page`.
+fn handles_of(h: &mut H, page: PageId, rep: RepresentationId) -> Vec<Value> {
+    let items = h.doc().representations()[&rep].items.clone();
+    items.into_iter().map(|i| json!(h.handle_of(page, i).hex())).collect()
+}
+
 /// Three coils, each under an arrow of one name.
 fn three_arrows(seed: u64) -> (H, [DeviceId; 3], [RepresentationId; 3]) {
     let mut h = H::numbered(seed);
@@ -57,6 +63,40 @@ fn an_arrow_slid_along_its_wire_changes_no_wire() {
     assert_eq!(wires(&mut h), before, "lower than the two beside it");
     h.run("scoot", json!({"representations": [arrows[0].hex()], "by": 5})).unwrap();
     assert_eq!(wires(&mut h), before, "and back");
+    h.check();
+}
+
+/// **Grab** and **Move** take the wire on an arrow along, as they do a symbol's: Grab draws it again with square corners.
+#[test]
+fn an_arrow_grabbed_or_moved_takes_its_wire_along() {
+    let (mut h, _, arrows) = three_arrows(0x3205);
+    let page = h.first_page();
+    let before = wires(&mut h);
+    let handles = handles_of(&mut h, page, arrows[0]);
+    // Where the arrow's point is, and the line that ends there.
+    let line_of = |h: &mut H| {
+        let doc = h.doc();
+        let (t, at) = ecad_model::connectivity::derive::shown_by(&doc, &doc.representations()[&arrows[0]])[0];
+        let r = doc.routes_at(t).next().unwrap();
+        (at, doc.routes()[&r].points.clone())
+    };
+    for command in ["grab", "move"] {
+        let (from, was) = line_of(&mut h);
+        for (dx, dy) in [(10.0, 5.0), (-10.0, -5.0)] {
+            h.run(command, json!({"handles": handles, "delta": [dx, dy]})).unwrap();
+            let (at, points) = line_of(&mut h);
+            assert!(points.first().is_some_and(|p| p.near(at, 1e-6)) || points.last().is_some_and(|p| p.near(at, 1e-6)), "{command}: {points:?}");
+            assert_eq!(wires(&mut h), before, "{command}");
+            if dx > 0.0 {
+                assert!(at.near(Pt::new(from.x + dx, from.y + dy), 1e-6), "{command}: {at:?}");
+                let square = points.windows(2).all(|p| (p[0].x - p[1].x).abs() < 1e-6 || (p[0].y - p[1].y).abs() < 1e-6);
+                assert_eq!(square, command == "grab", "{command}: {points:?}");
+            }
+        }
+        assert_eq!(line_of(&mut h), (from, was), "{command}: and back");
+        h.run("undo", json!({})).unwrap();
+        h.run("undo", json!({})).unwrap();
+    }
     h.check();
 }
 
@@ -221,13 +261,12 @@ fn moves_at_random_change_no_wire_while_the_lines_meet_the_same() {
             let doc = h.doc();
             let Some(on) = doc.representations().get(&rep).map(|r| r.page) else { continue };
             h.activate(on);
-            // An arrow is slid: Grab and Move leave its wire's end where it was.
             let arrow = matches!(doc.representations()[&rep].subject, Subject::Aid(_));
-            let handles: Vec<Value> = doc.representations()[&rep].items.iter().map(|i| json!(h.handle_of(on, *i).hex())).collect();
+            let handles = handles_of(&mut h, on, rep);
             let at = ecad_electrical::devices::tags::rep_definition(&doc, &doc.representations()[&rep]).map(|(_, p)| p.origin).unwrap();
             let by = |n: u64| (n as f64 - 4.0) * 5.0;
             let (dx, dy) = (by(pick(9)), by(pick(9)));
-            let (command, params) = match pick(if arrow { 2 } else { 8 }) {
+            let (command, params) = match pick(if arrow { 5 } else { 8 }) {
                 0 | 1 => ("scoot", json!({"representations": [rep.hex()], "by": dy})),
                 2 | 3 => ("grab", json!({"handles": handles, "delta": [dx, dy]})),
                 4 => ("move", json!({"handles": handles, "delta": [dx, dy]})),

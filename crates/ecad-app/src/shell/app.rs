@@ -955,7 +955,6 @@ impl App {
         let Some(p) = self.project.clone() else { return };
         let Ok(branch) = p.read(&mut self.cad.session, |p, _| ecad_engine::history::current(p)) else { return };
         self.open_card(crate::shell::cards::Card::History);
-        self.panel.history.steps_open = true;
         self.panel.history.selected = Some(crate::history::panel::Sel { branch, seq, kind: ecad_file::history::NodeKind::Fork, name: None });
     }
 

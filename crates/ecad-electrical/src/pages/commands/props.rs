@@ -640,6 +640,7 @@ impl Generic for Revision {
         if ops.is_empty() {
             return Ok(Outcome::answer(RevisionReply { changed: false, pending_rev: revisions::pending_rev(doc) }));
         }
-        Ok(Outcome::edit_then("Revision", ops, |doc| RevisionReply { changed: true, pending_rev: revisions::pending_rev(doc) }))
+        let label = revisions::step_words(doc, &f.standard, &ops);
+        Ok(Outcome::edit_then(label, ops, |doc| RevisionReply { changed: true, pending_rev: revisions::pending_rev(doc) }))
     }
 }

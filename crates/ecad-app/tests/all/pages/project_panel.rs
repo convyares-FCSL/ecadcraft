@@ -424,7 +424,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     assert!(h.state().dialogs.new_page.is_none());
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "New page");
+    assert_eq!(label, "New page: 4");
     assert!(matches!(ops.as_slice(), [Op::AddPage { page, index: 3, .. }] if page.title == "Schematic"), "{ops:?}");
     let new = active(&mut h).unwrap();
     assert_eq!(new, doc(&mut h).page_order()[3], "the new page is shown at once");
@@ -455,7 +455,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     key(&mut h, Key::Enter, Modifiers::NONE);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "Rename page");
+    assert_eq!(label, "Rename page: 3");
     assert!(matches!(ops.as_slice(), [Op::ModifyPage { id, after, .. }] if *id == spare && after.title == "Spare 2"), "{ops:?}");
     assert!(h.query_by_label("Page 3: Spare 2").is_some());
     ok(&mut h, "u");
@@ -498,7 +498,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "Move page");
+    assert_eq!(label, "Move page: 3");
     assert!(matches!(ops.as_slice(), [Op::RemovePage { id, index: 2, .. }, Op::AddPage { index: 0, .. }] if *id == spare), "{ops:?}");
     assert_eq!(titles(&mut h), ["Spare", "Supply", "Field", "Schematic"]);
     // Page numbers are stored: the move changes no reference text.
@@ -877,7 +877,7 @@ fn devices_tab_edits_a_property_in_one_transaction() {
     h.run_steps(2);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let (label, ops) = last_ops(&mut h);
-    assert_eq!(label, "Set property");
+    assert_eq!(label, "Set property: -K01");
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { after, .. }] if after.get("description") == Some("Main contactor")), "{ops:?}");
     assert!(h.query_by_label("Device -K01: Main contactor").is_some(), "the list follows");
     assert!(h.state().cad.cmd.buffer.is_empty() && h.state().cad.session.running.is_none(), "Enter stayed in the field");
