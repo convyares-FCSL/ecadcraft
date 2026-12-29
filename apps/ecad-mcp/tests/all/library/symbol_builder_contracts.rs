@@ -1,5 +1,5 @@
 //! Symbol builder through MCP: `symbolnew`,
-//! `symboledit`, `symbolupdate` and `makesymbol` each record one transaction by
+//! `symboledit`, `symbolupdate`, `symboldelete` and `makesymbol` each record one transaction by
 //! `Author::Agent(<client>)` with the expected ops, and are refused with writes off with the head
 //! unchanged; `symbolimpact` reads only and is allowed with writes off.
 
@@ -81,6 +81,28 @@ fn symbol_commands_by_the_agent() {
     assert_eq!(ops.iter().filter(|o| matches!(o, Op::CreateDevice { .. })).count(), 1);
 }
 
+/// Every version goes in one step. One that is used stays, and the refusal says where it is used.
+#[test]
+fn a_symbol_nothing_uses_is_deleted_by_the_agent() {
+    use crate::common::as_reply;
+    use ecad_electrical::symbols::builder::SymbolDeleted;
+    let mut c = writer(WRITER_SEED);
+    let v = c.exec("symbolnew", float(json!({})));
+    let placed = c.exec("place", json!({"symbol": "float1", "at": [100, 100]}));
+    let n = c.log().len();
+    let why = c.refused("execute", json!({"command": "symboldelete", "params": {"lineage": v["lineage"]}}));
+    assert!(why.contains("Float switch is used by -B01 (page 1)"), "{why}");
+    assert_eq!(c.log().len(), n, "a refusal records nothing");
+
+    assert_eq!(placed["tag"], "-B01");
+    c.exec("undo", json!({}));
+    let n = c.log().len();
+    let gone: SymbolDeleted = as_reply(c.exec("symboldelete", json!({"lineage": v["lineage"]})));
+    assert_eq!(gone.version.key.as_deref(), Some("float1"));
+    let ops = assert_one_by_agent(&mut c, n, "write").ops;
+    assert!(matches!(ops.as_slice(), [Op::RemoveDefinition { .. }]), "{ops:?}");
+}
+
 fn line_handles(c: &mut Client) -> Vec<String> {
     let r = c.exec("entities", json!({"type": "line"}));
     r["entities"].as_array().into_iter().flatten().filter_map(|e| e["handle"].as_str().map(str::to_string)).collect()
@@ -94,6 +116,7 @@ fn writes_off_refuses_symbol_writes_and_allows_the_impact() {
         ("symbolnew", float(json!({}))),
         ("symboledit", float(json!({"definition": "00", "update": "all"}))),
         ("symbolupdate", json!({"lineage": "00"})),
+        ("symboldelete", json!({"lineage": "00"})),
         ("makesymbol", json!({"handles": [], "name": "x", "key": "x"})),
     ] {
         let m = r.refused("execute", json!({"command": cmd, "params": params}));
@@ -137,5 +160,5 @@ fn the_symbol_replies_read_as_their_types() {
 
 #[test]
 fn describe_command_shows_the_symbol_commands() {
-    crate::common::assert_described(&["symbolnew", "symboledit", "symbolimpact", "symbolupdate", "makesymbol"]);
+    crate::common::assert_described(&["symbolnew", "symboledit", "symbolimpact", "symbolupdate", "symboldelete", "makesymbol"]);
 }

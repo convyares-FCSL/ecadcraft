@@ -80,7 +80,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let before = head(&mut h);
     type_into(&mut h, "ecad.props.page.number", "100");
     assert_eq!(head(&mut h), before + 1, "one transaction");
-    assert_eq!(last_label(&mut h), "Page properties");
+    assert_eq!(last_label(&mut h), "Page properties: 100");
     let references = ecad_electrical::references::cables::markers_on_page(&doc(&mut h), field, &ecad_engine::styles::draw::LOOK);
     assert_eq!(references.first().map(|m| m.text.as_str()), Some("100/F2"));
     // A refusal keeps the field and says why; nothing recorded.
@@ -218,7 +218,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     crate::pages::project_panel::brought(&mut h, "ecad.revisions.issue", "Issue");
     assert_eq!(head(&mut h), before + 3);
     let (label, ops) = crate::pages::project_panel::last_ops(&mut h);
-    assert_eq!(label, "Issue Rev 1");
+    assert_eq!(label, "Issue Rev 1: First issue");
     assert!(
         ops.iter().any(|o| matches!(o, Op::NameVersion { name, .. } if *name == ecad_model::PointName::Revision(ecad_model::Rev { stage: 0, n: 1 })))
     );

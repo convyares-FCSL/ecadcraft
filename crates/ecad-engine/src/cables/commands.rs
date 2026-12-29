@@ -165,7 +165,7 @@ impl Command for Cableslash {
                 SlashTarget::New => {
                     let style = plain_style(p);
                     let plan = rules::slash_new(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, from, to, &found, &said)?;
-                    p.apply_edit(pg, "cableslash", "Cable slash", plan.ops)?;
+                    p.apply_edit(pg, "cableslash", "Cable", plan.ops)?;
                     Ok(CableslashReply::New {
                         cable: plan.cable,
                         item: plan.item,
@@ -658,7 +658,7 @@ pub(crate) fn run_slash_assign(
 ) -> Result<CableslashReply, CmdError> {
     let style = crate::commands::plain_style(p);
     let plan = ecad_electrical::cables::commands::draw::plan_slash_assign(p.ledger.document(), &mut p.ids, page, style, k, from, to, found)?;
-    p.apply_edit(pg, "cableslash", "Cable slash", plan.ops)?;
+    p.apply_edit(pg, "cableslash", "Cable", plan.ops)?;
     Ok(CableslashReply::Assigned {
         cable: k,
         item: plan.item,

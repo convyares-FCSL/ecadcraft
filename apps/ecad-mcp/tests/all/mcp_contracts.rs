@@ -515,7 +515,7 @@ fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
         assert!(!c.s.writes());
         let h = c.ok("ecad_history", json!({}));
         let last = h["transactions"].as_array().unwrap().last().unwrap().clone();
-        assert_eq!(last["label"], json!("Wire"), "{h}");
+        assert_eq!(last["label"], json!("Wire on page 1"), "{h}");
         assert_eq!(last["author"], json!(format!("agent {AGENT}")));
         assert_eq!(c.exec("project", json!({}))["wires"], json!(1));
         c.exec("ecadinspect", json!({}));
@@ -946,7 +946,7 @@ fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
         assert_eq!((&a.label, &a.ops), (&b.label, &b.ops), "seq {}", a.seq);
         assert_eq!(a.author, Author::Agent(AGENT.into()));
     }
-    assert_eq!(agent.last().unwrap().label, "Set tag");
+    assert_eq!(agent.last().unwrap().label, "Set tag: -K05");
 
     // A duplicate tag is refused, naming the device and the ways forward; nothing is written.
     let other = c.exec("place", json!({"symbol": "coil", "at": [0, 60]}));
@@ -1265,11 +1265,14 @@ fn oops_trim_and_classic_array_from_an_agent_are_recorded_or_refused() {
     c.exec("oops", json!({}));
     let log = c.log();
     assert_eq!(log.len(), n + 1);
-    assert_eq!((log.last().unwrap().label.as_str(), &log.last().unwrap().author), ("OOPS", &Author::Agent(AGENT.into())));
+    assert_eq!((log.last().unwrap().label.as_str(), &log.last().unwrap().author), ("Bring back erased on page 1", &Author::Agent(AGENT.into())));
     // ARRAY of the line: one transaction, the agent's.
     c.exec("array", json!({"handles": line, "rows": 2, "cols": 1, "rowSpacing": 10}));
     let log = c.log();
-    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 2, "ARRAY", &Author::Agent(AGENT.into())));
+    assert_eq!(
+        (log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author),
+        (n + 2, "Array on page 1", &Author::Agent(AGENT.into()))
+    );
     // TRIM through the wire's middle, between two cutting edges, leaves a line at each side: one transaction, and one undo.
     let before = page_handles(&mut c);
     c.exec("line", json!({"points": [[20, -5], [20, 20]]}));
@@ -1278,7 +1281,7 @@ fn oops_trim_and_classic_array_from_an_agent_are_recorded_or_refused() {
     let (doc, n) = (c.doc(), c.log().len());
     c.exec("trim", json!({"handle": wire[0], "pick": [30, 0], "edges": edges}));
     let log = c.log();
-    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 1, "TRIM", &Author::Agent(AGENT.into())));
+    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 1, "Trim on page 1", &Author::Agent(AGENT.into())));
     assert_eq!(c.doc().routes().len(), doc.routes().len() + 1);
     c.exec("u", json!({}));
     assert_eq!(c.doc(), doc);

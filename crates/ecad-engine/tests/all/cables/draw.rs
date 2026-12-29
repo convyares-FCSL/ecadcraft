@@ -208,7 +208,7 @@ fn json_core_label_is_one_transaction_of_one_modify_cable() {
     assert_eq!(r, json!({"cable": f.c1.hex(), "wire": f.wires[0].hex(), "index": 0, "core": "1", "changed": true, "form": "one"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
-    assert_eq!(t.label, "Core label");
+    assert_eq!(t.label, "Core label: -C01");
     let mut expect = before.clone();
     expect.edit_parts(|parts| {
         parts.cables.get_mut(&f.c1).unwrap().cores[0].label = ecad_model::CoreLabel::new("1").ok();
@@ -366,7 +366,7 @@ fn batch_cores_are_one_transaction_in_member_order() {
     assert_eq!(r, json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"], "changed": true, "form": "all"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
-    assert_eq!(t.label, "Core labels");
+    assert_eq!(t.label, "Core labels: -C01");
     // One ModifyCable whose cores keep their order and places; only the labels change.
     let [Op::ModifyCable { id, before, after }] = t.ops.as_slice() else { panic!("{:?}", t.ops) };
     assert_eq!(*id, f.c1);
@@ -802,7 +802,7 @@ fn cablefan_moves_the_join_along_the_spine() {
     assert_eq!(r, json!({"cable": k, "end": "A", "at": [22.5, 11.0], "changed": true}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
-    assert_eq!(t.label, "Cable join");
+    assert_eq!(t.label, "Cable join: -C01");
     assert!(matches!(t.ops.as_slice(), [Op::AddItem { .. }, Op::LinkRepresentation { .. }]), "{:?}", t.ops);
     let fan1 = fan(&mut f.h, f.page, f.c1);
     assert!(near(join_of(&fan1, true), Pt::new(22.5, 11.0)));

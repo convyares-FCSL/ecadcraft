@@ -391,6 +391,8 @@ pub struct ShellState {
     pub tool_card: crate::shell::tool_card::Kept,
     /// The person's favourite symbols, in every project, in the order they were added.
     pub favourites: Vec<ecad_model::naming::prefix::SymbolId>,
+    /// The headings folded in Library ▸ Symbols.
+    pub library_folded: std::collections::BTreeSet<crate::shell::symbol_library::Heading>,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -506,6 +508,7 @@ impl Default for ShellState {
             terminal: Default::default(),
             tool_card: Default::default(),
             favourites: Vec::new(),
+            library_folded: std::collections::BTreeSet::new(),
             bar_drag: None,
             companion: None,
             text_panel: false,

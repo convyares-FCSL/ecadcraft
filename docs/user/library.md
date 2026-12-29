@@ -17,11 +17,15 @@ placed, so a project never depends on a library file.
 - **Source**, beside the search, shows All, the Built-in symbols or the Project's own.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
   built-in**, read-only, and **This project**). A category counts and shows the project's symbols of that kind with the built-in
-  ones, the project's first; **This project** shows all the project's own. Tiles are grouped under their category; hover a
-  tile for its connection points and text slots.
+  ones, the project's first; **This project** shows all the project's own. Hover a tile for its connection points and text slots.
+- **Groups:** the tiles stand under a heading for each category. A click on a heading folds or opens it, and what you fold stays
+  folded the next time, in every project. What a search finds, and the one category picked at the left, are always open.
+- **Right-click** a symbol for the same menu as in [the Symbol library panel](#the-symbol-library-panel), and a heading for
+  **New symbol** in that group, **Fold all** and **Open all**.
 - **Properties** on the right opens on the picked symbol and shows it: its picture, its name, what it is and where it comes
   from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
-  project**. A draft shows **Resume** and **Discard** there. **Show in Library**, on a right-click in the Symbol library
+  project**: the pages of a reference arrow or a cable's mark, and for any other where to find its devices. The picture names each text
+  slot where there is room for the name. A draft shows **Resume** and **Discard** there. **Show in Library**, on a right-click in the Symbol library
   panel, opens Library on that symbol.
 
 **Parts** lists the parts this project uses, read from its devices and enclosures: manufacturer, part
@@ -55,7 +59,11 @@ The **Symbol library** panel, on the left of a page, is the quick way to a symbo
 | **Edit in the symbol builder** | Opens it to edit. A built-in symbol is the same in every project, so this is greyed on one: copy it and edit the copy |
 | **New symbol from this…** | Opens the symbol builder on a new symbol that starts as this one. Give it a key and save |
 | **Copy to this project** | Makes a built-in symbol one of the project's own at once, named "… (copy)", with a free key such as `coil-2` |
-| **Show in Library** | Opens Library on it, in its group |
+| **Show in Library** | Opens Library on it, in its group. In Library itself it is not listed |
+| **Delete** | Deletes one of the project's own symbols, with its earlier versions. One that is used stays, and ECAD names the devices and arrows that use it, with their pages. **Undo** brings a deleted symbol back |
+
+**Right-click** a heading for **New symbol**, which opens the symbol builder on an empty symbol of that group, **Fold all** and
+**Open all**.
 
 Some built-in symbols cannot be copied: most terminals, whose connection points are off the grid a project's symbol keeps to, a
 channel's terminal, the reference arrows and a cable's marks. ECAD says why and changes nothing.
@@ -196,6 +204,7 @@ and built-ins you edited into project symbols, are not touched: update those wit
 | `symboledit {definition, …, update: all \| selected \| none \| new, copies?}` | A new version, and the chosen placed copies updated |
 | `symbolimpact {definition, …}` | Read only: every placed copy, what changes and whether it clashes |
 | `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
+| `symboldelete {lineage}` | Deletes a project symbol with all its versions; refused, naming what uses it, while it is used |
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 

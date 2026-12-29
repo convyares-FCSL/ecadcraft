@@ -266,6 +266,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::symbols::builder::Symboledit>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolimpact>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolupdate>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symboldelete>(),
     Entry::of::<ecad_electrical::symbols::starter_update::Starterupdate>(),
     Entry::of::<ecad_electrical::cables::cable_marks::Cablemark>().interactive(crate::cables::interact::mark::cablemark),
 ];
@@ -287,7 +288,7 @@ fn base_specs() -> Vec<CommandSpec> {
         CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
             .interactive(crate::wires::interact::potentialline)
             .noundo(),
-        CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
+        CommandSpec::new("cableslash", "Cable", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
             .interactive(crate::cables::interact::slash::cableslash)
             .noundo(),
         CommandSpec::new("cableview", "Cable View", crate::commands::input::typed::<crate::cables::commands::Cableview>)

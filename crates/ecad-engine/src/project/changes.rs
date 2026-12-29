@@ -415,7 +415,8 @@ impl Project {
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
         let last = self.extending(true);
-        self.ledger.trial(label, &ops, ecad_electrical::commands::run::passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
+        let label = ecad_electrical::commands::step_words::with_what(self.ledger.document(), label, &ops);
+        self.ledger.trial(&label, &ops, ecad_electrical::commands::run::passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -468,6 +469,12 @@ impl Project {
         // Any other edit is a Leave of the conflicts waiting.
         self.conflicts.clear();
         let ops = self.prepared(pg, ops)?;
+        // A Restore and a merge say what they are.
+        let label = match kind {
+            ecad_model::TxKind::Edit => ecad_electrical::commands::step_words::with_what(self.ledger.document(), label, &ops),
+            _ => label.to_string(),
+        };
+        let label = label.as_str();
         #[cfg(feature = "fault-injection")]
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();

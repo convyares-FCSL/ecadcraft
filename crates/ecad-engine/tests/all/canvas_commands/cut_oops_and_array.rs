@@ -106,7 +106,7 @@ fn trim_and_break_of_plain_drawing_keep_the_handle_and_its_item() {
         let handles = r.unwrap()["handles"].clone();
         assert_eq!(handles[0], json!(plain.hex()), "{cmd}: the object keeps its handle");
         assert_eq!(h.head(), head + 1, "{cmd}: one transaction");
-        assert_eq!(last_tx(&mut h), (cmd.to_ascii_uppercase(), vec!["ModifyItem", "AddItem"]), "{cmd}");
+        assert_eq!(last_tx(&mut h), (format!("{} on page 1", if cmd == "trim" { "Trim" } else { "Break" }), vec!["ModifyItem", "AddItem"]), "{cmd}");
         assert!(
             matches!(h.mapped(page, plain), Some(ecad_engine::project::Mapped::Item(id)) if id == item),
             "{cmd}: the kept piece is the same item"
@@ -129,7 +129,7 @@ fn oops_brings_back_plain_drawing_as_one_transaction() {
     let r = h.run("oops", json!({})).unwrap();
     assert_eq!(r["restored"], json!(1));
     assert_eq!(h.head(), head + 1);
-    assert_eq!(last_tx(&mut h), ("OOPS".into(), vec!["AddItem"]));
+    assert_eq!(last_tx(&mut h), ("Bring back erased on page 1".into(), vec!["AddItem"]));
     assert!(matches!(h.mapped(page, plain), Some(ecad_engine::project::Mapped::Item(_))), "back with its handle, as an item");
     // The same geometry as before the erase.
     let items = |d: &ecad_model::Document| {
@@ -239,7 +239,7 @@ fn array_copies_are_recorded_as_copies() {
         h.run("array", p).unwrap();
         assert_eq!(h.head(), head + 1, "{what}: one transaction");
         let (label, ops) = last_tx(&mut h);
-        assert_eq!(label, "ARRAY", "{what}");
+        assert_eq!(label, "Array on page 1", "{what}");
         for e in expect {
             assert!(ops.contains(e), "{what}: {ops:?}");
         }

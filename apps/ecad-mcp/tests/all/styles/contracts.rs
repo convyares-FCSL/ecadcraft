@@ -23,7 +23,7 @@ fn one_undoable(c: &mut Client, command: &str, params: serde_json::Value, label:
     assert_eq!(log.len(), n + 1, "{command}: one transaction");
     let t = log.last().unwrap();
     assert_eq!(t.author, Author::Agent(AGENT.into()), "{command}");
-    assert_eq!(t.label, label, "{command}");
+    assert!(t.label == label || ecad_electrical::commands::step_words::words_of(&t.label) == label, "{command}: {}", t.label);
     let after = c.doc();
     c.exec("undo", json!({}));
     assert_eq!(c.doc(), before, "{command}: one undo restores the document");
