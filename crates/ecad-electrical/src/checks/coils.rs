@@ -109,7 +109,7 @@ pub(super) fn second_coil(places: &mut Places<'_>, c: DeviceId) -> Option<Check>
         page: Some(first.page),
         at: anchor(doc, first),
         object: Object::Device(c),
-        said: Sentence::new("{who} has its coil drawn {n} times ({places}): is one of them another device's?")
+        said: Sentence::new("{who} has its coil drawn {n} times ({places}): one may be another device's")
             .with("who", Fill::own(crate::devices::tags::tag_words(doc, c)))
             .with("n", all.len())
             .with("places", Fill::names(all.iter().map(|h| About::Symbol(*h)), where_all.join(", "))),

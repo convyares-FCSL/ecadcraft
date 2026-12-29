@@ -200,7 +200,7 @@ reversing contactor in one body, drawn as A1–A2 and B1–B2.
 neither is the additional one: that is [A device with two heads](#a-device-with-two-heads).
 
 **Fine.** -K05 with its coil at 101/B3. **Not fine.** A coil at 107/C2 given the tag -K05 too: `-K05 has its coil drawn 2 times (101/B3,
-107/C2): is one of them another device's?`.
+107/C2): one may be another device's`.
 
 **To put it right.** Give the second coil a tag of its own, or delete the one that is a repeat. When the device truly has two coils, or its
 coil is shown again on purpose, **Ignore** the row and say why: it stays ignored until another coil is drawn.

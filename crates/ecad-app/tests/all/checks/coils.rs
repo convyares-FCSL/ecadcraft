@@ -94,7 +94,7 @@ fn a_second_coil_under_one_tag_is_a_row_until_it_is_taken_away_or_said_to_be_rig
     assert_eq!(again["additional"], json!(true));
     let rows = d.rows(Kind::SecondCoil);
     assert!(
-        matches!(rows.as_slice(), [r] if r.starts_with("-K86 has its coil drawn 2 times (") && r.ends_with("): is one of them another device's?")),
+        matches!(rows.as_slice(), [r] if r.starts_with("-K86 has its coil drawn 2 times (") && r.ends_with("): one may be another device's")),
         "{rows:?}"
     );
     let open = |d: &mut Drawn| d.run("checks", json!({"kinds": ["second-coil"], "limit": 10}))["checks"].as_array().unwrap().clone();
