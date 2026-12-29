@@ -257,6 +257,12 @@ Tool icons echo the schematic.
 | `icon.cloud` | Revision cloud | Scallops round a box (an action) |
 | `icon.eye` | Show or hide | An eye (an action) |
 | `icon.lock` | Locked | A closed padlock (a preview's bar) |
+| `icon.workspace_simulation` | Simulation workspace | A triangle in a ring |
+| `icon.play` | Play | A triangle (the ribbon) |
+| `icon.pause` | Pause | Two bars (the ribbon) |
+| `icon.step` | Step | A bar and a triangle (the ribbon) |
+| `icon.stop` | Stop | A square (the ribbon) |
+| `icon.flow` | Flow | An arrow head on a line (the ribbon) |
 | `icon.connector` | Connector | A socket's cup over a plug's pin, each on its lead (Place ▸ Connector) |
 | `icon.new_symbol` | New symbol | A symbol box on two leads, a plus at its top right (Library ▸ New symbol) |
 | `icon.connection_point` | Connection point | A hollow ring at a lead's end (the builder's C tool) |

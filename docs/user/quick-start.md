@@ -20,7 +20,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open projectâ€
   Settings), Undo and Redo, the project and page shown, **Search commands** (Ctrl+Space) for pages, tags, symbols and
   actions, and at the right agent access, the light and dark switch, **Settings** and **?** (help).
 - **Ribbon:** at its left the **Workspace** tile: click it to change between **Draw**, **Devices**, **Terminals**, **PLC**,
-  **Wiring**, **Panels**, **Calculations**, **Library** and **Release** (Ctrl+1 to Ctrl+9). Beside it are the workspace's
+  **Wiring**, **Panels**, **Calculations**, **Library**, **Release** (Ctrl+1 to Ctrl+9) and **Simulation**. Beside it are the workspace's
   tabs, in Draw **Schematic**, **Pages**, **Check** and **View**, and the buttons of the open tab in named groups. A group
   name with a small arrow opens a panel with the rest of the group.
 - **Left of the page:** the **Browser** (the pages), **Devices**, **Symbol library** and **History** panels.

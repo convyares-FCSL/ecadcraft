@@ -1,0 +1,6 @@
+//! The Simulation workspace on the demo project: the circuit worked by the mouse and by a test on its pages, and the pictures of it.
+
+mod live;
+mod pictures;
+mod script;
+mod stage;

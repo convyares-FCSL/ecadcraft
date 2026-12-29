@@ -1,0 +1,462 @@
+//! The **Simulation** workspace, **Live**: the project's pages with the circuit working on them. The trial itself is the engine's
+//! ([`ecad_engine::simulation`]); here is what a person sees of it and does to it.
+//!
+//! # Semantics
+//! - Entering the workspace starts nothing: **Run** does. Leaving it, closing the project or **Stop** ends the trial, and nothing of it
+//!   stays. While there is one the engine refuses every change of the project.
+//! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
+//!   selected and nothing is drawn.
+//! - The line over the page ([`bar`]) says what goes on; the right panel ([`panel`]) has **Operate** and **Watch** ([`lists`])
+//!   and a test built step by step ([`script`]).
+//! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
+//!   its clock.
+//! - What it shows, its lists and the supply a person gave are the window's own, never the project's.
+
+pub(crate) mod bar;
+pub mod lists;
+pub(crate) mod looks;
+pub(crate) mod mouse;
+pub(crate) mod paint;
+pub(crate) mod panel;
+mod ribbon;
+pub(crate) mod scene;
+pub mod script;
+mod sentence;
+mod steps;
+pub(crate) mod words;
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use ecad_electrical::circuits::simulation::model::Thing;
+use ecad_electrical::circuits::simulation::read::Assumed;
+use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
+use ecad_electrical::circuits::simulation::run::{Act, State};
+use ecad_engine::Project;
+use ecad_engine::simulation::{NotDone, Shows, Trial};
+use ecad_model::connectivity::supply::Supply;
+use ecad_model::palette::Color;
+use ecad_model::{PageId, PotentialId};
+use eframe::egui::{self, Rect};
+
+use crate::shell::Workspace;
+use crate::shell::app::App;
+
+/// The supply offered before a person has given one.
+pub(crate) const FIRST_SUPPLY: &str = "400/230 V 3~ 50 Hz";
+/// The name of the workspace, on what it refuses.
+const NAME: &str = "Simulation";
+/// How long a press lasts at least, in milliseconds of the circuit: longer than a contactor takes, so that a short click works it.
+const PRESS_MS: u64 = 60;
+/// From one picture to the next while something moves, while only the clock does, and while only what went wrong flashes.
+const MOVING: Duration = Duration::from_millis(33);
+const TICKING: Duration = Duration::from_millis(100);
+const FLASHING: Duration = Duration::from_millis(350);
+
+/// Something held down until the button of the mouse comes up.
+#[derive(Debug, Clone, Copy)]
+struct Held {
+    thing: Thing,
+    let_go: Act,
+    /// When it was pressed, on the clock of the circuit.
+    since_ms: u64,
+    released: bool,
+}
+
+/// What the window keeps of the trial shown.
+pub struct Simulation {
+    /// A trial was begun here and is there still.
+    is_on: bool,
+    /// The supply the trial was given.
+    supply: Option<Supply>,
+    /// What it was told of devices the drawing says nothing of.
+    kinds: Vec<GivenKind>,
+    /// Counts the trials.
+    serial: u64,
+    /// What is shown on the page, also for the next trial.
+    pub(crate) shows: Shows,
+    /// The window's time when the trial last went on, in seconds.
+    at: Option<f64>,
+    /// A click cuts a wire, or mends one.
+    pub(crate) is_cutting: bool,
+    held: Option<Held>,
+    /// The list under **Supply lost** is open.
+    sources: bool,
+    /// The list under **Speed** is open.
+    speeds: bool,
+    /// How many times as fast as real time it goes, also the next trial.
+    speed: f64,
+    pub(crate) mouse: mouse::Mouse,
+    pub(crate) bar: bar::Bar,
+    pub(crate) panel: panel::Panel,
+    pub(crate) script: script::Editor,
+    /// What was clicked on the page last.
+    last: Option<Thing>,
+    lists: lists::Lists,
+    scene: Option<scene::Scene>,
+    /// What the symbols of the page shown look like, and the trial and the page they are for.
+    looks: Option<((u64, PageId), looks::Looks)>,
+    /// The colour of each potential, and the trial and the sheet they are for.
+    colours: Option<((u64, &'static str), BTreeMap<PotentialId, Color>)>,
+    /// The drawing whose objects are left out of every pick.
+    left_out: Option<(u64, u64)>,
+    now: Now,
+}
+
+impl Default for Simulation {
+    fn default() -> Simulation {
+        Simulation {
+            is_on: false,
+            supply: None,
+            kinds: Vec::new(),
+            serial: 0,
+            shows: Shows::default(),
+            at: None,
+            is_cutting: false,
+            held: None,
+            sources: false,
+            speeds: false,
+            speed: 1.0,
+            mouse: Default::default(),
+            bar: Default::default(),
+            panel: Default::default(),
+            script: Default::default(),
+            last: None,
+            lists: Default::default(),
+            scene: None,
+            looks: None,
+            colours: None,
+            left_out: None,
+            now: Now::default(),
+        }
+    }
+}
+
+impl std::fmt::Debug for Simulation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("simulation").field("is_on", &self.is_on).field("is_cutting", &self.is_cutting).finish_non_exhaustive()
+    }
+}
+
+/// How the trial stands in this frame.
+#[derive(Debug, Clone, Default)]
+struct Now {
+    moved: Option<(u64, u64)>,
+    is_running: bool,
+    ms: u64,
+    is_faulty: bool,
+    /// A test works the circuit.
+    is_testing: bool,
+}
+
+impl App {
+    /// Whether Simulation shows a page, so that the page's own picking and tools rest.
+    pub(crate) fn simulation_shown(&self) -> bool {
+        self.shell.state.workspace == Workspace::Simulation
+    }
+
+    /// Whether a circuit is being tried.
+    pub fn is_simulating(&self) -> bool {
+        self.simulation.is_on
+    }
+
+    /// Reads the project and its trial. `None`: there is none.
+    pub(crate) fn trial<R>(&mut self, f: impl FnOnce(&Project, &Trial) -> R) -> Option<R> {
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| p.trial().map(|t| f(p, t))).ok()?
+    }
+
+    /// Works the trial of the project. It is what the window shows, never the design.
+    pub(crate) fn trial_mut<R>(&mut self, f: impl FnOnce(&mut Project) -> R) -> Option<R> {
+        let p = self.project.clone()?;
+        p.configure(&mut self.cad.session, f).ok()
+    }
+
+    /// Does something to the circuit, on the page shown.
+    pub(crate) fn simulate_act(&mut self, act: Act) {
+        if let Err(why) = self.try_act(act) {
+            self.refuse(crate::text::label(NAME), why.to_string(), None);
+        }
+    }
+
+    /// [`App::simulate_act`], for one that says itself why it was not done.
+    fn try_act(&mut self, act: Act) -> Result<(), NotDone> {
+        let page = self.panel.active;
+        self.trial_mut(|p| p.trial_mut().map(|t| t.act_on(act, page))).flatten().unwrap_or(Ok(()))
+    }
+
+    /// Holds `thing` by `press` until the button of the mouse comes up; a `tap` lets go by itself.
+    pub(crate) fn simulate_hold(&mut self, thing: Thing, press: Act, let_go: Act, tap: bool) {
+        self.simulate_let_go();
+        if let Err(why) = self.try_act(press) {
+            self.refuse(crate::text::label(NAME), why.to_string(), None);
+            return;
+        }
+        let since_ms = self.trial(|_, t| t.run().now_ms()).unwrap_or(0);
+        self.simulation.held = Some(Held { thing, let_go, since_ms, released: tap });
+    }
+
+    fn simulate_let_go(&mut self) {
+        if let Some(held) = self.simulation.held.take() {
+            self.simulate_act(held.let_go);
+        }
+    }
+
+    /// Whether `thing` is held down now.
+    pub(crate) fn is_held(&self, thing: Thing) -> bool {
+        self.simulation.held.is_some_and(|h| h.thing == thing)
+    }
+
+    /// The trial's part of a frame, before anything is drawn: it ends where the workspace was left, and else its time goes on.
+    pub(crate) fn simulation_goes_on(&mut self, ctx: &egui::Context) {
+        let here = self.simulation_shown() && self.project_open();
+        self.simulation_picks_nothing(here);
+        if !here {
+            if self.simulation.is_on {
+                self.stop_simulation();
+            }
+            return;
+        }
+        let there = self.trial(|_, _| ()).is_some();
+        self.read_script();
+        if self.simulation.is_on && !there {
+            // The project ended it: another state of it is shown, or another project.
+            self.forget_simulation();
+        }
+        if !self.simulation.is_on {
+            return;
+        }
+        let window_s = ctx.input(|i| i.time);
+        let went_ms = self.simulation.at.replace(window_s).map_or(0.0, |was| (window_s - was) * 1000.0);
+        self.trial_mut(|p| p.trial_mut().map(|t| t.advance(went_ms)));
+        self.read_simulation();
+    }
+
+    /// Reads again what the line, the ribbon and the panel show, where something moved.
+    fn read_simulation(&mut self) {
+        let serial = self.simulation.serial;
+        let was = self.simulation.now.moved;
+        let read = self.trial(|p, t| {
+            let moved = Some((serial, t.moved()));
+            let news = (moved != was).then(|| (bar::Said::of(p, t), t.is_faulty(), t.outcome().cloned()));
+            (moved, t.is_running, t.run().now_ms(), t.is_testing(), news)
+        });
+        let Some((moved, is_running, ms, is_testing, news)) = read else { return };
+        if self.simulation.now.is_testing && !is_testing {
+            // What was refused for the test's sake is possible again.
+            let refusal = &mut self.shell.tools.intent.refusal;
+            refusal.take_if(|r| r.why == NotDone::TestRuns.to_string());
+        }
+        let now = &mut self.simulation.now;
+        (now.moved, now.is_running, now.ms, now.is_testing) = (moved, is_running, ms, is_testing);
+        if let Some((said, is_faulty, outcome)) = news {
+            now.is_faulty = is_faulty;
+            self.simulation.script.at = said.test.as_ref().and_then(bar::TestSaid::at);
+            self.simulation.bar.said = said;
+            if outcome.is_some() {
+                self.simulation.script.outcome = outcome;
+            }
+        }
+        let (page, view) = (self.panel.active, self.simulation_view());
+        let mut lists = std::mem::take(&mut self.simulation.lists);
+        self.trial_mut(|p| lists.refresh(p, serial, page, &view));
+        self.simulation.lists = lists;
+    }
+
+    /// While Simulation is shown a click on the page works the circuit: every object is left out of what the page view picks.
+    fn simulation_picks_nothing(&mut self, here: bool) {
+        if !here {
+            if self.simulation.left_out.take().is_some() {
+                self.cad.session.left_out.clear();
+                self.shell.filtered = None;
+            }
+            return;
+        }
+        let of = self.cad.session.state().ok().map(|st| (st.uid, st.revision));
+        if self.simulation.left_out == of {
+            return;
+        }
+        self.cad.session.left_out = self.cad.session.doc().map(|d| d.model.iter().map(|e| e.handle).collect()).unwrap_or_default();
+        self.cad.session.set_selection(Vec::new());
+        self.cad.canvas.hover = None;
+        self.simulation.left_out = of;
+    }
+
+    /// What a person keeps for the trials of this project.
+    pub(crate) fn simulation_view(&mut self) -> lists::View {
+        let Some(key) = self.project_key() else { return lists::View::default() };
+        self.shell.views.projects.get(&key).map(|v| v.simulation.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn keep_simulation_view(&mut self, change: impl FnOnce(&mut lists::View)) {
+        if let Some(key) = self.project_key() {
+            change(&mut self.shell.views.projects.entry(key).or_default().simulation);
+        }
+    }
+
+    /// Begins to try the circuit as it is drawn, with the supply a person gave for it, else that of the test that is open, and with what
+    /// this test says of devices.
+    fn start_simulation(&mut self, is_running: bool) {
+        let typed = self.simulation_view().supply;
+        let incoming = typed.and_then(|s| ecad_electrical::devices::supply::read(&s).ok());
+        self.start_simulation_with(is_running, incoming.or(self.simulation.script.script.setup.supply));
+    }
+
+    /// Begins to try the circuit with `incoming` where nothing feeds it. It is not kept for the next time.
+    fn start_simulation_with(&mut self, is_running: bool, incoming: Option<Supply>) {
+        let (shows, speed) = (self.simulation.shows, self.simulation.speed);
+        let kinds = self.simulation.script.script.setup.kinds.clone();
+        let begun = self.trial_mut(|p| {
+            p.start_trial_with(&Assumed { incoming }, &kinds).map(|t| {
+                t.is_running = is_running;
+                t.shows = shows;
+                t.set_speed(speed);
+            })
+        });
+        match begun {
+            Some(Ok(())) => {
+                self.forget_simulation();
+                self.simulation.is_on = true;
+                self.simulation.supply = incoming;
+                self.simulation.kinds = kinds;
+                self.simulation.serial += 1;
+                self.read_simulation();
+                self.check_script();
+            }
+            Some(Err(why)) => self.refuse(crate::text::label(NAME), why.to_string(), None),
+            None => {}
+        }
+    }
+
+    /// Ends the trial.
+    pub(crate) fn stop_simulation(&mut self) {
+        self.trial_mut(Project::stop_trial);
+        self.forget_simulation();
+    }
+
+    /// Drops what was kept of a trial that is no more.
+    fn forget_simulation(&mut self) {
+        let was = std::mem::take(&mut self.simulation);
+        self.simulation = Simulation {
+            serial: was.serial,
+            shows: was.shows,
+            speed: was.speed,
+            left_out: was.left_out,
+            panel: was.panel,
+            script: script::Editor { at: None, ..was.script },
+            ..Default::default()
+        };
+        self.simulation.bar.supply = was.bar.supply;
+    }
+
+    /// Escape in Simulation: closes what is open over the page, then ends cutting. Whether it did something.
+    pub(crate) fn simulation_escape(&mut self) -> bool {
+        self.simulation.mouse.close() || std::mem::take(&mut self.simulation.is_cutting)
+    }
+
+    /// The page of the trial, over the page drawn: what it shows, the mouse, and the line above it.
+    pub(crate) fn simulation_page(&mut self, ui: &mut egui::Ui, page_rect: Option<Rect>) {
+        if !self.simulation_shown() {
+            return;
+        }
+        // The page view took the press for a selection of its own.
+        self.cad.session.pending_window = None;
+        if self.simulation.is_on {
+            self.simulation_mouse(ui, page_rect);
+            self.release_held(ui.ctx());
+        }
+        let moves = self.paint_simulation(ui, page_rect);
+        self.simulation_line(ui);
+        if !self.simulation.is_on {
+            return;
+        }
+        let is_wrong = !self.simulation.bar.said.troubles.is_empty();
+        if self.simulation.now.is_running {
+            // A fast one, and a test, have something new in every picture.
+            let is_quick = moves || self.simulation.now.is_testing || self.simulation.speed > 1.0;
+            ui.ctx().request_repaint_after(if is_quick { MOVING } else { TICKING });
+        } else if is_wrong {
+            ui.ctx().request_repaint_after(FLASHING);
+        }
+    }
+
+    /// Lets go of what is held, once the button is up and the press has lasted.
+    fn release_held(&mut self, ctx: &egui::Context) {
+        let is_down = ctx.input(|i| i.pointer.primary_down() && i.focused);
+        let Some(held) = &mut self.simulation.held else { return };
+        held.released |= !is_down;
+        let due = held.released && self.simulation.now.ms >= held.since_ms + PRESS_MS;
+        if due {
+            self.simulate_let_go();
+            self.read_simulation();
+        }
+    }
+
+    /// Paints the trial on the page. Whether something moves there.
+    fn paint_simulation(&mut self, ui: &egui::Ui, page_rect: Option<Rect>) -> bool {
+        let (Some(page_rect), Some(page), true) = (page_rect, self.panel.active, self.simulation.is_on) else { return false };
+        let (Some(rect), Some(xf)) = (self.cad.canvas.rect, self.cad.canvas.xf) else { return false };
+        let Some(Some(picture)) = self.trial_mut(|p| p.trial_picture(page)) else { return false };
+        if self.simulation.looks.as_ref().is_none_or(|(of, _)| *of != (self.simulation.serial, page)) {
+            let read = self.trial(|p, t| looks::looks(p.ledger.document(), t.read(), page)).unwrap_or_default();
+            self.simulation.looks = Some(((self.simulation.serial, page), read));
+        }
+        let sheet = ecad_widgets::SHELL.page;
+        let key = (self.simulation.serial, sheet.word);
+        if self.simulation.colours.as_ref().is_none_or(|(k, _)| *k != key) {
+            let of = self.trial(|p, _| scene::colours(&p.trial_lines(), &p.trial_colours(sheet), sheet)).unwrap_or_default();
+            self.simulation.colours = Some((key, of));
+        }
+        let Ok(st) = self.cad.session.state() else { return false };
+        let font = paint::note_font(ui.ctx(), xf.scale);
+        let measure = |text: &str| {
+            let size = ui.painter().layout_no_wrap(text.to_string(), font.clone(), egui::Color32::PLACEHOLDER).size() + 2.0 * paint::NOTE_PAD;
+            [f64::from(size.x) / xf.scale, f64::from(size.y) / xf.scale]
+        };
+        let shows = self.simulation.shows;
+        let given = scene::Given {
+            page,
+            drawing: (&st.doc, st.uid, st.revision),
+            picture: &picture,
+            colours: self.simulation.colours.as_ref().map(|(_, c)| c).unwrap_or(&NO_COLOURS),
+            sheet,
+            potentials: shows.potentials,
+            figures: shows.figures,
+            scale: xf.scale,
+            measure: &measure,
+        };
+        let Some((_, looks)) = &self.simulation.looks else { return false };
+        let made = scene::Scene::of(self.simulation.scene.take(), &given);
+        let painter = ui.painter_at(rect.intersect(page_rect));
+        let now = paint::Moment { circuit_ms: self.simulation.now.ms, window_s: ui.ctx().input(|i| i.time), flow: shows.flow };
+        if let Some(at) = self.simulation.mouse.on_symbol(&picture) {
+            paint::outline(&painter, &xf, sheet, &at);
+        }
+        paint::paint(&painter, &xf, sheet, &made, (&picture, looks), now);
+        let flows = shows.flow && made.live.iter().any(|l| l.flow.is_some());
+        let turns = picture.symbols.iter().any(|s| matches!(s.state, State::Turning { .. }) || s.flashes || s.state == State::Jammed);
+        self.simulation.scene = Some(made);
+        flows || turns
+    }
+
+    /// Goes to where `place` says `what` is drawn: its page, and there only as far as it is out of sight.
+    pub(crate) fn go_to_simulated(&mut self, place: Option<(PageId, ecad_model::Pt)>) {
+        let Some((page, at)) = place else { return };
+        let is_here = self.panel.active == Some(page);
+        let sight = self.shell.slots.map(|s| s.clear());
+        let seen =
+            is_here && self.cad.canvas.xf.is_some_and(|xf| sight.is_some_and(|r| r.contains(xf.to_screen(ecad_canvas::geom::Vec2::new(at.x, at.y)))));
+        if !seen {
+            self.goto_place(page, at);
+        }
+        self.trial_mut(|p| p.display.goto_ring = Some((page, at, ecad_electrical::checks::Severity::Note)));
+    }
+
+    pub(crate) fn go_to_thing(&mut self, thing: Thing) {
+        let near = self.panel.active;
+        let place = self.trial(|p, _| p.trial_place(thing, near)).flatten();
+        self.go_to_simulated(place);
+    }
+}
+
+static NO_COLOURS: BTreeMap<PotentialId, Color> = BTreeMap::new();

@@ -29,7 +29,7 @@ pub mod next_symbol;
 pub mod placing;
 pub mod polarity;
 pub mod ratings;
-pub(crate) mod supply;
+pub mod supply;
 pub mod tags;
 pub mod text_place;
 pub mod texts;

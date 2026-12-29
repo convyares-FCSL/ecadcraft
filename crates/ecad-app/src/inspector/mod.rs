@@ -177,7 +177,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
 }
 
 /// A card's fields in `rect`, scrolled when the card is shorter than they are.
-fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
     crate::shell::in_rect(ui, rect, id, |ui| {
         egui::ScrollArea::vertical().id_salt("scroll").auto_shrink([false, false]).show(ui, fields);
     });

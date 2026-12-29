@@ -475,3 +475,38 @@ fn a_revision_a_merge_and_closing_end_it() {
     s.h.close_all();
     assert!(!project.is_attached(&s.h.s));
 }
+
+/// While a test runs a person can do nothing to the circuit. When it is over the faults it made are there, and can be mended.
+#[test]
+fn a_test_drives_the_circuit_shown_and_leaves_its_faults() {
+    use ecad_electrical::circuits::simulation::script::Script;
+    use ecad_engine::simulation::NotDone;
+    let mut s = Starter::started(0x5b);
+    let (motor, stop) = (s.part(s.motor), s.part(s.stop));
+    let name = s.h.p(|p| p.trial().unwrap().name(Thing::Part(motor)));
+    let text = format!(
+        r#"{{ "format": "ecad-test/1", "test": "faults", "steps": [ {{ "do": "fail", "what": "{name}", "fault": "burnt_out" }},
+            {{ "wait_ms": 100 }}, {{ "do": "lose", "what": "L1" }}, {{ "wait_ms": 100 }} ] }}"#
+    );
+    let script = Script::from_json(&text).unwrap();
+    s.act(Act::Press(stop));
+    s.wait(5);
+    s.h.cfg(|p| {
+        let trial = p.trial_mut().unwrap();
+        trial.begin_test(&script).unwrap();
+        trial.advance(50.0);
+        assert_eq!((trial.is_testing(), trial.test_step(), trial.run().now_ms()), (true, Some(1), 50), "it begins at time 0");
+        assert_eq!((trial.run().state(stop), trial.run().state(motor)), (Some(State::Off), Some(State::Broken)));
+        assert_eq!(trial.act(Act::Press(stop)), Err(NotDone::TestRuns));
+        trial.mend_all();
+        assert_eq!(trial.run().state(motor), Some(State::Broken));
+        trial.advance(500.0);
+        assert!(!trial.is_testing() && trial.outcome().unwrap().passed);
+        assert_eq!(trial.run().state(motor), Some(State::Broken), "it stands as the test left it");
+        assert!(trial.sources().iter().any(|(_, there)| !there));
+        trial.mend_all();
+        assert!(!trial.is_faulty() && trial.sources().iter().all(|(_, there)| *there));
+        assert_ne!(trial.run().state(motor), Some(State::Broken));
+        assert!(trial.outcome().is_none(), "a person went on by hand");
+    });
+}

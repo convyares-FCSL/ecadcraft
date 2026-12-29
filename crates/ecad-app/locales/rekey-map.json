@@ -684,6 +684,7 @@
   "Fixed": "devices.list.fixed",
   "Float switch": "library.details.float_switch",
   "Focus": "widgets.showcase.focus",
+  "Flow": "plc.offers.flow",
   "Folder": "devices.renumber_dialog.folder",
   "Folder name": "pages.project_panel.folder_name",
   "Folder {name}: {pages}": "pages.project_panel.folder_name_pages",

@@ -124,6 +124,7 @@ impl crate::shell::app::App {
         let press = ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary).then(|| i.pointer.interact_pos()).flatten());
         if let Some(at) = press
             && idle
+            && !self.simulation_shown()
             && self.shell.tools.wheel.is_none()
             && self.over_shown_page(&ctx, at)
         {
@@ -146,7 +147,10 @@ impl crate::shell::app::App {
     /// start its tool).
     fn search_ran(&mut self) {
         let Some(pick) = self.search.ran.take() else { return };
-        self.set_workspace(Workspace::Draw);
+        // A page is shown where the person is; anything else is Draw's.
+        if !(self.simulation_shown() && matches!(pick, crate::library::search::Pick::Page(_))) {
+            self.set_workspace(Workspace::Draw);
+        }
         match pick {
             crate::library::search::Pick::Page(pg) => {
                 self.shell.restore_view = true;

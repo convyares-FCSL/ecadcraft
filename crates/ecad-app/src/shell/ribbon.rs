@@ -292,8 +292,10 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
                 // Its tabs, as the ribbon names them (View is every workspace's, so it is left out).
                 let tabs: Vec<&str> = w.tabs().iter().filter(|t| **t != Tab::View).map(|t| tab_label(*t, *w, PageType::Schematic)).collect();
                 bar::text_at(ui, x, r.top() + 47.0, &tabs.join(" \u{b7} "), ui_type::SMALL, col(s.text_3));
-                let key = tr!("shell.ribbon.ctrl_n", n = (i + 1).to_string());
-                keycap(ui, pos2(r.right() - space::M, r.center().y), &key, true);
+                if crate::shell::keymap::entry(&format!("workspace.{}", i + 1)).is_some() {
+                    let key = tr!("shell.ribbon.ctrl_n", n = (i + 1).to_string());
+                    keycap(ui, pos2(r.right() - space::M, r.center().y), &key, true);
+                }
                 if resp.clicked() {
                     asks.push(Ask::Workspace(*w));
                     *open = false;
@@ -522,6 +524,9 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
             if g.buttons.iter().any(|b| b.run == SIDE_PANELS) {
                 t.panels_popup(ui, r);
             }
+            for b in g.buttons {
+                t.simulation_popup(ui, b.run, r);
+            }
         } else {
             let mut bx = area.left() + space::S;
             for b in on_ribbon(g, shown) {
@@ -529,7 +534,8 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
                 let was_open = (b.run == ACCESSORY && t.ribbon.accessories)
                     || (b.run == TO_POSITION && t.ribbon.fuses)
-                    || (b.run == SIDE_PANELS && t.ribbon.panels);
+                    || (b.run == SIDE_PANELS && t.ribbon.panels)
+                    || t.simulation_list_open(b.run);
                 if b.run == TO_POSITION {
                     t.show_fuse_terminals(ui, r);
                 }
@@ -539,6 +545,7 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
                 if b.run == SIDE_PANELS {
                     t.panels_popup(ui, r);
                 }
+                t.simulation_popup(ui, b.run, r);
                 // A click on Accessory or Panels while its menu is open only closes the menu.
                 if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|_| !was_open) {
                     asks.push(Ask::Run(run));
@@ -633,6 +640,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
         Run::Shell(ShellRun::TableGroup) => t.list_is_grouped(),
+        Run::Shell(ShellRun::Simulation(r)) => t.simulation_run_lit(r),
         Run::Shell(ShellRun::Library(r)) => t.library_run_lit(r),
         Run::Shell(ShellRun::Calc(c)) => t.dialogs.reports.as_ref().is_some_and(|r| match c {
             crate::commands::ribbon::CalcRun::Inrush => r.power.inrush,
@@ -992,6 +1000,7 @@ impl App {
             ShellRun::Parts(r) => self.parts_run_enabled(r),
             ShellRun::Terminals(r) => self.terminals_run_enabled(r),
             ShellRun::Structure(r) => self.structure_run_enabled(r),
+            ShellRun::Simulation(r) => need(open).and_then(|()| self.simulation_run_enabled(r)),
             ShellRun::Potential(add) => need(open).and_then(|()| {
                 let table = &self.settings.potentials.table;
                 let picked = table.selection.cursor().is_some() || !table.selection.keys().is_empty();
@@ -1233,6 +1242,7 @@ impl App {
                 ShellRun::Parts(r) => self.parts_run(r),
                 ShellRun::Terminals(r) => self.terminals_run(r),
                 ShellRun::Structure(r) => self.structure_run(r),
+                ShellRun::Simulation(r) => self.simulation_run(r),
                 ShellRun::Potential(add) => {
                     let p = &mut self.settings.potentials;
                     (p.ask_add, p.ask_remove) = (add, !add);

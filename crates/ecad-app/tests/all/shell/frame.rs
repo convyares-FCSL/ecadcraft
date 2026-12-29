@@ -81,13 +81,13 @@ fn the_ribbon_takes_one_row_in_a_short_window_or_when_asked() {
 }
 
 #[test]
-fn every_card_starts_closed_and_the_nine_workspaces_are_named() {
+fn every_card_starts_closed_and_the_ten_workspaces_are_named() {
     let s = ShellState::default();
     assert!(!Card::ALL.iter().any(|c| s.card_open.is_open(*c)), "closed at both sides");
     assert!(s.card_open.auto_collapse, "Auto-collapse on");
     assert_eq!(s.right_tab, RightTab::Device);
     let labels: Vec<&str> = Workspace::ALL.iter().map(|w| w.label()).collect();
-    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Release"]);
+    assert_eq!(labels, ["Draw", "Devices", "Terminals", "PLC", "Wiring", "Panels", "Calculations", "Library", "Release", "Simulation"]);
     // A window too narrow for the canvas folds the inspector and closes the left card (both float over
     // the canvas, so a wider one keeps them).
     let mut o = s.clone();

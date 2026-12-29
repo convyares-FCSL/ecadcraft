@@ -14,10 +14,11 @@ How each screen is used is in the user guides ([`../user/workspace.md`](../user/
 - **The suite's shell.** The title bar is for the project and the app; under it the ribbon (the workspace tile,
   the workspace's tabs, its tools in captioned groups) floats over the backdrop, and on a page over the
   canvas, which runs up to the title bar. The bottom bar is for status, pages and the view.
-- **One workspace per job.** Nine workspaces under four headings (Design: Draw, Panels; Data: Devices,
+- **One workspace per job.** Ten workspaces under four headings (Design: Draw, Panels, Simulation; Data: Devices,
   Terminals, PLC, Wiring, Calculations; Release: Release; Library), each with its own ribbon tabs and every one
   ending with View. Draw and Panels each show pages of their own: panel layout pages in Panels ▸ Layout, any other
-  page in Draw.
+  page in Draw. Simulation shows Draw's pages with the circuit working on them: a click there works a device and changes nothing of the
+  project, and leaving it ends the trial.
 - **Only the person changes workspace.** They choose one, or press what leads somewhere (**Go to**, a link, a pick in
   Search commands). Picking a page in the Browser or the bottom bar, stepping the pages, adding or deleting one, undo and an agent
   never do: a page of the other workspace waits there, and the app says where. A workspace with no page to show has
@@ -58,10 +59,10 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | Slot | Size | Holds |
 | --- | --- | --- |
 | Title bar | 34 px | ECAD, Home, File, undo, redo, `project › page`, the agent icon, Preferences, Help, the version, the window's buttons where ECAD draws the frame (always on Windows, so there is one bar and not two; `shell/window_edges.rs` resizes that window) |
-| Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
+| Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9 for the first nine), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
-| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection; the Agent panel while agent access is on |
+| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection, or in Simulation **Operate**, **Watch** and **Script**; the Agent panel while agent access is on |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
 - **Cards float and stay open.** The left cards float over the drawing with a shadow; the drawing never moves for
