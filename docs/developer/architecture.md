@@ -332,13 +332,13 @@ The open page: the page on screen, whatever is selected on it.
 
 The device the selected symbol belongs to: true of every symbol of it.
 
-- **In it:** the header (tag, description, the **Row** button to Project ▸ Devices); **Identity** (tag,
-  function, location with its overrides, description, the symbol type and tag prefix); **Parts** (manufacturer, manufacturer part
-  number, the part lines, read); **Rating and datasheet** (size, mounting, cut-out, pitch, the power values);
-  **User fields** (those with a name, only then); **Notes and attributes** (the rest); **Connections**: how many points are wired, with a
-  link to the selected symbol's list; **Symbols**: one line per symbol of the device with
-  its page and place (`2-A-5`) and the contacts it offers, the selected one marked, a click goes there; which
-  texts every symbol shows (the device-wide Show, folded).
+- **In it**, the same for one selected in Draw and one picked in Devices (`App::listed_device`): tag with its **Fixed** tick,
+  description, location with its overrides and function, always in view; **Parts** (manufacturer, manufacturer part number, the
+  part lines, no quantity: that is the Parts list's); **Rating** (what it is rated for and takes); **On the panel** (size,
+  mounting, cut-out, pitch, heat); **Symbols**: one line per symbol of the device with its page and place (`2-A-5`) and the
+  contacts it offers, the selected one marked, a click goes there; **Texts shown** (the device-wide Show, folded);
+  **User fields** (those with a name, only then); **Notes and attributes** (the rest); **Network connections**, **Images** and **Linked
+  devices**, each only for a device that has it or once it is picked under **Add**.
 - **Not in it:** where this symbol's texts sit, their size, the symbol's rotation or mirror (Symbol); the list of
   connections (Symbol); checks about other devices.
 - **Other objects.** A wire, cable, location box, continuation, reference or jumper bar fills this level with
@@ -382,16 +382,16 @@ The selected symbol: this one drawing of the device.
 | Rail buttons Device, Layout, Checks | Removed: four cards, Page, Device and Symbol properties and Check; Agent is a panel of its own. |
 | The Page, Layout and Checks cards | Page, Device, Symbol and Checks cards; Layout's content goes to them, the project's checks to the Checks screen |
 | One card open at a time, left cards and right cards apart | Auto-collapse by the dock a card is in, with pins |
-| Header (tag, description, which symbol, Row) | Device (which symbol and where: Symbol) |
+| Header (tag, description, which symbol) | Device (which symbol and where: Symbol) |
 | Device ▸ own-checks pill | Removed: repeat of the checks cards; the level's heading carries the count. |
-| Device ▸ Identity | Device ▸ Identity |
+| Device ▸ Identity | Device, its top rows |
 | Device ▸ Identity ▸ Symbol, its update | Symbol |
 | Device ▸ Parts (BOM) | Device ▸ Parts |
-| Device ▸ Datasheet values | Device ▸ Rating and datasheet |
+| Device ▸ Datasheet values | Device ▸ Rating, and On the panel |
 | Device ▸ Where it is drawn | Device ▸ Symbols |
 | Device ▸ Where it is drawn ▸ Contacts offered | Device ▸ Symbols, on each symbol's line |
 | Device ▸ Texts (a compass and a Show switch per text) | Symbol ▸ Texts: one position control and one Show per text |
-| Device ▸ Connections | Symbol ▸ Connections; Device keeps a count and a link |
+| Device ▸ Connections | Symbol ▸ Connections |
 | Device ▸ Notes and attributes | Device ▸ Notes and attributes |
 | Device ▸ Checks on -K1 (cards) | The Check panel, its Device group |
 | Device with nothing selected: the page's properties | Page |
@@ -399,7 +399,7 @@ The selected symbol: this one drawing of the device.
 | Layout ▸ How it is drawn (defaults, nothing selected) | Page |
 | Layout ▸ Placement | Symbol ▸ Placement |
 | Layout ▸ Text on the sheet (Show, Where read only, Size) | Symbol ▸ Texts; Where becomes the position control |
-| Layout ▸ Every symbol of -K1 | Device ▸ Symbols, which texts every symbol shows |
+| Layout ▸ Every symbol of -K1 | Device ▸ Texts shown |
 | Layout ▸ Reset texts to the standard | Symbol ▸ Texts |
 | Layout ▸ Contact table | Symbol ▸ Contact table |
 | Layout ▸ Line and colour | Symbol ▸ Line and colour |

@@ -48,7 +48,7 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
     h.state_mut().goto_symbol(rep).unwrap();
     h.state_mut().open_inspector();
     h.run_steps(5);
-    press(&mut h, &ecad_app::inspector::section_name("network"));
+    crate::inspector::device_sections_on_the_demo::add(&mut h, "network");
     press(&mut h, &format!("{ID}.add"));
     for (n, network, name, address, ports) in [(1, "PROFINET", "Line 1", "192.168.0.20", "X1 P1, X1 P2"), (2, "PROFIBUS", "Plant", "12", "X2")] {
         press(&mut h, &format!("{ID}.{n}.network"));

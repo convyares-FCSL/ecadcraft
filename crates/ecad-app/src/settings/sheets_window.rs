@@ -73,8 +73,8 @@ impl App {
         }
     }
 
-    /// Bring the Properties section's copy up to date: rebuilt on a new selection
-    /// or page, or after a change that touched what it shows; otherwise kept.
+    /// Bring the Properties section's copy up to date: rebuilt on a new selection,
+    /// page or device picked in a list, or after a change that touched what it shows; otherwise kept.
     pub fn sync_props(&mut self) {
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             if let Ok(mut sh) = self.props.lock() {
@@ -87,10 +87,12 @@ impl App {
         let owned = self.cad.session.state().is_ok_and(|st| self.cad.session.ext.owner_of(st.uid).is_some());
         let selection = if owned { self.cad.session.selection() } else { Vec::new() };
         let serial = self.seen.project_serial;
+        let device = self.listed_device();
+        let same_device = self.seen.props_device == device;
         let seen = &self.seen.props_seen;
         let read = p.read(&mut self.cad.session, |p, _| {
             let page = p.active_page();
-            let same = seen.as_ref().is_some_and(|(s, _, pg, sel)| *s == serial && *pg == page && *sel == selection);
+            let same = same_device && seen.as_ref().is_some_and(|(s, _, pg, sel)| *s == serial && *pg == page && *sel == selection);
             // Nothing changed since the copy was built: nothing to look at (the usual frame).
             let since = seen.as_ref().map(|(_, n, _, _)| *n);
             let touched = match since {
@@ -113,8 +115,9 @@ impl App {
         }
         // The selection's view, and the open page's own for the Page level (the same with nothing selected).
         let views = p.read(&mut self.cad.session, |p, _| {
-            let view = ecad_engine::properties::props::view(p, page, &selection);
-            let page_view = if selection.is_empty() { view.clone() } else { ecad_engine::properties::props::view(p, page, &[]) };
+            use ecad_engine::properties::props;
+            let view = device.map_or_else(|| props::view(p, page, &selection), |c| props::device_view(p, c));
+            let page_view = if selection.is_empty() && device.is_none() { view.clone() } else { props::view(p, page, &[]) };
             (view, page_view)
         });
         if let Ok((view, page_view)) = views {
@@ -141,6 +144,7 @@ impl App {
             }
             self.seen.props_rebuilds += 1;
             self.seen.props_seen = Some((serial, count, page, selection));
+            self.seen.props_device = device;
         }
     }
 

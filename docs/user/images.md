@@ -24,7 +24,8 @@ holds no images; the export says which pages had one.
 
 ## On a device
 
-A device's panel has a section **Images**: a photo, a nameplate, a switch setting. **Add an image** takes one the project
+A device with a picture has a section **Images** in its properties: a photo, a nameplate, a switch setting. For its first,
+choose **Add ▸ Images** under the sections. **Add an image** takes one the project
 keeps, **Remove** takes it off the device and leaves it in the project.
 
 ## As a logo

@@ -216,8 +216,10 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.state_mut().open_inspector();
     crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Device);
-    let sheet = ecad_app::inspector::section_name("datasheet");
+    let sheet = ecad_app::inspector::section_name("panel");
     press(&mut h, &sheet);
+    h.state_mut().settings.inspector.folded.set_folded("rating", false, false);
+    h.run_steps(4);
     assert!(painted(&h, "On at once") && painted(&h, "Solenoids"), "its group and how many of it are on");
     type_into(&mut h, "ecad.props.device.climate", "heater");
     type_into(&mut h, "ecad.props.device.heater_power", "150");
@@ -232,7 +234,7 @@ fn a_heater_and_a_diversity_group_are_set_in_the_app() {
     assert_eq!(climate(&mut h), None);
 }
 
-/// Show device `c` in the right panel, its datasheet values open.
+/// Show device `c` in the right panel, what it is on the panel open.
 fn on_device(h: &mut H, c: ecad_model::DeviceId) {
     let rep = ecad_electrical::symbols::reps::head(&doc(h), c).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
@@ -240,8 +242,10 @@ fn on_device(h: &mut H, c: ecad_model::DeviceId) {
     crate::inspector::tabs::only(h, ecad_app::shell::cards::Card::Device);
     h.run_steps(4);
     if !has_key(h, "ecad.props.device.climate") {
-        press(h, &ecad_app::inspector::section_name("datasheet"));
+        press(h, &ecad_app::inspector::section_name("panel"));
     }
+    h.state_mut().settings.inspector.folded.set_folded("rating", false, false);
+    h.run_steps(4);
 }
 
 /// Coolers are devices: what each is and its figures are typed on it, and the enclosure's Heat names what it counted, with

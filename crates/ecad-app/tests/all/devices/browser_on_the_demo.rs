@@ -156,6 +156,8 @@ fn look_check_the_device_browser() {
         h.run_steps(2);
         h.state_mut().open_project(&path).unwrap();
         h.run_steps(4);
+        let words = serde_json::json!({"K": "Contactors and relays", "M": "Motors", "Q": "Breakers and switches", "X": "Terminals and plugs"});
+        h.state_mut().cad.run("tagsettings", serde_json::json!({"letter_words": words})).unwrap();
         open_panel(&mut h, LeftTab::Devices);
         for (by, name) in [(Grouping::Type, "type"), (Grouping::Location, "location"), (Grouping::Function, "function"), (Grouping::None, "plain")] {
             group(&mut h, by);

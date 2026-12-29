@@ -249,10 +249,10 @@ sub-parts.
 
 ## Properties
 
-**Device properties** shows the selected device: **Identity** (tag, description,
-function, location…), **Parts**, **Where it is drawn** (a click goes to that symbol),
-**Connections**, and **Notes and attributes**. The device wheel's **Properties** opens it;
-**Show row** opens its row in Devices ▸ Devices. Fields are in [Properties](properties.md);
+**Device properties** shows the selected device, with the same sections in Draw and beside the Devices list: its tag,
+description, location and function, then **Parts**, **Rating**, **On the panel**, **Symbols** (a click goes to that symbol)
+and **Notes and attributes**. The device wheel's **Properties** opens it;
+**Show row** opens its row in Devices ▸ Devices. Fields are in [Properties](properties.md#a-device);
 function and location, and how boxes propose them, are in [Locations](locations.md).
 
 Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`. A new device has no
@@ -281,7 +281,7 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
 
 The library's sensors are proximity, float, position, interlock, pressure and flow switches, a photoelectric sensor,
 pressure, flow and level transmitters, a gas detector, a thermocouple and a resistance thermometer. Device properties'
-**Notes and attributes** has what the sensor is and gives:
+**Rating** has what the sensor is and gives:
 
 - **Senses**: pressure sensor, flow sensor, level sensor, light sensor, gas sensor and the rest, first as its symbol says.
   Type anything that is not in the list and it is kept as your own.
