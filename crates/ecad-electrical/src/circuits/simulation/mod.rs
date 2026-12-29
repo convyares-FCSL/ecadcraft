@@ -23,6 +23,7 @@ pub mod page;
 pub mod read;
 pub mod record;
 pub mod run;
+pub mod said;
 pub mod script;
 pub mod setup;
 pub mod signals;

@@ -4,6 +4,7 @@
 //! - Steps that need no time are done at once; a wait and a check with a time let the circuit go on, at most 5 ms between two looks.
 //! - Every notice that comes up is kept, also one that is gone by the end. One that a check asked for (tripped, broken) is not
 //!   listed, and none of them fails the test by itself.
+//! - Its texts are English, and beside each is the sentence it was made from ([`Said`]). The outcome as a file has the texts alone.
 //! - The test can be followed on the screen by [`Runner::advance`] and gives the same result as [`Runner::run_to_end`].
 
 use std::collections::BTreeMap;
@@ -14,10 +15,12 @@ use serde::{Deserialize, Serialize};
 
 use super::super::model::{Circuit, Figures, Names, Part, Thing};
 use super::super::run::{About, Act, EVENLY_MS, Notice, Refused, Run, What};
+use super::super::said::Said;
 use super::super::setup::Setup;
 use super::looks::{Seen, look};
 use super::plan::{Planned, is_put, plan};
 use super::{Expect, Is, Refusal, Script, both, each};
+use crate::checks::{Fill, Sentence};
 
 /// The most time a test may take in [`Runner::run_to_end`], in milliseconds of its own time: ten minutes.
 pub const LIMIT_MS: u64 = 600_000;
@@ -29,6 +32,8 @@ const LOOK_MS: u32 = 5;
 pub struct Runner {
     /// Its setup is all that the circuit began with.
     script: Script,
+    /// Each step of it in words.
+    steps: Vec<Sentence>,
     planned: Vec<Planned>,
     run: Run,
     called: Called,
@@ -46,18 +51,38 @@ pub struct Runner {
 }
 
 /// Why a step failed.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq)]
 enum Failure {
-    #[error(transparent)]
-    Refused(#[from] Refused),
-    #[error("expected that it {expect}, found {found}")]
-    NotSo { expect: Expect, found: String },
-    #[error("expected that it {expect}, found {found} after {within_ms} ms")]
-    NotInTime { expect: Expect, found: String, within_ms: u32 },
-    #[error("expected that it {expect} for {for_ms} ms, found {found} after {after_ms} ms")]
-    DidNotStay { expect: Expect, for_ms: u32, found: String, after_ms: u64 },
-    #[error("stopped: a test may take {seconds} s, and this one takes longer")]
+    Refused(Refused),
+    NotSo { expect: Expect, found: Sentence },
+    NotInTime { expect: Expect, found: Sentence, within_ms: u32 },
+    DidNotStay { expect: Expect, for_ms: u32, found: Sentence, after_ms: u64 },
     TooLong { seconds: f64 },
+}
+
+impl Failure {
+    fn sentence(self) -> Sentence {
+        match self {
+            Failure::Refused(why) => why.sentence(),
+            Failure::NotSo { expect, found } => {
+                Sentence::new("expected that it {expect}, found {found}").with("expect", expect.sentence()).with("found", found)
+            }
+            Failure::NotInTime { expect, found, within_ms } => Sentence::new("expected that it {expect}, found {found} after {within_ms} ms")
+                .with("expect", expect.sentence())
+                .with("found", found)
+                .with("within_ms", within_ms),
+            Failure::DidNotStay { expect, for_ms, found, after_ms } => {
+                Sentence::new("expected that it {expect} for {for_ms} ms, found {found} after {after_ms} ms")
+                    .with("expect", expect.sentence())
+                    .with("for_ms", for_ms)
+                    .with("found", found)
+                    .with("after_ms", after_ms)
+            }
+            Failure::TooLong { seconds } => {
+                Sentence::new("stopped: a test may take {seconds} s, and this one takes longer").with("seconds", Fill::number(seconds))
+            }
+        }
+    }
 }
 
 /// The names of what a notice can be about.
@@ -112,6 +137,11 @@ pub struct StepResult {
     /// The note on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// What `step` says, and `found`, for a screen in another language.
+    #[serde(skip)]
+    pub step_said: Said,
+    #[serde(skip)]
+    pub found_said: Said,
 }
 
 /// A notice that came up.
@@ -123,6 +153,9 @@ pub struct Told {
     /// The device, the wire or the mains, by its name.
     pub about: String,
     pub what: String,
+    /// What `what` says, for a screen in another language.
+    #[serde(skip)]
+    pub said: Said,
 }
 
 impl Called {
@@ -159,6 +192,7 @@ impl Runner {
         let (begins, planned) = both(begins, planned)?;
         let run = Run::new(circuit.clone(), begins);
         let mut runner = Runner {
+            steps: script.steps.iter().map(|noted| noted.step.sentence()).collect(),
             script,
             planned,
             run,
@@ -235,9 +269,15 @@ impl Runner {
         self.outcome()
     }
 
+    /// What came of the steps that are over, from the one at place `from` on, over all repeats. Whoever follows a long test asks from where the
+    /// last answer ended, and copies nothing twice.
+    pub fn results_since(&self, from: usize) -> &[StepResult] {
+        self.results.get(from..).unwrap_or_default()
+    }
+
     /// What came of it so far.
     pub fn outcome(&self) -> Outcome {
-        let not_run = |step: usize| self.result(step, None, None, Some("not run".to_string()));
+        let not_run = |step: usize| self.result(step, None, None, Some(Sentence::new("not run")));
         let mut steps = self.results.clone();
         steps.extend((self.results.len()..self.all()).map(not_run));
         let told = self.told.iter().filter(|n| !self.is_asked_for(n));
@@ -248,14 +288,28 @@ impl Runner {
             took_ms: self.run.now_ms(),
             setup: (!self.script.setup.is_usual()).then(|| self.script.setup.clone()),
             steps,
-            notices: told.map(|n| Told { at_ms: n.at_ms, about: self.called.of(n.about), what: n.what.to_string() }).collect(),
+            notices: told.map(|n| self.told(n)).collect(),
         }
     }
 
+    fn told(&self, notice: &Notice) -> Told {
+        let what = notice.what.sentence();
+        Told { at_ms: notice.at_ms, about: self.called.of(notice.about), what: what.english(), said: what.into() }
+    }
+
     /// What came of a step, by its number over all repeats.
-    fn result(&self, step: usize, at_ms: Option<u64>, ok: Option<bool>, found: Option<String>) -> StepResult {
-        let noted = step.checked_rem(self.planned.len()).and_then(|i| self.script.steps.get(i));
-        StepResult { step: noted.map(|n| n.step.to_string()).unwrap_or_default(), at_ms, ok, found, note: noted.and_then(|n| n.note.clone()) }
+    fn result(&self, step: usize, at_ms: Option<u64>, ok: Option<bool>, found: Option<Sentence>) -> StepResult {
+        let place = step.checked_rem(self.planned.len()).unwrap_or_default();
+        let step = self.steps.get(place).cloned().unwrap_or_else(Sentence::none);
+        StepResult {
+            step: step.english(),
+            at_ms,
+            ok,
+            found: found.as_ref().map(Sentence::english),
+            note: self.script.steps.get(place).and_then(|n| n.note.clone()),
+            step_said: step.into(),
+            found_said: found.map(Said::from).unwrap_or_default(),
+        }
     }
 
     /// How many steps there are with every repeat.
@@ -328,14 +382,14 @@ impl Runner {
     }
 
     fn act(&mut self, act: Act) -> Result<(), Failure> {
-        Ok(self.run.act(act)?)
+        self.run.act(act).map_err(Failure::Refused)
     }
 
     /// The step it is at is over.
     fn over(&mut self, how: Result<(), Failure>) {
         self.listen();
         self.failed = how.is_err();
-        let result = self.result(self.done, Some(self.run.now_ms()), Some(how.is_ok()), how.err().map(|failure| failure.to_string()));
+        let result = self.result(self.done, Some(self.run.now_ms()), Some(how.is_ok()), how.err().map(Failure::sentence));
         self.results.push(result);
         self.done += 1;
         self.began_ms = self.run.now_ms();

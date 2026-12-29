@@ -34,7 +34,8 @@ letter or a point's number.
 | **Safety relay** | Reset is worked by its button | Its outputs close when both channels are made, the feedback loop is closed and the reset has come. They open when either channel does, and close again only after **both** have been open | One channel or two; reset by itself, by hand, or by hand when let go; feedback loop or not; which outputs are delayed, and by how much | Two channels, by hand when let go, with feedback |
 | **Supply** | On, off | Gives its output voltage while its input is live, up to its current. The incoming mains has no input and is always there until it is lost | Its output voltage and current; for a mains, its potentials | Voltage from the potential it feeds; no limit on the current |
 | **Load** | A fault: jammed, burnt out | Draws its current while it has its voltage, and shows it: a lamp lights, a valve opens, a motor turns | Its voltage, and its current or its power | Works, and its amps are left out |
-| **Drive** | A fault | A load that needs its supply, its enable and a speed, and runs its motor up and down over a time. Its ready and fault contacts move. A soft starter is one without a speed | Its enable, speed, direction and safe-stop points; its times | Runs as soon as it is fed |
+| **Drive** | Trip, reset | Needs its supply, its enable and a closed safe stop, and runs its motor up and down over a time, to the speed of its signal and the other way with its direction. After a safe stop or a trip its enable has to go off before it starts again. Its ready and fault contacts move. A soft starter is one without a speed | Its enable, speed, direction and safe-stop points; its times | Runs as soon as it is fed, at full speed, and says that |
+| **Release** | Nothing | A coil in a breaker that trips it: with its voltage (shunt), or without (undervoltage) | Which of the two | Does nothing, and says that |
 | **PLC output** | 0 or 1, or a value | Gives the supply of its group, or closes its relay contact, or gives its signal. Its card must have its supply | Known already from the slot | |
 | **PLC input** | Nothing, only force | Reads 0 or 1, or a value | Known already from the slot | |
 
@@ -47,10 +48,11 @@ letter or a point's number.
 - **Breaker or fuse: which contacts say what.** An auxiliary contact follows the switch, a signal contact moves only on a trip. Each contact
   says which it is.
 - **An RCD** switches and trips when it is clicked. Leakage to earth is not worked out, so it does not trip by itself.
-- **An emergency stop** is a button that stays, let go by turning.
+- **An emergency stop** is a button that stays, let go by turning; so is a key switch.
 - **A solid-state relay** is a coil with contacts. **A valve with two coils** is two loads.
-- **A device with a second function,** such as a motor breaker with a release coil or a guard switch with a lock, has more than one kind, each on
-  the symbol that draws it. That comes after the first circuits work.
+- **A device with a second function,** such as a push button with a lamp, a motor breaker with a release coil, a guard switch with a lock or a
+  contactor with a timer block, has more than one kind, each on the symbol that draws it or with its own points. Each is a part by itself, called by
+  the device and its points (`-S1:X1/X2`), so that it is told which is worked and which answers. Two of them on the same coil draw its current once.
 
 ## How it is worked out
 
@@ -76,6 +78,17 @@ letter or a point's number.
   wires have the name of the one before it. It is said once, with all that is dead behind it. The same goes for a contact or an output of
   which only that is unknown, and for the channels of a safety relay, which have a voltage of their own.
 - **A line behind a contact is no mains,** even with a supply typed: `24V_SAFE` behind a safety relay has what comes through it.
+- **Several supplies onto one line** each feed it from their own side, whatever is drawn first: 24V and 24V_B through a contact each, or on the two
+  sides of a change-over. A contact does not say which of its sides is fed. It is taken as it is drawn, from its first point to its second. The
+  other way round it leads only to a line that nothing else comes in at: no arrow, terminal, plug or supply. Two ways that are never closed
+  together lead nowhere through both.
+- **Where a line could be fed in more than one way** it is said, with what it was taken for: led to through a contact, or a supply of its own. "Fed
+  by" in the potentials table settles it: the power supply, the terminals or the plug it comes in at, or the device whose contact leads to it.
+
+- **A trial and a test begin in the default state,** the one a drawing shows. Breakers, motor breakers, residual-current devices, disconnects and
+  fuses are closed, an overload relay is not tripped, nothing is pressed, contactors and relays are dropped, switches and selectors are in their
+  first position, a power supply is on once it is fed, and outputs of a PLC are 0. One word in the setup begins with all breakers and disconnects
+  off, a disconnect terminal too, and what is said of a single device goes over that.
 
 ### The figures it starts with
 
@@ -112,7 +125,14 @@ after -M1 runs and opens when it stops. It needs three things told: the device, 
 - One with a value goes evenly to it in that time while the device runs, and as fast back to its low end when it stops.
 - A motor runs until it stands still. A person's click on the sensor wins until the device starts or stops the next time.
 
+### What it says
+
+What goes wrong, what is not known and each step of a test is a sentence with its figures kept beside it, as a row of Checks has it. The screen says
+it in the language of the person; an agent and a file get the English.
+
 ### What it does not do
+
+A drive gives its motor the full voltage at any speed: how the voltage goes down with the speed is left out, and so are its own losses.
 
 The starting current of a motor or a lamp, wave forms, leakage to earth, heat, and the PLC's own program. It says so in the guide.
 Selectivity and real trip times come with the trip curves (CHK-52).
@@ -135,6 +155,7 @@ simulation, while in the panel the ring would feed it from the other side. The s
 | Supply | 3: power supply, transformer, PLC supply | Voltage and current | |
 | Load | 7: motors, lamp, heater, valves | Ratings | |
 | Drive | none | Only as a PLC slot, or as how a motor starts | All of it |
+| Release | none; a coil drawn in a breaker is taken for one | That it is one | Whether it trips with its voltage or without |
 | PLC input and output | 20: channels, cards | Signal, terminals, commons and supply groups | A card with no groups set: its commons |
 | Drawing only | 4: arrows, twist, screen | | |
 
@@ -155,8 +176,10 @@ by their label: a label can be changed on one device.
 
 | Field | On | Type | Left out when |
 | --- | --- | --- | --- |
-| Kind | symbol, part, device | one of: passthrough, disconnect, breaker, fuse, overload relay, residual-current device, button, switch that stays, switch that turns, sensor with contacts, sensor with a switched output, sensor with a value, relay, latching relay, pulse relay, timer, safety relay, drive, power supply, lamp, motor, load | the stored type says it already: a coil with contacts, a breaker, a motor. A symbol of which nobody has said it is unknown, and that must stay different from passthrough |
-| Points by what they are for | symbol | for each role a list of point keys. Roles: coil, set, reset, supply, input, output, feedback, load points; a safety relay has one or two channels of two points each; a passthrough has groups of points it joins | the kind has none, or the symbol has only the points the role needs. Of a pair with a plus and a minus, the plus is first |
+| Kind | symbol, part, device | one of: passthrough, disconnect, breaker, fuse, overload relay, residual-current device, button, switch that stays, switch that turns, sensor with contacts, sensor with a switched output, sensor with a value, relay, latching relay, pulse relay, timer, safety relay, drive, shunt release, undervoltage release, power supply, lamp, motor, load | the stored type says it already: a coil with contacts, a breaker, a motor. A symbol of which nobody has said it is unknown, and that must stay different from passthrough |
+| How a hand switch works | symbol, part, device | springs back, stays, or turns through positions. **An emergency stop and a key switch stay,** and nothing stored says so today: a manual switch is only manual, and no built-in symbol is one of the two. So a push button drawn for an emergency stop springs back when it is let go | springs back |
+| Further functions | symbol, part, device | a list, each with a kind, points by role, ways and figures of its own: the lamp in a push button, the release in a breaker | it has only the one |
+| Points by what they are for | symbol | for each role a list of point keys. Roles: coil, set, reset, supply, input, output, feedback, load points, and of a drive enable, speed signal, direction and safe stop; a safety relay has one or two channels of two points each; a passthrough has groups of points it joins | the kind has none, or the symbol has only the points the role needs. Of a pair with a plus and a minus, the plus is first |
 | Where the built-in symbol came from | symbol | library and symbol id, as today (`origin`) | never. Copies without it exist in older projects: the main switch and the motor breaker of one project had none, and are only known because the rest of the symbol is as the built-in one. Writing the origin back when such a project is opened or its symbols are updated would end that |
 
 ### Its ways
@@ -171,11 +194,35 @@ A list on the **symbol**, one row for each contact or pole. An edited copy of a 
 | Moves | with its device; on a trip only; never (the main poles of an overload relay); after its time | with its device |
 | Closed in | the positions, counted from 0, in which a contact of a switch that turns is closed | any other kind |
 
+### Its states, and what changes in each
+
+A symbol has **states**. **Default** is always there: the symbol as it is drawn. A person adds others and names them: Pressed, On, Position 2. There is no second
+picture and no table to fill in: only a line that changes says so.
+
+| Field | On | Type | Left out when |
+| --- | --- | --- | --- |
+| States | symbol | a list; each has a key that stays, a name, and when it holds | the symbol has Default only. It is stored as before then |
+| – when | state | the function is on or worked, stands in position n (counted from 0), or has tripped (never asked for). Picked, never read out of the name | never |
+| – of | state | which function of the device, by its key | the main one |
+| Hidden in, or only in | each graphic, stored with it, one of the two | the keys of states. **Hidden in:** it goes while any of them holds. **Only in:** it shows while any of them holds | it shows always, as nearly every line does |
+
+- **Examples.** A contact: the open blade is hidden in On, the closed one is only in On. A button with a lamp: the blade is hidden in Pressed, the lamp's fill is only
+  in Lit, and neither knows of the other. A selector: a line only in Position 2 and Position 3.
+- No two states of one function hold for the same thing. A position is within the switch's own. A state added later changes no line that is there.
+- Pages, prints, exports and lists draw the symbol with no state holding. Points, labels and texts belong to all states.
+- A state is taken off its graphics when it is deleted. One that would then show nowhere is said first.
+- **What moves it:** a symbol that draws one way (a contact, a pole) follows that way, so that a delayed contact changes when it moves and not when its coil
+  does. Any other follows its device.
+- **A state the symbol does not have** changes nothing; tripped without a state of its own shows as off, and the simulation marks the trip. Where no graphic says a
+  state at all the simulation draws it by itself: a contact as NO, NC or CO by how it stands, a pole open or closed, a lamp lit, a motor turning.
+- **A trial begins in the usual state of each device:** nothing pressed, no coil in, and breakers and disconnects on. The standard draws a breaker open though it
+  normally is closed, so a breaker that is on shows the state that says On.
+
 ### Its figures
 
 | Field | On | Type | Left out when |
 | --- | --- | --- | --- |
-| Voltage it is made for | part, device | volts, AC or DC. Stored today for coils, loads, lamps, motors and sensors; new for a timer, a safety relay and a drive | not known: it works at any voltage, and that is said |
+| Voltage it is made for | part, device | volts, AC or DC, for each function that has one. Stored today for coils, loads, lamps, motors and sensors; new for a timer, a safety relay and a drive | not known: it works at any voltage, and that is said |
 | What it draws | part, device | amperes, or watts; one of the two. As the voltage | not known: its amps are left out |
 | Rated current and curve | part, device | as stored today for a breaker | not known: it never trips by itself |
 | The dial of a motor breaker or an overload relay | device | amperes, within the stored range | the high end of the range counts, as today |
@@ -185,7 +232,7 @@ A list on the **symbol**, one row for each contact or pole. An edited copy of a 
 | Reset of a safety relay | part, device | by itself, by hand, by hand when let go | by hand when let go |
 | A sensor's signal and measuring range | part, device | as stored today | as today |
 | What a power supply gives, and its most | part, device | as stored today | as today |
-| A drive | symbol, part, device | its enable, speed, direction and safe-stop points by role; its times up and down in milliseconds | any other kind. It cannot be given for a trial yet |
+| A drive | symbol, part, device | its enable, speed, direction and safe-stop points by role; its times up and down in milliseconds; its fixed speed in percent | any other kind |
 
 ### Tests and setups (SIM-7, SIM-11)
 
@@ -197,8 +244,9 @@ These belong to the **project** and not to a device: they are a list beside the 
 | Notes | text | empty |
 | Repeat | whole number, 1 to 1000 | 1 |
 | Steps | a list in order. Each does something to a thing, waits some milliseconds, or checks how a thing stands, with how long it has for that; a step can have a note | never |
-| Setup of a test, and one shared by all | the five fields below | empty |
+| Setup of a test, and one shared by all | the six fields below | empty |
 | – supply that comes in | a supply, as in the potentials table | as the drawing says |
+| – breakers | on or off | on |
 | – start | steps that take no time | as drawn |
 | – figures | a name and a number for each | as usual |
 | – sensors that follow a device | sensor, device, milliseconds, and on, off or a value | none |

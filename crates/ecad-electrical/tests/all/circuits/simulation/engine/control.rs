@@ -28,7 +28,7 @@ pub(in super::super) fn starter() -> Starter {
     let contactor = d.coil("K A1", "K A2", rated(230.0, Some(0.05)), &poles);
     let through = (true, Moves::Never, true);
     let overload = d.device(
-        Some(Kind::Breaker(Breaker { rated: Some(4.0), at_once: None, residual: false })),
+        Some(Kind::Breaker(Breaker { rated: Some(4.0), at_once: None, residual: false, by_hand: false })),
         &[
             ("K 2", "U", through),
             ("K 4", "V", through),

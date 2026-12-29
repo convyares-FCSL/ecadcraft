@@ -3,12 +3,14 @@
 //! # Semantics
 //! - A notice is said once and stays while its cause does. A device that tripped, shut down or broke is its own cause until it is
 //!   switched on, given back or mended.
+//! - What is wrong is a [`Sentence`]: a screen says it in its own language, and English is what an agent and a file get.
 
 use std::fmt;
 
 use ecad_model::WireId;
 
 use super::super::model::Part;
+use crate::checks::{Fill, Sentence};
 
 /// Something wrong, since when, and with what.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -131,6 +133,10 @@ pub enum What {
     TwoSensors {
         channel: u32,
     },
+    /// A drive had its safe stop opened or tripped, and its enable stayed on: it does not start again by itself.
+    WaitsForEnable,
+    /// The signal a drive takes its speed from is lost.
+    SpeedLost,
     /// An analogue input is wired at its point for the other sort of signal.
     OtherPoint {
         channel: u32,
@@ -147,6 +153,8 @@ pub enum Trip {
     AtOnce { amps: f64, rated: f64 },
     /// A short circuit.
     Short { amps: f64, rated: f64 },
+    /// The release in it did.
+    ByRelease,
 }
 
 impl What {
@@ -182,56 +190,123 @@ impl What {
             | What::ChannelsJoined
             | What::ChannelStayed { .. }
             | What::FeedbackOpen
-            | What::OutputSwapped => None,
+            | What::OutputSwapped
+            | What::WaitsForEnable
+            | What::SpeedLost => None,
         }
     }
 }
 
 /// Whose signal it is: `the signal of channel 2`.
-fn signal(channel: Option<u32>) -> String {
-    channel.map_or_else(|| "its signal".to_string(), |channel| format!("the signal of channel {channel}"))
+fn signal(channel: Option<u32>) -> Sentence {
+    match channel {
+        None => Sentence::new("its signal"),
+        Some(channel) => Sentence::new("the signal of channel {channel}").with("channel", channel),
+    }
+}
+
+/// A figure with one decimal, also when that is 0, and one with none.
+fn tenths(figure: f64) -> Fill {
+    Fill::Text(format!("{figure:.1}"))
+}
+
+fn whole(figure: f64) -> Fill {
+    Fill::digits(figure, 0)
+}
+
+impl Trip {
+    fn sentence(self) -> Sentence {
+        match self {
+            Trip::AfterItsTime { amps, rated } => {
+                Sentence::new("tripped: {amps} A for too long, rated {rated} A").with("amps", tenths(amps)).with("rated", tenths(rated))
+            }
+            Trip::AtOnce { amps, rated } => {
+                Sentence::new("tripped at once: {amps} A, rated {rated} A").with("amps", tenths(amps)).with("rated", tenths(rated))
+            }
+            Trip::Short { rated, .. } => Sentence::new("tripped on a short circuit, rated {rated} A").with("rated", tenths(rated)),
+            Trip::ByRelease => Sentence::new("tripped by its release"),
+        }
+    }
+}
+
+impl What {
+    /// It in words, with its figures filled in.
+    pub fn sentence(&self) -> Sentence {
+        match *self {
+            What::Tripped(trip) => trip.sentence(),
+            What::Overloaded { amps, rated } => {
+                Sentence::new("shut down: {amps} A for too long, gives {rated} A").with("amps", tenths(amps)).with("rated", tenths(rated))
+            }
+            What::Shorted { .. } => Sentence::new("shorted, with no breaker in the way: shut down"),
+            What::TooHigh { volts, rated } => {
+                Sentence::new("voltage too high: {volts} V, made for {rated} V").with("volts", whole(volts)).with("rated", whole(rated))
+            }
+            What::TooLow { volts, rated } => {
+                Sentence::new("voltage too low: {volts} V, made for {rated} V").with("volts", whole(volts)).with("rated", whole(rated))
+            }
+            What::Broken { volts, rated } => {
+                Sentence::new("broken by {volts} V, made for {rated} V").with("volts", whole(volts)).with("rated", whole(rated))
+            }
+            What::WrongSort { needs_dc: true } => Sentence::new("made for DC, and has AC"),
+            What::WrongSort { needs_dc: false } => Sentence::new("made for AC, and has DC"),
+            What::Reversed => Sentence::new("plus and minus are the wrong way round"),
+            What::PhaseMissing => Sentence::new("a phase is missing"),
+            What::WindingsWrong => Sentence::new("its windings are joined wrongly: they give no field that turns"),
+            What::Chatters => Sentence::new("chatters: its own contacts keep switching it"),
+            What::Mixed { ac, dc } => Sentence::new("{ac} V AC and {dc} V DC on one point").with("ac", whole(ac)).with("dc", whole(dc)),
+            What::InputUnclear { channel, volts, rated } => Sentence::new("input {channel} is neither 0 nor 1: {volts} V, made for {rated} V")
+                .with("channel", channel)
+                .with("volts", tenths(volts))
+                .with("rated", whole(rated)),
+            What::ChannelsJoined => Sentence::new("its two channels are joined to each other"),
+            What::ChannelStayed { channel } => Sentence::new("only one channel opened: channel {channel} did not").with("channel", channel),
+            What::FeedbackOpen => Sentence::new("its reset came while its feedback loop is open"),
+            What::OutputSwapped => Sentence::new("plus and minus of its output are wired the wrong way round"),
+            What::GoesNowhere { channel } => {
+                Sentence::new("{signal} goes nowhere: nothing leads from its one point back to the other").with("signal", signal(channel))
+            }
+            What::SignalShorted { channel } => {
+                Sentence::new("the two sides of {signal} are joined with nothing between").with("signal", signal(channel))
+            }
+            What::NotDriven { channel, milliamps, wanted } => {
+                Sentence::new("{signal} is {milliamps} mA where it should be {wanted} mA: there is too much in its loop")
+                    .with("signal", signal(channel))
+                    .with("milliamps", tenths(milliamps))
+                    .with("wanted", tenths(wanted))
+            }
+            What::LoopBroken { channel, milliamps: Some(milliamps) } => {
+                Sentence::new("input {channel} reads {milliamps} mA: a wire of its loop is broken or missing")
+                    .with("channel", channel)
+                    .with("milliamps", tenths(milliamps))
+            }
+            What::LoopBroken { channel, milliamps: None } => {
+                Sentence::new("input {channel} reads nothing: a wire to its sensor is broken or missing").with("channel", channel)
+            }
+            What::NoSignal { channel } => {
+                Sentence::new("input {channel} reads nothing: what gives its signal does not have its supply").with("channel", channel)
+            }
+            What::OverEnd { channel, reads, end, unit } => Sentence::new("input {channel} has {reads} {unit}, past its end of {end} {unit}")
+                .with("channel", channel)
+                .with("reads", tenths(reads))
+                .with("end", whole(end))
+                .with("unit", unit),
+            What::InputReversed { channel } => Sentence::new("input {channel} has its signal the wrong way round").with("channel", channel),
+            What::OtherSignal { channel, gives, reads } => Sentence::new("input {channel} is for {reads}, and what it is wired to gives {gives}")
+                .with("channel", channel)
+                .with("reads", reads)
+                .with("gives", gives),
+            What::TwoSensors { channel } => Sentence::new("input {channel} is wired to more than one sensor").with("channel", channel),
+            What::OtherPoint { channel, reads } => Sentence::new("input {channel} is for {reads}, and is wired at its point for another signal")
+                .with("channel", channel)
+                .with("reads", reads),
+            What::WaitsForEnable => Sentence::new("does not start again by itself: its enable has to go off and come on again"),
+            What::SpeedLost => Sentence::new("the signal of its speed is lost, so it stands"),
+        }
+    }
 }
 
 impl fmt::Display for What {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            What::Tripped(Trip::AfterItsTime { amps, rated }) => write!(f, "tripped: {amps:.1} A for too long, rated {rated:.1} A"),
-            What::Tripped(Trip::AtOnce { amps, rated }) => write!(f, "tripped at once: {amps:.1} A, rated {rated:.1} A"),
-            What::Tripped(Trip::Short { rated, .. }) => write!(f, "tripped on a short circuit, rated {rated:.1} A"),
-            What::Overloaded { amps, rated } => write!(f, "shut down: {amps:.1} A for too long, gives {rated:.1} A"),
-            What::Shorted { .. } => write!(f, "shorted, with no breaker in the way: shut down"),
-            What::TooHigh { volts, rated } => write!(f, "voltage too high: {volts:.0} V, made for {rated:.0} V"),
-            What::TooLow { volts, rated } => write!(f, "voltage too low: {volts:.0} V, made for {rated:.0} V"),
-            What::Broken { volts, rated } => write!(f, "broken by {volts:.0} V, made for {rated:.0} V"),
-            What::WrongSort { needs_dc: true } => write!(f, "made for DC, and has AC"),
-            What::WrongSort { needs_dc: false } => write!(f, "made for AC, and has DC"),
-            What::Reversed => write!(f, "plus and minus are the wrong way round"),
-            What::PhaseMissing => write!(f, "a phase is missing"),
-            What::WindingsWrong => write!(f, "its windings are joined wrongly: they give no field that turns"),
-            What::Chatters => write!(f, "chatters: its own contacts keep switching it"),
-            What::Mixed { ac, dc } => write!(f, "{ac:.0} V AC and {dc:.0} V DC on one point"),
-            What::InputUnclear { channel, volts, rated } => {
-                write!(f, "input {channel} is neither 0 nor 1: {volts:.1} V, made for {rated:.0} V")
-            }
-            What::ChannelsJoined => write!(f, "its two channels are joined to each other"),
-            What::ChannelStayed { channel } => write!(f, "only one channel opened: channel {channel} did not"),
-            What::FeedbackOpen => write!(f, "its reset came while its feedback loop is open"),
-            What::OutputSwapped => write!(f, "plus and minus of its output are wired the wrong way round"),
-            What::GoesNowhere { channel } => write!(f, "{} goes nowhere: nothing leads from its one point back to the other", signal(*channel)),
-            What::SignalShorted { channel } => write!(f, "the two sides of {} are joined with nothing between", signal(*channel)),
-            What::NotDriven { channel, milliamps, wanted } => {
-                write!(f, "{} is {milliamps:.1} mA where it should be {wanted:.1} mA: there is too much in its loop", signal(*channel))
-            }
-            What::LoopBroken { channel, milliamps: Some(milliamps) } => {
-                write!(f, "input {channel} reads {milliamps:.1} mA: a wire of its loop is broken or missing")
-            }
-            What::LoopBroken { channel, milliamps: None } => write!(f, "input {channel} reads nothing: a wire to its sensor is broken or missing"),
-            What::NoSignal { channel } => write!(f, "input {channel} reads nothing: what gives its signal does not have its supply"),
-            What::OverEnd { channel, reads, end, unit } => write!(f, "input {channel} has {reads:.1} {unit}, past its end of {end:.0} {unit}"),
-            What::InputReversed { channel } => write!(f, "input {channel} has its signal the wrong way round"),
-            What::OtherSignal { channel, gives, reads } => write!(f, "input {channel} is for {reads}, and what it is wired to gives {gives}"),
-            What::TwoSensors { channel } => write!(f, "input {channel} is wired to more than one sensor"),
-            What::OtherPoint { channel, reads } => write!(f, "input {channel} is for {reads}, and is wired at its point for another signal"),
-        }
+        self.sentence().fmt(f)
     }
 }

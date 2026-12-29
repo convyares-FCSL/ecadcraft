@@ -6,9 +6,10 @@
 //! - One way of saying a thing is enough: a button is pressed and let go, and not turned on as well.
 //! - A check has some time to come true: a contactor takes 20 ms and a motor runs up.
 
-use super::super::model::{Device, Kind, Names, Shows, Thing};
+use super::super::model::{Device, Kind, Names, Thing};
 use super::super::run::{Fault, Run};
 use super::super::signals::{Span, tidy};
+use super::looks::turns;
 use super::plan::{Worked, plan, worked};
 use super::{Action, Check, Expect, Is, Measure, Step};
 
@@ -27,7 +28,7 @@ pub fn steps_for(run: &Run, names: &dyn Names, thing: Thing) -> Vec<Step> {
     };
     let kind = device.and_then(|d| d.kind.as_ref());
     let takes = run.circuit().takes(thing);
-    let turns = matches!(kind, Some(Kind::Load(load)) if load.shows == Shows::Turns);
+    let turns = kind.is_some_and(turns);
 
     let (first, last) = actions(thing, device, takes.as_ref());
     let within_ms = Some(if turns { RUN_UP_MS } else { SOON_MS });
@@ -62,7 +63,7 @@ fn actions(thing: Thing, device: Option<&Device>, takes: Option<&Span>) -> (Vec<
             Worked::Stays | Worked::Sensed { .. } | Worked::Switched { trips: false } => (vec![Action::On, Action::Off], Vec::new()),
             Worked::Turns { positions } => ((0..positions).map(|to| Action::Turn { to }).collect(), Vec::new()),
             Worked::Switched { trips: true } => (vec![Action::On, Action::Off, Action::Trip, Action::Reset], Vec::new()),
-            Worked::TripsOnly => (vec![Action::Trip, Action::Reset], Vec::new()),
+            Worked::TripsOnly | Worked::Drive => (vec![Action::Trip, Action::Reset], Vec::new()),
             Worked::Supply => (Vec::new(), vec![Action::Lose, Action::GiveBack]),
             Worked::Coil => (Vec::new(), vec![fail(Fault::Welded), fail(Fault::CoilStuck), Action::Mend]),
             Worked::Load { .. } => (Vec::new(), vec![fail(Fault::Jammed), fail(Fault::BurntOut), Action::Mend]),

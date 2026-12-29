@@ -123,7 +123,9 @@ pub(in super::super) fn sources(circuit: &Circuit) -> Vec<Source> {
                 | Kind::Timer(_)
                 | Kind::SafetyRelay(_)
                 | Kind::Supply(_)
-                | Kind::Load(_),
+                | Kind::Load(_)
+                | Kind::Release(_)
+                | Kind::Drive(_),
             )
             | None => {}
         }

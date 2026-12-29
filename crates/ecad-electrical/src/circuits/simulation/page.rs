@@ -30,6 +30,7 @@ use super::read::{Is, Read};
 use super::run::{About, Run, State};
 use super::solve::signals::{Source, sources};
 use super::solve::{Current, Flow, drawing};
+use crate::checks::Sentence;
 use lines::{Along, Lines, Piece, Via, cut_step, halves};
 pub use offers::{Offer, offers};
 
@@ -175,8 +176,10 @@ pub struct Symbol {
     pub grey: bool,
     /// It tripped, shut down or broke. [`Symbol::says`] has why.
     pub flashes: bool,
-    /// What is wrong with its part.
+    /// What is wrong with its part, in English.
     pub says: Vec<String>,
+    /// The same as sentences, for a screen in another language.
+    pub said: Vec<Sentence>,
     /// What it shows that is no volts and no amps: a speed, a time, a position, the value of a sensor.
     pub text: Option<String>,
 }
@@ -238,6 +241,9 @@ impl Index {
             if let Some(Kind::Supply(supply)) = &device.kind {
                 poles.extend(supply.output.map(|point| Pole { point, potential: potential(point), of: From::Supply(d) }));
             }
+            if let Some(Kind::Drive(drive)) = &device.kind {
+                poles.extend(drive.output.map(|point| Pole { point, potential: potential(point), of: From::Supply(d) }));
+            }
         }
         Index { wires, joins, busbars, poles }
     }
@@ -273,7 +279,8 @@ impl Index {
         for pole in &self.poles {
             let is_there = match pole.of {
                 From::Mains(m) => run.has_mains(m),
-                From::Supply(d) => run.state(Part(d)) == Some(State::On),
+                // A drive that gives its phases turns.
+                From::Supply(d) => matches!(run.state(Part(d)), Some(State::On | State::Turning { .. })),
             };
             if let (true, Some(node), Some(potential)) = (is_there, now.node(pole.point), pole.potential) {
                 out.entry(node).or_insert(potential);
@@ -610,13 +617,13 @@ impl Stood {
                 at: *at,
             }
         });
-        let mut says: Vec<String> = run.notices().iter().filter(|n| n.about == About::Device(self.part)).map(|n| n.what.to_string()).collect();
+        let mut said: Vec<Sentence> = run.notices().iter().filter(|n| n.about == About::Device(self.part)).map(|n| n.what.sentence()).collect();
         let flashes = matches!(state, State::Tripped | State::Broken);
         // What a person made of it is no notice.
-        if says.is_empty() {
+        if said.is_empty() {
             match state {
-                State::Tripped => says.push("tripped by hand".into()),
-                State::Broken => says.push("burnt out".into()),
+                State::Tripped => said.push(Sentence::new("tripped by hand")),
+                State::Broken => said.push(Sentence::new("burnt out")),
                 State::Unknown
                 | State::Joined
                 | State::Off
@@ -641,7 +648,8 @@ impl Stood {
             channels: channels.collect(),
             grey: !self.is_known,
             flashes,
-            says,
+            says: said.iter().map(Sentence::english).collect(),
+            said,
             text: text(run, self.part, state),
         })
     }

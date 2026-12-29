@@ -123,18 +123,24 @@ resistance, times are round figures, and starting currents, leakage to earth and
 
 1. Run `simulate {}`. The circuit runs as drawn for a second (`run_ms`), breakers on and nothing pressed, and `devices` has each
    device with its `state` in words, its `volts` and its `amps` (`at_least` when something it feeds does not say what it draws), and in
-   `values` what a sensor with a signal gives and each channel of a PLC card gives or reads, with the values it `takes`.
+   `values` what a sensor with a signal gives and each channel of a PLC card gives or reads, with the values it `takes`. When
+   every breaker and disconnect is off at the end, `all_off` says so first, and `why` of a dead device names the first one that is off on its way.
 2. `unfed` names the line potentials that nothing feeds: all that is on them is dead. Say what comes in with
    `"setup": {"supply": "400/230 V 3~ 50 Hz"}` (or `"24 V DC"`), for this trial only, or give the project its incoming supply.
-3. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it. A device that
+3. `supposed` names the lines that the drawing lets be fed in more than one way: one with a supply typed that comes in somewhere, by an arrow or at
+   a terminal, and that a contact could lead to as well. `taken` says what it was taken for: `its_own` supply, `led_to` through the contact of the
+   device in `by`, or `behind_itself`, its name drawn again behind a contact that it feeds itself. Two supplies that each go through a contact or
+   to one side of a change-over both feed what lies between them. `what` says where, and how to settle it: with `fed_by` of that potential in
+   `wiresettings`. That is the power supply it comes from, the terminals or the plug it comes in at, or the device whose contact leads to it.
+4. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it. A device that
    nothing says what it does lets nothing through, and nothing is live behind it because of a name on its wires. `behind` has each such
    device with what is `dead` only because of it, and a dead device says in `why` which one its way goes through.
-4. `kinds` has one example of each symbol of such devices: its points, what it `can_be`, the likeliest first, and a `proposal` made from the
+5. `kinds` has one example of each symbol of such devices: its points, what it `can_be`, the likeliest first, and a `proposal` made from the
    marks of its points. Show it to your person, complete it, and [give it back](#what-a-device-is).
-5. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
+6. `notices` has what went wrong, with the time and the thing it is about: a breaker that tripped, a short circuit, a voltage too high or
    too low, a phase missing, plus and minus the wrong way round, a relay that chatters, a 4 to 20 mA loop that is broken, a sensor on an
    input for another signal, an analogue output that reaches nothing.
-6. Write a test, with the names `devices` answers.
+7. Write a test, with the names `devices` answers.
 
 Each list has at most 200 rows; `total` says how many there are, and `next` goes into `after` for the rest. The same call gives the same
 answer each time.
@@ -149,7 +155,7 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 | --- | --- |
 | `{"do": "press", "what": "-S1"}` | holds a button until `let_go`; a switch that stays goes over to its other position |
 | `{"do": "on", "what": "-Q1"}`, `off` | switches a breaker, a disconnect or a switch that stays; an output of a PLC to 1 or 0; what a sensor senses |
-| `{"do": "trip", "what": "-F1"}`, `reset` | a breaker, a fuse or an overload relay |
+| `{"do": "trip", "what": "-F1"}`, `reset` | a breaker, a fuse, an overload relay or a drive |
 | `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0 |
 | `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
 | `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
@@ -168,7 +174,7 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 - **Values** begin at their low end (0 V, 4 mA, 0 bar), and one outside is refused with the range. A sensor takes the values of its measuring
   range, a channel those of its signal; a thermometer is read in °C. An input reads what is really on its wires, so check it, and not the
   output, to find a fault in the drawing.
-- **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`), a channel of a PLC by its address or its card (`%I0.0`,
+- **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`, the lamp in a push button `-S1:X1/X2`), a channel of a PLC by its address or its card (`%I0.0`,
   `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
   tells them apart, as `devices` shows.
 - **The outcome** has `passed`, each step as a sentence with when it was over, and in `failed` the step that failed with what was found
@@ -188,7 +194,8 @@ when it is as usual. Nothing of it is stored in the project.
 | --- | --- |
 | `"supply": "400/230 V 3~ 50 Hz"` | what comes in: it stands for the project's incoming supply, or, when no line follows that, for the lines in `unfed` |
 | `"kinds": [{"symbol": "estop_2nc", "is": "switch", "ways": […]}]` | what devices are where the drawing does not say it, [below](#what-a-device-is) |
-| `"start": [{"do": "off", "what": "-Q1"}]` | how devices stand at the start, as steps that take no time: a breaker `off`, a switch `on` or at a position, an output `on`, a sensor `set` to 5 |
+| `"breakers": "off"` | every breaker, motor breaker, residual-current device and disconnect is off. Left out, the circuit begins in its default state, as drawn: these are on. Either way fuses are in, an overload relay is not tripped, nothing is pressed, coils are dropped, switches and selectors are in their first position, a power supply is on once it is fed, and outputs of a PLC are 0 |
+| `"start": [{"do": "off", "what": "-Q1"}]` | how single devices stand at the start, after `breakers`, as steps that take no time: a breaker `on` or `off`, a switch `on` or at a position, an output `on`, a sensor `set` to 5 |
 | `"figures": {"motor_runs_up_ms": 3000}` | the figures that are to differ, below |
 | `"sensors": [{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}]` | a sensor that follows a device: a flow switch that goes on 2 s after the pump began to run, and off when it stands |
 
@@ -231,12 +238,24 @@ before one for its symbol, and both before what is drawn. Nothing of it is store
 | `safety_relay` | `supply`, one or two `channels`, `ways`, and `reset` or `"resets": "by_itself"` | `resets` (`by_hand`, else `by_hand_let_go`), `feedback`, `time_ms` of delayed outputs, `voltage`, `amps` or `watts` |
 | `power_supply` | `input`, `output` | `gives`, `rated_amps`, `voltage` of its input, `ways` |
 | `lamp`, `motor`, `load` | `points`: two, three phases, or of a motor both ends of three windings | `voltage`, `amps` or `watts` |
+| `drive` | `input` (two points or three phases), `output` (three phases, as its motor turns forward) | `enable`, `direction`, `safe_stop` (two points, or four for two channels), `speed_signal` with `signal`, or `speed_percent`, `up_ms`, `down_ms`, `ways`, `voltage` of its input, `gives` |
+| `shunt_release`, `undervoltage_release` | `coil`; only in `also` of a breaker, a fuse, an overload relay or a residual-current device | `voltage`, `amps` or `watts` |
 
 - **Points** are the labels on the drawing, of a pair with a plus and a minus the plus first.
 - **A way** has its `pole`, `no` (open at rest), `nc` (closed) or `co` (a change-over), and its `points`: of a change-over the common, the closed
   side and the open side. `"power": true` is a main pole. `moves` is left out for one that moves with its device, else `on_trip`, `never` (the main
   poles of an overload relay) or `after_its_time`. `closed_in` has the positions of a selector, from 0.
 - **Ways that are left out** are the contacts drawn with built-in symbols. A figure that is left out is the one typed on the device.
+- **More than one function:** `also` has the further ones of the same device, each a kind with its own points and ways: the lamp in a push button
+  (`"also": [{"is": "lamp", "points": ["X1", "X2"]}]`), the release in a motor breaker, the lock of a guard switch, the timer block on a contactor.
+  Each is a thing by itself in a test and in the answer, named by the device and its points: `-S1` is pressed, `-S1:X1/X2` lights. One drawn with
+  built-in symbols, a push button with a lamp, needs no kind.
+- **An emergency stop** is a `switch`: it stays when it is pressed, and `off` or a second `press` lets it go. No built-in symbol is one, so a push
+  button that is drawn for it springs back.
+- **A drive** runs its motor while it is fed, enabled and its safe stop is closed, at the speed of its signal and the other way round with its
+  `direction`. With no speed given it is a soft starter, and with no `enable` it runs as soon as it is fed. Each pair of points that switches it is
+  on by a contact between the two, or by a voltage there. After its safe stop opened, or after a trip, it does not start again by itself: its enable
+  has to go off first. Its ready contacts move with it, its fault contacts `on_trip`. It has no current but that of its motor.
 - **All that is wrong is said at once:** a kind without what it needs, a word that does not belong to it, a point that is not there or is named
   twice. A slot of a PLC is known from the slot, and cannot be given.
 

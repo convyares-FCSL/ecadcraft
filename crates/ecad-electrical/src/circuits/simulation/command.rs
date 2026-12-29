@@ -2,7 +2,7 @@
 //!
 //! # Semantics
 //! - It only reads. What is assumed, pressed, cut or broken for a trial is never stored in the project.
-//! - Without a test the circuit runs as drawn, breakers on and nothing pressed, and each device is told. With one its steps are told
+//! - Without a test the circuit runs as its setup has it, breakers on and nothing pressed when that says nothing, and each device is told. With one its steps are told
 //!   instead. What nothing feeds, what is not known and what went wrong are told either way.
 //! - The same project and parameters give the same answer, so a long one is read page by page with `after`.
 //!
@@ -15,10 +15,10 @@ use ecad_model::registry::data::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::model::{Kind, Moves, Names, Part, Thing};
-use super::names::Named;
-use super::read::{Behind, Read};
-use super::run::{Open, Run};
+use super::model::{Device, Kind, Moves, Names, Part, Thing, Unknown};
+use super::names::{Named, device_names};
+use super::read::{Behind, Read, Supposed, TakenFor};
+use super::run::{Open, Run, State};
 use super::script::{Drawing, Given, Measure, Refusal, Script, SetOutcome, Step, StepResult, Told, looks};
 use super::setup::kinds::{self, KindName, Of};
 use super::setup::{GivenSetup, Setup};
@@ -35,15 +35,18 @@ const LONGEST_MS: u32 = 60_000;
 const NOTICES: usize = 20;
 /// Most devices told that are dead behind one.
 const DEAD: usize = 20;
+/// Most breakers named that are off.
+const OFF: usize = 2;
 /// How many of the kinds a device can be are told.
 const LIKELIEST: usize = 5;
 
 /// Tries the project's circuit without building it: what pulls in, turns and lights, what is dead, and what goes wrong. It changes
-/// nothing. With `test` it runs a test and answers each step, and whether it passed. With no test the circuit runs as drawn for
-/// `run_ms`, breakers on and nothing pressed, and each device is answered with its state, volts and amps. Either way it answers what
-/// nothing feeds (`unfed`), what the drawing does not say and what follows from that (`unknown`), and what went wrong (`notices`: a
-/// breaker that trips, a short circuit, a voltage too low, a phase missing). A good order: run it with no test, give a `supply` in
-/// `setup` when `unfed` names lines, read `unknown` and `behind`, then write a test with the names it answers. What nothing says the
+/// nothing. With `test` it runs a test and answers each step, and whether it passed. With no test the circuit runs for `run_ms` with nothing
+/// pressed, and each device is answered with its state, volts and amps. It begins in the default state, as drawn: breakers and disconnects are on. `"breakers":
+/// "off"` in `setup` begins with all of them off, and `all_off` says so when that is why everything is dead. Either way it answers what
+/// nothing feeds (`unfed`), which lines could be fed in more than one way (`supposed`), what the drawing does not say and what follows from
+/// that (`unknown`), and what went wrong (`notices`: a breaker that trips, a short circuit, a voltage too low, a phase missing). A good
+/// order: run it with no test, give a `supply` in `setup` when `unfed` names lines, read `supposed`, `unknown` and `behind`, then write a test with the names it answers. What nothing says the
 /// function of lets nothing through: `behind` has what is dead because of it, and `kinds` a proposal for each such symbol. Show it to your
 /// person, complete it, and give it back in `kinds` of `setup`.
 ///
@@ -59,7 +62,7 @@ const LIKELIEST: usize = 5;
 /// Things are named as on the drawing: a device `-K1`, a part of one `-X1:4`, a channel of a PLC `%I0.0` or `-A1:DI0`, a wire by its two
 /// ends `-Q1:2 to -K1:1` or its number, a mains by its first line `L1`. The program of a PLC does not run: a test sets its outputs.
 ///
-/// `setup` says how the circuit begins: the supply that comes in, breakers that are off, figures as the time a motor runs up, and sensors
+/// `setup` says how the circuit begins: the supply that comes in, whether all breakers are off, how single devices stand, figures as the time a motor runs up, and sensors
 /// that follow a device: `{"sensor": "-B2", "follows": "-M1", "after_ms": 2000, "then": "on"}` is a flow switch that goes on 2 s after
 /// the pump runs. A test can have a `setup` too; where both say the same thing the one beside the test is heard. Several tests in one:
 /// `{"format": "ecad-tests/1", "setup": {…}, "tests": [{"test": "a name", "steps": […]}, …]}`. Each begins anew, all are run, and
@@ -94,6 +97,9 @@ pub struct SimulateParams {
 /// What `simulate` found. Each list has at most 200 rows, from `after` on.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 pub struct SimulateReply {
+    /// Every breaker and disconnect is off at the end, so nothing behind them is live: which, and how to switch them on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_off: Option<String>,
     /// What came of the test, when there was one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<TestOutcome>,
@@ -105,6 +111,9 @@ pub struct SimulateReply {
     /// The line potentials that are drawn and that nothing feeds. All that is on them is dead: say what comes in with `supply` in
     /// `setup`, or in the potentials table.
     pub unfed: Vec<String>,
+    /// The lines that the drawing lets be fed in more than one way, with what each was taken for. Ask the person when it matters: a wrong
+    /// one makes something live that is dead, or dead that is live.
+    pub supposed: Vec<SupposedRow>,
     /// What the drawing does not say, by the device it is about.
     pub unknown: Vec<UnknownRow>,
     /// The devices that nothing says what they do, each with what is dead only because of it, from the supply on.
@@ -183,7 +192,8 @@ pub struct DeviceRow {
     /// Something it feeds does not say what it draws: `amps` is at least this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_least: bool,
-    /// Why it has no supply, when that is a device that nothing says what it does: the way goes through it.
+    /// Why it has no supply, when that is a breaker or a disconnect that is off, the first on its way, or a device that nothing says what it
+    /// does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The value a sensor with a signal gives, or of each channel of a PLC card.
@@ -200,6 +210,20 @@ pub struct ValueRow {
     pub value: String,
     /// The values it takes: `0..10 bar`, or `0 or 1`.
     pub takes: String,
+}
+
+/// What a line was taken for, where the drawing could mean something else as well.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct SupposedRow {
+    /// The potential.
+    pub line: String,
+    /// `led_to`: it has what comes through a contact, and nothing else. `its_own`: it is a supply of its own. `behind_itself`: its name is
+    /// drawn again behind a contact that it feeds itself.
+    pub taken: TakenFor,
+    /// The device whose contact leads to it, or could.
+    pub by: String,
+    /// Why that is not certain, and how to say it: with `fed_by` of the potential in `wiresettings`.
+    pub what: String,
 }
 
 /// What is not known of a device.
@@ -252,6 +276,7 @@ pub struct Totals {
     pub tests: usize,
     pub devices: usize,
     pub unfed: usize,
+    pub supposed: usize,
     pub unknown: usize,
     pub behind: usize,
     pub kinds: usize,
@@ -285,27 +310,38 @@ impl Generic for Simulate {
         let mut on = Drawing::new(cx.doc, setup.supply().ok().flatten());
         let mut reply = match &p.test {
             Some(test) if test.is_set() => {
-                let came = test.begin_set(&mut on, &setup)?.run_to_end(&mut on)?;
+                let mut set = test.begin_set(&mut on, &setup)?;
+                let mut off = None;
+                while let Some(mut runner) = set.begin_next(&mut on)? {
+                    let came = runner.run_to_end();
+                    off = off.or_else(|| all_off(runner.run(), on.names()));
+                    set.done(came);
+                }
+                let came = set.outcome();
                 on.assume(came.setup.supply, &came.setup.kinds);
-                of_several(came)
+                SimulateReply { all_off: off, ..of_several(came) }
             }
             Some(test) => {
-                let came = test.begin(&mut on, &setup)?.run_to_end();
+                let mut runner = test.begin(&mut on, &setup)?;
+                let came = runner.run_to_end();
+                let all_off = all_off(runner.run(), on.names());
                 let failed = came.steps.iter().find(|s| s.ok == Some(false)).cloned();
                 let steps = came.steps;
                 let total = Totals { steps: steps.len(), ..Totals::default() };
                 let outcome = TestOutcome { test: came.test, passed: came.passed, failed, steps };
-                SimulateReply { outcome: Some(outcome), notices: came.notices, took_ms: came.took_ms, total, ..SimulateReply::default() }
+                SimulateReply { all_off, outcome: Some(outcome), notices: came.notices, took_ms: came.took_ms, total, ..SimulateReply::default() }
             }
             None => {
                 let wait = Given::of(&wait(p.run_ms.unwrap_or(RUN_MS))).map_err(|e| CmdError::input(e.to_string()))?;
                 let mut runner = wait.begin(&mut on, &setup)?;
                 let came = runner.run_to_end();
                 let devices = devices(runner.run(), on.names());
-                SimulateReply { devices, notices: came.notices, took_ms: came.took_ms, ..SimulateReply::default() }
+                let all_off = all_off(runner.run(), on.names());
+                SimulateReply { all_off, devices, notices: came.notices, took_ms: came.took_ms, ..SimulateReply::default() }
             }
         };
         (reply.unfed, reply.unknown) = (unfed(cx.doc, on.read()), unknown(on.read(), on.names()));
+        reply.supposed = supposed(cx.doc, on.read());
         (reply.behind, reply.kinds) = (behind(on.read(), on.names()), kinds_asked(cx.doc, on.read(), on.names()));
         Ok(Outcome::answer(reply.page(after)))
     }
@@ -337,6 +373,7 @@ impl SimulateReply {
             tests,
             devices: self.devices.len(),
             unfed: self.unfed.len(),
+            supposed: self.supposed.len(),
             unknown: self.unknown.len(),
             behind: self.behind.len(),
             kinds: self.kinds.len(),
@@ -344,7 +381,8 @@ impl SimulateReply {
         };
         let until = after.saturating_add(PAGE);
         let total = self.total;
-        let longest = [steps, tests, total.devices, total.unfed, total.unknown, total.behind, total.kinds, total.notices].into_iter().max();
+        let Totals { devices, unfed, supposed, unknown, behind, kinds, notices, .. } = total;
+        let longest = [steps, tests, devices, unfed, supposed, unknown, behind, kinds, notices].into_iter().max();
         self.next = longest.is_some_and(|longest| longest > until).then_some(until);
         if let Some(outcome) = &mut self.outcome {
             page(&mut outcome.steps, after);
@@ -354,6 +392,7 @@ impl SimulateReply {
         }
         page(&mut self.devices, after);
         page(&mut self.unfed, after);
+        page(&mut self.supposed, after);
         page(&mut self.unknown, after);
         page(&mut self.behind, after);
         page(&mut self.kinds, after);
@@ -385,7 +424,7 @@ fn devices(run: &Run, names: &Named) -> Vec<DeviceRow> {
         let amps = figure(Measure::Amps);
         Some(DeviceRow {
             device,
-            state: looks::said(run.state(part)?),
+            state: run.state(part)?.sentence().english(),
             volts: figure(Measure::Volts).map(|(volts, _)| rounded(volts, 10.0)),
             amps: amps.map(|(amps, _)| rounded(amps, 1_000.0)),
             at_least: amps.is_some_and(|(_, complete)| !complete),
@@ -396,9 +435,27 @@ fn devices(run: &Run, names: &Named) -> Vec<DeviceRow> {
     by_name(names, run.circuit().devices.len()).into_iter().filter_map(row).collect()
 }
 
-/// What nothing is known of on the way to `part`, when that is why it has no supply.
+/// Which breakers are off, when that is all of them, and how to switch them on.
+fn all_off(run: &Run, names: &Named) -> Option<String> {
+    let mut all: Vec<String> = run.all_off()?.into_iter().map(|part| names.name(Thing::Part(part))).collect();
+    all.sort_by_cached_key(|name| crate::locations::natural_key(name));
+    let first = all.first()?.clone();
+    let more = all.len().saturating_sub(OFF);
+    all.truncate(OFF);
+    let named = all.join(", ") + &if more > 0 { format!(" and {more} more") } else { String::new() };
+    Some(format!(
+        "Every breaker is off: {named}. Leave \"breakers\" out of setup to begin with all of them on, or switch on one after the other with \
+         {{\"do\": \"on\", \"what\": \"{first}\"}}, in start of setup or as a step of a test"
+    ))
+}
+
+/// The first breaker that is off on the way to `part`, or what nothing is known of there, when that is why it has no supply.
 fn why(run: &Run, names: &Named, part: Part) -> Option<String> {
     let why = run.why_off(part)?;
+    if let Some(breaker) = run.first_breaker_off(part) {
+        let how = if run.state(breaker) == Some(State::Tripped) { "tripped" } else { "is off" };
+        return Some(format!("{} {how}, and its supply comes through that", names.name(Thing::Part(breaker))));
+    }
     let through = why.open().iter().filter_map(|open| if let Open::NotKnown(device) = open { Some(names.name(Thing::Part(*device))) } else { None });
     let through: Vec<String> = through.collect();
     (!through.is_empty()).then(|| format!("the way goes through {}, and nothing says what that does", through.join(" and ")))
@@ -431,6 +488,16 @@ fn rounded(value: f64, parts: f64) -> f64 {
     (value * parts).round() / parts
 }
 
+fn supposed(doc: &Document, read: &Read) -> Vec<SupposedRow> {
+    let row = |s: &Supposed| {
+        let line = doc.settings().wiring.potential_name(s.line);
+        let by = read.circuit.devices.get(s.by.0).map_or_else(String::new, |d| device_names(doc, d.id).into_iter().next().unwrap_or_default());
+        let at = s.at.map_or_else(String::new, |t| crate::wires::words::point_words(doc, t));
+        SupposedRow { what: s.sentence(&line, &by, &at).english(), taken: s.taken, line, by }
+    };
+    read.supposed.iter().map(row).collect()
+}
+
 fn unknown(read: &Read, names: &Named) -> Vec<UnknownRow> {
     let devices = &read.circuit.devices;
     let row = |(device, part): (String, Part)| {
@@ -456,7 +523,9 @@ fn behind(read: &Read, names: &Named) -> Vec<BehindRow> {
 fn kinds_asked(doc: &Document, read: &Read, names: &Named) -> Vec<KindRow> {
     let mut out: Vec<(Of, KindRow)> = Vec::new();
     for (device, part) in by_name(names, read.circuit.devices.len()) {
-        let Some(c) = read.circuit.devices.get(part.0).filter(|d| d.kind.is_none()).map(|d| d.id) else { continue };
+        // A release in a breaker is no device to be given a kind by itself.
+        let is_asked = |d: &&Device| d.kind.is_none() && !d.unknown.contains(&Unknown::Release);
+        let Some(c) = read.circuit.devices.get(part.0).filter(is_asked).map(|d| d.id) else { continue };
         let can_be = kinds::can_be(doc, c);
         let (Some(likeliest), Some(of)) = (can_be.first(), kinds::named(doc, c)) else { continue };
         if let Some((_, row)) = out.iter_mut().find(|(met, _)| met.is(&of)) {

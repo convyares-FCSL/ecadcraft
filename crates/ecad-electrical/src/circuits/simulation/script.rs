@@ -36,6 +36,7 @@ mod runner;
 pub(super) mod schema;
 mod set;
 mod words;
+mod wrongs;
 
 pub use additions::steps_for;
 pub use compare::{Compared, Failed, StillFails, compare};
@@ -45,13 +46,9 @@ pub(super) use json::{Words, plain, step as read_step};
 pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
 pub use set::{MOST_TESTS, SetOutcome, SetOutcomeFormat, SetRunner, TestSet};
 
-use std::fmt;
-
 use serde::Serialize;
 
-use ecad_model::naming::words::unknown_word_message;
-
-use super::run::Fault;
+use super::run::{Fault, Refused};
 use super::setup::{Setup, WrongSetup};
 
 /// The most times a test is repeated.
@@ -190,30 +187,21 @@ ecad_model::word_enum! {
 }
 
 /// Why a test cannot be read or begun. Nothing ran.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Refusal {
     /// It is no JSON, or not that of a test.
-    #[error("this is not a test: {0}")]
     NotATest(String),
-    #[error("a test is repeated 1 to {MOST_REPEATS} times, not {0}")]
     Repeats(u32),
-    #[error("a test goes through at most {MOST_STEPS} steps with all its repeats, not {0}")]
     TooMany(usize),
     /// Every step with something wrong.
-    #[error("{}", listed(.0))]
     Steps(Vec<WrongStep>),
     /// All that is wrong with how it is to begin.
-    #[error("{}", listed(.0))]
     Setup(Vec<WrongSetup>),
-    #[error("several tests are called {}", .0.join(", "))]
     Twice(Vec<String>),
-    #[error("one file has at most {MOST_TESTS} tests, not {0}")]
     TooManyTests(usize),
     /// Of several tests, each with something wrong by its name.
-    #[error("{}", .0.iter().map(|(test, why)| format!("test \"{test}\": {why}")).collect::<Vec<_>>().join("; "))]
     Tests(Vec<(String, Refusal)>),
     /// More than one of these.
-    #[error("{}", listed(.0))]
     Several(Vec<Refusal>),
 }
 
@@ -231,7 +219,7 @@ impl Refusal {
 }
 
 /// A step with something wrong in it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WrongStep {
     /// Counted from 1.
     pub step: usize,
@@ -239,72 +227,79 @@ pub struct WrongStep {
 }
 
 /// What is wrong with a step.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Wrong {
-    #[error("a step is an object, not {0}")]
     NoObject(String),
-    #[error("it says neither \"do\", \"wait_ms\" nor \"check\"")]
     NoStep,
-    #[error("a check says one of \"is\", \"above\" and \"below\"")]
     NoExpectation,
-    #[error("\"{word}\" is missing: {needs}")]
-    Missing { word: &'static str, needs: &'static str },
-    #[error("\"{word}\" is to be {needs}, not {found}")]
-    Unfit { word: &'static str, needs: &'static str, found: String },
+    Missing {
+        word: &'static str,
+        needs: &'static str,
+    },
+    Unfit {
+        word: &'static str,
+        needs: &'static str,
+        found: String,
+    },
     /// A word that this step does not have.
-    #[error("\"{0}\" does not belong here")]
     Stray(String),
-    #[error("{}", unknown_word_message(.word, .what, .allowed))]
-    Unknown { word: String, what: &'static str, allowed: &'static [&'static str] },
-    /// The step as a sentence, and the values its thing takes.
-    #[error("cannot {step}: it takes {takes}")]
-    Outside { step: String, takes: String },
-    #[error("nothing is called {0}, or more than one thing is")]
+    Unknown {
+        word: String,
+        what: &'static str,
+        allowed: &'static [&'static str],
+    },
+    /// The step, and the values its thing takes.
+    Outside {
+        step: Box<Step>,
+        takes: String,
+    },
     Name(String),
-    /// The step as a sentence.
-    #[error("cannot {0}: that does not fit what it is")]
-    DoesNotFit(String),
-    /// The step as a sentence, and why it cannot be done as the circuit stands then.
-    #[error("cannot {step}: {why}")]
-    NotThen { step: String, why: String },
-    #[error("{0} takes time, and a circuit begins at once: put it in the test")]
-    TakesTime(String),
-    #[error("{0} is no sensor that can go there")]
+    DoesNotFit(Box<Step>),
+    /// A kind, of which nothing can be made with what is given for it.
+    NotMade(&'static str),
+    /// The step, and why it cannot be done as the circuit stands then.
+    NotThen {
+        step: Box<Step>,
+        why: Refused,
+    },
+    TakesTime(Box<Step>),
     NoSuchSensor(String),
-    #[error("{0} is never on or off, so no sensor can follow it")]
     NeverRuns(String),
-    #[error("{0} follows one device already")]
     FollowsAlready(String),
-    #[error("{low} is to be no more than {high}")]
-    Order { low: &'static str, high: &'static str },
-    #[error("{0}")]
+    Order {
+        low: &'static str,
+        high: &'static str,
+    },
     Supply(String),
     /// Of a kind that is given.
-    #[error("give \"{one}\" or \"{other}\", one of the two")]
-    OneOf { one: &'static str, other: &'static str },
-    #[error("{0} is given twice")]
+    OneOf {
+        one: &'static str,
+        other: &'static str,
+    },
     TwiceGiven(String),
     /// A way by its points, and a movement its device does not have.
-    #[error("{way} cannot move {moves}: a {is} has nothing like that")]
-    MovesNot { way: String, moves: &'static str, is: &'static str },
-    #[error("nothing in the circuit is drawn with a symbol called {0}")]
+    MovesNot {
+        way: String,
+        moves: &'static str,
+        is: &'static str,
+    },
     NoSymbol(String),
-    #[error("{device} has no point {point}, or more than one")]
-    NoPoint { device: String, point: String },
-    #[error("{0} is a slot of a PLC: what it is is known from the slot")]
+    NoPoint {
+        device: String,
+        point: String,
+    },
     IsSlot(String),
-    #[error("{device}: {why}")]
-    OfDevice { device: String, why: Box<Wrong> },
-}
-
-impl fmt::Display for WrongStep {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "step {}: {}", self.step, self.why)
-    }
-}
-
-fn listed(wrong: &[impl fmt::Display]) -> String {
-    wrong.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+    OfDevice {
+        device: String,
+        why: Box<Wrong>,
+    },
+    /// Of a further function, by its place in `also`.
+    InAlso {
+        place: usize,
+        why: Box<Wrong>,
+    },
+    /// A release that is given for no breaker.
+    NoBreaker(&'static str),
 }
 
 /// Each step made into something else, or all that is wrong with them.

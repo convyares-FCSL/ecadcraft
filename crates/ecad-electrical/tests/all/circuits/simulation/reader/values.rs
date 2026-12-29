@@ -14,7 +14,7 @@ use super::plc::card;
 use super::*;
 
 /// The point `role` of channel `i` of slot `c`.
-fn channel(b: &Board, c: DeviceId, i: u16, role: ChannelRole) -> ConnectionPointId {
+pub(crate) fn channel(b: &Board, c: DeviceId, i: u16, role: ChannelRole) -> ConnectionPointId {
     let mut points = b.doc().connection_points_of(c);
     points.find(|(_, x)| x.key.as_ref().and_then(|k| k.channel()) == Some((i, role))).unwrap_or_else(|| panic!("no {role:?} of {i}")).0
 }
@@ -37,7 +37,7 @@ fn sensor(b: &mut Board, key: K, signal: S, range: &str) -> DeviceId {
 const ROWS: &str = "M;common;0-1\nL+;supply in;0-1;A";
 
 /// A slot of two channels for `signal`, fed with 24 V.
-fn slot(b: &mut Board, tag: &str, signal: Signal) -> DeviceId {
+pub(crate) fn slot(b: &mut Board, tag: &str, signal: Signal) -> DeviceId {
     let c = b.slot(tag, card(&[(signal, 2)]), ROWS);
     b.channels(1, c);
     b.arrow_to(1, "24V", (c, "L+"));

@@ -16,12 +16,13 @@ use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::{DeviceId, PotentialId, WireId};
 
 use super::signals::Span;
+use crate::checks::Sentence;
 
 /// A point's number in its [`Circuit`].
 pub type Point = usize;
 
 /// A device by its place in [`Circuit::devices`]. Several can have the same [`Device::id`]: each fuse of a bank, each output of a
-/// protector, each coil of a valve is one of its own.
+/// protector, each coil of a valve, the button and the lamp of one push button is one of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Part(pub usize);
 
@@ -152,6 +153,11 @@ impl Positions {
     pub fn has(self, position: u32) -> bool {
         1_u64.checked_shl(position).is_some_and(|one| self.0 & one != 0)
     }
+
+    /// Whether some position is one of both.
+    pub(super) fn meets(self, other: Positions) -> bool {
+        self.0 & other.0 != 0
+    }
 }
 
 /// What a device is in a simulation.
@@ -179,6 +185,9 @@ pub enum Kind {
     Card(Card),
     Supply(Supply),
     Load(Load),
+    /// The coil in a breaker that trips it: every breaker with the same [`Device::id`].
+    Release(Release),
+    Drive(Drive),
 }
 
 /// A device that opens by itself on too much current: a breaker, a fuse, an overload relay.
@@ -190,6 +199,36 @@ pub struct Breaker {
     pub at_once: Option<f64>,
     /// Worked by a residual current too: it can be tripped by a click, never by itself.
     pub residual: bool,
+    /// A person switches it on and off. A fuse, an overload relay and a channel of an electronic protector are always in until they trip.
+    pub by_hand: bool,
+}
+
+impl Device {
+    /// Whether a person switches it on and off as a whole: a breaker, a disconnect.
+    pub fn is_switched_on(&self) -> bool {
+        match &self.kind {
+            Some(Kind::Disconnect) => true,
+            Some(Kind::Breaker(breaker)) => breaker.by_hand && self.ways.iter().any(|w| w.moves == Moves::WithDevice),
+            Some(
+                Kind::Passthrough
+                | Kind::Hand(_)
+                | Kind::Sensor
+                | Kind::FedSensor(_)
+                | Kind::Transmitter(_)
+                | Kind::Coil(_)
+                | Kind::Impulse(_)
+                | Kind::Latching(_)
+                | Kind::Timer(_)
+                | Kind::SafetyRelay(_)
+                | Kind::Card(_)
+                | Kind::Supply(_)
+                | Kind::Load(_)
+                | Kind::Release(_)
+                | Kind::Drive(_),
+            )
+            | None => false,
+        }
+    }
 }
 
 /// How a switch worked by hand behaves when it is let go.
@@ -216,6 +255,75 @@ pub struct Feed {
 pub struct Coil {
     pub ends: [Point; 2],
     pub rated: Rated,
+}
+
+/// A coil that trips the breaker it is in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Release {
+    pub coil: Coil,
+    pub trips: Releases,
+}
+
+/// When a release trips its breaker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Releases {
+    /// While it has its voltage.
+    WithVoltage,
+    /// While it has none, so the breaker cannot be switched on without it.
+    WithoutVoltage,
+}
+
+/// A frequency converter, or with no speed to set a soft starter. The ways that move with it are its ready contacts: moved while it has its
+/// supply, its safe stop is closed and it has not tripped. Its fault contacts are [`Moves::OnTrip`].
+///
+/// Each pair of points that switches it is on while a voltage lies between the two, or while a contact joins them and they have none of
+/// their own: then it is the drive's own voltage that comes back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drive {
+    /// Where it is fed: two points, or three phases.
+    pub input: Vec<Point>,
+    /// What its input is made for. What it draws is what its motor does.
+    pub rated: Rated,
+    /// Its three phases, in the order in which a motor turns forward.
+    pub output: [Point; 3],
+    /// What it gives, in volts from line to line. `None`: as much as it is fed.
+    pub output_volts: Option<f64>,
+    /// `None`: it runs as soon as it is fed.
+    pub enable: Option<[Point; 2]>,
+    /// While it is on the motor turns backward. `None`: always forward.
+    pub direction: Option<[Point; 2]>,
+    /// One pair for each channel. It runs only while all of them are on. Empty: it has no safe stop.
+    pub safe_stop: Vec<[Point; 2]>,
+    pub speed: DriveSpeed,
+    /// From a stand to its full speed and back, in milliseconds. `None`: [`Figures::run_up_ms`].
+    pub up_ms: Option<u32>,
+    pub down_ms: Option<u32>,
+}
+
+/// The speed a drive is set to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DriveSpeed {
+    /// A part of its full speed, up to 1.
+    Fixed(f64),
+    /// A current or a voltage from the first of `ends` to the second: its low end is a stand, or full speed backward for one that goes below
+    /// nothing, and its high end full speed.
+    Signal { signal: AnalogSignal, ends: [Point; 2] },
+}
+
+impl Drive {
+    /// The pairs of points it looks at as at an input of a PLC.
+    pub(super) fn switched_by(&self) -> impl Iterator<Item = [Point; 2]> + '_ {
+        self.enable.into_iter().chain(self.direction).chain(self.safe_stop.iter().copied())
+    }
+
+    /// The pairs of points it is fed between.
+    pub(super) fn fed_between(&self) -> Vec<[Point; 2]> {
+        match self.input[..] {
+            [a, b] => vec![[a, b]],
+            [a, b, c] => vec![[a, b], [b, c], [c, a]],
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Two coils on one set of contacts, which stay where they were put, also with no supply. With a voltage on both, reset wins.
@@ -449,56 +557,38 @@ pub enum Unknown {
     Signal,
     /// Which points of a sensor are its supply, and which its signal: it gives nothing.
     Points,
+    /// Whether a coil in a breaker trips it with its voltage or without: it does nothing.
+    Release,
+    /// Where a drive is enabled: it runs as soon as it is fed.
+    Enable,
     /// Nothing is missing: IO-Link, a position and a measurement are not tried.
     NotTried,
 }
 
-/// What is not known, what follows from it, and where to say it.
+impl Unknown {
+    /// What is not known, what follows from it, and where to say it.
+    pub fn sentence(self) -> Sentence {
+        match self {
+            Unknown::Kind => Sentence::new("It is not known what it does in a circuit, so it lets nothing through. Draw it with the built-in symbol of what it is; one that needs a supply has its points marked + and -. For a trial its kind can be given too"),
+            Unknown::Contact => Sentence::new("It is not known which of its contacts are open and which closed at rest, so those let nothing through. Draw them with the built-in contact symbols"),
+            Unknown::Channel(channel) => Sentence::new("It is not known where channel {channel} is fed or where its current goes back, so it does nothing. Give the slot its supply groups and commons, with Set terminals in its Properties").with("channel", channel),
+            Unknown::Rating => Sentence::new("The most current it carries or gives is not known, so it never trips by itself. Type its rated current in its Properties"),
+            Unknown::Volts => Sentence::new("Its rated voltage is not known, so it works at any voltage and too much never breaks it. Type the voltage it is made for in its Properties"),
+            Unknown::Amps => Sentence::new("The current it draws is not known, so the amps of all that feeds it are too low. Type its current or its power in its Properties"),
+            Unknown::Output => Sentence::new("It is not known what voltage it gives, so it gives none. Type its output voltage in its Properties, or a supply for the potential it feeds in the potentials table"),
+            Unknown::Time => Sentence::new("Its time is not known, so it takes 1 s. Type its time in its Properties"),
+            Unknown::Signal => Sentence::new("It is not known what its signal carries, so no value is given or read there. Choose one of the listed signals in its Properties, as 4..20 mA, 0..10 V or Pt100"),
+            Unknown::Points => Sentence::new("It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor with two points in all gives a current"),
+            Unknown::Release => Sentence::new("It is not known whether this coil trips its breaker when its voltage comes or when it goes, so it does nothing. For a trial it can be given as a shunt release or an undervoltage release of the breaker"),
+            Unknown::Enable => Sentence::new("It is not known where it is enabled, so it runs as soon as it is fed. Give the points of its enable"),
+            Unknown::NotTried => Sentence::new("IO-Link, position and measurement signals are not part of a simulation, so nothing is given or read there. The drawing needs no change"),
+        }
+    }
+}
+
 impl fmt::Display for Unknown {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Unknown::Kind => f.write_str(
-                "It is not known what it does in a circuit, so it lets nothing through. Draw it with the built-in symbol of what it is; one that \
-                 needs a supply has its points marked + and -. For a trial its kind can be given too",
-            ),
-            Unknown::Contact => f.write_str(
-                "It is not known which of its contacts are open and which closed at rest, so those let nothing through. Draw them with the \
-                 built-in contact symbols",
-            ),
-            Unknown::Channel(channel) => write!(
-                f,
-                "It is not known where channel {channel} is fed or where its current goes back, so it does nothing. Give the slot its supply \
-                 groups and commons, with Set terminals in its Properties",
-            ),
-            Unknown::Rating => f.write_str(
-                "The most current it carries or gives is not known, so it never trips by itself. Type its rated current in its Properties",
-            ),
-            Unknown::Volts => f.write_str(
-                "Its rated voltage is not known, so it works at any voltage and too much never breaks it. Type the voltage it is made for in \
-                 its Properties",
-            ),
-            Unknown::Amps => f.write_str(
-                "The current it draws is not known, so the amps of all that feeds it are too low. Type its current or its power in its Properties",
-            ),
-            Unknown::Output => f.write_str(
-                "It is not known what voltage it gives, so it gives none. Type its output voltage in its Properties, or a supply for the potential \
-                 it feeds in the potentials table",
-            ),
-            Unknown::Time => f.write_str("Its time is not known, so it takes 1 s. Type its time in its Properties"),
-            Unknown::Signal => f.write_str(
-                "It is not known what its signal carries, so no value is given or read there. Choose one of the listed signals in its \
-                 Properties, as 4..20 mA, 0..10 V or Pt100",
-            ),
-            Unknown::Points => f.write_str(
-                "It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its \
-                 supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor \
-                 with two points in all gives a current",
-            ),
-            Unknown::NotTried => f.write_str(
-                "IO-Link, position and measurement signals are not part of a simulation, so nothing is given or read there. The drawing needs \
-                 no change",
-            ),
-        }
+        self.sentence().fmt(f)
     }
 }
 
@@ -520,7 +610,7 @@ pub struct Figures {
     pub holds: f64,
     /// Above that it trips after so many milliseconds.
     pub trips_ms: u32,
-    /// Milliseconds a motor takes to its full speed, and from it to a stand.
+    /// Milliseconds a motor takes to its full speed, and from it to a stand; a drive too that does not say its times.
     pub run_up_ms: u32,
     /// Milliseconds of a timer or a delayed output that does not say its time.
     pub timer_ms: u32,

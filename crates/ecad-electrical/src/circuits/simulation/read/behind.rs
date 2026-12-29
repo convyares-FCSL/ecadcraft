@@ -57,6 +57,9 @@ fn draws_at(device: &Device) -> Vec<Point> {
     if let Some(Kind::Supply(supply)) = &device.kind {
         out.extend(supply.input);
     }
+    if let Some(Kind::Drive(drive)) = &device.kind {
+        out.extend(&drive.input);
+    }
     if let Some(Kind::Transmitter(Transmitter { wired: Wired::Loop(feed), .. })) = &device.kind {
         out.extend(feed.ends);
     }
@@ -80,6 +83,7 @@ pub(super) fn behind(circuit: &Circuit) -> Vec<Behind> {
         live.push(supply.output[0]);
         if supply.output_dc { back.push(supply.output[1]) } else { live.push(supply.output[1]) }
     }
+    live.extend(circuit.devices.iter().filter_map(|d| if let Some(Kind::Drive(x)) = &d.kind { Some(x.output) } else { None }).flatten());
     let mut live = beside.reached(live, &nowhere);
     let mut reached = beside.reached(back, &nowhere);
     reached.extend(&live);

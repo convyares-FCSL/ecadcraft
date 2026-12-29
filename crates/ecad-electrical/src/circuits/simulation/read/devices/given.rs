@@ -5,6 +5,8 @@
 //! - Contacts and poles that are not given are those drawn with built-in symbols. They move as the kind has it: those of a timer after its
 //!   time, those of an overload relay when it trips.
 //! - A figure that is not given is the one typed on the device.
+//! - A further function is a part of its own, called by its points. A contact that is drawn is of the first one, unless a further one has its
+//!   points; a figure that is typed is of a further one only when it is typed for just that: the voltage of a lamp, on a device stored as one.
 //! - One that does not fit its device ([`wrong_kinds`]) changes nothing: the device is read as drawn.
 
 use std::collections::BTreeMap;
@@ -12,7 +14,9 @@ use std::collections::BTreeMap;
 use ecad_model::objects::devices::Breaker as Rating;
 
 use super::super::super::kinds::symbol_name;
-use super::super::super::model::{Hand, Latching, Positions, Probe, SafetyRelay, SafetyReset, Timer, Transmitter as Made, Wired as By};
+use super::super::super::model::{
+    Drive, DriveSpeed, Hand, Latching, Positions, Probe, Release, Releases, SafetyRelay, SafetyReset, Timer, Transmitter as Made, Wired as By,
+};
 use super::super::super::names::{device_called, device_names};
 use super::super::super::script::Wrong;
 use super::super::super::setup::kinds::{GivenWay, KindName, Of, Resets, Role, WayMoves, no_ways};
@@ -83,8 +87,11 @@ pub(in super::super) fn wrong_kinds(source: &Source<'_>, kinds: &[GivenKind]) ->
     out
 }
 
-/// A device that was made, with the pairs of points it joins inside.
-type Joined = (Device, Vec<[Point; 2]>);
+/// A device that was made, in its parts, with the pairs of points it joins inside.
+pub(super) struct Joined {
+    pub(super) parts: Vec<(Device, Option<String>)>,
+    pub(super) joins: Vec<[Point; 2]>,
+}
 
 /// The points of a device by the labels a form has them by.
 type At = BTreeMap<String, ConnectionPointId>;
@@ -109,27 +116,71 @@ impl Drawn<'_, '_> {
             return Err(wrong);
         }
         let at = self.points_called(kind)?;
-        let mut unknown = Vec::new();
-        let ways = if kind.ways.is_empty() { self.drawn_ways(kind.is, &mut unknown) } else { self.given_ways(kind, &at) };
-        if ways.is_empty() && kind.is.needs_ways() {
-            return Err(vec![no_ways()]);
+        let number = |label: &String| self.source.at(*at.get(label.trim())?);
+        let of_others: BTreeSet<Point> = kind.also.iter().flat_map(GivenKind::groups).flatten().filter_map(number).collect();
+        let mut out = Joined { parts: Vec::new(), joins: Vec::new() };
+        for (i, function) in kind.functions().enumerate() {
+            let mut unknown = Vec::new();
+            let mut ways = if function.ways.is_empty() { Vec::new() } else { self.given_ways(function, &at) };
+            if function.ways.is_empty() && i == 0 {
+                ways = self.drawn_ways(function.is, &mut unknown);
+                ways.retain(|w| !w.ends.iter().all(|p| of_others.contains(p)));
+            }
+            if ways.is_empty() && function.is.needs_ways() {
+                return Err(vec![no_ways()]);
+            }
+            for group in &function.joins {
+                let points: Vec<Point> = group.iter().filter_map(number).collect();
+                out.joins.extend(points.windows(2).filter_map(|w| <[Point; 2]>::try_from(w).ok()));
+            }
+            let has_figures = i == 0 || self.is_typed_for(function.is);
+            // Everything it needs is there and named: only a form that was not looked over comes to nothing.
+            let made = self.kind_given(function, &at, &ways, has_figures, &mut unknown);
+            let made = made.ok_or_else(|| vec![Wrong::NotMade(ecad_model::Word::word(function.is))])?;
+            let name = (i > 0).then(|| {
+                // By its first points that no part before it is called by: a timer block has the coil of its contactor.
+                let names = || function.groups().map(|group| group.iter().map(|label| label.trim()).collect::<Vec<_>>().join("/"));
+                let is_new = |name: &String| !out.parts.iter().any(|(_, met)| met.as_ref() == Some(name));
+                names().find(is_new).or_else(|| names().next()).unwrap_or_default()
+            });
+            out.parts.push((self.whole(Some(made), ways, unknown).0, name));
         }
-        let mut joins = Vec::new();
-        for group in &kind.joins {
-            let points: Vec<Point> = group.iter().filter_map(|label| self.source.at(*at.get(label.trim())?)).collect();
-            joins.extend(points.windows(2).filter_map(|w| <[Point; 2]>::try_from(w).ok()));
-        }
-        // Everything it needs is there and named: only a form that was not looked over comes to nothing.
-        let made =
-            self.kind_given(kind, &at, &ways, &mut unknown).ok_or_else(|| vec![Wrong::DoesNotFit(ecad_model::Word::word(kind.is).to_string())])?;
-        Ok((self.whole(Some(made), ways, unknown).0, joins))
+        Ok(out)
     }
 
-    /// Every point that `kind` names, or those of them that are not there.
+    /// Whether the figures typed on the device are those of a function that is `is`.
+    fn is_typed_for(&self, is: KindName) -> bool {
+        let Some(stored) = self.source.doc.devices().get(&self.id).map(|d| &d.device_type) else { return false };
+        match is {
+            KindName::Lamp => matches!(stored, DeviceType::Indicator(_)),
+            KindName::Load => matches!(stored, DeviceType::Load(_)),
+            KindName::Motor => matches!(stored, DeviceType::Motor(_)),
+            KindName::Relay | KindName::PulseRelay | KindName::LatchingRelay | KindName::Timer => {
+                matches!(stored, DeviceType::Switching(Switching { operator: Operator::Coil(_) | Operator::SolidState(_), .. }))
+            }
+            KindName::SwitchedSensor | KindName::Transmitter => matches!(stored, DeviceType::Sensor(_)),
+            KindName::Passthrough
+            | KindName::Disconnect
+            | KindName::Breaker
+            | KindName::Fuse
+            | KindName::OverloadRelay
+            | KindName::ResidualCurrentDevice
+            | KindName::Button
+            | KindName::Switch
+            | KindName::Selector
+            | KindName::Sensor
+            | KindName::SafetyRelay
+            | KindName::PowerSupply
+            | KindName::Drive
+            | KindName::ShuntRelease
+            | KindName::UndervoltageRelease => false,
+        }
+    }
+
+    /// Every point that `kind` and its further functions name, or those of them that are not there.
     fn points_called(&self, kind: &GivenKind) -> Result<At, Vec<Wrong>> {
-        let groups = kind.points.values().chain(&kind.channels).chain(&kind.joins).chain(kind.ways.iter().map(|w| &w.points));
         let (mut at, mut wrong) = (At::new(), Vec::new());
-        let labels: BTreeSet<&str> = groups.flatten().map(|label| label.trim()).collect();
+        let labels: BTreeSet<&str> = kind.functions().flat_map(GivenKind::groups).flatten().map(|label| label.trim()).collect();
         for label in labels {
             let mut of = self.source.doc.connection_points_of(self.id).filter(|(_, x)| x.label.as_deref().map(str::trim) == Some(label));
             match (of.next(), of.next()) {
@@ -164,7 +215,10 @@ impl Drawn<'_, '_> {
             | KindName::PowerSupply
             | KindName::Lamp
             | KindName::Motor
-            | KindName::Load => (Moves::WithDevice, Moves::WithDevice),
+            | KindName::Load
+            | KindName::Drive
+            | KindName::ShuntRelease
+            | KindName::UndervoltageRelease => (Moves::WithDevice, Moves::WithDevice),
         };
         let mut ways = self.poles(poles, poles_move == Moves::Never, poles_move);
         ways.extend(self.contacts(contacts_move, unknown));
@@ -202,9 +256,9 @@ impl Drawn<'_, '_> {
         out
     }
 
-    /// What it is made for and what it draws, on `phases` points.
-    fn given_rating(&self, kind: &GivenKind, phases: usize, unknown: &mut Vec<Unknown>) -> Rated {
-        let mut rated = self.rated(Volts::rated(kind.voltage), unknown);
+    /// What it is made for and what it draws, on `phases` points. `has_figures`: those typed on the device are its own.
+    fn given_rating(&self, kind: &GivenKind, phases: usize, has_figures: bool, unknown: &mut Vec<Unknown>) -> Rated {
+        let mut rated = self.rated_by(Volts::rated(kind.voltage), has_figures, unknown);
         let by_power = || Some(kind.watts? / (rated.volts? * if phases == 2 { 1.0 } else { 3f64.sqrt() }));
         if let Some(amps) = kind.amps.or_else(by_power) {
             rated.amps = Some(amps);
@@ -213,24 +267,50 @@ impl Drawn<'_, '_> {
         rated
     }
 
-    /// What a breaker is made for, typed on the device.
-    fn typed_rating(&self) -> (Option<f64>, Option<TripCurve>) {
+    /// What a breaker is made for, typed on the device: its current, and from how many times that it trips at once.
+    fn typed_rating(&self) -> (Option<f64>, Option<f64>) {
         let DeviceType::Protection(p) = &self.is else { return (None, None) };
-        let curve = match p {
-            Protection::Mcb(Rating { curve, .. }) => *curve,
-            Protection::Rcbo(r) => r.curve,
+        let from = match p {
+            Protection::Mcb(Rating { curve, .. }) => curve.map(at_once),
+            Protection::Rcbo(r) => r.curve.map(at_once),
+            Protection::MotorBreaker(_) => Some(MOTOR_BREAKER_AT_ONCE),
             Protection::Fuse(_)
             | Protection::FuseTerminalBlock(_)
             | Protection::FuseBank(_)
             | Protection::ElectronicProtector(_)
-            | Protection::MotorBreaker(_)
             | Protection::Rcd(_)
             | Protection::Overload(_) => None,
         };
-        (p.rated_current(None).map(|a| a.0), curve)
+        (p.rated_current(None).map(|a| a.0), from)
     }
 
-    fn kind_given(&self, kind: &GivenKind, at: &At, ways: &[Way], unknown: &mut Vec<Unknown>) -> Option<Kind> {
+    fn drive_given(&self, kind: &GivenKind, at: &At, unknown: &mut Vec<Unknown>) -> Option<Kind> {
+        let all = |role: Role| kind.role(role).iter().map(|label| self.source.at(*at.get(label.trim())?)).collect::<Option<Vec<Point>>>();
+        let pair = |role: Role| Some(<[Point; 2]>::try_from(all(role)?).ok());
+        let enable = pair(Role::Enable)?;
+        unknown.extend(enable.is_none().then_some(Unknown::Enable));
+        unknown.extend(kind.voltage.is_none().then_some(Unknown::Volts));
+        unknown.extend((kind.up_ms.is_none() || kind.down_ms.is_none()).then_some(Unknown::Time));
+        let speed = match (&kind.signal, pair(Role::SpeedSignal)?) {
+            (Some(signal), Some(ends)) => DriveSpeed::Signal { signal: signal.clone(), ends },
+            (Some(_), None) | (None, _) => DriveSpeed::Fixed(kind.speed_percent.unwrap_or(100.0) / 100.0),
+        };
+        let rated = Volts::rated(kind.voltage);
+        Some(Kind::Drive(Drive {
+            input: all(Role::Input)?,
+            rated: Rated { volts: rated.size, dc: Some(false), amps: None },
+            output: <[Point; 3]>::try_from(all(Role::Output)?).ok()?,
+            output_volts: Volts::rated(kind.gives).size,
+            enable,
+            direction: pair(Role::Direction)?,
+            safe_stop: all(Role::SafeStop)?.as_chunks::<2>().0.to_vec(),
+            speed,
+            up_ms: kind.up_ms,
+            down_ms: kind.down_ms,
+        }))
+    }
+
+    fn kind_given(&self, kind: &GivenKind, at: &At, ways: &[Way], has_figures: bool, unknown: &mut Vec<Unknown>) -> Option<Kind> {
         let ids = |labels: &[String]| labels.iter().map(|label| at.get(label.trim()).copied()).collect::<Option<Vec<_>>>();
         let two = |labels: &[String]| {
             let [a, b] = ids(labels)?[..] else { return None };
@@ -241,26 +321,29 @@ impl Drawn<'_, '_> {
             let [a, b] = ids(labels)?[..] else { return None };
             self.source.both(self.plus_first([a, b]))
         };
-        let coil = |role: Role, unknown: &mut Vec<Unknown>| Some(Coil { ends: fed(kind.role(role))?, rated: self.given_rating(kind, 2, unknown) });
-        let feed = |unknown: &mut Vec<Unknown>| Some(Feed { ends: fed(kind.role(Role::Supply))?, rated: self.given_rating(kind, 2, unknown) });
+        let coil = |role: Role, unknown: &mut Vec<Unknown>| {
+            Some(Coil { ends: fed(kind.role(role))?, rated: self.given_rating(kind, 2, has_figures, unknown) })
+        };
+        let feed =
+            |unknown: &mut Vec<Unknown>| Some(Feed { ends: fed(kind.role(Role::Supply))?, rated: self.given_rating(kind, 2, has_figures, unknown) });
         let is_delayed = ways.iter().any(|w| w.moves == Moves::AfterItsTime);
-        let trips = |at_once: Option<f64>, unknown: &mut Vec<Unknown>| {
+        let trips = |at_once: Option<f64>, by_hand: bool, unknown: &mut Vec<Unknown>| {
             let rated = kind.rated_amps.or(self.typed_rating().0);
             unknown.extend(rated.is_none().then_some(Unknown::Rating));
-            Some(Kind::Breaker(Breaker { rated, at_once, residual: false }))
+            Some(Kind::Breaker(Breaker { rated, at_once, residual: false, by_hand }))
         };
         let load = |shows: Shows, unknown: &mut Vec<Unknown>| {
             let labels = kind.role(Role::Points);
             let ends = if labels.len() == 2 { fed(labels)?.to_vec() } else { self.source.all(&ids(labels)?).collect() };
-            Some(Kind::Load(Load { shows, rated: self.given_rating(kind, ends.len(), unknown), ends }))
+            Some(Kind::Load(Load { shows, rated: self.given_rating(kind, ends.len(), has_figures, unknown), ends }))
         };
         match kind.is {
             KindName::Passthrough => Some(Kind::Passthrough),
             KindName::Disconnect => Some(Kind::Disconnect),
-            KindName::Breaker => trips(kind.curve.or(self.typed_rating().1).map(at_once), unknown),
-            KindName::Fuse => trips(Some(FUSE_AT_ONCE), unknown),
-            KindName::OverloadRelay => trips(None, unknown),
-            KindName::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true })),
+            KindName::Breaker => trips(kind.curve.map(at_once).or(self.typed_rating().1), true, unknown),
+            KindName::Fuse => trips(Some(FUSE_AT_ONCE), false, unknown),
+            KindName::OverloadRelay => trips(None, false, unknown),
+            KindName::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true })),
             KindName::Button => Some(Kind::Hand(Hand::SpringsBack)),
             KindName::Switch => Some(Kind::Hand(Hand::Stays)),
             KindName::Selector => Some(Kind::Hand(Hand::Turns { positions: kind.positions? })),
@@ -319,6 +402,9 @@ impl Drawn<'_, '_> {
             KindName::Lamp => load(Shows::Lights, unknown),
             KindName::Motor => load(Shows::Turns, unknown),
             KindName::Load => load(Shows::Works, unknown),
+            KindName::Drive => self.drive_given(kind, at, unknown),
+            KindName::ShuntRelease => Some(Kind::Release(Release { coil: coil(Role::Coil, unknown)?, trips: Releases::WithVoltage })),
+            KindName::UndervoltageRelease => Some(Kind::Release(Release { coil: coil(Role::Coil, unknown)?, trips: Releases::WithoutVoltage })),
         }
     }
 }

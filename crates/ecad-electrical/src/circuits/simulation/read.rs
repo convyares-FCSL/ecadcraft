@@ -9,7 +9,7 @@
 //!   from device to device through arrows, so the arrows of one name are not joined to each other.
 //! - **Devices** ([`devices`]) have the kind their stored type gives. One device can be several of a circuit's: each fuse or
 //!   disconnect terminal of a strip, each output of a fuse bank or a protector and each coil of a valve is one, all with the
-//!   device's id; [`Read::part_of`] tells which part each is.
+//!   device's id; [`Read::part_of`] tells which part each is. So is each further function of a device: the lamp in a push button.
 //!   They stand in the order they are drawn: by page, from the top, from the left, so that which of two alike comes first does not hang on an id.
 //! - **Which way round** a device is to be connected is told for those that have a polarity only ([`Circuit::polarised`]), by the rule
 //!   Checks has for one that is reversed.
@@ -25,6 +25,7 @@
 
 mod behind;
 mod devices;
+mod leads;
 mod potentials;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +38,7 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, PotentialId, Pt,
 use super::model::{Circuit, Device, Part, Point, Wire};
 use super::script::Wrong;
 use super::setup::kinds::GivenKind;
+use crate::checks::Sentence;
 use crate::circuits::paths::Paths;
 pub use behind::Behind;
 
@@ -57,6 +59,48 @@ pub struct Assumed {
     pub incoming: Option<Supply>,
 }
 
+/// What a line was taken for where the drawing could mean something else as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Supposed {
+    pub line: PotentialId,
+    pub taken: TakenFor,
+    /// The device whose contact leads to it, or could.
+    pub by: Part,
+    /// Where on the drawing.
+    pub at: Option<ConnectionPointId>,
+}
+
+impl Supposed {
+    /// What the line was taken for and why, and what says it otherwise. `line`, `by` and `at` are the names of its three things.
+    pub fn sentence(&self, line: &str, by: &str, at: &str) -> Sentence {
+        let sentence = match self.taken {
+            TakenFor::LedTo => Sentence::new(
+                "{line} is taken to have only what comes through {by}, though it comes in at {at} too. If it is a supply of its own, type what it is fed by in the potentials table: the power supply, or the terminals or the plug it comes in at",
+            ),
+            TakenFor::ItsOwn => Sentence::new(
+                "{line} is taken for a supply of its own that comes in at {at}, though {by} could lead to it. If it has only what comes through that, type {by} as what it is fed by in the potentials table",
+            ),
+            TakenFor::BehindItself => Sentence::new(
+                "{line} is drawn again at {at}, behind {by} that it feeds itself, and is taken to have only what comes through that. If it is another line, give it a name of its own",
+            ),
+        };
+        sentence.with("line", line).with("by", by).with("at", at)
+    }
+}
+
+ecad_model::word_enum! {
+    /// What a line can be taken for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TakenFor {
+        /// It has what comes through a contact, and nothing else, though something comes in at it too.
+        LedTo,
+        /// It is a supply of its own, though a contact could lead to it.
+        ItsOwn,
+        /// Its name is drawn again behind a contact that it feeds itself: there it has only what comes through that.
+        BehindItself,
+    }
+}
+
 /// A drawing as a circuit, and where each thing of it is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Read {
@@ -67,6 +111,9 @@ pub struct Read {
     /// assumed for them, and no device makes them. All that is on them is dead, and what they lead to: a line past a breaker of one
     /// of them is not listed.
     pub unfed: Vec<PotentialId>,
+    /// The lines that could be fed otherwise than they were taken for, in the order of the potentials table. Typed as fed by a device
+    /// one is settled, and not here any more.
+    pub supposed: Vec<Supposed>,
     /// The devices that nothing is known of and that have something dead behind them, from the supply on.
     pub behind: Vec<Behind>,
     /// Which part of its device each of [`Circuit::devices`] is.
@@ -99,7 +146,7 @@ impl Read {
     }
 
     /// Which part of its device the one at `index` of [`Circuit::devices`] is: a terminal's position, an output's number, a
-    /// coil's points. None when it is the device itself.
+    /// coil's points, those of a lamp in a button. None when it is the device itself.
     pub fn part_of(&self, index: usize) -> Option<&str> {
         self.parts.get(index)?.as_deref()
     }
@@ -295,9 +342,10 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
         circuit.not_known.extend(devices::not_known(&source, &parts, found.given.contains(id)));
     }
 
-    let potentials::Found { by_potential, unfed } = potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut joins);
+    let potentials::Found { by_potential, unfed, supposed } =
+        potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut joins);
     circuit.joins = joins.0.into_iter().collect();
     circuit.points = points.len();
     let behind = behind::behind(&circuit);
-    Read { circuit, points, unfed, behind, parts, by_point: source.points, by_potential, by_wire, by_device }
+    Read { circuit, points, unfed, supposed, behind, parts, by_point: source.points, by_potential, by_wire, by_device }
 }

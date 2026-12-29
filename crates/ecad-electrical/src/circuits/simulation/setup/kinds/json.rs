@@ -25,25 +25,53 @@ use super::{GivenKind, GivenWay, KindName, Of, Resets, Role, SIGNAL, Takes, Told
 pub(in super::super) fn read(value: &Value) -> Result<GivenKind, Vec<Wrong>> {
     let mut words = Words::of(value).map_err(|why| vec![why])?;
     let mut wrong: Vec<Wrong> = Vec::new();
-    let of = keep(of(&mut words), &mut wrong);
+    let of = keep(of(&mut words), &mut wrong).unwrap_or(Of::Device(String::new()));
+    let mut also: Vec<GivenKind> = Vec::new();
+    match words.take(Told::Also.word()) {
+        None => {}
+        Some(Value::Array(all)) => {
+            for (place, value) in all.iter().enumerate() {
+                let (function, of_it) = match Words::of(value) {
+                    Ok(words) => function(words, of.clone()),
+                    Err(why) => (None, vec![why]),
+                };
+                also.extend(function);
+                wrong.extend(of_it.into_iter().map(|why| Wrong::InAlso { place, why: Box::new(why) }));
+            }
+        }
+        Some(other) => wrong.push(unfit(Told::Also.word(), Takes::Told(Told::Also).needs(), other)),
+    }
+    let (read, of_it) = function(words, of);
+    wrong.extend(of_it);
+    let read = read.map(|read| GivenKind { also, ..read });
+    match read {
+        // What it lacks is known only when all of it reads.
+        Some(read) if wrong.is_empty() => {
+            let wrong = read.wrong();
+            if wrong.is_empty() { Ok(read) } else { Err(wrong) }
+        }
+        Some(_) | None => Err(wrong),
+    }
+}
+
+/// One function for `of`, as far as it reads, and what in it does not.
+fn function(mut words: Words, of: Of) -> (Option<GivenKind>, Vec<Wrong>) {
+    let mut wrong: Vec<Wrong> = Vec::new();
     let is = keep(words.one::<KindName>("is", "kind"), &mut wrong);
-    let mut read = GivenKind::new(of.unwrap_or(Of::Device(String::new())), is.unwrap_or(KindName::Passthrough));
+    let mut read = GivenKind::new(of, is.unwrap_or(KindName::Passthrough));
     for role in Role::ALL {
         if let Some(value) = words.take(role.word()) {
             read.points.extend(keep(points(role.word(), &value), &mut wrong).map(|points| (*role, points)));
         }
     }
-    for told in Told::ALL {
+    // Of a further function `also` stays, and is refused as a word that does not belong there.
+    for told in Told::ALL.iter().filter(|told| **told != Told::Also) {
         if let Some(value) = words.take(told.word()) {
             _ = keep(tell(&mut read, *told, &value), &mut wrong);
         }
     }
     wrong.extend(words.strays());
-    // What it lacks is known only when all of it reads.
-    if wrong.is_empty() {
-        wrong = read.wrong();
-    }
-    if wrong.is_empty() { Ok(read) } else { Err(wrong) }
+    (is.map(|_| read), wrong)
 }
 
 fn keep<T>(read: Result<T, Wrong>, wrong: &mut Vec<Wrong>) -> Option<T> {
@@ -140,6 +168,10 @@ fn tell(kind: &mut GivenKind, told: Told, value: &Value) -> Result<(), Wrong> {
             kind.signal = Some(signal.ok_or_else(|| unfit(told.word(), SIGNAL, value))?);
         }
         Told::Range => kind.range = Some(SignalRange::parse(text()?).map_err(|_| no())?),
+        Told::SpeedPercent => kind.speed_percent = Some(value.as_f64().ok_or_else(no)?),
+        Told::UpMs => kind.up_ms = Some(whole()?),
+        Told::DownMs => kind.down_ms = Some(whole()?),
+        Told::Also => return Err(no()),
     }
     Ok(())
 }
@@ -175,6 +207,13 @@ impl GivenKind {
             Of::Device(name) => ("device", name),
         };
         out.insert(word.into(), name.as_str().into());
+        out.extend(self.function());
+        Value::Object(out)
+    }
+
+    /// Without what it is for.
+    fn function(&self) -> Map<String, Value> {
+        let mut out = Map::new();
         out.insert("is".into(), self.is.word().into());
         out.extend(self.points.iter().map(|(role, points)| (role.word().to_string(), json!(points))));
         for told in Told::ALL.iter().filter(|told| self.has(Takes::Told(**told))) {
@@ -194,10 +233,14 @@ impl GivenKind {
                 Told::Resets => self.resets.map(Word::word).into(),
                 Told::Signal => self.signal.as_ref().map(|s| s.label().to_string()).into(),
                 Told::Range => self.range.as_ref().map(SignalRange::text).into(),
+                Told::SpeedPercent => self.speed_percent.map_or(Value::Null, plain),
+                Told::UpMs => self.up_ms.into(),
+                Told::DownMs => self.down_ms.into(),
+                Told::Also => self.also.iter().map(|also| Value::Object(also.function())).collect(),
             };
             out.insert(told.word().into(), value);
         }
-        Value::Object(out)
+        out
     }
 }
 
@@ -225,6 +268,12 @@ fn means(is: KindName) -> &'static str {
         KindName::Lamp => "a load that lights",
         KindName::Motor => "a load that turns",
         KindName::Load => "a load that works: a valve, a heater",
+        KindName::Drive => {
+            "runs its motor while it is fed, enabled and its safe stop is closed; with no speed a soft starter. Its ways are its ready contacts, or \
+             `on_trip` its fault contacts"
+        }
+        KindName::ShuntRelease => "only in `also` of a breaker: trips it when it has its voltage",
+        KindName::UndervoltageRelease => "only in `also` of a breaker: trips it when it has no voltage",
     }
 }
 
@@ -285,6 +334,17 @@ pub(in super::super) fn schema() -> Value {
             Told::TimeMs => steps::ms("Of a timer, or of the delayed outputs of a safety relay."),
             Told::Resets => json!({"enum": Resets::WORDS, "description": "Left out: by_hand_let_go."}),
             Told::Signal | Told::Range => json!({"type": "string", "description": needs}),
+            Told::SpeedPercent => json!({
+                "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Of a drive with no signal for its speed. Left out: 100.",
+            }),
+            Told::UpMs => steps::ms("Of a drive, to its full speed."),
+            Told::DownMs => steps::ms("Of a drive, from its full speed to a stand."),
+            Told::Also => json!({
+                "type": "array",
+                "description": "The further functions of the same device: the lamp in a button, the release in a breaker, the lock of a guard \
+                    switch. Each is a kind as this one, with its own points and ways, without `symbol`, `device` and `also`.",
+                "items": {"type": "object", "properties": {"is": {"enum": KindName::WORDS}}, "required": ["is"]},
+            }),
         };
         put(told.word(), value);
     }

@@ -303,7 +303,9 @@ impl Run {
             | Kind::Timer(_)
             | Kind::SafetyRelay(_)
             | Kind::Supply(_)
-            | Kind::Load(_) => None,
+            | Kind::Load(_)
+            | Kind::Release(_)
+            | Kind::Drive(_) => None,
         }
     }
 
@@ -406,6 +408,10 @@ impl Web {
             if let Some(Kind::Supply(supply)) = &device.kind {
                 poles.extend(run.nodes(&supply.output));
                 pairs.push((supply.input, None));
+            }
+            if let Some(Kind::Drive(drive)) = &device.kind {
+                poles.extend(run.nodes(&drive.output));
+                pairs.extend(drive.fed_between().into_iter().map(|ends| (ends, None)));
             }
         }
         pairs.extend(sources.iter().enumerate().map(|(i, s)| (s.branch_ends(), Some(i))));

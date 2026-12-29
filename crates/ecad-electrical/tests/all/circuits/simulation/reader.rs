@@ -3,7 +3,7 @@
 pub(super) mod plc;
 mod polarity;
 mod unfed;
-mod values;
+pub(super) mod values;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -469,10 +469,10 @@ fn a_motor_circuit_is_read_whole() {
     let poles = |closed, moves| ["1-2", "3-4", "5-6"].map(|p| way(p, closed, moves, true)).to_vec();
 
     let q = t.one(m.breaker);
-    assert_eq!(q.kind, Some(Kind::Breaker(Breaker { rated: Some(6.0), at_once: Some(5.0), residual: false })));
+    assert_eq!(q.kind, Some(Kind::Breaker(Breaker { rated: Some(6.0), at_once: Some(5.0), residual: false, by_hand: true })));
     assert_eq!((t.ways(q), q.unknown.as_slice()), (poles(false, WithDevice), [].as_slice()));
     let control = t.one(m.control);
-    assert_eq!(control.kind, Some(Kind::Breaker(Breaker { rated: Some(2.0), at_once: Some(3.0), residual: false })));
+    assert_eq!(control.kind, Some(Kind::Breaker(Breaker { rated: Some(2.0), at_once: Some(3.0), residual: false, by_hand: true })));
 
     // The coil on page 2, its main contacts on page 1 and its auxiliary contact beside the start button.
     let k = t.one(m.contactor);
@@ -488,7 +488,7 @@ fn a_motor_circuit_is_read_whole() {
 
     // The overload relay's poles stay joined; its contact moves when it trips.
     let f = t.one(m.overload);
-    assert_eq!(f.kind, Some(Kind::Breaker(Breaker { rated: Some(5.0), at_once: None, residual: false })));
+    assert_eq!(f.kind, Some(Kind::Breaker(Breaker { rated: Some(5.0), at_once: None, residual: false, by_hand: false })));
     let ways = t.ways(f);
     assert_eq!(ways[..3], poles(true, Never));
     assert_eq!(ways.len(), 4);
@@ -597,7 +597,7 @@ fn a_strip_joins_disconnects_and_fuses_by_what_each_terminal_does() {
     assert_eq!(parts.keys().collect::<Vec<_>>(), ["", "2", "3"]);
     assert_eq!((parts[""].kind.clone(), parts[""].ways.len()), (Some(Kind::Passthrough), 0));
     assert_eq!(parts["2"].kind, Some(Kind::Disconnect));
-    assert_eq!(parts["3"].kind, Some(Kind::Breaker(Breaker { rated: Some(4.0), at_once: Some(5.0), residual: false })));
+    assert_eq!(parts["3"].kind, Some(Kind::Breaker(Breaker { rated: Some(4.0), at_once: Some(5.0), residual: false, by_hand: false })));
     for n in ["2", "3"] {
         let [Way { ends, closed_at_rest: false, moves: Moves::WithDevice, power: true }] = parts[n].ways.as_slice() else { panic!("{n}") };
         assert_eq!(ends.to_vec(), points(n));
@@ -831,7 +831,7 @@ fn one_device_can_be_several_and_a_change_over_is_two_ways() {
     let outputs = t.parts(bank);
     assert_eq!(outputs.keys().collect::<Vec<_>>(), ["1", "2", "3", "4"]);
     assert_eq!(t.ways(outputs["2"]), [way("L+-2", false, Moves::WithDevice, true)]);
-    assert_eq!(outputs["2"].kind, Some(Kind::Breaker(Breaker { rated: Some(2.0), at_once: Some(5.0), residual: false })));
+    assert_eq!(outputs["2"].kind, Some(Kind::Breaker(Breaker { rated: Some(2.0), at_once: Some(5.0), residual: false, by_hand: false })));
     assert_eq!((outputs["1"].unknown.as_slice(), outputs["2"].unknown.as_slice()), ([Unknown::Rating].as_slice(), [].as_slice()));
     assert_eq!(t.parts(valve).keys().collect::<Vec<_>>(), ["A1/A2", "B1/B2"]);
     let s = t.one(switch);
@@ -893,6 +893,8 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
             Some(Kind::Timer(_)) => "timer",
             Some(Kind::SafetyRelay(_)) => "safety relay",
             Some(Kind::Card(_)) => "PLC card",
+            Some(Kind::Release(_)) => "release",
+            Some(Kind::Drive(_)) => "drive",
         })
         .collect();
     // A disconnect or fuse terminal is on a strip, which joins what its other terminals do.
@@ -902,6 +904,7 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
 }
 
 /// Every built-in symbol, by what it is in a simulation. A new symbol is in none of these until it is put here on purpose.
+
 #[test]
 fn every_built_in_symbol_has_its_kind() {
     let mut by_kind: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();

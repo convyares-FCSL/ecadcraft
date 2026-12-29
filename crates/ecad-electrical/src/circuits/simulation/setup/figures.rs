@@ -10,8 +10,8 @@ use std::ops::RangeInclusive;
 use ecad_model::naming::words::Word;
 
 use super::super::model::Figures;
-use super::super::script::Wrong;
-use super::WrongSetup;
+use super::super::script::{Action, Step, Wrong};
+use super::{Place as At, Placed};
 
 ecad_model::word_enum! {
     /// A figure of [`Figures`] that a person can change.
@@ -126,7 +126,7 @@ impl Setting {
         if takes.contains(&value) {
             return Ok(value);
         }
-        let step = format!("set {} to {value}", self.word());
+        let step = Box::new(Step::Do { action: Action::Set { to: value }, what: self.word().to_string() });
         Err(Wrong::Outside { step, takes: format!("{}..{} {}", takes.start(), takes.end(), self.unit()) })
     }
 }
@@ -139,10 +139,10 @@ const IN_ORDER: [(Setting, Setting); 3] = [
 ];
 
 /// The usual figures with these changed, and what is wrong with them.
-pub(super) fn made(changed: &BTreeMap<Setting, f64>, wrong: &mut Vec<WrongSetup>) -> Figures {
+pub(super) fn made(changed: &BTreeMap<Setting, f64>, wrong: &mut Vec<Placed>) -> Figures {
     let mut figures = Figures::default();
     let before = wrong.len();
-    let mut refuse = |why: Wrong| wrong.push(WrongSetup { at: "figures".to_string(), why });
+    let mut refuse = |why: Wrong| wrong.push((At::Figures, why));
     for (setting, value) in changed {
         match setting.check(*value) {
             Ok(value) => match setting.place(&mut figures) {
@@ -156,7 +156,7 @@ pub(super) fn made(changed: &BTreeMap<Setting, f64>, wrong: &mut Vec<WrongSetup>
     if wrong.len() == before {
         for (low, high) in IN_ORDER {
             if low.of(&mut figures) > high.of(&mut figures) {
-                wrong.push(WrongSetup { at: "figures".to_string(), why: Wrong::Order { low: low.word(), high: high.word() } });
+                wrong.push((At::Figures, Wrong::Order { low: low.word(), high: high.word() }));
             }
         }
     }

@@ -5,10 +5,11 @@
 //!   over at each pulse needs its voltage that long, and then keeps its contacts where they are.
 //! - The time of a timer begins when its contacts that move at once have moved.
 //! - Contacts that are welded stay once they have moved, the delayed ones of a timer too.
+//! - A **release** has no contacts. It trips the breaker it is in, when its voltage has come or gone for as long as a coil takes to move.
 
 use std::collections::{BTreeSet, VecDeque};
 
-use super::super::model::{Coil, Figures, Latching, Point, Timer, TimerFunction};
+use super::super::model::{Coil, Figures, Latching, Point, Release, Releases, Timer, TimerFunction};
 use super::super::solve::Solution;
 use super::felt::{Felt, Over, Taker};
 use super::{Fault, Timing};
@@ -55,6 +56,40 @@ struct TimerPart {
     ran_ms: u32,
     /// Its delayed contacts have moved.
     moved: bool,
+}
+
+/// A coil that trips the breaker it is in.
+#[derive(Debug, Clone)]
+pub(super) struct ReleasePart {
+    pub(super) made: Taker,
+    trips: Releases,
+    /// How long its voltage has been so that it trips, without a pause.
+    asked_ms: u32,
+    /// It has its voltage.
+    pub(super) is_on: bool,
+    pub(super) is_due: bool,
+    pub(super) broken: Option<Over>,
+}
+
+impl ReleasePart {
+    pub(super) fn new(made: Release, marked: &BTreeSet<[Point; 2]>) -> ReleasePart {
+        let coil = Taker::new(made.coil.ends, made.coil.rated, marked);
+        ReleasePart { made: coil, trips: made.trips, asked_ms: 0, is_on: false, is_due: false, broken: None }
+    }
+
+    /// Lets the time pass. Whether it trips its breaker now and did not before.
+    pub(super) fn pass(&mut self, now: &Solution, figures: &Figures, ms: u32) -> bool {
+        let part = if self.is_on { figures.let_go } else { figures.pull_in };
+        self.is_on = self.broken.is_none() && self.made.feeds(now, part);
+        let (asks, needs) = match self.trips {
+            Releases::WithVoltage => (self.is_on, figures.pull_in_ms),
+            Releases::WithoutVoltage => (!self.is_on, figures.let_go_ms),
+        };
+        self.asked_ms = if asks { self.asked_ms.saturating_add(ms) } else { 0 };
+        let was = self.is_due;
+        self.is_due = asks && self.asked_ms >= needs;
+        self.is_due != was
+    }
 }
 
 impl CoilPart {

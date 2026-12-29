@@ -5,19 +5,23 @@
 //! - **The usual marks:** A1 and A2 a coil or a supply; 11-12, 21-22 closed at rest, 13-14, 23-24 open at rest, 11-12-14 a change-over;
 //!   15-16, 17-18, 15-16-18 the same after a time; 95-96, 97-98 on a trip; 1-2, 3-4, 5-6 and L1-T1 to L3-T3 power; S11-S12 and S21-S22
 //!   channels, S33-S34 or S34 alone a reset, Y1-Y2 a feedback loop; U, V, W a motor; X1 and X2 a lamp; + and -, L and N a supply.
-//! - What the marks do not say is left out of the form. A reset of which one point is marked has that one, and is refused until the other
-//!   is there too. No marks, no form ([`proposal`]).
+//! - **A further function** is proposed in `also` where the marks say one beside the kind: X1 and X2 a lamp in a switch, C1 and C2 a shunt release
+//!   in a breaker, D1 and D2 an undervoltage release.
+//! - What the marks do not say is left out of the form. No marks, no form ([`proposal`]).
+//! - **A reset of which one point is marked** goes back to where its wires do: from S34 through the button and the contacts of the feedback loop
+//!   to a point of the relay. When that is not one point the form has S34 alone, and is refused until the other is there too.
 //! - It is for the symbol when that is one of the person's own and has all points of the device, and else for the device.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::naming::words::is_digits;
 use ecad_model::objects::devices::PoleKind;
-use ecad_model::{DeviceId, DeviceType, Document, Polarity, Subject};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, Polarity, Subject};
 
 use super::super::super::kinds::{built_in_of, symbol_name};
 use super::super::super::names::{device_called, device_names};
 use super::{GivenKind, GivenWay, KindName, Of, Role, WayMoves};
+use crate::circuits::trace::contact_points;
 
 /// The marks of a device's points, but for its earth.
 struct Marks {
@@ -148,7 +152,10 @@ impl Marks {
             | KindName::PowerSupply
             | KindName::Lamp
             | KindName::Motor
-            | KindName::Load => return Vec::new(),
+            | KindName::Load
+            | KindName::Drive
+            | KindName::ShuntRelease
+            | KindName::UndervoltageRelease => return Vec::new(),
         };
         let trips = matches!(is, KindName::Breaker | KindName::Fuse | KindName::OverloadRelay | KindName::ResidualCurrentDevice);
         let delays = matches!(is, KindName::Timer | KindName::SafetyRelay);
@@ -174,8 +181,12 @@ impl Marks {
             Role::Reset => None,
             Role::Supply if is == KindName::SafetyRelay => self.coil().or_else(|| self.plus_minus()),
             Role::Supply => self.plus_minus(),
+            Role::Input if is == KindName::Drive => self.all(&["L1", "L2", "L3"]).or_else(|| self.lines()),
             Role::Input => self.lines(),
             Role::Output if is == KindName::PowerSupply => self.plus_minus(),
+            Role::Output if is == KindName::Drive => self.first(&[&["U", "V", "W"], &["U1", "V1", "W1"]]),
+            // Which of its inputs does what no mark says alike.
+            Role::Enable | Role::SpeedSignal | Role::Direction | Role::SafeStop => None,
             Role::Output => None,
             Role::Feedback => self.feedback(),
             Role::Points => match is {
@@ -187,6 +198,24 @@ impl Marks {
         }
     }
 
+    /// What a device that is `is` has in it beside that.
+    fn also(&self, of: &Of, is: KindName) -> Vec<GivenKind> {
+        let trips = matches!(is, KindName::Breaker | KindName::ResidualCurrentDevice);
+        let by_hand = matches!(is, KindName::Button | KindName::Switch | KindName::Selector);
+        let known = [
+            (by_hand, KindName::Lamp, Role::Points, ["X1", "X2"]),
+            (trips, KindName::ShuntRelease, Role::Coil, ["C1", "C2"]),
+            (trips, KindName::UndervoltageRelease, Role::Coil, ["D1", "D2"]),
+        ];
+        let made = |(_, is, role, marks): (bool, KindName, Role, [&str; 2])| {
+            let points = self.all(&marks)?;
+            let mut form = GivenKind::new(of.clone(), is);
+            form.points.insert(role, points);
+            Some(form)
+        };
+        known.into_iter().filter(|(fits, ..)| *fits).filter_map(made).collect()
+    }
+
     /// How well the marks fit a kind; 0: it cannot be that.
     fn fits(&self, is: KindName) -> u32 {
         let (coil, channels, power) = (self.coil().is_some(), !self.channels().is_empty(), self.power().len());
@@ -195,6 +224,9 @@ impl Marks {
         let (fed, lines) = (self.plus_minus().is_some(), self.lines().is_some());
         let least = match is {
             KindName::SafetyRelay => 6,
+            KindName::Drive => 5,
+            // They are in a breaker, and no device.
+            KindName::ShuntRelease | KindName::UndervoltageRelease => return 0,
             KindName::PowerSupply | KindName::LatchingRelay | KindName::SwitchedSensor => 3,
             _ => 2,
         };
@@ -204,9 +236,12 @@ impl Marks {
         let (alone, two) = (has_contacts && !coil && !channels && power == 0, self.count == 2);
         let poles = power > 0 && !coil;
         let when = |is_so: bool, fit: u32| if is_so { fit } else { 1 };
+        let drives = lines && self.role(KindName::Drive, Role::Output).is_some();
         match is {
             KindName::SafetyRelay => when(channels, 9),
-            KindName::Motor => when(self.phases().is_some(), 9),
+            KindName::Drive => when(drives, 9),
+            KindName::ShuntRelease | KindName::UndervoltageRelease => 0,
+            KindName::Motor => when(self.phases().is_some(), if drives { 2 } else { 9 }),
             KindName::PowerSupply => when(fed && lines, 9),
             KindName::OverloadRelay => when(poles && self.trips(), 8),
             KindName::Timer => when(coil, if later { 8 } else { 5 }),
@@ -225,7 +260,8 @@ impl Marks {
             KindName::SwitchedSensor => when(fed && !lines && !coil, 8),
             KindName::Transmitter => when(fed && !lines && !coil, 6),
             KindName::Lamp => when(two, if self.has("X1") && self.has("X2") { 8 } else { 3 }),
-            KindName::Load => when(two, if coil { 6 } else { 4 }),
+            // A coil that moves no contact of its own is a valve more often than a relay.
+            KindName::Load => when(two, if coil { 8 } else { 4 }),
             KindName::Passthrough => 2,
         }
     }
@@ -261,12 +297,46 @@ pub fn proposal(doc: &Document, c: DeviceId, is: KindName) -> Option<GivenKind> 
     if has(Takes::Told(Told::Channels)) {
         form.channels = marks.channels();
     }
+    if is == KindName::SafetyRelay
+        && let Some([end]) = form.points.get(&Role::Reset).map(Vec::as_slice)
+        && let Some(other) = loop_back(doc, c, end)
+    {
+        let both = vec![other, end.clone()];
+        form.points.insert(Role::Reset, both);
+    }
     form.ways = marks.ways(is);
+    form.also = marks.also(&form.of, is);
     (!(form.points.is_empty() && form.channels.is_empty() && form.ways.is_empty())).then_some(form)
 }
 
+/// The point of device `c` that the loop from its point `end` comes back at, through the contacts of others. `None`: at none, or at several.
+fn loop_back(doc: &Document, c: DeviceId, end: &str) -> Option<String> {
+    let conn = doc.connectivity();
+    let of = |t: ConnectionPointId| doc.connection_points().get(&t).and_then(|x| x.device());
+    let label = |t: ConnectionPointId| doc.connection_points().get(&t).and_then(|x| x.label.as_deref()).map(|l| l.trim().to_string());
+    let (from, _) = doc.connection_points_of(c).find(|(t, _)| label(*t).as_deref() == Some(end))?;
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let mut seen: BTreeSet<ConnectionPointId> = BTreeSet::new();
+    let mut open = vec![from];
+    while let Some(at) = open.pop() {
+        let Some(net) = conn.net_of_connection_point(at).and_then(|n| conn.net(n)) else { continue };
+        // A point is on one net alone: all of these are new, or none.
+        if !net.connection_points.iter().all(|t| seen.insert(*t)) {
+            continue;
+        }
+        let back: Vec<ConnectionPointId> = net.connection_points.iter().copied().filter(|t| *t != from && of(*t) == Some(c)).collect();
+        if back.is_empty() {
+            open.extend(net.connection_points.iter().filter(|t| of(**t) != Some(c)).flat_map(|t| contact_points(doc, *t)));
+        } else {
+            found.extend(back.into_iter().filter_map(label));
+        }
+    }
+    let first = found.pop_first()?;
+    found.is_empty().then_some(first)
+}
+
 /// What a kind of device `c` is given for.
-pub(in super::super::super) fn named(doc: &Document, c: DeviceId) -> Option<Of> {
+pub fn named(doc: &Document, c: DeviceId) -> Option<Of> {
     let shown = doc.representations_of(Subject::Device(c)).map(|(_, r)| r);
     let own = shown.filter(|r| built_in_of(doc, r).is_none()).find_map(|r| Some((symbol_name(doc, r)?, r)));
     let points = |of: &mut dyn Iterator<Item = ecad_model::ConnectionPointId>| of.collect::<BTreeSet<_>>();

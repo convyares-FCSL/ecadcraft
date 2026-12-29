@@ -48,9 +48,10 @@ impl Run {
             }
         }
         let outputs = self.circuit.devices.iter().filter_map(|d| if let Some(Kind::Supply(s)) = &d.kind { Some(s.output) } else { None });
+        let drives = self.circuit.devices.iter().filter_map(|d| if let Some(Kind::Drive(x)) = &d.kind { Some(x.output) } else { None });
         let lines = self.circuit.mains.iter().flat_map(|m| &m.lines).map(|l| l.point);
         let mut far: Vec<Option<u32>> = vec![None; self.circuit.points];
-        let mut next: VecDeque<(Point, u32)> = lines.chain(outputs.flatten()).map(|p| (p, 0)).collect();
+        let mut next: VecDeque<(Point, u32)> = lines.chain(outputs.flatten()).chain(drives.flatten()).map(|p| (p, 0)).collect();
         // The nearest first: what a join leads to is as near as the point itself.
         while let Some((point, length)) = next.pop_front() {
             let Some(at) = far.get_mut(point).filter(|at| at.is_none()) else { continue };

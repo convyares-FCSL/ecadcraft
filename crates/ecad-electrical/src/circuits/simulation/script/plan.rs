@@ -45,13 +45,13 @@ pub(in super::super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Resul
     match step {
         Step::Do { action, what } => {
             let thing = find(what)?;
-            let planned = deed(*action, thing, run).ok_or_else(|| Wrong::DoesNotFit(step.to_string()))?;
+            let planned = deed(*action, thing, run).ok_or_else(|| Wrong::DoesNotFit(Box::new(step.clone())))?;
             let to = match planned {
                 Planned::Act(Act::Set { to, .. } | Act::ForceValue { to, .. }) | Planned::Ramp { to, .. } => Some(to),
                 Planned::Act(_) | Planned::Put { .. } | Planned::Wait { .. } | Planned::Look { .. } => None,
             };
             match run.circuit().takes(thing).filter(|takes| to.is_some_and(|to| !takes.holds(to))) {
-                Some(takes) => Err(Wrong::Outside { step: step.to_string(), takes: takes.to_string() }),
+                Some(takes) => Err(Wrong::Outside { step: Box::new(step.clone()), takes: takes.to_string() }),
                 None => Ok(planned),
             }
         }
@@ -59,7 +59,7 @@ pub(in super::super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Resul
         Step::Check(Check { what, expect, within_ms, for_ms }) => {
             let thing = find(what)?;
             if !can_look(run, thing, *expect) {
-                return Err(Wrong::DoesNotFit(step.to_string()));
+                return Err(Wrong::DoesNotFit(Box::new(step.clone())));
             }
             Ok(Planned::Look { thing, expect: *expect, within_ms: within_ms.unwrap_or(0), for_ms: for_ms.unwrap_or(0) })
         }
@@ -177,6 +177,8 @@ pub(super) enum Worked {
     },
     /// An overload relay: it is always on.
     TripsOnly,
+    /// A drive: it trips and is reset, and its inputs do the rest.
+    Drive,
     Sensed {
         fed: bool,
     },
@@ -204,7 +206,8 @@ pub(super) fn worked(device: &Device) -> Worked {
         Some(Kind::Supply(_)) => Worked::Supply,
         Some(Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_)) => Worked::Coil,
         Some(Kind::Load(load)) => Worked::Load { jams: load.shows != Shows::Lights },
-        Some(Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_)) => Worked::Electronics,
+        Some(Kind::Drive(_)) => Worked::Drive,
+        Some(Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_) | Kind::Release(_)) => Worked::Electronics,
         Some(Kind::Passthrough) | None => Worked::Nothing,
     }
 }
@@ -219,8 +222,8 @@ fn on_part(action: Action, device: Part, run: &Run) -> Option<Planned> {
         Action::Press | Action::LetGo if matches!(is, Worked::Sensed { .. }) => put(is, device, action == Action::Press),
         Action::Press => act(by_hand, Act::Press(device)),
         Action::LetGo => act(by_hand, Act::LetGo(device)),
-        Action::Trip => act(matches!(is, Worked::Switched { trips: true } | Worked::TripsOnly), Act::Trip(device)),
-        Action::Reset => act(matches!(is, Worked::Switched { trips: true } | Worked::TripsOnly), Act::Reset(device)),
+        Action::Trip => act(matches!(is, Worked::Switched { trips: true } | Worked::TripsOnly | Worked::Drive), Act::Trip(device)),
+        Action::Reset => act(matches!(is, Worked::Switched { trips: true } | Worked::TripsOnly | Worked::Drive), Act::Reset(device)),
         Action::Turn { to } => act(matches!(is, Worked::Turns { positions } if to < positions), Act::Turn { device, position: to }),
         Action::Lose | Action::GiveBack if is == Worked::Supply => source(action, Source::Supply(device)).map(Planned::Act),
         Action::Fail { fault } => {
@@ -232,7 +235,10 @@ fn on_part(action: Action, device: Part, run: &Run) -> Option<Planned> {
             act(fits, Act::Fail { device, fault })
         }
         Action::Mend => {
-            let breaks = matches!(is, Worked::Supply | Worked::Coil | Worked::Load { .. } | Worked::Electronics | Worked::Sensed { fed: true });
+            let breaks = matches!(
+                is,
+                Worked::Supply | Worked::Coil | Worked::Load { .. } | Worked::Electronics | Worked::Drive | Worked::Sensed { fed: true }
+            );
             act(breaks, Act::Mend(device))
         }
         Action::Lose | Action::GiveBack | Action::Cut | Action::Force { .. } | Action::Set { .. } | Action::Ramp { .. } => None,
@@ -250,6 +256,8 @@ fn put(is: Worked, device: Part, on: bool) -> Option<Planned> {
             let source = Source::Supply(device);
             Planned::Act(if on { Act::GiveBack(source) } else { Act::Lose(source) })
         }
-        Worked::Turns { .. } | Worked::TripsOnly | Worked::Coil | Worked::Load { .. } | Worked::Electronics | Worked::Nothing => return None,
+        Worked::Turns { .. } | Worked::TripsOnly | Worked::Coil | Worked::Load { .. } | Worked::Electronics | Worked::Drive | Worked::Nothing => {
+            return None;
+        }
     })
 }

@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 
 use super::super::model::{Breaker, Device, Figures, Hand, Kind, Load, Moves, Point, Rated, Shows, Supply, Volts, Way};
 use super::super::solve::{CLEAR_VOLTS, Solution};
-use super::coils::CoilPart;
+use super::coils::{CoilPart, ReleasePart};
+use super::drive::{DrivePart, Driven};
 use super::fed::{CardPart, FeedPart, SensorPart};
 use super::felt::{Felt, Over, Taker, across, is_enough, over, too_little, wrong_sort};
 use super::notices::{Trip, What};
@@ -42,6 +43,8 @@ pub(super) enum Standing {
     Load(LoadPart),
     Safety(SafetyPart),
     Card(CardPart),
+    Release(ReleasePart),
+    Drive(DrivePart),
 }
 
 #[derive(Debug, Clone)]
@@ -121,6 +124,8 @@ impl Standing {
             Some(Kind::Timer(made)) => Standing::Coil(CoilPart::times(*made, marked)),
             Some(Kind::SafetyRelay(made)) => Standing::Safety(SafetyPart::new(*made, marked)),
             Some(Kind::Card(made)) => Standing::Card(CardPart::new(made, &device.ways, marked)),
+            Some(Kind::Release(made)) => Standing::Release(ReleasePart::new(*made, marked)),
+            Some(Kind::Drive(made)) => Standing::Drive(DrivePart::new(made, marked)),
             Some(Kind::Supply(made)) => {
                 // One that gives AC takes its angle from its input, so DC there is of no use to it.
                 let dc = if made.output_dc { None } else { Some(false) };
@@ -142,7 +147,22 @@ impl Standing {
             (Standing::Sensor(s), Moves::WithDevice) if !s.feed.is_fed() => return false,
             (Standing::Turns { at, .. }, Moves::InPositions(positions)) => return positions.has(*at),
             (_, Moves::WithDevice) => self.is_moved(),
-            (_, Moves::OnTrip) => matches!(self, Standing::Breaker(b) if b.tripped.is_some()),
+            (_, Moves::OnTrip) => match self {
+                Standing::Breaker(b) => b.tripped.is_some(),
+                Standing::Drive(d) => d.tripped,
+                Standing::Unknown
+                | Standing::Joined
+                | Standing::Switch { .. }
+                | Standing::Turns { .. }
+                | Standing::Sensor(_)
+                | Standing::Transmitter(_)
+                | Standing::Coil(_)
+                | Standing::Supply(_)
+                | Standing::Load(_)
+                | Standing::Safety(_)
+                | Standing::Card(_)
+                | Standing::Release(_) => false,
+            },
             (_, Moves::AfterItsTime) => match self {
                 Standing::Coil(c) => c.is_timed(),
                 Standing::Safety(s) => s.is_delayed_on(),
@@ -155,7 +175,9 @@ impl Standing {
                 | Standing::Breaker(_)
                 | Standing::Supply(_)
                 | Standing::Load(_)
-                | Standing::Card(_) => false,
+                | Standing::Card(_)
+                | Standing::Release(_)
+                | Standing::Drive(_) => false,
             },
             (_, Moves::Channel(channel)) => matches!(self, Standing::Card(c) if c.gives(channel)),
             (_, Moves::Never | Moves::InPositions(_)) => false,
@@ -171,13 +193,15 @@ impl Standing {
             Standing::Breaker(b) => b.on,
             Standing::Coil(c) => c.pulled,
             Standing::Safety(s) => s.is_on(),
+            Standing::Drive(d) => d.is_ready(),
             Standing::Unknown
             | Standing::Joined
             | Standing::Turns { .. }
             | Standing::Transmitter(_)
             | Standing::Supply(_)
             | Standing::Load(_)
-            | Standing::Card(_) => false,
+            | Standing::Card(_)
+            | Standing::Release(_) => false,
         }
     }
 
@@ -195,7 +219,9 @@ impl Standing {
             | Standing::Coil(_)
             | Standing::Supply(_)
             | Standing::Load(_)
-            | Standing::Safety(_) => Vec::new(),
+            | Standing::Safety(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => Vec::new(),
         }
     }
 
@@ -213,7 +239,9 @@ impl Standing {
             | Standing::Breaker(_)
             | Standing::Coil(_)
             | Standing::Supply(_)
-            | Standing::Load(_) => None,
+            | Standing::Load(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => None,
         }
     }
 
@@ -231,7 +259,9 @@ impl Standing {
             | Standing::Breaker(_)
             | Standing::Supply(_)
             | Standing::Safety(_)
-            | Standing::Card(_) => false,
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => false,
         }
     }
 
@@ -249,7 +279,9 @@ impl Standing {
             | Standing::Breaker(_)
             | Standing::Supply(_)
             | Standing::Load(_)
-            | Standing::Card(_) => None,
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => None,
         }
     }
 
@@ -273,7 +305,9 @@ impl Standing {
             | Standing::Supply(_)
             | Standing::Load(_)
             | Standing::Safety(_)
-            | Standing::Card(_) => return Err(Refused::NotThisKind),
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => return Err(Refused::NotThisKind),
         }
         Ok(())
     }
@@ -287,6 +321,8 @@ impl Standing {
             Standing::Sensor(SensorPart { feed, .. }) | Standing::Transmitter(TransmitterPart { feed, .. }) => feed.mend(),
             Standing::Safety(s) => s.feed.mend(),
             Standing::Card(c) => c.feed.mend(),
+            Standing::Release(r) => r.broken = None,
+            Standing::Drive(d) => d.broken = None,
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => {
                 return Err(Refused::NotThisKind);
             }
@@ -301,6 +337,8 @@ impl Standing {
         }
         match self {
             Standing::Coil(c) if c.broken.is_some() => 0.0,
+            Standing::Release(r) if r.broken.is_some() => 0.0,
+            Standing::Drive(d) if d.broken.is_some() => 0.0,
             Standing::Load(l) if l.is_open() => 0.0,
             Standing::Load(l) if l.fault == Some(Fault::Jammed) && l.made.shows == Shows::Turns => JAMMED,
             Standing::Unknown
@@ -314,7 +352,9 @@ impl Standing {
             | Standing::Supply(_)
             | Standing::Load(_)
             | Standing::Safety(_)
-            | Standing::Card(_) => 1.0,
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => 1.0,
         }
     }
 
@@ -337,6 +377,10 @@ impl Standing {
             Standing::Coil(c) if c.broken.is_some() => State::Broken,
             Standing::Coil(c) if c.pulled => State::PulledIn,
             Standing::Coil(_) => State::Off,
+            Standing::Release(r) if r.broken.is_some() => State::Broken,
+            Standing::Release(r) if r.is_on => State::PulledIn,
+            Standing::Release(_) => State::Off,
+            Standing::Drive(d) => d.state(),
             Standing::Supply(s) if s.broken.is_some() => State::Broken,
             Standing::Supply(s) if s.shut.is_some() => State::Tripped,
             Standing::Supply(s) => on_or_off(s.gives),
@@ -352,12 +396,12 @@ impl Standing {
         }
     }
 
-    /// Lets the time pass. Whether something moved, or came or went, that shows.
-    pub(super) fn pass(&mut self, device: usize, now: &Solution, figures: &Figures, ms: u32, at_ms: u64) -> bool {
+    /// Lets the time pass. Whether something moved, or came or went, that shows. `driven`: what the drive says that a motor is on.
+    pub(super) fn pass(&mut self, device: usize, now: &Solution, figures: &Figures, ms: u32, at_ms: u64, driven: Option<Driven>) -> bool {
         match self {
             Standing::Coil(c) => c.pass(now, figures, ms, at_ms),
             Standing::Load(l) => {
-                l.pass(now, figures, ms);
+                l.pass(now, figures, ms, driven);
                 false
             }
             Standing::Breaker(b) => {
@@ -374,6 +418,8 @@ impl Standing {
             Standing::Transmitter(t) => t.feed.pass(now, figures),
             Standing::Safety(s) => s.pass(now, figures, ms),
             Standing::Card(c) => c.pass(now, figures),
+            Standing::Release(r) => r.pass(now, figures, ms),
+            Standing::Drive(d) => d.pass(now, figures, ms),
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } => false,
         }
     }
@@ -392,7 +438,9 @@ impl Standing {
             | Standing::Coil(_)
             | Standing::Load(_)
             | Standing::Safety(_)
-            | Standing::Card(_) => return None,
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => return None,
         };
         (over_ms > 0 && over_ms >= figures.trips_ms).then(|| amps / rated)
     }
@@ -419,7 +467,9 @@ impl Standing {
             | Standing::Coil(_)
             | Standing::Load(_)
             | Standing::Safety(_)
-            | Standing::Card(_) => {}
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => {}
         }
     }
 
@@ -437,7 +487,9 @@ impl Standing {
             | Standing::Coil(_)
             | Standing::Load(_)
             | Standing::Safety(_)
-            | Standing::Card(_) => {}
+            | Standing::Card(_)
+            | Standing::Release(_)
+            | Standing::Drive(_) => {}
         }
     }
 
@@ -448,6 +500,8 @@ impl Standing {
         let broken = match self {
             Standing::Coil(c) => &mut c.broken,
             Standing::Supply(s) => &mut s.broken,
+            Standing::Release(r) => &mut r.broken,
+            Standing::Drive(d) => &mut d.broken,
             Standing::Load(l) if l.is_open() => return false,
             Standing::Load(l) => &mut l.broken,
             Standing::Sensor(SensorPart { feed, .. })
@@ -475,6 +529,8 @@ impl Standing {
             Standing::Coil(c) => c.voltages(now),
             Standing::Supply(s) => vec![s.input.felt(now)],
             Standing::Load(l) => vec![l.felt(now)],
+            Standing::Release(r) => vec![r.made.felt(now)],
+            Standing::Drive(d) => d.felt(now).into_iter().collect(),
             Standing::Sensor(_) | Standing::Transmitter(_) | Standing::Safety(_) | Standing::Card(_) => {
                 self.feed().and_then(|feed| feed.voltage(now)).into_iter().collect()
             }
@@ -523,6 +579,11 @@ impl Standing {
             Standing::Card(c) => {
                 out.extend(c.unclear(now, figures));
                 c.feed.broken()
+            }
+            Standing::Release(r) => r.broken,
+            Standing::Drive(d) => {
+                out.extend(d.wrongs(now, figures));
+                d.broken
             }
             Standing::Sensor(s) => s.feed.broken(),
             Standing::Transmitter(t) => t.feed.broken(),
@@ -655,8 +716,9 @@ impl LoadPart {
         }
     }
 
-    /// A motor runs up while it is fed, and down while it is not; to turn the other way it comes to a stand first.
-    fn pass(&mut self, now: &Solution, figures: &Figures, ms: u32) {
+    /// A motor runs up while it is fed, and down while it is not; to turn the other way it comes to a stand first. On a drive it goes where that
+    /// is, as fast as that does.
+    fn pass(&mut self, now: &Solution, figures: &Figures, ms: u32, driven: Option<Driven>) {
         if self.made.shows != Shows::Turns {
             return;
         }
@@ -664,17 +726,19 @@ impl LoadPart {
             self.speed = 0.0;
             return;
         }
+        let full = driven.map_or(1.0, |driven| driven.speed);
         let wants = match self.fed(now, figures) {
             Fed::Enough { forward } if !self.is_open() => {
                 if forward {
-                    1.0
+                    full
                 } else {
-                    -1.0
+                    -full
                 }
             }
             Fed::Enough { .. } | Fed::TooLittle | Fed::PhaseMissing | Fed::NoTurningField => 0.0,
         };
-        let step = f64::from(ms) / f64::from(figures.run_up_ms.max(1));
+        let by_ms = 1.0 / f64::from(figures.run_up_ms.max(1));
+        let step = f64::from(ms) * driven.map_or(by_ms, |driven| driven.by_ms.max(by_ms));
         let next = self.speed + (wants - self.speed).clamp(-step, step);
         // The last step to a stand leaves a crumb of rounding.
         self.speed = if next.abs() < 1e-9 { 0.0 } else { next };

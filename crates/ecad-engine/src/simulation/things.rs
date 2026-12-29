@@ -138,7 +138,9 @@ impl Trial {
             Kind::Hand(Hand::Turns { positions }) => {
                 Some(Control::Turn { at: if let State::At { position } = state { position } else { 0 }, positions: *positions })
             }
+            Kind::Drive(_) => Some(Control::Breaker { on: None, tripped: state == State::Tripped }),
             Kind::Passthrough
+            | Kind::Release(_)
             | Kind::Coil(_)
             | Kind::Impulse(_)
             | Kind::Latching(_)
@@ -161,6 +163,7 @@ impl Trial {
         };
         match self.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()) {
             Some(Kind::Coil(_) | Kind::Impulse(_) | Kind::Latching(_) | Kind::Timer(_) | Kind::SafetyRelay(_) | Kind::Load(_)) => true,
+            Some(Kind::Release(_) | Kind::Drive(_)) => true,
             Some(
                 Kind::Passthrough
                 | Kind::Disconnect
@@ -300,6 +303,7 @@ impl Trial {
                     match kind {
                         Some(Kind::Breaker(_)) => acts.extend([Act::Reset(part), Act::Switch { device: part, on: true }]),
                         Some(Kind::Supply(_)) => acts.push(Act::GiveBack(Source::Supply(part))),
+                        Some(Kind::Drive(_)) => acts.extend([Act::Reset(part), Act::Mend(part)]),
                         Some(
                             Kind::Passthrough
                             | Kind::Disconnect
@@ -313,7 +317,8 @@ impl Trial {
                             | Kind::Timer(_)
                             | Kind::SafetyRelay(_)
                             | Kind::Card(_)
-                            | Kind::Load(_),
+                            | Kind::Load(_)
+                            | Kind::Release(_),
                         )
                         | None => acts.push(Act::Mend(part)),
                     }
