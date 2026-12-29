@@ -279,7 +279,9 @@ fn a_table_shows_its_device_tag_above_it_until_it_hides_it() {
     };
     let title = |t: &ecad_electrical::references::devices::table::Table, value: &str| {
         t.parts.iter().find_map(|p| match &p.shape {
-            ecad_electrical::references::devices::table::Shape::Text { kind: ecad_model::look::TextKind::Tag, at, value: v, .. } if v == value => {
+            ecad_electrical::references::devices::table::Shape::Text { kind: ecad_model::look::TextKind::TableHeader, at, value: v, .. }
+                if v == value =>
+            {
                 Some(*at)
             }
             _ => None,

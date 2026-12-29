@@ -132,7 +132,7 @@ fn pictures_of_inline_numbers_with_and_without_a_box() {
 }
 
 #[test]
-fn tags_that_show_neither_leave_the_function_and_location_to_the_boxes() {
+fn a_tag_is_drawn_alone_until_the_project_asks_for_the_full_tag() {
     let (_tmp, mut h, _) = demo("tags-bare");
     let tags = |h: &mut H| -> Vec<String> {
         let d = doc(h);
@@ -143,13 +143,12 @@ fn tags_that_show_neither_leave_the_function_and_location_to_the_boxes() {
             .map(|t| t.value)
             .collect()
     };
-    let before = tags(&mut h);
-    assert!(before.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "shown by default: {before:?}");
-    run(&mut h, "setdefault", json!({"key": "tags.location", "value": "none"}));
-    run(&mut h, "setdefault", json!({"key": "tags.function", "value": "none"}));
-    let after = tags(&mut h);
-    assert!(after.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "{after:?}");
-    assert!(after.iter().any(|t| t == "-K01"), "{after:?}");
+    let bare = tags(&mut h);
+    assert!(bare.iter().all(|t| !t.starts_with('=') && !t.starts_with('+')), "the tag alone from the start: {bare:?}");
+    assert!(bare.iter().any(|t| t == "-K01"), "{bare:?}");
+    run(&mut h, "setdefault", json!({"key": "tags.form", "value": "full"}));
+    let full = tags(&mut h);
+    assert!(full.iter().any(|t| t.starts_with('=') || t.starts_with('+')), "{full:?}");
 }
 
 #[test]

@@ -166,7 +166,7 @@ impl Tags {
             &crate::styles::wire::WireDraws::new(doc),
         );
         let mut devices: BTreeMap<RepresentationId, Vec<PageText>> = BTreeMap::new();
-        for t in texts.into_iter().filter(|t| t.shown && matches!(t.text.of, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo)) {
+        for t in texts.into_iter().filter(|t| t.shown && t.text.of.in_tag_block()) {
             devices.entry(t.text.rep).or_default().push(t);
         }
         devices.retain(|rep, block| {

@@ -254,7 +254,8 @@ impl App {
                 }
                 _ => tr!("library.view.project_new").to_string(),
             };
-            Info { missing, missing_after_offers, poles, overrides, versions, source, writable }
+            let letter_words = ecad_electrical::devices::type_letters::words(doc, &draft.prefix).map(str::to_string);
+            Info { missing, missing_after_offers, poles, overrides, letter_words, versions, source, writable }
         })
         .unwrap_or_default()
     }

@@ -588,7 +588,7 @@ fn the_project_its_settings_and_its_standard() {
         set: json!({
             "length_unit": "Inch", "tag_padding": 3, "tag_prefixes": [{"library": id(2), "definition": id(3), "prefix": "KA"}], "cable_prefix": "C",
             "busbar_prefix": "B", "wiring": {"scheme": "page", "digits": 3, "potentials": [], "number_by": "conductor", "neutral_earth_bond": id(4)}, "sheet": sheet(),
-            "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
+            "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "letter_words": {"K": "Relays"}, "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
             "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
             "logo": id(4)
         }),

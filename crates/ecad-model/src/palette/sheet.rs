@@ -34,6 +34,8 @@ pub enum Meaning {
     Provisional,
     /// A jumper bar.
     JumperBar,
+    /// Where a coil or its contacts are drawn.
+    Place,
     /// Selection.
     Selection,
     /// Placement preview.
@@ -44,7 +46,7 @@ pub enum Meaning {
 
 impl Meaning {
     /// Every meaning, in declaration order.
-    pub const ALL: [Meaning; 16] = [
+    pub const ALL: [Meaning; 17] = [
         Meaning::Sheet,
         Meaning::Ink,
         Meaning::Ink2,
@@ -58,6 +60,7 @@ impl Meaning {
         Meaning::MissingData,
         Meaning::Provisional,
         Meaning::JumperBar,
+        Meaning::Place,
         Meaning::Selection,
         Meaning::PlacementPreview,
         Meaning::AgentWrite,
@@ -79,6 +82,7 @@ impl Meaning {
             Meaning::MissingData => "missing_data",
             Meaning::Provisional => "provisional",
             Meaning::JumperBar => "jumper_bar",
+            Meaning::Place => "place",
             Meaning::Selection => "selection",
             Meaning::PlacementPreview => "placement_preview",
             Meaning::AgentWrite => "agent_write",
@@ -96,7 +100,10 @@ impl Meaning {
 /// assert!(!prints(Meaning::Selection));
 /// ```
 pub const fn prints(meaning: Meaning) -> bool {
-    matches!(meaning, Meaning::Ink | Meaning::Ink2 | Meaning::Cable | Meaning::Provisional | Meaning::JumperBar | Meaning::MissingData)
+    matches!(
+        meaning,
+        Meaning::Ink | Meaning::Ink2 | Meaning::Cable | Meaning::Provisional | Meaning::JumperBar | Meaning::Place | Meaning::MissingData
+    )
 }
 
 /// One sheet's colours.
@@ -120,6 +127,7 @@ pub struct Sheet {
     pub warning: Color,
     pub provisional: Color,
     pub jumper_bar: Color,
+    pub place: Color,
     /// The selection colour; its 12 % fill is [`Sheet::selection_fill`].
     pub selection: Color,
     /// The placement preview's colour (the selection colour); its 8 % fill is [`Sheet::preview_fill`].
@@ -143,6 +151,7 @@ pub const PAPER: Sheet = Sheet {
     warning: Color::hex(0xA86400),
     provisional: Color::hex(0xCF1F7A),
     jumper_bar: Color::hex(0x0A8F94),
+    place: Color::hex(0xC81010),
     selection: Color::hex(0x1F6FEB),
     placement_preview: Color::hex(0x1F6FEB),
     agent_write: Color::hex(0x5F8F00),
@@ -164,6 +173,7 @@ pub const DARK: Sheet = Sheet {
     warning: Color::hex(0xF2B84B),
     provisional: Color::hex(0xFF7AB8),
     jumper_bar: Color::hex(0x45CFD3),
+    place: Color::hex(0xFF6B6B),
     selection: Color::hex(0x5B9BFF),
     placement_preview: Color::hex(0x5B9BFF),
     agent_write: Color::hex(0xB9E34A),
@@ -198,6 +208,7 @@ impl Sheet {
             Meaning::Warning | Meaning::MissingData => self.warning,
             Meaning::Provisional => self.provisional,
             Meaning::JumperBar => self.jumper_bar,
+            Meaning::Place => self.place,
             Meaning::Selection => self.selection,
             Meaning::PlacementPreview => self.placement_preview,
             Meaning::AgentWrite => self.agent_write,

@@ -27,42 +27,32 @@ fn bx(row: &Value) -> (Pt, Pt) {
     (Pt::new(b[0][0].as_f64().unwrap(), b[0][1].as_f64().unwrap()), Pt::new(b[1][0].as_f64().unwrap(), b[1][1].as_f64().unwrap()))
 }
 
-fn intersects(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
-    a.0.x < b.1.x && b.0.x < a.1.x && a.0.y < b.1.y && b.0.y < a.1.y
-}
-
+/// The place of a text is the symbol's: a wire through it changes nothing.
 #[test]
-fn a_tag_on_a_wire_moves_to_the_next_free_candidate() {
+fn a_tag_keeps_its_place_whatever_runs_through_it() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let (_, r) = place(&mut h, "no", [100.0, 150.0]);
-    let first = bx(&tag_row(&mut h, page, r));
-    // A wire straight through the first place.
-    let y = (first.0.y + first.1.y) / 2.0;
-    h.run("wire", json!({"points": [[first.0.x - 30.0, y], [first.1.x + 0.5, y]]})).unwrap();
+    let first = tag_row(&mut h, page, r);
+    assert_eq!(first["overlaps"], json!(false));
+    let b = bx(&first);
+    let y = (b.0.y + b.1.y) / 2.0;
+    h.run("wire", json!({"points": [[b.0.x - 30.0, y], [b.1.x + 0.5, y]]})).unwrap();
     let row = tag_row(&mut h, page, r);
-    let now = bx(&row);
-    assert_ne!(now, first, "moved off the wire");
-    let wire = (Pt::new(first.0.x - 30.3, y - 0.3), Pt::new(first.1.x + 0.8, y + 0.3));
-    assert!(!intersects(now, wire), "{now:?} still on the wire");
-    assert_eq!(row["overlaps"], json!(false));
+    assert_eq!((&row["at"], &row["moved"]), (&first["at"], &json!(false)));
     h.check();
 }
 
 #[test]
-fn neighbouring_tags_never_overlap_when_a_free_place_exists() {
+fn neighbours_have_their_tags_in_the_same_place_beside_each() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let reps: Vec<RepresentationId> = (0..4).map(|i| place(&mut h, "no", [100.0 + 10.0 * f64::from(i), 150.0]).1).collect();
-    let boxes: Vec<(Pt, Pt)> = reps.iter().map(|r| bx(&tag_row(&mut h, page, *r))).collect();
-    for (i, a) in boxes.iter().enumerate() {
-        for b in boxes.iter().skip(i + 1) {
-            assert!(!intersects(*a, *b), "{a:?} overlaps {b:?}");
-        }
+    let right: Vec<Pt> = reps.iter().map(|r| bx(&tag_row(&mut h, page, *r)).1).collect();
+    for (i, p) in right.iter().enumerate() {
+        assert!((p.x - right[0].x - 10.0 * i as f64).abs() < 1e-6 && (p.y - right[0].y).abs() < 1e-6, "{right:?}");
     }
-    for r in &reps {
-        assert_eq!(tag_row(&mut h, page, *r)["overlaps"], json!(false));
-    }
+    assert!(reps.iter().any(|r| tag_row(&mut h, page, *r)["overlaps"] == json!(true)), "a tag over a neighbour's text is said, not moved");
 }
 
 #[test]
@@ -303,7 +293,7 @@ fn apply_styles_an_entity_like_the_page_does() {
     let mut e: Entity = ecad_engine::devices::draw::text_entity_with("X", Pt::new(0.0, 0.0), 9.0, HAlign::Left, VAlign::Top, Handle(1), "0");
     ecad_engine::styles::draw::apply(&doc, &mut e, TextKind::Tag, &ecad_model::palette::sheet::PAPER);
     let EntityKind::Text(t) = &e.kind else { unreachable!() };
-    assert_eq!((t.height, t.style.as_str()), (2.0, "ECAD-BOLD"));
+    assert_eq!((t.height, t.style.as_str()), (2.5, "ECAD-BOLD"));
     let stroke = ecad_engine::styles::draw::Fonts::resolve(&doc).bold_lineweight;
     assert_eq!(e.common.lineweight, stroke.map_or(Lineweight::ByLayer, Lineweight::Mm100));
     // A kind's own font is its text style's `font`.

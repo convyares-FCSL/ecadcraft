@@ -538,6 +538,7 @@ fn reference_part(doc: &Document, a: &Arrow, value: String, cache: &mut Cache<'_
         aci: None,
         row: None,
         bar: false,
+        place: false,
     }
 }
 
@@ -642,6 +643,7 @@ fn pair_parts(doc: &Document, cache: &mut Cache<'_>, caption: &str, pair: &[Arro
                 aci: None,
                 row: None,
                 bar: false,
+                place: false,
             });
         }
     }
@@ -719,7 +721,7 @@ fn run_parts(doc: &Document, places: &mut Places<'_>, cache: &mut Cache<'_>, cap
     if !(a.is_finite() && b.is_finite()) {
         return Vec::new();
     }
-    let part = |index: u32, shape: Shape| Part { rep: owner, index, shape, aci: None, row: None, bar: false };
+    let part = |index: u32, shape: Shape| Part { rep: owner, index, shape, aci: None, row: None, bar: false, place: false };
     let mut out = vec![
         part(BRACKET_INDEX, Shape::Line(a, b)),
         part(BRACKET_INDEX + 1, Shape::Line(a, back(a))),

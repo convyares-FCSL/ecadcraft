@@ -256,6 +256,9 @@ pub(crate) fn device_reference_entity(
     }
     if let Some(aci) = part.aci {
         e.common.color = ecad_canvas::doc::color::Color::Index(aci);
+    } else if part.place && !matches!(e.common.color, ecad_canvas::doc::color::Color::True(_)) {
+        // A colour of the text's own style, set above, comes first.
+        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(draw.sheet.color(ecad_model::palette::Meaning::Place)));
     }
     e
 }

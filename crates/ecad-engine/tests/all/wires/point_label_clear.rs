@@ -18,7 +18,8 @@ fn labels(h: &mut H, rep: RepresentationId) -> Vec<DerivedText> {
 fn on_a_wire(h: &mut H) -> Vec<String> {
     let page = h.first_page();
     let found = h.pv(|p, pages| faults_on(p, pages, page));
-    found.into_iter().filter(|f| f.fault == Fault::LabelOnWire).map(|f| f.what).collect()
+    // A tag has a fixed place, so a wire may run through it.
+    found.into_iter().filter(|f| f.fault == Fault::LabelOnWire && !f.what.starts_with("\"-")).map(|f| f.what).collect()
 }
 
 const WAYS: [(f64, f64); 4] = [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)];

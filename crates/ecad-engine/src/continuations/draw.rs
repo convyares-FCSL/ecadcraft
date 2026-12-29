@@ -58,6 +58,7 @@ mod tests {
             aci: None,
             row: None,
             bar: false,
+            place: false,
         };
         let h = ecad_canvas::doc::Handle(0x42);
         let draw = crate::styles::draw::DrawStyles::new(&ecad_model::Document::default(), &ecad_model::palette::sheet::PAPER);

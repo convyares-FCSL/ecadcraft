@@ -13,10 +13,12 @@ pub enum TextOf {
     Places,
     /// The place under a contact that says where its coil is.
     Reference,
-    /// A device's description under its tag (hidden by default).
+    /// A device's description under its tag.
     Description,
-    /// A device's part number under its tag (hidden by default).
+    /// A device's manufacturer and part number, on one line under its tag and description.
     ManufacturerPartNo,
+    /// A device's location and function, on one line under those.
+    LocationAndFunction,
     /// Another device text a project symbol's text slot places: its
     /// index in the definition's `texts`.
     Slot(u8),
@@ -28,6 +30,13 @@ pub enum TextOf {
     ChannelNo,
     Address,
     ChannelText,
+}
+
+impl TextOf {
+    /// Whether it is a line of the block beside a symbol, which moves as one with the tag.
+    pub fn in_tag_block(self) -> bool {
+        matches!(self, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo | TextOf::LocationAndFunction)
+    }
 }
 
 /// One derived text on a page: a device's tag beside one of its symbols, or a terminal label.
@@ -105,7 +114,7 @@ pub fn kind_of(of: TextOf) -> ecad_model::look::TextKind {
         TextOf::ChannelText => TextKind::ChannelText,
         TextOf::Address => TextKind::Address,
         TextOf::ChannelNo => TextKind::ChannelNumber,
-        TextOf::ManufacturerPartNo => TextKind::ManufacturerPartNo,
+        TextOf::ManufacturerPartNo | TextOf::LocationAndFunction => TextKind::ManufacturerPartNo,
         TextOf::Slot(_) | TextOf::Rating => TextKind::Description,
     }
 }
@@ -252,8 +261,6 @@ pub struct PageText {
     pub shown: bool,
     /// Its place is stored on its symbol (`textplace`).
     pub moved: bool,
-    /// Its tag block found no free candidate.
-    pub overlaps: bool,
 }
 
 /// The run rule of a symbol, from its starter kind.
@@ -271,8 +278,7 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
 }
 
 /// Every derived text on `page`, shown or hidden: for each symbol representation of a component,
-/// its device's tag block (the tag, then its description and part number when they have values)
-/// and its terminals' labels; a continuation's name and other places. Visibility follows design
+/// the texts beside it ([`super::beside`]) and its terminals' labels; a continuation's name and other places. Visibility follows design
 /// (symbol, device, page, project, built-in) and a tag set to once per run is shown on
 /// the first symbol of its run only. Hostile values (non-finite placements) give nothing
 /// for that representation. PLC addresses are read from the kept model `plc` when there is one,
@@ -283,13 +289,12 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
 }
 
 /// [`all_texts_measured`] by a caller that has the page's references and contact tables, `references`
-/// ([`crate::references::devices::table::parts_on_page_measured`]), which the tag blocks keep clear of.
+/// ([`crate::references::devices::table::parts_on_page_measured`]), where the places of the contacts' coils are.
 pub fn texts_beside(
     doc: &Document, page: PageId, plc: Option<&crate::plc::kept::Plc>, references: &[crate::references::devices::table::Part], m: &dyn Look,
 ) -> Vec<PageText> {
     #[cfg(feature = "test-counts")]
     crate::dev::count_text_pass(page);
-    use crate::devices::text_place::Block;
     use ecad_model::look::TextKind;
     use ecad_model::look::{Shown, TextTarget};
     let mut by_rep: BTreeMap<RepresentationId, Vec<(TextOf, String, Pt)>> = BTreeMap::new();
@@ -335,23 +340,20 @@ pub fn texts_beside(
     }
     let mut out = Vec::new();
     let sizes = TagSizes::of(doc, m);
-    let pitch = ecad_model::registry::resolve(doc, &crate::defaults::text::LINE_PITCH, ecad_model::registry::Scope::project()).number();
     let firsts = crate::devices::text_place::run_firsts(doc, page);
     // The page's strip lines across a row: a terminal on one puts its label below right, clear of the line.
     let bars = crate::terminal_strips::jumper_bars::parts_on_page(doc, page);
     let jumper_lines: Vec<(Pt, Pt)> = bars.iter().map(|p| (p.a, p.b)).collect();
     let rows: Vec<(Pt, Pt)> = jumper_lines.iter().copied().filter(|(a, b)| (a.y - b.y).abs() < 1e-6).collect();
-    // Location prefixes read this page's boxes once.
-    let mut boxes = crate::locations::BoxCache::default();
+    // The first part of each symbol's reference: the place of its coil, or an arrow's other ends.
+    let mut part_of: BTreeMap<RepresentationId, &crate::references::devices::table::Part> = BTreeMap::new();
+    for p in references {
+        part_of.entry(p.rep).or_insert(p);
+    }
+    let mut read = crate::devices::beside::Read::default();
     // The nodes' address blocks, worked out once per draw.
     let mut plc_blocks = std::collections::BTreeMap::new();
     let plc_shifts = crate::plc::draw::marks::shifts(doc, page);
-    // Tag blocks wait for placement, after every fixed text is known.
-    struct Pending {
-        block: Block,
-        lines: Vec<(TextOf, String, f64, bool, Option<u8>)>,
-    }
-    let mut pending: Vec<Pending> = Vec::new();
     let mut ground = crate::devices::text_place::Ground::of(doc, page);
     // The page's wires and jumper bars, which a label keeps off.
     let mut lines: crate::wires::label_grid::Grid<(Pt, Pt)> = Default::default();
@@ -361,10 +363,7 @@ pub fn texts_beside(
     let on_wire = |b: (Pt, Pt)| lines.near(&crate::wires::label_grid::grown(&b, CLEAR)).into_iter().any(|(p, q)| too_close(b, *p, *q));
     // A device's own text style for a kind (its
     // `text.<kind>.style`), else `None` (the kind's project style).
-    let own = |c: DeviceId, kind: TextKind| -> Option<ecad_model::look::OwnStyle> {
-        let props = &doc.devices().get(&c)?.properties;
-        m.own_style(doc, kind, ecad_model::registry::Scope::component(c), props)
-    };
+    let own = |c: DeviceId, kind: TextKind| -> Option<ecad_model::look::OwnStyle> { crate::devices::beside::own_style(doc, c, kind, m) };
     let height_of = |c: DeviceId, kind: TextKind, project: f64| own(c, kind).map_or(project, |s| s.style.height);
     for (rid, r) in doc.representations_on(page) {
         if r.form != Form::Symbol {
@@ -376,10 +375,9 @@ pub fn texts_beside(
         }
         // A reference arrow (a drawing aid) shows its name instead, placed as a tag is.
         if let Subject::Aid(a) = r.subject {
-            let target =
-                TextTarget { page: Some(page), component: None, representation: Some(rid), conductor: None, cable: None, run: run_rule(doc, r) };
+            let target = TextTarget { page: Some(page), representation: Some(rid), run: run_rule(doc, r), ..TextTarget::default() };
             let name = crate::continuations::continuation(doc, a).and_then(|(name, _)| name).filter(|n| !n.trim().is_empty());
-            let (Some(name), Some((lo, hi))) = (name, placed_box(def, &pl)) else { continue };
+            let (Some(name), Some(b)) = (name, placed_box(def, &pl)) else { continue };
             let kind = kind_of(TextOf::Name);
             let style = m.text_style(doc, kind);
             let shown = match m.shown(doc, target, kind) {
@@ -387,34 +385,33 @@ pub fn texts_beside(
                 Shown::Off => false,
                 Shown::First => firsts.contains(&rid),
             };
-            pending.push(Pending {
-                block: Block {
+            let size = (m.width(doc, kind, style, name), style.height);
+            let places = part_of.get(&rid).and_then(|p| crate::wires::label_places::part_box(doc, p, m));
+            let place = crate::devices::text_place::arrow_name(b, vertical(&pl), pl.origin, size, places, sizes.gap);
+            out.push(PageText {
+                text: DerivedText {
                     rep: rid,
-                    component: None,
-                    lo,
-                    hi,
-                    vertical: vertical(&pl),
-                    placement: pl,
-                    w: m.width(doc, kind, style, name),
-                    h: style.height,
-                    place: None,
-                    stored: false,
-                    turn: ecad_model::TextTurn::Upright,
-                    turn_kept: false,
-                    places: references.iter().find(|p| p.rep == rid).and_then(|p| crate::wires::label_places::part_box(doc, p, m)),
+                    of: TextOf::Name,
+                    value: name.to_string(),
+                    at: place.line_at(0.0),
+                    height: style.height,
+                    halign: place.line_halign(),
+                    valign: VAlign::Top,
+                    aci: None,
+                    own: None,
+                    kind,
+                    rotation: place.turn,
                 },
-                lines: vec![(TextOf::Name, name.to_string(), style.height, shown, None)],
+                shown,
+                moved: false,
             });
             continue;
         }
         let Subject::Device(c) = r.subject else { continue };
         let labels = by_rep.remove(&rid).unwrap_or_default();
-        let target =
-            TextTarget { page: Some(page), component: Some(c), representation: Some(rid), conductor: None, cable: None, run: run_rule(doc, r) };
-        // A symbol linked behind its device's leading symbol shows no tag: the leader's names them all.
-        let follows = crate::devices::commands::symbol_links::follows(doc, c, rid);
+        let target = crate::devices::beside::target(doc, c, rid, r, &mut read);
+        let first = target.run == ecad_model::look::RunRule::None || firsts.contains(&rid);
         let shown = |kind: TextKind| match m.shown(doc, target, kind) {
-            _ if follows && kind == TextKind::Tag => false,
             Shown::On => true,
             Shown::Off => false,
             Shown::First => firsts.contains(&rid),
@@ -527,10 +524,9 @@ pub fn texts_beside(
                 text: DerivedText { rep: rid, of, value, at, height, halign, valign, aci: None, own: own(c, kind), kind, rotation },
                 shown: on,
                 moved,
-                overlaps: false,
             });
         }
-        // A fuse terminal's rating, beside it: an obstacle for the page's tag blocks.
+        // A fuse terminal's rating, beside it.
         if let Some(t) = fuse_rating_text(doc, c, rid, r, def, &pl, sizes, m, own(c, TextKind::Description)) {
             if t.shown {
                 let style = ecad_model::look::TextStyle { height: t.text.height, ..m.text_style(doc, TextKind::Description) };
@@ -558,8 +554,7 @@ pub fn texts_beside(
         if framed {
             continue;
         }
-        // A motor or indicator drawn without text slots shows its rating line beside the symbol; the tag
-        // block keeps clear of it.
+        // A motor or indicator drawn without text slots shows its rating line beside the symbol.
         if def.texts.is_empty()
             && let Some(t) = rating_text(doc, c, rid, r, def, &pl, sizes, m, own(c, TextKind::Description))
         {
@@ -573,160 +568,41 @@ pub fn texts_beside(
         // A symbol with text slots places each device text at its
         // slot instead of in a tag block.
         if !def.texts.is_empty() {
-            out.extend(slot_texts(doc, c, rid, r, def, &pl, sizes, &shown, &mut boxes, m, &mut ground));
+            out.extend(slot_texts(doc, c, rid, r, def, &pl, sizes, &shown, &mut read, m, &mut ground));
         }
         if def.places_own_texts() {
             continue;
         }
-        // The tag block: the tag, then the description and part number.
-        let Some((lo, hi)) = placed_box(def, &pl) else { continue };
-        // Its place, stored on the symbol or its starter's default, and whether the symbol hides the tag.
-        let tag_own = tag_place(doc, r);
-        // A provisional tag is drawn in `ecad.provisional`.
-        let prov = doc.devices().get(&c).is_some_and(ecad_model::Device::is_provisional);
-        let mut lines: Vec<(TextOf, String, f64, bool, Option<u8>)> = Vec::new();
-        // A connector symbol shows its half's tag and fields.
-        let half = crate::connectors::rep_side(doc, r);
-        let tag_text = match half {
-            Some(side) => Some(crate::connectors::half_tag(doc, c, side)),
-            None => crate::devices::tags::tag_printed_of(doc, c),
-        };
-        if let Some(t) = tag_text.map(|t| crate::locations::shown_tag(doc, c, r, &t, &mut boxes)) {
-            lines.push((
-                TextOf::Tag,
-                t,
-                height_of(c, TextKind::Tag, sizes.tag),
-                shown(TextKind::Tag) && tag_own.shown,
-                prov.then_some(PROVISIONAL_ACI),
-            ));
-        }
-        for (of, key, kind) in [
-            (TextOf::Description, "description", TextKind::Description),
-            (TextOf::ManufacturerPartNo, "manufacturer_part_no", TextKind::ManufacturerPartNo),
-        ] {
-            let value = match half {
-                Some(side @ (crate::symbols::Side::Socket | crate::symbols::Side::Plug)) => crate::connectors::half_prop(doc, c, side, key),
-                Some(crate::symbols::Side::Both) => None,
-                None => doc.devices().get(&c).and_then(|d| d.get(key)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
-            };
-            if let Some(v) = value {
-                lines.push((of, v, height_of(c, kind, m.text_style(doc, kind).height), shown(kind), None));
-            }
-        }
-        if lines.is_empty() {
-            continue;
-        }
-        // Shown lines first; the size is theirs (all of them when none is shown, for Show Hidden
-        // Text).
-        lines.sort_by_key(|l| !l.3);
-        let any = lines.iter().any(|l| l.3);
-        let sized: Vec<&(TextOf, String, f64, bool, Option<u8>)> = lines.iter().filter(|l| l.3 || !any).collect();
-        let w = sized
-            .iter()
-            .map(|l| m.width(doc, kind_of(l.0), ecad_model::look::TextStyle { height: l.2, ..m.text_style(doc, kind_of(l.0)) }, &l.1))
-            .fold(0.0, f64::max);
-        // Line tops are `text.line_pitch` × each line's height apart.
-        let h = sized.iter().map(|l| pitch * l.2).sum::<f64>() - sized.last().map_or(0.0, |l| (pitch - 1.0) * l.2);
-        // A turned block's box on the page: its lines side by side, as tall as its longest line.
-        let turn = tag_own.rotation;
-        let (w, h) = if turn.is_upright() { (w, h) } else { (h, w) };
-        pending.push(Pending {
-            block: Block {
-                rep: rid,
-                component: Some(c),
-                lo,
-                hi,
-                vertical: vertical(&pl),
-                placement: pl,
-                w,
-                h,
-                place: tag_own.place,
-                stored: tag_own.stored,
-                turn,
-                turn_kept: tag_own.any,
-                places: None,
-            },
-            lines,
+        // The place of its coil, where that stands among its other texts.
+        let place = part_of.get(&rid).filter(|p| p.place && crate::devices::beside::place_in_block(doc, r, m)).and_then(|p| match &p.shape {
+            crate::references::devices::table::Shape::Text { kind: TextKind::Reference, value, .. } => Some(value.as_str()),
+            _ => None,
         });
-    }
-    let blocks: Vec<Block> = pending.iter().filter(|p| p.lines.iter().any(|l| l.3)).map(|p| p.block.clone()).collect();
-    let placed = if blocks.is_empty() {
-        BTreeMap::new()
-    } else {
-        add_marks(&mut ground, doc, page, &jumper_lines, references, &out, m);
-        crate::devices::text_place::place_blocks(doc, page, &blocks, ground, m)
-    };
-    for p in pending {
-        let place = placed.get(&p.block.rep).copied().unwrap_or_else(|| {
-            // Nothing shown: its place, else the first candidate, for Show Hidden Text only.
-            let gap = sizes.gap;
-            let b = &p.block;
-            let at = b.place.and_then(|place| crate::devices::text_place::placed(place, &b.placement, b.lo, b.hi, gap));
-            let (rect, halign) = match at {
-                Some((at, h, v)) => (crate::devices::text_place::block_rect(at, b.w, b.h, h, v), h),
-                None => crate::devices::text_place::candidates(b.lo, b.hi, b.vertical, b.w, b.h, gap)[0],
-            };
-            crate::devices::text_place::BlockPlace { rect, halign, turn: b.turn, moved: b.stored && at.is_some(), overlaps: false }
-        });
-        let turn = place.turn;
-        // A turned block below its symbol ends its lines at the top of its box, next to the symbol; any other starts
-        // them at the bottom.
-        let (start, halign) = match (turn.is_upright(), place.rect.1.y <= p.block.lo.y + 1e-9) {
-            (true, _) => (0.0, place.halign),
-            (false, true) => (place.rect.1.y, HAlign::Right),
-            (false, false) => (place.rect.0.y, HAlign::Left),
-        };
-        let (mut top, mut left) = (place.rect.1.y, place.rect.0.x);
-        for (of, value, height, shown, aci) in p.lines {
-            let at = if turn.is_upright() { place.line_at(top) } else { Pt::new(left, start) };
+        let lines = crate::devices::beside::lines(doc, target, r, place, first, &mut read, m);
+        let Some((stands, moved)) = crate::devices::beside::stand(doc, r, def, &pl, &lines, m) else { continue };
+        let at = crate::devices::beside::points(doc, &stands, &lines);
+        for (l, at) in lines.into_iter().zip(at).filter(|(l, _)| l.of != TextOf::Reference) {
+            let kind = kind_of(l.of);
             out.push(PageText {
                 text: DerivedText {
-                    rep: p.block.rep,
-                    of,
-                    value,
+                    rep: rid,
+                    of: l.of,
+                    value: l.value,
                     at,
-                    height,
-                    halign,
+                    height: l.height,
+                    halign: stands.line_halign(),
                     valign: VAlign::Top,
-                    aci,
-                    own: p.block.component.and_then(|c| own(c, kind_of(of))),
-                    kind: kind_of(of),
-                    rotation: turn,
+                    aci: l.aci,
+                    own: own(c, kind),
+                    kind,
+                    rotation: stands.turn,
                 },
-                shown,
-                moved: place.moved,
-                overlaps: place.overlaps && shown,
+                shown: l.shown,
+                moved,
             });
-            top -= pitch * height;
-            left += pitch * height;
         }
     }
     out
-}
-
-/// Adds to `ground` what the tags of `page` keep clear of besides wires, symbols and point labels: jumper bar lines, cable
-/// slashes, location box outlines and labels, drafted texts, the page's `references` and the texts placed so far (`texts`).
-fn add_marks(
-    ground: &mut crate::devices::text_place::Ground, doc: &Document, page: PageId, jumper_lines: &[(Pt, Pt)],
-    references: &[crate::references::devices::table::Part], texts: &[PageText], m: &dyn Look,
-) {
-    use crate::devices::text_place::{around_line, drawn_box};
-    let clear = ecad_model::registry::resolve(doc, &crate::defaults::text::WIRE_CLEARANCE, ecad_model::registry::Scope::project()).length(doc);
-    let line = |a: Pt, b: Pt| around_line(a, b, clear);
-    let mut lines: Vec<(Pt, Pt)> = jumper_lines.iter().map(|(a, b)| line(*a, *b)).collect();
-    for (_, r) in doc.representations_on(page).filter(|(_, r)| matches!(r.subject, Subject::Cable(_))) {
-        lines.extend(r.items.iter().filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
-            Some(ecad_model::ItemKind::Primitive(ecad_model::Primitive::Line { a, b })) => Some(line(*a, *b)),
-            _ => None,
-        }));
-    }
-    for b in crate::locations::boxes_on(doc, page) {
-        lines.extend(b.vertices.iter().zip(b.vertices.iter().cycle().skip(1)).map(|(p, q)| line(*p, *q)));
-    }
-    ground.add_lines(&lines);
-    ground.add_texts(&crate::pages::printed_texts::written_on(doc, page, m).into_iter().map(|t| t.bx).collect::<Vec<_>>());
-    ground.add_texts(&references.iter().filter_map(|part| crate::wires::label_places::part_box(doc, part, m)).collect::<Vec<_>>());
-    ground.add_texts(&texts.iter().filter(|t| t.shown).map(|t| drawn_box(doc, &t.text, m)).collect::<Vec<_>>());
 }
 
 /// The rating line of representation `rid` of device `c`, a motor or an indicator drawn by a symbol
@@ -766,7 +642,6 @@ fn rating_text(
         },
         shown: mine.shown,
         moved: mine.stored,
-        overlaps: false,
     })
 }
 
@@ -802,7 +677,6 @@ fn fuse_rating_text(
         },
         shown: mine.shown,
         moved: mine.stored,
-        overlaps: false,
     })
 }
 
@@ -811,7 +685,7 @@ fn fuse_rating_text(
 #[allow(clippy::too_many_arguments)]
 fn slot_texts(
     doc: &Document, c: DeviceId, rid: RepresentationId, r: &Representation, def: &Definition, pl: &Placement, sizes: TagSizes,
-    shown: &dyn Fn(ecad_model::look::TextKind) -> bool, boxes: &mut crate::locations::BoxCache, m: &dyn Look,
+    shown: &dyn Fn(ecad_model::look::TextKind) -> bool, read: &mut crate::devices::beside::Read, m: &dyn Look,
     ground: &mut crate::devices::text_place::Ground,
 ) -> Vec<PageText> {
     use ecad_model::SlotText;
@@ -824,7 +698,7 @@ fn slot_texts(
     for (i, slot) in def.texts.iter().enumerate().take(usize::from(u8::MAX)) {
         let (of, kind, value, aci) = match &slot.text {
             SlotText::Tag => {
-                let t = crate::devices::tags::tag_printed_of(doc, c).map(|t| crate::locations::shown_tag(doc, c, r, &t, boxes));
+                let t = crate::devices::beside::tag_in_slot(doc, c, r, read);
                 let prov = doc.devices().get(&c).is_some_and(ecad_model::Device::is_provisional);
                 (TextOf::Tag, TextKind::Tag, t, prov.then_some(PROVISIONAL_ACI))
             }
@@ -890,7 +764,6 @@ fn slot_texts(
             text: DerivedText { rep: rid, of, value, at, height, halign: ha, valign: va, aci, own, kind: kind_of(of), rotation },
             shown: on,
             moved,
-            overlaps: false,
         });
     }
     out

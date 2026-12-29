@@ -1668,6 +1668,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         p.test_pulse = Some(ecad_model::objects::test_pulse::TestPulse { name: "T2".parse().unwrap(), from: Some(placed) });
     }
     settings.busbar_prefix = ecad_model::naming::prefix::TagPrefix::stored("WS");
+    settings.letter_words.extend(ecad_model::naming::prefix::TagPrefix::stored("K").map(|k| (k, "Contactors and relays".parse().unwrap())));
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 90.0, None)),

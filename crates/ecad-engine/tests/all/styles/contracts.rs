@@ -67,7 +67,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     assert_eq!(text["styles"].as_array().unwrap().len(), ecad_model::look::TextKind::ALL.len(), "one built-in style per kind");
     let tag = &text["styles"][0];
     assert_eq!((tag["id"].as_str(), tag["layer"].as_str()), (Some("tag"), Some("builtin")));
-    assert_eq!(tag["fields"]["height"]["value"], json!(2.0));
+    assert_eq!(tag["fields"]["height"]["value"], json!(2.5));
     assert_eq!(tag["fields"]["weight"]["value"], json!("bold"));
     assert_eq!(tag["fields"]["colour"]["value"], json!("none"));
     for (cat, id) in [("location", "box"), ("frame", "sheet")] {
@@ -76,7 +76,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     }
     // An empty project's text styles are the built-ins (`text_style`).
     let doc = h.doc();
-    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.0);
+    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.5);
     assert_eq!(text_style(&doc, TextKind::Cover).height, 10.0);
 }
 
@@ -128,7 +128,7 @@ fn a_text_style_change_restyles_every_tag_in_one_transaction() {
     let e = h.run("setstyle", json!({"catalogue": "location", "id": "box", "fields": {"line_type": "wavy"}})).unwrap_err();
     assert!(e.contains("line_type is one of dashed, continuous, dashdot"), "{e}");
     h.cmdline("u");
-    assert!(tag_texts(&mut h, page, "-K").iter().all(|(ht, c)| (*ht - 2.0).abs() < 1e-9 && !matches!(c, Color::True(_))));
+    assert!(tag_texts(&mut h, page, "-K").iter().all(|(ht, c)| (*ht - 2.5).abs() < 1e-9 && !matches!(c, Color::True(_))));
 }
 
 #[test]
@@ -145,14 +145,14 @@ fn an_own_style_for_one_device_then_deleted_with_a_replacement() {
     let tags = tag_texts(&mut h, page, "-K");
     let height = |t: &str, h: &mut H| tag_texts(h, page, t).first().map(|x| x.0);
     assert_eq!(height(&t1, &mut h), Some(5.0), "{tags:?}");
-    assert_eq!(height(&t2, &mut h), Some(2.0));
+    assert_eq!(height(&t2, &mut h), Some(2.5));
     // Deleting a style in use needs a replacement.
     let e = h.run("deletestyle", json!({"catalogue": "text", "name": "Tag large"})).unwrap_err();
     assert!(e.contains("1 device uses Tag large; give replace_with"), "{e}");
     let before = h.head();
     h.run("deletestyle", json!({"catalogue": "text", "name": "Tag large", "replace_with": "tag"})).unwrap();
     assert_eq!(h.head(), before + 1);
-    assert_eq!(height(&t1, &mut h), Some(2.0));
+    assert_eq!(height(&t1, &mut h), Some(2.5));
     let doc = h.doc();
     assert_eq!(doc.devices()[&k1].properties.get("text.tag.style").map(String::as_str), Some("tag"));
     assert!(!ecad_model::registry::styles::exists(&doc, &ecad_drawing_style::catalogues::text::CATALOGUE, &StyleRef::parse(&large).unwrap()));
@@ -348,7 +348,7 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     let fan = Default::default();
     let (d, _) = ecad_engine::export::printbook::build_pending(&doc, &[page], &fan, 0.01, None, false).unwrap();
     assert!(!d.model.is_empty());
-    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.0);
+    assert_eq!(text_style(&doc, TextKind::Tag).height, 2.5);
 }
 
 // ------------------------------------------------------------------------- wire types
@@ -723,7 +723,7 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 /// The built-in text sizes (cap height, weight) of every kind; the built-in text styles must carry
 /// them exactly.
 pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 24] = [
-    ("tag", 2.0, "bold"),
+    ("tag", 2.5, "bold"),
     ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
     ("manufacturer_part_no", 1.5, "regular"),
@@ -960,7 +960,7 @@ fn res_field_and_choice_resolution_order() {
     let mut h = with_standard(0x50a_0203);
     let tag_h = |h: &mut H| field_num(&style_row(h, "text", "tag"), "height");
     let tag_from = |h: &mut H| field(&style_row(h, "text", "tag"), "height").1;
-    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.0, "builtin".into()));
+    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.5, "builtin".into()));
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 4}})).unwrap();
     assert_eq!((tag_h(&mut h), tag_from(&mut h)), (4.0, "standard".into()));
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": 3}})).unwrap();
@@ -969,7 +969,7 @@ fn res_field_and_choice_resolution_order() {
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": null}})).unwrap();
     assert_eq!((tag_h(&mut h), tag_from(&mut h)), (4.0, "standard".into()), "clearing the project field falls to the standard");
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": null}})).unwrap();
-    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.0, "builtin".into()));
+    assert_eq!((tag_h(&mut h), tag_from(&mut h)), (2.5, "builtin".into()));
 
     // The choice: standard → project → object; there is no page level for text.
     let page = h.first_page();
@@ -1042,7 +1042,7 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
         let ops = decoded_ops(&tx, &h.doc());
         inject(&mut h, ops.clone());
         let st = ecad_drawing_style::text::text_style(&h.doc(), TextKind::Tag);
-        assert!(near(st.height, 2.0) && st.weight == ecad_model::objects::styles::text::Weight::Bold, "{k}={v:?}: the built-in tag style");
+        assert!(near(st.height, 2.5) && st.weight == ecad_model::objects::styles::text::Weight::Bold, "{k}={v:?}: the built-in tag style");
         let _ = styles(&mut h, "text");
         inject(&mut h, ops.iter().rev().map(Op::inverse).collect());
     }
@@ -1070,7 +1070,7 @@ fn ids_a_dangling_reference_falls_through_and_is_reported() {
         ],
     );
     let at = Scope { page: Some(page), component: Some(k), ..Scope::project() };
-    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at).height, 2.0), "drawn as tag");
+    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at).height, 2.5), "drawn as tag");
     let t = tag(&mut h, k);
     assert!(!texts_on(&mut h, page, &t).is_empty(), "the tag still draws");
     let rows = checks_of(&mut h, "style-unknown");
@@ -1181,12 +1181,12 @@ fn own_style_object_choice_and_delete_with_a_replacement() {
     );
     let at = |c| Scope { page: Some(page), component: Some(c), ..Scope::project() };
     assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at(k1)).height, 5.0), "K1's tag is large");
-    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at(k2)).height, 2.0), "K2's is not");
+    assert!(near(ecad_drawing_style::text::text_style_at(&h.doc(), TextKind::Tag, at(k2)).height, 2.5), "K2's is not");
     let (t1, t2) = (tag(&mut h, k1), tag(&mut h, k2));
     let hgt =
         |h: &mut H, t: &str| texts_on(h, page, t).first().map(|e| if let EntityKind::Text(x) = &e.kind { x.height } else { 0.0 }).unwrap_or(0.0);
     let (a, b) = (hgt(&mut h, &t1), hgt(&mut h, &t2));
-    assert!(near(a / b, 2.5), "drawn 5 mm against 2.0 mm: {a} {b}");
+    assert!(near(a / b, 2.0), "drawn 5 mm against 2.5 mm: {a} {b}");
     // Users.
     let u = rows_of(h.run("styles", json!({"catalogue": "text", "users": true})).unwrap());
     let ur = u.iter().find(|r| s(&r["id"]) == large).unwrap();
@@ -1204,7 +1204,7 @@ fn own_style_object_choice_and_delete_with_a_replacement() {
     assert!(names.contains(&"SetStyle") && names.contains(&"SetProperty"), "{names:?}");
     let d = h.doc();
     assert_eq!(d.devices()[&k1].properties.get("text.tag.style").map(String::as_str), Some("tag"), "the user moved to the replacement");
-    assert!(near(ecad_drawing_style::text::text_style_at(&d, TextKind::Tag, at(k1)).height, 2.0), "K1 is back to normal");
+    assert!(near(ecad_drawing_style::text::text_style_at(&d, TextKind::Tag, at(k1)).height, 2.5), "K1 is back to normal");
     assert!(styles(&mut h, "text").iter().all(|r| s(&r["id"]) != large));
     undo(&mut h);
     assert!(h.doc() == before, "one undo restores the style and K1's choice");

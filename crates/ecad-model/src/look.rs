@@ -211,9 +211,9 @@ crate::word_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum ShownPlace {
         /// Where it is another one than the symbol's page or box says.
+        #[default]
         Differs,
         Yes,
-        #[default]
         No,
     }
 }
@@ -279,6 +279,27 @@ pub enum RunRule {
     Plc,
 }
 
+/// Which texts a symbol starts with beside it, before anybody turns one on or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextSet {
+    /// Every text.
+    #[default]
+    Full,
+    /// A contact that says where its coil is: the tag, the description and that place. The coil says the rest.
+    Contact,
+    /// A symbol joined to its device's other symbol by the dotted line: none, as the other symbol says them.
+    Linked,
+}
+
+/// Which of the small lines under a symbol's tag and description are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmallLines {
+    pub manufacturer: bool,
+    pub part_number: bool,
+    pub location: ShownPlace,
+    pub function: ShownPlace,
+}
+
 /// What a text belongs to, for [`Look::shown`]: a symbol (its representation, device and page),
 /// a conductor, a page or the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -288,8 +309,10 @@ pub struct TextTarget {
     pub representation: Option<RepresentationId>,
     pub conductor: Option<WireId>,
     pub cable: Option<CableId>,
-    /// The symbol's run rule (only for a tag).
+    /// The symbol's run rule.
     pub run: RunRule,
+    /// The texts the symbol starts with.
+    pub set: TextSet,
 }
 
 impl TextTarget {
@@ -301,7 +324,7 @@ impl TextTarget {
     /// A symbol: `rep`, its device and its page (looked up in `doc`), with its run rule.
     pub fn symbol(doc: &Document, rep: RepresentationId, run: RunRule) -> Self {
         let s = Scope::symbol(doc, rep);
-        TextTarget { page: s.page, component: s.component, representation: Some(rep), conductor: None, cable: None, run }
+        TextTarget { page: s.page, component: s.component, representation: Some(rep), run, ..TextTarget::default() }
     }
 
     /// A conductor drawn on `page` (for wire labels).
@@ -435,8 +458,16 @@ pub trait Look {
     fn own_style_of(&self, doc: &Document, id: &StyleRef) -> OwnStyle;
 
     /// Whether a text of `kind` on `target` is shown: the narrowest level that has a value wins;
-    /// `First` only ever for a tag; kinds with no visibility setting are always `On`.
+    /// `First` for a tag, and for the description of a symbol whose tag starts so; kinds with no visibility setting are
+    /// always `On`.
     fn shown(&self, doc: &Document, target: TextTarget, kind: TextKind) -> Shown;
+
+    /// Which of the small lines of the symbol `target` are shown; `first`: it is the first of its run, whose tag stands for
+    /// the others'.
+    fn small_lines(&self, doc: &Document, target: TextTarget, first: bool) -> SmallLines;
+
+    /// Where the place of a symbol's coil or contacts prints.
+    fn place_side(&self, doc: &Document) -> PlaceSide;
 
     /// The width of `value` drawn in `kind`'s font with `s` (a style derived from `kind`'s).
     fn width(&self, doc: &Document, kind: TextKind, s: TextStyle, value: &str) -> f64;

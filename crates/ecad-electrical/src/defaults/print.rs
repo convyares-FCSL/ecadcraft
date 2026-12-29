@@ -5,7 +5,6 @@
 //! `ecad-model`'s numbering and merge read without the registry; these entries name them.
 
 use crate::CmdError;
-use crate::locations::designations::Aspect;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 
@@ -201,49 +200,9 @@ pub static TAG_FORM: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-ecad_model::word_enum! {
-    /// How a symbol's tag shows its location or its function where the symbol's box or page says otherwise: the whole
-    /// designation (`+SITE+ROOM+CP1-K01`), the last level alone (`+CP1-K01`), or not at all (`-K01`).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum OnTag {
-        #[default]
-        Full,
-        Local,
-        None,
-    }
-}
-
-/// How a symbol's tag shows its location ([`OnTag`]).
-pub static TAG_LOCATION: Entry = Entry {
-    key: "tags.location",
-    label: "Location on the drawing's tags",
-    group: "Tags",
-
-    kind: Kind::Choice(<OnTag as ecad_model::Word>::WORDS),
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
-    project: ProjectSource::Property,
-};
-
-/// How a symbol's tag shows its function ([`OnTag`]).
-pub static TAG_FUNCTION: Entry = Entry {
-    key: "tags.function",
-    label: "Function on the drawing's tags",
-    group: "Tags",
-
-    kind: Kind::Choice(<OnTag as ecad_model::Word>::WORDS),
-    slot: Slot::new(&crate::defaults::data::DATA),
-    levels: SP,
-    project: ProjectSource::Property,
-};
-
-/// How the tags of `doc` show aspect `a`.
-pub(crate) fn on_tag(doc: &ecad_model::Document, a: Aspect) -> OnTag {
-    let entry = match a {
-        Aspect::Location => &TAG_LOCATION,
-        Aspect::Function => &TAG_FUNCTION,
-    };
-    ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+/// What a symbol of `doc` prints of its device's designation.
+pub(crate) fn tag_form(doc: &ecad_model::Document) -> TagForm {
+    ecad_model::registry::resolve(doc, &TAG_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
 /// What the labels of the location boxes show ([`ecad_model::objects::aid::BoxShows`]), where a box does not say its own.
@@ -466,8 +425,6 @@ pub static ENTRIES: &[&Entry] = &[
     &TAG_DASH,
     &TAG_CASE,
     &SUB_SEPARATOR,
-    &TAG_LOCATION,
-    &TAG_FUNCTION,
     &BOX_SHOWS,
     &TAG_FORM,
     &REVISION_COLUMNS,

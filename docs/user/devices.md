@@ -372,7 +372,8 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
 
 - The **Device browser**, left of the page: a search and, on the same line, four buttons that group the devices **By type**,
   **By location** or **By function**, or list them **Not grouped**. **Not on a page yet** comes first. A type is the letter
-  of the tag with the types of the devices under it (`K Switching`); a location or function has its description beside it. A
+  of the tag with what it stands for (`K Contactors and relays`), typed in [Tag settings](#tag-settings) or with a symbol in the
+  Library; until it is typed, with the types of the devices under it (`K Switching`); a location or function has its description beside it. A
   row says the tag, the description and where the device is drawn. A right-click has **Go to**, **Properties**, **Rename…**,
   **Place its next symbol**, **Go to in Devices**, **Go to on the panel**, **Duplicate** and **Delete**. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
@@ -495,6 +496,11 @@ on tags**, and each symbol's **Prefix**, with an example of how `k5` is written.
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
 built-in prefix; `tagsettings {}` lists them). A busbar has no symbol: its prefix (built-in `WB`) is the key
 `busbar` (`tagsettings {"prefixes":{"busbar":"WS"}}`).
+
+**What a type letter stands for**, under the prefixes, lists every letter of the project's symbols and tags, each with a box for
+your own words: `K`, Contactors and relays. The Device browser heads its groups by type with them; blank, it says the types of the
+devices under the letter. The words are the project's, up to 60 characters. Typed:
+`tagsettings {"letter_words":{"K":"Contactors and relays"}}` (`null` takes them away).
 
 ## Make a device from a drawing
 

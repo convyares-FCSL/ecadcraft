@@ -90,6 +90,9 @@ pub struct Draft {
     pub name: String,
     pub key: String,
     pub prefix: String,
+    /// What its type letter stands for, once typed here; `None` leaves the project's words.
+    #[serde(default)]
+    pub letter_words: Option<String>,
     pub description: String,
     pub rating: String,
     /// `join: part` (a part of a named device) instead of a device of its own.
@@ -306,6 +309,7 @@ impl Draft {
             name: c.name.clone(),
             key: get(ecad_model::SymbolDefault::Key),
             prefix: get(ecad_model::SymbolDefault::Prefix),
+            letter_words: None,
             description: get(ecad_model::SymbolDefault::Description),
             rating: get(ecad_model::SymbolDefault::Rating),
             part: c.defaults.join == Some(ecad_model::Join::Part),
@@ -350,6 +354,7 @@ impl Draft {
     pub fn changed(&self) -> bool {
         self.shape != self.start
             || self.details() != self.start_details
+            || self.letter_words.is_some()
             || self.part != self.start_part
             || self.has_polarity != self.start_has_polarity
     }
@@ -775,6 +780,14 @@ impl Draft {
             .into_iter()
             .map(|p| Missing { item: p.item, text: p.text })
             .collect()
+    }
+
+    /// `params` with what its type letter stands for, when that was typed here and the symbol has a letter.
+    pub(crate) fn with_letter_words(&self, mut params: Value) -> Value {
+        if let Some(w) = self.letter_words.as_ref().filter(|_| !self.part && !self.prefix.trim().is_empty()) {
+            params["letter_words"] = json!(w.trim());
+        }
+        params
     }
 
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).

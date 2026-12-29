@@ -155,11 +155,7 @@ fn labels(p: &Project, pages: &PagesRef<'_>, page: PageId) -> Vec<Label> {
         let Some(t) = e.kind.text() else { continue };
         let (of, group) = match view.map.get(e.handle) {
             Some(Mapped::Tag(rep)) => {
-                use ecad_electrical::devices::texts::TextOf;
-                let block = view
-                    .map
-                    .tag_text_of(e.handle)
-                    .is_some_and(|(_, of)| matches!(of, TextOf::Tag | TextOf::Description | TextOf::ManufacturerPartNo));
+                let block = view.map.tag_text_of(e.handle).is_some_and(|(_, of)| of.in_tag_block());
                 (symbol(rep), block.then_some((rep, 0)))
             }
             Some(Mapped::DeviceReference(rep)) => (symbol(rep), Some((rep, 1))),

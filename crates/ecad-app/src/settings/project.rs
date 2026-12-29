@@ -16,6 +16,7 @@ use crate::settings::sheets::{Out, Popout};
 use crate::settings::{card, row};
 use crate::shell::app::App;
 use crate::title_blocks::picture::Prints;
+use ecad_electrical::devices::commands::devices::{Tagsettings, TagsettingsParams};
 use ecad_electrical::images::commands::{Projectlogo, ProjectlogoParams};
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams};
@@ -302,6 +303,9 @@ impl App {
                         .call::<ecad_drawing_style::text::commands::Textstyle>(Default::default())
                         .ok()
                         .map(|t| crate::settings::text_styles::TextSection::from_reply(&t));
+                    if let Ok(tags) = self.call::<Tagsettings>(TagsettingsParams::default()) {
+                        d.fill_letters(tags.letter_words);
+                    }
                     d.labels =
                         self.call::<Wiresettings>(WiresettingsParams::default()).ok().map(|w| crate::settings::sheets::WireLabels::from_reply(&w));
                 }

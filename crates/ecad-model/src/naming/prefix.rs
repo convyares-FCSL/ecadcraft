@@ -121,6 +121,12 @@ impl SymbolId {
 /// The project's own tag prefixes, one per symbol.
 pub type TagPrefixes = BTreeMap<SymbolId, TagPrefix>;
 
+/// What a type letter stands for, in the project's words: 1 to 60 characters on one line.
+pub type LetterText = crate::naming::text::Text<60>;
+
+/// The words of the project's type letters (`K`: `Contactors and relays`), by the letter: a tag prefix.
+pub type LetterWords = BTreeMap<TagPrefix, LetterText>;
+
 /// One stored tag prefix: a row of [`by_symbol`].
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

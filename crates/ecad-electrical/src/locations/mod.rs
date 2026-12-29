@@ -35,6 +35,7 @@ pub mod outlines;
 use std::collections::BTreeMap;
 
 use crate::CmdError;
+use ecad_model::look::ShownPlace;
 use ecad_model::{
     Aid, AidId, Color, DeviceId, Document, Form, IdAllocator, Item, ItemId, ItemKind, Layer, LayerId, LocationBox, Op, PageId, Primitive, Pt,
     Representation, RepresentationId, Style, Subject,
@@ -634,44 +635,40 @@ pub fn half_location(doc: &Document, c: DeviceId, side: crate::symbols::Side) ->
     }
 }
 
-/// The tag a symbol representation `r` of device `c` shows: the tag after the device's function and its
-/// representation's location (`=F1+CP1-K01`), each only where the box the symbol is in, or else its page, says
-/// otherwise, and as the project shows that aspect on its tags. Reads `r`'s page only.
-pub(crate) fn shown_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &str, cache: &mut BoxCache) -> String {
-    use crate::defaults::print::{OnTag, on_tag};
-    let mut prefix = String::new();
-    for a in Aspect::ALL {
-        let shown = on_tag(doc, a);
-        if shown == OnTag::None {
-            continue;
-        }
-        let own = match a {
-            Aspect::Function => resolve_function(doc, c),
-            Aspect::Location => rep_location(doc, c, r),
+/// The function and the location of device `c` beside its symbol `r`, each with whether it is said there: always, never,
+/// or where the box the symbol is in, or else its page, says another. `None` for one the device does not have. Reads `r`'s
+/// page only.
+pub(crate) fn places_beside(
+    doc: &Document, c: DeviceId, r: &Representation, [function, location]: [ShownPlace; 2], cache: &mut BoxCache,
+) -> [Option<(String, bool)>; 2] {
+    let mut one = |a: Aspect, own: Located, shown: ShownPlace| {
+        let (key, words) = (own.key, own.value?);
+        let said = match shown {
+            ShownPlace::Yes => true,
+            ShownPlace::No => false,
+            ShownPlace::Differs => rep_context_in(doc, a, r, cache).key != key,
         };
-        if own.key.is_some() && rep_context_in(doc, a, r, cache).key != own.key {
-            prefix.push_str(&on_tags(doc, a, &own));
-        }
-    }
-    if prefix.is_empty() { tag.to_string() } else { located_tag(&prefix, tag) }
+        key.is_some().then_some((words, said))
+    };
+    [one(Aspect::Function, resolve_function(doc, c), function), one(Aspect::Location, rep_location(doc, c, r), location)]
 }
 
-/// What the project's tags say of `own`, a function or a location (`a`): the whole designation, its last level, or nothing.
-fn on_tags(doc: &Document, a: Aspect, own: &Located) -> String {
-    use crate::defaults::print::{OnTag, on_tag};
-    let (Some(key), Some(full)) = (&own.key, &own.value) else { return String::new() };
-    match on_tag(doc, a) {
-        OnTag::None => String::new(),
-        OnTag::Local => designations::level_of(doc, a, key).unwrap_or_else(|| full.clone()),
-        OnTag::Full => full.clone(),
-    }
+/// The tag a symbol representation `r` of device `c` shows in one with the function and the location (`=F1+CP1-K01`), each
+/// where `shown` ([`places_beside`]) says so, the function first.
+pub(crate) fn full_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &str, shown: [ShownPlace; 2], cache: &mut BoxCache) -> String {
+    let said = places_beside(doc, c, r, shown, cache).into_iter().flatten().filter(|(_, on)| *on);
+    before_tag(&said.map(|(words, _)| words).collect::<String>(), tag)
 }
 
-/// `tag` where no page says the function and location, as on the label on the device: both before it, as the project shows
-/// them on its tags (`=F1+CP1-K01`).
-pub(crate) fn tag_alone(doc: &Document, function: &Located, location: &Located, tag: &str) -> String {
-    let prefix = format!("{}{}", on_tags(doc, Aspect::Function, function), on_tags(doc, Aspect::Location, location));
-    if prefix.is_empty() { tag.to_string() } else { located_tag(&prefix, tag) }
+/// `tag` where no page says the function and location, as on the label on the device: both before it (`=F1+CP1-K01`).
+pub(crate) fn tag_alone(function: &Located, location: &Located, tag: &str) -> String {
+    let words = |x: &Located| x.key.as_ref().and(x.value.clone()).unwrap_or_default();
+    before_tag(&format!("{}{}", words(function), words(location)), tag)
+}
+
+/// `tag` after `prefix`, or alone where that is empty.
+fn before_tag(prefix: &str, tag: &str) -> String {
+    if prefix.is_empty() { tag.to_string() } else { located_tag(prefix, tag) }
 }
 
 /// `tag` after location `loc` (`+X1`). A tag stored without its `-` (the project's tag dash off)
