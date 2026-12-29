@@ -433,7 +433,7 @@ pub fn cpus(doc: &Document) -> Vec<DeviceId> {
 
 /// The slots that name `node` (a node or not), with their numbers, by slot number, then tag:
 /// the index's node → slots map (`PlcNode::slots`).
-pub(crate) fn slots_naming(doc: &Document, node: DeviceId) -> Vec<(DeviceId, Option<u32>)> {
+pub fn slots_naming(doc: &Document, node: DeviceId) -> Vec<(DeviceId, Option<u32>)> {
     let mut v: Vec<(DeviceId, Option<u32>)> = doc.plc_slots(node).map(|c| (c, slot_number_of(doc, c))).collect();
     v.sort_by_key(|(c, s)| (*s, crate::devices::tags::tag_words(doc, *c)));
     v

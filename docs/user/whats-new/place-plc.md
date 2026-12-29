@@ -1,0 +1,5 @@
+## Placing a PLC slot
+
+- **PLC** in Draw places a slot with its channels, all of them or only from one to another. The card says which are still to place, here or on another page.
+- A new node or slot is made on the card, from the same list of types as in the PLC workspace.
+- A slot is turned over before it is placed: its terminals at the top or at the bottom.

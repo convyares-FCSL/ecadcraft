@@ -229,6 +229,8 @@ pub struct Defaults {
     pub multi_taken: Option<f64>,
     /// What the connector builder's table and ticks say of the connector being placed; taken by the first placement.
     pub connector: ConnectorChoice,
+    /// What the PLC tool puts down next.
+    pub plc: crate::plc::next::Choice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,

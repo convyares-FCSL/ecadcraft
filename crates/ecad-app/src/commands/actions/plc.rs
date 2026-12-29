@@ -4,7 +4,7 @@ use super::*;
 
 /// The first tools of the PLC group: a slot, the node overview and a detail page.
 pub(crate) const TOOLS: &[Action] = &[
-    group_app("place.plc_slot", "place", App::PlcSlot, "PLC slot", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "card", "input", "output"], write),
+    tool("place.plc_slot", "plcplace", "PLC", Icon::Plc, ToolGroup::Plc, 0, &["plc", "slot", "node", "card", "input", "output"]),
     group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Devices, Some((ToolGroup::Plc, 1)), &["plc", "rack", "racks"], ok),
     group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 2)), &["plc", "slot page", "detail"], write),
 ];

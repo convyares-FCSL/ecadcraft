@@ -27,7 +27,7 @@ that the title block prints. A report page, on which nothing is drawn, has one t
 On a window narrower than 1920 a group that does not fit shows a small arrow by its name, or becomes one button: click it for the
 rest of the group. On Home the buttons at the right go first, and **Wire** and **Move** always stay.
 
-**PLC slot** starts placing a symbol with the list of PLC symbols: pick one, then click on the page.
+**PLC** places a PLC slot with its channels: see [Place a slot](plc.md#place-a-slot).
 
 A button with a key shows it: **A** Device, **N** Terminal, **W** Wire, **B** Bridge, **H** Add reference, **C** Cable,
 **M** Move, **R** Rotate, **T** Text, **L** Location. These keys work on every one of these tabs. **V** selects. **D** (the drawing tools), **T** and **C** start the tool of their kind used last;

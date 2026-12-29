@@ -172,8 +172,8 @@ impl App {
             self.shell.tools.card = Now::default();
             return;
         };
-        let (connector, wires, cable) = (self.builder_shown(), self.wire_set_running(), self.slash_running());
-        let own = connector || wires || cable;
+        let (connector, wires, cable, plc) = (self.builder_shown(), self.wire_set_running(), self.slash_running(), self.plc_running());
+        let own = connector || wires || cable || plc;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
         let in_panels = placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
@@ -193,6 +193,9 @@ impl App {
             } else if wires {
                 t.wire_set_lines(ui);
                 t.asked(ui, &prompt, &[ecad_engine::wires::multi::TURN], true);
+            } else if plc {
+                // Its lines have everything the tool asks.
+                t.plc_lines(ui);
             } else if cable {
                 t.cable_line(ui);
                 t.asked(ui, &prompt, &[ecad_engine::cables::CABLE], true);
