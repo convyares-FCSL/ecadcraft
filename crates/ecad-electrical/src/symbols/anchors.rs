@@ -195,6 +195,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Do
         | K::Continuation
         | K::ContinuationFilled
+        | K::ContinuationHexagon
         | K::Co
         | K::Swco
         | K::Power1

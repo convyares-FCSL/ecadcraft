@@ -649,10 +649,7 @@ pub(crate) fn project_page_kept(
     let mut tables: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
     for part in &references {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
-        let mut e = device_reference_entity(&draw, part, h);
-        // A continuation's other-end text in the sheet's Ink 2.
-        crate::continuations::draw::colour(doc, part, &mut e, colours);
-        ents.push(e);
+        ents.push(device_reference_entity(&draw, part, h));
         map.insert_device_reference(part.rep, part.index, h);
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             tables.entry(part.rep).or_default().push(h);

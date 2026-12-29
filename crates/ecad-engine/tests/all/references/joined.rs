@@ -192,7 +192,7 @@ fn the_three_texts_stand_at_their_places_every_way_the_arrow_points() {
         let a = continuations::arrow(&doc, rep).unwrap();
         let d = Pt::new(a.tip.x - a.foot.x, a.tip.y - a.foot.y);
         let along = |p: Pt| ((p.x - a.foot.x) * d.x + (p.y - a.foot.y) * d.y) / (d.x * d.x + d.y * d.y);
-        let at = |of| continuations::text_set(&a, of, 1.0).at;
+        let at = |of| continuations::text_set(&a, of).at;
         let (number, place, words) = (at(TextPlaceOf::Number), at(TextPlaceOf::Place), at(TextPlaceOf::Description));
         assert!(along(number).abs() < 1e-6 && along(place).abs() < 1e-6, "behind, where the wire meets it: {a:?}");
         assert!(along(words) > 1.0, "in front: {a:?}");

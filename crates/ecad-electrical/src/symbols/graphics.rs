@@ -236,6 +236,7 @@ impl Connector {
             | K::Do
             | K::Continuation
             | K::ContinuationFilled
+            | K::ContinuationHexagon
             | K::Co
             | K::Swco
             | K::Power1
@@ -720,9 +721,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::TerminalBlockPe => {
             vec![circle((0.0, 0.0), 1.5), line((2.5, -1.2), (2.5, 1.2)), line((3.2, -0.8), (3.2, 0.8)), line((3.9, -0.4), (3.9, 0.4))]
         }
-        // An arrow pointing away from its wire.
-        K::Continuation => vec![line((0.0, 0.0), (0.0, -5.0)), poly(&[(-1.5, -3.5), (0.0, -5.0), (1.5, -3.5)], false)],
-        K::ContinuationFilled => filled_arrow(5.0, 1.5, 1.5),
+        K::Continuation | K::ContinuationFilled | K::ContinuationHexagon => super::arrows::drawn(key.word()).graphics,
         K::Di => vec![rect((-7.5, -2.5), (7.5, 2.5)), text((-2.5, -1.25), 2.5, "DI"), line((0.0, 2.5), (0.0, 10.0))],
         K::Do => vec![rect((-7.5, -2.5), (7.5, 2.5)), text((-2.5, -1.25), 2.5, "DO"), line((0.0, -2.5), (0.0, -10.0))],
         // ---- Contacts and protection.
@@ -1004,10 +1003,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::TerminalBlock | K::TerminalBlockPe => vec![t("1", 0.0, 0.0)],
         // No label: a continuation shows no connection point name. Its tail and its tip are two places to land one point:
         // a wire runs into the tail of an arrow that points away from it, and onto the tip of one that points at it.
-        K::Continuation | K::ContinuationFilled => vec![
-            ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default(), polarity: None, role: None },
-            ConnectionPointDef { key: PointKey::def("2"), label: None, at: p(0.0, -5.0), accepts: Default::default(), polarity: None, role: None },
-        ],
+        K::Continuation | K::ContinuationFilled | K::ContinuationHexagon => super::arrows::drawn(key.word()).connection_points,
         // A channel symbol's point is keyed by its role; the label is what it shows.
         K::Di => vec![ConnectionPointDef {
             key: PointKey::Role(ecad_model::ChannelRole::In),
@@ -1221,21 +1217,6 @@ pub fn side_word(side: Side) -> &'static str {
         Side::Plug => "Plug",
         Side::Both => "Both",
     }
-}
-
-/// An arrow of stem `length` whose head is a triangle `half` wide each side and `head` long, filled: drawn as the
-/// triangle's outline and the same triangle shrunk about its centre in steps, so it reads as solid at any lineweight
-/// (the way a T's dot is drawn).
-pub(super) fn filled_arrow(length: f64, half: f64, head: f64) -> Vec<Primitive> {
-    let (base, tip) = (-(length - head), -length);
-    let centre = (0.0, (base + base + tip) / 3.0);
-    let mut out = vec![line((0.0, 0.0), (0.0, tip))];
-    for i in 0..10 {
-        let k = 1.0 - 0.1 * f64::from(i);
-        let at = |x: f64, y: f64| (centre.0 + (x - centre.0) * k, centre.1 + (y - centre.1) * k);
-        out.push(poly(&[at(-half, base), at(0.0, tip), at(half, base)], true));
-    }
-    out
 }
 
 #[cfg(test)]

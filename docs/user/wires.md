@@ -205,8 +205,9 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   tip normally, past the tail when the wire runs on the way the arrow points (it lands on the tip, or the arrow lies
   along its wire). Where the reference would leave the sheet's frame there, it stands beside the arrow and its wire, on the side
   that is freer.
-  An arrow's head is a symbol: the built-in `continuation` (open head) or `continuation_filled` (solid head), or a
-  project symbol made with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it). The
+  An arrow is drawn with a symbol: the built-in `continuation` (open), `continuation_filled` or `continuation_hexagon`, or a
+  project symbol of the type Reference arrows with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it;
+  [References](references.md#the-arrows-symbol)). The
   project setting `continuation.symbol` names the one new arrows use (default `continuation`).
   Right-click the arrow or its reference and choose **Arrow head** to change that one; it keeps its pairing, name and landing.
   The tip is where the symbol's pin `2` is, so a longer arrow made as a project symbol ends further on.
@@ -675,7 +676,7 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 - **How a new wire runs:** `connectpoints` with `via` points sets the run itself.
   `place {"symbol": "continuation", "at": [x, y], "tip": true}` puts an arrow's tip, not its tail, at `at`: place it where the
   wire starts and draw the wire from there.
-- `place {"symbol": "continuation"}` draws the project's arrow; `continuation_open`, `continuation_filled` or a project symbol's
+- `place {"symbol": "continuation"}` draws the project's arrow; `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's
   key override it. `setprop {"aids": ["<aid>"], "key": "symbol", "value": "continuation_filled"}` switches a placed one.
 - `textplace {"representation":"<arrow>","kind":"tag","anchor":"e"}` places an arrow's reference text, with `at`, `rotation`,
   `shown` and `reset` as for a tag.

@@ -155,18 +155,23 @@ pub(crate) const SLOT_TEXTS: [(&str, &str, &str); 8] = [
     ("location", "Location", "+L1"),
 ];
 
+/// The texts of a reference arrow, which has these and no device's, the same way (the first two labels are messages' ids).
+const ARROW_TEXTS: [(&str, &str, &str); 3] =
+    [("wire_number", "wires.detail.number", "24V-03"), ("reference_place", "printed.place", "102/C2"), ("description", "Description", "TO PSU")];
+
 /// The chip label of slot text `text`.
 pub(crate) fn slot_label(text: &str) -> String {
-    SLOT_TEXTS.iter().find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, l, _)| l.to_string())
+    SLOT_TEXTS.iter().chain(&ARROW_TEXTS).find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, l, _)| crate::text::label(l).to_string())
 }
 
 /// The sample slot text `text` draws in the builder.
-pub(crate) fn slot_sample(text: &str, prefix: &str) -> String {
+pub(crate) fn slot_sample(text: &str, prefix: &str, arrow: bool) -> String {
     if text == "tag" {
         let p = if prefix.trim().is_empty() { "K" } else { prefix.trim() };
         return format!("-{p}01");
     }
-    SLOT_TEXTS.iter().find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, _, s)| s.to_string())
+    let mut texts = (if arrow { &ARROW_TEXTS[..] } else { &[] }).iter().chain(&SLOT_TEXTS);
+    texts.find(|(t, _, _)| *t == text).map_or_else(|| text.to_string(), |(_, _, s)| s.to_string())
 }
 
 /// `g` moved by `d`.
@@ -199,7 +204,7 @@ impl Drawn for Draft {
                 at: s.at,
                 height: slot_height(&word),
                 rotation: s.rotation,
-                value: slot_sample(&word, &self.prefix),
+                value: slot_sample(&word, &self.prefix, self.is_arrow()),
                 halign: s.h,
                 valign: s.v,
                 width: None,
@@ -499,6 +504,16 @@ impl Draft {
                 p.role = Some(ecad_model::PointRole::Output);
             }
         }
+    }
+
+    /// Whether it draws a reference arrow: its type says so. One is a drawing aid, so it has no tag, prefix or device texts.
+    pub fn is_arrow(&self) -> bool {
+        self.family == ecad_model::Word::word(ecad_model::SymbolFamily::References)
+    }
+
+    /// The texts it may have a slot for, in chip order, each with its label and its sample.
+    pub(crate) fn slot_choices(&self) -> &'static [(&'static str, &'static str, &'static str)] {
+        if self.is_arrow() { &ARROW_TEXTS } else { &SLOT_TEXTS }
     }
 
     /// The slot texts already used (greyed in the chips).

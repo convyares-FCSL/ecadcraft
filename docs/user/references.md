@@ -212,14 +212,14 @@ end**; undo brings it back.
 ## Reference arrows
 
 A reference arrow joins its net to the arrow it is linked with, or else to every arrow with the same name, on any page (see
-[Wires](wires.md)). Three texts stand on it, always at the same places, on screen, in the PDF and in print:
+[Wires](wires.md)). Three texts stand on it, where [its symbol](#the-arrows-symbol) puts them, on screen, in the PDF and in print:
 
 - **Behind the arrow, above the line**, the wire's number; a wire with no number shows its potential.
 - **Behind the arrow, below the line**, where its other end is, in the project's reference style: `102/C2`. Arrows joined by name show up to three places in
-  book order (`102/C2, 103/B5`), then `+n`. One that waits shows a red `?`.
+  book order (`102/C2, 103/B5`), then `+n`. It is red, as the place beside a contact is, and black when printed in Black. One that waits shows `?`.
 - **In front of the arrow**, its description: `TO PSU`.
 
-On an upright wire they read up the page, the number to its left. The texts never move or drop to find room: where one runs into something, move
+On an upright wire they read up the page, the number to its left. The texts never move or drop by themselves to find room: where one runs into something, move
 the arrow or the thing it meets. To hide the number, see [Show and hide text](styles.md#show-and-hide-text).
 
 ![Two reference arrows, each with the places its other ends are at](../images/guides/references-arrows.png)
@@ -231,7 +231,7 @@ the arrow or the thing it meets. To hide the number, see [Show and hide text](st
   **Other ends**, each other end with a **Go to** button.
 - **Go to the other end** on the reference's wheel opens the first other end; again, the next. **Edit name** at the
   top of the wheel asks for its name in a small box, **Preview** shows the other end's page read-only, **Show row** opens Wiring ▸
-  Potentials with its potential picked, and **Arrow head** changes how the arrow is drawn.
+  Potentials with its potential picked, and **Arrow head** changes the [symbol](#the-arrows-symbol) it is drawn with.
 - A **caption** (`TO CONTROL SUPPLY`) says where a group of arrows goes; for one arrow use its description. Arrows on one page with the same caption
   and direction, close together, share one bracket with the caption under it. The caption joins
   nothing. Set it in Symbol properties or with **Caption References** (`contcaption`): select the arrows,
@@ -241,6 +241,21 @@ the arrow or the thing it meets. To hide the number, see [Show and hide text](st
 Settings ▸ Standards ▸ **Reference arrows** holds how many places show before `+n` (3), the gaps, and the
 most space between arrows under one caption (20 mm). The caption's text style is **reference
 caption**.
+
+### The arrow's symbol
+
+An arrow is drawn with a symbol of the library. Three are built in: **open**, **filled** and **hexagon**, a flag with the description
+inside it. The project's setting says which one new arrows take (Settings ▸ **References and contacts**).
+
+To make your own, open **Library ▸ Symbols**, find the one nearest to it under the type **Reference arrows** and edit it: a built-in one
+is saved to the project as a copy. In the [symbol builder](library.md#draw-a-new-symbol) it has:
+
+- two connection points: `1`, where the wire lands on an arrow that leaves (**To**), and `2`, the tip, where it lands on one that arrives (**From**);
+- a text slot for each of its three texts, **Number**, **Place** and **Description**. Drag one to where the text should stand. A text without a slot
+  stands where the open arrow has it.
+
+It has no tag, prefix or other values of a device. When you save a change to a symbol of the project, the arrows drawn with it follow, in one
+step to undo. An arrow drawn with another symbol keeps its place on the wire.
 
 ## Limits
 

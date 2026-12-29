@@ -152,36 +152,9 @@ fn need(ui: &mut egui::Ui, done: bool, text: &str, pill: &str, item: &str, butto
     clicked
 }
 
-/// Draw Details for the builder `b`.
-pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
+/// What a device placed of the symbol starts with, and whether the symbol is one of its own or part of one.
+fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut Vec<Act>) {
     let s = ecad_widgets::SHELL;
-    let mut acts = Vec::new();
-    let fixed = b.draft.fixed_drawing();
-    // The panel's title: what is being made.
-    let title = match &b.draft.source {
-        Source::New => tr!("commands.actions.new_symbol").to_string(),
-        Source::Make { .. } | Source::Promote { .. } => tr!("library.details.make_symbol_from_selection").to_string(),
-        Source::Edit { .. } => b.draft.shown_name().to_string(),
-    };
-    ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)).color(c32(s.text)));
-    if matches!(b.draft.source, Source::Edit { builtin: true, .. }) {
-        egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            let l = ui.label(RichText::new(crate::text::label(BUILTIN_BANNER)).small());
-            ecad_widgets::prim::author_id(&l, BANNER);
-        });
-    }
-    let l = ui.label(RichText::new(&info.source).small().color(c32(s.text_2)));
-    ecad_widgets::prim::author_id(&l, SOURCE);
-    if let Some(v) = &info.versions {
-        ui.label(RichText::new(v).small().color(c32(s.text_3)));
-    }
-    section(ui, tr!("commands.actions.symbol"));
-    field(ui, b, tr!("history.panel.name"), NAME, 0, crate::text::label(draft::NEW_NAME), false);
-    field(ui, b, tr!("library.details.key_what_place_and_agents_call"), KEY, 1, tr!("library.details.for_example_float1"), false);
-    if let Some(m) = info.missing.iter().find(|m| m.item == ProblemItem::Key && !b.draft.key.trim().is_empty()) {
-        ui.label(RichText::new(&m.text).small().color(c32(s.error)));
-    }
-
     section(ui, tr!("library.details.defaults"));
     let mut join = usize::from(b.draft.part);
     let r = ui
@@ -220,14 +193,52 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             });
         }
     }
+}
+
+/// Draw Details for the builder `b`.
+pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
+    let s = ecad_widgets::SHELL;
+    let mut acts = Vec::new();
+    let fixed = b.draft.fixed_drawing();
+    // The panel's title: what is being made.
+    let title = match &b.draft.source {
+        Source::New => tr!("commands.actions.new_symbol").to_string(),
+        Source::Make { .. } | Source::Promote { .. } => tr!("library.details.make_symbol_from_selection").to_string(),
+        Source::Edit { .. } => b.draft.shown_name().to_string(),
+    };
+    ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)).color(c32(s.text)));
+    if matches!(b.draft.source, Source::Edit { builtin: true, .. }) {
+        egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
+            let l = ui.label(RichText::new(crate::text::label(BUILTIN_BANNER)).small());
+            ecad_widgets::prim::author_id(&l, BANNER);
+        });
+    }
+    let l = ui.label(RichText::new(&info.source).small().color(c32(s.text_2)));
+    ecad_widgets::prim::author_id(&l, SOURCE);
+    if let Some(v) = &info.versions {
+        ui.label(RichText::new(v).small().color(c32(s.text_3)));
+    }
+    section(ui, tr!("commands.actions.symbol"));
+    field(ui, b, tr!("history.panel.name"), NAME, 0, crate::text::label(draft::NEW_NAME), false);
+    field(ui, b, tr!("library.details.key_what_place_and_agents_call"), KEY, 1, tr!("library.details.for_example_float1"), false);
+    if let Some(m) = info.missing.iter().find(|m| m.item == ProblemItem::Key && !b.draft.key.trim().is_empty()) {
+        ui.label(RichText::new(&m.text).small().color(c32(s.error)));
+    }
+
+    // A reference arrow is no device's: it has none of a device's values.
+    if !b.draft.is_arrow() {
+        device_defaults(ui, b, info, &mut acts);
+    }
 
     section(ui, tr!("library.details.connection_points"));
     if b.draft.shape.points.is_empty() {
         ui.label(RichText::new(tr!("library.details.none_yet_connection_point_c_adds")).small().color(c32(s.text_3)));
     }
-    let r = ecad_widgets::control::switch_row(ui, &mut b.draft.has_polarity, tr!("inspector.points.has_polarity"), true)
-        .on_hover_text(tr!("library.details.works_one_way_round"));
-    ecad_widgets::prim::author_id(&r, HAS_POLARITY);
+    if !b.draft.is_arrow() {
+        let r = ecad_widgets::control::switch_row(ui, &mut b.draft.has_polarity, tr!("inspector.points.has_polarity"), true)
+            .on_hover_text(tr!("library.details.works_one_way_round"));
+        ecad_widgets::prim::author_id(&r, HAS_POLARITY);
+    }
     let mut delete = None;
     for i in 0..b.draft.shape.points.len() {
         let Some(p) = b.draft.shape.points.get(i).cloned() else { continue };
@@ -412,7 +423,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     ) {
         go = Some("point");
     }
-    if !b.draft.part
+    let tagged = !b.draft.part && !b.draft.is_arrow();
+    if tagged
         && need(
             ui,
             !has(ProblemItem::Prefix),
@@ -424,7 +436,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     {
         go = Some("prefix");
     }
-    if !b.draft.part
+    if tagged
         && need(
             ui,
             !has(ProblemItem::Slot),

@@ -164,9 +164,7 @@ pub fn verify_page_pending(
     // Device cross-references, derived the same way.
     let mut table_parts: BTreeMap<ecad_model::RepresentationId, Vec<_>> = BTreeMap::new();
     for part in crate::references::draw::devices::parts_on_page(doc, page) {
-        let mut e = crate::project::device_reference_entity(&draw, &part, Handle(0));
-        // A continuation's other-end text in Ink 2, as the page draws it.
-        crate::continuations::draw::colour(doc, &part, &mut e, colours);
+        let e = crate::project::device_reference_entity(&draw, &part, Handle(0));
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
         if ecad_electrical::references::devices::classify::shows_contact_table(doc, part.rep) {
             table_parts.entry(part.rep).or_default().push(part.index);

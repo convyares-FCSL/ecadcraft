@@ -385,7 +385,7 @@ pub fn texts_beside(
                 Shown::First => firsts.contains(&rid),
             };
             let crate::continuations::Set { at, halign, valign, rotation } =
-                crate::continuations::text_set(&arrow, crate::continuations::TextPlaceOf::Number, crate::continuations::text_gap(doc));
+                crate::continuations::text_set(&arrow, crate::continuations::TextPlaceOf::Number);
             let height = m.text_style(doc, kind).height;
             if shown {
                 let w = m.width(doc, kind, m.text_style(doc, kind), &value);
@@ -712,8 +712,8 @@ fn slot_texts(
             other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location) => {
                 (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&other.word()), None)
             }
-            // A contact table row's texts: only the table fills them.
-            SlotText::ContactLabel(_) | SlotText::ContactPlace => continue,
+            // A contact table row's texts and a reference arrow's: only the table and the arrow fill them.
+            SlotText::ContactLabel(_) | SlotText::ContactPlace | SlotText::WireNumber | SlotText::ReferencePlace => continue,
         };
         let Some(value) = value else { continue };
         let style = m.text_style(doc, kind);

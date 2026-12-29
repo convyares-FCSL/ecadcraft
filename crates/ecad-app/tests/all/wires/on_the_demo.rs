@@ -900,7 +900,7 @@ fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
         json!({
             "name": "My arrow", "key": "myarrow",
             "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -5]}, {"kind": "polyline", "vertices": [[-2, -2], [0, -5], [2, -2]], "closed": false}],
-            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -5]}], "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+            "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -5]}], "slots": [], "defaults": {"family": "references"},
         }),
     )
     .unwrap();
@@ -916,7 +916,7 @@ fn the_project_chooses_the_arrow_symbol_and_a_place_can_override_it() {
     run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "myarrow"})).unwrap();
     assert_eq!(arrow_definition(&mut h, &open), mine_def, "switched to the project's symbol");
     let e = run(&mut h, "setprop", json!({"aids": [aid], "key": "symbol", "value": "notarrow"})).expect_err("refused").to_string();
-    assert!(e.contains("no reference arrow's symbol") || e.contains("two connection points"), "{e}");
+    assert!(e.contains("no reference arrow's symbol"), "{e}");
 }
 
 /// A group caption with a line break (`\n`, typed or real) prints as separate lines, one under the other.
@@ -993,7 +993,7 @@ fn an_arrows_tip_is_where_its_symbols_second_pin_is() {
             "name": "Long arrow", "key": "longarrow",
             "graphics": [{"kind": "line", "a": [0, 0], "b": [0, -10]}],
             "points": [{"key": "1", "label": "1", "at": [0, 0]}, {"key": "2", "label": "2", "at": [0, -10]}],
-            "slots": [{"text": "tag", "at": [3, -2]}], "defaults": {"prefix": "X"},
+            "slots": [], "defaults": {"family": "references"},
         }),
     );
     let short = run(&mut h, "place", json!({"symbol": "continuation", "at": [100, 100], "name": "T1"}));

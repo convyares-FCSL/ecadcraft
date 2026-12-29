@@ -22,6 +22,8 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 pub mod anchors;
+mod arrows;
+pub(crate) use arrows::arrow_texts;
 pub mod builder;
 pub mod builtin;
 pub mod catalogue;
@@ -183,6 +185,7 @@ ecad_model::word_enum! {
         Do,
         Continuation,
         ContinuationFilled,
+        ContinuationHexagon,
         Co,
         Swco,
         Power1,
@@ -346,7 +349,7 @@ use StarterKey as K;
 impl StarterKey {
     /// Whether it is a continuation arrow (any head).
     pub const fn is_continuation(self) -> bool {
-        matches!(self, K::Continuation | K::ContinuationFilled)
+        matches!(self, K::Continuation | K::ContinuationFilled | K::ContinuationHexagon)
     }
 
     /// The group a device this starter begins belongs to: what the starter
@@ -498,7 +501,7 @@ impl StarterKey {
             | K::Chtc
             | K::Chiol
             | K::Chterm => DeviceGroup::PlcSlot,
-            K::Continuation | K::ContinuationFilled => DeviceGroup::General,
+            K::Continuation | K::ContinuationFilled | K::ContinuationHexagon => DeviceGroup::General,
         }
     }
 
@@ -542,6 +545,7 @@ impl StarterKey {
             | K::Do
             | K::Continuation
             | K::ContinuationFilled
+            | K::ContinuationHexagon
             | K::Co
             | K::Swco
             | K::Power1
@@ -803,7 +807,12 @@ impl Starter {
             connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
-            defaults: ecad_model::SymbolDefaults { has_polarity, ..Default::default() },
+            defaults: ecad_model::SymbolDefaults {
+                has_polarity,
+                // What makes a copy of it a reference arrow too.
+                family: self.key.is_continuation().then_some(SymbolFamily::References),
+                ..Default::default()
+            },
             ..Definition::new(name)
         };
         let content_hash =
