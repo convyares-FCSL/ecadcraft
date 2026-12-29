@@ -58,9 +58,9 @@ ecad_model::word_enum! {
     /// An end of a cable.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum EndWord {
-        /// The cabinet end.
+        /// The end it runs from.
         From,
-        /// The field end.
+        /// The end it runs to.
         To,
     }
 }

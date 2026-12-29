@@ -328,7 +328,7 @@ pub fn scaling_of(ty: &DeviceType) -> Scaling {
 
 /// Device `c`'s load from `b`: the most loaded of the sources it is, current drawn over capacity.
 fn load_of(b: &Budget, c: DeviceId) -> Option<f64> {
-    b.sources.iter().filter(|(k, _)| k.device == c).filter_map(|(_, s)| s.load()).reduce(f64::max)
+    b.of_device(c).filter_map(budget::SourceBudget::load).reduce(f64::max)
 }
 
 /// A power supply's heat loss from its efficiency at its present load: its output power over η, less it.
@@ -336,7 +336,7 @@ fn efficiency_loss(doc: &Document, b: &Budget, c: DeviceId) -> Option<f64> {
     let DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Psu(p)) = &doc.devices().get(&c)?.device_type else { return None };
     let eta = p.efficiency.map(|e| e.0 / 100.0).filter(|e| *e > 0.0 && *e <= 1.0)?;
     let volts = p.output.map(|v| v.volts.0)?;
-    let amps = b.sources.iter().filter(|(k, _)| k.device == c).map(|(_, s)| s.current_drawn).sum::<f64>();
+    let amps = b.of_device(c).map(|s| s.current_drawn).sum::<f64>();
     Some(amps * volts * (1.0 / eta - 1.0))
 }
 
@@ -382,7 +382,7 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
             (None, _) => efficiency_loss(doc, b, *c).map_or((0.0, false), |w| (w, true)),
         };
         let by_load = from_efficiency || (loss.is_some() && scaling != Scaling::Fixed && load.is_some());
-        let at_least = by_load && b.sources.iter().any(|(k, s)| k.device == *c && s.partial);
+        let at_least = by_load && b.of_device(*c).any(|s| s.partial);
         let placed = super::footprint_of(doc, *c).map(|f| f.place.face);
         out.heat_loss += heat;
         out.sources.push(HeatSource { device: *c, placed, rated_heat_loss: loss, load, scaling, heat_loss: heat, from_efficiency, at_least });

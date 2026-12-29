@@ -301,7 +301,7 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::CreateCable {
                 id: screened,
-                // Its cabinet end's gland, its shield connected inside, and no gland at the other: typed fields.
+                // Its From end's gland, its shield connected inside, and no gland at the other: typed fields.
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),

@@ -134,7 +134,7 @@ fn record_and_definition_hashes_are_pinned() {
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
         // current, a boost and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; a page's
-        // background drawing; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
+        // background drawing; a cable whose From end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view

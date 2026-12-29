@@ -108,6 +108,8 @@ fn a_device_with_no_part_offers_the_field_to_type_it_in() {
     use ecad_electrical::checks::{Kind, Object};
     let (_tmp, mut h, _) = demo("type-its-part");
     go(&mut h, Workspace::Release, Tab::Checks);
+    let row = h.state().panel.checks.rows().iter().find(|r| r.check.kind == Kind::NoPart).cloned().expect("a part not chosen");
+    crate::checks::notes::open_notes_of(&mut h, &row);
     let (keys, source) = (h.state().panel.checks.table.view.visible_keys().to_vec(), &h.state().panel.checks.source);
     let no_part = |k: &&_| source.row(**k).is_some_and(|r| r.check.kind == Kind::NoPart && matches!(r.check.object, Object::Device(_)));
     let key = *keys.iter().find(no_part).expect("a device with no part");
