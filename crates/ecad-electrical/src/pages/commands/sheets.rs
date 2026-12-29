@@ -380,6 +380,26 @@ pub fn new_page_type(
     Ok((page_type, title))
 }
 
+/// The title a new page of `kind` gets when none is given: its type's name (`of_type`, as [`new_page_type`] gives it), its one
+/// strip's, its report's (`of_report`), else its kind's, in the drawing's language.
+pub fn new_page_title(doc: &Document, kind: &NewPageKind, of_type: Option<String>, of_report: Option<String>) -> String {
+    use crate::language::Prints;
+    use crate::terminal_strips::pages::{Style, TITLE as STRIPS, title_of_strip};
+    let style = match kind.style {
+        Some(strip_pages::StripPageForm::Graphic) => Style::Graphic,
+        _ => Style::Table,
+    };
+    // A plan of one strip is titled by it, so two read apart in the Book.
+    of_type.or_else(|| title_of_strip(doc, kind.strip?, style)).or(of_report).unwrap_or_else(|| {
+        let words = match kind.generated {
+            Some(GenKind::TerminalBlocks) if style == Style::Graphic => STRIPS,
+            Some(g) => g.title(),
+            None => "new",
+        };
+        crate::language::Language::of(doc).say(words).to_string()
+    })
+}
+
 /// Stamp the new page in `ops` (its `AddPage`) with its type (only when it differs from what the
 /// kind gives) and its kind, strip and style.
 pub fn stamp_new_page(ops: &mut [Op], kind: &NewPageKind, page_type: Option<&StyleRef>) {

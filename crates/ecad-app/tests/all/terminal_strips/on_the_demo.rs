@@ -95,7 +95,7 @@ fn a_two_deck_sensor_terminal_labels_each_deck_and_role() {
         }
     }
     // The strip page prints the same labels, sheet by sheet.
-    h.state_mut().panel_action(ecad_app::pages::project_panel::Action::NewStripPage);
+    crate::pages::new_page_on_the_demo::make(&mut h, "Report: Terminal strips");
     h.run_steps(6);
     let strip_page = *doc(&mut h).page_order().last().unwrap();
     let mut printed = Vec::new();

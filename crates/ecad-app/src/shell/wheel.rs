@@ -1012,15 +1012,11 @@ impl crate::shell::app::App {
                 self.pick_page(page.ok_or(AppError::refused("no page"))?)?;
             }
             App::NewPage => {
-                // From a page row in a folder: a new page in that folder (as the row's menu did).
-                let folder = target
-                    .filter(|t| t.kind == ObjectKind::PageRow)
-                    .and_then(|t| t.page)
-                    .and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg).and_then(|r| r.folder));
-                self.panel_action(match folder {
-                    Some(f) => crate::pages::project_panel::Action::NewPageIn(Some(f)),
-                    None => crate::pages::project_panel::Action::New,
-                });
+                // From a page row: a new page in that page's folder.
+                let row = target.filter(|t| t.kind == ObjectKind::PageRow).and_then(|t| t.page);
+                let row = row.and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg));
+                let folder = row.map_or_else(|| self.panel.target_folder(), |r| r.folder);
+                self.panel_action(crate::pages::project_panel::Action::NewPage(folder));
             }
             App::DuplicatePage => {
                 self.panel_action(crate::pages::project_panel::Action::DuplicatePage(page.ok_or(AppError::refused("no page"))?));

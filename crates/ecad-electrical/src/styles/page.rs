@@ -127,7 +127,7 @@ fn body<'a>(_: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::Sty
 pub(crate) const FRONT: &str = "front";
 /// The built-in Schematic type, a page's type when nothing else says.
 pub const SCHEMATIC: &str = "schematic";
-/// The built-in Panel layout type (+ Page offers it disabled).
+/// The built-in Panel layout type (its pages are made by location).
 pub const PANEL: &str = "panel";
 /// The built-in Report type.
 pub const REPORT: &str = "report";
@@ -238,7 +238,7 @@ pub(crate) fn panel_only(id: &StyleRef) -> bool {
 }
 
 /// The refusal of `newpage {type: "panel"}` with no location.
-pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made for a location: in the Book choose ▾ ▸ Panel layout…, or + Page ▸ Panel layout, then the location (typed: newpage {\"location\": \"+CP1\"}).";
+pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made for a location: choose New page, the type Panel layout, then the location (typed: newpage {\"location\": \"+CP1\"}).";
 
 /// Whether type `id` holds generated pages only (the built-in Front sheet and Report):
 /// `newpage {type}` with no `generated` is refused for them.

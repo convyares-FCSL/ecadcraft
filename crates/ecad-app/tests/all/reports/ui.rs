@@ -200,9 +200,8 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.state_mut().dialogs.reports = None;
 
     // 5. Generated pages: a cover and contents, the BOM page.
-    for k in [ecad_model::GenKind::Cover, ecad_model::GenKind::Contents] {
-        h.state_mut().panel_action(project_panel::Action::NewGenerated(k));
-        h.run_steps(3);
+    for page in ["Cover sheet: Cover", "Cover sheet: Contents"] {
+        crate::pages::new_page_on_the_demo::make(&mut h, page);
     }
     let n = doc(&mut h).page_order().len();
     let cover = page(&mut h, n - 2);

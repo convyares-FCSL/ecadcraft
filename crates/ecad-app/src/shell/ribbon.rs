@@ -1174,7 +1174,7 @@ impl App {
                 }
                 ShellRun::Filters => self.shell.open_filter = true,
                 ShellRun::ReportPage(r) => self.report_page_run(r),
-                ShellRun::NewPage => self.panel_action(P::New),
+                ShellRun::NewPage => self.panel_action(P::NewPage(self.panel.target_folder())),
                 ShellRun::NewFolder => self.panel_action(P::NewFolder(None)),
                 ShellRun::RenamePage => {
                     if let Some(p) = self.panel.active {

@@ -5,7 +5,11 @@
     "pages.browser.pick_one_enclosure": "Panel layout pages go with their enclosure. Pick pages of one enclosure only to delete it.",
     "pages.browser.pages_into_folder": "{pages} into {folder}",
     "pages.browser.start_number_is": "Start number: {number}",
-    "history.step.move_pages": "Move pages"
+    "history.step.move_pages": "Move pages",
+    "pages.new_page.add_a_location_first": "Add a location first.",
+    "pages.new_page.has_its_page": "{location} has its layout on page {number}.",
+    "pages.new_page.open_page": "Open page",
+    "pages.new_page.page_of_type": "{page_type}: {page}"
   },
   "fr": {
     "pages.browser.move_to_folder": "Déplacer vers le dossier",
@@ -13,7 +17,11 @@
     "pages.browser.pick_one_enclosure": "Les pages d'implantation partent avec leur armoire. Ne sélectionnez que les pages d'une seule armoire pour la supprimer.",
     "pages.browser.pages_into_folder": "{pages} dans {folder}",
     "pages.browser.start_number_is": "Numéro de départ : {number}",
-    "history.step.move_pages": "Déplacer les pages"
+    "history.step.move_pages": "Déplacer les pages",
+    "pages.new_page.add_a_location_first": "Ajoutez d'abord un emplacement.",
+    "pages.new_page.has_its_page": "L'implantation de {location} est à la page {number}.",
+    "pages.new_page.open_page": "Ouvrir la page",
+    "pages.new_page.page_of_type": "{page_type} : {page}"
   },
   "de": {
     "pages.browser.move_to_folder": "In Ordner verschieben",
@@ -21,6 +29,10 @@
     "pages.browser.pick_one_enclosure": "Aufbauseiten gehören zu ihrem Gehäuse. Wählen Sie nur Seiten eines Gehäuses aus, um es zu löschen.",
     "pages.browser.pages_into_folder": "{pages} in {folder}",
     "pages.browser.start_number_is": "Startnummer: {number}",
-    "history.step.move_pages": "Seiten verschieben"
+    "history.step.move_pages": "Seiten verschieben",
+    "pages.new_page.add_a_location_first": "Fügen Sie zuerst einen Einbauort hinzu.",
+    "pages.new_page.has_its_page": "Der Aufbau von {location} ist auf Seite {number}.",
+    "pages.new_page.open_page": "Seite öffnen",
+    "pages.new_page.page_of_type": "{page_type}: {page}"
   }
 }

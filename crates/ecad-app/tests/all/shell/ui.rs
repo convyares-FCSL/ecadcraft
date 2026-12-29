@@ -264,7 +264,7 @@ fn nothing_from_the_old_panels_is_lost() {
     // The page tools, the panels and the inspector's tabs (the strip opens the panels; Checks is
     // the inspector's tab).
     // Reports and Print Book are the Project and Release workspaces.
-    for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
+    for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER] {
         assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
     // The panels: View ▸ Panels.

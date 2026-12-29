@@ -49,7 +49,6 @@ pub(crate) mod keys;
 pub mod layout;
 pub mod left;
 pub(crate) mod name_box;
-pub mod new_page;
 pub mod pick;
 pub mod placing;
 pub mod recents;
@@ -276,9 +275,7 @@ pub struct Shell {
     /// a save or the open; the save state last frame and the project it was for.
     pub saved_at: Option<(String, status_bar::Since)>,
     pub saved_was: Option<(status_bar::SaveState, u64)>,
-    /// The + Page picker while it is open.
-    pub new_page: Option<new_page::Picker>,
-    /// The page in front when the picker last added one after it that waits in the other workspace, and that page.
+    /// The page in front when the page well's + last added one after it that waits in the other workspace, and that page.
     pub(crate) waits_behind: Option<(PageId, PageId)>,
     /// ECAD draws the window's frame: the title bar has the window's buttons and moves the window.
     pub window_buttons: bool,
@@ -356,7 +353,6 @@ impl Shell {
             well: status_bar::Well::default(),
             saved_at: None,
             saved_was: None,
-            new_page: None,
             waits_behind: None,
             window_buttons: false,
             decided_for: None,
@@ -743,8 +739,6 @@ impl App {
         }
         // Settings, over everything; it takes Esc before the shell's keys.
         crate::settings::show(self, ui);
-        // The + Page picker takes its keys before the shell's.
-        self.new_page_frame(ui.ctx());
         self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
         keys::function_keys(self, ui.ctx());

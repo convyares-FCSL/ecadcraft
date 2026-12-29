@@ -1,18 +1,19 @@
 //! In the app, Settings ▸ Pages and sheets writes
-//! one `setstyle` per control and lists the six types; the + Page picker adds a typed page after
-//! the open one, Esc writes nothing, and Panel layout lists the locations.
+//! one `setstyle` per control and lists the six types; the page well's + adds a typed page after
+//! the open one, Esc writes nothing, and Panel layout asks the location.
 //!
 //! Page settings in the app, headless (egui_kittest) at 1920 × 1080.
-//! The + Page picker from the page well on page 101 highlights Schematic and adds 102 right after it; Esc writes
-//! nothing; Panel layout lists the locations and adds a location's page once; Settings ▸ Pages and sheets writes one `setstyle` per control,
+//! New page from the page well on page 101 has Schematic chosen and adds 102 right after it; Esc writes
+//! nothing; Panel layout asks the location and adds a location's page once; Settings ▸ Pages and sheets writes one `setstyle` per control,
 //! and read-only disables every control; the Book's Renumber pages and a folder's Start number are named.
 
 use crate::common::ById;
+use crate::pages::new_page_on_the_demo::{create, pick};
 use crate::pages::project_panel::{active, build, click, doc, head, new_app, ok};
+use ecad_app::pages::new_page;
 use ecad_app::settings::Section;
 use ecad_app::settings::pages;
 use ecad_app::shell::app::App;
-use ecad_app::shell::new_page;
 use ecad_electrical::styles::page as ptype;
 use ecad_model::StyleRef;
 use eframe::egui::Key;
@@ -52,28 +53,26 @@ fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
 }
 
 #[test]
-fn the_new_page_picker_adds_a_typed_page_after_the_open_one() {
+fn new_page_from_the_page_well_adds_a_typed_page_after_the_open_one() {
     let mut h = build(new_app(), None);
     ok(&mut h, r#"newpage {"title":"two"}"#);
     let d = doc(&mut h);
     let (p1, p2) = (d.page_order()[0], d.page_order()[1]);
     ok(&mut h, &format!(r#"openpage {{"page":"{}"}}"#, p1.hex()));
-    // Opened from the page well's +: Schematic (the open page's type) is highlighted.
+    // Opened from the page well's +: Schematic (the open page's type) is chosen.
     let before = head(&mut h);
+    let type_of_box = |h: &Harness<'static, App>| h.state().dialogs.new_page.as_ref().map(|b| b.types[b.chosen].page_type.text());
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    assert!(h.query_by_id(new_page::PICKER).is_some(), "the picker is open");
-    let pk = h.state().shell.new_page.clone().unwrap();
-    assert_eq!(pk.rows.get(pk.hi).map(|r| r.id.text()), Some("schematic".into()));
-    let panel = pk.rows.iter().find(|r| r.id.text() == "panel").expect("Panel layout");
-    assert!(panel.enabled && panel.kinds.last().map(|k| &k.kind) == Some(&new_page::KindOf::NewLocation), "Panel layout lists the locations");
+    assert_eq!(type_of_box(&h).as_deref(), Some("schematic"));
     // Esc writes nothing.
     h.key_press(Key::Escape);
     h.run_steps(2);
-    assert!(h.state().shell.new_page.is_none());
+    assert!(h.state().dialogs.new_page.is_none());
     assert_eq!(head(&mut h), before);
     // Network: one transaction, right after the open page.
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.network");
+    pick(&mut h, new_page::TYPE, "Network");
+    create(&mut h);
     assert_eq!(head(&mut h), before + 1);
     let d = doc(&mut h);
     let new = d.page_order().iter().copied().find(|p| *p != p1 && *p != p2).unwrap();
@@ -81,10 +80,10 @@ fn the_new_page_picker_adds_a_typed_page_after_the_open_one() {
     assert_eq!(book.order, vec![p1, new, p2], "after the open page");
     assert_eq!(ptype::type_of(&d, new).text(), "network");
     assert_eq!(active(&mut h), Some(new), "the new page is shown");
-    // Cover sheet opens its kinds; Cover adds a generated cover.
+    // The cover is a page of the Cover sheet type.
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.front");
-    click(&mut h, "ecad.newpage.kind.cover");
+    pick(&mut h, new_page::TYPE, "Cover sheet: Cover");
+    create(&mut h);
     let d = doc(&mut h);
     assert!(d.pages().values().any(|p| p.kind.generated_kind() == Some(ecad_model::GenKind::Cover)));
 }
@@ -264,21 +263,17 @@ fn on_page_101() -> (H, ecad_model::PageId) {
     (h, p101)
 }
 
-/// From the page well on page 101 the picker highlights Schematic, shows `102` at its
-/// right, and Enter adds 102 right after 101 (one transaction); the status line says so.
+/// From the page well on page 101 the box has Schematic and `102`, and Enter adds 102 right after 101 (one transaction); the
+/// status line says so.
 #[test]
-fn the_page_picker_adds_102_right_after_101() {
+fn new_page_adds_102_right_after_101() {
     let (mut h, p101) = on_page_101();
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    assert!(has(&h, "ecad.newpage.picker"), "the picker opens");
-    for t in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
-        assert!(has(&h, &format!("ecad.newpage.type.{t}")), "row {t}");
+    let b = h.state().dialogs.new_page.clone().expect("the box opens");
+    for t in ["schematic", "network", "singleline", "plain", "panel", "front", "report"] {
+        assert!(b.types.iter().any(|l| l.page_type.text() == t), "type {t}");
     }
-    let row = h.get_by_id("ecad.newpage.type.schematic");
-    assert!(
-        row.accesskit_node().is_selected().unwrap_or(false) || format!("{:?}", row.accesskit_node()).contains("102"),
-        "Schematic highlighted, showing 102"
-    );
+    assert_eq!((b.types[b.chosen].label.as_str(), b.number.as_str()), ("Schematic", "102"));
     let head0 = head(&mut h);
     key(&mut h, Key::Enter);
     assert_eq!(head(&mut h), head0 + 1, "one transaction");
@@ -291,44 +286,43 @@ fn the_page_picker_adds_102_right_after_101() {
     assert!(log.iter().any(|l| l == "Added page 102 (Schematic) after 101."), "status words: {:?}", log.iter().rev().take(3).collect::<Vec<_>>());
 }
 
-/// Esc closes the picker and writes nothing; Cover sheet opens its kinds.
+/// Esc closes the box and writes nothing; the pages of the Cover sheet type are offered.
 #[test]
-fn the_page_picker_esc_writes_nothing() {
+fn new_page_esc_writes_nothing() {
     let (mut h, _) = on_page_101();
     let head0 = head(&mut h);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.front");
-    for k in ["cover", "revisions", "contents"] {
-        assert!(has(&h, &format!("ecad.newpage.kind.{k}")), "kind {k}");
+    for page in ["Cover", "Revision history", "Contents"] {
+        pick(&mut h, new_page::TYPE, &format!("Cover sheet: {page}"));
     }
     key(&mut h, Key::Escape);
-    key(&mut h, Key::Escape);
-    assert!(!has(&h, "ecad.newpage.picker"), "closed");
+    assert!(h.state().dialogs.new_page.is_none(), "closed");
     assert_eq!(head(&mut h), head0, "Esc writes nothing");
 }
 
-/// The page picker's Panel layout lists the locations; `+CP1` (no enclosure) adds its enclosure and page in one
+/// Panel layout in New page asks the location; `+CP1` (no enclosure) adds its enclosure and page in one
 /// transaction, and a second time it is the same page with nothing recorded. It opens in Draw,
 /// where it was added.
 #[test]
-fn panel_layout_in_the_page_picker_adds_a_locations_page_once() {
+fn panel_layout_in_new_page_adds_a_locations_page_once() {
     let (mut h, _) = on_page_101();
     let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
     run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    assert!(!disabled(&h, "ecad.newpage.type.panel"), "enabled");
-    click(&mut h, "ecad.newpage.type.panel");
-    assert!(has(&h, "ecad.newpage.location.new"), "New location…");
+    pick(&mut h, new_page::TYPE, "Panel layout");
+    assert!(has(&h, new_page::NEW_LOCATION), "New location…");
+    let b = h.state().dialogs.new_page.clone().unwrap();
+    assert_eq!((b.locations[b.location].tag.as_str(), b.description.as_str()), ("+CP1", "Panel layout +CP1"));
     let head0 = head(&mut h);
-    click(&mut h, "ecad.newpage.location.+CP1");
+    create(&mut h);
     assert_eq!(head(&mut h), head0 + 1, "one transaction: the enclosure and its page");
     let d = doc(&mut h);
     let page = d.pages().iter().find(|(_, p)| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).map(|(id, _)| *id).expect("a panel page");
     let log = &h.state().cad.session.log;
     assert!(log.iter().any(|l| l.starts_with("Added page") && l.contains(", 1:")), "{:?}", log.iter().rev().take(3).collect::<Vec<_>>());
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    click(&mut h, "ecad.newpage.type.panel");
-    click(&mut h, "ecad.newpage.location.+CP1");
+    pick(&mut h, new_page::TYPE, "Panel layout");
+    create(&mut h);
     assert_eq!(head(&mut h), head0 + 1, "the second time records nothing");
     let shown = (h.state().shell.state.workspace, h.state().shell.no_page, h.state().panel.active);
     assert_eq!(shown, (ecad_app::shell::Workspace::Draw, false, Some(page)), "opened in Draw");

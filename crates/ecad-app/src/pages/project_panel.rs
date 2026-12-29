@@ -108,8 +108,6 @@ pub enum Action {
     Open(PageId),
     /// Show this sheet (0-based) of a report page of several sheets (`openpage` with a sheet).
     OpenSheet(PageId, usize),
-    /// `newpage` titled with its number, then rename it in place.
-    New,
     /// `renamepage` with this title (trimmed by the command).
     Rename(PageId, String),
     /// `movepage` to this 1-based place.
@@ -200,8 +198,8 @@ pub enum Action {
     DeleteFolder(FolderId),
     /// Open Renumber with this folder chosen.
     RenumberFolder(FolderId),
-    /// New page in this folder (the name box, then `newpage {title, folder}`).
-    NewPageIn(Option<FolderId>),
+    /// The New page box, on this folder (none: the pages in no folder).
+    NewPage(Option<FolderId>),
     /// `pageprops {page, number}`.
     SetNumber(PageId, String),
     /// Leave the revision view.
@@ -229,12 +227,6 @@ pub enum Action {
     PrintBook(Option<FolderId>),
     /// The Release dialog for the pending revision.
     Release,
-    /// `newpage {generated}`.
-    NewGenerated(ecad_model::GenKind),
-    /// `newpage {generated: "terminals", style: "graphic"}`.
-    NewStripPage,
-    /// The new page picker on Panel layout's list of locations (a panel layout page is made for a location).
-    NewPanelLayout,
     /// Terminal strip Checks fixes: **Offer n**, **Renumber -X01**, **Set cores…**, **Next free core**,
     /// **Show** (Reports ▸ Cables, Only ?).
     OfferDrawn(ecad_model::DeviceId),
@@ -660,6 +652,17 @@ impl ProjectPanel {
         }
     }
 
+    /// Put the cursor on `page`, just made, with its folder open.
+    pub(crate) fn point_at(&mut self, page: PageId) {
+        self.cursor = self.index_of(page);
+        if let Some(folder) = self.cursor.and_then(|i| self.rows.get(i)).and_then(|r| r.folder)
+            && self.folded.remove(&folder)
+        {
+            self.relayout();
+        }
+        self.reveal(page);
+    }
+
     /// Scroll `page`'s row into view on the next frame.
     pub fn reveal(&mut self, page: PageId) {
         self.reveal = self.index_of(page);
@@ -1078,7 +1081,7 @@ impl ProjectPanel {
         // The +: a new page in this group (added after the row, so it takes the click first).
         let add_label = add_in_label(name);
         if crate::shell::bar::icon_button(ui, add, Icon::Plus, &add_label, 12.0, writable).clicked() {
-            out.push(Action::NewPageIn(Some(id)));
+            out.push(Action::NewPage(Some(id)));
             return;
         }
         if resp.drag_started() && writable {
@@ -1094,7 +1097,7 @@ impl ProjectPanel {
         }
         menu_of(&resp, |ui| {
             if ui.add_enabled(writable, egui::Button::new(tr!("pages.project_panel.new_page_here"))).clicked() {
-                out.push(Action::NewPageIn(Some(id)));
+                out.push(Action::NewPage(Some(id)));
                 ui.close();
             }
             if ui.add_enabled(writable, egui::Button::new(crate::text::label(NEW_SUB_FOLDER))).clicked() {
@@ -1356,7 +1359,7 @@ impl ProjectPanel {
             item(ui, true, tr!("commands.actions.page_properties"), Action::PageProperties(row.id));
             item(ui, true, tr!("commands.actions.preview"), Action::Preview(row.id));
             ui.separator();
-            item(ui, writable, tr!("pages.project_panel.new_page_here"), row.folder.map_or(Action::New, |f| Action::NewPageIn(Some(f))));
+            item(ui, writable, tr!("pages.project_panel.new_page_here"), Action::NewPage(row.folder));
             item(ui, writable, tr!("pages.add_page.new_folder"), Action::NewFolder(row.folder));
             let picked = self.picked_pages();
             ui.add_enabled_ui(writable, |ui| {
@@ -1398,7 +1401,7 @@ impl ProjectPanel {
         pages.iter().all(|p| self.layouts.get(p) == Some(&of)).then_some(of)
     }
 
-    /// The footer under the rows: how many pages are picked when several are, then New page (and its kinds) and New folder.
+    /// The footer under the rows: how many pages are picked when several are, then New page and New folder.
     fn footer(&mut self, ui: &mut egui::Ui, r: Rect, writable: bool, top: f32, out: &mut Vec<Action>) {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
@@ -1422,9 +1425,8 @@ impl ProjectPanel {
                 };
                 if ui.add(new_page).clicked() {
                     self.armed = true;
-                    out.push(if self.has_folders() { Action::NewPageIn(self.target_folder()) } else { Action::New });
+                    out.push(Action::NewPage(self.target_folder()));
                 }
-                self.kinds_menu(ui, writable, out);
                 let new_folder = ecad_widgets::prim::Button::new(crate::text::label(NEW_FOLDER)).kind(ecad_widgets::prim::Kind::Quiet).small();
                 let new_folder = match read_only {
                     Some(why) => new_folder.disabled(why),
@@ -1440,46 +1442,6 @@ impl ProjectPanel {
                 self.footer_need = need;
                 ui.ctx().request_repaint();
             }
-        });
-    }
-
-    /// New page of a kind: page, the generated kinds, terminal strips.
-    fn kinds_menu(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
-        ui.add_enabled_ui(writable, |ui| {
-            let menu = ui.menu_button(RichText::new("\u{25be}").small(), |ui| {
-                if ui.button(tr!("cables.detail.page")).clicked() {
-                    out.push(if self.has_folders() { Action::NewPageIn(self.target_folder()) } else { Action::New });
-                    ui.close();
-                }
-                for &k in <ecad_model::GenKind as ecad_model::Word>::ALL {
-                    let b = ui.button(k.title());
-                    ecad_widgets::prim::author_id(&b, &format!("ecad.project.newpage.{}", ecad_model::Word::word(k)));
-                    if b.clicked() {
-                        out.push(Action::NewGenerated(k));
-                        ui.close();
-                    }
-                    // Terminal strips after Terminal plan.
-                    if k == ecad_model::GenKind::TerminalBlocks {
-                        let b = ui.button(crate::text::label(ecad_electrical::terminal_strips::pages::TITLE));
-                        ecad_widgets::prim::author_id(&b, "ecad.project.newpage.terminal_blocks-graphic");
-                        if b.clicked() {
-                            out.push(Action::NewStripPage);
-                            ui.close();
-                        }
-                    }
-                }
-                // A panel layout page is made for a location: the picker's list of them.
-                let b = ui.button(tr!("pages.project_panel.panel_layout_more"));
-                ecad_widgets::prim::author_id(&b, "ecad.project.newpage.panel_layout");
-                if b.clicked() {
-                    out.push(Action::NewPanelLayout);
-                    ui.close();
-                }
-            });
-            let words = tr!("pages.project_panel.new_page_of_a_kind_page");
-            menu.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
-            ecad_widgets::prim::author_id(&menu.response, "ecad.project.newpage.kind");
-            menu.response.on_hover_text(words);
         });
     }
 
@@ -1629,7 +1591,7 @@ fn menu_of(resp: &egui::Response, content: impl FnOnce(&mut egui::Ui)) {
 fn empty_menu(resp: &egui::Response, folder: Option<FolderId>, writable: bool, out: &mut Vec<Action>) {
     menu_of(resp, |ui| {
         if ui.add_enabled(writable, egui::Button::new(tr!("pages.project_panel.new_page"))).clicked() {
-            out.push(folder.map_or(Action::New, |f| Action::NewPageIn(Some(f))));
+            out.push(Action::NewPage(folder));
             ui.close();
         }
         if ui.add_enabled(writable, egui::Button::new(crate::text::label(NEW_FOLDER))).clicked() {

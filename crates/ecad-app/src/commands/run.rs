@@ -8,10 +8,8 @@ use crate::{developer, settings, shell};
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
 use ecad_engine::pages::commands::duplicate::{Duplicatepage, DuplicatepageParams};
-use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
-use eframe::egui::{self};
 use serde_json::json;
 
 impl App {
@@ -418,7 +416,6 @@ impl App {
                 self.show_a_page_tab();
                 self.show_sheet(page, sheet);
             }
-            A::New => self.open_new_page_box(),
             A::Rename(page, title) => match self.run_typed::<page_edits::Renamepage>(&page_edits::RenamepageParams { page, title: title.clone() }) {
                 None => self.panel.rename = None,
                 Some(e) => {
@@ -658,22 +655,6 @@ impl App {
                 self.open_release(None);
                 self.release_view(shell::ReleaseTab::Revisions);
             }
-            A::NewGenerated(kind) => {
-                let folder = self.panel.target_folder();
-                let _ = self.run_typed::<Newpage>(&NewpageParams { generated: Some(kind), folder, ..Default::default() });
-            }
-            // New page ▸ Panel layout…: the picker on its locations.
-            A::NewPanelLayout => self.open_panel_layout_picker(),
-            // New page ▸ Terminal strips.
-            A::NewStripPage => {
-                let p = NewpageParams {
-                    generated: Some(ecad_model::GenKind::TerminalBlocks),
-                    style: Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic),
-                    folder: self.panel.target_folder(),
-                    ..Default::default()
-                };
-                let _ = self.run_typed::<Newpage>(&p);
-            }
             A::MoveInto { pages, folder, index } => {
                 let p = page_edits::MovepageParams { pages: Some(Bounded(pages)), index, folder: Some(folder), ..Default::default() };
                 if let Some(e) = self.run_typed::<page_edits::Movepage>(&p) {
@@ -709,16 +690,7 @@ impl App {
             A::DeleteFolder(folder) => {
                 let _ = self.run_typed::<folders::Deletefolder>(&folders::DeletefolderParams { folder });
             }
-            // A group row's + opens the + Page picker, adding last in
-            // that group.
-            A::NewPageIn(Some(f)) => {
-                let (at, above) = self.picker_anchor();
-                self.open_new_page_picker(at, above, None, Some(f));
-            }
-            A::NewPageIn(None) => {
-                self.open_new_page_box();
-                self.dialogs.new_page_folder = None;
-            }
+            A::NewPage(folder) => self.open_new_page(crate::pages::new_page::At::Folder(folder)),
             A::SetFolderStart(folder, start) => {
                 match self.run_typed::<page_types::Folderprops>(&page_types::FolderpropsParams { folder, start: Some(start) }) {
                     None => self.panel.start_edit = None,
@@ -1133,14 +1105,6 @@ impl App {
         {
             let _ = p.configure(&mut self.cad.session, |p| p.display.goto_ring = None);
         }
-    }
-
-    /// Open the page name box for a new page, prefilled with its number (the panel's **+** and
-    /// the New Page tool).
-    /// Where the + Page picker opens when a panel + asked for it: at the pointer, worked out when
-    /// it is first drawn.
-    fn picker_anchor(&self) -> (Option<egui::Pos2>, bool) {
-        (None, false)
     }
 
     /// Run a command's JSON form as the command path does, returning its result.

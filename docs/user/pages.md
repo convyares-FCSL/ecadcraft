@@ -29,12 +29,23 @@ Undo and redo bring the page they change to the front.
 
 ## Add, rename, number and move pages
 
-**+** (in the page well, the Browser's header or a folder row) opens the list of page types, with the number
-the page will get. The page goes right after the open page (or last in the folder) and opens with its
-title ready to type. A page that belongs to the other workspace waits there, and the next one you add goes after it, so pages stand in the
-order you added them. The Browser footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
-the project's locations (`+CP1 · Control panel`, with its page number when it has one) and **New location…**,
-which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-the-page).
+**New page** is one small box, the same from every way in: **New page** in the Browser's footer, a folder's **+**, **New page here** in the
+menu of a page or a folder, **New page…** in the menu of the empty space, **Pages ▸ Page** in the ribbon (the key `S` while that tab shows) and the
+**+** of the page well. It is filled in when it opens, so Enter alone makes the page. Esc leaves without one.
+
+- **Number**: the next one of the folder chosen. It follows when you change the folder, until you type one. The first page of a folder
+  takes its **Start number**; in a folder with `–` it goes on from the page before. A number in use is said under the field, and
+  **Create** waits for another.
+- **Description**: the page's title. It has the keyboard, so type it straight away. Until you do, it is the type's name.
+- **Type**: the page types to draw on, **Panel layout**, then the pages ECAD draws, each after its type (`Cover sheet: Contents`,
+  `Report: Wire list`). A terminal plan or terminal strips also ask the **Strip**: all of them, or one. A panel layout asks the **Location**, with
+  **New location…** to add one; a location that has its page shows it, and **Open page** goes there
+  ([Panel layout](panel-layout.md#add-the-page)).
+- **Folder**: that of the page you are on, or the folder whose **+** or menu you used. The page goes last in it. From the page well's **+** it goes right after
+  the open page, unless you choose another folder.
+
+A page that belongs to the other workspace waits there, and the next one you add with the page well's **+** goes after it, so pages stand in
+the order you added them.
 
 - **Rename**: F2 or double-click. A title is 1 to 200 characters.
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
@@ -156,9 +167,9 @@ sheet differs from its frame's; the frame wins** (with **Clear the page's sheet*
 ## Generated pages
 
 ECAD never adds a generated page by itself: placing a PLC node, a terminal strip or a device adds none.
-Add one from **+** (Cover sheet and Report list their kinds), from **New page ▾** in the Browser, or with **Add to
+Add one with **New page** ([above](#add-rename-number-and-move-pages)), or with **Add to
 project** on a list's ribbon, which adds that list ([From a list to its page](reports.md#from-a-list-to-its-page)). On **PLC ▸
-PLC** it opens the box New page ▾ opens, on PLC nodes, and asks:
+PLC** it opens a box on PLC nodes, and asks:
 
 - **Page**: the kind; any kind can be picked.
 - **Strip**, for a terminal plan or terminal strips: all strips, or the one the page shows.

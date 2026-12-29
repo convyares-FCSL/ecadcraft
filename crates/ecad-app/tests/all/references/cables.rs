@@ -102,20 +102,13 @@ fn the_page_menu_renames_in_a_name_box_and_adds_a_page() {
     assert!(t.dialogs.name_box.is_none());
     assert_eq!(app_head(t), before + 1);
     assert_eq!(app_doc(t).pages()[&app_doc(t).page_order()[0]].title, "Supply");
-    // New page from the same wheel: the name box with the next number; OK adds it.
+    // New page here from the same menu: its box with the next number; Create adds it.
     h.get_by_label("Page 1: Supply").click_secondary();
     h.run_steps(3);
-    {
-        // The slot inside the wheel (the Pages tab has a New page button too).
-        let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("the row's wheel");
-        h.get_all_by_label("New page")
-            .find(|n| (n.rect().center() - c).length() <= ecad_widgets::tokens::wheel::OUTER_RADIUS)
-            .expect("its slot")
-            .click();
-    }
+    h.get_by_label("New page here").click();
     h.run_steps(3);
-    assert_eq!(h.state().dialogs.name_box.as_ref().map(|b| b.text.as_str()), Some("2"));
-    h.get_by_label("OK").click();
+    assert_eq!(h.state().dialogs.new_page.as_ref().map(|b| b.number.as_str()), Some("2"));
+    h.get_by_label("Create").click();
     h.run_steps(3);
     let t = h.state_mut();
     assert_eq!(app_head(t), before + 2);
