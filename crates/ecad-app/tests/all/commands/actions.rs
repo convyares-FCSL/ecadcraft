@@ -409,7 +409,7 @@ fn tool_groups_list_tools_and_window_actions_and_none_is_greyed() {
             vec!["PLC", "PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
             vec!["Wire", "Multi-wire", "Bridge", "Add reference", "Potential", "Turn"],
             vec!["Cable slash", "Cable mark (twist or screen)"],
-            vec!["Function and location box", "Device or PLC outline"],
+            vec!["Location box", "Function box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
             vec!["TS35 × 7.5", "TS35 × 15", "TS15"],
             vec!["Slotted", "Closed", "Tray"],

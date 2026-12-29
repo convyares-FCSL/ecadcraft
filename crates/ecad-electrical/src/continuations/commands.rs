@@ -7,6 +7,8 @@
 use std::collections::BTreeSet;
 
 use ecad_model::objects::aid::BoxShows;
+
+use crate::locations::name_place;
 use ecad_model::{Aid, AidId, Document, IdAllocator, LocationBox, Op};
 
 use crate::continuations::{self as k, CAPTION_KEY, NAME_KEY, SYMBOL_KEY};
@@ -93,8 +95,11 @@ pub(crate) fn box_op(doc: &Document, a: AidId, edit: impl FnOnce(&mut LocationBo
 /// The refusal of a key a location box does not have.
 fn box_keys(key: &str) -> CmdError {
     CmdError::refused(format!(
-        "A location box has a `function`, a `location`, a `{}`, a `{}` and a `{}`, not `{key}`.",
+        "A location box has a `function`, a `location`, a `{}`, a `{}`, a `{}`, a `{}`, a `{}` and a `{}`, not `{key}`.",
         crate::locations::BOX_SHOWS_KEY,
+        name_place::CORNER_KEY,
+        name_place::SIDE_KEY,
+        name_place::DIRECTION_KEY,
         crate::locations::PANEL_TEMPERATURE_KEY,
         crate::locations::BOX_STYLE_KEY
     ))
@@ -108,7 +113,8 @@ fn outline_keys(key: &str) -> CmdError {
 /// `setprop {aids, key, value}`, one `ModifyAid` per aid that changes: a
 /// continuation's `name` (checked, required) or `caption` (checked; `None` removes it); a location
 /// box's `function` or `location` (a tag, as [`crate::locations::commands::locations::plan_box_set`], without its
-/// proposals), `shows` (`tag`, `description` or `both`; `None` clears it: the project's), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
+/// proposals), `shows` (`tag`, `description` or `both`; `None` clears it: the project's), where its name goes
+/// ([`name_place`]), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
 /// name or ID; `None` or empty clears it: the project's); a device's outline's `device` (its tag).
 ///
 /// # Errors
@@ -140,6 +146,11 @@ pub(crate) fn plan_aid_prop(
                     .map(|v| <BoxShows as ecad_model::Word>::parse(v).ok_or(CmdError::refused("A box shows its `tag`, its `description` or `both`.")))
                     .transpose()?;
                 ops.extend(box_op(doc, *a, |b| b.shows = shows));
+                continue;
+            }
+            Some(Aid::Box(b)) if name_place::is_key(key) => {
+                let label = name_place::changed(b.label, key, value)?;
+                ops.extend(box_op(doc, *a, |b| b.label = label));
                 continue;
             }
             Some(Aid::Box(_)) if key == crate::locations::PANEL_TEMPERATURE_KEY => {

@@ -91,6 +91,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("settings/designations.rs", KEPT),
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
     ("shell/app.rs", KEPT),
+    ("shell/box_card.rs", "what a box drawn says and where its name goes, each a parameter of its command"),
     ("shell/connector.rs", "what the Connector builder is given, each a parameter of its command: what the pins carry and the pieces to buy"),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),

@@ -332,7 +332,7 @@ fn tags(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::design
 }
 
 /// A location box: Function and Location (editable, either may
-/// be empty), Shows, Panel temperature and Style (editable; unset shows the project's, faint), the
+/// be empty), Shows, where its name goes, Panel temperature and Style (editable; unset shows the project's, faint), the
 /// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
 /// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
 /// `tree` is the kept load tree, if there is one (else it is traced here).
@@ -351,6 +351,7 @@ pub fn box_section(
         rows.push(r);
     }
     rows.push(box_shows_row(doc, values));
+    rows.extend(crate::locations::name_place::rows(values.and_then(|x| x.label)));
     rows.push(box_temperature_row(doc, values));
     let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
     if let Some((t, reads)) = computed {

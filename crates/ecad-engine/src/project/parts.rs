@@ -233,6 +233,8 @@ pub struct Defaults {
     pub plc: crate::plc::next::Choice,
     /// What Terminal places next.
     pub terminals: crate::terminal_strips::next::Choice,
+    /// What the Location Box tool asks of the box drawn.
+    pub location_box: crate::locations::next::Choice,
     /// The Location Box tool draws a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,
