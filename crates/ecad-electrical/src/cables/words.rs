@@ -366,6 +366,18 @@ impl FlagShape {
         let hi = self.outline.iter().fold(self.hi, |a, p| Pt::new(a.x.max(p.x), a.y.max(p.y)));
         (lo, hi)
     }
+
+    /// Where a text `w` wide and `h` high starts (bottom left) that stands `gap` in front of the flag's point on `side`.
+    pub fn before(&self, side: FlagSide, w: f64, h: f64, gap: f64) -> Pt {
+        let (lo, hi) = self.covers();
+        let middle = Pt::new(lo.x + 0.5 * (hi.x - lo.x), lo.y + 0.5 * (hi.y - lo.y));
+        match side {
+            FlagSide::Right => Pt::new(hi.x + gap, middle.y - 0.5 * h),
+            FlagSide::Left => Pt::new(lo.x - gap - w, middle.y - 0.5 * h),
+            FlagSide::Up => Pt::new(middle.x - 0.5 * w, hi.y + gap),
+            FlagSide::Down => Pt::new(middle.x - 0.5 * w, lo.y - gap - h),
+        }
+    }
 }
 
 /// The colour code of core `i` of a cable (in its core order) labelled `label`: the label itself when it is a

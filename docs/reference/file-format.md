@@ -806,7 +806,9 @@ Each field is left out while empty.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a
   core of its cable is a read error.
 - A cable reference's representation has the `form` `{"cable_end": {"direction": "to"}}` (`to` or `from`), with `link`, the ID of the
-  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one.
+  representation it is linked to, left out while there is none. A `continuation` aid has the same `direction`, left out where nobody chose one,
+  and a `link`: the ID of the aid it is joined with. Two are joined while each names the other; one whose other end is gone waits. A linked aid is not joined by its `name`.
+- What a reference is for (`TO PSU`) is the `description` of its representation, of an arrow and of a cable's end alike.
 - A cable's `form` (`slash` or `text`, left out when it follows the
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the

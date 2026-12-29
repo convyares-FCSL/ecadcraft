@@ -778,7 +778,7 @@ Stored as `LocationBox`.
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
-| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction` |
+| Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction`, `link` |
 | Device outline | `DeviceOutline` | `device`, `label` |
 | PLC node's overview | `NodeOverview` | `node` |
 

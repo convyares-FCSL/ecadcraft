@@ -420,13 +420,19 @@ pub(crate) fn fixture() -> Fixture {
         connection_points: Default::default(),
         locked: false,
     };
+    // Two reference arrows joined with each other.
+    let ends: [ecad_model::AidId; 2] = [f.ids.fresh(), f.ids.fresh()];
+    let arrow = |direction, link| ecad_model::Aid::Continuation { name: None, caption: None, direction: Some(direction), link: Some(link) };
+    use ecad_model::objects::aid::ReferenceDirection::{From, To};
     f.commit(
-        "Device outline and node overview",
+        "Device outline, node overview and linked references",
         vec![
             Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
             Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
             Op::AddItem { id: corner, item: point },
             Op::LinkRepresentation { id: overview, rep: drawn },
+            Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
+            Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
         ],
     );
     // A sub-part: a device named by its parent, with no tag of its own.

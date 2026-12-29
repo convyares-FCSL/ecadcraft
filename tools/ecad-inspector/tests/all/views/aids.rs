@@ -16,11 +16,15 @@ fn aids_and_their_ops_are_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(0x72f);
     let (a, b): (AidId, AidId) = (ids.fresh(), ids.fresh());
-    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
+    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None, link: None };
     let boxed = Aid::Box(LocationBox { panel_temperature: Some(Celsius(35.0)), ..LocationBox::default() });
     l.commit(Author::User, "aids", vec![Op::CreateAid { id: a, aid: arrow.clone() }, Op::CreateAid { id: b, aid: boxed }]).unwrap();
-    let captioned =
-        Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: Some(Caption::new("To the PSU").unwrap()), direction: None };
+    let captioned = Aid::Continuation {
+        name: Some(ContinuationName::new("24V").unwrap()),
+        caption: Some(Caption::new("To the PSU").unwrap()),
+        direction: None,
+        link: None,
+    };
     l.commit(Author::User, "caption", vec![Op::ModifyAid { id: a, before: arrow, after: captioned }]).unwrap();
     let path = written(&dir, &l);
 
@@ -58,7 +62,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
     let mut ids = IdAllocator::seeded(0x72f1);
     let (a, d): (AidId, DeviceId) = (ids.fresh(), ids.fresh());
     let (ta, td): (ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh());
-    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None };
+    let arrow = Aid::Continuation { name: Some(ContinuationName::new("24V").unwrap()), caption: None, direction: None, link: None };
     let point = |owner: ecad_model::ConnectionPointOwner| ConnectionPoint {
         owner,
         label: None,
@@ -116,7 +120,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
     let page = *l.document().page_order().first().unwrap();
     let layer = *l.document().layers().keys().next().unwrap();
     let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
-    let named = |n: &str| Aid::Continuation { name: Some(ContinuationName::new(n).unwrap()), caption: None, direction: None };
+    let named = |n: &str| Aid::Continuation { name: Some(ContinuationName::new(n).unwrap()), caption: None, direction: None, link: None };
     l.commit(
         Author::User,
         "arrow",

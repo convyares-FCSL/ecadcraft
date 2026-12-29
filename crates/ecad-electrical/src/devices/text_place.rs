@@ -240,37 +240,6 @@ pub(crate) fn block_rect(at: ecad_model::Pt, w: f64, h: f64, halign: TextHAlign,
     (ecad_model::Pt::new(x0, y1 - h), ecad_model::Pt::new(x0 + w, y1))
 }
 
-/// Where the name, `size` wide and high, of a reference arrow with the box `(lo, hi)` and its wire at `origin` stands: in
-/// line with the places its other ends are at (`places`), past them, so that the names of arrows side by side stand in a
-/// row, upwards on an upright arrow; with none in line, left of an upright arrow and above a level one.
-pub(crate) fn arrow_name(
-    (lo, hi): TextBox, upright: bool, origin: ecad_model::Pt, size: (f64, f64), places: Option<TextBox>, gap: f64,
-) -> BlockPlace {
-    use ecad_model::{Pt, TextTurn};
-    let (w, h) = size;
-    // Along the arrow, and across it.
-    let split = |p: Pt| if upright { (p.y, p.x) } else { (p.x, p.y) };
-    let join = |along: f64, across: f64| if upright { Pt::new(across, along) } else { Pt::new(along, across) };
-    let ((start, wire), (middle, _)) = (split(origin), split(Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0)));
-    let forward = middle >= start;
-    let past = places.and_then(|(plo, phi)| {
-        let ((from, low), (to, high)) = (split(plo), split(phi));
-        // Not where the places stand beside the arrow.
-        let in_line = low <= wire && wire <= high && if forward { from >= middle } else { to <= middle };
-        let (along, across) = (if forward { to + h } else { from - h - w }, (low + high - h) / 2.0);
-        in_line.then(|| (join(along, across), join(along + w, across + h)))
-    });
-    if let Some(rect) = past {
-        return BlockPlace { rect, halign: TextHAlign::Left, turn: if upright { TextTurn::Quarter } else { TextTurn::Upright }, below: false };
-    }
-    let (at, halign, valign) = if upright {
-        (Pt::new(lo.x - gap, hi.y), TextHAlign::Right, TextVAlign::Top)
-    } else {
-        (Pt::new((lo.x + hi.x) / 2.0, hi.y + gap), TextHAlign::Center, TextVAlign::Bottom)
-    };
-    BlockPlace { rect: block_rect(at, w, h, halign, valign), halign, turn: TextTurn::Upright, below: false }
-}
-
 // ---------------------------------------------------------------- Anchors
 
 /// The side of the page anchor `c` of a symbol at `pl` is on: the anchor turned and mirrored with the symbol (to the

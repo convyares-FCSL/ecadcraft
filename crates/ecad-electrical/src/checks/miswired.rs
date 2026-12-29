@@ -327,9 +327,9 @@ fn reach(doc: &Document, start: NetKey) -> Reach {
         r.nets.insert(n);
         let Some(net) = conn.net(n) else { continue };
         r.free_end |= net.routes.iter().filter_map(|x| doc.routes().get(x)).any(|x| x.ends.contains(&RouteEnd::Free));
-        r.unknown |= net.names.iter().any(|k| doc.continuations_named(k).len() < 2);
         for t in &net.connection_points {
             let Some(x) = doc.connection_points().get(t) else { continue };
+            r.unknown |= x.owner.aid().is_some_and(|a| crate::continuations::waits(doc, a));
             let Some(d) = x.device().and_then(|c| doc.devices().get(&c)) else { continue };
             match step(doc, *t) {
                 Step::Found(..) => r.fed = true,

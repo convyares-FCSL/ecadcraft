@@ -129,7 +129,7 @@ fn a_link_taken_away_parts_the_wires_that_ran_on() {
     assert!(cable_references(&h.doc()).iter().all(|r| !r.orphan));
 }
 
-/// By hand on a wire: click it, To, Enter for the potential's name; the arrow stands on its loose end and points away.
+/// One end by hand on a wire: click it, To; or type the name it is joined by first. The arrow stands on its loose end and points away.
 #[test]
 fn a_wire_by_hand_asks_the_same_steps_and_ends_in_an_arrow_with_its_direction() {
     let mut h = H::new(SEED + 1);
@@ -137,33 +137,33 @@ fn a_wire_by_hand_asks_the_same_steps_and_ends_in_an_arrow_with_its_direction() 
     line(&mut h, json!([[0, 0], [60, 0]]));
     let _ = h.s.zoom_extents();
     h.s.start("addreference").unwrap();
-    assert_eq!(prompt(&h), "Click a wire, a cable or a free place, or type a cable or a name or [List]:");
+    assert_eq!(prompt(&h), "Click a wire, a cable or a free place, or type a cable or a name or [OneEnd/List]:");
+    h.s.cmdline("OneEnd").unwrap();
     click(&mut h, 40.0, 0.0);
-    assert_eq!(prompt(&h), "Does it leave here (To) or arrive here (From)? [To/From/Undo]:");
-    h.s.cmdline("To").unwrap();
-    assert!(prompt(&h).starts_with("Which reference does it belong with? Pick one or type a new name"), "{}", prompt(&h));
+    assert_eq!(prompt(&h), "Does it leave here (To) or arrive here (From)? [To/From/Undo] <To>:");
     let head = h.head();
-    h.s.cmdline("24V").unwrap();
+    h.s.cmdline("To").unwrap();
     assert_eq!(h.head(), head + 1, "the wire's end is its place: nothing more is asked");
     let made = arrows(&mut h);
     let [(a, name, direction)] = made.as_slice() else { panic!("{made:?}") };
-    assert_eq!((name.as_str(), *direction), ("24V", Some(To)));
+    assert_eq!((name.as_str(), *direction), ("", Some(To)));
     let (tail, wired) = point(&mut h, *a, "1");
     assert!(wired && tail.dist(Pt::new(60.0, 0.0)) < 1e-6, "its tail is on the wire's end: {tail:?}");
     assert!(point(&mut h, *a, "2").0.x > 60.0, "it points away from the wire");
 
-    // The next one, at a free place: From, and the name there is offered as a choice.
-    click(&mut h, 30.0, 40.0);
-    h.s.cmdline("From").unwrap();
-    assert_eq!(h.s.current_prompt().unwrap().choices, ["24V"], "the reference waiting for its other end");
-    h.s.input(Input::Enter).unwrap();
+    // The next two are joined by the name typed first, at free places.
+    for (x, way) in [(30.0, "To"), (90.0, "From")] {
+        h.s.cmdline("24V").unwrap();
+        h.s.cmdline(way).unwrap();
+        click(&mut h, x, 40.0);
+    }
     assert_eq!(arrows(&mut h).iter().filter(|(_, n, d)| n == "24V" && *d == Some(From)).count(), 1);
     h.s.input(Input::Enter).unwrap();
     assert!(h.s.running.is_none(), "Enter ends");
     assert_eq!(h.doc().continuation_names().count(), 2);
 }
 
-/// Several selected wires are taken one after the other, each asked for its own name.
+/// Several selected wires are taken one after the other.
 #[test]
 fn several_selected_wires_are_taken_in_turn() {
     let mut h = H::new(SEED + 2);
@@ -173,13 +173,15 @@ fn several_selected_wires_are_taken_in_turn() {
     let handles = lines.map(|r| h.line_handle(page, r));
     h.s.set_selection(handles.to_vec());
     h.s.start("addreference").unwrap();
-    assert!(prompt(&h).starts_with("Does it leave here"), "{}", prompt(&h));
-    h.s.cmdline("To").unwrap();
-    h.s.cmdline("L1").unwrap();
-    h.s.cmdline("L2").unwrap();
-    let mut names: Vec<String> = arrows(&mut h).into_iter().map(|(_, n, _)| n).collect();
-    names.sort();
-    assert_eq!(names, ["L1", "L2"]);
+    // The first one's end, joined with a free place; the next is taken by itself.
+    for y in [40.0, 80.0] {
+        assert!(prompt(&h).starts_with("Click the other end"), "{}", prompt(&h));
+        click(&mut h, 90.0, y);
+    }
+    assert_eq!(arrows(&mut h).len(), 4);
+    let doc = h.doc();
+    let joined = lines.iter().filter(|r| doc.routes()[r].ends.iter().all(|e| *e != RouteEnd::Free)).count();
+    assert_eq!(joined, 2, "each line ends in its own arrow");
 }
 
 /// Turning an arrow keeps its wire where it is: the wire meets the other point, and the arrow lies the other way.

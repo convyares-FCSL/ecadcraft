@@ -97,6 +97,10 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
     ("shell/plc_card.rs", "the choices PLC places with, each a parameter of its command: which slot, its channels and the edge"),
+    (
+        "shell/reference_card.rs",
+        "one end or two, the description and the direction of the next reference, each a parameter of its command; reads the ends that wait",
+    ),
     ("shell/terminal_card.rs", "the choices Terminal places with, each a parameter of its command; a new strip's tag an agent sets by a rename"),
     ("shell/wire_set.rs", "the choices Multi-wire draws with, each a parameter of its command: which wires, spacing and turn"),
 ];

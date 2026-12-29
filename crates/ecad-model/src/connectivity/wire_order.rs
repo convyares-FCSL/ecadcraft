@@ -955,12 +955,13 @@ struct Seeds {
 }
 
 impl Seeds {
-    /// Continuation `id` as `aid` (before or after an op): its own points and its partners'.
+    /// Continuation `id` as `aid` (before or after an op): its own points, its partners' and those of the end it names.
     fn continuation(&mut self, doc: &Document, id: crate::naming::id::AidId, aid: &crate::objects::aid::Aid) {
         if !matches!(aid, crate::objects::aid::Aid::Continuation { .. }) {
             return;
         }
         self.points.extend(doc.continuation_points(id, aid));
+        self.points.extend(aid.continuation_link().into_iter().flat_map(|a| doc.connection_points_of(a)).map(|(t, _)| t));
     }
 
     fn route(&mut self, doc: &Document, id: RouteId, r: &crate::objects::route::Route) {
@@ -1866,7 +1867,7 @@ mod screen_tests {
             // Points 1 to 6 are on devices; 101 to 104 belong to two pairs of arrows.
             for (aid, name) in [(1, "A"), (2, "A"), (3, "B"), (4, "B")] {
                 let id = crate::naming::id::AidId(aid);
-                Op::CreateAid { id, aid: Aid::Continuation { name: Some(name.parse().unwrap()), caption: None, direction: None } }
+                Op::CreateAid { id, aid: Aid::Continuation { name: Some(name.parse().unwrap()), caption: None, direction: None, link: None } }
                     .apply(&mut doc)
                     .unwrap();
                 let point = ConnectionPoint {

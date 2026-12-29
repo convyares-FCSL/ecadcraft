@@ -280,7 +280,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         // places, on their pages.
         for a in &k.aids {
             let partners = ecad_electrical::continuations::name_of(doc, *a).map(|n| doc.continuations_named(&n)).unwrap_or_default();
-            for o in partners.into_iter().chain([*a]) {
+            for o in partners.into_iter().chain(doc.linked_arrow(*a)).chain([*a]) {
                 v.deps.extend(doc.representations_of(Subject::Aid(o)).map(|(_, r)| ObjectRef::Page(r.page)));
             }
         }

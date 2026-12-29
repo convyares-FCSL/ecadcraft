@@ -486,8 +486,7 @@ pub(crate) fn aid_checks(doc: &Document, a: ecad_model::AidId) -> Vec<Check> {
             .with("arrow", Fill::own(crate::continuations::display_name(doc, a)));
         out.push(Check { kind: Kind::ArrowLandedTwice, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
-    let partners = crate::continuations::name_of(doc, a).map_or(0, |k| doc.continuations_named(&k).len());
-    if partners >= 2 {
+    if !crate::continuations::waits(doc, a) {
         return out;
     }
     let t = doc.connection_points_of(a).next().map(|(t, _)| t);

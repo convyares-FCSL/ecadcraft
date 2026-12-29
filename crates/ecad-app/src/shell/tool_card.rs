@@ -181,18 +181,20 @@ impl App {
         let on_page = self.shell.state.workspace.shows_page(self.shell.state.tab()) && self.shell.page_rect.is_some();
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase());
         let (Some(tool), Some(prompt), true) = (tool, prompt, on_page) else {
-            self.shell.tools.card = Now::default();
+            self.no_tool_card(ui, on_page);
             return;
         };
         let (connector, wires, cable) = (self.builder_shown(), self.wire_set_running(), self.slash_running());
         let (terminal, plc, boxed) = (self.terminal_running(), self.plc_running(), self.box_asks());
-        let own = connector || wires || cable || terminal || plc || boxed;
+        let reference = self.reference_running();
+        let own = connector || wires || cable || terminal || plc || boxed || reference;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
         let in_panels = placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
-            self.shell.tools.card = Now::default();
+            self.no_tool_card(ui, on_page);
             return;
         }
+        let waiting = self.waiting_conflicts();
         let (icon, title) = self.tool_name(&tool);
         let name = if connector { crate::text::label(crate::shell::connector::BUILDER) } else { title.as_str() };
         let confirm = !prompt.accept.point && !connector;
@@ -215,17 +217,30 @@ impl App {
             } else if boxed {
                 // What is typed over the page still answers the prompt.
                 t.box_lines(ui);
+            } else if reference {
+                t.reference_lines(ui, &prompt);
             } else if cable {
                 t.cable_line(ui);
                 t.asked(ui, &prompt, &[ecad_engine::cables::CABLE], true);
             } else {
                 t.asked(ui, &prompt, &[], true);
             }
+            if let Some(waiting) = &waiting {
+                t.conflict_lines(ui, waiting);
+            }
         });
         match pressed {
             Some(Pressed::Enter) => self.enter_answer(),
             Some(Pressed::Cancel) => self.end_tool(),
             None => {}
+        }
+    }
+
+    /// No tool has the card: it asks about the devices that have another location or function, if any wait for an answer.
+    fn no_tool_card(&mut self, ui: &mut egui::Ui, on_page: bool) {
+        match self.waiting_conflicts().filter(|_| on_page) {
+            Some(waiting) => self.conflict_card(ui, &waiting),
+            None => self.shell.tools.card = Now::default(),
         }
     }
 
@@ -295,7 +310,7 @@ impl App {
     }
 
     /// Draw `card` with its `lines` where the person has it. What was pressed on it: Enter, or what ends the tool.
-    fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui)) -> Option<Pressed> {
+    pub(crate) fn tool_card(&mut self, ui: &mut egui::Ui, card: &ToolCard<'_>, lines: impl FnOnce(&mut App, &mut egui::Ui)) -> Option<Pressed> {
         let (page, slots) = (self.shell.page_rect?, self.shell.slots?);
         let ctx = ui.ctx().clone();
         let kept = self.shell.state.tool_card.clone();
