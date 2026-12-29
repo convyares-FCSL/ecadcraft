@@ -432,8 +432,6 @@ pub enum App {
     UpdateStarters,
     /// Project ▸ PLC (the node overview).
     PlcNodes,
-    /// Place Symbol with its picker on the PLC slots.
-    PlcSlot,
     /// Open the Agent panel (`ui.agentpanel on`).
     AgentPanel,
 }

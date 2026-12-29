@@ -57,10 +57,15 @@ pub(crate) fn capture_says(s: &Session, cursor: Vec2) -> Option<Says> {
 
 /// A preview text line (`ecad.preview-text`: 12 px high) at `at`, in ACI colour `aci`.
 pub(crate) fn preview_text(s: &Session, at: Pt, px: f64, value: String, aci: u8) -> Entity {
-    let text = Text {
+    preview_entity(s, preview_text_kind(at, PREVIEW_TEXT_PX * px, value), aci)
+}
+
+/// A line of text `height` high with its lower left at `at`.
+pub(crate) fn preview_text_kind(at: Pt, height: f64, value: String) -> EntityKind {
+    EntityKind::Text(Text {
         insert: v3(at),
         align_pt: None,
-        height: PREVIEW_TEXT_PX * px,
+        height,
         value,
         rotation: 0.0,
         width_factor: 1.0,
@@ -70,6 +75,5 @@ pub(crate) fn preview_text(s: &Session, at: Pt, px: f64, value: String, aci: u8)
         valign: Default::default(),
         backwards: false,
         upside_down: false,
-    };
-    preview_entity(s, EntityKind::Text(text), aci)
+    })
 }

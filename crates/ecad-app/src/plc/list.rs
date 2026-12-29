@@ -1842,7 +1842,7 @@ impl IoView {
             ui.label(egui::RichText::new(&words).size(body.size).color(ecad_widgets::color(s.text_2)));
             let opened = std::mem::take(&mut self.add_focus);
             if what == Adding::Node {
-                for (i, t) in [SlotKind::Cpu, SlotKind::Im].iter().enumerate() {
+                for (i, t) in offers::NODE_STARTS.iter().enumerate() {
                     let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
                     ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
                     if let Some(h) = self.source.colours.hue(*t) {

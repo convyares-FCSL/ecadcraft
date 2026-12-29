@@ -51,6 +51,7 @@ pub mod left;
 pub(crate) mod name_box;
 pub mod pick;
 pub mod placing;
+pub mod plc_card;
 pub mod recents;
 pub mod report_problem;
 pub mod ribbon;

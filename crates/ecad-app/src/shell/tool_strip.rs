@@ -187,6 +187,8 @@ pub struct ToolStrip {
     pub symbols: crate::shell::symbol_library::ProjectSymbols,
     /// The connector builder's answers while Device ▸ Connector runs.
     pub builder: crate::shell::connector::State,
+    /// What the PLC tool's lines keep between frames.
+    pub(crate) plc: crate::shell::plc_card::Boxes,
     /// The tool card this frame ([`crate::shell::tool_card`]).
     pub card: crate::shell::tool_card::Now,
     /// How far the strip is scrolled (a window too short for it), and its content's height last

@@ -484,3 +484,53 @@ fn the_rest_of_a_slot_follows_the_grid_beside_what_is_drawn() {
     assert_eq!(at.len(), 16);
     assert!(at.windows(2).all(|w| (w[1].x - w[0].x - 20.0).abs() < 1e-6), "{at:?}");
 }
+
+/// A slot put down where it is asked for (`docs/user/plc.md`, "Place a slot").
+#[test]
+fn some_channels_go_down_and_the_rest_later_on_the_same_grid() {
+    let mut h = new(940);
+    let c = slot(&mut h, "plcdi", 32, "");
+    let page = id(&h.run("newpage", json!({"title": "Inputs"})).unwrap(), "page");
+    let v = h.run("plcplace", json!({"slot": c.hex(), "at": [40, 200], "from": 0, "to": 15})).unwrap();
+    assert_eq!(v["left"], json!((16..32).collect::<Vec<u32>>()), "{v}");
+    let first = points(&h.doc(), page, c);
+    assert!(first.iter().all(|p| p.y == 200.0), "one row: {first:?}");
+    assert_eq!(first[0].x, 40.0);
+    // What is drawn already, or is not there, is refused and changes nothing.
+    let before = h.doc();
+    for p in [json!({"from": 3, "to": 9}), json!({"from": 16, "to": 32}), json!({"from": 20, "to": 17})] {
+        let mut p = p;
+        p["slot"] = json!(c.hex());
+        p["at"] = json!([40, 100]);
+        assert!(h.run("plcplace", p.clone()).is_err(), "{p}");
+    }
+    assert_eq!(before.connection_points().len(), h.doc().connection_points().len());
+    // The rest, on another page.
+    let next = id(&h.run("newpage", json!({"title": "More inputs"})).unwrap(), "page");
+    let v = h.run("plcplace", json!({"slot": c.hex(), "at": [40, 200]})).unwrap();
+    assert_eq!((v["channels"].clone(), v["left"].clone()), (json!((16..32).collect::<Vec<u32>>()), json!([])));
+    let second = points(&h.doc(), next, c);
+    let step = |v: &[Pt]| v.windows(2).map(|w| w[1].x - w[0].x).collect::<Vec<_>>();
+    assert_eq!(step(&first)[..15], step(&second)[..15], "the same grid");
+    assert!(h.run("plcplace", json!({"slot": c.hex(), "at": [40, 100]})).is_err(), "nothing is left");
+}
+
+#[test]
+fn a_slot_is_placed_with_its_terminals_on_either_edge_laid_out_as_on_its_own_page() {
+    let mut h = new(941);
+    for (edge, up) in [("top", true), ("bottom", false)] {
+        let c = slot(&mut h, "plcdi", 16, &inputs_with_supplies());
+        let page = id(&h.run("newpage", json!({"title": edge})).unwrap(), "page");
+        h.run("plcplace", json!({"slot": c.hex(), "at": [30, 150], "terminals": edge})).unwrap();
+        let d = h.doc();
+        let run = ecad_electrical::plc::draw::runs_on_page(&d, page).into_iter().find(|r| r.slot == c).unwrap();
+        assert_eq!(run.dir < 0.0, up, "{edge}");
+        let placed = points(&d, page, c);
+        assert!(placed.iter().all(|p| p.y == 150.0), "{edge}: {placed:?}");
+        let other = slot(&mut h, "plcdi", 16, &inputs_with_supplies());
+        let own = made(&mut h, other)[0];
+        let own = points(&h.doc(), own, other);
+        let from_first = |v: &[Pt]| v.iter().map(|p| p.x - v[0].x).collect::<Vec<_>>();
+        assert_eq!(from_first(&placed), from_first(&own), "{edge}");
+    }
+}
