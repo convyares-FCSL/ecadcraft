@@ -1880,6 +1880,7 @@ mod screen_tests {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                 };
                 Op::AddConnectionPoint { id: ConnectionPointId(100 + aid), connection_point: point }.apply(&mut doc).unwrap();
             }

@@ -290,6 +290,7 @@ impl Circuit {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role,
                 };
                 d.connection_points.insert(point(t), p);
@@ -365,6 +366,7 @@ impl Circuit {
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 };
                 d.connection_points.insert(point(self.points.len() + k), p);

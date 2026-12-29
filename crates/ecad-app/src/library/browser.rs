@@ -8,8 +8,9 @@
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
-use ecad_electrical::symbols::groups::SymbolGroup;
+use ecad_electrical::symbols::groups::family_of;
 use ecad_electrical::symbols::{self, Starter};
+use ecad_model::SymbolFamily;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
@@ -85,7 +86,7 @@ pub enum Category {
     Project,
     Drafts,
     /// The symbols of one kind, the project's and the built-in ones.
-    Group(SymbolGroup),
+    Group(SymbolFamily),
 }
 
 /// The Source filter (the filter row).
@@ -98,22 +99,22 @@ pub enum SourceFilter {
 }
 
 /// The groups of the symbol lists in their order, with their names.
-pub const GROUPS: [(SymbolGroup, &str); 11] = [
-    (SymbolGroup::Contacts, "Contacts"),
-    (SymbolGroup::Actuators, "Coils and actuators"),
-    (SymbolGroup::Protection, "Protection"),
-    (SymbolGroup::Supplies, "Power supplies"),
-    (SymbolGroup::Sensors, "Sensors"),
-    (SymbolGroup::Signals, "Signals and lamps"),
-    (SymbolGroup::Terminals, "Terminals"),
-    (SymbolGroup::Connectors, "Connectors"),
-    (SymbolGroup::References, "References"),
-    (SymbolGroup::Plc, "PLC"),
-    (SymbolGroup::Other, "Other"),
+pub const GROUPS: [(SymbolFamily, &str); 11] = [
+    (SymbolFamily::Contacts, "Contacts"),
+    (SymbolFamily::Actuators, "Coils and actuators"),
+    (SymbolFamily::Protection, "Protection"),
+    (SymbolFamily::Supplies, "Power supplies"),
+    (SymbolFamily::Sensors, "Sensors"),
+    (SymbolFamily::Signals, "Signals and lamps"),
+    (SymbolFamily::Terminals, "Terminals"),
+    (SymbolFamily::Connectors, "Connectors"),
+    (SymbolFamily::References, "References"),
+    (SymbolFamily::Plc, "PLC"),
+    (SymbolFamily::Other, "Other"),
 ];
 
 /// The name of group `g`, in the language shown.
-pub(crate) fn group_name(g: SymbolGroup) -> &'static str {
+pub(crate) fn group_name(g: SymbolFamily) -> &'static str {
     GROUPS.iter().find(|(x, _)| *x == g).map_or("", |(_, name)| crate::text::label(name))
 }
 
@@ -140,7 +141,7 @@ pub struct Entry {
     pub source: String,
     pub def: Option<Definition>,
     /// The group of its kind; a draft has none yet.
-    pub group: Option<SymbolGroup>,
+    pub group: Option<SymbolFamily>,
     /// Placed copies (all versions of a project symbol).
     pub placed: usize,
     /// `v3 (12 placed) · v2 (1 placed)`.
@@ -183,7 +184,7 @@ impl Listing {
                     key: v.key().unwrap_or_default().to_string(),
                     source: tr!("library.browser.project_v_seq", seq = v.seq.to_string()),
                     def: Some(v.def.clone()),
-                    group: Some(SymbolGroup::of(v.def)),
+                    group: Some(family_of(v.def)),
                     placed: placed.iter().sum(),
                     versions: Some(words.join(" · ")),
                     from,
@@ -228,7 +229,7 @@ impl Listing {
     }
 
     /// How many symbols group `g` has.
-    pub fn group_count(&self, g: SymbolGroup) -> usize {
+    pub fn group_count(&self, g: SymbolFamily) -> usize {
         self.entries.iter().filter(|e| e.group == Some(g)).count()
     }
 
@@ -272,7 +273,7 @@ impl Listing {
 }
 
 /// The heading a tile is listed under in the centre: Drafts, then the groups, a project's symbols first in each.
-fn heading_of(e: &Entry) -> (Option<SymbolGroup>, &'static str) {
+fn heading_of(e: &Entry) -> (Option<SymbolFamily>, &'static str) {
     (e.group, e.group.map_or(tr!("library.browser.drafts"), group_name))
 }
 
@@ -460,7 +461,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let grid = Rect::from_min_max(pos2(tree.right(), filters.bottom()), main.max);
     let footer_h = if b.placed_next.is_some() { 40.0 } else { 0.0 };
     let body = Rect::from_min_max(grid.min, pos2(grid.right(), grid.bottom() - footer_h));
-    let mut groups: Vec<((Option<SymbolGroup>, &'static str), Vec<&Entry>)> = Vec::new();
+    let mut groups: Vec<((Option<SymbolFamily>, &'static str), Vec<&Entry>)> = Vec::new();
     for e in &shown {
         let g = heading_of(e);
         match groups.iter_mut().find(|(k, _)| *k == g) {

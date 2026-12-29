@@ -446,6 +446,7 @@ impl H {
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: None,
                     },
                 });
@@ -579,6 +580,7 @@ pub(crate) fn wired_lines(
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });
@@ -636,6 +638,7 @@ pub(crate) fn loose_lines(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });

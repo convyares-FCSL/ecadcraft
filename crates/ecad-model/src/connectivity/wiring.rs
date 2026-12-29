@@ -53,6 +53,7 @@ use crate::document::op::Op;
 use crate::geometry::colour::ColourWords;
 use crate::naming::id::{PageId, WireId};
 use crate::naming::text::Text;
+use crate::objects::styles::wire::LineLook;
 use crate::objects::wire::{Colours, NumberKind, WireNumber};
 
 pub use crate::connectivity::{POTENTIAL as POTENTIAL_KEY, WIRE_NUMBER as WIRE_NUMBER_KEY};
@@ -138,8 +139,8 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[merge(label = "name at open ends")]
     pub name_at_ends: bool,
-    /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
-    /// no kind.
+    /// What it is in a circuit, when typed: a load list is walked only from one that feeds ([`PotentialKind::feeds`]) and
+    /// from one with no kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<PotentialKind>,
     /// The device that feeds it, when typed: nets of this potential that reach no source on their own
@@ -152,10 +153,23 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "protected at")]
     pub protected_at: Option<crate::geometry::units::Amps>,
-    /// The smallest size of its panel wires, when typed.
+    /// The wire type its wires take, when chosen. A wire's own comes first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(label = "minimum size")]
-    pub minimum_size: Option<crate::geometry::units::Mm2>,
+    pub wire_type: Option<crate::StyleRef>,
+    /// The colour its wires take, when chosen. A wire's own comes first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "colour")]
+    pub colours: Option<Colours>,
+    /// The size its wires take, and the smallest they should have, when typed. A wire's own comes first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smallest_size: Option<crate::objects::wire::WireSize>,
+    /// How its wires are drawn, each part it says over its wire type's.
+    #[serde(default, skip_serializing_if = "LineLook::is_empty")]
+    #[merge(nested)]
+    pub look: LineLook,
+    /// The test pulse a safety potential carries, where the output that gives it is not drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<crate::objects::test_pulse::TestPulse>,
     /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PotentialText>,
@@ -164,25 +178,67 @@ pub struct PotentialDef {
 /// What a person says of a potential, one line.
 pub type PotentialText = crate::naming::text::Text<255>;
 
+impl PotentialDef {
+    /// Whether it is an earth that is the neutral too (a PEN, IEC 60445): an earth on the incoming supply. It carries load
+    /// current back as a neutral does; every other earth carries none.
+    pub fn is_pen(&self) -> bool {
+        self.kind == Some(PotentialKind::Earth) && self.follows_incoming
+    }
+
+    /// Whether it is an earth that carries no load current: every one but a PEN.
+    pub fn is_earth_only(&self) -> bool {
+        self.kind == Some(PotentialKind::Earth) && !self.follows_incoming
+    }
+
+    /// Whether it carries current back to its supply: by its kind, or as a PEN.
+    pub fn goes_back(&self) -> bool {
+        self.kind.is_some_and(PotentialKind::goes_back) || self.is_pen()
+    }
+
+    /// Whether it feeds, as far as is known: its kind does, or it has none.
+    pub fn may_feed(&self) -> bool {
+        self.kind.is_none_or(PotentialKind::feeds)
+    }
+}
+
 crate::word_enum! {
-    /// What a potential is in a circuit.
+    /// What a potential is in a circuit. Whether a phase, a control or a safety potential is AC or DC is its supply's to say.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum PotentialKind {
-        /// It carries current out to loads (`L1`, `24V`).
-        Line,
-        /// It carries an AC supply's current back (`N`): never walked from a source.
+        /// It carries an AC supply out to loads (`L1`).
+        Phase,
+        /// It carries an AC supply's current back (`N`).
         Neutral,
-        /// It carries a DC supply's current back (`0V`): never walked from a source.
-        Return,
-        /// Protective earth (`PE`): never walked from a source.
+        /// The positive side of a DC supply (`24V`).
+        DcPlus,
+        /// The negative side of a DC supply (`-10V`). Its volts are signed, against the supply's return.
+        DcMinus,
+        /// It carries a DC supply's current back (`0V`).
+        #[strum(serialize = "dc_0v")]
+        Dc0V,
+        /// Protective or functional earth (`PE`).
         Earth,
+        /// It feeds a control circuit.
+        Control,
+        /// It carries a signal: in no load list and no volt drop, and never a source.
+        Signal,
+        /// It feeds a safety circuit.
+        Safety,
     }
 }
 
 impl PotentialKind {
-    /// Whether it carries current back to its supply: a neutral or a return.
+    /// Whether it carries current out to loads.
+    pub fn feeds(self) -> bool {
+        match self {
+            PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Control | PotentialKind::Safety => true,
+            PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Signal => false,
+        }
+    }
+
+    /// Whether it carries current back to its supply: a neutral or a DC 0 V.
     pub fn goes_back(self) -> bool {
-        matches!(self, PotentialKind::Neutral | PotentialKind::Return)
+        matches!(self, PotentialKind::Neutral | PotentialKind::Dc0V)
     }
 }
 
@@ -233,6 +289,7 @@ pub struct WiringSettings {
     /// The prefix of a net with no potential; `None` numbers it with no prefix (`07`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unclassified_prefix: Option<NumberPrefix>,
+    /// The potentials. Their order here is the order of the phases (`L1`, `L2`, `L3`): a list shown sorted never changes it.
     pub potentials: Vec<PotentialDef>,
     /// How label colours are written, when the project chose (`None` follows the
     /// built-in, [`WiringSettings::colour_style`]).
@@ -361,13 +418,17 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDe
         prefix: Some(prefix),
         numbered,
         supply: said.supply,
-        follows_incoming: false,
+        follows_incoming: said.follows_incoming,
         checked: true,
         name_at_ends: false,
         kind: said.kind,
         fed_by: None,
         protected_at: None,
-        minimum_size: None,
+        wire_type: None,
+        colours: None,
+        smallest_size: None,
+        look: LineLook::default(),
+        test_pulse: None,
         description: None,
     }
 }

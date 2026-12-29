@@ -596,6 +596,13 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             .filter(|_| cat.catalogue == ecad_model::StyleCatalogue::Connector);
         let whole = whole
             .map(|c| ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Connector(Box::new(c.clone()))));
+        // Nor are a wire type's sizes a field.
+        let sizes = from.as_ref().filter(|_| cat.catalogue == ecad_model::StyleCatalogue::Wire).map(|from| styles::wire::size_lines(doc, from));
+        let sizes = sizes.and_then(|l| ecad_model::objects::styles::wire_sizes::WireSizes::try_from(l).ok()).map(|sizes| {
+            let body = ecad_model::objects::styles::WireType { sizes, ..Default::default() };
+            ecad_model::objects::styles::StyleRecord::new(&name, ecad_model::objects::styles::StyleBody::Wire(body))
+        });
+        let whole = whole.or(sizes);
         let rec = styles::with_fields(cat, whole.as_ref(), Some(&name), &copied)?;
         styles::check_record(doc, cat, &id, layer, &rec)?;
         let op = Op::SetStyle { layer, catalogue: cat.catalogue, id: id.clone(), before: None, after: Some(rec) };
@@ -863,6 +870,9 @@ pub struct StyleRow {
     pub layer: String,
     /// Each field's value, by key.
     pub fields: BTreeMap<String, StyleFieldValue>,
+    /// A wire type's sizes, thinnest first: each with its colours, their part numbers and its figures (`wiresize` sets one).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sizes: Vec<serde_json::Value>,
     /// Whether the project overrides a standard style of this id.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub overridden: bool,
@@ -895,6 +905,11 @@ pub fn style_row(doc: &Document, cat: &Catalogue, row: &ecad_model::registry::st
         name: row.name.to_string(),
         layer: row.layer.word().to_string(),
         fields,
+        sizes: if cat.catalogue == ecad_model::StyleCatalogue::Wire {
+            styles::wire::size_lines(doc, &row.id).iter().filter_map(|l| serde_json::to_value(l).ok()).collect()
+        } else {
+            Vec::new()
+        },
         overridden: row.overridden,
         users,
         changed: None,

@@ -13,7 +13,6 @@ use common::{H, id};
 use ecad_electrical::checks::Kind as CheckKind;
 use ecad_electrical::checks::Object;
 use ecad_electrical::symbols::catalogue::STARTERS;
-use ecad_electrical::symbols::groups::SymbolGroup;
 use ecad_electrical::symbols::{self, STARTER_LIBRARY};
 use ecad_engine::Persistence;
 use ecad_model::Document;
@@ -1492,7 +1491,7 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
     for f in SymbolFamily::ALL {
         assert!(refused.contains(f.word()), "the refusal lists {}: {refused}", f.word());
     }
-    let no = STARTERS.iter().find(|s| s.group == SymbolGroup::Contacts).expect("a contact starter");
+    let no = STARTERS.iter().find(|s| s.group == SymbolFamily::Contacts).expect("a contact starter");
     let mut copy = content("My contact", "mycontact", None);
     copy["from"] = json!(no.id.hex());
     h.run("symbolnew", copy).unwrap();
@@ -1534,4 +1533,26 @@ fn buy_all(h: &mut H) {
             }
         }
     }
+}
+
+/// A symbol's own type is where it is listed, whatever built-in it was copied from; every type of the list can be said, and
+/// one that says none is with its built-in.
+#[test]
+fn a_symbol_is_listed_under_the_type_it_says() {
+    use crate::symbols::builder::float;
+    let mut h = new_h();
+    let kind = |h: &mut H, key: &str| {
+        let d = h.doc();
+        ecad_electrical::symbols::groups::family_of(ecad_electrical::symbols::project::project_by_key(&d, key).unwrap().def)
+    };
+    let coil = symbols::catalogue::by_key("coil").unwrap().id.hex();
+    h.run("symbolnew", float(json!({"from": coil, "key": "plain"}))).unwrap();
+    assert_eq!(kind(&mut h, "plain"), SymbolFamily::Actuators, "the built-in's");
+    for word in <SymbolFamily as Word>::WORDS {
+        let key = format!("as_{word}");
+        h.run("symbolnew", float(json!({"from": coil, "key": key, "defaults": {"prefix": "K", "family": word}}))).unwrap();
+        assert_eq!(kind(&mut h, &key).word(), *word);
+    }
+    let e = h.run("symbolnew", float(json!({"from": coil, "key": "old", "defaults": {"prefix": "K", "family": "basic"}}))).unwrap_err();
+    assert!(e.contains("supplies") && e.contains("references"), "it names them: {e}");
 }

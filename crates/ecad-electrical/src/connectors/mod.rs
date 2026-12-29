@@ -574,6 +574,7 @@ pub fn symbol_ops(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });

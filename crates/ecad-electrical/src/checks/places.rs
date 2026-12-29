@@ -111,6 +111,7 @@ mod tests {
                     role: None,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                 };
                 p.connection_points.insert(ConnectionPointId(i), point);
                 if i > 0 {

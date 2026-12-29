@@ -136,7 +136,8 @@ fn part_line() -> Value {
     json!({
         "manufacturer": "Generic", "manufacturer_part_no": "CT-9", "supplier": "Shop", "supplier_part_no": "S-1", "description": "A part",
         "datasheet": "https://example.com/d", "link": "https://example.com/l", "qty": "2", "unit": "m", "pack_size": [5],
-        "on_bom": "consumables", "stock_length": "6", "contacts": [{"poles": {"count": 1}, "kind": "no"}]
+        "on_bom": "consumables", "stock_length": "6", "contacts": [{"poles": {"count": 1}, "kind": "no"}],
+        "wire_sizes": "0.14-4, 26-12 AWG"
     })
 }
 
@@ -570,7 +571,9 @@ fn the_project_its_settings_and_its_standard() {
         unset: json!({"id": id(2), "name": "24V", "numbered": true}),
         set: json!({
             "id": id(2), "name": "48V", "prefix": "P", "numbered": false, "supply": {"system": "dc", "nominal": 48.0}, "follows_incoming": true, "checked": false,
-            "name_at_ends": true, "kind": "line", "fed_by": id(3), "protected_at": 10.0, "minimum_size": 1.5, "description": "typed"
+            "name_at_ends": true, "kind": "safety", "fed_by": id(3), "protected_at": 10.0, "wire_type": "panel", "colours": "BU",
+            "smallest_size": "18 AWG", "look": {"line_colour": "ink", "line_type": "dashed", "line_weight": 0.5, "label_rule": "each", "label_form": "inline"},
+            "test_pulse": {"name": "T1", "from": id(4)}, "description": "typed"
         }),
         same: &["id"],
         asks: &[],

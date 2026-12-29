@@ -28,5 +28,6 @@ mod text_places;
 mod underlay;
 mod unknown_meta;
 mod unknown_words;
+mod wire_sizes_and_pulses;
 mod wire_types;
 mod wires;

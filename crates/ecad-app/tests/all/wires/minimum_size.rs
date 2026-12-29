@@ -56,7 +56,7 @@ fn a_new_wire_is_no_smaller_and_a_smaller_size_typed_has_a_row() {
     assert!(rows(h, KIND).is_empty(), "blank is no minimum");
 
     // The type's size is raised, past the contact too; the typed one is kept, and said.
-    potential(h, "24V", &json!({"minimum_size": 0.75})).unwrap();
+    potential(h, "24V", &json!({"smallest_size": 0.75})).unwrap();
     h.run_steps(2);
     assert_eq!((size(h, fed).as_str(), size(h, past).as_str()), ("0.5", "0.75"));
     let row = found(h, [fed, past]);
@@ -80,11 +80,11 @@ fn a_new_wire_is_no_smaller_and_a_smaller_size_typed_has_a_row() {
     typed(h, past, json!("0.5"));
     let row = found(h, [fed, past]);
     assert!(row.len() == 1 && row[0].contains("24V takes 0.75"), "{row:?}");
-    potential(h, "24V", &json!({"minimum_size": 1.5})).unwrap();
+    potential(h, "24V", &json!({"smallest_size": 1.5})).unwrap();
     h.run_steps(2);
     assert_eq!(found(h, [fed, past]).len(), 2);
-    let refused = potential(h, "24V", &json!({"minimum_size": "18 AWG"})).unwrap_err();
-    assert!(refused.contains("24V: Minimum size is a cross-section"), "{refused}");
+    let refused = potential(h, "24V", &json!({"smallest_size": "thick"})).unwrap_err();
+    assert!(refused.contains("24V: A size is a cross-section"), "{refused}");
 
     // An ordinary check: switched off, it says nothing.
     run(h, "checkrule", json!({"check": KIND, "on": "no"}));
@@ -96,8 +96,8 @@ fn a_wire_past_a_contact_follows_what_feeds_it() {
     let (_tmp, mut h) = demo(Deltas::default());
     let h = &mut h;
     let (page, x1, [fed, past]) = circuit(h);
-    potential(h, "24V", &json!({"minimum_size": 0.75})).unwrap();
-    potential(h, "L1", &json!({"minimum_size": 1.5})).unwrap();
+    potential(h, "24V", &json!({"smallest_size": 0.75})).unwrap();
+    potential(h, "L1", &json!({"smallest_size": 1.5})).unwrap();
     typed(h, past, json!("0.5"));
     assert!(found(h, [fed, past])[0].contains("24V takes 0.75"));
 
@@ -207,14 +207,14 @@ fn a_standard_gives_minimum_sizes_by_potential() {
     };
     let all = run(h, "wiresettings", json!({}));
     assert_eq!(all["minimum_sizes_by_default"], json!({"24V": 0.75, "L1": 1.5}));
-    assert_eq!(row(h)["minimum_size"], Value::Null, "not the row's own");
+    assert_eq!(row(h).get("smallest_size"), None, "not the row's own");
     typed(h, fed, json!("0.5"));
     assert_eq!(rows(h, KIND).iter().filter(|r| r.contains("24V takes 0.75")).count(), 1);
     set(h, "24V = 1").unwrap();
     h.run_steps(2);
     assert_eq!(rows(h, KIND).iter().filter(|r| r.contains("24V takes 1 mm")).count(), 1, "the list follows the default");
     typed(h, fed, Value::Null);
-    potential(h, "24V", &json!({"minimum_size": "2.5 mm2"})).unwrap();
+    potential(h, "24V", &json!({"smallest_size": "2.5 mm2"})).unwrap();
     h.run_steps(2);
     assert_eq!(size(h, fed), "2.5");
     assert!(set(h, "24V").is_err());

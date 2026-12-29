@@ -19,9 +19,12 @@ use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, SupplyInput, Wiresettings, WiresettingsParams};
 use ecad_electrical::wires::commands::potentials::{Renamepotential, RenamepotentialParams};
-use ecad_electrical::wires::incoming::{IncomingSetting, is_earth};
+use ecad_electrical::wires::incoming::IncomingSetting;
+use ecad_model::Word;
 use ecad_model::connectivity::potential_names::said_by;
+use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::geometry::units::Mm2;
+use ecad_model::objects::wire::WireSize;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
@@ -58,8 +61,8 @@ pub const END_NAMES: ColumnId = ColumnId(15);
 
 /// What its supply is protected at.
 pub const PROTECTED_AT: ColumnId = ColumnId(16);
-/// The smallest size of its panel wires.
-pub const MINIMUM_SIZE: ColumnId = ColumnId(17);
+/// The size its wires take, and the smallest they should have.
+pub const SMALLEST_SIZE: ColumnId = ColumnId(17);
 
 /// What the wire list says of one potential's wires.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -108,7 +111,7 @@ pub const INCOMING_PROTECTED_AT: &str = "ecad.projectsettings.potentials.incomin
 pub const NEW_NAME: &str = "ecad.projectsettings.potentials.new";
 /// Takes the mark of the neutral and earth bond away.
 pub const CLEAR_BOND: &str = "ecad.potentials.bond.clear";
-/// The answers to what a new potential is in a circuit: this, a dot, and `line`, `return`, `earth` or `blank`.
+/// The answers to what a new potential is in a circuit: this, a dot, and the kind's word or `blank`.
 pub const NEW_KIND: &str = "ecad.projectsettings.potentials.new.kind";
 pub const EMPTY: &str = "No potentials. Add one, or set one on a wire.";
 
@@ -130,33 +133,43 @@ pub struct PotentialsSource {
     pub on_it: Vec<OnIt>,
 }
 
-/// Kind's words, the empty one for none.
-const KINDS: &[&str] = &["", "line", "neutral", "return", "earth"];
+/// Each kind with its name (an English key), in the order they are offered.
+const KINDS: [(PotentialKind, &str); 9] = [
+    (PotentialKind::Phase, en!("settings.potentials.phase")),
+    (PotentialKind::Neutral, en!("printed.neutral")),
+    (PotentialKind::DcPlus, en!("settings.potentials.dc_plus")),
+    (PotentialKind::DcMinus, en!("settings.potentials.dc_minus")),
+    (PotentialKind::Dc0V, en!("settings.potentials.dc_0v")),
+    (PotentialKind::Earth, en!("settings.potentials.earth")),
+    (PotentialKind::Control, en!("inspector.rating.control")),
+    (PotentialKind::Signal, en!("plc.detail.signal")),
+    (PotentialKind::Safety, en!("plc.list.safety")),
+];
 
-/// What Kind says when none is typed: what it counts as.
-pub const KIND_BLANK: &str = en!("settings.potentials.line_not_set");
+/// Kind's choices, the empty one for none.
+const KIND_NAMES: &[&str] = &["", KINDS[0].1, KINDS[1].1, KINDS[2].1, KINDS[3].1, KINDS[4].1, KINDS[5].1, KINDS[6].1, KINDS[7].1, KINDS[8].1];
+
+/// What Kind says when none is typed.
+pub const KIND_BLANK: &str = en!("settings.potentials.kind_not_set");
 
 /// Supply from's words: none, the incoming supply, its own.
 const FROMS: &[&str] = &["", FOLLOWS, OWN];
 const FOLLOWS: &str = en!("settings.potentials.incoming_supply");
 const OWN: &str = en!("settings.potentials.own");
 
-fn kind_word(k: Option<ecad_model::connectivity::wiring::PotentialKind>) -> String {
-    use ecad_model::naming::words::Word;
-    k.map(|k| k.word().to_string()).unwrap_or_default()
+/// A kind's name (an English key).
+pub fn kind_name(k: PotentialKind) -> &'static str {
+    KINDS.iter().find(|(x, _)| *x == k).map_or("", |(_, name)| name)
 }
 
-/// What Kind shows of a row: its word, or what a blank one counts as (an earth by its name counts as none).
+/// What Kind shows of a row.
 fn kind_shown(r: &PotentialSetting) -> String {
-    match r.kind {
-        None if !is_earth(&r.name, None) => KIND_BLANK.into(),
-        k => kind_word(k),
-    }
+    r.kind.map_or(KIND_BLANK, kind_name).into()
 }
 
-/// What a potential of this name usually is: what the name says, else a line.
-fn usual_kind(name: &str) -> ecad_model::connectivity::wiring::PotentialKind {
-    said_by(name).kind.unwrap_or(ecad_model::connectivity::wiring::PotentialKind::Line)
+/// What a potential of this name usually is: what the name says, else a phase.
+fn usual_kind(name: &str) -> PotentialKind {
+    said_by(name).kind.unwrap_or(PotentialKind::Phase)
 }
 
 /// Where a row's supply comes from: one of [`FROMS`], none for a row with no supply that does not follow.
@@ -177,9 +190,14 @@ fn amps_text(a: Option<ecad_model::geometry::units::Amps>) -> String {
     a.map(|a| ecad_electrical::devices::ratings::dataset::amps_text(a.0)).unwrap_or_default()
 }
 
-/// `0.75 mm²`: its own minimum size, else the one the defaults give it; empty for none.
+/// `0.75 mm²`, `18 AWG`: its own smallest size, else the one the defaults give it; empty for none.
 fn size_text(r: &PotentialSetting, by_default: &BTreeMap<String, Mm2>) -> String {
-    r.minimum_size.or_else(|| by_default.get(r.name.as_str()).copied()).map(|x| format!("{} mm\u{b2}", x.0)).unwrap_or_default()
+    let size = r.smallest_size.or_else(|| by_default.get(r.name.as_str()).copied().map(WireSize::Mm2));
+    size.map(|s| match s {
+        WireSize::Mm2(x) => format!("{} mm\u{b2}", x.0),
+        WireSize::Awg(_) => s.to_string(),
+    })
+    .unwrap_or_default()
 }
 
 fn yes_no(yes: bool) -> &'static str {
@@ -225,7 +243,7 @@ impl TableSource for PotentialsSource {
                 let text = amps_text(self.incoming.protected_at.filter(|_| r.follows_incoming));
                 return if text.is_empty() { dash() } else { Cell::Read { text, go: false } };
             }
-            FROM if r.supply.is_none() && is_earth(&r.name, r.kind) => return dash(),
+            FROM if r.supply.is_none() && !r.follows_incoming && r.kind == Some(PotentialKind::Earth) => return dash(),
             _ => {}
         }
         if !self.writable {
@@ -241,7 +259,7 @@ impl TableSource for PotentialsSource {
                 KIND => crate::text::label(&kind_shown(r)).to_string(),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
                 PROTECTED_AT => amps_text(r.protected_at),
-                MINIMUM_SIZE => size_text(r, &self.minimum_sizes),
+                SMALLEST_SIZE => size_text(r, &self.minimum_sizes),
                 DESCRIPTION => said(r),
                 _ => return Cell::Empty,
             };
@@ -258,7 +276,7 @@ impl TableSource for PotentialsSource {
             KIND => Cell::Input(kind_shown(r)),
             FED_BY => Cell::Input(r.fed_by.clone().unwrap_or_default()),
             PROTECTED_AT => Cell::Input(amps_text(r.protected_at)),
-            MINIMUM_SIZE => Cell::Input(size_text(r, &self.minimum_sizes)),
+            SMALLEST_SIZE => Cell::Input(size_text(r, &self.minimum_sizes)),
             DESCRIPTION => Cell::Input(said(r)),
             _ => Cell::Empty,
         }
@@ -333,7 +351,7 @@ fn columns() -> Vec<Column> {
     vec![
         Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(150.0)),
-        Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(110.0), KINDS),
+        Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(110.0), KIND_NAMES),
         Column::set(SUPPLY.0, en!("settings.potentials.supply"), Width::Initial(150.0)).retyped(),
         Column::choice(FROM.0, en!("settings.potentials.supply_from"), Width::Initial(120.0), FROMS),
         Column::set(PROTECTED_AT.0, en!("settings.potentials.protected_at"), Width::Initial(100.0)).retyped(),
@@ -342,7 +360,7 @@ fn columns() -> Vec<Column> {
         Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(110.0)),
         Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
         Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(70.0)),
-        Column::set(MINIMUM_SIZE.0, en!("settings.potentials.minimum_size"), Width::Initial(100.0)).retyped(),
+        Column::set(SMALLEST_SIZE.0, en!("settings.potentials.smallest_size"), Width::Initial(100.0)).retyped(),
         Column::read(LINE.0, en!("settings.potentials.line_drawn"), Width::Initial(100.0)),
         Column::read(END_NAMES.0, en!("settings.potentials.name_at_open_ends"), Width::Initial(130.0)),
         Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(120.0)),
@@ -365,9 +383,12 @@ fn param(r: &PotentialSetting) -> PotentialRowParam {
         kind: r.kind,
         fed_by: r.fed_by.clone(),
         protected_at: r.protected_at.map(|a| TextOrNumber::Text(amps_text(Some(a)))),
-        minimum_size: r.minimum_size.map(|x| TextOrNumber::Text(x.0.to_string())),
+        wire_type: r.wire_type.clone(),
+        colour: r.colour.as_ref().map(ToString::to_string),
+        smallest_size: r.smallest_size.map(|x| TextOrNumber::Text(x.to_string())),
+        look: r.look.clone(),
+        test_pulse: r.test_pulse.clone(),
         description: r.description.as_ref().map(ToString::to_string),
-        ..PotentialRowParam::default()
     }
 }
 
@@ -415,7 +436,7 @@ impl Potentials {
                     }
                 }
                 PROTECTED_AT => row.protected_at = (!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())),
-                MINIMUM_SIZE => row.minimum_size = (!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())),
+                SMALLEST_SIZE => row.smallest_size = (!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())),
                 FROM => {
                     let own = v == OWN;
                     if own && r.supply.is_none() {
@@ -436,10 +457,10 @@ impl Potentials {
                 }
                 KIND if v.is_empty() || v == KIND_BLANK => row.kind = None,
                 KIND => {
-                    use ecad_model::naming::words::Word;
-                    let k = ecad_model::connectivity::wiring::PotentialKind::parse(&v.to_lowercase());
-                    row.kind = Some(k.ok_or_else(|| AppError::refused(tr!("settings.potentials.kind_is_line_return_or_earth")))?);
-                    if is_earth(&r.name, row.kind) {
+                    let k = KINDS.iter().find(|(_, name)| name.eq_ignore_ascii_case(v)).map(|(k, _)| *k);
+                    row.kind = Some(k.ok_or_else(|| AppError::refused(tr!("settings.potentials.pick_a_kind")))?);
+                    // An earth is at 0 V, unless a person says that it follows the supply.
+                    if row.kind == Some(PotentialKind::Earth) && r.kind != row.kind {
                         row.follows_incoming = None;
                     }
                 }
@@ -562,10 +583,9 @@ impl Potentials {
         }
     }
 
-    /// What the potential just named is in a circuit: line, neutral, return or earth, or left blank, which counts as a line. The
+    /// What the potential just named is in a circuit: one of the kinds, or left blank, which counts as one that feeds. The
     /// one its name suggests has the focus, so Enter takes it; Esc adds nothing. Returns the line that adds it.
     fn ask_kind(&mut self, ui: &mut egui::Ui) -> Option<Ask> {
-        use ecad_model::connectivity::wiring::PotentialKind;
         let name = self.asking_kind.clone()?;
         let usual = usual_kind(&name);
         let focus = std::mem::take(&mut self.focus_kind);
@@ -573,15 +593,10 @@ impl Potentials {
         // Enter takes the answer that has the focus, else the one the name suggests (not the Enter that ended the name).
         let (enter, mut cancel) = ui.input(|i| (!focus && i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
         let mut focused = None;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ecad_widgets::prim::note(ui, &tr!("settings.potentials.what_is_it", name = name.clone()), ecad_widgets::prim::Tone::Neutral);
-            let answers = [
-                (Some(PotentialKind::Line), "line", tr!("settings.potentials.kind_line")),
-                (Some(PotentialKind::Neutral), "neutral", tr!("settings.potentials.kind_neutral")),
-                (Some(PotentialKind::Return), "return", tr!("settings.potentials.kind_return")),
-                (Some(PotentialKind::Earth), "earth", tr!("settings.potentials.kind_earth")),
-                (None, "blank", tr!("settings.potentials.leave_kind_blank")),
-            ];
+            let kinds = KINDS.map(|(k, name)| (Some(k), Word::word(k), crate::text::label(name)));
+            let answers = kinds.into_iter().chain([(None, "blank", tr!("settings.potentials.leave_kind_blank"))]);
             for (kind, word, label) in answers {
                 let r = ui.add(ecad_widgets::prim::Button::new(label).small());
                 ecad_widgets::prim::author_id(&r, &format!("{NEW_KIND}.{word}"));
@@ -607,7 +622,8 @@ impl Potentials {
             // The voltage the name says goes with the kind it says.
             let said = said_by(&name);
             let supply = said.supply.filter(|_| kind == said.kind).map(SupplyInput::Fields);
-            rows.push(PotentialRowParam { name, numbered: Some(true), kind, supply, ..PotentialRowParam::default() });
+            let follows_incoming = (said.follows_incoming && kind == said.kind).then_some(true);
+            rows.push(PotentialRowParam { name, numbered: Some(true), kind, supply, follows_incoming, ..PotentialRowParam::default() });
             Ok(())
         });
         match line {
@@ -858,7 +874,10 @@ impl App {
         let voltage = r.supply.map(|s| s.to_string()).unwrap_or_default();
         Some(Detail {
             title: r.name.to_string(),
-            subtitle: kind_line(tr!("wires.detail.potential"), &[&kind_word(r.kind), &voltage, &tr!("shell.wheel.n_wire", n = on.wires as u64)]),
+            subtitle: kind_line(
+                tr!("wires.detail.potential"),
+                &[r.kind.map_or("", |k| crate::text::label(kind_name(k))), &voltage, &tr!("shell.wheel.n_wire", n = on.wires as u64)],
+            ),
             about: on.id.map(ecad_electrical::checks::About::Potential).into_iter().collect(),
             group: true,
             sections: vec![

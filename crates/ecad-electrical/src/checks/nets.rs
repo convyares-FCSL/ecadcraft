@@ -217,12 +217,12 @@ pub(crate) fn potentials_fill(doc: &Document, names: &[String]) -> Fill {
     if ids.len() == names.len() { Fill::names(ids, text) } else { Fill::Text(text) }
 }
 
-/// Whether `potentials` have a line and a return or an earth.
+/// Whether `potentials` have one that feeds and a return or an earth.
 fn shorts(doc: &Document, potentials: &BTreeSet<PotentialId>) -> bool {
     use ecad_model::connectivity::wiring::PotentialKind as P;
     let w = &doc.settings().wiring;
     let kinds: BTreeSet<P> = potentials.iter().filter_map(|p| w.potential(&w.potential_name(*p))?.kind).collect();
-    kinds.contains(&P::Line) && kinds.iter().any(|k| k.goes_back() || *k == P::Earth)
+    kinds.iter().any(|k| k.feeds()) && kinds.iter().any(|k| k.goes_back() || *k == P::Earth)
 }
 
 /// The row of net `net`, whose wires or arrows (`by_arrow`) put neutral and earth on one conductor among `potentials`, at the

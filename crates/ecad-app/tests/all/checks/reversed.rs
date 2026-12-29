@@ -122,7 +122,7 @@ fn a_negative_line_takes_the_minus() {
             r.retain(|_, v| !v.is_null());
             r.entry("prefix").or_insert(json!(""));
         }
-        table.push(json!({"name": "NEG", "prefix": "NEG-", "kind": "line", "supply": supply}));
+        table.push(json!({"name": "NEG", "prefix": "NEG-", "kind": "dc_plus", "supply": supply}));
         d.run("wiresettings", json!({"potentials": rows}));
     };
     supply(&mut d, "-15 V DC");
@@ -147,8 +147,8 @@ fn between_two_lines_the_plus_belongs_on_the_higher_voltage() {
         r.entry("prefix").or_insert(json!(""));
     }
     table.as_array_mut().unwrap().extend([
-        json!({"name": "48V", "prefix": "48V-", "kind": "line", "supply": "48 V DC"}),
-        json!({"name": "AUX", "prefix": "AUX-", "kind": "line"}),
+        json!({"name": "48V", "prefix": "48V-", "kind": "dc_plus", "supply": "48 V DC"}),
+        json!({"name": "AUX", "prefix": "AUX-", "kind": "dc_plus"}),
     ]);
     d.run("wiresettings", json!({"potentials": table}));
     sensor(&mut d, "B91", 100.0, "48V", "24V");

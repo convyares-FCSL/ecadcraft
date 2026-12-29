@@ -39,7 +39,7 @@ pub mod reps;
 pub mod rules;
 pub mod starter_update;
 pub mod table_rows;
-use self::{catalogue::*, cells::*, graphics::*, groups::SymbolGroup, project::*, rules::*};
+use self::{catalogue::*, cells::*, graphics::*, project::*, rules::*};
 use ecad_model::geometry::units::Radians;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -47,7 +47,7 @@ use std::sync::OnceLock;
 use crate::CmdError;
 use ecad_model::{
     ConnectionPointDef, Definition, DefinitionId, DeviceGroup, DeviceType, Document, LibraryId, ObjectRef, Op, Origin, PartRole, PointKey, Primitive,
-    Pt, Subject, Word,
+    Pt, Subject, SymbolFamily, Word,
 };
 
 /// The library ID of the starter symbols.
@@ -740,7 +740,7 @@ pub struct Starter {
     /// Its fixed definition ID inside [`STARTER_LIBRARY`].
     pub id: DefinitionId,
     /// The group of its kind the symbol lists show it in; a search also finds it by the group's word.
-    pub group: SymbolGroup,
+    pub group: SymbolFamily,
     /// Its connection points that may stay unwired without an `Unconnected` check:
     /// spare connector pins, spare fuse outputs, a slot's supply points.
     pub quiet: Quiet,

@@ -158,6 +158,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                 heading: doc.connection_points().get(&old).and_then(|p| p.heading.clone()),
                 // Where it is printed on the front of the device it leaves says nothing of this one's.
                 seat: None,
+                test_pulse: doc.connection_points().get(&old).and_then(|p| p.test_pulse.clone()),
                 role: doc.connection_points().get(&old).and_then(|p| p.role),
             },
         });

@@ -2142,6 +2142,7 @@ fn hand_made_connectors_never_panic() {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });
@@ -2159,6 +2160,7 @@ fn hand_made_connectors_never_panic() {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         });

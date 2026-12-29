@@ -223,6 +223,7 @@ impl<'a> Redrawn<'a> {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             };
             self.ops.push(Op::AddConnectionPoint { id: t, connection_point });
