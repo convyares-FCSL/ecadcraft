@@ -120,32 +120,16 @@ fn every_group_has_a_flyout_with_its_items_and_none_is_greyed() {
     let dir = temp("flyouts");
     let mut h = window(None);
     demo(&mut h, dir.path());
-    // Every ribbon group of a schematic page that holds tool groups lists their items under its caption.
-    use ecad_app::commands::ribbon::{self, PageType};
-    use ecad_app::shell::{Tab, Workspace};
-    for g in ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic).iter().filter(|g| !g.tools.is_empty()) {
-        h.get_by_label(&ecad_app::shell::ribbon::group_name(g)).click();
-        h.run_steps(3);
-        // A tool that is a button of its own is on the ribbon; the others are in the list.
-        for a in g.tools.iter().flat_map(|tg| tg.tools()).filter(|a| !g.buttons.iter().any(|b| b.run == ribbon::Run::Action(a.id))) {
-            assert!(h.query_all_by_label(a.label).count() >= 1, "{} lists {}", g.caption, a.label);
-        }
-        h.key_press(eframe::egui::Key::Escape);
-        h.run_steps(2);
-    }
-    // The outline's tool starts from its group; the Terminal manager link opens Terminals.
-    let group = |caption: &str| {
-        let g = ribbon::groups(Workspace::Draw, Tab::Page, PageType::Schematic).iter().find(|g| g.caption == caption).unwrap();
-        ecad_app::shell::ribbon::group_name(g)
-    };
-    h.get_by_label(&group("Annotate")).click();
+    // The outline's tool starts from its tab; Terminal manager opens Terminals.
+    use ecad_app::shell::Tab;
+    h.state_mut().shell.state.set_tab(Tab::Annotate);
     h.run_steps(3);
-    h.get_by_label("Device or PLC outline").click();
+    h.get_by_label("Outline").click();
     h.run_steps(2);
     assert_eq!(running(&h).as_deref(), Some("deviceoutline"));
     h.key_press(eframe::egui::Key::Escape);
     h.run_steps(2);
-    h.get_by_label(&group("Place")).click();
+    h.state_mut().shell.state.set_tab(Tab::Place);
     h.run_steps(3);
     h.get_by_label("Terminal manager").click();
     h.run_steps(3);
@@ -493,18 +477,14 @@ fn screenshots_of_the_flyouts_the_picker_the_connector_builder_and_the_wheel() {
         let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
 
-    // 1.09 and 1.10: the lists of the ribbon groups holding Location and Terminal.
-    for (caption, name) in [("Annotate", "uiv3-C-1.09-ours.png"), ("Place", "uiv3-C-1.10-ours.png")] {
-        let g = ecad_app::commands::ribbon::groups(ecad_app::shell::Workspace::Draw, ecad_app::shell::Tab::Page, Default::default())
-            .iter()
-            .find(|g| g.caption == caption)
-            .unwrap();
-        h.get_by_label(&ecad_app::shell::ribbon::group_name(g)).click();
+    // 1.09 and 1.10: the ribbon's tabs holding Location and Terminal.
+    for (tab, name) in [(ecad_app::shell::Tab::Annotate, "uiv3-C-1.09-ours.png"), (ecad_app::shell::Tab::Place, "uiv3-C-1.10-ours.png")] {
+        h.state_mut().shell.state.set_tab(tab);
         h.run_steps(3);
         shot(&h, name);
-        h.key_press(eframe::egui::Key::Escape);
-        h.run_steps(2);
     }
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Page);
+    h.run_steps(3);
 
     // 1.11 and 1.12: placing a contactor coil, the picker folded and then open.
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Coil)).unwrap();
@@ -702,6 +682,8 @@ fn draw_a_jumper_bar_runs_jumper_and_bridge_runs_bridge() {
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
     // Chosen from the ribbon, Bridge becomes Wire's last-used tool: Wire lights.
+    h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Wire);
+    h.run_steps(2);
     h.get_by_label("Bridge (B)").click();
     h.run_steps(2);
     assert_eq!(running(&h).as_deref(), Some("bridge"));

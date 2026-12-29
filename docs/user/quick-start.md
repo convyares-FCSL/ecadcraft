@@ -21,8 +21,9 @@ motor control panel ([how to write it](#install-and-run)), with **Open projectâ€
   actions, and at the right agent access, the light and dark switch, **Settings** and **?** (help).
 - **Ribbon:** at its left the **Workspace** tile: click it to change between **Draw**, **Devices**, **Terminals**, **PLC**,
   **Wiring**, **Panels**, **Calculations**, **Library** and **Release** (Ctrl+1 to Ctrl+9). Beside it are the workspace's
-  tabs, in Draw **Schematic**, **Pages**, **Check** and **View**, and the buttons of the open tab in named groups. A group
-  name with a small arrow opens a panel with the rest of the group.
+  tabs, and the buttons of the open tab in named groups. In Draw **Home** has what you use all day, and **Place**, **Wire**,
+  **Cable**, **Number**, **Modify** and **Annotate** have everything of their kind; then **Pages**, **Check** and **View**.
+  A group name with a small arrow opens a panel with the rest of the group.
 - **Left of the page:** the **Browser** (the pages), **Devices**, **Symbol library** and **History** panels.
 - **Right of the page:** the **Page**, **Device**, **Symbol** and **Checks** panels, about what is selected. A click on a
   panel's header opens or closes it. `]` folds the panels on the right, `[` those on the left.
@@ -35,7 +36,7 @@ motor control panel ([how to write it](#install-and-run)), with **Open projectâ€
 
 ![The symbol picker with coil typed in it](../images/guides/quick-start-picker.png)
 
-1. **Place a coil.** Press **Device** on the ribbon (Draw â–¸ Schematic â–¸ Place), or **A**. The picker opens at the top left.
+1. **Place a coil.** Press **Device** on the ribbon (Draw â–¸ Home), or **A**. The picker opens at the top left.
    Type `coil` and click the **Contactor / relay coil** tile. The picker folds to a small box that says `as -K01`. Click on
    the page to place it; press Esc when done, or each further click places another.
 2. **Place a contact of the same device.** Press **Device** again, type `no` and click the **NO contact** tile: it would be

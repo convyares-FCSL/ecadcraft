@@ -82,6 +82,17 @@ pub(crate) fn ribbon(h: &mut H, label: &str) {
     h.run_steps(6);
 }
 
+/// A click on the ribbon's button `label` on Draw's tab `tab`.
+pub(crate) fn on_tab(h: &mut H, tab: ecad_app::shell::Tab, label: &str) {
+    h.state_mut().shell.state.set_tab(tab);
+    h.run_steps(3);
+    let ribbon = h.state().shell.slots.expect("laid out").ribbon;
+    let named = |l: String| l.split(" (").next() == Some(label);
+    let here = |n: &egui_kittest::Node<'_>| ribbon.contains(n.rect().center()) && n.accesskit_node().label().is_some_and(named);
+    h.query_all_by_role(Role::Button).find(here).unwrap_or_else(|| panic!("{tab:?} ▸ {label}")).click();
+    h.run_steps(6);
+}
+
 /// A click on `label` in the panel of the ribbon's group `group`.
 pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
     h.state_mut().ribbon.open = Some(group);

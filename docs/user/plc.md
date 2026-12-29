@@ -215,7 +215,7 @@ them. A relay output is a make contact between its terminal and its common; outp
 it. A cell outside any box (turned 90°, or with the frame hidden) draws its own share. A slot body is one power cell with `L+` and `M`;
 placed at the end of the cells it closes the box.
 
-- **Channel…** (in the panel under Draw ▸ Schematic ▸ **Place**) places channels as a fence: a line across wires puts the
+- **Channel…** (Draw ▸ Place) places channels as a fence: a line across wires puts the
   slot's next channels on them, those wired like the first of them. A cell with N points takes N consecutive wires crossed, one per point, when
   they are 20 mm apart; otherwise each wire gets a cell of its own, landed on its signal
   point (its first: `C` for IO-Link), or on the point named with `point`. A new slot takes the `signal` its
@@ -417,7 +417,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ## PLC pages and lists
 
-- **Make its page** (on a tile, or **Detail page…** in the panel under Draw ▸ Schematic ▸ **Place**): a new page after the node's last
+- **Make its page** (on a tile, or **Detail page** in Draw ▸ Place): a new page after the node's last
   slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. See
   [How a slot stands on its page](#how-a-slot-stands-on-its-page). A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.

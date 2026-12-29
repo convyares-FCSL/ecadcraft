@@ -90,7 +90,7 @@ symbol. A cable shows the same editor as Wiring ▸ Cables.
 
 Project values are not in the panel: they are in **Settings** (**File ▸ Settings**, or the gear in the title bar):
 
-- **Project info** (Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
+- **Project info** (Draw ▸ Pages ▸ **Project info**, or Settings ▸ **Project info**): Name, Project title, Project number, Drawing number, Customer, Site, Company, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
 - **Topic pages** (Settings ▸ **Sheet and frame**, **Tags and numbering**, **References and contacts**, **Wires and

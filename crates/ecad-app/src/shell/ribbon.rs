@@ -4,7 +4,7 @@
 //!
 //! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
 //!   headings, each with what it is for and its key (Ctrl+1 to Ctrl+9).
-//! - **Tabs:** the workspace's tabs; in Draw the first one is named after the open page's type.
+//! - **Tabs:** the workspace's tabs; on a report page Draw has one tab, Report, in place of those that draw.
 //! - **Buttons** show their icon, their label and their key cap. A button that cannot run now stays in
 //!   place, greyed, and its hover says why. What is not built is not shown.
 //! - **Captions** open the group's panel: what is not in its row, and the tools of the tool groups it
@@ -38,7 +38,7 @@ const TOOLS_ONE_ROW_H: f32 = 32.0;
 /// The search field's width and its key cap's.
 const SEARCH_W: f32 = 300.0;
 /// The switcher's width and a row's height.
-const SWITCHER_W: f32 = 460.0;
+const SWITCHER_W: f32 = 500.0;
 const SWITCHER_ROW: f32 = 60.0;
 /// The small tile a workspace's icon sits in.
 const SWITCHER_ICON: f32 = 34.0;
@@ -313,7 +313,18 @@ fn switcher(ui: &mut egui::Ui, tile: Rect, current: Workspace, open: &mut bool, 
 fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType, asks: &mut Vec<Ask>) -> f32 {
     let mut x = row.left() + space::S;
     let y = row.center().y + space::XXS;
-    for tab in w.tabs() {
+    // A report page shows its own tab while the one chosen is for drawing, which comes back with the next page drawn.
+    let report = w == Workspace::Draw && page == PageType::Report;
+    let current = if report && current.draws() { Tab::Page } else { current };
+    let mut after_drawing = false;
+    for tab in w.tabs().iter().filter(|t| !report || **t == Tab::Page || !t.draws()) {
+        // A rule stands between the tabs that draw and the rest.
+        if std::mem::replace(&mut after_drawing, tab.draws()) && !tab.draws() {
+            x += space::S;
+            let rule = egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line));
+            ui.painter().vline(x, egui::Rangef::new(y - space::S, y + space::S), rule);
+            x += space::S;
+        }
         let text = tab_label(*tab, w, page);
         let widget = ecad_widgets::ribbon::RibbonTab::new(text, *tab == current);
         let width = widget.width(ui);
@@ -326,10 +337,10 @@ fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType
     x + space::M
 }
 
-/// A tab's name: Draw's first tab is the page type's.
+/// A tab's name: Draw's first tab is Report on a report page.
 pub(crate) fn tab_label(tab: Tab, w: Workspace, page: PageType) -> &'static str {
     match (w, tab) {
-        (Workspace::Draw, Tab::Page) => page.tab_label(),
+        (Workspace::Draw, Tab::Page) if page == PageType::Report => tr!("reports.list.report"),
         _ => tab.label(),
     }
 }
@@ -739,7 +750,7 @@ fn caption_button(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, shown: Sho
     if resp.clicked() {
         t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
     }
-    if t.ribbon.open == Some(g.caption) {
+    if has_list && t.ribbon.open == Some(g.caption) {
         group_list(t, ui, r, g, shown, asks);
     }
 }
@@ -806,7 +817,7 @@ pub fn group_name(g: &Group) -> String {
 
 /// Whether `g` has more than the row shows of it.
 fn has_panel(g: &Group, shown: Shown) -> bool {
-    g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || b.run.more().is_some()) || !other_tools(g).is_empty()
+    g.buttons.iter().any(|b| !is_on_ribbon(b, shown) || (g.adds_more && b.run.more().is_some())) || !other_tools(g).is_empty()
 }
 
 /// The tools of the tool groups `g` lists that are not among its buttons.
@@ -853,7 +864,8 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, shown: Shown,
         let tool = |a: &actions::Action| b.run == Run::Action(a.id);
         g.buttons.iter().any(|x| x.run == b.run) || g.tools.iter().any(|tg| tg.tools().into_iter().chain(tg.link()).any(tool))
     };
-    let more = |b: &Button| b.run.more().map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
+    let more =
+        |b: &Button| b.run.more().filter(|_| g.adds_more).map(|m| m.group(last).buttons).unwrap_or_default().iter().copied().filter(|x| !listed(x));
     let buttons = g.buttons.iter().flat_map(|b| (!is_on_ribbon(b, shown)).then_some(*b).into_iter().chain(more(b)));
     let rows: Vec<(Button, Result<(), Greyed>, bool)> = buttons.map(|b| (b, enabled(t, &b), lit(t, &b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = other_tools(g).into_iter().map(|a| (a, action_enabled(t, a))).collect();
@@ -960,7 +972,6 @@ impl App {
                     PageType::Report
                 }
                 _ => match ecad_electrical::styles::page::type_of(doc, page) {
-                    ecad_model::StyleRef::Builtin(w) if w == "singleline" => PageType::SingleLine,
                     ecad_model::StyleRef::Builtin(w) if w == ecad_electrical::styles::page::REPORT => PageType::Report,
                     _ => PageType::Schematic,
                 },
@@ -992,6 +1003,7 @@ impl App {
             | ShellRun::Filters
             | ShellRun::Show(_)
             | ShellRun::SheetSettings
+            | ShellRun::ProjectInfo
             | ShellRun::TitleBlocks
             | ShellRun::Calculations(_)
             | ShellRun::TableExport(_) => need(open),
@@ -1323,6 +1335,7 @@ impl App {
                     self.plc_ribbon(a);
                 }
                 ShellRun::SheetSettings => self.open_settings(crate::settings::Section::Sheet),
+                ShellRun::ProjectInfo => self.open_settings(crate::settings::Section::Project),
                 ShellRun::TitleBlocks => {
                     self.set_workspace(Workspace::Library);
                     self.shell.state.set_tab(Tab::TitleBlocks);
@@ -1373,10 +1386,13 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
 
 /// Run the ribbon button of the tab shown whose key was pressed this frame: the keys that belong to a button
 /// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
-/// only while the pointer is over the page or the title bar, as every tool letter does.
+/// only while the pointer is over the page or the title bar, as every tool letter does. The keys of all of Draw's drawing
+/// tabs work on each of them.
 pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
-    let groups = groups_now(t);
-    for b in groups.iter().flat_map(|g| g.buttons.iter()) {
+    let own = [groups_now(t)];
+    let page = t.ribbon_page_type();
+    let tabs = ribbon::keyed(t.shell.state.workspace, t.shell.state.tab(), page).unwrap_or(&own);
+    for b in tabs.iter().copied().flatten().flat_map(|g| g.buttons.iter()) {
         let Some(id) = b.key.filter(|id| crate::shell::keymap::entry(id).is_some_and(|e| e.ribbon)) else { continue };
         let plain = crate::shell::keymap::first(id).is_some_and(|c| c.typed_letter().is_some());
         if plain && !over_main {
@@ -1408,7 +1424,7 @@ mod tests {
         let mut look = |ui: &mut egui::Ui| {
             let mut tabs: Vec<(String, &'static [Group])> = Vec::new();
             for (w, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
-                for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                for page in [PageType::Schematic, PageType::Report, PageType::Panel] {
                     tabs.push((format!("{w:?} {tab:?} {page:?}"), ribbon::groups(w, tab, page)));
                 }
             }
@@ -1457,7 +1473,7 @@ mod tests {
                 let slots = crate::shell::layout::layout(window, &ShellState::default());
                 let room = card_in(slots.ribbon).width() - 2.0 * space::S;
                 for (workspace, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
-                    for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                    for page in [PageType::Schematic, PageType::Report, PageType::Panel] {
                         let groups = ribbon::groups(workspace, tab, page);
                         let shown = fitted(ui, groups, room, slots.one_row);
                         let width = |i: usize, s: Shown| group_width(ui, &groups[i], s, slots.one_row);

@@ -145,11 +145,13 @@ impl Workspace {
         Workspace::ALL.get(i).copied()
     }
 
-    /// Its ribbon tabs, in order; every workspace ends with View. Draw's first tab is the open
-    /// page's type ([`Tab::Page`]).
+    /// Its ribbon tabs, in order; every workspace ends with View. A report page in Draw has none of
+    /// the tabs that draw ([`Tab::draws`]).
     pub fn tabs(self) -> &'static [Tab] {
         match self {
-            Workspace::Draw => &[Tab::Page, Tab::Pages, Tab::Check, Tab::View],
+            Workspace::Draw => {
+                &[Tab::Page, Tab::Place, Tab::Wire, Tab::Cable, Tab::Number, Tab::Modify, Tab::Annotate, Tab::Pages, Tab::Check, Tab::View]
+            }
             Workspace::Panels => &[Tab::PanelsManager, Tab::Layout, Tab::ThreeD, Tab::View],
             Workspace::Devices => &[Tab::Devices, Tab::PartsList, Tab::Structure, Tab::View],
             Workspace::Terminals => &[Tab::Strips, Tab::TerminalList, Tab::Connectors, Tab::View],
@@ -180,9 +182,15 @@ impl Workspace {
 /// A ribbon tab. Which workspace shows it is [`Workspace::tabs`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Tab {
-    /// Draw's first tab, named after the open page's type (Schematic, Single-line, Report).
+    /// Draw's first tab: Home, with what is used all day, or Report on a report page.
     #[default]
     Page,
+    Place,
+    Wire,
+    Cable,
+    Number,
+    Modify,
+    Annotate,
     Pages,
     Check,
     View,
@@ -220,10 +228,21 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// Its name on the ribbon (Draw's first tab is named by the page: [`crate::shell::ribbon`]).
+    /// Whether it is one of Draw's tabs for drawing, which a report page has none of.
+    pub fn draws(self) -> bool {
+        matches!(self, Tab::Page | Tab::Place | Tab::Wire | Tab::Cable | Tab::Number | Tab::Modify | Tab::Annotate)
+    }
+
+    /// Its name on the ribbon (Draw's first tab has another on a report page: [`crate::shell::ribbon`]).
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Page => tr!("terminal_strips.detail.schematic"),
+            Tab::Page => tr!("shell.title_bar.home"),
+            Tab::Place => tr!("library.browser.place"),
+            Tab::Wire => tr!("cables.list.wire"),
+            Tab::Cable => tr!("cables.list.cable"),
+            Tab::Number => tr!("wires.detail.number"),
+            Tab::Modify => tr!("shell.ribbon.modify"),
+            Tab::Annotate => tr!("shell.ribbon.annotate"),
             Tab::Pages => tr!("developer.debugger.pages"),
             Tab::Check => tr!("shell.workspace.check"),
             Tab::View => tr!("developer.debugger.view"),
