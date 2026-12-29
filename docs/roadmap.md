@@ -200,7 +200,7 @@ as large ones. Each fault gets a failing test before it is mended.
 | UI-52 W | The small menus of the ribbon are as wide as what is in them | Built ([how](user/drawing.md#the-ribbons-tools)) | Owner |
 | UI-61 W | The right panel is headed by what it shows, or by nothing | Built ([how](user/workspace.md#the-lists)) | Owner |
 | UI-40 W | One standard question, **Are you sure?** with **Yes** and **No**, before any command that changes a lot at once. **Renumber pages** and deleting pages are the first to ask it; others join as they are found | Built ([how](user/pages.md#add-rename-number-and-move-pages)) | Owner |
-| UI-73 | The wheel of an empty place on a page has **Print…** | Print… and Paste have the same place on it, so Print… never shows | Building TOOL-30 |
+| UI-73 W | The wheel of an empty place on a page has **Print…** | Built: Print… is at the left and Paste stays at the top left; a test holds that no two entries of a wheel share a place | Building TOOL-30 |
 | UI-62 W | The notice on Home about projects with no file yet names them, opens or lets go of each, and can be closed | Built ([how](user/projects.md#recent)) | Owner |
 | UI-66 W | A panel at the right opens at the first click on its head, and a check picked in a list is shown there | Built ([how](user/checks.md#where-to-see-them)). Heads that do nothing after a start were found beside a list in a narrow window, and mended; on a page it could not be made to happen, so it is looked for again in the next trial | Use |
 | PAN-44 W | **Panels ▸ Panels** shows all its rows, and a narrow side's title never runs over the text beside it | Built ([how](user/panel-layout.md#panels--panels)) | Owner |

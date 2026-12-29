@@ -148,7 +148,7 @@ are `setdefault` with `print.draft`, `print.draft_text` and `print.date`, and a 
 
 ## Print on paper
 
-**Print…** in the **File** menu, **Ctrl+P** and **Print** in Publish open one
+**Print…** in the **File** menu or on the wheel of an empty place on a page, **Ctrl+P** and **Print** in Publish open one
 window:
 
 - **Pages**: the page in front (a report's sheet by itself), the pages ticked in Publish, the whole book, or an output set.

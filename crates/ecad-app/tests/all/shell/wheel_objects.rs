@@ -493,6 +493,19 @@ fn add_to_cable_asks_for_a_tag() {
     h.state_mut().cad.session.set_selection(Vec::new());
     assert!(h.state_mut().run_action(a, None, None).is_err(), "no wire is picked");
 }
+/// An empty place on a page (docs/user/drawing.md, "The wheel"): **Print…** and **Paste** each have a place,
+/// and Print… opens Print on that page.
+#[test]
+fn an_empty_place_has_print_and_paste() {
+    let (_tmp, mut h, _) = demo("wheel-empty");
+    new_page(&mut h);
+    let target = at(&mut h, 200.0, 150.0);
+    assert_eq!(target.kind, ObjectKind::EmptyPage);
+    let names: Vec<&str> = slots(&mut h, &target).into_iter().map(|s| s.0).collect();
+    assert_eq!(names, ["Rename", "New page", "", "Show page in Pages", "Page properties", "", "Print…", "Paste"]);
+    act(&mut h, "page.print", &target);
+    assert!(h.state().dialogs.print.is_some(), "Print is open");
+}
 
 /// Every object's wheel on the demo opens at a right-click; `ECAD_TESTER_SHOTS` takes the picture of each, and where its
 /// middle is beside it.
@@ -546,6 +559,7 @@ fn the_wheel_of_every_object_opens() {
         "typed-text",
         "location-box",
         "jumper-bar",
+        "empty-place",
     ];
     let called = |d: &ecad_model::Document, t: &Target| -> Option<&'static str> {
         use ecad_model::objects::panel::PanelItemKind;
@@ -571,6 +585,7 @@ fn the_wheel_of_every_object_opens() {
                 _ => return None,
             },
             ObjectKind::WireEnd => "wire-end",
+            ObjectKind::EmptyPage => "empty-place",
             _ => return None,
         })
     };
