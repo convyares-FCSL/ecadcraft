@@ -1,0 +1,335 @@
+//! Running a test, and what comes of it.
+//!
+//! # Semantics
+//! - Steps that need no time are done at once; a wait and a check with a time let the circuit go on, at most 5 ms between two looks.
+//! - Every notice that comes up is kept, also one that is gone by the end. One that a check asked for (tripped, broken) is not
+//!   listed, and none of them fails the test by itself.
+//! - The test can be followed on the screen by [`Runner::advance`] and gives the same result as [`Runner::run_to_end`].
+
+use std::collections::BTreeMap;
+
+use ecad_model::WireId;
+use serde::{Deserialize, Serialize};
+
+use super::super::model::{Circuit, Figures, Names, Part, Thing};
+use super::super::run::{About, Act, Notice, Refused, Run, State, What};
+use super::looks::{Seen, look};
+use super::plan::{Planned, plan};
+use super::{Expect, Is, Refusal, Script, each};
+
+/// The most time a test may take in [`Runner::run_to_end`], in milliseconds of its own time: ten minutes.
+pub const LIMIT_MS: u64 = 600_000;
+/// The longest time between two looks.
+const LOOK_MS: u32 = 5;
+
+/// A test being run.
+#[derive(Debug, Clone)]
+pub struct Runner {
+    script: Script,
+    planned: Vec<Planned>,
+    run: Run,
+    called: Called,
+    limit_ms: u64,
+    /// How many steps are done, over all its repeats.
+    done: usize,
+    failed: bool,
+    began_ms: u64,
+    /// Since when the check has been true.
+    true_since: Option<u64>,
+    results: Vec<StepResult>,
+    told: Vec<Notice>,
+}
+
+/// Why a step failed.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+enum Failure {
+    #[error(transparent)]
+    Refused(#[from] Refused),
+    #[error("expected that it {expect}, found {found}")]
+    NotSo { expect: Expect, found: String },
+    #[error("expected that it {expect}, found {found} after {within_ms} ms")]
+    NotInTime { expect: Expect, found: String, within_ms: u32 },
+    #[error("expected that it {expect} for {for_ms} ms, found {found} after {after_ms} ms")]
+    DidNotStay { expect: Expect, for_ms: u32, found: String, after_ms: u64 },
+    #[error("stopped: a test may take {seconds} s, and this one takes longer")]
+    TooLong { seconds: f64 },
+}
+
+/// The names of what a notice can be about.
+#[derive(Debug, Clone)]
+struct Called {
+    parts: Vec<String>,
+    wires: BTreeMap<WireId, String>,
+    mains: Vec<String>,
+}
+
+/// What came of a test.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outcome {
+    pub format: OutcomeFormat,
+    pub test: String,
+    /// Every step was done and every check was true.
+    pub passed: bool,
+    /// Of the circuit's own time.
+    pub took_ms: u64,
+    /// The steps in order, of a repeated test once for each time.
+    pub steps: Vec<StepResult>,
+    /// What went wrong in the circuit without a check asking for it.
+    pub notices: Vec<Told>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutcomeFormat {
+    #[serde(rename = "ecad-test-result/1")]
+    One,
+}
+
+/// What came of a step. One that was not run has no time and is neither good nor bad.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepResult {
+    /// As a sentence.
+    pub step: String,
+    /// When it was over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ok: Option<bool>,
+    /// What was expected and what was found instead, or that it was not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<String>,
+}
+
+/// A notice that came up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Told {
+    pub at_ms: u64,
+    pub about: String,
+    pub what: String,
+}
+
+impl Called {
+    fn new(circuit: &Circuit, names: &dyn Names) -> Called {
+        Called {
+            parts: (0..circuit.devices.len()).map(|i| names.name(Thing::Part(Part(i)))).collect(),
+            wires: circuit.wires.iter().map(|w| (w.id, names.name(Thing::Wire(w.id)))).collect(),
+            mains: (0..circuit.mains.len()).map(|i| names.name(Thing::Mains(i))).collect(),
+        }
+    }
+
+    fn of(&self, about: About) -> String {
+        let name = match about {
+            About::Device(part) => self.parts.get(part.0),
+            About::Wire(id) => self.wires.get(&id),
+            About::Mains(mains) => self.mains.get(mains),
+        };
+        name.cloned().unwrap_or_default()
+    }
+}
+
+impl Runner {
+    /// A test ready to run on a circuit as drawn.
+    ///
+    /// # Errors
+    /// [`Refusal`] with every step that names nothing or does not fit what it names.
+    pub fn new(circuit: &Circuit, figures: Figures, script: Script, names: &dyn Names) -> Result<Runner, Refusal> {
+        script.may_repeat()?;
+        let run = Run::new(circuit.clone(), figures);
+        let planned = each(&script.steps, |step| plan(step, &run, names))?;
+        let mut runner = Runner {
+            script,
+            planned,
+            run,
+            called: Called::new(circuit, names),
+            limit_ms: LIMIT_MS,
+            done: 0,
+            failed: false,
+            began_ms: 0,
+            true_since: None,
+            results: Vec::new(),
+            told: Vec::new(),
+        };
+        runner.listen();
+        Ok(runner)
+    }
+
+    /// With another limit than [`LIMIT_MS`].
+    #[must_use]
+    pub fn with_limit(mut self, limit_ms: u64) -> Runner {
+        self.limit_ms = limit_ms;
+        self
+    }
+
+    /// The circuit as it stands.
+    pub fn run(&self) -> &Run {
+        &self.run
+    }
+
+    /// The step it is at, by its place in the script. `None`: it is over.
+    pub fn at_step(&self) -> Option<usize> {
+        if self.is_over() { None } else { self.done.checked_rem(self.planned.len()) }
+    }
+
+    /// Whether every step is done or one failed.
+    pub fn is_over(&self) -> bool {
+        self.failed || self.done >= self.all()
+    }
+
+    /// Lets so much time pass, and does the steps that come up. Once it is over, no time passes any more.
+    pub fn advance(&mut self, ms: u32) {
+        let mut left = ms;
+        loop {
+            while !self.is_over() && self.step() {}
+            if left == 0 || self.is_over() {
+                return;
+            }
+            let pass = left.min(LOOK_MS).min(self.still_ms());
+            self.run.advance(pass);
+            self.listen();
+            left -= pass;
+        }
+    }
+
+    /// Runs the rest of it. A test that takes longer than its limit is stopped there, and fails.
+    pub fn run_to_end(&mut self) -> Outcome {
+        while !self.is_over() {
+            let left = self.limit_ms.saturating_sub(self.run.now_ms());
+            if left == 0 {
+                self.advance(0);
+                if !self.is_over() {
+                    self.over(Err(Failure::TooLong { seconds: self.limit_ms as f64 / 1_000.0 }));
+                }
+                break;
+            }
+            self.advance(u32::try_from(left).unwrap_or(u32::MAX).min(1_000));
+        }
+        self.outcome()
+    }
+
+    /// What came of it so far.
+    pub fn outcome(&self) -> Outcome {
+        let not_run = |step: usize| StepResult {
+            step: self.script.steps.get(step % self.planned.len().max(1)).map(ToString::to_string).unwrap_or_default(),
+            at_ms: None,
+            ok: None,
+            found: Some("not run".to_string()),
+        };
+        let mut steps = self.results.clone();
+        steps.extend((self.results.len()..self.all()).map(not_run));
+        let told = self.told.iter().filter(|n| !self.is_asked_for(n));
+        Outcome {
+            format: OutcomeFormat::One,
+            test: self.script.test.clone(),
+            passed: !self.failed && self.is_over(),
+            took_ms: self.run.now_ms(),
+            steps,
+            notices: told.map(|n| Told { at_ms: n.at_ms, about: self.called.of(n.about), what: n.what.to_string() }).collect(),
+        }
+    }
+
+    /// How many steps there are with every repeat.
+    fn all(&self) -> usize {
+        self.planned.len() * self.script.repeat as usize
+    }
+
+    fn now(&self) -> Option<Planned> {
+        self.planned.get(self.done.checked_rem(self.planned.len())?).copied()
+    }
+
+    /// Does the step it is at, if it needs no more time. Whether it is over.
+    fn step(&mut self) -> bool {
+        let Some(planned) = self.now() else { return false };
+        let ran = self.run.now_ms() - self.began_ms;
+        let over = match planned {
+            Planned::Act(act) => self.act(act),
+            Planned::Put { device, on } => {
+                if self.run.state(device) == Some(if on { State::On } else { State::Off }) {
+                    Ok(())
+                } else {
+                    self.act(Act::Press(device))
+                }
+            }
+            Planned::Wait { ms } => {
+                if ran < u64::from(ms) {
+                    return false;
+                }
+                Ok(())
+            }
+            Planned::Look { thing, expect, within_ms, for_ms } => {
+                let Seen { holds, found } = look(&self.run, thing, expect);
+                let now = self.run.now_ms();
+                match (holds, self.true_since) {
+                    (true, since) => {
+                        let since = *self.true_since.insert(since.unwrap_or(now));
+                        if now - since < u64::from(for_ms) {
+                            return false;
+                        }
+                        Ok(())
+                    }
+                    (false, Some(since)) => Err(Failure::DidNotStay { expect, for_ms, found, after_ms: now - since }),
+                    (false, None) if ran < u64::from(within_ms) => return false,
+                    (false, None) if within_ms > 0 => Err(Failure::NotInTime { expect, found, within_ms }),
+                    (false, None) => Err(Failure::NotSo { expect, found }),
+                }
+            }
+        };
+        self.over(over);
+        true
+    }
+
+    fn act(&mut self, act: Act) -> Result<(), Failure> {
+        Ok(self.run.act(act)?)
+    }
+
+    /// The step it is at is over.
+    fn over(&mut self, how: Result<(), Failure>) {
+        self.listen();
+        let step = self.done.checked_rem(self.planned.len()).and_then(|i| self.script.steps.get(i));
+        self.failed = how.is_err();
+        self.results.push(StepResult {
+            step: step.map(ToString::to_string).unwrap_or_default(),
+            at_ms: Some(self.run.now_ms()),
+            ok: Some(how.is_ok()),
+            found: how.err().map(|failure| failure.to_string()),
+        });
+        self.done += 1;
+        self.began_ms = self.run.now_ms();
+        self.true_since = None;
+    }
+
+    /// How long the step it is at can still take, at least 1 ms.
+    fn still_ms(&self) -> u32 {
+        let (since, ms) = match self.now() {
+            Some(Planned::Wait { ms }) => (self.began_ms, ms),
+            Some(Planned::Look { within_ms, for_ms, .. }) => self.true_since.map_or((self.began_ms, within_ms), |since| (since, for_ms)),
+            Some(Planned::Act(_) | Planned::Put { .. }) | None => (self.began_ms, 0),
+        };
+        let ran = u32::try_from(self.run.now_ms() - since).unwrap_or(u32::MAX);
+        ms.saturating_sub(ran).max(1)
+    }
+
+    /// Keeps the notices that are new.
+    fn listen(&mut self) {
+        for notice in self.run.notices() {
+            let known = self.told.iter().rev().any(|n| n.at_ms == notice.at_ms && n.about == notice.about && n.what.is_like(&notice.what));
+            if !known {
+                self.told.push(*notice);
+            }
+        }
+    }
+
+    /// Whether a check that was made expects this very thing.
+    fn is_asked_for(&self, notice: &Notice) -> bool {
+        self.planned.iter().take(self.done).any(|planned| {
+            let Planned::Look { thing: Thing::Part(part), expect: Expect::Is(is), .. } = planned else { return false };
+            let expected = match is {
+                Is::Tripped => matches!(notice.what, What::Tripped(_) | What::Overloaded { .. } | What::Shorted { .. }),
+                Is::Broken => matches!(notice.what, What::Broken { .. }),
+                Is::On | Is::Off | Is::Jammed | Is::Forward | Is::Backward | Is::NoNotice => false,
+            };
+            expected && notice.about == About::Device(*part)
+        })
+    }
+}

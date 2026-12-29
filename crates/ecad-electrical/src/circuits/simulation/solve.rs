@@ -6,7 +6,8 @@
 //!   huge current but never an endless one.
 //! - Each part of the circuit that hangs together has one point at 0 V: the return of a mains in it, else the minus of a supply
 //!   in it. With no live source in it, it is dead.
-//! - A load over three phases is three equal loads in delta, each line of it drawing its current at its voltage.
+//! - A load over three phases is three equal loads in delta, each line of it drawing its current at its voltage. One with six ends is
+//!   the same three, each between its own two ends, wherever those are joined.
 //! - A load whose current or voltage is not known counts as one watt. What carries that current too is then not
 //!   [complete](Current::complete): it carries at least that much.
 //! - The electronics of a sensor, a safety relay or a PLC card are a load where they are fed, and so is each input of a card.
@@ -188,6 +189,11 @@ impl Solution {
         self.volts(point).size() >= CLEAR_VOLTS
     }
 
+    /// The node of a point: the same for all that wires, joins and closed ways alone join.
+    pub(super) fn node(&self, point: Point) -> Option<usize> {
+        self.nodes.get(point).copied()
+    }
+
     /// Which live part of the circuit a point is in: the same number for all that hangs together.
     pub(super) fn island(&self, point: Point) -> Option<usize> {
         self.nodes.get(point).and_then(|n| self.islands.get(*n)).copied().flatten()
@@ -346,6 +352,7 @@ fn drawing(device: &Device) -> Vec<(Rated, Vec<[Point; 2]>)> {
         Some(Kind::Load(load)) => match load.ends[..] {
             [a, b] => vec![(load.rated, vec![[a, b]])],
             [u, v, w] => vec![(load.rated, vec![[u, v], [v, w], [w, u]])],
+            [u1, v1, w1, u2, v2, w2] => vec![(load.rated, vec![[u1, u2], [v1, v2], [w1, w2]])],
             _ => Vec::new(),
         },
         Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor | Kind::Supply(_)) | None => Vec::new(),
@@ -467,7 +474,7 @@ fn read(
 
     // What leaves the wires at each point, and whether all of it is known.
     let mut leaves: Vec<(Parts, bool)> = vec![([0.0; 3], true); circuit.points];
-    // Each line of a load over three phases carries two of its three branches.
+    // Each line of a load over three phases carries two of its three branches; of one with six ends, those joined to one another.
     let mut lines: BTreeMap<(usize, Point), Parts> = BTreeMap::new();
     for ((p, current), partial) in placed.iter().zip(currents).zip(&partial) {
         for (point, sign) in p.points.iter().zip([1.0, -1.0]) {
@@ -476,7 +483,8 @@ fn read(
             leaves[point].1 &= !partial || p.what.is_source();
             out.taken.push(Taken { point, ac: [current[0] * sign, current[1] * sign], dc: current[2] * sign });
             if let What::Load(d, _) = p.what {
-                let line = lines.entry((d, point)).or_insert([0.0; 3]);
+                let six = matches!(&circuit.devices[d].kind, Some(Kind::Load(load)) if load.ends.len() == 6);
+                let line = lines.entry((d, if six { out.nodes[point] } else { point })).or_insert([0.0; 3]);
                 *line = plus(*line, *current, sign);
             }
         }

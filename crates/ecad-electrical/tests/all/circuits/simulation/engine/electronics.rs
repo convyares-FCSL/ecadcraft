@@ -61,6 +61,55 @@ fn a_sensor_says_too_little_and_breaks_at_far_too_much() {
 }
 
 #[test]
+fn what_is_marked_does_not_work_on_dc_the_wrong_way_round() {
+    for marked in [true, false] {
+        let mut d = Drawing::default();
+        d.dc_24v();
+        let supply = d.supply_24v(["-", "+"], ["out +", "out -"], None);
+        if let Some(Kind::Supply(made)) = &mut d.circuit.devices[supply.0].kind {
+            made.input_volts = Some(24.0);
+        }
+        if marked {
+            d.mark("-", "+");
+        }
+        let feed = d.feed("-", "+", 0.02);
+        let sensor = d.device(Some(Kind::FedSensor(feed)), &[("-", "out", NO)]);
+        let card = d.card(Some(feed), Vec::new(), &[]);
+        let coil = d.coil("-", "+", rated(24.0, None), &[]);
+        let lamp = d.lamp("-", "+", 24.0, None);
+        let motor = d.load(Shows::Turns, &["-", "+"], rated(24.0, None));
+        let mut b = d.tried();
+        b.act(Act::Sense { device: sensor, on: true });
+        b.run.advance(2_000);
+        for (device, works) in [(sensor, State::On), (card, State::On), (supply, State::On), (coil, State::PulledIn), (lamp, State::Lit)] {
+            let (state, said) = if marked { (State::Off, vec![What::Reversed]) } else { (works, Vec::new()) };
+            assert_eq!((b.state(device), b.of(device)), (state, said), "marked: {marked}");
+        }
+        assert_eq!((b.state(motor), b.of(motor)), (State::Turning { forward: false, speed: 1.0 }, Vec::new()), "a motor turns the other way");
+    }
+}
+
+#[test]
+fn what_is_marked_works_the_right_way_round_and_on_ac() {
+    let mut d = Drawing::default();
+    d.dc_24v();
+    d.mark("+", "-");
+    let feed = d.feed("+", "-", 0.02);
+    let sensor = d.device(Some(Kind::FedSensor(feed)), &[("+", "out", NO)]);
+    let mut b = d.tried();
+    b.act(Act::Sense { device: sensor, on: true });
+    b.run.advance(5);
+    assert_eq!((b.state(sensor), b.of(sensor)), (State::On, Vec::new()));
+
+    let mut d = Drawing::default();
+    d.one_phase();
+    d.mark("L", "N");
+    let lamp = d.lamp("L", "N", 230.0, None);
+    let b = d.tried();
+    assert_eq!((b.state(lamp), b.of(lamp)), (State::Lit, Vec::new()));
+}
+
+#[test]
 fn an_output_closes_at_1_while_its_card_is_fed() {
     let mut d = Drawing::default();
     d.dc_24v();

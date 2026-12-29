@@ -1,10 +1,12 @@
 //! How each device stands while a circuit is tried, and how it moves with time.
 
-use super::super::model::{Breaker, Device, Figures, Hand, Kind, Load, Moves, Rated, Shows, Supply, Volts, Way};
-use super::super::solve::Solution;
+use std::collections::BTreeSet;
+
+use super::super::model::{Breaker, Device, Figures, Hand, Kind, Load, Moves, Point, Rated, Shows, Supply, Volts, Way};
+use super::super::solve::{CLEAR_VOLTS, Solution};
 use super::coils::CoilPart;
 use super::fed::{CardPart, FeedPart, SensorPart};
-use super::felt::{Over, across, is_enough, over, too_little, wrong_sort};
+use super::felt::{Felt, Over, Taker, across, is_enough, over, too_little, wrong_sort};
 use super::notices::{Trip, What};
 use super::safety::SafetyPart;
 use super::{Fault, Refused, State, Timing};
@@ -13,6 +15,8 @@ use super::{Fault, Refused, State, Timing};
 const JAMMED: f64 = 6.0;
 /// From this part of a whole turning field a motor knows which way to turn: 1 with three good phases, 0 with one missing.
 const CLEAR_TURN: f64 = 0.5;
+/// A winding with less than this part of the voltage of another one has a phase missing. In series over two phases it has half.
+const LIKE_THE_OTHERS: f64 = 0.75;
 
 /// A device as it stands.
 #[derive(Debug, Clone)]
@@ -60,6 +64,7 @@ pub(super) enum Tripped {
 #[derive(Debug, Clone)]
 pub(super) struct SupplyPart {
     made: Supply,
+    input: Taker,
     /// Taken away by a person.
     pub(super) lost: bool,
     pub(super) gives: bool,
@@ -71,6 +76,8 @@ pub(super) struct SupplyPart {
 #[derive(Debug, Clone)]
 pub(super) struct LoadPart {
     made: Load,
+    /// It works with DC one way round only. A motor turns the other way instead.
+    polarised: bool,
     fault: Option<Fault>,
     broken: Option<Over>,
     /// Of a motor: from -1, full speed backward, to 1, full speed forward.
@@ -82,19 +89,21 @@ pub(super) struct LoadPart {
 enum Fed {
     TooLittle,
     PhaseMissing,
+    NoTurningField,
     Enough { forward: bool },
 }
 
 impl Standing {
     /// The device as drawn: a breaker, a disconnect and a supply on, everything else at rest.
-    pub(super) fn new(device: &Device) -> Standing {
+    /// `marked`: [`Circuit::polarised`](super::super::model::Circuit::polarised).
+    pub(super) fn new(device: &Device, marked: &BTreeSet<[Point; 2]>) -> Standing {
         match &device.kind {
             None => Standing::Unknown,
             Some(Kind::Passthrough) => Standing::Joined,
             Some(Kind::Disconnect) => Standing::Switch { on: true },
             Some(Kind::Hand(Hand::SpringsBack | Hand::Stays) | Kind::Sensor) => Standing::Switch { on: false },
             Some(Kind::Hand(Hand::Turns { positions })) => Standing::Turns { positions: *positions, at: 0 },
-            Some(Kind::FedSensor(feed)) => Standing::Sensor(SensorPart { feed: FeedPart::new(Some(*feed)), on: false }),
+            Some(Kind::FedSensor(feed)) => Standing::Sensor(SensorPart { feed: FeedPart::new(Some(*feed), marked), on: false }),
             Some(Kind::Breaker(made)) => Standing::Breaker(BreakerPart {
                 made: *made,
                 poles: device.ways.iter().enumerate().filter(|(_, w)| w.power).map(|(i, _)| i).collect(),
@@ -103,16 +112,22 @@ impl Standing {
                 tripped: None,
                 over_ms: 0,
             }),
-            Some(Kind::Coil(made)) => Standing::Coil(CoilPart::holds(*made)),
-            Some(Kind::Impulse(made)) => Standing::Coil(CoilPart::pulses(*made)),
-            Some(Kind::Latching(made)) => Standing::Coil(CoilPart::latches(*made)),
-            Some(Kind::Timer(made)) => Standing::Coil(CoilPart::times(*made)),
-            Some(Kind::SafetyRelay(made)) => Standing::Safety(SafetyPart::new(*made)),
-            Some(Kind::Card(made)) => Standing::Card(CardPart::new(made, &device.ways)),
+            Some(Kind::Coil(made)) => Standing::Coil(CoilPart::holds(*made, marked)),
+            Some(Kind::Impulse(made)) => Standing::Coil(CoilPart::pulses(*made, marked)),
+            Some(Kind::Latching(made)) => Standing::Coil(CoilPart::latches(*made, marked)),
+            Some(Kind::Timer(made)) => Standing::Coil(CoilPart::times(*made, marked)),
+            Some(Kind::SafetyRelay(made)) => Standing::Safety(SafetyPart::new(*made, marked)),
+            Some(Kind::Card(made)) => Standing::Card(CardPart::new(made, &device.ways, marked)),
             Some(Kind::Supply(made)) => {
-                Standing::Supply(SupplyPart { made: made.clone(), lost: false, gives: false, shut: None, broken: None, over_ms: 0 })
+                // One that gives AC takes its angle from its input, so DC there is of no use to it.
+                let dc = if made.output_dc { None } else { Some(false) };
+                let input = Taker::new(made.input, Rated { volts: made.input_volts, dc, amps: None }, marked);
+                Standing::Supply(SupplyPart { made: made.clone(), input, lost: false, gives: false, shut: None, broken: None, over_ms: 0 })
             }
-            Some(Kind::Load(made)) => Standing::Load(LoadPart { made: made.clone(), fault: None, broken: None, speed: 0.0 }),
+            Some(Kind::Load(made)) => {
+                let polarised = made.shows != Shows::Turns && matches!(made.ends[..], [a, b] if marked.contains(&[a, b]));
+                Standing::Load(LoadPart { made: made.clone(), polarised, fault: None, broken: None, speed: 0.0 })
+            }
         }
     }
 
@@ -170,6 +185,23 @@ impl Standing {
             | Standing::Coil(_)
             | Standing::Supply(_)
             | Standing::Load(_) => None,
+        }
+    }
+
+    /// Whether it does what it is there for, or stays as it was put without a voltage.
+    pub(super) fn works(&self, now: &Solution, figures: &Figures) -> bool {
+        match self {
+            Standing::Load(l) => !l.is_open() && matches!(l.fed(now, figures), Fed::Enough { .. }),
+            Standing::Coil(c) => c.is_latched(),
+            Standing::Unknown
+            | Standing::Joined
+            | Standing::Switch { .. }
+            | Standing::Turns { .. }
+            | Standing::Sensor(_)
+            | Standing::Breaker(_)
+            | Standing::Supply(_)
+            | Standing::Safety(_)
+            | Standing::Card(_) => false,
         }
     }
 
@@ -281,7 +313,7 @@ impl Standing {
                 (Shows::Turns, Fed::Enough { forward }) => State::Turning { forward, speed: 0.0 },
                 (Shows::Lights, Fed::Enough { .. }) => State::Lit,
                 (Shows::Works, Fed::Enough { .. }) => State::Working,
-                (Shows::Turns | Shows::Lights | Shows::Works, Fed::TooLittle | Fed::PhaseMissing) => State::Off,
+                (Shows::Turns | Shows::Lights | Shows::Works, Fed::TooLittle | Fed::PhaseMissing | Fed::NoTurningField) => State::Off,
             },
         }
     }
@@ -374,7 +406,7 @@ impl Standing {
     /// Breaks it when a voltage of it is far too high. Whether it broke.
     pub(super) fn breaks(&mut self, now: &Solution, figures: &Figures) -> bool {
         let voltages = self.voltages(now).into_iter().chain(self.readings(now));
-        let Some(over) = voltages.filter_map(|(volts, rated)| over(volts, rated.volts, figures.breaks)).next() else { return false };
+        let Some(over) = voltages.filter_map(|felt| over(felt.volts, felt.rated.volts, figures.breaks)).next() else { return false };
         let broken = match self {
             Standing::Coil(c) => &mut c.broken,
             Standing::Supply(s) => &mut s.broken,
@@ -397,22 +429,18 @@ impl Standing {
     }
 
     /// Each voltage it works from, the highest of a load over three phases, and what it is made for.
-    fn voltages(&self, now: &Solution) -> Vec<(Volts, Rated)> {
+    fn voltages(&self, now: &Solution) -> Vec<Felt> {
         match self {
             Standing::Coil(c) => c.voltages(now),
-            // A supply that gives AC takes its angle from its input, so DC there is of no use to it.
-            Standing::Supply(s) => {
-                let dc = if s.made.output_dc { None } else { Some(false) };
-                vec![(across(now, s.made.input), Rated { volts: s.made.input_volts, dc, amps: None })]
-            }
-            Standing::Load(l) => vec![(l.highest(now), l.rated())],
+            Standing::Supply(s) => vec![s.input.felt(now)],
+            Standing::Load(l) => vec![l.felt(now)],
             Standing::Sensor(_) | Standing::Safety(_) | Standing::Card(_) => self.feed().and_then(|feed| feed.voltage(now)).into_iter().collect(),
             Standing::Unknown | Standing::Joined | Standing::Switch { .. } | Standing::Turns { .. } | Standing::Breaker(_) => Vec::new(),
         }
     }
 
     /// Each voltage it only reads, where a low one is nothing wrong.
-    fn readings(&self, now: &Solution) -> Vec<(Volts, Rated)> {
+    fn readings(&self, now: &Solution) -> Vec<Felt> {
         if let Standing::Card(c) = self { c.readings(now) } else { Vec::new() }
     }
 
@@ -437,8 +465,10 @@ impl Standing {
                 s.broken
             }
             Standing::Load(l) => {
-                if !l.is_open() && l.fed(now, figures) == Fed::PhaseMissing {
-                    out.push(What::PhaseMissing);
+                match l.fed(now, figures) {
+                    Fed::PhaseMissing if !l.is_open() => out.push(What::PhaseMissing),
+                    Fed::NoTurningField if !l.is_open() => out.push(What::WindingsWrong),
+                    Fed::PhaseMissing | Fed::NoTurningField | Fed::TooLittle | Fed::Enough { .. } => {}
                 }
                 l.broken
             }
@@ -462,17 +492,19 @@ impl Standing {
             say(What::Broken { volts, rated });
         }
         let works = self.voltages(now).into_iter().map(|v| (v, true));
-        for ((volts, rated), works) in works.chain(self.readings(now).into_iter().map(|v| (v, false))) {
+        for (felt, works) in works.chain(self.readings(now).into_iter().map(|v| (v, false))) {
             if broken.is_none()
-                && let Some(Over { volts, rated }) = over(volts, rated.volts, figures.too_high)
+                && let Some(Over { volts, rated }) = over(felt.volts, felt.rated.volts, figures.too_high)
             {
                 say(What::TooHigh { volts, rated });
             }
-            if let Some(needs_dc) = wrong_sort(volts, rated.dc) {
+            if let Some(needs_dc) = wrong_sort(felt.volts, felt.rated.dc) {
                 say(What::WrongSort { needs_dc });
+            } else if felt.is_reversed() {
+                say(What::Reversed);
             } else if works
                 && broken.is_none()
-                && let Some(Over { volts, rated }) = too_little(volts, rated.volts, figures.pull_in)
+                && let Some(Over { volts, rated }) = too_little(felt.volts, felt.rated.volts, felt.least * figures.pull_in)
             {
                 say(What::TooLow { volts, rated });
             }
@@ -501,10 +533,8 @@ impl BreakerPart {
 impl SupplyPart {
     /// Whether it can give its output from what it has at its input.
     pub(super) fn is_fed(&self, now: &Solution, figures: &Figures) -> bool {
-        let volts = across(now, self.made.input);
-        let good_sort = self.made.output_dc || wrong_sort(volts, Some(false)).is_none();
         let whole = !self.lost && self.shut.is_none() && self.broken.is_none();
-        whole && good_sort && is_enough(volts, self.made.input_volts, figures.pull_in)
+        whole && self.input.feeds(now, figures.pull_in)
     }
 
     pub(super) fn shut(&mut self, why: What) {
@@ -521,31 +551,50 @@ impl LoadPart {
 
     /// What it is made for. Three phases are always AC.
     fn rated(&self) -> Rated {
-        let dc = if self.made.ends.len() == 3 { Some(false) } else { self.made.rated.dc };
+        let dc = if self.made.ends.len() > 2 { Some(false) } else { self.made.rated.dc };
         Rated { dc, ..self.made.rated }
     }
 
-    /// The volts between each two of its points.
+    /// The volts between each two of its points, or over each of its windings.
     fn pairs(&self, now: &Solution) -> Vec<Volts> {
         match self.made.ends[..] {
             [a, b] => vec![across(now, [a, b])],
             [u, v, w] => vec![across(now, [u, v]), across(now, [v, w]), across(now, [w, u])],
+            [u1, v1, w1, u2, v2, w2] => [[u1, u2], [v1, v2], [w1, w2]].map(|ends| across(now, ends)).to_vec(),
             _ => Vec::new(),
         }
     }
 
-    fn highest(&self, now: &Solution) -> Volts {
-        self.pairs(now).into_iter().max_by(|a, b| a.size().total_cmp(&b.size())).unwrap_or_default()
+    /// The highest of its voltages.
+    fn felt(&self, now: &Solution) -> Felt {
+        let volts = self.pairs(now).into_iter().max_by(|a, b| a.size().total_cmp(&b.size())).unwrap_or_default();
+        // In star each winding has its voltage by the root of three, which is as it should be.
+        let least = if self.made.ends.len() == 6 { 1.0 / 3.0_f64.sqrt() } else { 1.0 };
+        Felt { volts, rated: self.rated(), polarised: self.polarised, least }
     }
 
     fn fed(&self, now: &Solution, figures: &Figures) -> Fed {
-        let rated = self.rated();
-        let enough = |v: &Volts| is_enough(*v, rated.volts, figures.pull_in);
-        let highest = self.highest(now);
-        if !enough(&highest) || wrong_sort(highest, rated.dc).is_some() {
+        let felt = self.felt(now);
+        let enough = |v: &Volts| is_enough(*v, felt.rated.volts, felt.least * figures.pull_in);
+        let pairs = self.pairs(now);
+        let highest = felt.volts.size();
+        if !felt.is_right() || highest < CLEAR_VOLTS {
             return Fed::TooLittle;
         }
-        match self.pairs(now)[..] {
+        if self.made.ends.len() == 6 {
+            if pairs.iter().any(|v| v.size() < LIKE_THE_OTHERS * highest) {
+                return Fed::PhaseMissing;
+            }
+            if let [u, v, w] = pairs[..]
+                && turn([u, v, w]).abs() < CLEAR_TURN
+            {
+                return Fed::NoTurningField;
+            }
+        }
+        if !enough(&felt.volts) {
+            return Fed::TooLittle;
+        }
+        match pairs[..] {
             [volts] => Fed::Enough { forward: volts.dc >= 0.0 || volts.ac_size() > volts.dc.abs() },
             [uv, vw, wu] => {
                 let turn = turn([uv, vw, wu]);
@@ -578,7 +627,7 @@ impl LoadPart {
                     -1.0
                 }
             }
-            Fed::Enough { .. } | Fed::TooLittle | Fed::PhaseMissing => 0.0,
+            Fed::Enough { .. } | Fed::TooLittle | Fed::PhaseMissing | Fed::NoTurningField => 0.0,
         };
         let step = f64::from(ms) / f64::from(figures.run_up_ms.max(1));
         let next = self.speed + (wants - self.speed).clamp(-step, step);
@@ -587,11 +636,13 @@ impl LoadPart {
     }
 }
 
-/// How clearly three voltages turn, and which way: 1 with U before V before W, -1 the other way round, 0 with a phase missing.
-fn turn([uv, vw, wu]: [Volts; 3]) -> f64 {
-    let squares: f64 = [uv, vw, wu].iter().map(|v| v.ac_size().powi(2)).sum();
+/// How clearly three voltages turn, and which way: 1 with each a third of a turn behind the one before, -1 the other way round, 0
+/// when they do not turn at all.
+fn turn([a, b, c]: [Volts; 3]) -> f64 {
+    let squares: f64 = [a, b, c].iter().map(|v| v.ac_size().powi(2)).sum();
     if squares <= 0.0 {
         return 0.0;
     }
-    2.0 * 3.0_f64.sqrt() * (uv.ac[0] * vw.ac[1] - uv.ac[1] * vw.ac[0]) / squares
+    let leads = |x: Volts, y: Volts| x.ac[0] * y.ac[1] - x.ac[1] * y.ac[0];
+    2.0 / 3.0_f64.sqrt() * (leads(a, b) + leads(b, c) + leads(c, a)) / squares
 }

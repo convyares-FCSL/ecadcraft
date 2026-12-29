@@ -1,6 +1,6 @@
 //! Whole circuits: a PLC with a contactor, a sensor on an input, star and delta, an emergency stop with two channels.
 
-use ecad_electrical::circuits::simulation::model::{SafetyRelay, SafetyReset, Timer, TimerFunction};
+use ecad_electrical::circuits::simulation::model::{Positions, SafetyRelay, SafetyReset, Timer, TimerFunction};
 use ecad_electrical::circuits::simulation::run::{Fault, Trip};
 
 use super::*;
@@ -36,6 +36,24 @@ fn a_plc_pulls_a_contactor_in_and_reads_it_back() {
     assert!(b.notices().is_empty());
 }
 
+/// A breaker, a supply, a PLC card, a sensor on its input 0, a switch of three positions with a lamp on the last, a contactor on
+/// output 0 whose contact comes back to input 1, and that lamp.
+pub(in super::super) fn machine() -> (Bench, [Part; 7]) {
+    let mut d = Drawing::default();
+    d.one_phase();
+    let breaker = d.breaker(6.0, Some(5.0), &[("L", "a")]);
+    let supply = d.supply_24v(["a", "N"], ["+", "-"], Some(5.0));
+    let feed = d.feed("+", "-", 0.05);
+    let inputs = vec![d.input(0, "I 0", "-"), d.input(1, "I 1", "-")];
+    let card = d.card(Some(feed), inputs, &[("+", "Q 0", 0)]);
+    let sensor = d.device(Some(Kind::FedSensor(feed)), &[("+", "I 0", NO)]);
+    let last = (false, Moves::InPositions(Positions::of(&[2])), false);
+    let selector = d.device(Some(Kind::Hand(Hand::Turns { positions: 3 })), &[("+", "h", last)]);
+    let contactor = d.coil("Q 0", "-", rated(24.0, Some(0.2)), &[("+", "I 1", NO)]);
+    let lamp = d.lamp("h", "-", 24.0, Some(0.05));
+    (d.tried(), [breaker, supply, card, sensor, selector, contactor, lamp])
+}
+
 #[test]
 fn a_pnp_sensor_with_its_minus_cut_never_reaches_its_input() {
     let mut d = Drawing::default();
@@ -59,9 +77,9 @@ fn a_pnp_sensor_with_its_minus_cut_never_reaches_its_input() {
     }
 }
 
-/// A star-delta starter: the breaker, the star and the delta contactor, and the switch. `right`: the star contactor is held by the
+/// A star-delta starter: the breaker, the switch, the star and the delta contactor, and the motor. `right`: the star contactor is held by the
 /// delayed contact of the timer, and each of the two is locked out by the other. Else both hang on their switch and timer alone.
-fn star_delta(right: bool) -> (Bench, [Part; 5]) {
+pub(in super::super) fn star_delta(right: bool) -> (Bench, [Part; 5]) {
     let late = |closed| (closed, Moves::AfterItsTime, false);
     let mut d = Drawing::default();
     d.three_phases();
@@ -78,25 +96,31 @@ fn star_delta(right: bool) -> (Bench, [Part; 5]) {
         d.wire("on", "star A1");
         d.wire("late", "delta A1");
     }
-    let winding = ["U", "V", "W"].map(|w| d.load(Shows::Works, &[&format!("{w}1"), &format!("{w}2")], rated(400.0, Some(3.0))));
-    (d.tried(), [breaker, switch, star, delta, winding[0]])
+    let motor = d.load(Shows::Turns, &["U1", "V1", "W1", "U2", "V2", "W2"], rated(230.0 * 3.0_f64.sqrt(), Some(6.0)));
+    (d.tried(), [breaker, switch, star, delta, motor])
 }
 
 #[test]
 fn star_and_delta_are_never_in_together() {
-    let (mut b, [breaker, switch, star, delta, winding]) = star_delta(true);
+    let (mut b, [breaker, switch, star, delta, motor]) = star_delta(true);
     b.act(Act::Press(switch));
     b.run.advance(1_000);
     assert_eq!((b.state(star), b.state(delta)), (State::PulledIn, State::Off));
     near(b.volts("U1", "U2"), 230.0);
+    near(b.run.drawn(motor).unwrap().amps, 2.0);
+    near(b.run.way(breaker, 0).unwrap().amps(), 2.0);
+    b.run.advance(500);
+    assert_eq!(b.state(motor), State::Turning { forward: true, speed: 1.0 });
     for _ in 0..1_000 {
         b.run.advance(5);
         assert!((b.state(star), b.state(delta)) != (State::PulledIn, State::PulledIn));
+        assert!(b.notices().is_empty(), "{:?}", b.notices());
     }
     assert_eq!((b.state(star), b.state(delta), b.state(breaker)), (State::Off, State::PulledIn, State::On));
     near(b.volts("U1", "U2"), 230.0 * 3.0_f64.sqrt());
-    assert_eq!(b.state(winding), State::Working);
-    assert!(b.notices().is_empty(), "{:?}", b.notices());
+    assert_eq!(b.state(motor), State::Turning { forward: true, speed: 1.0 });
+    near(b.run.drawn(motor).unwrap().amps, 6.0);
+    near(b.run.way(breaker, 0).unwrap().amps(), 6.0);
 }
 
 #[test]
@@ -110,8 +134,9 @@ fn star_and_delta_wired_wrong_trip_the_main_breaker() {
     assert!(matches!(b.of(breaker)[..], [What::Tripped(Trip::Short { .. })]));
 }
 
-#[test]
-fn an_emergency_stop_drops_two_contactors_and_a_welded_one_keeps_it_off() {
+/// An emergency stop with two channels on a safety relay, which gives two contactors in a row before a valve. Their contacts at rest
+/// are its feedback loop. The stop, the reset button, the relay, the two contactors and the valve.
+pub(in super::super) fn emergency_stop() -> (Bench, [Part; 6]) {
     let mut d = Drawing::default();
     d.dc_24v();
     let stop = d.device(Some(Kind::Hand(Hand::Stays)), &[("S11", "S12", NC), ("S21", "S22", NC)]);
@@ -128,7 +153,12 @@ fn an_emergency_stop_drops_two_contactors_and_a_welded_one_keeps_it_off() {
     let first = d.coil("14", "-", rated(24.0, Some(0.2)), &[("+", "a", POLE), ("Y1", "y", NC)]);
     let second = d.coil("24", "-", rated(24.0, Some(0.2)), &[("a", "b", POLE), ("y", "Y2", NC)]);
     let valve = d.load(Shows::Works, &["b", "-"], rated(24.0, Some(1.0)));
-    let mut b = d.tried();
+    (d.tried(), [stop, button, relay, first, second, valve])
+}
+
+#[test]
+fn an_emergency_stop_drops_two_contactors_and_a_welded_one_keeps_it_off() {
+    let (mut b, [stop, button, relay, first, second, valve]) = emergency_stop();
     let all = |b: &Bench| [relay, first, second, valve].map(|x| b.state(x));
     b.run.advance(100);
     assert_eq!(all(&b), [State::WaitsForReset, State::Off, State::Off, State::Off]);
@@ -147,7 +177,8 @@ fn an_emergency_stop_drops_two_contactors_and_a_welded_one_keeps_it_off() {
     b.push(stop);
     for _ in 0..3 {
         b.push(button);
-        assert_eq!(all(&b), [State::WaitsForReset, State::PulledIn, State::Off, State::Off]);
+        assert_eq!(all(&b), [State::WaitsForFeedback, State::PulledIn, State::Off, State::Off]);
+        assert_eq!(b.of(relay), [What::FeedbackOpen]);
     }
     b.act(Act::Mend(first));
     b.run.advance(100);

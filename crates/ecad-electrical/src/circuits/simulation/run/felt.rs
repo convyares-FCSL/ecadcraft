@@ -1,5 +1,7 @@
 //! What a device makes of the voltage at its points.
 
+use std::collections::BTreeSet;
+
 use super::super::model::{Point, Rated, Volts};
 use super::super::solve::{CLEAR_VOLTS, Solution};
 
@@ -8,6 +10,54 @@ use super::super::solve::{CLEAR_VOLTS, Solution};
 pub(super) struct Over {
     pub(super) volts: f64,
     pub(super) rated: f64,
+}
+
+/// Two points a device takes its voltage between.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Taker {
+    pub(super) ends: [Point; 2],
+    pub(super) rated: Rated,
+    /// They are marked + and -, the first one +.
+    polarised: bool,
+}
+
+/// What a device has between two of its points, and what it is made for.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Felt {
+    pub(super) volts: Volts,
+    pub(super) rated: Rated,
+    pub(super) polarised: bool,
+    /// The part of its voltage that a figure of 1 stands for: less than 1 for a motor that can be in star.
+    pub(super) least: f64,
+}
+
+impl Taker {
+    /// `marked`: [`Circuit::polarised`](super::super::model::Circuit::polarised).
+    pub(super) fn new(ends: [Point; 2], rated: Rated, marked: &BTreeSet<[Point; 2]>) -> Taker {
+        Taker { ends, rated, polarised: marked.contains(&ends) }
+    }
+
+    pub(super) fn felt(&self, now: &Solution) -> Felt {
+        Felt { volts: across(now, self.ends), rated: self.rated, polarised: self.polarised, least: 1.0 }
+    }
+
+    /// Whether it can work from what it has: at least `part` of its voltage, of the right sort and the right way round.
+    pub(super) fn feeds(&self, now: &Solution, part: f64) -> bool {
+        let felt = self.felt(now);
+        felt.is_right() && is_enough(felt.volts, felt.rated.volts, part)
+    }
+}
+
+impl Felt {
+    /// Whether it is DC the wrong way round for points that are marked.
+    pub(super) fn is_reversed(&self) -> bool {
+        self.polarised && is_dc(self.volts) && self.volts.dc <= -CLEAR_VOLTS
+    }
+
+    /// Whether it is of the right sort and the right way round.
+    pub(super) fn is_right(&self) -> bool {
+        wrong_sort(self.volts, self.rated.dc).is_none() && !self.is_reversed()
+    }
 }
 
 /// The volts between two points; none when nothing joins them.
@@ -19,12 +69,6 @@ pub(super) fn across(now: &Solution, ends: [Point; 2]) -> Volts {
 pub(super) fn is_enough(volts: Volts, rated: Option<f64>, part: f64) -> bool {
     let size = volts.size();
     size >= CLEAR_VOLTS && rated.is_none_or(|rated| size >= part * rated)
-}
-
-/// Whether a device can work from what it has between two points: enough, and of the right sort.
-pub(super) fn feeds(now: &Solution, ends: [Point; 2], rated: Rated, part: f64) -> bool {
-    let volts = across(now, ends);
-    wrong_sort(volts, rated.dc).is_none() && is_enough(volts, rated.volts, part)
 }
 
 /// The voltage, when it is over `part` of what the device is made for.

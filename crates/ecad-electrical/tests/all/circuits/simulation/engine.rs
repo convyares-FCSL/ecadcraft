@@ -1,13 +1,15 @@
-//! The engine on circuits built by hand.
+//! The engine on circuits built by hand. The tests as scripts use the same circuits.
 
 mod coils;
-mod control;
+pub(super) mod control;
 mod electronics;
 mod figures;
 mod power;
 mod random;
 mod safety;
-mod whole;
+pub(super) mod whole;
+mod why;
+mod windings;
 
 use std::collections::BTreeMap;
 
@@ -20,14 +22,14 @@ use ecad_model::{DeviceId, PotentialId, WireId};
 
 /// A circuit being drawn, its points by name.
 #[derive(Default)]
-struct Drawing {
-    circuit: Circuit,
+pub(super) struct Drawing {
+    pub(super) circuit: Circuit,
     names: BTreeMap<String, Point>,
 }
 
 /// A circuit being tried, its points still by name.
-struct Bench {
-    run: Run,
+pub(super) struct Bench {
+    pub(super) run: Run,
     names: BTreeMap<String, Point>,
 }
 
@@ -146,6 +148,12 @@ impl Drawing {
             output_amps: amps,
         };
         self.device(Some(Kind::Supply(supply)), &[])
+    }
+
+    /// Marks two points + and -.
+    fn mark(&mut self, plus: &str, minus: &str) {
+        let marked = [self.point(plus), self.point(minus)];
+        self.circuit.polarised.insert(marked);
     }
 
     fn tried(self) -> Bench {

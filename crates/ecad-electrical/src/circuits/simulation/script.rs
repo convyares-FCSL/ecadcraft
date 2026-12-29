@@ -1,1 +1,211 @@
 //! Tests a person builds step by step, and what comes of them.
+//!
+//! # Semantics
+//! - A test is a list of steps: do something to a thing, wait, or check how a thing stands. The same test is built by clicking,
+//!   written by hand, and run by the screen, an agent or the command line.
+//! - It is saved as JSON ([`Script::from_json`], [`Script::to_json`]), each step one flat object, and so is its [`Outcome`].
+//! - The things are named as on the drawing ([`Names`](super::model::Names)). A name nobody knows, and a step that does not fit
+//!   its thing, are said before anything runs.
+//! - A check with no time looks at once. `within_ms` gives it so long to come true, `for_ms` has it stay true that long, and with
+//!   both it comes true in the first and then stays for the second.
+//! - The test stops at the first step that fails. Repeated, it goes on from where the circuit stands, not from the beginning.
+//! - It begins with the circuit as drawn, at time 0.
+//!
+//! # Example
+//! ```
+//! use ecad_electrical::circuits::simulation::script::Script;
+//!
+//! let test = r#"{ "format": "ecad-test/1", "test": "start", "steps": [
+//!     { "do": "press", "what": "-S1" }, { "check": "-K1", "is": "on", "within_ms": 200 } ] }"#;
+//! let script = Script::from_json(test).unwrap();
+//! assert_eq!(script.steps[1].to_string(), "check -K1 is on within 200 ms");
+//! ```
+//!
+//! Excluded: values that are set or ramped, which come with analogue signals.
+
+mod json;
+mod looks;
+mod plan;
+mod runner;
+mod words;
+
+pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
+
+use std::fmt;
+
+use ecad_model::naming::words::unknown_word_message;
+
+use super::run::Fault;
+
+/// The most times a test is repeated.
+pub const MOST_REPEATS: u32 = 1_000;
+
+/// A test.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Script {
+    /// Its name.
+    pub test: String,
+    pub notes: Option<String>,
+    /// How many times its steps are gone through, from 1 to [`MOST_REPEATS`].
+    pub repeat: u32,
+    pub steps: Vec<Step>,
+}
+
+/// One step of a test. It reads as a sentence.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Do { action: Action, what: String },
+    Wait { ms: u32 },
+    Check(Check),
+}
+
+/// What is done to a thing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// What fits the thing: an output of a PLC is set, a breaker switched, a sensor sensed, a button held, a supply given back.
+    On,
+    Off,
+    /// As on, but a switch that stays goes over to its other position.
+    Press,
+    LetGo,
+    Trip,
+    Reset,
+    /// Turns a switch to a position, counted from 0.
+    Turn {
+        to: u32,
+    },
+    Cut,
+    /// Mends a wire that was cut, or a device that failed or broke.
+    Mend,
+    Lose,
+    GiveBack,
+    Fail {
+        fault: Fault,
+    },
+    /// Has an input of a PLC read this. `None`: its voltage again.
+    Force {
+        to: Option<bool>,
+    },
+}
+
+/// A look at a thing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Check {
+    pub what: String,
+    pub expect: Expect,
+    /// It has so long to come true. `None`: it is to be true at once.
+    pub within_ms: Option<u32>,
+    /// It is to stay true for so long.
+    pub for_ms: Option<u32>,
+}
+
+/// What a check expects.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Expect {
+    Is(Is),
+    Above { of: Measure, than: f64 },
+    Below { of: Measure, than: f64 },
+}
+
+ecad_model::word_enum! {
+    /// How a thing is to stand.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Is {
+        /// It is switched on or pulled in, it lights, works or turns. An output or an input is 1, a wire has a voltage.
+        On,
+        /// It is none of that, also when it tripped, broke or waits. A wire has no voltage at either end.
+        Off,
+        /// A breaker tripped, or a supply shut down.
+        Tripped,
+        /// Broken or burnt out. A wire: cut.
+        Broken,
+        Jammed,
+        Forward,
+        Backward,
+        /// Nothing is wrong with it at that moment.
+        NoNotice,
+    }
+}
+
+ecad_model::word_enum! {
+    /// A figure of a thing.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Measure {
+        /// What it draws, gives or carries.
+        Amps,
+        /// Between its two points, the highest of three phases; of a wire or a mains, against the return.
+        Volts,
+        /// Of a motor, in percent.
+        Speed,
+    }
+}
+
+/// Why a test cannot be read or begun. Nothing ran.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// It is no JSON, or not that of a test.
+    #[error("this is not a test: {0}")]
+    NotATest(String),
+    #[error("a test is repeated 1 to {MOST_REPEATS} times, not {0}")]
+    Repeats(u32),
+    /// Every step with something wrong.
+    #[error("{}", listed(.0))]
+    Steps(Vec<WrongStep>),
+}
+
+/// A step with something wrong in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrongStep {
+    /// Counted from 1.
+    pub step: usize,
+    pub why: Wrong,
+}
+
+/// What is wrong with a step.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Wrong {
+    #[error("a step is an object, not {0}")]
+    NoObject(String),
+    #[error("it says neither \"do\", \"wait_ms\" nor \"check\"")]
+    NoStep,
+    #[error("a check says one of \"is\", \"above\" and \"below\"")]
+    NoExpectation,
+    #[error("\"{word}\" is missing: {needs}")]
+    Missing { word: &'static str, needs: &'static str },
+    #[error("\"{word}\" is to be {needs}, not {found}")]
+    Unfit { word: &'static str, needs: &'static str, found: String },
+    /// A word that this step does not have.
+    #[error("\"{0}\" does not belong here")]
+    Stray(String),
+    #[error("{}", unknown_word_message(.word, .what, .allowed))]
+    Unknown { word: String, what: &'static str, allowed: &'static [&'static str] },
+    #[error("\"{0}\" is for analogue values, which cannot be tried yet")]
+    Analogue(String),
+    #[error("nothing is called {0}, or more than one thing is")]
+    Name(String),
+    /// The step as a sentence.
+    #[error("cannot {0}: that does not fit what it is")]
+    DoesNotFit(String),
+}
+
+impl fmt::Display for WrongStep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "step {}: {}", self.step, self.why)
+    }
+}
+
+fn listed(wrong: &[WrongStep]) -> String {
+    wrong.iter().map(WrongStep::to_string).collect::<Vec<_>>().join("; ")
+}
+
+/// Each step made into something else, or all that is wrong with them.
+fn each<T, U>(steps: &[T], mut make: impl FnMut(&T) -> Result<U, Wrong>) -> Result<Vec<U>, Refusal> {
+    let (mut out, mut wrong) = (Vec::new(), Vec::new());
+    for (i, step) in steps.iter().enumerate() {
+        match make(step) {
+            Ok(made) => out.push(made),
+            Err(why) => wrong.push(WrongStep { step: i + 1, why }),
+        }
+    }
+    if wrong.is_empty() { Ok(out) } else { Err(Refusal::Steps(wrong)) }
+}

@@ -5,25 +5,26 @@
 //! - An input that is forced reads what it is forced to, whatever its card has. Without its supply a card reads 0 at the others.
 //! - The value of an output is the program's: it stays when the card loses its supply, and the output opens.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::model::{Card, Feed, Figures, Input, Moves, Rated, Volts, Way};
+use super::super::model::{Card, Feed, Figures, Input, Moves, Point, Rated, Way};
 use super::super::solve::{CLEAR_VOLTS, Solution};
 use super::Refused;
-use super::felt::{Over, across, feeds, is_dc, wrong_sort};
+use super::felt::{Felt, Over, Taker, across, is_dc, wrong_sort};
 use super::notices::What;
 
 /// Where a device is fed, and whether it has its supply.
 #[derive(Debug, Clone)]
 pub(super) struct FeedPart {
     /// `None`: nothing says where, and it counts as fed.
-    made: Option<Feed>,
+    made: Option<Taker>,
     fed: bool,
     broken: Option<Over>,
 }
 
 impl FeedPart {
-    pub(super) fn new(made: Option<Feed>) -> FeedPart {
+    pub(super) fn new(made: Option<Feed>, marked: &BTreeSet<[Point; 2]>) -> FeedPart {
+        let made = made.map(|feed| Taker::new(feed.ends, feed.rated, marked));
         FeedPart { made, fed: made.is_none(), broken: None }
     }
 
@@ -44,14 +45,14 @@ impl FeedPart {
         self.broken = None;
     }
 
-    pub(super) fn voltage(&self, now: &Solution) -> Option<(Volts, Rated)> {
-        self.made.map(|feed| (across(now, feed.ends), feed.rated))
+    pub(super) fn voltage(&self, now: &Solution) -> Option<Felt> {
+        self.made.map(|feed| feed.felt(now))
     }
 
     /// Feels its supply. Whether it came or went.
     pub(super) fn pass(&mut self, now: &Solution, figures: &Figures) -> bool {
         let was = self.fed;
-        self.fed = self.broken.is_none() && self.made.is_none_or(|feed| feeds(now, feed.ends, feed.rated, figures.pull_in));
+        self.fed = self.broken.is_none() && self.made.is_none_or(|feed| feed.feeds(now, figures.pull_in));
         self.fed != was
     }
 }
@@ -79,13 +80,13 @@ struct InputPart {
 }
 
 impl CardPart {
-    pub(super) fn new(made: &Card, ways: &[Way]) -> CardPart {
+    pub(super) fn new(made: &Card, ways: &[Way], marked: &BTreeSet<[Point; 2]>) -> CardPart {
         let channel = |way: &Way| match way.moves {
             Moves::Channel(channel) => Some((channel, false)),
             Moves::WithDevice | Moves::OnTrip | Moves::Never | Moves::AfterItsTime | Moves::InPositions(_) => None,
         };
         CardPart {
-            feed: FeedPart::new(made.feed),
+            feed: FeedPart::new(made.feed, marked),
             outputs: ways.iter().filter_map(channel).collect(),
             inputs: made.inputs.iter().map(|made| InputPart { made: *made, reads: false, forced: None }).collect(),
         }
@@ -127,8 +128,9 @@ impl CardPart {
     }
 
     /// The volts of each input, and what it is made for.
-    pub(super) fn readings(&self, now: &Solution) -> Vec<(Volts, Rated)> {
-        self.inputs.iter().map(|i| (across(now, i.made.ends), i.made.rated)).collect()
+    pub(super) fn readings(&self, now: &Solution) -> Vec<Felt> {
+        let felt = |i: &InputPart| Felt { volts: across(now, i.made.ends), rated: i.made.rated, polarised: false, least: 1.0 };
+        self.inputs.iter().map(felt).collect()
     }
 
     /// The inputs with a voltage between their 0 and their 1.

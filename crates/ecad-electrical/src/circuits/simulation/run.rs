@@ -11,6 +11,9 @@
 //! - What tripped, shut down or broke stays so until a person puts it right.
 //! - A device is named by its place in the circuit ([`Part`]).
 //! - A device with electronics in it feels its supply, its inputs and its channels at the next step.
+//! - DC the wrong way round does nothing for a device whose points are marked + and -, and is said; a motor turns the other way.
+//! - A motor with six ends has three windings, each between its own two: in star it turns and draws a third, in delta it has its
+//!   rated current, and joined wrongly it is what that makes of it.
 //! - A motor with a phase missing does not start, and one that loses a phase runs down: it is no picture of the hum and the heat.
 
 mod coils;
@@ -19,8 +22,10 @@ mod felt;
 mod notices;
 mod parts;
 mod safety;
+mod why;
 
 pub use notices::{About, Notice, Trip, What};
+pub use why::{Open, Why};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,17 +98,20 @@ pub enum Source {
     Supply(Part),
 }
 
-/// A fault a person can make.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fault {
-    /// Once pulled in, the contacts of a coil never let go again.
-    Welded,
-    /// A coil's contacts stay where they are.
-    CoilStuck,
-    /// A motor does not turn and draws six times its current; a valve does not move.
-    Jammed,
-    /// A load draws nothing any more.
-    BurntOut,
+ecad_model::word_enum! {
+    /// A fault a person can make.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Fault {
+        /// Once pulled in, the contacts of a coil never let go again.
+        Welded,
+        /// A coil's contacts stay where they are.
+        #[strum(serialize = "stuck")]
+        CoilStuck,
+        /// A motor does not turn and draws six times its current; a valve does not move.
+        Jammed,
+        /// A load draws nothing any more.
+        BurntOut,
+    }
 }
 
 /// Why something cannot be done. Nothing has changed then.
@@ -154,8 +162,10 @@ pub enum State {
     At {
         position: u32,
     },
-    /// A safety relay with its channels made, whose reset or feedback loop has not come.
+    /// A safety relay with its channels made, whose reset has not come.
     WaitsForReset,
+    /// A safety relay with its channels made, whose reset came while its feedback loop was open. It is open still.
+    WaitsForFeedback,
     /// A safety relay with one channel open, or one that stays off until both have been open.
     WaitsForChannel,
 }
@@ -222,7 +232,7 @@ impl Run {
     /// Everything as drawn, at time 0.
     pub fn reset(&mut self) {
         self.now_ms = 0;
-        self.parts = self.circuit.devices.iter().map(Standing::new).collect();
+        self.parts = self.circuit.devices.iter().map(|d| Standing::new(d, &self.circuit.polarised)).collect();
         self.mains = vec![MainsPart::There; self.circuit.mains.len()];
         self.cut = vec![false; self.circuit.wires.len()];
         self.solution = Solution::default();
