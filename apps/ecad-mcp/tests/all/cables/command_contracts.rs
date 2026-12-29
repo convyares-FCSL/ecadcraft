@@ -321,8 +321,8 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": "<w0>"}), "No such reference."),
         ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
-        ("renamepage", json!({"page": "<supply>", "title": "   "}), "`title` must be a non-empty string"),
-        ("renamepage", json!({"page": "<supply>", "title": "x".repeat(10_000)}), "`title` must be a non-empty string"),
+        ("renamepage", json!({"page": "<supply>", "title": "   "}), "A page's description (`title`) is 1 to 200 characters on one line"),
+        ("renamepage", json!({"page": "<supply>", "title": "x".repeat(10_000)}), "A page's description (`title`) is 1 to 200 characters on one line"),
         ("movepage", json!({"page": "<supply>", "index": 0}), "`index` must be a whole number from 1 to 2"),
         ("movepage", json!({"page": "<supply>", "index": 1e20}), "`index` must be a whole number"),
     ];
