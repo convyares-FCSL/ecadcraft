@@ -130,7 +130,7 @@ fn the_page_keeps_the_keyboard_until_a_field_is_clicked() {
     start(&mut h, "place.symbol");
     assert!(!focused(&h), "the picker opened");
     type_on_page(&mut h, "fuse");
-    assert_eq!((h.state().shell.tools.placing.query.as_str(), focused(&h)), ("fuse", false), "typed over the page, it searches");
+    assert_eq!((h.state().shell.tools.placing.list.query.as_str(), focused(&h)), ("fuse", false), "typed over the page, it searches");
     h.key_press(Key::Escape);
     h.run_steps(3);
     assert_eq!(running(&h), None, "Escape ends the tool");
@@ -185,6 +185,8 @@ fn enter_and_cancel_do_what_the_keys_do() {
 fn a_dragged_card_floats_and_a_larger_one_shows_more() {
     let (_tmp, mut h) = window(1920.0, 1080.0, Deltas::default());
     start(&mut h, "place.symbol");
+    // More symbols than a card has room for as it starts.
+    type_on_page(&mut h, "con");
     let tiles = |h: &H| h.query_all_by_label_contains("").filter(|n| card(h).contains(n.rect().center()) && n.rect().height() > 90.0).count();
     let (before, was) = (card(&h), tiles(&h));
     let corner = before.right_bottom() - vec2(4.0, 4.0);

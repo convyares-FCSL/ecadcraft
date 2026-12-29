@@ -12,11 +12,12 @@ placed, so a project never depends on a library file.
   [Pages](pages.md), images in [Images](images.md).
 - **The ribbon** holds the commands: **Symbol** (a new one), **Edit** and **Place** for the picked symbol,
   **Symbol from drawing** (drawn lines on a page become a device with that drawing), **Find symbol**.
-- **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
-  `protection`, `sensors`, `connectors`, `plc`.
+- **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A group's word finds the group:
+  `protection`, `sensors`, `connectors`, `plc`. The project's own symbols are found by the same things.
 - **Source**, beside the search, shows All, the Built-in symbols or the Project's own.
 - **The category tree** at the left, with the sources and their counts at its foot (**IEC
-  built-in**, read-only, and **This project**). Tiles are grouped under their category; hover a
+  built-in**, read-only, and **This project**). A category counts and shows the project's symbols of that kind with the built-in
+  ones, the project's first; **This project** shows all the project's own. Tiles are grouped under their category; hover a
   tile for its connection points and text slots.
 - **Properties** on the right opens on the picked symbol and shows it: its picture, its name, what it is and where it comes
   from, then **Symbol** (category, tag letter, key, where it connects, its text slots) and **Used in this
@@ -27,6 +28,35 @@ placed, so a project never depends on a library file.
 number, description, how many use it, its size and which tags use it. It is not a
 catalogue: a part is typed on its device, in Properties under Parts (BOM), and nothing is made or changed here.
 A device with no manufacturer part number is not listed; the panel's head counts them.
+
+## The Symbol library panel
+
+The **Symbol library** panel, on the left of a page, is the quick way to a symbol. The picker of **Device** shows the same list.
+
+- **Groups:** Contacts, Coils and actuators, Protection, Power supplies, Sensors, Signals and lamps, Terminals, Connectors,
+  References, PLC and Other. A click on a heading unfolds or folds it, and any number can be open. The number at the right is how
+  many symbols the group has, the same as in Library. The project's own symbols come first in their group: the one you gave the
+  symbol, or that of the built-in symbol it was copied from; without either it is under Other.
+- **Find a symbol** searches by name, key, search word, group or tag letter. What it finds stands under **This project** first,
+  then **Built-in**. Enter starts placing the first symbol shown.
+- **The two icons** beside the search show or hide the built-in symbols (the book) and this project's (the folder).
+- **A tile** shows the symbol and its name; rest the pointer on it for the whole name and where it comes from. A click, or Enter on
+  the tile with the keyboard, starts placing it. The tiles keep their size: make the panel wider for more in a row.
+- **Tab** reaches the search, the icons, the headings and the tiles; the arrows move between them.
+
+**Right-click** a symbol for:
+
+| Item | What it does |
+| --- | --- |
+| **Place** | Starts placing it, as a click does |
+| **Add to Favourites**, **Remove from Favourites** | Favourites stand at the top of the list. They are yours, on this computer, in every project; one of a project's own symbols shows where the project has it |
+| **Edit in the symbol builder** | Opens it to edit. A built-in symbol is the same in every project, so this is greyed on one: copy it and edit the copy |
+| **New symbol from this…** | Opens the symbol builder on a new symbol that starts as this one. Give it a key and save |
+| **Copy to this project** | Makes a built-in symbol one of the project's own at once, named "… (copy)", with a free key such as `coil-2` |
+| **Show in Library** | Opens Library on it, in its group |
+
+Some built-in symbols cannot be copied: most terminals, whose connection points are off the grid a project's symbol keeps to, a
+channel's terminal, the reference arrows and a cable's marks. ECAD says why and changes nothing.
 
 ## Built-in symbols
 
@@ -171,7 +201,7 @@ Each of `points` is `{key, label?, at, wires?, polarity?, role?}`; `wires` is ho
 A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: its type,
 one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
 refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
-given one; a symbol with no type is listed under Other in the Symbol library.
+given one. A symbol with no type, or with `basic`, is listed with the built-in it was copied from, else under Other.
 
 ## Limits
 

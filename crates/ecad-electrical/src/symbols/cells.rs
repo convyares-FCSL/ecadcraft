@@ -6,7 +6,7 @@ use crate::plc::points::Wiring;
 
 /// A PLC channel cell: `Kind::Channel`, every point quiet.
 pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static [&'static str], w: Wiring, id: DefinitionId) -> Starter {
-    st(key, name, aliases, Kind::Channel(w), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
+    st(key, name, aliases, Kind::Channel(w), id).quiet_at(Quiet::All)
 }
 
 /// The width of a slot terminal's symbol: one step of a cell's points, mm.

@@ -11,7 +11,7 @@ use eframe::egui::{self, Sense, Stroke, pos2, vec2};
 
 use crate::inspector::{InspectorAction, fields, widgets as w};
 use crate::shell::app::App;
-use crate::shell::placing::{Offer, Shown, labels_in, tag_in};
+use crate::shell::placing::{Offer, OwnSymbol, Shown, labels_in, tag_in};
 
 /// A change line's mark: the tick, its stroke, px, and the column it sits in.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.5, 0.0), egui::vec2(-1.5, 3.0), egui::vec2(4.5, -3.5)];
@@ -35,6 +35,8 @@ pub(crate) struct Placing {
     /// The symbol joins an existing device.
     pub joins: bool,
     pub symbol: Option<&'static symbols::Starter>,
+    /// The project's own symbol, where it is one.
+    pub own: Option<OwnSymbol>,
     /// The function and the location it has once the page is clicked where the pointer is.
     pub at: Option<[Located; 2]>,
     /// The description of the device it joins.
@@ -47,6 +49,11 @@ pub(crate) struct Placing {
 }
 
 impl Placing {
+    /// The symbol's name, in the language shown.
+    fn name(&self) -> &str {
+        crate::shell::placing::placed_name(self.own.as_ref(), self.symbol)
+    }
+
     /// The click makes (or adds to) a tagged device: the symbol is not tagless (a junction, a
     /// continuation) and the tool names its tag.
     pub(crate) fn makes_device(&self) -> bool {
@@ -55,7 +62,7 @@ impl Placing {
 
     /// The header: the tag (or the symbol's name) and `Contactor coil · not placed yet`.
     pub(crate) fn head(&self) -> (String, String) {
-        let name = self.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
+        let name = self.name();
         if !self.makes_device() {
             return (name.to_string(), crate::text::label(NOT_PLACED).to_string());
         }
@@ -74,7 +81,7 @@ impl Placing {
 
     /// What the card's header says beside its name: `-K02 · Pump contactor`, as for a selected device.
     pub(crate) fn summary(&self) -> String {
-        let name = self.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
+        let name = self.name();
         match self.tag.as_ref().filter(|_| self.makes_device()) {
             None => name.to_string(),
             Some(t) if !self.joins => format!("{t} \u{b7} {name}"),
@@ -135,6 +142,7 @@ pub(crate) fn of(t: &App) -> Option<Placing> {
         tag: tag_in(&prompt),
         joins: prompt.contains("joins "),
         symbol,
+        own: placing.own.clone(),
         at: t.placing_at(),
         description: device.description,
         labels,
@@ -159,7 +167,7 @@ fn from_words(source: Source) -> &'static str {
 pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Placing, standard: &str, out: &mut Vec<InspectorAction>) {
     let full = cx.full;
     let mut folded = std::mem::take(&mut cx.insp.folded);
-    let name = p.symbol.map_or(tr!("commands.actions.symbol"), |s| crate::text::label(s.name));
+    let name = p.name();
     let device = p.makes_device();
     let summary = if device { p.tag.as_deref().unwrap_or("") } else { "" };
     w::section(ui, &mut folded, full, "placing-identity", tr!("cables.editor.identity"), summary, false, |ui| {
@@ -191,7 +199,8 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
             let mut job = egui::text::LayoutJob::default();
             let fmt = |f, c| egui::TextFormat { font_id: f, color: c, ..Default::default() };
             job.append(name, 0.0, fmt(w::font(ui, ui_type::BODY), w::text()));
-            job.append(&format!("  \u{b7} {standard}"), 0.0, fmt(w::font(ui, ui_type::SMALL), w::text_3()));
+            let from = if p.own.is_some() { tr!("library.browser.this_project") } else { standard };
+            job.append(&format!("  \u{b7} {from}"), 0.0, fmt(w::font(ui, ui_type::SMALL), w::text_3()));
             ui.label(job);
         });
         // Its contacts, by the control its panel has once it is placed.
@@ -309,6 +318,7 @@ mod tests {
             tag: Some("-K02".into()),
             joins: false,
             symbol: Some(symbols::catalogue::starter(symbols::StarterKey::Coil)),
+            own: None,
             at: None,
             description: String::new(),
             labels: Vec::new(),
@@ -333,6 +343,7 @@ mod tests {
             tag: Some("-K01".into()),
             joins: true,
             symbol,
+            own: None,
             at: None,
             description: String::new(),
             labels: labels_in(prompt),
@@ -353,6 +364,7 @@ mod tests {
             tag: None,
             joins: false,
             symbol: symbols::catalogue::by_key("continuation"),
+            own: None,
             at: None,
             description: String::new(),
             labels: Vec::new(),

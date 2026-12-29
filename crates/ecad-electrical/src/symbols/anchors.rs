@@ -50,6 +50,37 @@ pub struct Anchor {
 pub(crate) const ANCHOR_GAP: f64 = 2.0;
 const ANCHOR_LINE: f64 = 4.0;
 
+/// Where a symbol drawn from `s` shows its device's texts: text slots at the anchors of its tag, description and ratings, as a
+/// project's symbol shows only the texts it has slots for.
+pub fn slots(s: &Starter) -> Vec<ecad_model::TextSlot> {
+    use ecad_model::{SlotText, TextHAlign, TextVAlign};
+    let point = |label: &str| {
+        let points = &s.definition().ok()?.connection_points;
+        points.iter().find(|p| p.label.as_deref() == Some(label)).map(|p| SlotText::PointRating(p.key.to_string()))
+    };
+    let slot = |a: Anchor| {
+        let text = match &a.role {
+            TextRole::Tag => SlotText::Tag,
+            TextRole::Description => SlotText::Description,
+            TextRole::Rating => SlotText::Rating,
+            TextRole::RatingOf(label) => point(label)?,
+            TextRole::Caption | TextRole::ChannelNo | TextRole::Address | TextRole::ChannelText => return None,
+        };
+        let h = match a.h {
+            HAlign::Left => TextHAlign::Left,
+            HAlign::Centre => TextHAlign::Center,
+            HAlign::Right => TextHAlign::Right,
+        };
+        let v = match a.v {
+            VAlign::Bottom => TextVAlign::Bottom,
+            VAlign::Middle => TextVAlign::Middle,
+            VAlign::Top => TextVAlign::Top,
+        };
+        Some(ecad_model::TextSlot { text, at: a.at, h, v, rotation: ecad_model::geometry::units::Degrees(a.rotation).into() })
+    };
+    anchors(s).into_iter().filter_map(slot).collect()
+}
+
 /// The text anchors of `s`: the default rule from its box, with the overrides of
 /// fuse banks, RCBO and RCDs, slot bodies and connectors. A tagless symbol has none.
 ///

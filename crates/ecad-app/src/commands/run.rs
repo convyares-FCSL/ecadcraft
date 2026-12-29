@@ -224,10 +224,11 @@ impl App {
             self.cad.session.cancel();
         }
         // The picker's chip names the symbol being placed.
-        self.shell.tools.placing.symbol = match &pick {
-            crate::library::search::Pick::Symbol(k) => Some(*k),
-            _ => None,
-        };
+        match &pick {
+            crate::library::search::Pick::Symbol(k) => self.choose(Some(&k.to_string()), |_| Some(*k)),
+            crate::library::search::Pick::Project(key) => self.choose(Some(key), |_| None),
+            _ => self.choose(None, |_| None),
+        }
         // A cable mark (a twist, a screen) is drawn on a cable's cores, never placed as a device: its tile starts
         // Cable mark with that mark chosen.
         if let crate::library::search::Pick::Symbol(

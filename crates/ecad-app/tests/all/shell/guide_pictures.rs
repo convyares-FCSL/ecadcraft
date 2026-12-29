@@ -77,7 +77,7 @@ const PICTURES: &[Picture] = &[
         s.h.state_mut().start_pick(Pick::Symbol(StarterKey::Coil)).unwrap();
         s.h.run_steps(3);
         s.h.state_mut().open_picker();
-        s.h.state_mut().shell.tools.placing.query = "coil".into();
+        s.h.state_mut().shell.tools.placing.list.query = "coil".into();
         s.h.run_steps(4);
         s.area("ecad.shell.tool_card")
     }),

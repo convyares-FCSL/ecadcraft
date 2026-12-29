@@ -240,7 +240,7 @@ fn the_picker_takes_the_keyboard_when_it_opens() {
     h.run_steps(3);
     h.event(Event::Text("cont".into()));
     h.run_steps(3);
-    assert_eq!(h.state().shell.tools.placing.query, "cont");
+    assert_eq!(h.state().shell.tools.placing.list.query, "cont");
     assert_eq!(h.state().cad.cmd.buffer.trim(), "", "nothing typed at the command line");
 }
 
@@ -260,26 +260,20 @@ fn drawn_texts(h: &H) -> Vec<(String, eframe::egui::Rect, usize)> {
     out
 }
 
-/// A picker tile's long name stays on one line, above its "IEC built-in" caption, never running
-/// into it.
+/// A picker tile's long name stays on one line inside its tile.
 #[test]
-fn a_pickers_long_symbol_name_keeps_clear_of_its_caption() {
+fn a_pickers_long_symbol_name_stays_in_its_tile() {
     let dir = temp("picker-tile");
     let mut h = window(None);
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
-    h.state_mut().shell.tools.placing.query = "power".into();
+    h.state_mut().shell.tools.placing.list.query = "power".into();
     h.run_steps(3);
+    let tile = h.get_by_label("Power contacts, 3-pole").rect();
     let texts = drawn_texts(&h);
-    let (_, name, rows) = texts.iter().find(|(t, ..)| t == "Power contacts, 3-pole").cloned().expect("its tile");
+    let (_, name, rows) = texts.iter().find(|(t, ..)| t == "Power contacts, 3-pole").cloned().expect("its name");
     assert_eq!(rows, 1, "one line");
-    let caption = texts
-        .iter()
-        .filter(|(t, r, _)| t == "IEC built-in" && r.x_range().contains(name.center().x))
-        .map(|(_, r, _)| *r)
-        .min_by(|a, b| (a.top() - name.bottom()).abs().total_cmp(&(b.top() - name.bottom()).abs()))
-        .expect("its caption");
-    assert!(caption.top() >= name.bottom(), "the caption sits under the name: {name:?} {caption:?}");
+    assert!(tile.contains_rect(name), "{name:?} in {tile:?}");
 }
 
 #[test]

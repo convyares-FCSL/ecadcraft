@@ -1,6 +1,6 @@
 //! The Library browser (Library ▸ Symbols): the search and the Source filter (All, Built-in, Project)
 //! across the top, the category tree at the left with the sources under it, the tiles in the centre
-//! grouped by category, and the selected symbol in the right panel. Project symbols and drafts are
+//! grouped by kind ([`GROUPS`], as in the Symbol library panel), and the selected symbol in the right panel. Project symbols and drafts are
 //! listed with the built-ins; every tile names its source; hovering a tile shows its connection points
 //! and text slots. A lineage shows its newest version only. The Library's other tabs draw themselves
 //! ([`crate::library::view`]).
@@ -8,8 +8,8 @@
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
+use ecad_electrical::symbols::groups::SymbolGroup;
 use ecad_electrical::symbols::{self, Starter};
-use ecad_model::SymbolFamily;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
@@ -84,7 +84,8 @@ pub enum Category {
     All,
     Project,
     Drafts,
-    Builtin(u8),
+    /// The symbols of one kind, the project's and the built-in ones.
+    Group(SymbolGroup),
 }
 
 /// The Source filter (the filter row).
@@ -96,17 +97,25 @@ pub enum SourceFilter {
     Project,
 }
 
-/// The families in tree order, with their names.
-pub const FAMILIES: [(SymbolFamily, &str); 8] = [
-    (SymbolFamily::Basic, "Basic"),
-    (SymbolFamily::Contacts, "Contacts"),
-    (SymbolFamily::Protection, "Protection"),
-    (SymbolFamily::Sensors, "Sensors"),
-    (SymbolFamily::Actuators, "Actuators"),
-    (SymbolFamily::Connectors, "Connectors"),
-    (SymbolFamily::Plc, "PLC"),
-    (SymbolFamily::Other, "Other"),
+/// The groups of the symbol lists in their order, with their names.
+pub const GROUPS: [(SymbolGroup, &str); 11] = [
+    (SymbolGroup::Contacts, "Contacts"),
+    (SymbolGroup::Actuators, "Coils and actuators"),
+    (SymbolGroup::Protection, "Protection"),
+    (SymbolGroup::Supplies, "Power supplies"),
+    (SymbolGroup::Sensors, "Sensors"),
+    (SymbolGroup::Signals, "Signals and lamps"),
+    (SymbolGroup::Terminals, "Terminals"),
+    (SymbolGroup::Connectors, "Connectors"),
+    (SymbolGroup::References, "References"),
+    (SymbolGroup::Plc, "PLC"),
+    (SymbolGroup::Other, "Other"),
 ];
+
+/// The name of group `g`, in the language shown.
+pub(crate) fn group_name(g: SymbolGroup) -> &'static str {
+    GROUPS.iter().find(|(x, _)| *x == g).map_or("", |(_, name)| crate::text::label(name))
+}
 
 /// The browser's state between frames.
 #[derive(Debug, Clone, Default)]
@@ -130,7 +139,8 @@ pub struct Entry {
     /// `Project · v3`, `Built-in · read-only`, `Draft`.
     pub source: String,
     pub def: Option<Definition>,
-    pub family: Option<u8>,
+    /// The group of its kind; a draft has none yet.
+    pub group: Option<SymbolGroup>,
     /// Placed copies (all versions of a project symbol).
     pub placed: usize,
     /// `v3 (12 placed) · v2 (1 placed)`.
@@ -145,10 +155,6 @@ pub struct Entry {
 #[derive(Debug, Clone, Default)]
 pub struct Listing {
     pub entries: Vec<Entry>,
-}
-
-fn family_index(f: SymbolFamily) -> u8 {
-    FAMILIES.iter().position(|(x, _)| *x == f).map_or(0, |i| i as u8)
 }
 
 impl Listing {
@@ -177,7 +183,7 @@ impl Listing {
                     key: v.key().unwrap_or_default().to_string(),
                     source: tr!("library.browser.project_v_seq", seq = v.seq.to_string()),
                     def: Some(v.def.clone()),
-                    family: None,
+                    group: Some(SymbolGroup::of(v.def)),
                     placed: placed.iter().sum(),
                     versions: Some(words.join(" · ")),
                     from,
@@ -192,7 +198,7 @@ impl Listing {
                 key: d.key.clone(),
                 source: tr!("library.browser.draft_not_saved").into(),
                 def: d.content().definition().ok(),
-                family: None,
+                group: None,
                 placed: 0,
                 versions: None,
                 from: None,
@@ -207,7 +213,7 @@ impl Listing {
                 key: s.key.to_string(),
                 source: tr!("library.browser.iec_built_in").into(),
                 def: s.definition().ok().cloned(),
-                family: Some(family_index(s.family)),
+                group: Some(s.group),
                 placed,
                 versions: None,
                 from: None,
@@ -219,6 +225,11 @@ impl Listing {
 
     pub fn project_count(&self) -> usize {
         self.entries.iter().filter(|e| matches!(e.tile, Tile::Project(_))).count()
+    }
+
+    /// How many symbols group `g` has.
+    pub fn group_count(&self, g: SymbolGroup) -> usize {
+        self.entries.iter().filter(|e| e.group == Some(g)).count()
     }
 
     pub fn draft_count(&self) -> usize {
@@ -239,7 +250,7 @@ impl Listing {
                 Category::All => true,
                 Category::Project => matches!(e.tile, Tile::Project(_)),
                 Category::Drafts => matches!(e.tile, Tile::Draft(_)),
-                Category::Builtin(f) => e.family == Some(f),
+                Category::Group(g) => e.group == Some(g),
             })
             .filter(|e| match b.source {
                 SourceFilter::All => true,
@@ -249,7 +260,8 @@ impl Listing {
             .filter(|e| match (&starters, e.tile) {
                 (None, _) => true,
                 (Some(found), Tile::Builtin(k)) => found.iter().any(|s| s.key == k),
-                (Some(_), _) => e.name.to_lowercase().contains(&q) || e.key.to_lowercase().contains(&q),
+                (Some(_), Tile::Project(_)) => e.def.as_ref().is_some_and(|d| symbols::project::search_finds(d, &q)),
+                (Some(_), Tile::Draft(_)) => e.name.to_lowercase().contains(&q) || e.key.to_lowercase().contains(&q),
             })
             .collect()
     }
@@ -259,14 +271,9 @@ impl Listing {
     }
 }
 
-/// The group a tile is listed under in the centre: This project, Drafts, then the families.
-fn group_of(e: &Entry) -> (u8, &'static str) {
-    match (e.tile, e.family) {
-        (Tile::Project(_), _) => (0, tr!("library.browser.this_project")),
-        (Tile::Draft(_), _) => (1, tr!("library.browser.drafts")),
-        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(tr!("library.browser.other"), |x| crate::text::label(x.1))),
-        (Tile::Builtin(_), None) => (100, tr!("library.browser.other")),
-    }
+/// The heading a tile is listed under in the centre: Drafts, then the groups, a project's symbols first in each.
+fn heading_of(e: &Entry) -> (Option<SymbolGroup>, &'static str) {
+    (e.group, e.group.map_or(tr!("library.browser.drafts"), group_name))
 }
 
 /// What the browser asks of the window.
@@ -426,9 +433,8 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         if list.draft_count() > 0 {
             row(ui, b, Category::Drafts, tr!("library.browser.drafts"), list.draft_count());
         }
-        for (i, (_, name)) in FAMILIES.iter().enumerate() {
-            let n = list.entries.iter().filter(|e| e.family == Some(i as u8)).count();
-            row(ui, b, Category::Builtin(i as u8), crate::text::label(name), n);
+        for (g, _) in GROUPS {
+            row(ui, b, Category::Group(g), group_name(g), list.group_count(g));
         }
     });
     let src = Rect::from_min_max(pos2(tree.left(), tree.bottom() - sources_h), tree.max);
@@ -454,15 +460,15 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let grid = Rect::from_min_max(pos2(tree.right(), filters.bottom()), main.max);
     let footer_h = if b.placed_next.is_some() { 40.0 } else { 0.0 };
     let body = Rect::from_min_max(grid.min, pos2(grid.right(), grid.bottom() - footer_h));
-    let mut groups: Vec<((u8, &'static str), Vec<&Entry>)> = Vec::new();
+    let mut groups: Vec<((Option<SymbolGroup>, &'static str), Vec<&Entry>)> = Vec::new();
     for e in &shown {
-        let g = group_of(e);
+        let g = heading_of(e);
         match groups.iter_mut().find(|(k, _)| *k == g) {
             Some((_, v)) => v.push(e),
             None => groups.push((g, vec![e])),
         }
     }
-    groups.sort_by_key(|(k, _)| k.0);
+    groups.sort_by_key(|((g, _), _)| g.and_then(|g| GROUPS.iter().position(|(x, _)| *x == g)));
     ui.scope_builder(egui::UiBuilder::new().max_rect(body.shrink2(vec2(space::XL, space::L))), |ui| {
         egui::ScrollArea::vertical().id_salt("library.browser.scroll").auto_shrink([false, false]).show(ui, |ui| {
             if shown.is_empty() {
@@ -638,12 +644,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing) -> Vec<Act> {
     };
     let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
     fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
-        let category = match (e.tile, e.family) {
-            (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| crate::text::label(x.1)).to_string(),
-            (Tile::Project(_), _) => tr!("library.browser.this_project").into(),
-            _ => tr!("library.browser.drafts").into(),
-        };
-        kv(ui, tr!("library.browser.category"), &category);
+        kv(ui, tr!("library.browser.category"), heading_of(e).1);
         if let Some(px) = e.prefix {
             kv(ui, tr!("library.browser.tag_letter"), &ecad_electrical::fields::tag_prefix(px));
         }

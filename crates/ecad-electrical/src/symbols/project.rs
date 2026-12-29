@@ -7,7 +7,7 @@ use super::*;
 pub const PROJECT_SYMBOLS: LibraryId = LibraryId(0x0000_ecad_0048_5ea1_0000_0000_0000_0001);
 
 /// Most characters of a project symbol's key.
-pub(crate) const MAX_KEY: usize = 16;
+pub const MAX_KEY: usize = 16;
 
 /// How a project symbol joins a device.
 use ecad_model::Join;
@@ -199,11 +199,16 @@ pub fn bridge_key_ok(d: &Definition, k: &PointKey) -> bool {
 /// Most characters of a search query that are used.
 pub const MAX_QUERY: usize = 60;
 
-/// The symbols matching `query`: a substring of the key, name or an alias, or the
+/// The text a search looks for: trimmed, no longer than [`MAX_QUERY`], in lower case.
+fn query_text(query: &str) -> String {
+    query.trim().chars().take(MAX_QUERY).collect::<String>().to_lowercase()
+}
+
+/// The built-in symbols matching `query`: a substring of the key, name, an alias or the word of its group, or the
 /// tag prefix with or without `-`. The symbol whose key is the query comes first, the rest in table order. An empty
 /// query lists every symbol, in table order.
 pub fn search(query: &str) -> Vec<&'static Starter> {
-    let q: String = query.trim().chars().take(MAX_QUERY).collect::<String>().to_lowercase();
+    let q = query_text(query);
     if q.is_empty() {
         return STARTERS.iter().collect();
     }
@@ -213,11 +218,24 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
         .filter(|s| {
             s.key.word() == q
                 || s.name.to_lowercase().contains(&q)
-                || (s.family != ecad_model::SymbolFamily::Basic && ecad_model::Word::word(s.family).contains(q.as_str()))
+                || s.group.said_by(&q)
                 || s.aliases.iter().any(|a| a.contains(q.as_str()))
                 || (!bare.is_empty() && s.prefix().eq_ignore_ascii_case(bare))
         })
         .collect();
     found.sort_by_key(|s| s.key.word() != q);
     found
+}
+
+/// Whether a search for `query` finds the project symbol `d`, by what it says of itself as [`search`] does a built-in: its
+/// key, name, an alias or its group's word in part, or its tag prefix. An empty query finds every symbol.
+pub fn search_finds(d: &Definition, query: &str) -> bool {
+    let q = query_text(query);
+    let bare = q.trim_start_matches('-');
+    let said = |t: &str| t.to_lowercase().contains(&q);
+    said(&d.name)
+        || d.defaults.key.as_ref().is_some_and(|k| said(k.as_str()))
+        || d.defaults.aliases.iter().any(|a| said(a.as_str()))
+        || SymbolGroup::of(d).said_by(&q)
+        || d.defaults.prefix.as_ref().is_some_and(|p| !bare.is_empty() && p.as_str().trim_start_matches('-').eq_ignore_ascii_case(bare))
 }

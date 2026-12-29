@@ -1,7 +1,9 @@
 //! The kept results and their update map: what an op reaches ([`Touch`]), and the results and indexes [`Kept`]
 //! re-evaluates.
 
+use super::load::Changed;
 use super::paths::Paths;
+use super::power_view::PowerView;
 use super::*;
 
 /// The count kinds' tallies, kept by [`Kept`] without a rescan.
@@ -498,10 +500,14 @@ impl Kept {
         self.unrated.len()
     }
 
-    /// Re-check what `touch` reaches on `doc` (the state after the ops), and with `power` (the
-    /// current from Power after them, when the load tree is kept) the wires of every net whose
-    /// current changed and their cables. Returns the subjects whose rows may have changed.
-    pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<std::sync::Arc<NetLoads>>) -> BTreeSet<RatedSubject> {
+    /// Let go of the currents from Power, for them to be updated in place: [`Kept::update`] takes them again.
+    pub(super) fn let_go_of_currents(&mut self) {
+        self.power = std::sync::Arc::default();
+    }
+
+    /// Re-check what `touch` reaches on `doc` (the state after the ops), and with `power` the wires, with their cables, of
+    /// every net whose current its last update changed. Returns the subjects whose rows may have changed.
+    pub fn update(&mut self, doc: &Document, touch: &Touch, power: Option<&PowerView>) -> BTreeSet<RatedSubject> {
         let doc = &Paths::new(doc);
         self.evaluated = 0;
         // The rating table is parsed again only when an op reaches it.
@@ -514,24 +520,15 @@ impl Kept {
             };
         }
         let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
-        // Heat gives an enclosure another temperature.
-        let mut warmer = false;
-        if let Some(power) = power
-            && *power != *self.power
-        {
-            let conn = doc.connectivity();
-            for w in power.returns().changed(self.power.returns()) {
-                loaded.insert(RatedSubject::Wire(w));
-                loaded.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
-            }
-            for n in power.changed(doc, &self.power) {
-                for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
-                    loaded.insert(RatedSubject::Wire(*c));
-                    loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
-                }
-            }
-            warmer = power.inside() != self.power.inside();
-            self.power = power;
+        let same = Changed::default();
+        let changed = power.map_or(&same, PowerView::changed);
+        if let Some(power) = power {
+            self.power = power.loads().clone();
+        }
+        let on_nets = changed.nets.iter().filter_map(|n| doc.connectivity().net(*n)).flat_map(|net| &net.wires);
+        for w in changed.back.iter().chain(on_nets) {
+            loaded.insert(RatedSubject::Wire(*w));
+            loaded.extend(doc.cables_of(*w).into_iter().map(RatedSubject::Cable));
         }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
         ctx.set_power(self.power.clone());
@@ -572,7 +569,8 @@ impl Kept {
                 results.extend(set.iter().copied());
             }
         }
-        if warmer {
+        // Heat gives an enclosure another temperature.
+        if changed.inside {
             for (s, r) in self.results.range(RatedSubject::Wire(WireId(0))..=RatedSubject::Wire(WireId(u128::MAX))) {
                 if let RatedSubject::Wire(w) = s
                     && !r.locations.is_empty()

@@ -26,20 +26,22 @@
 //! | A net with a wire, a line, a name or another device's point on it: what is drawn, joined, split, given another role or type there | The same, of the sources walked again or with another walk, what they feed now or no longer do, and what traces its potential through a net that has none or another ([`PowerView::reach_of`]) |
 //! | The same, of a device that feeds and draws nothing; a device's texts | Nothing |
 //! | A device's values, what feeds it, or where it is | The temperature inside its enclosure, and the one it left |
-//! | An enclosure, a location, a location box, a page | The temperatures of every enclosure |
+//! | An enclosure, a location, a location box | The temperatures of every enclosure |
 //! | A setting, a standard, a style, a property of anything but a device; a definition changed; while sources feed each other | All of them |
 //!
 //! Nothing here goes through all the sources, nets, devices, wires, returns or enclosures for a change of a device or a wire:
 //! what is on a net, feeds a device or is above a source is looked up ([`Links`]). A net, a potential's nets no walk reached
-//! or an area of returns that is touched is read whole, however large it is. The kept maps are copied and compared whole.
+//! or an area of returns that is touched is read whole, however large it is. The kept maps are changed in place, and
+//! what differs after it is noted for the stages that read them ([`PowerView::changed`], [`PowerView::reached_rows`]).
 //!
 //! The outcome is empty: the rating results and the Checks list, the next stages, read the
 //! tree and the currents. Until first show the view is not kept and notes
 //! nothing.
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::paths::Paths;
 use ecad_model::document::effect::Effect;
@@ -51,8 +53,9 @@ use ecad_model::{
 use super::attached;
 use super::budget::{self, Budget, Options};
 use super::links::Links;
-use super::load::{NetLoads, Reach, Shared, Sums};
+use super::load::{Changed, NetLoads, Reach, Shared, Sums};
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, Walk};
+use super::power_checks::{self, Rows, Tallies};
 use super::returns::{starts, under};
 use crate::panel::heat::Temperatures;
 
@@ -69,8 +72,40 @@ pub struct PowerView {
     heat: Temperatures,
     /// Sources walked again by the last update.
     rewalked: usize,
-    /// Whether the last update worked the currents out again.
-    reached: bool,
+    /// What the last update made another of the currents, and the Power and Heat rows it reached.
+    changed: Changed,
+    rows: power_checks::Reached,
+    tallies: Tallies,
+    redrawn: Redrawn,
+}
+
+/// The devices whose current each of the last updates changed, for a list that copied what they draw.
+#[derive(Debug, Default)]
+struct Redrawn {
+    /// The number of what is drawn now: no two are the same, of whatever project.
+    now: u64,
+    /// The updates before it, each with the number it changed.
+    last: VecDeque<(u64, BTreeSet<DeviceId>)>,
+}
+
+impl Redrawn {
+    /// How many updates are kept: a list that is further behind is read whole.
+    const KEPT: usize = 32;
+
+    fn next() -> u64 {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn push(&mut self, devices: &BTreeSet<DeviceId>) {
+        if !devices.is_empty() {
+            self.last.push_back((self.now, devices.clone()));
+            self.now = Redrawn::next();
+            if self.last.len() > Redrawn::KEPT {
+                self.last.pop_front();
+            }
+        }
+    }
 }
 
 impl PowerView {
@@ -78,36 +113,70 @@ impl PowerView {
     pub fn build(doc: &Document) -> Self {
         let kept = attached::Kept::of(&Paths::new(doc));
         let rewalked = kept.tree.sources.len();
-        let mut v = PowerView { kept, rewalked, ..PowerView::default() };
-        v.work_out_all(doc);
-        v
+        let (loads, sums) = NetLoads::with_sums(doc, &kept.tree, &kept.links);
+        let heat = Temperatures::of(doc, &sums.budget);
+        let tallies = Tallies::of(&sums.budget, &kept.links);
+        let redrawn = Redrawn { now: Redrawn::next(), ..Redrawn::default() };
+        PowerView { kept, loads: Arc::new(loads), sums, heat, rewalked, tallies, redrawn, ..PowerView::default() }
     }
 
-    /// Every current of the kept tree, and every temperature.
+    /// The whole tree again, in the place of this one.
+    pub(crate) fn build_again(&mut self, doc: &Document) {
+        let was = std::mem::take(self);
+        *self = PowerView { redrawn: was.redrawn, ..PowerView::build(doc) };
+        self.all_changed(doc, &was.loads);
+    }
+
+    /// Every current of the kept tree, every temperature and every row.
     fn work_out_all(&mut self, doc: &Document) {
         let (loads, sums) = NetLoads::with_sums(doc, &self.kept.tree, &self.kept.links);
         self.sums = sums;
         self.heat = Temperatures::of(doc, &self.sums.budget);
-        if loads != *self.loads {
-            self.loads = Arc::new(loads);
-        }
+        self.tallies = Tallies::of(&self.sums.budget, &self.kept.links);
+        let was = std::mem::replace(&mut self.loads, Arc::new(loads));
+        self.all_changed(doc, &was);
     }
 
-    /// The sums of every source before derating by the project's own starts; none when those are not the ones kept.
-    pub(crate) fn sums(&self, doc: &Document) -> Option<&Budget> {
-        self.sums_with(Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() })
-    }
-
-    fn sums_with(&self, opts: Options) -> Option<&Budget> {
-        (opts == Options::default()).then_some(&self.sums.budget)
+    /// All was worked out again: what is other than `was`.
+    fn all_changed(&mut self, doc: &Document, was: &NetLoads) {
+        self.changed.extend(Changed::between(doc, &self.loads, was));
+        self.redrawn.push(&self.changed.drawn);
+        self.rows.all = true;
     }
 
     /// Every source's sums derated, and the enclosures' heat budgets ([`budget::derated`]).
     pub fn derated(&self, doc: &Document, opts: Options) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
-        match self.sums_with(opts) {
-            Some(sums) => budget::derated_from(doc, self.tree(), sums.clone()),
-            None => budget::derated(doc, self.tree(), opts),
+        if opts == Options::of(doc) { budget::derated_from(doc, self.sums.budget.clone()) } else { budget::derated(doc, self.tree(), opts) }
+    }
+
+    /// What the Power and Heat rows are made from.
+    pub(crate) fn rows(&self) -> Rows<'_> {
+        Rows { tree: &self.kept.tree, links: &self.kept.links, sums: &self.sums.budget, heat: &self.heat, tallies: &self.tallies }
+    }
+
+    /// The Power and Heat rows the last update reached.
+    pub(crate) fn reached_rows(&self) -> &power_checks::Reached {
+        &self.rows
+    }
+
+    /// What the last update made another of the currents.
+    pub(super) fn changed(&self) -> &Changed {
+        &self.changed
+    }
+
+    /// The number of what the devices draw now, for [`PowerView::redrawn_since`].
+    pub fn drawn_now(&self) -> u64 {
+        self.redrawn.now
+    }
+
+    /// The devices that draw another current than at number `seen` ([`PowerView::drawn_now`]); none when that is not known,
+    /// and every device is to be read.
+    pub fn redrawn_since(&self, seen: u64) -> Option<BTreeSet<DeviceId>> {
+        if seen == self.redrawn.now {
+            return Some(BTreeSet::new());
         }
+        let from = self.redrawn.last.iter().position(|(n, _)| *n == seen)?;
+        Some(self.redrawn.last.iter().skip(from).flat_map(|(_, devices)| devices).copied().collect())
     }
 
     /// The current through each net from the kept tree.
@@ -130,18 +199,15 @@ impl PowerView {
         self.rewalked
     }
 
-    /// Whether the last update reached the tree or a value its sums read: else no sum is other than it was.
-    pub(crate) fn reached(&self) -> bool {
-        self.reached
-    }
-
     /// Walk again what `scope` reaches on `doc`, and work out the currents.
     pub(crate) fn update(&mut self, doc: &Document, mut scope: PowerScope) {
         // A sub-part is where its device is.
         let moved: Vec<DeviceId> = scope.at.iter().flat_map(|c| doc.all_sub_parts_of(*c)).collect();
         scope.at.extend(moved);
+        self.changed = Changed::default();
+        self.rows = power_checks::Reached::default();
         if scope.all || scope.through {
-            *self = PowerView { reached: true, ..PowerView::build(doc) };
+            self.build_again(doc);
             return;
         }
         let paths = &Paths::new(doc);
@@ -164,36 +230,63 @@ impl PowerView {
         let changes = self.kept.update(paths, &touched);
         self.rewalked = changes.walked.len();
         if scope.values || !self.sums.budget.loops.is_empty() {
-            self.reached = true;
             self.work_out_all(doc);
             return;
         }
+        self.rows.devices = changes.told.iter().chain(&scope.changed).chain(&scope.at).chain(&scope.owners).chain(&scope.devices).copied().collect();
         let reach = self.reach_of(paths, &scope, &touched.nets, &changes);
-        self.reached = on_net
+        let reached = on_net
             || touched.nets.iter().any(|n| starts(paths, *n))
             || !(reach.sources.is_empty() && changes.incoming.is_empty())
             || reach.devices.iter().any(|c| self.loads.has_drawn(*c) || budget::draws(doc, *c));
-        if self.reached {
-            let loads = self.loads.follow(doc, &self.kept.tree, &self.kept.links, &mut self.sums, &reach);
-            // Sources feed each other now: which of them is worked out first says what is left out.
-            if !self.sums.budget.loops.is_empty() {
-                self.work_out_all(doc);
-                return;
-            }
-            if loads != *self.loads {
-                self.loads = Arc::new(loads);
-            }
+        let devices: BTreeSet<DeviceId> = reach.devices.iter().copied().chain(reach.sources.iter().map(|k| k.device)).collect();
+        if reached && !self.follow_currents(doc, &reach, &devices) {
+            self.work_out_all(doc);
+            return;
         }
-        let warmed = if scope.heat {
+        if scope.heat {
             self.heat = Temperatures::of(doc, &self.sums.budget);
-            true
+            self.rows.all = true;
         } else {
-            let devices = reach.devices.iter().copied().chain(reach.sources.iter().map(|k| k.device));
-            self.heat.follow(doc, &self.sums.budget, &scope.at, &devices.collect())
-        };
-        if warmed && self.heat.inside != *self.loads.inside() {
-            self.loads = Arc::new(self.loads.with_temperatures(self.heat.inside.clone()));
+            let heat = self.heat.follow(doc, &self.sums.budget, &scope.at, &devices);
+            self.rows.devices.extend(heat.other.iter().flat_map(|e| self.heat.derated_in(doc, *e)));
+            self.rows.enclosures = heat.read;
         }
+        if self.heat.inside != *self.loads.inside() {
+            self.changed.inside = true;
+            match Arc::try_unwrap(std::mem::take(&mut self.loads)) {
+                Ok(loads) => self.loads = Arc::new(loads.with_temperatures(self.heat.inside.clone())),
+                Err(shared) => {
+                    self.loads = shared;
+                    self.work_out_all(doc);
+                }
+            }
+        }
+    }
+
+    /// The currents of what `reach` names again, in place, `devices` being its devices and those of its sources. Not done when
+    /// all are to be worked out: sources feed each other now, and which of them is worked out first says what is left out; or
+    /// something else still reads the currents as they were.
+    fn follow_currents(&mut self, doc: &Document, reach: &Reach, devices: &BTreeSet<DeviceId>) -> bool {
+        let loads = match Arc::try_unwrap(std::mem::take(&mut self.loads)) {
+            Ok(loads) => loads,
+            Err(shared) => {
+                self.loads = shared;
+                return false;
+            }
+        };
+        let (loads, changed) = loads.follow(doc, &self.kept.tree, &self.kept.links, &mut self.sums, reach);
+        self.loads = Arc::new(loads);
+        self.changed = changed;
+        if !self.sums.budget.loops.is_empty() {
+            return false;
+        }
+        self.redrawn.push(&self.changed.drawn);
+        let had_rated = self.tallies.has_rated();
+        self.tallies.follow(&self.sums.budget, &self.kept.links, &reach.sources, devices.iter().copied());
+        self.rows.all = had_rated != self.tallies.has_rated();
+        self.rows.devices.extend(devices);
+        true
     }
 
     /// What `scope`, with the tree changed by it, reaches of the currents: the sources that are another walk now or were
@@ -319,6 +412,9 @@ impl PowerView {
         let (loads, sums) = NetLoads::with_sums(doc, &fresh.tree, &fresh.links);
         if loads != *self.loads {
             return Some("the kept currents from Power differ from ones worked out from scratch".to_string());
+        }
+        if Tallies::of(&sums.budget, &fresh.links) != self.tallies {
+            return Some("the kept counts of Power's rows differ from ones made from scratch".to_string());
         }
         if Temperatures::of(doc, &sums.budget) != self.heat {
             return Some("the kept devices of the enclosures differ from ones found from scratch".to_string());
@@ -454,7 +550,7 @@ pub struct PowerScope {
     after: bool,
     /// The devices that come, go or may be somewhere else.
     at: BTreeSet<DeviceId>,
-    /// What Heat reads beside may be another: an enclosure, or the locations.
+    /// What Heat reads beside may be another: an enclosure, the locations or a location box.
     heat: bool,
 }
 
@@ -550,7 +646,8 @@ impl PowerScope {
                 | Effect::Project { .. }
                 | Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Wire(_) | ObjectRef::Cable(_), .. }
         );
-        self.heat |= matches!(effect, Effect::Enclosure { .. } | Effect::Designation { .. } | Effect::Aid { .. } | Effect::Page { .. });
+        self.heat |= matches!(effect, Effect::Enclosure { .. } | Effect::Designation { .. })
+            || matches!(effect, Effect::Aid { before, after, .. } if before.iter().chain(after.iter()).any(|a| a.as_box().is_some()));
         match effect {
             // Its number, size or colours: no net changes.
             Effect::Wire { id, before: Some(b), after: Some(a) } if b.ends == a.ends && b.potential == a.potential && b.wire_type == a.wire_type => {
@@ -620,8 +717,7 @@ impl PowerScope {
                                 self.device(doc, c);
                             }
                         }
-                        Subject::Wire(_) | Subject::Route(_) => {}
-                        _ => self.heat = true,
+                        Subject::Wire(_) | Subject::Route(_) | Subject::Cable(_) | Subject::Aid(_) => {}
                     }
                 }
             }

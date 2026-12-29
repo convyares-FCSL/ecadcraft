@@ -140,6 +140,8 @@ pub struct Well {
     pub rev: Option<(String, String, bool)>,
     /// The project's devices (the Devices card's summary).
     pub devices: Option<usize>,
+    /// The project's own symbols (counted in the Symbol library card's summary).
+    pub symbols: usize,
     pub sheet: String,
     /// How many times the groups were rebuilt (tests).
     pub rebuilds: u64,
@@ -181,6 +183,7 @@ impl App {
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             self.shell.well.facts_at = None;
             self.shell.well.rev = None;
+            self.shell.well.symbols = 0;
             return;
         };
         let page = self.panel.active;
@@ -197,11 +200,12 @@ impl App {
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
             let sheet = sheet.preset_name().map_or_else(|| sheet.size_name(), crate::settings::sheets::size_words);
-            ((last, pending, dirty), sheet, doc.devices().len())
+            ((last, pending, dirty), sheet, doc.devices().len(), ecad_electrical::symbols::project::project_symbols(doc).len())
         });
-        if let Ok((rev, sheet, devices)) = facts {
+        if let Ok((rev, sheet, devices, symbols)) = facts {
             self.shell.well.rev = Some(rev);
             self.shell.well.devices = Some(devices);
+            self.shell.well.symbols = symbols;
             self.shell.well.sheet = sheet;
             self.shell.well.facts_at = Some((serial, now, page));
         }
