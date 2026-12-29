@@ -1,0 +1,38 @@
+{
+  "en": {
+    "inspector.levels.checks_on_selection": "Checks on what is selected",
+    "inspector.levels.no_checks_on_selection": "No checks on what is selected",
+    "inspector.levels.elsewhere_on_this_page": {
+      "one": "{n} more on other things on this page",
+      "other": "{n} more on other things on this page"
+    },
+    "inspector.levels.more_in_checks": {
+      "one": "{n} more in Release ▸ Checks",
+      "other": "{n} more in Release ▸ Checks"
+    }
+  },
+  "fr": {
+    "inspector.levels.checks_on_selection": "Vérifications sur la sélection",
+    "inspector.levels.no_checks_on_selection": "Aucune vérification sur la sélection",
+    "inspector.levels.elsewhere_on_this_page": {
+      "one": "{n} de plus sur d'autres éléments de cette page",
+      "other": "{n} de plus sur d'autres éléments de cette page"
+    },
+    "inspector.levels.more_in_checks": {
+      "one": "{n} de plus dans Diffusion ▸ Vérifications",
+      "other": "{n} de plus dans Diffusion ▸ Vérifications"
+    }
+  },
+  "de": {
+    "inspector.levels.checks_on_selection": "Prüfungen zur Auswahl",
+    "inspector.levels.no_checks_on_selection": "Keine Prüfungen zur Auswahl",
+    "inspector.levels.elsewhere_on_this_page": {
+      "one": "{n} weitere zu anderen Dingen auf dieser Seite",
+      "other": "{n} weitere zu anderen Dingen auf dieser Seite"
+    },
+    "inspector.levels.more_in_checks": {
+      "one": "{n} weitere unter Freigabe ▸ Prüfungen",
+      "other": "{n} weitere unter Freigabe ▸ Prüfungen"
+    }
+  }
+}

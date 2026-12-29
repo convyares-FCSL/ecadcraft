@@ -7,6 +7,7 @@
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
+pub(crate) use ecad_electrical::checks::About;
 use ecad_electrical::commands::names::DeviceOrHalf;
 use ecad_electrical::locations::designations::Aspect;
 use ecad_electrical::reports::bom::PartOf;
@@ -579,8 +580,11 @@ pub(crate) struct Detail {
     pub(crate) provisional: bool,
     pub(crate) subtitle: String,
     pub(crate) go: Option<(String, Go)>,
-    /// Its checks (an empty list: "No checks on …").
-    pub(crate) checks: Vec<(String, Tone)>,
+    /// What it is, as Checks knows it: the checks on these are shown. Empty for what no check can be about (a report).
+    pub(crate) about: Vec<About>,
+    /// What its list says of its state beside its checks. What is wrong with it (a tone of error or warning) is shown only
+    /// while Checks has nothing on it, so a fault is said once.
+    pub(crate) says: Vec<(String, Tone)>,
     /// The open cores' fixes, as buttons under the checks.
     pub(crate) core_fixes: Vec<ecad_electrical::checks::Fix>,
     /// The Devices row's property editor goes after the head.
@@ -590,6 +594,20 @@ pub(crate) struct Detail {
     /// The cable editor goes after the head, with the cable's drawn ends.
     pub(crate) cable_editor: Option<(ecad_model::CableId, [String; 2])>,
     pub(crate) sections: Vec<Section>,
+}
+
+impl Detail {
+    /// What the panel says is wrong with it or worth knowing: what Checks found, row for row, then what its list says.
+    fn said(&self, found: &crate::checks::Found) -> Vec<(String, Tone)> {
+        if found.reading && !self.about.is_empty() {
+            return vec![(tr!("plc.detail.checks_being_read").to_string(), Tone::Neutral)];
+        }
+        let mut out: Vec<(String, Tone)> =
+            found.rows.iter().map(|r| (crate::checks::line(&r.check), crate::checks::tone(r.check.severity()))).collect();
+        let none = out.is_empty();
+        out.extend(self.says.iter().filter(|(_, t)| none || !matches!(t, Tone::Error | Tone::Warning)).cloned());
+        out
+    }
 }
 
 /// A panel's subtitle, the same on every object: what kind of thing it is, then what it is and where,
@@ -623,7 +641,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
         let heat = crate::power::heat_form::section(t, id);
         let mut d = crate::panels::enclosure_detail(id, &tag, (enc, described), heat, None, page);
-        d.checks = crate::panels::checks_of(t, id, page, &t.shell.panels.picked_items);
+        d.about = std::iter::once(About::Enclosure(id)).chain(page.map(About::Page)).collect();
         return Some(d);
     }
     if let Some((id, v)) = t.panel_page_enclosure() {
@@ -632,7 +650,7 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, views: v.views.clone(), open_views, in_3d };
         let mut d =
             crate::panels::enclosure_detail(id, &v.code, (&v.enclosure, &v.described), crate::power::heat_form::section(t, id), Some(on), None);
-        d.checks = crate::panels::checks_of(t, id, Some(v.page), &Default::default());
+        d.about = vec![About::Enclosure(id), About::Page(v.page)];
         return Some(d);
     }
     match key? {
@@ -1513,14 +1531,14 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         });
         return;
     };
+    let found = t.checks_on(&d.about);
+    let said = d.said(&found);
     t.shell.panels.open_views = false;
     // Not while a revision is open: its edits would write to the live project behind it.
     let writable = t.project_writable();
     let mut out = Vec::new();
     let mut store = std::mem::take(&mut t.panel.devices.store);
     let devices = &mut t.panel.devices;
-    // The picked cable's Checks rows, for the Checks section at the foot.
-    let cable_checks = t.dialogs.reports.as_ref().map_or(Vec::new(), |r| r.cables.cable_checks.clone());
     let mut cable_edit = t.dialogs.reports.as_mut().map(|r| &mut r.cables.edit);
     let full = rect.x_range();
     let rule = |ui: &mut egui::Ui| panel::rule(ui, full);
@@ -1546,7 +1564,8 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
             ui.label(egui::RichText::new(&d.subtitle).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
             ui.add_space(space::S);
             // One check line: the first (the worst is listed first), and how many more there are.
-            match d.checks.split_first() {
+            match said.split_first() {
+                None if d.about.is_empty() => {}
                 None => {
                     let words = tr!("workspace.detail.no_checks_on_title", title = d.title.to_string());
                     panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
@@ -1612,34 +1631,17 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
                     rule(ui);
                 }
             }
-            // Checks, at the foot: every check on it, each with its go-to and its fix. The cable's own rows
-            // belong to a cable's panel only.
-            let cable_checks: &[_] = if d.cable_editor.is_some() { &cable_checks } else { &[] };
-            if d.checks.len() > 1 || !cable_checks.is_empty() || !d.core_fixes.is_empty() {
+            // Checks, at the foot: every check on it, each with its go-to, and its open cores' fixes.
+            if said.len() > 1 || !found.rows.is_empty() || !d.core_fixes.is_empty() {
                 let id = egui::Id::unique("ecad.project.detail.checks");
-                let n = d.checks.len().max(cable_checks.len());
-                if section_head(ui, id, tr!("cables.list.checks"), &n.to_string()) {
-                    if cable_checks.is_empty() {
-                        for (c, tone) in &d.checks {
-                            panel::status_pill(ui, *tone, c, c);
-                        }
-                    }
-                    for (c, place) in cable_checks {
-                        let tone = match c.severity() {
-                            ecad_electrical::checks::Severity::Error => Tone::Error,
-                            ecad_electrical::checks::Severity::Warning => Tone::Warning,
-                            ecad_electrical::checks::Severity::Note => Tone::Neutral,
-                        };
-                        let words = crate::checks::line(c);
-                        panel::status_pill(ui, tone, &words, &words);
-                        if c.page.is_some()
-                            && ecad_widgets::control::link(
-                                ui,
-                                &format!("\u{2192} {}", if place.is_empty() { tr!("cables.manager.go_to") } else { place }),
-                            )
-                            .clicked()
-                        {
-                            out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(c.clone()))));
+                if section_head(ui, id, tr!("cables.list.checks"), &said.len().to_string()) {
+                    // What Checks found comes first in `said`, row for row.
+                    for (k, (words, tone)) in said.iter().enumerate() {
+                        panel::status_pill(ui, *tone, words, words);
+                        let Some(r) = found.rows.get(k).filter(|r| r.check.page.is_some()) else { continue };
+                        let place = if r.locator.is_empty() { tr!("cables.manager.go_to") } else { &r.locator };
+                        if ecad_widgets::control::link(ui, &format!("\u{2192} {place}")).clicked() {
+                            out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(r.check.clone()))));
                         }
                     }
                     for f in &d.core_fixes {

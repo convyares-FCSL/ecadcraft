@@ -190,8 +190,6 @@ check_kinds! {
     TwoFixed = "two-fixed", Wires, Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Wires, Warning, "Open end";
     LooseWire = "loose-wire", Wires, Warning, "Loose wire";
-    /// A drawn line with a free end carries no wire until both ends land.
-    NoWireYet = "no-wire-yet", Wires, Note, "Line not connected at both ends: no wire yet";
     LooksConnected = "looks-connected", Wires, Warning, "Looks connected";
     DrawnAway = "drawn-away", Wires, Warning, "End drawn away from its connection point";
     SinglePoint = "single-point", Wires, Warning, "Net with a single connection point";

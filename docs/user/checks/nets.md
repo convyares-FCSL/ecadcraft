@@ -108,7 +108,9 @@ a new line: `101, 205`.
 
 ## Open end
 
-**What it means.** A line ends on nothing, so it connects nothing there.
+**What it means.** A line ends on nothing, so it connects nothing there. A line is a wire only when both its ends are on
+something: until then it is in no wire list, has no number and is not in the BOM. The potential chosen for it is kept, and
+the wire takes it when it forms.
 
 **The rule.** One end of a line is on a connection point or on another line, and the other end is free.
 
@@ -126,7 +128,8 @@ are listed as [Connection point not connected](#connection-point-not-connected).
 
 ## Loose wire
 
-**What it means.** A line is connected at neither end. It is left over, or both ends missed.
+**What it means.** A line is connected at neither end. It is left over, or both ends missed. It is one row, not one for each
+end, and is no wire yet, as under [Open end](#open-end).
 
 **The rule.** Both ends are free.
 
@@ -139,25 +142,6 @@ connected](#looks-connected) says so as well.
 or none.
 
 **To put it right.** Connect its ends, or delete it.
-
-**Settings.** None of its own.
-
-## Line not connected at both ends: no wire yet
-
-**What it means.** A line is a wire only when both its ends are on something. Until then it is in no wire list, has no
-number and is not in the BOM.
-
-**The rule.** A line has a free end. It has one row, at its first free end, beside its **Open end** or **Loose wire**.
-
-**Exceptions.** The two under [Open end](#open-end) and [Loose wire](#loose-wire): a supply's line, and a line that
-others hang from.
-
-**What it leaves out.** Nothing else about the line. The potential chosen for it is kept, and the wire takes it when it
-forms.
-
-**Fine.** Both ends on connection points. **Not fine.** One end in the air.
-
-**To put it right.** Connect the free end.
 
 **Settings.** None of its own.
 

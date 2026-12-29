@@ -69,6 +69,7 @@ pub mod nets;
 pub mod open_ends;
 mod reversed;
 mod sentence;
+pub mod shown;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
@@ -102,6 +103,24 @@ pub enum Object {
     /// A rail, trunking run, cut-out or dimension.
     PanelItem(ecad_model::PanelItemId),
     None,
+}
+
+impl Object {
+    /// The object by its id; `None` for a row that points at nothing.
+    pub fn about(self) -> Option<About> {
+        match self {
+            Object::Wire(x) => Some(About::Wire(x)),
+            Object::Route(x) => Some(About::Route(x)),
+            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
+            Object::Device(x) => Some(About::Device(x)),
+            Object::Aid(x) => Some(About::Aid(x)),
+            Object::Reference(x) => Some(About::Symbol(x)),
+            Object::Cable(x) => Some(About::Cable(x)),
+            Object::Enclosure(x) => Some(About::Enclosure(x)),
+            Object::PanelItem(x) => Some(About::PanelItem(x)),
+            Object::None => None,
+        }
+    }
 }
 
 /// What a fix button on a row does.
@@ -262,18 +281,7 @@ impl Check {
     /// reports (`docs/design/checks.md`). Names, places and page numbers are no part of it.
     pub fn finding(&self) -> Finding {
         let (mut about, mut facts) = (Vec::new(), Vec::new());
-        about.extend(match self.object {
-            Object::Wire(x) => Some(About::Wire(x)),
-            Object::Route(x) => Some(About::Route(x)),
-            Object::ConnectionPoint(x) => Some(About::ConnectionPoint(x)),
-            Object::Device(x) => Some(About::Device(x)),
-            Object::Aid(x) => Some(About::Aid(x)),
-            Object::Reference(x) => Some(About::Symbol(x)),
-            Object::Cable(x) => Some(About::Cable(x)),
-            Object::Enclosure(x) => Some(About::Enclosure(x)),
-            Object::PanelItem(x) => Some(About::PanelItem(x)),
-            Object::None => None,
-        });
+        about.extend(self.object.about());
         self.said.state(&mut about, &mut facts);
         // A row about a page and nothing on it.
         if about.is_empty() {

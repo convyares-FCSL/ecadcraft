@@ -26,8 +26,8 @@ Press **W** (or **Wire** on the ribbon). W always starts Wire. The tool stays on
 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
-given terminal blocks, but carries no wire yet: Checks lists **Line not connected at both ends: no
-wire yet** with its page and place. Draw on from its free end to a connection point, or place or move a
+given terminal blocks, but carries no wire yet: Checks lists **Open end**, or **Loose wire** when neither end is
+on anything, with its page and place. Draw on from its free end to a connection point, or place or move a
 symbol so that one of its connection points is on the free end, and the wire forms. A connection point put on a T or on
 a corner of a line is joined to every line that meets there. One put on a straight piece of a line is not joined: draw a
 wire to it, or place a terminal there, which cuts the line.
@@ -575,7 +575,8 @@ nets**.
   Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
-  Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
+  Page and Status (a tick when Checks has no error or warning on the wire; else `error`, `check`, `provisional` or what its
+  rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
   of the book, with the search, sort, group and columns you keep; **Update page** once there is one: see
   [From a list to its page](reports.md#from-a-list-to-its-page)); **Its page** goes to where the picked wire is drawn. **Delete**

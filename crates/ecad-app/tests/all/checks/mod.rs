@@ -1,4 +1,5 @@
 mod between_enclosures;
+mod every_panel;
 pub(crate) mod help;
 pub(crate) mod ignored;
 pub(crate) mod joined;

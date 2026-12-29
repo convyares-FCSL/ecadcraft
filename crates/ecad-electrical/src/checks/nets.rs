@@ -246,9 +246,9 @@ pub(super) fn is_rail(doc: &Document, r: RouteId, loose: &[End]) -> bool {
 }
 
 /// The checks of route `r`: an open end (one free end), a loose route (no end
-/// on a connection point or another route), a line with no wire yet (any free end), a free end
+/// on a connection point or another route), a free end
 /// that looks connected, an end drawn away from its connection point. A supply's feed (one free end, the other on a
-/// connection point whose wires carry a potential) has no open end and no "no wire yet".
+/// connection point whose wires carry a potential) has no open end.
 pub(crate) fn route_checks(doc: &Document, names: &NetNames, r: RouteId, grid: &Grid, tol: f64) -> Vec<Check> {
     let mut out = Vec::new();
     let Some(route) = doc.routes().get(&r) else { return out };
@@ -269,11 +269,6 @@ pub(crate) fn route_checks(doc: &Document, names: &NetNames, r: RouteId, grid: &
             out.push(Check { kind: Kind::OpenEnd, page, at, object: Object::Route(r), said: which.clone(), fix: None });
         }
         _ => {}
-    }
-    // A line with a free end carries no wire yet: at its first free end (a feed's is where the supply goes on).
-    if let Some(end) = loose.first().copied().filter(|_| !feed) {
-        let (page, at) = route_place(doc, r, Some(end));
-        out.push(Check { kind: Kind::NoWireYet, page, at, object: Object::Route(r), said: which.clone(), fix: None });
     }
     // Looks connected: a free end on another route's interior, or on another free end (reported
     // by the lower route ID only, so the pair is one row).

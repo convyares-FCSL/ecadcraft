@@ -2,7 +2,8 @@
 //! and where (a click goes to it), its fix buttons (the first primary) and a go-to arrow. The project's checks are
 //! the Checks screen (Release ▸ Checks).
 
-use ecad_electrical::checks::Severity;
+use ecad_electrical::checks::{About, Object, Severity};
+use ecad_electrical::properties::Target;
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, pos2, vec2};
@@ -10,6 +11,7 @@ use eframe::egui::{self, Sense, pos2, vec2};
 use crate::checks::panel::{ChecksPanel, Row};
 use crate::inspector::widgets as w;
 use crate::pages::project_panel::Action;
+use crate::shell::app::App;
 
 /// The column with a check's mark, left of its text.
 const MARK_COLUMN: f32 = 26.0;
@@ -107,35 +109,115 @@ pub(crate) fn count_words(errors: usize, warnings: usize) -> String {
     format!("{} \u{b7} {}", severity_count(Severity::Error, errors), severity_count(Severity::Warning, warnings))
 }
 
-/// The Checks card: the checks about what is selected, grouped Page (the open page's own), Device (the selected
-/// device's, or one of its connection points not on the selected symbol) and Symbol (a connection point drawn on the
-/// selected symbol), each finding once. The project's checks are the Checks screen (Release ▸ Checks).
-pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, page: Option<ecad_model::PageId>) {
-    use crate::inspector::{LEVEL_DEVICE, LEVEL_PAGE, LEVEL_SYMBOL, device};
-    use ecad_electrical::checks::Object;
-    let checks = cx.checks;
-    // A rail, a trunking run or the enclosure of a layout page has no level of its own here: what is found on one is the page's.
-    let of_page = |o| matches!(o, Object::None | Object::PanelItem(_) | Object::Enclosure(_));
-    let on_page: Vec<&Row> = checks.iter().filter(|r| r.check.page.is_some() && r.check.page == page && of_page(r.check.object)).collect();
-    let symbol = crate::inspector::symbol::own_checks(cx);
-    // A finding listed at the symbol is not listed again at the device.
-    let on_device: Vec<&Row> = device::own_checks(cx).into_iter().filter(|r| !symbol.iter().any(|s| std::ptr::eq(*s, *r))).collect();
-    device::checks_list(ui, cx, LEVEL_PAGE, &on_page, tr!("inspector.levels.checks_on_this_page"), tr!("inspector.levels.no_checks_on_this_page"));
-    let Some(tag) = cx.insp.device.as_ref().map(|d| d.tag.clone()) else { return };
-    device::checks_list(
-        ui,
-        cx,
-        LEVEL_DEVICE,
-        &on_device,
-        &tr!("inspector.device.checks_on_tag", tag = tag.clone()),
-        &tr!("inspector.device.no_checks_on_tag", tag = tag),
-    );
-    device::checks_list(
-        ui,
-        cx,
-        LEVEL_SYMBOL,
-        &symbol,
-        tr!("inspector.levels.checks_on_this_symbol"),
-        tr!("inspector.levels.no_checks_on_this_symbol"),
-    );
+/// How many cards a group shows; the rest are counted, and listed in the Checks screen.
+const SHOWN: usize = 50;
+
+/// What Checks has on the page shown and on what is selected on it.
+#[derive(Debug, Default)]
+pub(crate) struct OnSelection {
+    reading: bool,
+    /// The open page's rows; with something selected, those about the page itself.
+    page: Vec<Row>,
+    /// How many more rows are on other things on the page.
+    elsewhere: usize,
+    /// A selected wire, line, cable or arrow, or several objects.
+    objects: Option<Vec<Row>>,
+    /// The selected device, less what is listed at its symbol.
+    device: Option<(String, Vec<Row>)>,
+    symbol: Vec<Row>,
+}
+
+impl OnSelection {
+    pub(crate) fn of(t: &mut App) -> OnSelection {
+        let page = t.panel.active;
+        let device = t.settings.inspector.device.as_ref();
+        let device = device.and_then(|d| Some((d.component?, d.tag.clone(), d.on_symbol.clone())));
+        let objects: Vec<About> = match (&device, t.props.lock()) {
+            (None, Ok(sh)) => sh.view.sections.iter().filter_map(|s| s.target.as_ref()).flat_map(abouts).collect(),
+            _ => Vec::new(),
+        };
+        let on_page = t.checks_on(&page.map(About::Page).into_iter().collect::<Vec<_>>());
+        let mut out = OnSelection { reading: on_page.reading, ..OnSelection::default() };
+        if device.is_none() && objects.is_empty() {
+            out.page = on_page.rows.to_vec();
+            return out;
+        }
+        if let Some((c, tag, on_symbol)) = device {
+            let rows = t.checks_on(&[About::Device(c)]).rows.to_vec();
+            let (symbol, rest) = rows.into_iter().partition(|r| matches!(r.check.object, Object::ConnectionPoint(p) if on_symbol.contains(&p)));
+            (out.symbol, out.device) = (symbol, Some((tag, rest)));
+        } else {
+            out.objects = Some(t.checks_on(&objects).rows.to_vec());
+        }
+        let listed: Vec<&Row> = out.objects.iter().flatten().chain(out.device.iter().flat_map(|d| &d.1)).chain(&out.symbol).collect();
+        let rest: Vec<&Row> = on_page.rows.iter().filter(|r| !listed.contains(r)).collect();
+        // A rail, a trunking run or the enclosure of a layout page has no level of its own here: what is found on one is the page's.
+        let of_page = |o| matches!(o, Object::None | Object::PanelItem(_) | Object::Enclosure(_));
+        let own: Vec<Row> = rest.iter().filter(|r| of_page(r.check.object)).map(|r| (*r).clone()).collect();
+        (out.elsewhere, out.page) = (rest.len() - own.len(), own);
+        out
+    }
+}
+
+/// What a section of Properties is about, as Checks knows it; the page has its own group.
+fn abouts(target: &Target) -> Vec<About> {
+    match target {
+        Target::Page(_) | Target::Project => Vec::new(),
+        Target::Devices(ds) => ds.iter().copied().map(About::Device).collect(),
+        Target::Aids(xs) => xs.iter().copied().map(About::Aid).collect(),
+        Target::Wire(w) => vec![About::Wire(*w)],
+        Target::Line(r) => vec![About::Route(*r)],
+        Target::Cable(k) => vec![About::Cable(*k)],
+        Target::Reference(r) => vec![About::Symbol(*r)],
+    }
+}
+
+/// The Checks card: the open page's checks, or with something selected the page's own and those about what is selected:
+/// Device (the device's, or one of its connection points not on the selected symbol) and Symbol (a connection point drawn on
+/// the selected symbol), or the wire, line or cable. Each finding is there once. The project's checks are the Checks screen
+/// (Release ▸ Checks).
+pub(crate) fn selection(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, on: &OnSelection) {
+    use crate::inspector::{LEVEL_DEVICE, LEVEL_OBJECTS, LEVEL_PAGE, LEVEL_SYMBOL};
+    if on.reading {
+        ui.add_space(space::S);
+        ui.label(w::rich(ui, tr!("plc.detail.checks_being_read"), ui_type::SMALL, w::text_3()));
+        return;
+    }
+    let of_page = tr!("inspector.levels.checks_on_this_page");
+    // Nothing on the page itself is not "no checks on this page" while something drawn on it has one.
+    let more = (on.elsewhere > 0).then(|| tr!("inspector.levels.elsewhere_on_this_page", n = on.elsewhere as u64));
+    if !on.page.is_empty() || more.is_none() {
+        list(ui, cx, LEVEL_PAGE, &on.page, of_page, tr!("inspector.levels.no_checks_on_this_page"));
+    }
+    if let Some(words) = more {
+        ui.add_space(space::S);
+        let r = ui.label(w::rich(ui, words, ui_type::SMALL, w::text_3()));
+        ecad_widgets::prim::author_id(&r, "ecad.inspector.checks.elsewhere");
+    }
+    if let Some(rows) = &on.objects {
+        list(ui, cx, LEVEL_OBJECTS, rows, tr!("inspector.levels.checks_on_selection"), tr!("inspector.levels.no_checks_on_selection"));
+    }
+    let Some((tag, rows)) = &on.device else { return };
+    let title = tr!("inspector.device.checks_on_tag", tag = tag.clone());
+    list(ui, cx, LEVEL_DEVICE, rows, &title, &tr!("inspector.device.no_checks_on_tag", tag = tag.clone()));
+    let (title, none) = (tr!("inspector.levels.checks_on_this_symbol"), tr!("inspector.levels.no_checks_on_this_symbol"));
+    list(ui, cx, LEVEL_SYMBOL, &on.symbol, title, none);
+}
+
+/// A group's checks: a card each under `title` (its stable id `ecad.inspector.checks.<level>`), or one grey line `none` when
+/// there are none.
+fn list(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, level: &str, rows: &[Row], title: &str, none: &str) {
+    ui.add_space(space::S);
+    if rows.is_empty() {
+        ui.label(w::rich(ui, none, ui_type::SMALL, w::text_3()));
+        return;
+    }
+    let head = ui.label(w::rich(ui, title, ui_type::SMALL, w::text_3()));
+    ecad_widgets::prim::author_id(&head, &format!("ecad.inspector.checks.{level}"));
+    for r in rows.iter().take(SHOWN) {
+        card(ui, r, cx.fixes, &mut cx.panel_out);
+    }
+    if let Some(n) = rows.len().checked_sub(SHOWN).filter(|n| *n > 0) {
+        ui.label(w::rich(ui, tr!("inspector.levels.more_in_checks", n = n as u64), ui_type::SMALL, w::text_3()));
+    }
 }

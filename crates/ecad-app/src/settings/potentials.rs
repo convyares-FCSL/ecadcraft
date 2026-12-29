@@ -64,6 +64,8 @@ pub const MINIMUM_SIZE: ColumnId = ColumnId(17);
 /// What the wire list says of one potential's wires.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OnIt {
+    /// The potential, as Checks knows it.
+    pub id: Option<ecad_model::naming::id::PotentialId>,
     pub wires: usize,
     pub wire_type: String,
     pub colour: String,
@@ -768,6 +770,7 @@ fn on_potentials(doc: &ecad_model::Document, r: &crate::reports::panel::Reports,
         let under: BTreeSet<_> =
             sources.iter().filter_map(|l| r.power.budget.sources.get(&l.key)).flat_map(|b| b.branches.iter().map(|x| &x.key)).collect();
         OnIt {
+            id: doc.settings().wiring.potential(p.name.as_str()).map(|x| x.id),
             wires: mine.len(),
             wire_type: first(WireColumn::WireType),
             colour: first(WireColumn::Colour),
@@ -829,6 +832,7 @@ impl App {
         Some(Detail {
             title: r.name.to_string(),
             subtitle: kind_line(tr!("wires.detail.potential"), &[&kind_word(r.kind), &voltage, &tr!("shell.wheel.n_wire", n = on.wires as u64)]),
+            about: on.id.map(ecad_electrical::checks::About::Potential).into_iter().collect(),
             group: true,
             sections: vec![
                 Section {
