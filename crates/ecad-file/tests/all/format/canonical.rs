@@ -138,7 +138,7 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol with a description; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
         // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
@@ -160,8 +160,8 @@ fn record_and_definition_hashes_are_pinned() {
         // walls with a hole in one.
         // A wire type with two sizes and every figure of one; a potential's wire type, colour, smallest size, look and test
         // pulse; the pulse a connection point expects and the one a channel gives. A PLC node's overview. The words of a type letter.
-        // Two reference arrows with no name, linked with each other.
-        ("head", "b397d8e54bd9b22a566557cc64555dcf446fb9dcf28678b0b5a54ee54c10af9c"),
+        // Two reference arrows with no name, linked with each other, and a cable's reference end with where it leads.
+        ("head", "60197ee62a1bb729fea2c9327d2131aa3199571dbe0c75211f7ae20acd54dc40"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -176,8 +176,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 17,
-    records: "b397d8e54bd9b22a566557cc64555dcf446fb9dcf28678b0b5a54ee54c10af9c",
-    snapshot: "1067643ce326dde1829564aa5822f6d327e843c6c8245b9fa2bbc934383f6fdd",
+    records: "60197ee62a1bb729fea2c9327d2131aa3199571dbe0c75211f7ae20acd54dc40",
+    snapshot: "421ea30de65fcbaa6fb0efb856a268aed47301fd6396ae70f485b2711d6a04f7",
 };
 
 /// See [`PIN`].

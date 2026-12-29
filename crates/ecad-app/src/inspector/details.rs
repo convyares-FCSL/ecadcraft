@@ -100,8 +100,6 @@ pub struct DeviceDetails {
     pub on_symbol: BTreeSet<ConnectionPointId>,
     /// The size each text slot takes (`2.5 B`), by kind.
     pub sizes: Vec<(TextKind, String)>,
-    /// The selected symbol's own description (a contact: what it switches), empty when none.
-    pub symbol_description: String,
     /// The selected symbol is locked in place.
     pub locked: bool,
     /// The selected symbol is an additional main symbol: it can be made the main one.
@@ -163,7 +161,6 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
         d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
         d.additional = r.role.part() == Some(ecad_model::PartRole::Additional);
-        d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
         d.locked = r.locked;
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
             Some(ecad_model::DeviceType::Switching(s)) => match s.contact_table {

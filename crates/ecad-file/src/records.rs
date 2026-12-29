@@ -459,7 +459,7 @@ pub struct Representation {
     pub texts: m::TextPlaces,
     /// A device symbol's description (a contact's: what it switches); left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<m::SymbolDescription>,
+    pub description: Option<m::ReferenceDescription>,
     /// A symbol locked in place; left out when it is not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,

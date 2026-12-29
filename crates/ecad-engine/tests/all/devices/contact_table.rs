@@ -1,51 +1,30 @@
-//! A drawn contact's description (docs/user/references.md, "Contact descriptions"): stored on that symbol, set
-//! and cleared with `contactdescription`, refused when too long or on anything but a device's symbol.
+//! The contact table under a coil (docs/user/references.md, "Descriptions in the table"): the device's description beside
+//! each contact, the project's own row symbols, and the table moved as one.
 
 use crate::common::{H, id};
 use ecad_model::{DeviceId, RepresentationId};
 use serde_json::json;
 
-fn description(h: &mut H, r: RepresentationId) -> Option<String> {
-    h.doc().representations().get(&r).and_then(|x| x.description.as_ref().map(ToString::to_string))
-}
-
+/// No symbol of a device has a description of its own: the project refuses one, and every contact answers its device's.
 #[test]
-fn a_contact_keeps_its_own_description_and_null_clears_it() {
+fn a_devices_symbol_says_its_devices_description() {
     let mut h = H::new(7301);
     let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap(), "device");
     let no: RepresentationId = id(&h.run("place", json!({"symbol": "no", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
-    let nc: RepresentationId = id(&h.run("place", json!({"symbol": "nc", "at": [240, 200], "device": k.hex()})).unwrap(), "representation");
-    let r = h.run("contactdescription", json!({"representation": no.hex(), "text": "  Stops the pump "})).unwrap();
-    assert_eq!(r["description"], "Stops the pump");
-    assert_eq!((description(&mut h, no).as_deref(), description(&mut h, nc)), (Some("Stops the pump"), None), "only that contact");
-    // Moving the contact keeps it.
-    let page = h.doc().representations()[&no].page;
-    let item = h.doc().representations()[&no].items[0];
-    let handle = h.handle_of(page, item);
-    h.run("move", json!({"handles": [handle.hex()], "delta": [20, 0]})).unwrap();
-    assert_eq!(description(&mut h, no).as_deref(), Some("Stops the pump"));
-    h.run("contactdescription", json!({"representation": no.hex(), "text": null})).unwrap();
-    assert_eq!(description(&mut h, no), None);
+    h.run("setprop", json!({"device": k.hex(), "key": "description", "value": "Feed pump"})).unwrap();
+    let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
+    let mine = r["rows"].as_array().unwrap().iter().find(|x| x["representation"] == no.hex()).unwrap();
+    assert_eq!(mine["description"], "Feed pump", "{r}");
+    let before = h.doc().representations()[&no].clone();
+    let after = ecad_model::Representation { description: Some("Stops the pump".parse().unwrap()), ..before.clone() };
+    let op = ecad_model::Op::ModifyRepresentation { id: no, before, after };
+    assert!(h.project.apply_ops(&mut h.s, "Words", vec![op]).is_err(), "only a reference has words of its own");
 }
 
-#[test]
-fn a_description_too_long_or_off_a_device_symbol_is_refused() {
-    let mut h = H::new(7302);
-    let k = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
-    let coil: RepresentationId = id(&k, "representation");
-    let head = h.head();
-    let e = h.run("contactdescription", json!({"representation": coil.hex(), "text": "x".repeat(41)})).unwrap_err();
-    assert!(e.contains("at most 40 characters"), "{e}");
-    let e = h.run("contactdescription", json!({"representation": coil.hex(), "text": "two\nlines"})).unwrap_err();
-    assert!(e.contains("one line"), "{e}");
-    // A wire's drawn route is no device symbol.
-    let w = h.wire_pp(&[(0.0, 0.0), (40.0, 0.0)]).unwrap();
-    let route = h.doc().representations().iter().find(|(_, r)| matches!(r.subject, ecad_model::Subject::Route(_))).map(|(i, _)| *i).unwrap();
-    let _ = w;
-    let head2 = h.head();
-    assert!(h.run("contactdescription", json!({"representation": route.hex(), "text": "no"})).is_err());
-    assert_eq!(h.head(), head2, "a refusal writes nothing");
-    assert_ne!(head, head2);
+/// The device `k` described as `text`, and its table showing descriptions, which it starts without.
+fn described(h: &mut H, k: DeviceId, text: &str) {
+    h.run("setprop", json!({"device": k.hex(), "key": "description", "value": text})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "shown"})).unwrap();
 }
 
 /// The texts on `page` drawn for symbol `of` (a coil: its table): (value, at).
@@ -68,8 +47,7 @@ fn the_table_prints_a_description_once_right_of_the_places_level_with_its_middle
     let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
     let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
     let p3: RepresentationId = id(&h.run("place", json!({"symbol": "power3", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
-    h.run("place", json!({"symbol": "no", "at": [300, 200], "device": k.hex()})).unwrap();
-    h.run("contactdescription", json!({"representation": p3.hex(), "text": "Kills supply 1"})).unwrap();
+    described(&mut h, k, "Kills supply 1");
     let page = h.doc().representations()[&p3].page;
     let texts = table_texts(&mut h, page, head);
     let mine: Vec<_> = texts.iter().filter(|(v, _)| v == "Kills supply 1").collect();
@@ -91,7 +69,7 @@ fn a_change_over_contact_is_one_row_with_its_three_labels_and_one_description() 
     let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
     h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": "1CO+1NO"})).unwrap();
     let co: RepresentationId = id(&h.run("place", json!({"symbol": "co", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
-    h.run("contactdescription", json!({"representation": co.hex(), "text": "Pump run or stop"})).unwrap();
+    described(&mut h, k, "Pump run or stop");
     let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
     let rows = r["rows"].as_array().unwrap();
     let mine: Vec<_> = rows.iter().filter(|x| x["representation"] == co.hex()).collect();
@@ -103,22 +81,23 @@ fn a_change_over_contact_is_one_row_with_its_three_labels_and_one_description() 
 }
 
 #[test]
-fn a_table_or_the_project_can_hide_the_descriptions() {
+fn a_table_or_the_project_can_show_the_descriptions() {
     let mut h = H::new(7305);
     let coil = h.run("place", json!({"symbol": "coil", "at": [60, 120]})).unwrap();
     let (k, head): (DeviceId, RepresentationId) = (id(&coil, "device"), id(&coil, "representation"));
     let no: RepresentationId = id(&h.run("place", json!({"symbol": "no", "at": [200, 200], "device": k.hex()})).unwrap(), "representation");
-    h.run("contactdescription", json!({"representation": no.hex(), "text": "Stops the pump"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "description", "value": "Stops the pump"})).unwrap();
     let page = h.doc().representations()[&no].page;
     let shown = |h: &mut H| table_texts(h, page, head).iter().any(|(v, _)| v == "Stops the pump");
-    assert!(shown(&mut h));
-    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
-    assert!(!shown(&mut h), "this table hides them");
-    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": null})).unwrap();
-    h.run("setdefault", json!({"key": "print.contact_table_descriptions", "level": "project", "value": "hidden"})).unwrap();
-    assert!(!shown(&mut h), "the project hides them");
+    assert!(!shown(&mut h), "the coil above says it already");
     h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "shown"})).unwrap();
-    assert!(shown(&mut h), "the table's own choice wins");
+    assert!(shown(&mut h), "this table shows them");
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": null})).unwrap();
+    assert!(!shown(&mut h));
+    h.run("setdefault", json!({"key": "print.contact_table_descriptions", "level": "project", "value": "shown"})).unwrap();
+    assert!(shown(&mut h), "the project shows them");
+    h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "hidden"})).unwrap();
+    assert!(!shown(&mut h), "the table's own choice wins");
     assert!(h.run("setprop", json!({"device": k.hex(), "key": "contact_descriptions", "value": "maybe"})).is_err());
 }
 

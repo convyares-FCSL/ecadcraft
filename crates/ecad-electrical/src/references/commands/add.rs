@@ -15,7 +15,7 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::objects::aid::ReferenceDirection;
 use ecad_model::{
     Aid, AidId, CableId, ConnectionPointId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Op, PageId, Placement, Primitive, Pt,
-    Representation, RepresentationId, RouteEnd, RouteId, Style, Subject, SymbolDescription, WireId,
+    ReferenceDescription, Representation, RepresentationId, RouteEnd, RouteId, Style, Subject, WireId,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -84,7 +84,7 @@ fn reference_ops(
 /// No such cable; the cable has the most references it can, or leaves a page it has no wire on; no such reference of it.
 fn cable_end(
     doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, at: Pt, direction: ReferenceDirection,
-    link: Option<ReferenceLink>, description: Option<&SymbolDescription>,
+    link: Option<ReferenceLink>, description: Option<&ReferenceDescription>,
 ) -> Result<Referenced, CmdError> {
     cables::check_reference(doc, page, cable, direction)?;
     let link = match link {
@@ -99,7 +99,7 @@ fn cable_end(
 }
 
 /// Gives the representation `ops` make the description `text`.
-fn describe(ops: &mut [Op], text: Option<&SymbolDescription>) {
+fn describe(ops: &mut [Op], text: Option<&ReferenceDescription>) {
     for op in ops {
         if let Op::LinkRepresentation { rep, .. } = op {
             rep.description = text.cloned();
@@ -465,7 +465,7 @@ fn answer(doc: &Document, rep: RepresentationId, item: ItemId, page: PageId) -> 
 
 /// A cable's From end with the wires that arrive.
 fn arriving(
-    cx: &mut Cx<'_>, page: PageId, cable: CableId, p: &AddReferenceParams, at: Pt, toward: Pt, description: Option<&SymbolDescription>,
+    cx: &mut Cx<'_>, page: PageId, cable: CableId, p: &AddReferenceParams, at: Pt, toward: Pt, description: Option<&ReferenceDescription>,
 ) -> Result<Outcome<AddReferenceReply>, CmdError> {
     let from = match p.link {
         Some(ReferenceLink::Reference(r)) => Some(r),
@@ -526,7 +526,7 @@ const SAME_LINE: &str = "Both ends are on the same line: click the end of anothe
 
 /// A wire's reference: an arrow, alone, linked with one that waits, or with its other end made too.
 fn arrow(
-    cx: &mut Cx<'_>, page: PageId, p: &AddReferenceParams, at: Pt, description: Option<SymbolDescription>,
+    cx: &mut Cx<'_>, page: PageId, p: &AddReferenceParams, at: Pt, description: Option<ReferenceDescription>,
 ) -> Result<Outcome<AddReferenceReply>, CmdError> {
     use crate::references::waiting;
     let mut aid = match p.name.as_deref() {

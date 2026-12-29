@@ -120,16 +120,12 @@ A **change-over contact** is one row with its three numbers, however you draw it
 circuit uses as an NC 11/12 or an NO 11/14, it is the device's `11/12/14 CO`: the row shows 11, 12 and 14 and where it is,
 and Checks does not count it as a contact too many.
 
-### Contact descriptions
+### Descriptions in the table
 
-A drawn contact can say what it switches (`Kills supply 1`, `Stops the pump`): select the contact and type
-it in Symbol properties' **Description** (one line, at most 40 characters; clear it to remove it). The
-contact table prints it once to the right of the places, level with that contact's row (a three-pole
-contact: its middle row). It belongs to that drawn contact: it moves and copies with it, and goes when
-the contact is deleted. Spare rows have none. Hovering the row shows it.
-
-A table can hide its descriptions; the project default is **Contact table descriptions** in Settings
-(`print.contact_table_descriptions`).
+A description belongs to the device: type it in **Device properties**, and every symbol of the device prints the same words. A
+contact has none of its own. The contact table leaves the description out, as the coil above it prints it. Choose **Shown** under
+**Descriptions** in the coil's Symbol properties (Contact table) to print it once beside each drawn contact, to the right of the
+places; the project's choice is **Contact table descriptions** in Settings (`print.contact_table_descriptions`).
 
 Neither the places nor the table can be edited or erased on their own: ECAD answers
 `The contact table is derived; move it with Move Mirror Table, or set it in Properties.`
@@ -263,10 +259,10 @@ For a script or an agent, or typed in the [command window](drawing.md#the-comman
 - `partset {"device": "-K01", "contacts": "3P+1NO"}` and
   `partline {"device": "-K01", "add": {"manufacturer_part_no": "AB-11", "contacts": "1NO+1NC"}}` say what a part has.
 - `showtext {"representation": "<head>", "kind": "table_header", "show": "no"}` hides a table's title, and
-  `setprop {"device": "-K01", "key": "contact_descriptions", "value": "hidden"}` its descriptions (`shown`, or null for the
+  `setprop {"device": "-K01", "key": "contact_descriptions", "value": "shown"}` prints the device's description beside each contact (`hidden`, or null for the
   project's).
 
-**Contact descriptions**
+**Contact tables**
 
 ```
 setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
@@ -275,7 +271,6 @@ setprop {"device": "<device id>", "key": "contact_rows", "value": "used"}
 setdefault {"key": "print.contact_table_rows", "value": "used"}
 setdefault {"key": "print.contact_table_gap", "value": "15"}
 mirrormove {"device": "<device id>", "at": [x, y]}
-contactdescription {"representation": "<contact symbol id>", "text": "Stops the pump"}
 contacts {"device": "<device id>"}
 references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}

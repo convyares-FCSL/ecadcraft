@@ -88,7 +88,6 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("pointheading", "the Symbol panel's Connection points, Headings"),
-    ("contactdescription", "the Symbol panel's Description field sets it"),
     // Library ▸ Images lists, adds, renames, replaces and removes them.
     ("images", "a read; Library ▸ Images lists them"),
     ("addimage", "Library ▸ Images: Add image"),

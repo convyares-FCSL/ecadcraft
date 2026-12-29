@@ -3887,20 +3887,12 @@
     "en": "Contact table",
     "status": "draft"
   },
-  "inspector.layout_tab.drawn_in_the_symbol_s_own": {
-    "en": "Drawn in the symbol's own line and colour. Nothing is set here.",
-    "status": "draft"
-  },
   "inspector.layout_tab.every_text_already_follows_the_standard": {
     "en": "Every text already follows the standard",
     "status": "draft"
   },
   "inspector.layout_tab.from_standard": {
     "en": "from {standard}",
-    "status": "draft"
-  },
-  "inspector.layout_tab.from_the_symbol": {
-    "en": "from the symbol",
     "status": "draft"
   },
   "inspector.layout_tab.here_set_here": {
@@ -3913,10 +3905,6 @@
   },
   "inspector.layout_tab.how_it_is_drawn": {
     "en": "How it is drawn",
-    "status": "draft"
-  },
-  "inspector.layout_tab.line_and_colour": {
-    "en": "Line and colour",
     "status": "draft"
   },
   "inspector.layout_tab.lists_each_contact_with_its_type": {
