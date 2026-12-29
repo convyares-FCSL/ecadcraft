@@ -4,7 +4,7 @@ How work still to come is to be built. The [roadmap](../roadmap.md) is the one l
 not. Each says its status, and is approved before work starts.
 
 **Numbers.** A brief gets the next free number when its file is first written, draft or not, and keeps it in the archive. Its design has the
-same number. The next free number is **092**. A release brief is named by its version instead. The
+same number. The next free number is **093**; 092 is taken by the kinds of the simulation (SIM-1). A release brief is named by its version instead. The
 roadmap links to this page and not to a brief's file, so a number is never written there.
 
 **When the work is done,** the facts still true go into the current docs, and the brief moves to the [archive](../archive/README.md) in the same
@@ -13,8 +13,8 @@ change.
 | No. | Brief | Roadmap item | What | Release | Status |
 | --- | --- | --- | --- | --- | --- |
 | 086 | [Checkpoints and Save a Copy As](086-checkpoints.md) | FIL-21 | Faster opening of long histories; a copy with a new project ID | on hold | Draft |
-| 087 | [Company standard file](087-company-standard-file.md) | SET-1 | A house standard from a file, and more defaults as data | 0.4.0 | Draft |
+| 087 | [Company standard file](087-company-standard-file.md) | SET-1 | A house standard from a file, and more defaults as data | 0.4.2 | Draft |
 | 088 | [Forward compatibility of stored words](088-forward-compatibility.md) | FIL-4 | Words from newer builds, and importing other tools' files | 0.5.0 | Draft |
-| 089 | [Plugins: notes](089-plugins-notes.md) | TOOL-20 | What building the SolidCraft plugin taught us, for the design of our own plugins | 0.5.0 | Notes |
-| 090 | [Ratings from parts](090-ratings-from-parts.md) | SYM-11 | A part's library entry sets a device's rating | 0.4.0 | Draft |
+| 089 | [Plugins: notes](089-plugins-notes.md) | TOOL-20 | What building the SolidCraft plugin taught us, for the design of our own plugins | after 0.7.1 | Notes |
+| 090 | [Ratings from parts](090-ratings-from-parts.md) | SYM-11 | A part's library entry sets a device's rating | 0.4.1 | Draft |
 | 091 | [Versioned built-in defaults](091-versioned-defaults.md) | FIL-8 | Numbered built-in sets a project names | 0.5.0 | Draft |
