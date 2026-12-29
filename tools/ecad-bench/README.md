@@ -17,6 +17,8 @@ deriving, the first page and saving one change. It is a developer tool and is ne
   (`cargo run --release -p ecad-bench -- …`), verify off unless `ECAD_VERIFY_INVARIANTS=1`.
 - `calls`: a session's first command, a wire, its undo, a move and a refused command as an agent waits for them, through the
   real `ecad-mcp` program. Alone on a written project: `--part calls <file>`.
+- `power`: the load tree, its sums and heat, and a device placed and changed, one that draws current and one that does not.
+  Alone: `--power <file>`.
 - What a file is made of, by the inspector's `sizes`, with each op and each kind of object: `--part sizes <file>`.
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.

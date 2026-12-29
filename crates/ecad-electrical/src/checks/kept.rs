@@ -732,7 +732,7 @@ impl Checks {
             self.set(Key::PartViews, crate::panel::from_3d::rows::lost_views(doc, &self.lost));
         }
         if scope.power || power.reached() {
-            self.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power.tree()));
+            self.set(Key::Power, crate::circuits::power_checks::checks_of(doc, power.tree(), power.sums(doc)));
         }
         self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc);
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);
