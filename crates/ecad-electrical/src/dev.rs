@@ -50,6 +50,8 @@ pub enum Counted {
     Return,
     /// A device of an enclosure, for the temperature inside.
     Enclosed,
+    /// A device or an enclosure whose Power and Heat rows are made.
+    PowerRows,
 }
 
 /// One more reading of `what` on this thread.

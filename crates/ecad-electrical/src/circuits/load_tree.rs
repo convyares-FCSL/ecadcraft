@@ -253,15 +253,6 @@ impl LoadTree {
     pub fn parents(&self, key: &SourceKey) -> Vec<&SourceKey> {
         self.sources.iter().filter(|(_, (_, w))| w.branches.contains(key)).map(|(k, _)| k).collect()
     }
-
-    /// The sources each load is a load of.
-    pub fn sources_of_each(&self) -> BTreeMap<DeviceId, Vec<&SourceKey>> {
-        let mut out: BTreeMap<DeviceId, Vec<&SourceKey>> = BTreeMap::new();
-        for (k, (_, w)) in &self.sources {
-            w.loads.keys().for_each(|d| out.entry(*d).or_default().push(k));
-        }
-        out
-    }
 }
 
 /// The connection point's label.

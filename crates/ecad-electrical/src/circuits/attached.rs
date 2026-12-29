@@ -113,6 +113,8 @@ pub(super) struct Changes {
     pub(super) incoming: BTreeMap<Entry, Option<Walk>>,
     /// The sources walked again from their outputs, or gone.
     pub(super) walked: BTreeSet<SourceKey>,
+    /// The devices that are not followed now or were not before, and those no source reaches for another reason, or no more.
+    pub(super) told: BTreeSet<DeviceId>,
 }
 
 /// The kept load tree.
@@ -244,7 +246,7 @@ impl Kept {
             }
         }
         let behind = self.mark(doc, touched, &again, &nets, &devices, &mut out);
-        self.find_unreached(doc, touched, &unfed, devices.iter().chain(&behind).copied());
+        self.find_unreached(doc, touched, &unfed, devices.iter().chain(&behind).copied(), &mut out.told);
         out.sources.retain(|k, was| self.tree.sources.get(k) != was.as_ref());
         nets.extend(&touched.nets);
         out.incoming = self.incoming.update(doc, &mut self.tree, &mut self.links, nets, unfed_names);
@@ -490,6 +492,7 @@ impl Kept {
                 }
                 was.found.iter().filter_map(|(.., c)| *c).filter(|c| !self.not_followed.contains_key(c)).for_each(|c| {
                     self.tree.not_followed.remove(&c);
+                    out.told.insert(c);
                 });
             }
             let Some(now) = now else { continue };
@@ -505,7 +508,9 @@ impl Kept {
             now.devices.iter().for_each(|d| put(&mut self.marked_by_device, *d, k.clone()));
             for c in now.found.iter().filter_map(|(.., c)| *c) {
                 put(&mut self.not_followed, c, k.clone());
-                self.tree.not_followed.insert(c);
+                if self.tree.not_followed.insert(c) {
+                    out.told.insert(c);
+                }
             }
             for (d, c) in &now.behind {
                 behind.insert(*d);
@@ -596,16 +601,24 @@ impl Kept {
         Past { counts, loads, nets, devices }
     }
 
-    /// Stage 5: whether a source reaches the devices touched, on a net touched or of `unfed`, and `more`.
-    fn find_unreached(&mut self, doc: &Paths<'_>, touched: &Touched, unfed: &BTreeSet<NetKey>, more: impl IntoIterator<Item = DeviceId>) {
+    /// Stage 5: whether a source reaches the devices touched, on a net touched or of `unfed`, and `more`; `told` has those of
+    /// which something else is said now.
+    fn find_unreached(
+        &mut self, doc: &Paths<'_>, touched: &Touched, unfed: &BTreeSet<NetKey>, more: impl IntoIterator<Item = DeviceId>,
+        told: &mut BTreeSet<DeviceId>,
+    ) {
         let conn = doc.connectivity();
         let on = touched.nets.iter().chain(unfed).filter_map(|n| conn.net(*n)).flat_map(|net| &net.connection_points);
         let mut devices: BTreeSet<DeviceId> = on.filter_map(|p| doc.connection_points().get(p)?.device()).collect();
         devices.extend(touched.devices.iter().copied().chain(more));
         for c in devices {
-            match self.unreached(doc, c) {
-                Some(why) => drop(self.tree.unreached.insert(c, why)),
-                None => drop(self.tree.unreached.remove(&c)),
+            let now = self.unreached(doc, c);
+            if self.tree.unreached.get(&c) != now.as_ref() {
+                told.insert(c);
+                match now {
+                    Some(why) => drop(self.tree.unreached.insert(c, why)),
+                    None => drop(self.tree.unreached.remove(&c)),
+                }
             }
         }
     }

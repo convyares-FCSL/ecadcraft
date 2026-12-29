@@ -553,6 +553,17 @@ fn take_all<'k, K: Ord + 'k>(by: &mut By<K>, keys: impl IntoIterator<Item = &'k 
     keys.into_iter().for_each(|k| take(by, k, &area));
 }
 
+/// The wires that `now` and `was` have as the return of something else, or have another current in.
+fn wires_of_other(now: &[Arc<Area>], was: &[Arc<Area>]) -> BTreeSet<WireId> {
+    let wires = |of: &[Arc<Area>]| -> BTreeMap<WireId, Back> { of.iter().flat_map(|a| a.wires.iter().map(|(w, b)| (*w, b.clone()))).collect() };
+    let running = |of: &[Arc<Area>]| -> BTreeMap<WireId, u64> {
+        of.iter().flat_map(|a| a.steps.iter().filter_map(|s| s.wire)).map(|(w, a)| (w, a.to_bits())).collect()
+    };
+    let mut out = different(&wires(now), &wires(was));
+    out.extend(different(&running(now), &running(was)));
+    out
+}
+
 impl Returns {
     /// The returns of `doc`, whose loads `tree` has and which draw what `drawn` says.
     pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64) -> Returns {
@@ -566,12 +577,16 @@ impl Returns {
 
     /// The returns after a change that reaches `touched`, these being those before it: the areas it reaches again, and those
     /// their current goes on to.
-    pub(super) fn follow(mut self, doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64, touched: &Touched) -> Returns {
+    pub(super) fn follow(
+        mut self, doc: &Paths<'_>, tree: &LoadTree, links: &Links, drawn: &dyn Fn(DeviceId) -> f64, touched: &Touched,
+    ) -> (Returns, BTreeSet<WireId>) {
         if self.no_circuit == has_circuit(tree) {
-            return Returns::of(doc, tree, links, drawn);
+            let now = Returns::of(doc, tree, links, drawn);
+            let changed = now.changed(&self);
+            return (now, changed);
         }
         if self.no_circuit {
-            return self;
+            return (self, BTreeSet::new());
         }
         let fed = Fed { doc, tree, links };
         let conn = doc.connectivity();
@@ -606,16 +621,15 @@ impl Returns {
             }
             again.extend(more);
         };
-        for a in again {
-            self.forget(a);
-        }
+        let was: Vec<Arc<Area>> = again.into_iter().filter_map(|a| self.forget(a)).collect();
         self.work_out(fed, &found, drawn);
-        self
+        let changed = wires_of_other(&found.keys().filter_map(|a| self.areas.get(a)).cloned().collect::<Vec<_>>(), &was);
+        (self, changed)
     }
 
     /// Take area `a` out.
-    fn forget(&mut self, a: NetKey) {
-        let Some(area) = self.areas.remove(&a) else { return };
+    fn forget(&mut self, a: NetKey) -> Option<Arc<Area>> {
+        let area = self.areas.remove(&a)?;
         take_all(&mut self.at, &area.seen, a);
         take_all(&mut self.points, &area.points, a);
         take_all(&mut self.loads, area.loads.keys(), a);
@@ -626,6 +640,7 @@ impl Returns {
         for w in area.wires.keys() {
             self.wires.remove(w);
         }
+        Some(area)
     }
 
     /// Put in the areas of `regions`.
@@ -663,20 +678,11 @@ impl Returns {
 
     /// The wires `self` and `other` size for something else, or that they have another current in.
     pub(super) fn changed(&self, other: &Returns) -> BTreeSet<WireId> {
-        let differ = |a: &Returns, b: &Returns| -> BTreeMap<NetKey, Arc<Area>> {
+        let differ = |a: &Returns, b: &Returns| -> Vec<Arc<Area>> {
             let same = |n: &NetKey, x: &Arc<Area>| b.areas.get(n).is_some_and(|y| Arc::ptr_eq(x, y) || x == y);
-            a.areas.iter().filter(|(n, x)| !same(n, x)).map(|(n, x)| (*n, x.clone())).collect()
+            a.areas.iter().filter(|(n, x)| !same(n, x)).map(|(_, x)| x.clone()).collect()
         };
-        let (now, was) = (differ(self, other), differ(other, self));
-        let wires = |of: &BTreeMap<NetKey, Arc<Area>>| -> BTreeMap<WireId, Back> {
-            of.values().flat_map(|a| a.wires.iter().map(|(w, b)| (*w, b.clone()))).collect()
-        };
-        let running = |of: &BTreeMap<NetKey, Arc<Area>>| -> BTreeMap<WireId, u64> {
-            of.values().flat_map(|a| a.steps.iter().filter_map(|s| s.wire)).map(|(w, a)| (w, a.to_bits())).collect()
-        };
-        let mut out = different(&wires(&now), &wires(&was));
-        out.extend(different(&running(&now), &running(&was)));
-        out
+        wires_of_other(&differ(self, other), &differ(other, self))
     }
 
     /// The loads whose way back goes by one of `wires`.

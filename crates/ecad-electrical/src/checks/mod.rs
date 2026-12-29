@@ -608,7 +608,11 @@ pub enum Key {
     InDepth(ecad_model::EnclosureId),
     /// The comb busbars laid in an enclosure that also join devices on another rail ([`crate::panel::busbar_rails`]).
     BusbarRails(ecad_model::EnclosureId),
-    /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
+    /// The Power rows of a device ([`crate::circuits::power_checks`]): of its data, as each source it is, and as a load.
+    PowerOf(DeviceId),
+    /// The Heat rows of an enclosure.
+    Heat(ecad_model::EnclosureId),
+    /// The Power rows that count over the project, and those of its potentials.
     Power,
     /// The images whose picture is lost ([`images`]).
     Images,
@@ -814,7 +818,7 @@ pub struct Scope {
     /// The enclosures to look into again for what meets with the door shut and for busbars on two rails
     /// (`crate::panel::checks::in_depth`).
     in_depth: BTreeSet<ecad_model::EnclosureId>,
-    /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
+    /// Every Power and Heat row (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
     pub(crate) images: bool,
@@ -885,7 +889,7 @@ impl Scope {
             Key::TitleBlocks => self.title_blocks = true,
             Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
             Key::InDepth(e) | Key::BusbarRails(e) => _ = self.in_depth.insert(e),
-            Key::Power => self.power = true,
+            Key::PowerOf(_) | Key::Heat(_) | Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),
             Key::Bought(c) | Key::Strip(c) => _ = self.bought.devices.insert(c),
@@ -974,7 +978,7 @@ impl Scope {
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         crate::panel::checks::in_depth(doc, effect, &mut self.in_depth);
-        self.power |= crate::circuits::power_checks::touches(doc, effect);
+        self.power |= crate::circuits::power_checks::touches(effect);
         stored::note(&mut self.stored, effect);
         self.bought.note(doc, effect);
         // The set of pages with checks off may change (then everything is checked
@@ -1513,10 +1517,10 @@ impl Listed {
 
 /// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
 pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
-    let rating = crate::circuits::kept::Kept::build(doc);
-    let tree = crate::circuits::load_tree::tree(doc);
+    let power = crate::circuits::power_view::PowerView::build(doc);
+    let rating = crate::circuits::kept::Kept::build_with(doc, power.loads().clone());
     let plc = crate::plc::kept::Plc::build_with(doc, m);
-    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree, &plc);
+    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &power, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
     let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build_with(doc, m));
     kept.set_pages(page_rows(doc, reports.as_ref(), m));

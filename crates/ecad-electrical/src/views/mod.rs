@@ -219,7 +219,7 @@ impl ChecksBuild {
         let power = PowerView::build(doc);
         let rating = RatingView::build(doc, &power);
         let plc = Plc::build_with(doc, look);
-        let checks = ChecksView::build(doc, tol, look, inputs.registry, rating.kept(), power.tree(), &plc);
+        let checks = ChecksView::build(doc, tol, look, inputs.registry, rating.kept(), &power, &plc);
         ChecksBuild { rating, power, checks }
     }
 }
@@ -488,6 +488,9 @@ impl Views {
         }
         let After { rating, power, checks } = std::mem::take(&mut self.after);
         let Some(tree) = self.power.get_mut() else { return };
+        if let Some(results) = self.rating.get_mut() {
+            results.let_go_of_currents();
+        }
         tree.update(doc, power);
         self.work.walked += tree.rewalked() as u64;
         let Some(results) = self.rating.get_mut() else { return };
@@ -549,7 +552,7 @@ impl Views {
             self.follow_rating(doc);
             let plc = self.plc.read(|| Plc::build_with(doc, &*self.inputs.look));
             if let (Some(rating), Some(power)) = (self.rating.get(), self.power.get()) {
-                let mut view = ChecksView::build(doc, tol, &*self.inputs.look, self.inputs.registry, rating.kept(), power.tree(), plc);
+                let mut view = ChecksView::build(doc, tol, &*self.inputs.look, self.inputs.registry, rating.kept(), power, plc);
                 view.set_lost_images(doc, &self.inputs.lost_images);
                 self.put_checks(view);
             }
@@ -622,10 +625,10 @@ impl Views {
         self.power.get().filter(|_| !self.behind)
     }
 
-    /// The current each net carries and each device draws as last caught up with ([`Views::catch_up`]), if the load tree
-    /// is kept: for a list that follows in the frame the window catches up in.
-    pub fn last_loads(&self) -> Option<&Arc<crate::circuits::load::NetLoads>> {
-        self.power.get().map(PowerView::loads)
+    /// The load tree as last caught up with ([`Views::catch_up`]), if kept: for a list that follows in the frame the window
+    /// catches up in.
+    pub fn last_power(&self) -> Option<&PowerView> {
+        self.power.get()
     }
 
     /// The Checks list as last caught up with ([`Views::catch_up`]), if built.
@@ -742,8 +745,11 @@ impl Views {
     pub fn verify(&mut self, doc: &Document) -> Vec<String> {
         self.catch_up(doc);
         let power = self.power.get().and_then(|v| v.verify(doc));
-        if power.is_some() {
-            self.power.set(PowerView::build(doc));
+        if let Some(tree) = self.power.get_mut().filter(|_| power.is_some()) {
+            tree.build_again(doc);
+            if let Some(results) = self.rating.get_mut() {
+                results.update(doc, &Touch::default(), tree);
+            }
         }
         let raised = (!self.raised.as_built(doc)).then(|| "the minimum wire sizes kept are not the document's".to_string());
         if raised.is_some() {
