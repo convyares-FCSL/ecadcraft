@@ -10,7 +10,11 @@
 //! - **Devices** ([`devices`]) have the kind their stored type gives. One device can be several of a circuit's: each fuse or
 //!   disconnect terminal of a strip, each output of a fuse bank or a protector and each coil of a valve is one, all with the
 //!   device's id; [`Read::part_of`] tells which part each is.
+//! - **Which way round** a device is to be connected is told for those that have a polarity only ([`Circuit::polarised`]), by the rule
+//!   Checks has for one that is reversed.
 //! - **Potentials** ([`potentials`]): the mains, and a potential drawn again fed from where it is made.
+//! - **What nothing feeds** is told ([`Read::unfed`]). A supply can be assumed for a trial ([`read_with`]); it is never assumed by
+//!   itself, and never kept in the project.
 //! - A device drawn only on pages without checks and references (Plain ones), or with no connection points, is left out.
 //!
 //! Excluded: what the circuit does ([`super::solve`], [`super::run`]).
@@ -20,6 +24,7 @@ mod potentials;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::{bridged, wire_order};
 use ecad_model::objects::route::RouteEnd;
 use ecad_model::{ConnectionPointId, DeviceId, Document, PageId, PotentialId, Pt, RouteId, WireId};
@@ -36,12 +41,24 @@ pub enum Is {
     Potential(PotentialId),
 }
 
+/// What a person assumes for a trial, where the drawing does not say it.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Assumed {
+    /// The supply that comes in: of the potentials that follow the incoming supply, or when no line of these is drawn, of those in
+    /// [`Read::unfed`] together, in the order of the potentials table: three lines and a return are three phases.
+    pub incoming: Option<Supply>,
+}
+
 /// A drawing as a circuit, and where each thing of it is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Read {
     pub circuit: Circuit,
     /// What each point is.
     pub points: Vec<Is>,
+    /// The line potentials that are drawn and that nothing feeds, in the order of the potentials table: no supply is typed or
+    /// assumed for them, and no device makes them. All that is on them is dead, and what they lead to: a line past a breaker of one
+    /// of them is not listed.
+    pub unfed: Vec<PotentialId>,
     /// Which part of its device each of [`Circuit::devices`] is.
     parts: Vec<Option<String>>,
     by_point: BTreeMap<ConnectionPointId, Point>,
@@ -173,7 +190,7 @@ impl Source<'_> {
     }
 }
 
-/// The circuit of `doc`.
+/// The circuit of `doc`, with nothing assumed.
 ///
 /// # Example
 /// ```
@@ -181,6 +198,11 @@ impl Source<'_> {
 /// assert_eq!(read.circuit, Default::default());
 /// ```
 pub fn read(doc: &Document) -> Read {
+    read_with(doc, &Assumed::default())
+}
+
+/// The circuit of `doc` with what is `assumed` for a trial.
+pub fn read_with(doc: &Document, assumed: &Assumed) -> Read {
     let source = Source {
         doc: Paths::new(doc),
         points: doc.connection_points().keys().enumerate().map(|(i, t)| (*t, i)).collect(),
@@ -216,14 +238,17 @@ pub fn read(doc: &Document) -> Read {
     }
     let mut by_device: BTreeMap<DeviceId, Vec<usize>> = BTreeMap::new();
     let mut parts = Vec::new();
+    for (d, _) in &found.devices {
+        circuit.polarised.extend(devices::polarised(&source, d, &points));
+    }
     for (i, (d, part)) in found.devices.into_iter().enumerate() {
         by_device.entry(d.id).or_default().push(i);
         circuit.devices.push(d);
         parts.push(part);
     }
 
-    let by_potential = potentials::read(&source, &mut circuit, &mut points, &mut joins);
+    let potentials::Found { by_potential, unfed } = potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut joins);
     circuit.joins = joins.0.into_iter().collect();
     circuit.points = points.len();
-    Read { circuit, points, parts, by_point: source.points, by_potential, by_wire, by_device }
+    Read { circuit, points, unfed, parts, by_point: source.points, by_potential, by_wire, by_device }
 }

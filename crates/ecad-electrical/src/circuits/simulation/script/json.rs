@@ -4,13 +4,21 @@
 //! - A step is an object with `do`, `wait_ms` or `check`, and the words that go with it. Any other word is refused, with the
 //!   number of the step: a word spelt wrong must not make a check that checks nothing.
 //! - A test written is the test read. What is as usual (no notes, once, no time) is left out.
+//! - A test that is [`Given`] for a circuit is read and held against it in one go, so that whoever wrote it is told of every bad step
+//!   and every bad name at once.
+
+use std::borrow::Cow;
 
 use ecad_model::naming::words::Word;
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use super::{Action, Check, Expect, Is, MOST_REPEATS, Refusal, Script, Step, Wrong, each};
+use super::super::model::{Circuit, Figures, Names};
+use super::super::run::Run;
+use super::plan::plan;
+use super::{Action, Check, Expect, Is, MOST_REPEATS, MOST_STEPS, Refusal, Runner, Script, Step, Wrong, each};
 
 #[derive(Serialize, Deserialize)]
 enum Format {
@@ -56,9 +64,7 @@ impl Script {
     /// [`Refusal`] when it is no JSON of a test, or a step has something in it that is not known.
     pub fn from_json(text: &str) -> Result<Script, Refusal> {
         let read: Read = serde_json::from_str(text).map_err(|e| Refusal::NotATest(e.to_string()))?;
-        let script = Script { test: read.test, notes: read.notes, repeat: read.repeat, steps: each(&read.steps, step)? };
-        script.may_repeat()?;
-        Ok(script)
+        read.made(step)
     }
 
     /// The test as a person reads it.
@@ -66,19 +72,84 @@ impl Script {
     /// # Errors
     /// None that a test can cause; it is passed on as `serde_json` gives it.
     pub fn to_json(&self) -> serde_json::Result<String> {
-        let written = Written { format: Format::One, test: &self.test, notes: self.notes.as_deref(), repeat: self.repeat, steps: &self.steps };
-        serde_json::to_string_pretty(&written)
+        serde_json::to_string_pretty(&self.written())
+    }
+
+    fn written(&self) -> Written<'_> {
+        Written { format: Format::One, test: &self.test, notes: self.notes.as_deref(), repeat: self.repeat, steps: &self.steps }
     }
 
     pub(super) fn may_repeat(&self) -> Result<(), Refusal> {
-        if (1..=MOST_REPEATS).contains(&self.repeat) { Ok(()) } else { Err(Refusal::Repeats(self.repeat)) }
+        may_repeat(self.repeat, self.steps.len())
+    }
+}
+
+fn may_repeat(repeat: u32, steps: usize) -> Result<(), Refusal> {
+    if !(1..=MOST_REPEATS).contains(&repeat) {
+        return Err(Refusal::Repeats(repeat));
+    }
+    let all = steps.saturating_mul(repeat as usize);
+    if all > MOST_STEPS { Err(Refusal::TooMany(all)) } else { Ok(()) }
+}
+
+impl Read {
+    /// The test, each step made by `make`.
+    fn made(self, make: impl FnMut(&Value) -> Result<Step, Wrong>) -> Result<Script, Refusal> {
+        let steps = each(&self.steps, make)?;
+        may_repeat(self.repeat, steps.len())?;
+        Ok(Script { test: self.test, notes: self.notes, repeat: self.repeat, steps })
+    }
+}
+
+/// A test as it comes in, not read yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Given(Value);
+
+impl Given {
+    /// `script` to be given to a command.
+    ///
+    /// # Errors
+    /// None that a test can cause; it is passed on as `serde_json` gives it.
+    pub fn of(script: &Script) -> serde_json::Result<Given> {
+        serde_json::to_value(script.written()).map(Given)
+    }
+
+    /// Reads the test and makes it ready to run on a circuit as drawn.
+    ///
+    /// # Errors
+    /// [`Refusal`] when it is no test, or with every step that has something in it that is not known, names nothing, or does not fit
+    /// what it names.
+    pub fn begin(&self, circuit: &Circuit, figures: Figures, names: &dyn Names) -> Result<Runner, Refusal> {
+        let read = Read::deserialize(&self.0).map_err(|e| Refusal::NotATest(e.to_string()))?;
+        let run = Run::new(circuit.clone(), figures);
+        let script = read.made(|value| {
+            let step = step(value)?;
+            plan(&step, &run, names).map(|_| step)
+        })?;
+        Runner::new(circuit, figures, script, names)
+    }
+}
+
+/// It takes what a [`Script`] is.
+impl JsonSchema for Given {
+    fn inline_schema() -> bool {
+        Script::inline_schema()
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        Script::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        Script::json_schema(generator)
     }
 }
 
 ecad_model::word_enum! {
     /// The words of [`Action`].
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    enum Do {
+    pub(super) enum Do {
         On,
         Off,
         Press,

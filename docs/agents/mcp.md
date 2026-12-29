@@ -100,6 +100,7 @@ nothing:
 | `nets {page?, number?, wire?, connection_point?, all?, limit?, after?}`, `net {…}` | the nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name): wires, connection points with their labels, continuation names, number, potential, wire type, pages |
 | `references {…}` | the cross references between a device's symbols |
 | `cablelist`, `wirelist`, `wiretypes`, `bom`, `labels` | the report rows ([commands.md](commands.md)) |
+| `simulate {test?, supply?, run_ms?, after?}` | the circuit tried: how each device stands, or what came of a test, with what nothing feeds, what is not known and what went wrong ([commands.md](commands.md#trying-the-circuit)) |
 
 ## Connecting two points
 

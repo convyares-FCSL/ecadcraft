@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::WireId;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::super::model::{Circuit, Figures, Names, Part, Thing};
@@ -86,14 +87,15 @@ pub enum OutcomeFormat {
 }
 
 /// What came of a step. One that was not run has no time and is neither good nor bad.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StepResult {
     /// As a sentence.
     pub step: String,
-    /// When it was over.
+    /// When it was over, in milliseconds from the beginning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_ms: Option<u64>,
+    /// Whether it was done, and a check was true. Left out: it was not run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ok: Option<bool>,
     /// What was expected and what was found instead, or that it was not run.
@@ -102,10 +104,12 @@ pub struct StepResult {
 }
 
 /// A notice that came up.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Told {
+    /// In milliseconds from the beginning.
     pub at_ms: u64,
+    /// The device, the wire or the mains, by its name.
     pub about: String,
     pub what: String,
 }

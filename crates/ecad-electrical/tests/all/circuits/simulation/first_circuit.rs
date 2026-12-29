@@ -10,9 +10,10 @@ use ecad_electrical::circuits::simulation::run::{About, Act, Fault, Run, Source,
 use ecad_electrical::symbols::StarterKey as K;
 use ecad_model::geometry::units::{Amps, Current, Volts, Watts};
 use ecad_model::objects::devices::{self, Control, MotorKind, Operator, Protection, Switching, TripCurve};
+use ecad_model::objects::plc::{DigitalSignal, Signal};
 use ecad_model::{DeviceId, DeviceType, Document, WireId};
 
-use super::reader::{Board, MotorCircuit, motor, volts};
+use super::reader::{Board, MotorCircuit, motor, plc::card as plc_card, volts};
 
 /// A drawing being tried.
 struct Tried {
@@ -269,4 +270,94 @@ fn it_turns_both_ways_and_both_contactors_at_once_are_a_short() {
     t.run.advance(100);
     assert_eq!(t.state(breaker), State::Tripped);
     assert!(matches!(t.what(breaker)[..], [What::Tripped(Trip::Short { rated: 6.0, .. })]), "{:?}", t.run.notices());
+}
+
+/// An output of a PLC pulls a contactor in, whose contact comes back to an input; a PNP sensor is on the next one.
+#[test]
+fn a_plc_output_pulls_a_contactor_in_and_its_inputs_read_the_contact_and_a_sensor() {
+    let mut b = Board::new();
+    b.dc_24v();
+    let rows = "1;signal;0\n2;signal;1\nM;common;0-1\nL+;supply in;0-1;A";
+    let outputs = b.slot("-A1", plc_card(&[(Signal::DigitalOut(DigitalSignal::Dc24v), 2)]), rows);
+    let inputs = b.slot("-A2", plc_card(&[(Signal::DigitalIn(DigitalSignal::Dc24v), 2)]), rows);
+    b.channels(1, outputs);
+    b.channels(2, inputs);
+    for (page, slot) in [(1, outputs), (2, inputs)] {
+        b.arrow_to(page, "24V", (slot, "L+"));
+        b.arrow_to(page, "0V", (slot, "M"));
+    }
+    let contactor = b.place(1, K::Coil);
+    b.set(contactor, |t| {
+        let control = Control { voltage: volts(24.0, Current::Dc), power: Some(Watts(2.4)) };
+        *t = DeviceType::Switching(Switching { operator: Operator::Coil(control), ..Default::default() });
+    });
+    b.wire(1, &[(outputs, "1"), (contactor, "A1")]);
+    b.arrow_to(1, "0V", (contactor, "A2"));
+    let contact = b.add(2, K::No, contactor);
+    let (arrow, input) = (b.arrow(2, "24V"), b.point((inputs, "1")));
+    b.line(2, arrow, contact[0]);
+    b.line(2, contact[1], input);
+    let sensor = b.place(2, K::Prox3);
+    b.arrow_to(2, "24V", (sensor, "1"));
+    b.arrow_to(2, "0V", (sensor, "3"));
+    b.wire(2, &[(sensor, "4"), (inputs, "2")]);
+
+    let mut t = Tried::of(&b.finish());
+    let (outputs, inputs, sensor) = (t.part(outputs), t.part(inputs), t.part(sensor));
+    let reads = |t: &Tried| [0, 1].map(|n| t.run.input(inputs, n));
+    t.run.advance(100);
+    assert_eq!((t.state(contactor), reads(&t)), (State::Off, [Some(false); 2]));
+    t.act(Act::Output { device: outputs, channel: 0, on: true });
+    t.run.advance(100);
+    assert_eq!((t.state(contactor), reads(&t)), (State::PulledIn, [Some(true), Some(false)]));
+    t.act(Act::Sense { device: sensor, on: true });
+    t.run.advance(100);
+    assert_eq!(reads(&t), [Some(true); 2]);
+    assert!(t.run.notices().is_empty(), "{:?}", t.run.notices());
+    t.act(Act::Lose(Source::Mains(0)));
+    t.run.advance(100);
+    assert_eq!((t.state(contactor), reads(&t)), (State::Off, [Some(false); 2]));
+}
+
+#[test]
+fn a_relay_output_switches_what_its_common_is_fed_with() {
+    let mut b = Board::new();
+    b.incoming();
+    let slot = b.slot("-A1", plc_card(&[(Signal::DigitalOut(DigitalSignal::Relay), 1)]), "1;signal;0\nC;common;0");
+    b.channels(1, slot);
+    let lamp = b.place(1, K::Lamp);
+    b.arrow_to(1, "L1", (slot, "C"));
+    b.wire(1, &[(slot, "1"), (lamp, "X1")]);
+    b.arrow_to(1, "N", (lamp, "X2"));
+    let mut t = Tried::of(&b.finish());
+    let device = t.part(slot);
+    assert_eq!(t.state(lamp), State::Off);
+    t.act(Act::Output { device, channel: 0, on: true });
+    t.run.advance(100);
+    assert_eq!(t.state(lamp), State::Lit);
+}
+
+/// The common of an input on 24V: an NPN sensor works it by the minus.
+#[test]
+fn an_input_with_its_common_on_the_plus_reads_an_npn_sensor() {
+    let mut b = Board::new();
+    b.dc_24v();
+    let slot = b.slot("-A1", plc_card(&[(Signal::DigitalIn(DigitalSignal::Dc24v), 1)]), "1;signal;0\nC;common;0");
+    b.channels(1, slot);
+    b.arrow_to(1, "24V", (slot, "C"));
+    let sensor = b.place(1, K::Prox3);
+    b.set(sensor, |t| {
+        let DeviceType::Sensor(s) = t else { panic!("a sensor") };
+        s.output = devices::Output::Npn;
+    });
+    b.arrow_to(1, "24V", (sensor, "1"));
+    b.arrow_to(1, "0V", (sensor, "3"));
+    b.wire(1, &[(sensor, "4"), (slot, "1")]);
+    let mut t = Tried::of(&b.finish());
+    let (slot, device) = (t.part(slot), t.part(sensor));
+    t.run.advance(100);
+    assert_eq!(t.run.input(slot, 0), Some(false));
+    t.act(Act::Sense { device, on: true });
+    t.run.advance(100);
+    assert_eq!(t.run.input(slot, 0), Some(true));
 }

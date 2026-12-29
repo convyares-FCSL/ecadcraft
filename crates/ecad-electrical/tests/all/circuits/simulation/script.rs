@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::run::{Fault, State};
 use ecad_electrical::circuits::simulation::script::{
-    Action, Check, Expect, Is, MOST_REPEATS, Measure, Outcome, Refusal, Runner, Script, Step, StepResult,
+    Action, Check, Expect, Given, Is, MOST_REPEATS, MOST_STEPS, Measure, Outcome, Refusal, Runner, Script, Step, StepResult, Wrong,
 };
 use ecad_model::WireId;
 
@@ -209,6 +209,88 @@ fn names_and_steps_that_do_not_fit_are_all_said_before_anything_runs() {
     let said = refusal.to_string();
     for part in ["step 1: nothing is called -Q9", "step 3: cannot turn on -K1", "step 4: nothing is called -K7"] {
         assert!(said.contains(part), "{said}");
+    }
+}
+
+/// A test as an agent gives it.
+fn given(json: &str) -> Given {
+    serde_json::from_str(json).unwrap()
+}
+
+#[test]
+fn a_test_that_is_given_says_every_bad_step_and_every_bad_name_at_once() {
+    let (circuit, names) = motor();
+    let begin = |json: &str| given(json).begin(&circuit, Figures::default(), &names);
+    let steps = r#"{"do":"on","what":"-Q9"}, {"do":"jump","what":"-S2"}, {"do":"press","what":"-S2"}, {"do":"on","what":"-K1"}, {}"#;
+    let refusal = begin(&format!(r#"{{ "format": "ecad-test/1", "test": "x", "steps": [{steps}] }}"#)).unwrap_err();
+    let Refusal::Steps(wrong) = refusal else { panic!("{refusal:?}") };
+    assert_eq!(wrong.iter().map(|w| w.step).collect::<Vec<_>>(), [1, 2, 4, 5]);
+    assert!(matches!(
+        [&wrong[0].why, &wrong[1].why, &wrong[2].why, &wrong[3].why],
+        [Wrong::Name(_), Wrong::Unknown { .. }, Wrong::DoesNotFit(_), Wrong::NoStep]
+    ));
+    for no_test in ["5", r#""start""#, r#"{"steps": []}"#] {
+        assert!(matches!(begin(no_test), Err(Refusal::NotATest(_))), "{no_test}");
+    }
+    // What a script is given as is the script.
+    let script = script(r#"{"do":"press","what":"-S2"}, {"check":"-K1","is":"on","within_ms":200}"#);
+    let out = Given::of(&script).unwrap().begin(&circuit, Figures::default(), &names).unwrap().run_to_end();
+    assert!(out.passed, "{out:#?}");
+}
+
+#[test]
+fn a_test_with_too_many_steps_in_all_is_refused() {
+    let steps = vec![r#"{"wait_ms":0}"#; MOST_STEPS / MOST_REPEATS as usize + 1].join(",");
+    let json = |repeat: u32| format!(r#"{{ "format": "ecad-test/1", "test": "x", "repeat": {repeat}, "steps": [{steps}] }}"#);
+    assert!(Script::from_json(&json(MOST_REPEATS - 10)).is_ok());
+    assert!(matches!(Script::from_json(&json(MOST_REPEATS)), Err(Refusal::TooMany(all)) if all > MOST_STEPS));
+}
+
+/// Whether `value` is what `schema` says, as far as the schema of a test goes.
+fn fits(schema: &serde_json::Value, value: &serde_json::Value) -> bool {
+    if let Some(of) = schema["oneOf"].as_array() {
+        return of.iter().filter(|s| fits(s, value)).count() == 1;
+    }
+    if let Some(only) = schema.get("const") {
+        return only == value;
+    }
+    if let Some(of) = schema["enum"].as_array() {
+        return of.contains(value);
+    }
+    match schema["type"].as_str() {
+        Some("string") => value.is_string(),
+        Some("integer") => value.as_u64().is_some_and(|n| schema["maximum"].as_u64().is_none_or(|most| n <= most)),
+        Some("number") => value.is_number(),
+        Some("object") => value.as_object().is_some_and(|words| {
+            let known = |(word, value): (&String, &serde_json::Value)| schema["properties"].get(word).is_some_and(|s| fits(s, value));
+            let needed = |word: &serde_json::Value| words.contains_key(word.as_str().unwrap());
+            words.iter().all(known) && schema["required"].as_array().unwrap().iter().all(needed)
+        }),
+        other => panic!("{other:?} in {schema}"),
+    }
+}
+
+#[test]
+fn the_schema_of_a_test_takes_every_step_that_is_read_and_no_other() {
+    let schema = ecad_electrical::commands::input::schema::<Script>();
+    let step_schema = &schema["properties"]["steps"]["items"];
+    for (json, _, sentence) in all_steps() {
+        assert!(fits(step_schema, &serde_json::from_str(json).unwrap()), "{sentence}");
+    }
+    for json in [
+        "{}",
+        r#"{"do":"jump","what":"-S1"}"#,
+        r#"{"do":"press"}"#,
+        r#"{"do":"press","what":"-S1","to":1}"#,
+        r#"{"do":"turn","what":"-S3"}"#,
+        r#"{"do":"fail","what":"-K1","fault":"tired"}"#,
+        r#"{"wait_ms":-1}"#,
+        r#"{"check":"-K1"}"#,
+        r#"{"check":"-K1","is":"on","above":3,"of":"amps"}"#,
+        r#"{"check":"-K1","above":3}"#,
+    ] {
+        assert!(!fits(step_schema, &serde_json::from_str(json).unwrap()), "{json}");
+        assert!(Script::from_json(&format!(r#"{{ "format": "ecad-test/1", "test": "x", "steps": [{json}] }}"#)).is_err(), "{json}");
     }
 }
 

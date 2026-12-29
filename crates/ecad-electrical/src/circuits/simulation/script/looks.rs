@@ -18,7 +18,7 @@ pub(super) struct Seen {
 }
 
 /// A figure, and whether all of it is known.
-type Figure = (f64, bool);
+pub(in super::super) type Figure = (f64, bool);
 
 /// Whether a thing can be looked at so at all.
 pub(super) fn can_look(run: &Run, thing: Thing, expect: Expect) -> bool {
@@ -133,7 +133,8 @@ fn is_so(state: State, is: Is) -> bool {
     }
 }
 
-fn said(state: State) -> String {
+/// How a device stands, in words.
+pub(in super::super) fn said(state: State) -> String {
     let words = match state {
         State::Unknown => "nothing says what it is",
         State::Joined => "joined",
@@ -173,7 +174,7 @@ fn ends_of(run: &Run, thing: Thing) -> Vec<Point> {
 }
 
 /// A figure of a thing. `None`: it has no such figure.
-fn measured(run: &Run, thing: Thing, of: Measure) -> Option<Figure> {
+pub(in super::super) fn measured(run: &Run, thing: Thing, of: Measure) -> Option<Figure> {
     let volts = |v: Option<Volts>| (v.map_or(0.0, Volts::size), true);
     let highest = |points: Vec<Point>| points.into_iter().map(|p| run.volts(p).size()).fold(0.0, f64::max);
     match (thing, of) {

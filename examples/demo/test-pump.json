@@ -1,0 +1,33 @@
+{
+  "format": "ecad-test/1",
+  "test": "The pump starts, holds and stops",
+  "notes": "Started by its button it holds itself. The stop button and the overload relay each stop it, and it does not start again by itself. Supply: 400/230 V 3~ 50 Hz.",
+  "steps": [
+    { "check": "-M01", "is": "off" },
+    { "check": "-H02", "is": "on" },
+    { "do": "press", "what": "-S02" },
+    { "check": "-K01", "is": "on", "within_ms": 200 },
+    { "do": "let_go", "what": "-S02" },
+    { "check": "-K01", "is": "on", "for_ms": 500 },
+    { "check": "-M01", "above": 99, "of": "speed", "within_ms": 2000 },
+    { "check": "-M01", "is": "forward" },
+    { "check": "-H01", "is": "on" },
+    { "check": "-H02", "is": "off" },
+    { "do": "press", "what": "-S01" },
+    { "check": "-K01", "is": "off", "within_ms": 200 },
+    { "do": "let_go", "what": "-S01" },
+    { "check": "-M01", "is": "off", "within_ms": 2000, "for_ms": 500 },
+    { "do": "press", "what": "-S02" },
+    { "check": "-K01", "is": "on", "within_ms": 200 },
+    { "do": "let_go", "what": "-S02" },
+    { "check": "-M01", "is": "on", "for_ms": 1000 },
+    { "do": "trip", "what": "-F11" },
+    { "check": "-F11", "is": "tripped" },
+    { "check": "-K01", "is": "off", "within_ms": 200 },
+    { "check": "-M01", "is": "off", "within_ms": 2000 },
+    { "do": "reset", "what": "-F11" },
+    { "check": "-K01", "is": "off", "for_ms": 500 },
+    { "check": "-H02", "is": "on" },
+    { "check": "-K01", "is": "no_notice" }
+  ]
+}

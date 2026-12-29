@@ -1,0 +1,201 @@
+//! `simulate` through `execute` (follows "Trying the circuit" in `docs/agents/commands.md`): it reads only, answers how the demo's circuit
+//! stands and what came of a test, and says all that is wrong with a test at once.
+
+use ecad_electrical::circuits::simulation::command::{DeviceRow, SimulateReply};
+use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_model::connectivity::derive::connection_point_position;
+use serde_json::{Value, json};
+
+use crate::common::{Client, as_reply, assert_described, writer};
+use crate::mcp_contracts::reader;
+
+const SUPPLY: &str = "400/230 V 3~ 50 Hz";
+/// The test kept with the demo.
+const PUMP: &str = include_str!("../../../../../examples/demo/test-pump.json");
+
+fn on_the_demo() -> Client {
+    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+    demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
+    Client::new(mcp)
+}
+
+fn simulate(c: &mut Client, params: Value) -> SimulateReply {
+    as_reply(c.exec("simulate", params))
+}
+
+/// A test of these steps.
+fn test(steps: Value) -> Value {
+    json!({"format": "ecad-test/1", "test": "a test", "steps": steps})
+}
+
+/// The kind of a refusal, with its sentence.
+fn refused(c: &mut Client, params: Value) -> (Value, String) {
+    let r = c.call("execute", json!({"command": "simulate", "params": params}));
+    assert_eq!(r["isError"], json!(true), "{r}");
+    (r["structuredContent"]["kind"].clone(), r["content"][0]["text"].as_str().unwrap().to_string())
+}
+
+fn device<'r>(r: &'r SimulateReply, name: &str) -> &'r DeviceRow {
+    r.devices.iter().find(|d| d.device == name).unwrap_or_else(|| panic!("no {name}: {:?}", r.devices))
+}
+
+#[test]
+fn it_runs_with_writes_off_and_says_what_it_takes() {
+    assert_described(&["simulate"]);
+    let mut c = reader();
+    let before = c.log();
+    let r = simulate(&mut c, json!({}));
+    assert_eq!((r.took_ms, r.outcome, r.next), (1_000, None, None));
+    let r = simulate(&mut c, json!({"test": test(json!([{"wait_ms": 20}])), "supply": "24 V DC"}));
+    assert!(r.outcome.is_some_and(|o| o.passed) && r.took_ms == 20);
+    assert_eq!(c.log(), before);
+
+    // Every step is in the schema an agent reads.
+    let d = c.ok("describe_command", json!({"id": "simulate"}));
+    let schema = d["params"].to_string();
+    for word in ["press", "give_back", "burnt_out", "wait_ms", "within_ms", "for_ms", "no_notice", "speed", "ecad-test/1"] {
+        assert!(schema.contains(&format!("\"{word}\"")), "{word}: {schema}");
+    }
+}
+
+#[test]
+fn the_demo_as_drawn_is_told_device_by_device() {
+    let mut c = on_the_demo();
+    let (before, doc) = (c.log(), c.doc());
+    let dead = simulate(&mut c, json!({}));
+    assert_eq!(dead.unfed, ["L1", "L2", "L3"]);
+    assert!(device(&dead, "-H02").state == "off" && device(&dead, "-G01").volts == Some(0.0), "{:?}", dead.devices);
+
+    let r = simulate(&mut c, json!({"supply": SUPPLY, "run_ms": 100}));
+    assert!(r.unfed.is_empty() && r.outcome.is_none() && r.notices.is_empty(), "{r:?}");
+    assert_eq!((r.took_ms, r.next, r.total.devices), (100, None, r.devices.len()));
+    let supply = device(&r, "-G01");
+    assert_eq!((supply.state.as_str(), supply.volts), ("on", Some(24.0)));
+    assert_eq!((device(&r, "-H02").state.as_str(), device(&r, "-K01").state.as_str()), ("lit", "off"));
+    let coil = r.unknown.iter().find(|u| u.device == "-K01").unwrap();
+    assert!(coil.what.len() == 2 && coil.what[0].contains("rated voltage is not known"), "{coil:?}");
+    assert_eq!(simulate(&mut c, json!({"supply": SUPPLY, "run_ms": 100})), r, "the same each time");
+    assert!(c.log() == before && c.doc() == doc, "nothing is stored");
+}
+
+/// What `examples/README.md` says of the test kept with the demo.
+#[test]
+fn the_example_test_of_the_demo_passes() {
+    let mut c = on_the_demo();
+    let pump: Value = serde_json::from_str(PUMP).unwrap();
+    let r = simulate(&mut c, json!({"test": pump, "supply": SUPPLY}));
+    let o = r.outcome.unwrap();
+    assert!(o.passed && o.failed.is_none(), "{:?}", o.failed);
+    assert_eq!((o.steps.len(), r.total.steps), (pump["steps"].as_array().unwrap().len(), o.steps.len()));
+    assert!(r.devices.is_empty() && r.notices.is_empty(), "{:?}", r.notices);
+    // With no supply the lamp that says the pump stands is dark: the test stops there and says so.
+    let r = simulate(&mut c, json!({"test": pump}));
+    let failed = r.outcome.unwrap().failed.unwrap();
+    assert_eq!((failed.step.as_str(), failed.found.as_deref()), ("check -H02 is on", Some("expected that it is on, found off")));
+    assert_eq!(r.unfed, ["L1", "L2", "L3"]);
+}
+
+/// The example in the command's own help is one that works.
+#[test]
+fn the_example_in_the_help_passes() {
+    let mut c = on_the_demo();
+    let help = ecad_engine::commands::help_of("simulate");
+    let example = help.split('`').find(|part| part.starts_with(r#"{"supply""#)).unwrap_or_else(|| panic!("{help}"));
+    let r = simulate(&mut c, serde_json::from_str(example).unwrap());
+    let o = r.outcome.unwrap();
+    assert!(o.passed, "{:?}", o.failed);
+}
+
+#[test]
+fn all_that_is_wrong_with_a_test_is_said_at_once() {
+    let mut c = on_the_demo();
+    let names = test(json!([{"do": "press", "what": "-S99"}, {"do": "press", "what": "-S02"}, {"check": "-K99", "is": "on"}]));
+    let (kind, said) = refused(&mut c, json!({"test": names}));
+    assert_eq!(kind, json!("not_found"));
+    assert!(said.contains("step 1: nothing is called -S99") && said.contains("step 3: nothing is called -K99") && !said.contains("step 2"), "{said}");
+
+    let steps = test(json!([{"do": "press", "what": "-S99"}, {"do": "press", "what": "-M01"}, {"do": "jump", "what": "-S02"}, {"wait": 5}]));
+    let (kind, said) = refused(&mut c, json!({"test": steps}));
+    assert_eq!(kind, json!("needs_value"));
+    for step in ["step 1: ", "step 2: cannot press -M01", "step 3: ", "step 4: "] {
+        assert!(said.contains(step), "{step}: {said}");
+    }
+    for (params, part) in [
+        (json!({"test": 5}), "this is not a test"),
+        (json!({"test": {"steps": []}}), "this is not a test"),
+        (json!({"supply": "a lot"}), "`supply` does not read"),
+        (json!({"run_ms": 60_001}), "at most 60000"),
+        (json!({"test": test(json!([])), "run_ms": 5}), "no test"),
+        (json!({"speed": 5}), "`speed` is not a parameter"),
+    ] {
+        let (kind, said) = refused(&mut c, params.clone());
+        assert!(kind == json!("needs_value") && said.contains(part), "{params}: {kind} {said}");
+    }
+}
+
+#[test]
+fn a_long_answer_is_read_page_by_page() {
+    let mut c = reader();
+    let mut long = test(json!([{"wait_ms": 1}]));
+    long["repeat"] = json!(450);
+    let mut pages = Vec::new();
+    let mut after = Some(0);
+    while let Some(at) = after {
+        let r = simulate(&mut c, json!({"test": long, "after": at}));
+        assert_eq!(r.total.steps, 450);
+        pages.push(r.outcome.unwrap().steps);
+        after = r.next;
+    }
+    assert_eq!(pages.iter().map(Vec::len).collect::<Vec<_>>(), [200, 200, 50]);
+    let ends: Vec<u64> = pages.concat().iter().filter_map(|s| s.at_ms).collect();
+    assert_eq!(ends, (1..=450).collect::<Vec<u64>>());
+}
+
+/// The device's tags of the rows Checks has for a device the wrong way round, and of what the simulation says is.
+fn wrong_way_round(c: &mut Client) -> (Vec<String>, Vec<String>) {
+    let checks = c.exec("checks", json!({"kinds": ["reversed"]}));
+    let rows = checks["checks"].as_array().unwrap().iter().map(|r| r["text"].as_str().unwrap().to_string());
+    let tag = |said: &str| said.split([' ', ':']).next().unwrap_or_default().to_string();
+    let mut checked: Vec<String> = rows.map(|said| tag(&said)).collect();
+    let r = simulate(c, json!({"supply": "24 V DC"}));
+    let mut tried: Vec<String> = r.notices.into_iter().filter(|n| n.what.contains("the wrong way round")).map(|n| n.about).collect();
+    checked.sort();
+    tried.sort();
+    (checked, tried)
+}
+
+/// Where the point `label` of the device with the ID `hex` is on the first page.
+fn point(c: &mut Client, hex: &str, label: &str) -> [f64; 2] {
+    let doc = c.doc();
+    let page = doc.page_order()[0];
+    let id = doc.devices().keys().copied().find(|d| d.hex() == hex).unwrap();
+    let (point, _) = doc.connection_points_of(id).find(|(_, x)| x.label.as_deref() == Some(label)).unwrap_or_else(|| panic!("no {label}"));
+    let at = connection_point_position(&doc, page, point).unwrap();
+    [at.x, at.y]
+}
+
+/// A sensor, a PLC's card, a plain coil and a plain valve, each the right way round (01) and reversed (02).
+#[test]
+fn checks_and_the_simulation_say_the_same_of_what_is_reversed() {
+    let mut c = writer(0x51_0001);
+    let mut x = 40.0;
+    for (symbol, tag, ends) in [("prox3", "B", ["1", "3"]), ("plcdi", "A", ["L+", "M"]), ("coil", "K", ["A1", "A2"]), ("valve", "Y", ["A1", "A2"])] {
+        for (n, potentials) in [("01", ["24V", "0V"]), ("02", ["0V", "24V"])] {
+            let placed = c.exec("place", json!({"symbol": symbol, "at": [x, 150.0], "tag": format!("{tag}{n}")}));
+            let device = placed["device"].as_str().unwrap().to_string();
+            for ((label, potential), out) in ends.into_iter().zip(potentials).zip([25.0, -25.0]) {
+                let [px, py] = point(&mut c, &device, label);
+                c.exec("place", json!({"symbol": "terminal_block", "at": [px, py + out], "tag": "X91"}));
+                c.exec("wire", json!({"points": [[px, py + out], [px, py]], "potential": potential}));
+            }
+            x += 40.0;
+        }
+    }
+    let want = |tags: [&str; 2]| (tags.map(String::from).to_vec(), tags.map(String::from).to_vec());
+    assert_eq!(wrong_way_round(&mut c), want(["-A02", "-B02"]), "a plain coil and valve work either way");
+    for tag in ["-Y01", "-Y02"] {
+        c.exec("setprop", json!({"device": tag, "key": "has_polarity", "value": "yes"}));
+    }
+    c.exec("setprop", json!({"device": "-B02", "key": "has_polarity", "value": "no"}));
+    assert_eq!(wrong_way_round(&mut c), want(["-A02", "-Y02"]));
+}

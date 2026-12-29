@@ -24,11 +24,13 @@
 //! Excluded: values that are set or ramped, which come with analogue signals.
 
 mod json;
-mod looks;
+pub(super) mod looks;
 mod plan;
 mod runner;
+mod schema;
 mod words;
 
+pub use json::Given;
 pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
 
 use std::fmt;
@@ -39,6 +41,8 @@ use super::run::Fault;
 
 /// The most times a test is repeated.
 pub const MOST_REPEATS: u32 = 1_000;
+/// The most steps a test goes through, with all its repeats.
+pub const MOST_STEPS: usize = 100_000;
 
 /// A test.
 #[derive(Debug, Clone, PartialEq)]
@@ -148,6 +152,8 @@ pub enum Refusal {
     NotATest(String),
     #[error("a test is repeated 1 to {MOST_REPEATS} times, not {0}")]
     Repeats(u32),
+    #[error("a test goes through at most {MOST_STEPS} steps with all its repeats, not {0}")]
+    TooMany(usize),
     /// Every step with something wrong.
     #[error("{}", listed(.0))]
     Steps(Vec<WrongStep>),
