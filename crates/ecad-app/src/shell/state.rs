@@ -417,6 +417,7 @@ pub struct ShellState {
     #[serde(skip)]
     pub bar_drag: Option<crate::shell::cards::BarDrag>,
     /// How tall each open card is (its "…" menu and its resize bar).
+    #[serde(deserialize_with = "crate::shell::cards::each::size")]
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
     /// How wide the cards of each side are, by dragging their inner edge, in [`crate::shell::cards::Column`]'s order;
     /// `None`: as each workspace has them.
@@ -583,15 +584,15 @@ impl ShellState {
         self.tabs.get(&w).copied().filter(|t| w.tabs().contains(t)).unwrap_or_else(|| w.first_tab())
     }
 
-    /// Whether the view shown draws its own right column (Library, Publish's own views, and Simulation) instead
-    /// of the inspector.
+    /// Whether the view shown draws its own right column (Library, Publish's own views, and Simulation with the Agent panel) instead
+    /// of the cards; Simulation ▸ Manage has neither.
     pub fn own_right(&self) -> bool {
         match self.workspace {
             // The symbol builder keeps its own right column; the browser and the title blocks use Properties.
             Workspace::Library => self.builder,
             // Publish \u{25b8} Output has its own settings column; Revisions and Checks are tables with Properties.
             Workspace::Release => !matches!(self.tab(), Tab::Revisions | Tab::Checks),
-            Workspace::Simulation => true,
+            Workspace::Simulation => !self.workspace.shows_page(self.tab()) || (self.agent_over && !self.text_panel),
             _ => false,
         }
     }

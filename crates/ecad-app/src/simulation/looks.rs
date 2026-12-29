@@ -6,13 +6,17 @@
 //! - The **body** is the largest circle or closed outline of the symbol: a lamp's bulb, a coil's box, a motor's ring.
 //! - The **blade** of a contact is the slanted line that has one end in line with one of its two points. A contact with none (a relay
 //!   drawn as a box) has no blade, and whoever paints it says otherwise that it is closed.
+//! - A contact that moved is drawn as the library draws one that stands so ([`Pair`]): an NO contact that is closed as an NC one, and the
+//!   other way round, in the same place and the same way up. A pole, with marks that no such pair has, keeps them, and only its blade goes
+//!   over; so does that of a change-over contact.
 
 use std::collections::BTreeMap;
 
-use ecad_electrical::circuits::simulation::model::{Part, Way};
+use ecad_electrical::circuits::simulation::model::{Kind, Moves, Part, Way};
 use ecad_electrical::circuits::simulation::read::Read;
 use ecad_electrical::devices::tags::rep_definition;
 use ecad_electrical::references::devices::classify::connection_point_points;
+use ecad_electrical::symbols::{StarterKey, catalogue::starter};
 use ecad_model::geometry::geom::placed;
 use ecad_model::{Document, Form, ItemKind, PageId, Primitive, Pt, Representation, RepresentationId, Subject};
 
@@ -22,6 +26,11 @@ const LEAST_BODY: f64 = 2.0;
 const LEAD: f64 = 7.5;
 /// How far a blade goes to the side and along, at least.
 const SLANT: [f64; 2] = [1.5, 4.0];
+/// How far the blade of a pole that closed goes past its other side, and beside it.
+const PAST: f64 = 1.2;
+const BESIDE: f64 = 0.8;
+/// How far a pole that opened is swung out, in radians.
+const SWING: f64 = 0.42;
 /// Two places that are one.
 const SAME: f64 = 0.05;
 
@@ -61,10 +70,98 @@ pub(crate) struct Blade {
 }
 
 /// A contact as its symbol draws it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Drawn {
     pub(crate) closed: bool,
+    /// Whether it is closed in its default state: as it is drawn, but for a breaker or a disconnect, which is on then.
+    pub(crate) by_default: bool,
     pub(crate) blade: Option<Blade>,
+    /// What of it is not seen any more once it moved.
+    pub(crate) goes: Vec<[Pt; 2]>,
+    /// What is seen in its place: its blade, and what that lies on.
+    pub(crate) comes: Vec<[Pt; 2]>,
+}
+
+/// The contacts of the library that are open and closed at rest, each with what of it moves or is touched.
+struct Pair {
+    open: (Blade, Vec<[Pt; 2]>),
+    closed: (Blade, Vec<[Pt; 2]>),
+}
+
+impl Pair {
+    /// `None`: the library has them otherwise than as two leads and a blade.
+    fn of_library() -> Option<Pair> {
+        let of = |key: StarterKey| {
+            let definition = starter(key).definition().ok()?;
+            let lines: Vec<[Pt; 2]> = definition.graphics.iter().filter_map(straight).collect();
+            let mut points = definition.connection_points.iter().map(|p| p.at);
+            let ends = [points.next()?, points.next()?];
+            let is_lead = |[a, b]: &[Pt; 2]| ends.iter().any(|end| a.dist(*end) < SAME || b.dist(*end) < SAME);
+            Some((blade(&lines, ends)?, lines.iter().filter(|l| !is_lead(l)).copied().collect()))
+        };
+        Some(Pair { open: of(StarterKey::No)?, closed: of(StarterKey::Nc)? })
+    }
+
+    /// The other of the two than `drawn`, which is `closed` or open, where `drawn` is.
+    fn other(&self, drawn: &Blade, closed: bool) -> Vec<[Pt; 2]> {
+        let (own, (from, lines)) = if closed { (&self.closed.0, &self.open) } else { (&self.open.0, &self.closed) };
+        let (Some(at), Some(of)) = (Frame::of(drawn), Frame::of(from)) else { return Vec::new() };
+        // The other one has its blade on the other side. One that closes stays on its own, clear of its numbers and against the link of what
+        // works it; one that opens goes over, unless it is drawn mirrored.
+        let as_library = if closed { side(own) } else { side(from) };
+        let mirror = if side(drawn) * as_library < 0.0 { -1.0 } else { 1.0 };
+        let scale = at.long / of.long;
+        let place = |p: Pt| {
+            let (along, across) = of.read(p);
+            at.place(along * scale, across * scale * mirror)
+        };
+        lines.iter().map(|[a, b]| [place(*a), place(*b)]).collect()
+    }
+}
+
+/// Along a contact from where its blade turns to its other side, and across it.
+struct Frame {
+    from: Pt,
+    way: [f64; 2],
+    long: f64,
+}
+
+impl Frame {
+    fn of(b: &Blade) -> Option<Frame> {
+        let long = b.pivot.dist(b.to);
+        (long > SAME).then(|| Frame { from: b.pivot, way: [(b.to.x - b.pivot.x) / long, (b.to.y - b.pivot.y) / long], long })
+    }
+
+    fn read(&self, p: Pt) -> (f64, f64) {
+        let ([x, y], [dx, dy]) = (self.way, [p.x - self.from.x, p.y - self.from.y]);
+        (dx * x + dy * y, dy * x - dx * y)
+    }
+
+    fn place(&self, along: f64, across: f64) -> Pt {
+        let [x, y] = self.way;
+        Pt::new(self.from.x + along * x - across * y, self.from.y + along * y + across * x)
+    }
+}
+
+/// On which side of the way through a contact its blade is drawn, by the sign.
+fn side(b: &Blade) -> f64 {
+    Frame::of(b).map_or(0.0, |f| f.read(b.tip).1)
+}
+
+/// The blade of a pole that closed: against its other side and a little past it, so that it is no part of the wire.
+fn rests(b: &Blade) -> Option<[Pt; 2]> {
+    let f = Frame::of(b)?;
+    Some([b.pivot, f.place(f.long + PAST, BESIDE.copysign(side(b)))])
+}
+
+/// The blade of a pole that opened: swung on, away from what it lay on.
+fn opened(b: &Blade) -> [Pt; 2] {
+    let turn = |a: f64| {
+        let (dx, dy) = (b.tip.x - b.pivot.x, b.tip.y - b.pivot.y);
+        Pt::new(b.pivot.x + dx * a.cos() - dy * a.sin(), b.pivot.y + dx * a.sin() + dy * a.cos())
+    };
+    let (one, other) = (turn(SWING), turn(-SWING));
+    [b.pivot, if one.dist(b.to) > other.dist(b.to) { one } else { other }]
 }
 
 /// One part a symbol draws.
@@ -81,6 +178,7 @@ pub(crate) type Looks = BTreeMap<(RepresentationId, Part), Look>;
 /// What the symbols of `page` look like.
 pub(crate) fn looks(doc: &Document, read: &Read, page: PageId) -> Looks {
     let mut out = Looks::new();
+    let pair = Pair::of_library();
     for (id, r) in doc.representations_on(page) {
         let Subject::Device(device) = r.subject else { continue };
         if matches!(r.form, Form::Footprint(_)) {
@@ -95,11 +193,39 @@ pub(crate) fn looks(doc: &Document, read: &Read, page: PageId) -> Looks {
             let Some(of) = read.circuit.devices.get(*part) else { continue };
             // As the picture lists them: those with both points on the symbol.
             let both = |way: &Way| Some([*place.get(&way.ends[0])?, *place.get(&way.ends[1])?]);
-            let contacts = of.ways.iter().filter_map(|way| Some(Drawn { closed: way.closed_at_rest, blade: blade(&lines, both(way)?) }));
+            let is_switch = matches!(of.kind, Some(Kind::Breaker(_) | Kind::Disconnect));
+            let ways: Vec<(&Way, Option<Blade>)> = of.ways.iter().filter_map(|way| Some((way, blade(&lines, both(way)?)))).collect();
+            let contacts = ways.iter().enumerate().map(|(i, (way, blade))| {
+                let closed = way.closed_at_rest;
+                let by_default = closed != (is_switch && way.moves == Moves::WithDevice);
+                let Some(b) = blade else { return Drawn { closed, by_default, blade: None, goes: Vec::new(), comes: Vec::new() } };
+                let is_same = |o: &Blade| o.pivot.dist(b.pivot) < SAME && o.tip.dist(b.tip) < SAME;
+                let is_shared = ways.iter().enumerate().any(|(n, (_, other))| n != i && other.as_ref().is_some_and(is_same));
+                let drawn = [b.pivot, b.tip];
+                let (goes, comes) = match (&pair, is_shared) {
+                    // Of a change-over contact the side it goes to draws the blade.
+                    (_, true) if closed => (Vec::new(), Vec::new()),
+                    (_, true) => (vec![drawn], rests(b).into_iter().collect()),
+                    (Some(pair), false) if !way.power => {
+                        // What a closed one lies on goes with it.
+                        let touched = lines.iter().filter(|[x, y]| closed && is_touched(b, [*x, *y], both(way)));
+                        (std::iter::once(drawn).chain(touched.copied()).collect(), pair.other(b, closed))
+                    }
+                    (_, false) if closed => (vec![drawn], vec![opened(b)]),
+                    (_, false) => (vec![drawn], rests(b).into_iter().collect()),
+                };
+                Drawn { closed, by_default, blade: Some(*b), goes, comes }
+            });
             out.insert((id, Part(*part)), Look { body: body.clone(), contacts: contacts.collect() });
         }
     }
     out
+}
+
+/// Whether the blade `b` lies on `line`: it begins where the contact is closed, and is not the lead to one of its `ends`.
+fn is_touched(b: &Blade, line: [Pt; 2], ends: Option<[Pt; 2]>) -> bool {
+    let is_at = |p: Pt| line.iter().any(|end| end.dist(p) < SAME);
+    is_at(b.to) && !ends.into_iter().flatten().any(is_at)
 }
 
 /// The shapes `r` draws, where they are on the page.

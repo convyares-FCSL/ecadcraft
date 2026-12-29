@@ -1,13 +1,15 @@
-//! The section **Script** of the right panel: the test step by step, as text, and what came of it.
+//! The card **Script**: the test step by step, as text, and what came of it.
 
+use ecad_electrical::checks::Severity;
 use ecad_electrical::circuits::simulation::script::{Outcome, Script, Step, StepResult};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextArea, TextEntry, ValueBox, code_view};
 use ecad_widgets::paging::{self, LongLists, Pager};
-use ecad_widgets::prim::{self, Button, Kind, SectionHeader, Segmented, Tone};
+use ecad_widgets::prim::{self, Button, Kind, Segmented, Tone};
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
+use super::check;
 use super::script::{Editor, Kept, Note, Tab, Wrong};
 use super::sentence::{Piece, pieces, short, with};
 use crate::shell::app::App;
@@ -48,7 +50,7 @@ const NOTE_LINES: std::ops::RangeInclusive<usize> = 5..=7;
 const TEXT: &str = "ecad.simulation.script.text";
 const NAME: &str = "ecad.simulation.script.name";
 
-/// What a person did in the section.
+/// What a person did in the card.
 enum Did {
     Run,
     Stop,
@@ -109,17 +111,20 @@ impl App {
         }
     }
 
-    /// Draws the section, in a panel `tall` high.
-    pub(super) fn script_section(&mut self, ui: &mut egui::Ui, folded: &mut bool, tall: f32) {
-        let mut is_open = !*folded;
-        let name = self.simulation.script.script().test.clone();
-        // Open, the name stands in its field.
-        let summary = if is_open { "" } else { name.as_str() };
-        SectionHeader::new(&mut is_open, tr!("simulation.script.title")).summary(summary).show(ui);
-        *folded = !is_open;
-        if !is_open {
-            return;
+    /// What the header of the card says: how the test stands, or its name.
+    pub(super) fn script_says(&self) -> String {
+        let editor = &self.simulation.script;
+        match self.test_stands() {
+            Stands::NotRun => editor.script().test.clone(),
+            Stands::Running { at } => tr!("simulation.script.at", step = at + 1, of = editor.script().steps.len()),
+            Stands::Passed => tr!("simulation.results.passed").to_string(),
+            Stands::Failed { at } => tr!("simulation.script.failed_at", step = at + 1),
+            Stands::Stopped { at } => tr!("simulation.script.stopped", step = at + 1),
         }
+    }
+
+    /// Draws the test in a card `tall` high.
+    pub(super) fn script_body(&mut self, ui: &mut egui::Ui, tall: f32) {
         let mut did = None;
         let is_testing = self.simulation.script.at.is_some();
         ui.horizontal(|ui| {
@@ -253,7 +258,7 @@ impl App {
             did = Some(Did::Wait);
         }
         ui.add_space(space::S);
-        let last = self.simulation.last.and_then(|thing| self.trial(|_, t| (t.name(thing), t.steps_for(thing))));
+        let last = self.simulation.last.and_then(|thing| self.circuit(|_, t| (t.name(thing), t.steps_for(thing))));
         match last {
             Some((name, steps)) => {
                 prim::caption(ui, &tr!("simulation.script.add_for", name = name));
@@ -449,7 +454,18 @@ impl App {
         ui.add_space(space::S);
         prim::caption(ui, tr!("simulation.script.notices"));
         for told in outcome.notices.iter().take(DRAWN) {
-            prim::note(ui, &format!("{}  {}  {}", seconds(told.at_ms), told.about, told.what), Tone::Warning);
+            let said = check::Said {
+                severity: Severity::Warning,
+                name: told.about.clone(),
+                says: told.what.clone(),
+                from_ms: told.at_ms,
+                to_ms: None,
+                yours: false,
+                place: None,
+                page: None,
+                help: None,
+            };
+            check::row(ui, &said, None);
         }
     }
 

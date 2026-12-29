@@ -16,7 +16,8 @@ impl Stage {
     pub(super) fn add_to_graph(&mut self, at: [f64; 2], what: &str) {
         self.click_with(at, PointerButton::Secondary);
         self.wait(1);
-        self.h.get_by_label(what).click();
+        self.tick(what);
+        self.h.key_press(eframe::egui::Key::Escape);
         self.wait(1);
     }
 
@@ -51,8 +52,8 @@ fn a_pulse_shorter_than_a_frame_is_on_the_graph_and_in_its_table() {
     s.page("Control");
     s.enter();
     s.run_fed();
-    s.add_to_graph(START, "Add to graph: on or off");
-    s.add_to_graph(COIL, "Add to graph: on or off");
+    s.add_to_graph(START, "Graph: on or off");
+    s.add_to_graph(COIL, "Graph: on or off");
     let text = r#"{ "format": "ecad-test/1", "test": "Short", "steps": [{ "wait_ms": 100 }, { "do": "press", "what": "-S02" }, { "wait_ms": 5 },
         { "do": "let_go", "what": "-S02" }, { "wait_ms": 200 } ] }"#;
     assert!(s.h.state_mut().take_test(text));
@@ -72,8 +73,8 @@ fn two_clicks_near_changes_measure_the_time_between_them() {
     s.page("Control");
     s.enter();
     s.run_fed();
-    s.add_to_graph(START, "Add to graph: on or off");
-    s.add_to_graph(COIL, "Add to graph: on or off");
+    s.add_to_graph(START, "Graph: on or off");
+    s.add_to_graph(COIL, "Graph: on or off");
     s.wait(5);
     s.click(START);
     s.wait(5);

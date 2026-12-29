@@ -174,7 +174,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             "" => tr!("commands.actions.properties").to_string(),
             what => tr!("inspector.properties_of", what = what.to_string()),
         });
-        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: label.as_deref(), items: Vec::new() };
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: label.as_deref(), hint: None, items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }

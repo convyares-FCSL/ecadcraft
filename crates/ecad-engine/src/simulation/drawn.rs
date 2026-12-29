@@ -18,15 +18,16 @@ use ecad_electrical::devices::tags;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::{DeviceId, Document};
 
+use super::Trial;
+
 /// A drawing read as a circuit.
 pub struct Drawn {
     doc: Arc<Document>,
     supply: Option<Supply>,
     /// What a person says devices are.
     kinds: Vec<GivenKind>,
-    named: Named,
     /// The circuit at rest.
-    run: Run,
+    rest: Trial,
 }
 
 /// A thing of a circuit by its name.
@@ -62,7 +63,8 @@ impl Drawn {
     /// `doc` with this supply coming in where it does not say one, and devices of these kinds.
     pub fn new(doc: Arc<Document>, supply: Option<Supply>, kinds: &[GivenKind]) -> Drawn {
         let read = read_given(&doc, &Assumed { incoming: supply }, kinds);
-        Drawn { named: Named::of(&doc, &read), run: Run::new(read.circuit, Figures::default()), doc, supply, kinds: kinds.to_vec() }
+        let named = Named::of(&doc, &read);
+        Drawn { rest: Trial::standing(&doc, read, named, Figures::default().into()), doc, supply, kinds: kinds.to_vec() }
     }
 
     pub(super) fn doc(&self) -> &Document {
@@ -70,29 +72,34 @@ impl Drawn {
     }
 
     pub fn names(&self) -> &dyn Names {
-        &self.named
+        &self.rest.named
     }
 
     /// The circuit at rest.
     pub fn run(&self) -> &Run {
-        &self.run
+        self.rest.run()
+    }
+
+    /// The circuit at rest, for all that is asked of one that is tried: what a thing is called, how it is kept, what it can show.
+    pub fn rest(&self) -> &Trial {
+        &self.rest
     }
 
     /// Every device, channel, wire and mains that a name stands for, in the order of the circuit.
     pub fn things(&self) -> Vec<Listed> {
-        let circuit = self.run.circuit();
+        let circuit = self.run().circuit();
         let parts = circuit.devices.iter().enumerate().flat_map(|(i, d)| {
             let channels = if let Some(Kind::Card(_)) = d.kind { self.channels(Part(i)) } else { Vec::new() };
             std::iter::once(Thing::Part(Part(i))).chain(channels)
         });
         let wires = circuit.wires.iter().map(|w| Thing::Wire(w.id));
         let mains = (0..circuit.mains.len()).map(Thing::Mains);
-        parts.chain(mains).chain(wires).map(|thing| Listed { thing, name: self.named.name(thing), words: self.words(thing) }).collect()
+        parts.chain(mains).chain(wires).map(|thing| Listed { thing, name: self.rest.named.name(thing), words: self.words(thing) }).collect()
     }
 
     fn channels(&self, part: Part) -> Vec<Thing> {
         use ecad_electrical::circuits::simulation::model::Moves;
-        let Some(d) = self.run.circuit().devices.get(part.0) else { return Vec::new() };
+        let Some(d) = self.run().circuit().devices.get(part.0) else { return Vec::new() };
         let Some(Kind::Card(card)) = &d.kind else { return Vec::new() };
         let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(Thing::Output(part, n)) } else { None });
         let values = card.value_outputs.iter().map(|x| Thing::Output(part, x.channel));
@@ -104,7 +111,7 @@ impl Drawn {
 
     fn words(&self, thing: Thing) -> String {
         let device = match thing {
-            Thing::Part(part) => self.run.circuit().devices.get(part.0),
+            Thing::Part(part) => self.run().circuit().devices.get(part.0),
             Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => None,
         };
         device.map(|d| tags::description(&self.doc, d.id)).unwrap_or_default()
@@ -112,30 +119,30 @@ impl Drawn {
 
     /// The steps that can be added to a test for `thing`, the best first.
     pub fn steps_for(&self, thing: Thing) -> Vec<Step> {
-        steps_for(&self.run, &self.named, thing)
+        steps_for(self.run(), &self.rest.named, thing)
     }
 
     /// Whether `thing` is a sensor, that can follow a device.
     pub fn is_sensor(&self, thing: Thing) -> bool {
         let Thing::Part(part) = thing else { return false };
-        let kind = self.run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref());
+        let kind = self.run().circuit().devices.get(part.0).and_then(|d| d.kind.as_ref());
         matches!(kind, Some(Kind::Sensor | Kind::FedSensor(_) | Kind::Transmitter(_)))
     }
 
     /// Whether `thing` is a device that is on and off by itself, so that a sensor can follow it.
     pub fn can_be_followed(&self, thing: Thing) -> bool {
-        matches!(thing, Thing::Part(_)) && !self.is_sensor(thing) && shown_of(&self.run, thing).contains(&Shown::OnOff)
+        matches!(thing, Thing::Part(_)) && !self.is_sensor(thing) && shown_of(self.run(), thing).contains(&Shown::OnOff)
     }
 
     /// Each device nothing is known of, once.
     pub fn grey(&self) -> Vec<Grey> {
         let mut out: Vec<Grey> = Vec::new();
-        for (i, d) in self.run.circuit().devices.iter().enumerate().filter(|(_, d)| d.kind.is_none()) {
+        for (i, d) in self.run().circuit().devices.iter().enumerate().filter(|(_, d)| d.kind.is_none()) {
             if let Some(known) = out.iter_mut().find(|g| g.device == d.id) {
                 known.missing.extend(d.unknown.iter().filter(|u| !known.missing.contains(u)).copied().collect::<Vec<_>>());
                 continue;
             }
-            let name = tags::tag_shown_of(&self.doc, d.id).unwrap_or_else(|| self.named.name(Thing::Part(Part(i))));
+            let name = tags::tag_shown_of(&self.doc, d.id).unwrap_or_else(|| self.rest.named.name(Thing::Part(Part(i))));
             let symbol = tags::symbol_name(&self.doc, d.id).unwrap_or_default();
             let missing = d.unknown.clone();
             let can_give = !can_be(&self.doc, d.id).is_empty();
@@ -150,7 +157,7 @@ impl Drawn {
     /// [`Refusal::Setup`] with all that is wrong with it.
     pub fn check_setup(&self, setup: &Setup) -> Result<(), Refusal> {
         self.check_kinds(&setup.kinds)?;
-        setup.begins(self.run.circuit(), &self.named).map(|_| ())
+        setup.begins(self.run().circuit(), &self.rest.named).map(|_| ())
     }
 
     /// Whether the circuit takes `script` with `settings` under its own setup.
@@ -162,9 +169,9 @@ impl Drawn {
         self.check_kinds(&whole.setup.kinds)?;
         if (whole.setup.supply, &whole.setup.kinds) != (self.supply, &self.kinds) {
             let other = Drawn::new(self.doc.clone(), whole.setup.supply, &whole.setup.kinds);
-            return Runner::new(other.run.circuit(), &Setup::default(), whole, &other.named).map(|_| ());
+            return Runner::new(other.run().circuit(), &Setup::default(), whole, &other.rest.named).map(|_| ());
         }
-        Runner::new(self.run.circuit(), &Setup::default(), whole, &self.named).map(|_| ())
+        Runner::new(self.run().circuit(), &Setup::default(), whole, &self.rest.named).map(|_| ())
     }
 
     fn check_kinds(&self, kinds: &[GivenKind]) -> Result<(), Refusal> {
@@ -175,7 +182,7 @@ impl Drawn {
 
     /// `script` with `settings` under its own setup.
     pub fn over(&self, script: &Script, settings: &Setup) -> Script {
-        Script { setup: script.setup.over(settings, &self.named), ..script.clone() }
+        Script { setup: script.setup.over(settings, &self.rest.named), ..script.clone() }
     }
 }
 
@@ -184,7 +191,7 @@ impl Ground for Drawn {
         if supply != self.supply || kinds != self.kinds {
             *self = Drawn::new(self.doc.clone(), supply, kinds);
         }
-        (self.run.circuit(), &self.named)
+        (self.run().circuit(), &self.rest.named)
     }
 
     fn wrong_kinds(&self, kinds: &[GivenKind]) -> Vec<(usize, Wrong)> {

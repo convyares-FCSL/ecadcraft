@@ -130,6 +130,11 @@ fn a_slider_sets_a_sensor_and_an_output_and_the_inputs_read_them() {
     s.show(page);
     s.run_fed();
     s.wait(2);
+    // Both are on this page, and are put on Operate at once.
+    s.h.get_by_label("Operate card menu").click();
+    s.wait(1);
+    s.h.get_by_label("Add what is on this page").click();
+    s.wait(1);
     let value = |s: &mut Stage, name: &str| s.value(name);
     assert_eq!(value(&mut s, "-A94:AI0").as_deref(), Some("4 mA"));
     // To the middle of its range, and the input follows while the button is down.

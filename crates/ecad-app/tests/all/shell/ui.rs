@@ -273,9 +273,10 @@ fn nothing_from_the_old_panels_is_lost() {
     click(&mut h, "View");
     assert!(h.query_all_by_label("Checks (F8)").count() > checks, "View ▸ Panels: Checks (F8)");
     // Its list has every side panel.
-    let before = Card::ALL.map(|c| h.query_all_by_label(c.name()).count());
+    let all: Vec<Card> = Card::ALL.into_iter().filter(|c| c.is_in(Workspace::Draw)).collect();
+    let before: Vec<usize> = all.iter().map(|c| h.query_all_by_label(c.name()).count()).collect();
     click(&mut h, "Panels");
-    for (card, n) in Card::ALL.into_iter().zip(before) {
+    for (card, n) in all.into_iter().zip(before) {
         assert!(h.query_all_by_label(card.name()).count() > n, "View ▸ Panels ▸ Panels: {card:?}");
     }
     click(&mut h, "Panels");

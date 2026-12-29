@@ -140,6 +140,9 @@ impl Stage {
         assert!(self.can_use());
         self.h.get_by_role_and_label(Role::Button, "Use").click();
         self.wait(1);
+        // The trial began again.
+        self.press_ribbon(SimulationRun::AllOn);
+        self.wait(1);
     }
 
     fn says(&self, words: &str) -> bool {
@@ -200,7 +203,7 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     assert!(!s.can_use() && s.says("Pick both points."));
     s.pick("Reset, 2", "S12");
     assert!(s.can_use() && s.says("Joined: 41-42"));
-    s.h.get_by_label("In").click();
+    s.h.get_by_label("Alternative").click();
     s.wait(1);
     assert!(s.says("Joined: 13-14, 23-24") && s.says("Apart: 41-42"));
     s.use_it();
@@ -222,6 +225,8 @@ fn a_grey_safety_relay_works_once_its_kind_is_given_by_the_form_alone() {
     s.enter();
     s.show(page);
     s.press_ribbon(SimulationRun::Run);
+    s.press_ribbon(SimulationRun::AllOn);
+    s.wait(1);
     assert_eq!(s.state("-K94"), Some(State::WaitsForReset), "it is there next time");
 }
 
@@ -339,8 +344,8 @@ fn the_graph_stays_after_stop_until_the_next_run_with_its_columns_as_shown() {
     s.page("Control");
     s.enter();
     s.run_fed();
-    s.add_to_graph(super::stage::START, "Add to graph: on or off");
-    s.add_to_graph(super::graph::COIL, "Add to graph: on or off");
+    s.add_to_graph(super::stage::START, "Graph: on or off");
+    s.add_to_graph(super::graph::COIL, "Graph: on or off");
     s.click(super::stage::START);
     s.wait(5);
     let csv = |s: &mut Stage| {

@@ -45,7 +45,7 @@ are on, open and pinned stays.
 
 ## Turn panels off and on
 
-**View ▸ Panels** (the ribbon's View tab, in every workspace) opens a list of all eight panels in the order they stand, the left
+**View ▸ Panels** (the ribbon's View tab, in every workspace) opens a list of the panels the workspace has, in the order they stand, the left
 ones first, each with a tick. Untick a panel and it leaves the screen, header too, and the others take its room.
 Tick it and it is back in the place, side and state it had. The list stays open while you tick; **Show all** under it
 turns every panel on. A panel's own "…" menu has **Turn off**.

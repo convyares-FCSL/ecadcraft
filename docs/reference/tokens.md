@@ -89,6 +89,7 @@ words, never text and never the only sign of what a thing is. Each reaches 3:1 o
 | `hue.brown` | `#C49A78` | `#7B4F2C` | Brown |
 | `hue.purple` | `#B48CFF` | `#7440C9` | Purple |
 | `hue.grey` | `#9AA3B2` | `#667085` | Grey |
+| `hue.moved` | `#FF6FC0` | `#C2187A` | A contact that moved while its circuit is tried, on the page. Never offered, so that nothing else has it |
 
 ## UI type
 

@@ -12,7 +12,7 @@ use ecad_model::palette::{Color, Sheet};
 use ecad_widgets::tokens::{fade, hue, line, radius};
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 
-use super::looks::{Blade, Body, Drawn, Looks};
+use super::looks::{Body, Drawn, Looks};
 use super::scene::{CutMark, Scene, Tone, on};
 
 /// A live line's width in millimetres, and the least and the most of it on the screen.
@@ -27,8 +27,6 @@ const ARROW_EVERY: f32 = 5.5;
 const ARROW_SPEED: f64 = 0.014;
 /// What covers a drawn blade, as a part of a live line's width more.
 const COVER_PX: f32 = 2.0;
-/// How far a contact that opened is swung out, in radians.
-const SWING: f64 = 0.42;
 /// How much of a symbol nothing is known of shows through.
 const VEIL: f32 = 0.62;
 /// How strongly a lamp is lit, and what works is filled.
@@ -265,42 +263,48 @@ impl On<'_> {
         }
     }
 
-    /// A contact as it stands: its drawn blade is covered where it lies otherwise than drawn.
+    /// A contact as it stands: one that lies otherwise than drawn is covered, and drawn as it stands now. What is not in its default state
+    /// has a colour that nothing else has; the rest is in ink, a breaker that is on too.
     fn contact(&self, c: &Contact, drawn: &Drawn, scene: &Scene) {
         let Some(blade) = drawn.blade else {
-            // No blade to move: a dot says whether it is closed, once it stands otherwise than drawn.
-            if c.closed == drawn.closed {
+            // No blade to move: a dot says whether it is closed, once that is not its default state.
+            if c.closed == drawn.by_default {
                 return;
             }
             let middle = Pt::new(f64::midpoint(c.ends[0].x, c.ends[1].x), f64::midpoint(c.ends[0].y, c.ends[1].y));
             self.dot(middle, c.closed, self.sheet.ink);
             return;
         };
-        let live = c.ends.map(|end| scene.live_at(end));
-        let stroke = |colour: Option<Color>| match colour {
-            Some(colour) => Stroke::new(self.live, c32(colour)),
-            None => Stroke::new(self.live, c32(self.sheet.ink)),
-        };
-        let own = live.get(blade.at).copied().flatten();
-        let other = live.get(1 - blade.at).copied().flatten();
-        if c.closed != drawn.closed {
+        let has_moved = c.closed != drawn.closed;
+        if has_moved {
             let cover = Stroke::new(self.live + COVER_PX, c32(self.sheet.sheet));
-            self.p.line_segment([self.at(blade.pivot), self.at(blade.tip)], cover);
-        }
-        let ends = [c.ends.get(blade.at), c.ends.get(1 - blade.at)];
-        for (end, to, colour) in [(ends[0], blade.pivot, own), (ends[1], blade.to, other)] {
-            if let (Some(end), Some(_)) = (end, colour) {
-                self.p.line_segment([self.at(*end), self.at(to)], stroke(colour));
+            for [a, b] in &drawn.goes {
+                self.p.line_segment([self.at(*a), self.at(*b)], cover);
             }
         }
-        match (c.closed, drawn.closed) {
-            (true, false) => _ = self.p.line_segment([self.at(blade.pivot), self.at(blade.to)], stroke(own.or(other))),
-            (false, true) => _ = self.p.line_segment([self.at(blade.pivot), self.at(opened(&blade))], stroke(own)),
-            // As drawn: in its colour where it has one.
-            (true, true) | (false, false) => {
-                if own.is_some() {
-                    self.p.line_segment([self.at(blade.pivot), self.at(blade.tip)], stroke(own));
-                }
+        // The leads are wire: in the colour of their line, or as the page has them.
+        let lead = Stroke::new(self.px(f64::from(ecad_model::palette::line::SYMBOL_MM)).max(line::HAIRLINE_PX), c32(self.sheet.ink));
+        for (end, to) in [(c.ends.get(blade.at), blade.pivot), (c.ends.get(1 - blade.at), blade.to)] {
+            let Some(end) = end else { continue };
+            match scene.live_at(*end) {
+                Some(colour) => _ = self.p.line_segment([self.at(*end), self.at(to)], Stroke::new(self.live, c32(colour))),
+                None if has_moved => _ = self.p.line_segment([self.at(*end), self.at(to)], lead),
+                None => {}
+            }
+        }
+        let is_default = c.closed == drawn.by_default;
+        let stroke = if is_default { lead } else { Stroke::new(self.live, c32(on(hue::MOVED, self.sheet))) };
+        let as_drawn = [[blade.pivot, blade.tip]];
+        let seen: &[[Pt; 2]] = match (has_moved, is_default) {
+            (true, _) => &drawn.comes,
+            (false, false) => &as_drawn,
+            (false, true) => &[],
+        };
+        for [a, b] in seen {
+            let ends = [self.at(*a), self.at(*b)];
+            self.p.line_segment(ends, stroke);
+            for end in ends {
+                self.p.circle_filled(end, stroke.width / 2.0, stroke.color);
             }
         }
     }
@@ -346,16 +350,6 @@ impl On<'_> {
 /// Whether what flashes is strong at `window_s`.
 pub(crate) fn is_strong(window_s: f64) -> bool {
     (window_s / FLASH_S).floor() % 2.0 == 0.0
-}
-
-/// Where the tip of a blade drawn closed is when it is open: swung on, away from what it lay on.
-fn opened(b: &Blade) -> Pt {
-    let turn = |a: f64| {
-        let (dx, dy) = (b.tip.x - b.pivot.x, b.tip.y - b.pivot.y);
-        Pt::new(b.pivot.x + dx * a.cos() - dy * a.sin(), b.pivot.y + dx * a.sin() + dy * a.cos())
-    };
-    let (one, other) = (turn(SWING), turn(-SWING));
-    if one.dist(b.to) > other.dist(b.to) { one } else { other }
 }
 
 /// A filled arrow head with its tip at `tip`.

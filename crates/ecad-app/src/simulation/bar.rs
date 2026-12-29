@@ -1,12 +1,15 @@
 //! The line over the page of a trial: that it runs and since when, what went wrong and why, what nothing feeds with a field for the
-//! supply, what is dead because nothing says what a device does, how a test goes, and what a click does.
+//! supply, what is dead because nothing says what a device does, that every breaker is off, how a test goes, and what a click does. The supply that
+//! the window gave is said there too.
 
-use ecad_electrical::circuits::simulation::model::Thing;
+use ecad_electrical::checks::Severity;
+use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::read::Behind;
+use ecad_electrical::circuits::simulation::run::{Fault, What};
 use ecad_electrical::circuits::simulation::setup::kinds::can_be;
 use ecad_engine::Project;
 use ecad_engine::simulation::Trial;
-use ecad_engine::simulation::things::Happened;
+use ecad_engine::simulation::wrongs::Cause;
 use ecad_model::{DeviceId, PageId, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
@@ -15,9 +18,10 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use super::paint::is_strong;
-use super::words;
+use super::{check, words};
 use crate::commands::ribbon::SimulationRun;
 use crate::shell::app::App;
+use crate::shell::cards::Card;
 
 /// How high the line is, with the room round it.
 pub(crate) const HEIGHT: f32 = 40.0;
@@ -38,7 +42,8 @@ const NAMED: usize = 5;
 #[derive(Debug, Clone)]
 pub(crate) struct Wrong {
     pub(crate) name: String,
-    pub(crate) what: Happened,
+    pub(crate) says: String,
+    pub(crate) severity: Severity,
     pub(crate) place: Option<(PageId, Pt)>,
 }
 
@@ -74,7 +79,10 @@ impl TestSaid {
 /// What the line and the ribbon's list say, read when something moved.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Said {
+    /// What is wrong now, the worst first; what a person did only where something stopped by it.
     pub(crate) troubles: Vec<Wrong>,
+    /// Every breaker and disconnect is off.
+    pub(crate) is_all_off: bool,
     /// The potentials nothing feeds, by name.
     pub(crate) unfed: Vec<String>,
     /// Each supply, its name and whether it is there.
@@ -84,19 +92,24 @@ pub(crate) struct Said {
 
 impl Said {
     pub(crate) fn of(p: &Project, t: &Trial) -> Said {
+        let mut wrong: Vec<_> = t.wrongs().iter().rev().filter(|w| w.to_ms.is_none() && is_for_line(&w.cause)).collect();
+        // What opened or broke comes before what follows from it.
+        wrong.sort_by_key(|w| (!stops(&w.cause), w.cause.severity()));
         // Only the first has the way to it in the line.
-        let wrong = |(i, w): (usize, ecad_engine::simulation::things::Trouble)| Wrong {
+        let wrong = wrong.into_iter().enumerate().map(|(i, w)| Wrong {
             name: t.name(w.thing),
-            what: w.what,
-            place: if i == 0 { p.trial_place(w.thing, None) } else { None },
-        };
+            says: check::cause(&w.cause),
+            severity: w.cause.severity(),
+            place: if i == 0 { p.trial_place(t, w.thing, None) } else { None },
+        });
         let wiring = &p.ledger.document().settings().wiring;
         let named = |thing: Thing| match thing {
-            Thing::Mains(_) => p.trial_words(thing),
-            Thing::Part(_) | Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) => format!("{}  {}", t.name(thing), p.trial_words(thing)),
+            Thing::Mains(_) => p.trial_words(t, thing),
+            Thing::Part(_) | Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) => format!("{}  {}", t.name(thing), p.trial_words(t, thing)),
         };
         Said {
-            troubles: t.troubles().into_iter().enumerate().map(wrong).collect(),
+            troubles: wrong.collect(),
+            is_all_off: t.is_all_off(),
             unfed: t.read().unfed.iter().map(|p| wiring.potential_name(*p)).collect(),
             sources: t.sources().into_iter().map(|(thing, there)| (thing, named(thing), there)).collect(),
             test: TestSaid::of(t),
@@ -104,14 +117,30 @@ impl Said {
     }
 }
 
+/// Whether the line says it.
+fn is_for_line(cause: &Cause) -> bool {
+    match cause {
+        Cause::ByItself(_) | Cause::TooMuch { .. } | Cause::Tripped | Cause::Fault(Fault::BurntOut) => true,
+        Cause::Cut | Cause::Lost | Cause::Fault(Fault::Welded | Fault::CoilStuck | Fault::Jammed) => false,
+    }
+}
+
+/// Whether something opened, shut down or broke by it.
+fn stops(cause: &Cause) -> bool {
+    matches!(
+        cause,
+        Cause::ByItself(What::Tripped(_) | What::Overloaded { .. } | What::Shorted { .. } | What::Broken { .. }) | Cause::Tripped | Cause::Fault(_)
+    )
+}
+
 /// A device that nothing is known of, with what is dead only because of it.
 #[derive(Debug, Clone)]
 pub(crate) struct Dead {
-    device: DeviceId,
-    name: String,
-    behind: Vec<String>,
+    pub(super) device: DeviceId,
+    pub(super) name: String,
+    pub(super) behind: Vec<String>,
     /// A kind can be given to it.
-    can_give: bool,
+    pub(super) can_give: bool,
 }
 
 /// What of the drawing is dead because of devices that nothing is known of, from the supply on.
@@ -137,12 +166,24 @@ pub(crate) struct Bar {
     refused: Option<String>,
     /// The field is open though a supply is assumed: to give another.
     is_changing: bool,
+    /// Nothing that is drawn can be tried.
+    has_nothing: bool,
     /// What is dead since the trial began, until a person has read it.
     pub(crate) dead: Vec<Dead>,
 }
 
+impl Bar {
+    /// Opens the field for the supply.
+    pub(super) fn change_supply(&mut self) {
+        self.is_changing = true;
+    }
+}
+
 /// What a person asked of the line.
 enum Asked {
+    AllOn,
+    /// All that is wrong.
+    Check,
     Use,
     Change,
     GoTo(Option<(PageId, Pt)>),
@@ -159,6 +200,8 @@ impl App {
         let clear = slots.clear_of_ribbon(page);
         let is_on = self.simulation.is_on;
         let view = self.simulation_view();
+        self.simulation.bar.has_nothing =
+            !is_on && self.drawn().is_some_and(|r| r.drawn.run().circuit().devices.iter().all(|d| matches!(d.kind, None | Some(Kind::Passthrough))));
         let assumed = self.simulation.supply.filter(|_| is_on).map(|s| s.to_string());
         let mut typed = self
             .simulation
@@ -171,6 +214,7 @@ impl App {
         let wrong = self.simulation.bar.said.troubles.first().cloned().filter(|_| is_on);
         let strong = is_strong(ui.ctx().input(|i| i.time));
         let (ground, edge) = match (&wrong, is_on) {
+            (Some(w), _) if w.severity == Severity::Warning => (s.warning.at_percent(if strong { STRONG } else { FAINT }).over(s.panel), s.warning),
             (Some(_), _) => (s.error.at_percent(if strong { STRONG } else { FAINT }).over(s.panel), s.error),
             (None, true) => (s.warning.at_percent(s.pill_percent).over(s.panel), s.warning),
             (None, false) => (s.panel, s.line_strong),
@@ -199,6 +243,12 @@ impl App {
         self.simulation.bar.supply = Some(typed);
         match asked {
             Some(Asked::Run) => self.simulation_run(SimulationRun::Run),
+            Some(Asked::AllOn) => self.simulation_run(SimulationRun::AllOn),
+            Some(Asked::Check) => {
+                // Beside what is open: only a person opening a card by its header folds the others.
+                self.set_card_on(Card::Check, true);
+                self.shell.state.card_open.open[Card::Check.index()] = true;
+            }
             Some(Asked::Change) => self.simulation.bar.is_changing = true,
             Some(Asked::GoTo(place)) => self.go_to_simulated(place),
             Some(Asked::Use) => self.use_supply(),
@@ -218,6 +268,10 @@ impl App {
         let bar = &self.simulation.bar;
         if !self.simulation.is_on {
             words(ui, tr!("simulation.line.not_running"), ui_type::BODY_EMPHASIS, s.text);
+            if bar.has_nothing {
+                words(ui, tr!("simulation.line.nothing_to_try"), ui_type::BODY, s.text_2);
+                return asked;
+            }
             words(ui, tr!("simulation.line.how_to_run"), ui_type::BODY, s.text_2);
             if ui.add(prim::Button::new(tr!("simulation.line.run")).kind(prim::Kind::Primary).small()).clicked() {
                 asked = Some(Asked::Run);
@@ -247,9 +301,8 @@ impl App {
             }
             ui.separator();
         }
-        if let Some(w) = wrong {
+        if let Some(w) = wrong.filter(|_| !bar.is_changing) {
             let place = w.place.filter(|(page, _)| Some(*page) != self.panel.active);
-            let what = words::happened(&w.what);
             // The rest at the right first, so that a long reason is cut and not they.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if place.is_some() && ui.add(prim::Button::new(tr!("cables.manager.go_to")).small()).clicked() {
@@ -257,13 +310,20 @@ impl App {
                 }
                 let more = bar.said.troubles.len().saturating_sub(1);
                 if more > 0 {
-                    let rest = bar.said.troubles.iter().skip(1).take(LISTED).map(|w| format!("{}  {}", w.name, words::happened(&w.what)));
+                    let rest = bar.said.troubles.iter().skip(1).take(LISTED).map(|w| format!("{}  {}", w.name, w.says));
                     let list = rest.collect::<Vec<_>>().join("\n");
-                    words(ui, &tr!("simulation.line.more", n = more), ui_type::BODY, s.text_2).on_hover_text(list);
+                    let rest = words(ui, &tr!("simulation.line.more", n = more), ui_type::BODY, s.text_2).interact(egui::Sense::click());
+                    if rest.on_hover_text(format!("{list}\n{}", tr!("simulation.line.to_check"))).clicked() {
+                        asked = Some(Asked::Check);
+                    }
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let all = words(ui, &format!("{}  {what}", w.name), ui_type::BODY_EMPHASIS, s.text);
-                    ecad_widgets::live::announce_new(&all.ctx, LINE, &format!("{}  {what}", w.name));
+                    let says = format!("{}  {}", w.name, w.says);
+                    let all = words(ui, &says, ui_type::BODY_EMPHASIS, s.text).interact(egui::Sense::click());
+                    ecad_widgets::live::announce_new(&all.ctx, LINE, &says);
+                    if all.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr!("simulation.line.to_check")).clicked() {
+                        asked = Some(Asked::Check);
+                    }
                 });
             });
             return asked;
@@ -285,11 +345,17 @@ impl App {
             return (used || entered).then_some(Asked::Use);
         }
         let is_free = !self.simulation.is_cutting && !self.simulation.now.is_testing;
-        if let Some(first) = bar.dead.first().filter(|_| is_free) {
+        let is_all_off = bar.said.is_all_off && is_free;
+        if let Some(first) = bar.dead.first().filter(|_| is_free && !is_all_off) {
             return self.line_of_dead(ui, first);
         }
         if !unfed.is_empty() {
             words(ui, &tr!("simulation.line.unfed_still", lines = named(unfed)), ui_type::BODY, s.text);
+        } else if is_all_off {
+            words(ui, tr!("simulation.line.all_off"), ui_type::BODY_EMPHASIS, s.text);
+            if ui.add(prim::Button::new(tr!("simulation.ribbon.all_on")).kind(prim::Kind::Primary).small()).clicked() {
+                asked = Some(Asked::AllOn);
+            }
         } else if self.simulation.is_cutting {
             words(ui, tr!("simulation.line.cutting"), ui_type::BODY_EMPHASIS, s.text);
         } else if self.simulation.now.is_testing {
@@ -298,14 +364,14 @@ impl App {
             words(ui, tr!("simulation.line.how"), ui_type::BODY, s.text);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            words(ui, tr!("simulation.line.locked"), ui_type::BODY, s.text_2);
-            if let Some(supply) = assumed {
-                ui.separator();
-                if link(ui, &tr!("simulation.line.assumed", supply = supply.to_string())).on_hover_text(tr!("simulation.line.assumed_how")).clicked()
-                {
-                    asked = Some(Asked::Change);
-                }
+            let Some(supply) = assumed else {
+                words(ui, tr!("simulation.line.locked"), ui_type::BODY, s.text_2);
+                return;
+            };
+            if link(ui, tr!("simulation.line.change")).on_hover_text(tr!("simulation.line.assumed_how")).clicked() {
+                asked = Some(Asked::Change);
             }
+            words(ui, &tr!("simulation.line.assumed", supply = supply.to_string()), ui_type::BODY, s.text_2);
         });
         asked
     }
@@ -366,7 +432,7 @@ const STRONG: u8 = 42;
 const FAINT: u8 = 16;
 
 /// `L1, L2, L3`, and how many more.
-fn named(potentials: &[String]) -> String {
+pub(super) fn named(potentials: &[String]) -> String {
     let some = potentials.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
     let more = potentials.len().saturating_sub(NAMED);
     if more == 0 { some } else { format!("{some} +{more}") }

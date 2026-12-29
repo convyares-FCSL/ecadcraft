@@ -16,6 +16,9 @@ pub enum SimulationRun {
     Reset,
     /// End the trial.
     Stop,
+    /// Every breaker and disconnect of the project on, from the incoming one down.
+    AllOn,
+    AllOff,
     /// Open the list of how fast it goes.
     Speed,
     /// A click cuts a wire, or mends one, until this is pressed again.
@@ -56,6 +59,8 @@ impl SimulationRun {
             | SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
+            | SimulationRun::AllOn
+            | SimulationRun::AllOff
             | SimulationRun::Speed
             | SimulationRun::Cut
             | SimulationRun::SupplyLost
@@ -104,6 +109,8 @@ const LIVE: &[Group] = &[
             run("Reset", Icon::Undo, SimulationRun::Reset),
             run("Stop", Icon::Stop, SimulationRun::Stop),
             run("Speed", Icon::ChevronsRight, SimulationRun::Speed),
+            run("simulation.ribbon.all_on", Icon::Connect, SimulationRun::AllOn),
+            run("simulation.ribbon.all_off", Icon::Disconnect, SimulationRun::AllOff),
         ],
         &[],
     ),

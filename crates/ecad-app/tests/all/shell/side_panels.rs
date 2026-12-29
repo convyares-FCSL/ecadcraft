@@ -88,7 +88,7 @@ fn the_list_turns_each_panel_off_and_on_as_it_was_and_stays_open() {
     assert_eq!((open(&h), devices_top(&h)), (vec![Card::Browser], was), "back as it was: open, in its place");
     h.get_by_label("Show all").click();
     h.run_steps(4);
-    assert_eq!((open(&h), shown(&h).len()), (vec![Card::Browser, Card::Device], Card::N));
+    assert_eq!((open(&h), shown(&h).len()), (vec![Card::Browser, Card::Device], order.len()));
     assert_eq!(h.state().shell_state().cards, places);
     ribbon(&mut h, "Panels");
     assert_eq!(rows(&h), [], "the button closes it");

@@ -14,6 +14,7 @@ use ecad_model::{DeviceId, PageId};
 use ecad_widgets::Theme;
 use eframe::egui::{Event, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Collect, Deltas};
@@ -132,10 +133,18 @@ impl Stage {
         self.h.run_steps(2);
     }
 
-    /// Run, with the supply a person types where nothing feeds the drawing.
+    /// Ticks the line of the open list that begins with `what`, or takes its tick off.
+    pub(super) fn tick(&mut self, what: &str) {
+        let is_it = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with(&format!("{what}: ")));
+        self.h.query_all_by_role(eframe::egui::accesskit::Role::CheckBox).find(is_it).unwrap_or_else(|| panic!("no {what}")).click();
+        self.wait(1);
+    }
+
+    /// Run, with the supply a person types where nothing feeds the drawing, and every breaker on.
     pub(super) fn run_fed(&mut self) {
         self.press_ribbon(SimulationRun::Run);
         self.h.state_mut().simulate_with("400/230 V 3~ 50 Hz");
+        self.press_ribbon(SimulationRun::AllOn);
         self.h.run_steps(4);
     }
 

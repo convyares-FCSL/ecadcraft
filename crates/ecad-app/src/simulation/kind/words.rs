@@ -127,9 +127,8 @@ pub(super) fn resets(resets: Resets) -> &'static str {
 pub(super) fn stands(stands: Stands) -> String {
     match stands {
         Stands::Always => tr!("simulation.stands.always").to_string(),
-        Stands::Rest => tr!("simulation.stands.rest").to_string(),
-        Stands::Pressed => tr!("simulation.stands.pressed").to_string(),
-        Stands::In => tr!("simulation.stands.in").to_string(),
+        Stands::Rest => tr!("devices.structure.default").to_string(),
+        Stands::Pressed | Stands::In => tr!("simulation.stands.alternative").to_string(),
         Stands::InLater => tr!("simulation.stands.later").to_string(),
         Stands::LetGo => tr!("simulation.stands.let_go").to_string(),
         Stands::Off => tr!("simulation.stands.off").to_string(),

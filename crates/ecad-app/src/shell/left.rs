@@ -84,7 +84,8 @@ impl App {
     /// Open `card` where it sits, turning it on when it is off; with Auto-collapse on, the other unpinned cards in its
     /// column fold.
     pub fn open_card(&mut self, card: Card) {
-        self.change_cards(|c, places| c.open(card, places));
+        let w = self.shell.state.workspace;
+        self.change_cards(|c, places| c.open_among(card, places, |o| o.is_in(w)));
         self.panel.armed = false;
     }
 
@@ -107,16 +108,18 @@ impl App {
 
     /// `[` and `]`: fold every card that stands on side `col`, or open again those it folded.
     pub fn toggle_side(&mut self, col: Column) {
-        self.change_cards(|c, places| c.toggle_side(col, places));
+        let w = self.shell.state.workspace;
+        self.change_cards(|c, places| c.toggle_side(col, places, |o| o.is_in(w)));
     }
 
-    /// View ▸ Panels' list, under the button at `under` while it is open: every card in the order it stands, ticked
+    /// View ▸ Panels' list, under the button at `under` while it is open: every card the workspace has in the order it stands, ticked
     /// when it is on. It stays open while cards are ticked.
     pub(crate) fn panels_popup(&mut self, ui: &egui::Ui, under: Rect) {
         if !self.ribbon.panels {
             return;
         }
-        let places = self.shell.state.cards.in_order();
+        let mut places = self.shell.state.cards.in_order();
+        places.retain(|c| c.is_in(self.shell.state.workspace));
         let now = self.shell.state.card_open;
         let mut set = Vec::new();
         let mut reset = false;
@@ -259,7 +262,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         } else {
             Vec::new()
         };
-        if card_layer(t, ui, slots, SlotHead { card, name: tab.label(), summary: &summary, label: None, items }, body, |t, ui, b| {
+        if card_layer(t, ui, slots, SlotHead { card, name: tab.label(), summary: &summary, label: None, hint: None, items }, body, |t, ui, b| {
             panel(t, ui, b, card)
         }) {
             toggle = Some(tab);
@@ -277,6 +280,8 @@ pub(crate) struct SlotHead<'a> {
     pub name: &'a str,
     pub summary: &'a str,
     pub label: Option<&'a str>,
+    /// Said while the pointer rests on the header.
+    pub hint: Option<&'a str>,
     /// The card's own items at the top of its "…" menu: words, and why it is off (`None`: on).
     pub items: Vec<(String, Option<&'a str>)>,
 }
@@ -345,7 +350,7 @@ pub(crate) fn card_layer(
                     t.set_left_tab(LeftTab::History);
                     t.panel.history.mark_checkpoint();
                 }
-                MenuPick::Own(_) => {}
+                MenuPick::Own(item) => t.simulation_card_item(card, item),
                 MenuPick::Size(s) => t.shell.state.card_size[card.index()] = s,
             }
         }
@@ -517,6 +522,7 @@ pub(crate) fn float_card(
     let move_label = tr!("shell.cards.move", name = name.to_string());
     grip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &move_label));
     let grip = grip.on_hover_text(tr!("shell.cards.move_how"));
+    let resp = if let Some(hint) = h.hint { resp.on_hover_text(hint) } else { resp };
     if resp.hovered() || grip.hovered() || grip.dragged() {
         ui.painter().rect_filled(head.shrink(1.0), corner, ecad_widgets::color(s.hover));
     }

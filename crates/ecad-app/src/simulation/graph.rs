@@ -12,6 +12,7 @@
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::record::{Row, Shown};
+use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::graph::{GraphRow, Graphed, Recorded, SHOT_LINE, Shot, ShotRow, height, mark_every, range, seconds, trace};
 use ecad_engine::simulation::tests::{write_bytes, write_file};
 use ecad_model::palette::Color;
@@ -238,16 +239,19 @@ impl App {
         self.trial_mut(|p| p.trial_mut().map(|t| t.follow_rows(rows)));
     }
 
-    /// Puts what `thing` shows on the graph, and shows it.
-    pub(super) fn add_to_graph(&mut self, thing: Thing, shown: Shown) {
-        let Some(kept) = self.trial(|_, t| t.kept(thing)).flatten() else { return };
-        let row = GraphRow::new(kept, shown);
+    /// Puts what each thing shows on the graph, and shows it, or takes it off.
+    pub(super) fn put_on_graph(&mut self, what: &[(Thing, Shown)], is_on: bool) {
+        let row = |t: &Trial, (thing, shown): &(Thing, Shown)| Some(GraphRow::new(t.kept(*thing)?, *shown));
+        let rows = self.circuit(|_, t| what.iter().filter_map(|w| row(t, w)).collect::<Vec<GraphRow>>()).unwrap_or_default();
         self.keep_simulation_view(|v| {
-            if !v.graph.contains(&row) {
-                v.graph.push(row);
+            v.graph.retain(|r| is_on || !rows.contains(r));
+            for row in rows.into_iter().filter(|_| is_on) {
+                if !v.graph.contains(&row) {
+                    v.graph.push(row);
+                }
             }
         });
-        self.simulation.graph.is_on = true;
+        self.simulation.graph.is_on |= is_on;
         self.read_simulation();
     }
 

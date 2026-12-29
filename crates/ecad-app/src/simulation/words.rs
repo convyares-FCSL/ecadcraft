@@ -5,7 +5,7 @@ use ecad_electrical::circuits::simulation::record::{Change, Row, Shown};
 use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_electrical::circuits::simulation::script::Measure;
 use ecad_electrical::circuits::simulation::signals::{Span, Value};
-use ecad_engine::simulation::things::{Happened, Reading};
+use ecad_engine::simulation::things::Reading;
 use ecad_text_macros::tr;
 
 /// How the engine says that there is no value.
@@ -138,15 +138,6 @@ pub(crate) fn reading(r: &Reading) -> String {
         Reading::Wire { cut: true, .. } => tr!("simulation.state.cut").into(),
         Reading::Wire { volts: v, amps: a, complete, .. } => figure(*v, *a, *complete),
         Reading::Mains { there } => state(if *there { State::On } else { State::Off }),
-    }
-}
-
-/// What went wrong. What the circuit found by itself says so in its own words.
-pub(crate) fn happened(what: &Happened) -> String {
-    match what {
-        Happened::ByItself(what) => what.to_string(),
-        Happened::Tripped => tr!("simulation.trouble.by_hand").into(),
-        Happened::BurntOut => tr!("simulation.trouble.burnt_out").into(),
     }
 }
 

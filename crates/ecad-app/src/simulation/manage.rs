@@ -232,6 +232,8 @@ impl App {
             | SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
+            | SimulationRun::AllOn
+            | SimulationRun::AllOff
             | SimulationRun::Speed
             | SimulationRun::Cut
             | SimulationRun::SupplyLost
@@ -269,6 +271,8 @@ impl App {
             | SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
+            | SimulationRun::AllOn
+            | SimulationRun::AllOff
             | SimulationRun::Speed
             | SimulationRun::Cut
             | SimulationRun::SupplyLost

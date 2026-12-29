@@ -50,12 +50,12 @@ A command that runs ends when you leave its page: for another workspace, back, o
 no keys, so Ctrl+C and Ctrl+V in a list are the list's own. An edit refused because a command runs names it
 (`Wire is still running: finish or cancel it first`).
 
-Simulation shows the pages of Draw. Leaving it ends the trial that runs there. Library, Release ▸ Publish and Simulation keep their own right column. In the list workspaces, Library and Release the bottom bar keeps only
+Simulation shows the pages of Draw. Leaving it ends the trial that runs there. Library and Release ▸ Publish keep their own right column, and Simulation has cards of its own there. In the list workspaces, Library and Release the bottom bar keeps only
 its status.
 
 ## The panels: Browser, Devices, Symbol library, History and Properties
 
-Eight panels float over the page as cards. **Browser**, **Devices**, **Symbol library** and **History** start in the left
+Eight panels float over the page as cards; [Simulation](simulation.md) has four of its own in place of the right ones. **Browser**, **Devices**, **Symbol library** and **History** start in the left
 column; the four of [Properties](#properties) (**Page**, **Device**, **Symbol** and **Checks**) in the right one. Open one from its
 header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is

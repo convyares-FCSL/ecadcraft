@@ -173,7 +173,7 @@ fn a_test_no_file_has_is_asked_about_before_it_is_lost_and_all_is_there_after_a_
     let both = [(name.to_string(), false), (format!("{name} (2)"), false)];
     assert_eq!(s.tests(), both);
 
-    s.add_to_graph(START, "Add to graph: on or off");
+    s.add_to_graph(START, "Graph: on or off");
     s.setup(r#"{ "supply": "400/230 V 3~ 50 Hz", "start": [{ "do": "off", "what": "-Q11" }] }"#);
     s.h.state_mut().set_simulation_speed(0.5);
     s.wait(1);

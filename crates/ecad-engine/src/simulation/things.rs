@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
 use ecad_electrical::circuits::simulation::model::{Kind, Moves, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::read::{Is, Read};
-use ecad_electrical::circuits::simulation::run::{About, Act, Open, Source, State, Timing, What};
+use ecad_electrical::circuits::simulation::run::{Act, Open, Source, State, Timing};
 use ecad_electrical::circuits::simulation::signals::{Span, Value};
 use ecad_electrical::circuits::simulation::solve::Drawn;
 use ecad_electrical::devices::tags;
@@ -67,22 +67,6 @@ pub enum Reading {
     Mains {
         there: bool,
     },
-}
-
-/// Something that went wrong and still is.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Trouble {
-    pub thing: Thing,
-    pub what: Happened,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Happened {
-    ByItself(What),
-    /// A person tripped it.
-    Tripped,
-    /// A person burnt it out.
-    BurntOut,
 }
 
 /// A thing by what the project keeps of it, so that the next trial finds it again.
@@ -204,51 +188,6 @@ impl Trial {
         })
     }
 
-    /// What is wrong now: what opened or broke before the rest, and the newest of each first.
-    pub fn troubles(&self) -> Vec<Trouble> {
-        let of = |about: About| match about {
-            About::Device(part) => Thing::Part(part),
-            About::Wire(wire) => Thing::Wire(wire),
-            About::Mains(mains) => Thing::Mains(mains),
-        };
-        let mut out: Vec<Trouble> =
-            self.run().notices().iter().rev().map(|n| Trouble { thing: of(n.about), what: Happened::ByItself(n.what) }).collect();
-        let said: BTreeSet<Thing> = out.iter().map(|t| t.thing).collect();
-        for i in 0..self.run().circuit().devices.len() {
-            let thing = Thing::Part(Part(i));
-            let what = match self.run().state(Part(i)) {
-                Some(State::Tripped) => Happened::Tripped,
-                Some(State::Broken) => Happened::BurntOut,
-                Some(
-                    State::Unknown
-                    | State::Joined
-                    | State::Off
-                    | State::On
-                    | State::PulledIn
-                    | State::Lit
-                    | State::Working
-                    | State::Turning { .. }
-                    | State::Jammed
-                    | State::At { .. }
-                    | State::WaitsForReset
-                    | State::WaitsForFeedback
-                    | State::WaitsForChannel,
-                )
-                | None => continue,
-            };
-            if !said.contains(&thing) {
-                out.push(Trouble { thing, what });
-            }
-        }
-        let is_open = |t: &Trouble| match t.thing {
-            Thing::Part(part) => matches!(self.run().state(part), Some(State::Tripped | State::Broken)),
-            Thing::Mains(mains) => !self.run().has_mains(mains),
-            Thing::Output(..) | Thing::Input(..) | Thing::Wire(_) => false,
-        };
-        out.sort_by_key(|t| !is_open(t));
-        out
-    }
-
     /// What feeds the circuit, each mains and each device that makes a supply, and whether it is there.
     pub fn sources(&self) -> Vec<(Thing, bool)> {
         let mains = (0..self.run().circuit().mains.len()).map(|m| (Thing::Mains(m), self.run().has_mains(m)));
@@ -275,7 +214,7 @@ impl Trial {
         !self.cut_wires().is_empty() || !self.failed.is_empty() || !self.lost.is_empty() || !self.stopped().is_empty()
     }
 
-    fn cut_wires(&self) -> Vec<WireId> {
+    pub(super) fn cut_wires(&self) -> Vec<WireId> {
         self.run().circuit().wires.iter().map(|w| w.id).filter(|w| self.run().is_cut(*w)).collect()
     }
 
@@ -357,9 +296,9 @@ impl Trial {
 }
 
 impl Project {
-    /// What `thing` does in the plant, as the drawing says it: a device's description, a channel's. Blank when it says nothing.
-    pub fn trial_words(&self, thing: Thing) -> String {
-        let (doc, Some(trial)) = (self.ledger.document(), self.trial()) else { return String::new() };
+    /// What `thing` of the circuit `trial` does in the plant, as the drawing says it: a device's description, a channel's. Blank when it says nothing.
+    pub fn trial_words(&self, trial: &Trial, thing: Thing) -> String {
+        let doc = self.ledger.document();
         let device = |part: Part| trial.run().circuit().devices.get(part.0).map(|d| d.id);
         let words = match thing {
             Thing::Part(part) => device(part).map(|d| tags::description(doc, d)),
@@ -376,9 +315,8 @@ impl Project {
         words.unwrap_or_default()
     }
 
-    /// Where `thing` is drawn: its main symbol, on `near` when that is not told or drawn there.
-    pub fn trial_place(&self, thing: Thing, near: Option<PageId>) -> Option<(PageId, Pt)> {
-        let trial = self.trial()?;
+    /// Where `thing` of the circuit `trial` is drawn: its main symbol, on `near` when that is not told or drawn there.
+    pub fn trial_place(&self, trial: &Trial, thing: Thing, near: Option<PageId>) -> Option<(PageId, Pt)> {
         let circuit = trial.run().circuit();
         let points: Vec<ConnectionPointId> = match thing {
             Thing::Part(part) => return self.symbol_place(circuit.devices.get(part.0)?.id, near),
@@ -400,15 +338,15 @@ impl Project {
 
     /// Where what is open is drawn: the contact itself, on `near` when it is there.
     pub fn trial_open_place(&self, open: Open, near: Option<PageId>) -> Option<(PageId, Pt)> {
+        let trial = self.trial()?;
         match open {
-            Open::Wire(wire) => self.trial_place(Thing::Wire(wire), near),
+            Open::Wire(wire) => self.trial_place(trial, Thing::Wire(wire), near),
             Open::Way { device, way } => {
-                let trial = self.trial()?;
                 let ends = trial.run().circuit().devices.get(device.0)?.ways.get(way)?.ends;
                 let points = points_at(&trial.read, ends.into_iter());
-                self.point_place(&points, near).or_else(|| self.trial_place(Thing::Part(device), near))
+                self.point_place(&points, near).or_else(|| self.trial_place(trial, Thing::Part(device), near))
             }
-            Open::NotKnown(device) => self.trial_place(Thing::Part(device), near),
+            Open::NotKnown(device) => self.trial_place(trial, Thing::Part(device), near),
         }
     }
 

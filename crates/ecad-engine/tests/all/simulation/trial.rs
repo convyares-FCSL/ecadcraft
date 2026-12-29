@@ -510,3 +510,37 @@ fn a_test_drives_the_circuit_shown_and_leaves_its_faults() {
         assert!(trial.outcome().is_none(), "a person went on by hand");
     });
 }
+
+/// What went wrong is written at every step, with from when to when, and stays until it is cleared.
+#[test]
+fn what_went_wrong_is_kept_with_its_times_until_it_is_cleared() {
+    use ecad_engine::simulation::wrongs::{Cause, Wrong};
+    let mut s = Starter::started(0x5c);
+    let wrongs = |s: &mut Starter| s.h.p(|p| p.trial().unwrap().wrongs().to_vec());
+    assert_eq!(wrongs(&mut s), []);
+    s.wait(5);
+    let breaker = {
+        let c = s.breaker;
+        s.part(c)
+    };
+    s.act(Act::Trip(breaker));
+    s.wait(5);
+    let trip = Wrong { thing: Thing::Part(breaker), cause: Cause::Tripped, from_ms: 100, to_ms: None };
+    assert!(wrongs(&mut s).contains(&trip), "{:?}", wrongs(&mut s));
+    s.act(Act::Reset(breaker));
+    assert!(wrongs(&mut s).contains(&Wrong { to_ms: Some(200), ..trip }));
+    s.h.cfg(|p| p.trial_mut().unwrap().clear_wrongs());
+    assert!(wrongs(&mut s).iter().all(|w| w.to_ms.is_none()));
+
+    {
+        let c = s.breaker;
+        assert_eq!(s.state(c), State::Off);
+    }
+    s.h.cfg(|p| p.trial_mut().unwrap().switch_all(true)).unwrap();
+    {
+        let c = s.breaker;
+        assert_eq!(s.state(c), State::On);
+    }
+    s.h.cfg(|p| p.trial_mut().unwrap().switch_all(false)).unwrap();
+    assert!(s.h.p(|p| p.trial().unwrap().is_all_off()));
+}

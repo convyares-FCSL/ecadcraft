@@ -104,12 +104,14 @@ impl Trial {
 
     pub(super) fn advance_test(&mut self, ms: u32) {
         let Some(mut test) = self.test.take() else { return };
-        if self.record.rows().is_empty() {
-            test.runner.advance(ms);
-        } else {
-            let record = &mut self.record;
-            test.runner.advance_with(ms, |now| record.take(now));
-        }
+        let Trial { record, wrongs, .. } = self;
+        let is_recorded = !record.rows().is_empty();
+        test.runner.advance_with(ms, |now| {
+            if is_recorded {
+                record.take(now);
+            }
+            wrongs.take(now);
+        });
         let at = test.runner.at_step();
         if at.is_none() {
             self.test = Some(test);
@@ -127,6 +129,7 @@ impl Trial {
     fn follow(&mut self, test: &Test) {
         let outcome = test.runner.outcome();
         self.failed.clear();
+        self.faults.clear();
         self.lost.clear();
         let done = outcome.steps.iter().take_while(|s| s.ok == Some(true)).count();
         for step in test.script.steps.iter().cycle().take(done) {
@@ -155,8 +158,15 @@ impl Trial {
                 }
             }
             (Action::GiveBack | Action::On, _, Some(source)) => self.lost.retain(|s| *s != source),
-            (Action::Fail { .. }, Thing::Part(part), _) => _ = self.failed.insert(part),
-            (Action::Mend, Thing::Part(part), _) => _ = self.failed.remove(&part),
+            (Action::Fail { fault }, Thing::Part(part), _) => {
+                self.failed.insert(part);
+                self.faults.retain(|made| *made != (part, fault));
+                self.faults.push((part, fault));
+            }
+            (Action::Mend, Thing::Part(part), _) => {
+                self.failed.remove(&part);
+                self.faults.retain(|(of, _)| *of != part);
+            }
             (
                 Action::On
                 | Action::Off

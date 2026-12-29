@@ -16,16 +16,18 @@ Is part of your own drawing pale and dead? Then a symbol of your own does not sa
 
 ## Try the demo project
 
-1. Open the demo project, choose **Simulation** and open the page **Control**.
-2. Press **Run**. Breakers are on and nothing is pressed, as in a panel ready to start.
-3. The line over the page says that nothing feeds L1, L2 and L3: the drawing does not say what comes in. Leave `400/230 V 3~ 50 Hz` in the
-   field and press **Use**. The live lines take a colour.
-4. Press `-S02` on the page. `-K01` pulls in, and stays in when you let go: its own contact holds it.
-5. Open **Field**: the motor turns. Open **Motor starter** to see the three phases on their way to it.
-6. Go back to **Control** and press `-S01`. The motor runs down.
-7. Start it again, press **Cut wire** in the ribbon and click the wire over the coil. Everything stops. Press **Cut wire** again, right-click
-   `-K01` and choose **Why is it off?**: it names the wire.
-8. Press **Mend all**, then **Stop**.
+1. Open the demo project, choose **Simulation** and open the page **Power distribution**.
+2. Press **Run**. The live lines take a colour, with arrow heads where current flows and their volts and amps beside them. The drawing does not
+   say what comes in on L1, L2 and L3, so ECAD feeds them and says so in the line over the page: "Fed with 400/230 V 3~ 50 Hz: the drawing does
+   not say it". Click **Change** there for another supply.
+3. Everything is in its default state: breakers on, nothing pressed, contactors dropped, as in a panel ready to start.
+4. Open **Control**. Right-click `-K01` and tick **Watch**: it stands on the card **Watch** at the right, on every page.
+5. Press `-S02` on the page. `-K01` pulls in, and stays in when you let go: its own contact holds it.
+6. Open **Field**: the motor turns, and **Watch** says that `-K01` is in. Open **Motor starter** to see the three phases on their way to it.
+7. Go back to **Control** and press `-S01`. The motor runs down.
+8. Start it again, press **Cut wire** in the ribbon and click the wire over the coil. Everything stops. Press **Cut wire** again, right-click
+   `-K01` and choose **Why is it off?**: it names the wire. The card **Check** has it too, marked **yours**.
+9. Press **Mend all**, then **Stop**.
 
 The same can be written down once and tried again after every change: [A test, step by step](#a-test-step-by-step).
 
@@ -35,8 +37,9 @@ The same can be written down once and tried again after every change: [A test, s
 | --- | --- |
 | **Run**, **Pause** | Let the time of the circuit go on, or stand still. You can work the circuit while it is paused |
 | **Step** | Pause, and go on for 20 ms: what a contactor takes to pull in. Another time can be set in Manage |
-| **Reset** | Everything as drawn again, at time 0 |
+| **Reset** | Everything in its default state again, at time 0 |
 | **Stop** | End the trial. The lines of the graph stay to be read |
+| **All on**, **All off** | Every breaker and disconnect of the project, on from the incoming one down, or off |
 | **Speed** | How fast the circuit goes: ×0.1 to see a contactor pull in, ×10 to get past a long timer. The line over the page says it when it is not ×1 |
 | **Cut wire** | While it is lit a click cuts a wire, or mends one that is cut. Esc ends it |
 | **Supply lost** | Tick a supply to take it away, and take the tick off to give it back |
@@ -53,7 +56,8 @@ While a circuit is tried the drawing can't be changed, by you or by an agent. Le
 | A thick coloured line | It has a voltage. The colour is its potential's: the colour of its wires where they have one, else one of a fixed set. With **Potentials** off all live lines have one colour |
 | Arrow heads on a line | Current, going that way. On the way back to the supply they are grey, on the thin line |
 | A small box beside a line | Its volts and amps. `≥` before the amps: something it feeds does not say what it draws, so it is at least this much. Volts alone: nothing flows, or the amps are not known |
-| A contact drawn over | It has moved: closed, or swung open |
+| A contact | It is drawn as it stands now: closed like an NC contact, open like an NO contact. Its numbers still say what it is by default |
+| A contact in magenta | It has moved out of its default state: a contactor that is in, a button that is pressed, a breaker that is off or tripped. In ink: it is in its default state, a breaker that is on too |
 | A yellow lamp, a green coil, a green ring that turns | Lit, in, turning the way the motor goes |
 | A dot at a PLC channel | Green: 1. White: 0. A blue ring round it: you forced it |
 | A small box beside a sensor or a PLC channel | The value it gives or reads, with its unit. **no value**: it has no supply, or its loop is open. A blue ring: you forced it |
@@ -68,8 +72,11 @@ A box that would cover a tag, a symbol or another line is left out. Zoom in and 
 - **A click** does the usual thing: it switches a breaker, a switch or an output, and resets what tripped.
 - **Press and hold** a push button. It lets go when you do. A short click is long enough to pull a contactor in.
 - **Point at** something to read its name, how it stands and what a click does.
-- **A right-click** lists all that can be done to it, faults too, then **Add to Operate**, **Add to Watch**, **Add to graph** and, for what has no voltage,
-  **Why is it off?** with what is open on the way to it. An input of a PLC is forced only from this list.
+- **A right-click** opens a list. First **Operate**, **Watch** and **Graph**, with a tick while the thing is there: click to put it on or take it
+  off. Then all that can be done to it, faults too, and for what has no voltage **Why is it off?** with what is open on the way to it. An
+  input of a PLC is forced only from this list. A wire has **Watch**, **Graph** and **Cut**.
+- **Several at once:** drag a frame round them, beginning where nothing is worked by a click. The same list opens for all in it.
+- **Before Run** the right-click and the frame put things on Operate, Watch and the graph too. A click works nothing then.
 - **Set to…** in that list, or **Force to…** for an analogue input, takes a value: type it and press Enter.
 
 ## Tell it what your own symbols are
@@ -80,17 +87,17 @@ nothing says what it does. Behind it is dead: -K1, -K2".
 
 Say what it is, once for each symbol. For a safety relay:
 
-1. Press **Run**, and give the supply if the line asks for it.
+1. Press **Run**. It can be done before Run too.
 2. Right-click the pale relay and choose **Give it a kind…**, the first line of the list. The same button is in the line over the page, under **Why
    is it off?** of a device behind it, and in **Manage ▸ Settings ▸ Not part of the simulation**.
 3. **What is it?** has what the device can be, the likeliest first. Leave it on **Safety relay**.
 4. The fields are filled in from the marks of its points: A1 and A2 where it is fed, S11-S12 and S21-S22 its channels, S34 its reset, 13-14 a
-   contact that is open at rest. What is filled in like that has a small ring until you change it. Check it against the data sheet.
+   contact that is open by default. What is filled in like that has a small ring until you change it. Check it against the data sheet.
 5. Fill in what is missing. It is said at its field, in red, and **Use** waits for it. Many relays have one marked point for the reset, S34; pick
    the point that its button brings there, often S12.
-6. Under **Try it** press **In**: the contacts that are joined then are green on the symbol. At rest the others are.
+6. Under **Try it** press **Alternative**: the contacts that are joined then are green on the symbol. In **Default** the others are.
 7. Choose whether it is for **every device with this symbol** or only for this one, and press **Use**. The trial begins again.
-8. Do the same with the emergency stop: **Switch or emergency stop**, with its contacts closed at rest.
+8. Do the same with the emergency stop: **Switch or emergency stop**, with its contacts closed by default.
 9. Press the reset button. The relay is in, and the contactors behind it follow.
 
 - **A figure you leave out** is the one typed on the device. Where there is none it works at any voltage, and its amps are left out.
@@ -104,16 +111,36 @@ A card of a PLC is known from its slot, and needs none of this.
 
 ## Operate and Watch
 
-The panel at the right has what you work and what answers. Both follow the page shown until you change them. Add things with a
-right-click on the page and take them off with ✕: that list is then yours, on every page. **Follow the page** gives the page's own list back.
+You work the page you see by clicking on it. The cards **Operate** and **Watch** at the right are for what is on other pages: switch something on
+page 2 while you look at page 3. They hold only what you put there with a right-click, in your order, on every page and in every run. Run adds
+nothing to them.
 
 - **Operate:** a switch for what stays as it is put, **Trip** beside it for what can trip, **Press** for a push button, and the positions
   of what turns. A sensor that gives a value and an analogue output have a slider from one end of their range to the other, and a field to
   type the value in. One outside the range is refused, and the field says what it takes.
-- **Watch:** a box that is lit while a thing is on, or its figure: a motor's speed and amps, an input's 0 or 1, an analogue
+- **Watch:** a box that is lit while a thing is on, or its figure: a motor's speed and amps, a wire's volts, an input's 0 or 1, an analogue
   input's value. A blue ring: you forced it.
 
-A click on a name goes to it on the page. A right-click on it opens the same list as on the page.
+A row says its page (`p3`) where that is not the one shown. A click on its name goes there, a right-click opens the same list as on the page.
+Drag a name to move its row, and take it off with ✕. **Add what is on this page** and **Clear** are in the card's "…" menu.
+
+The four cards, **Operate**, **Watch**, **Script** and **Check**, fold, are pinned and moved, and are turned off and on under **View ▸ Panels**, as
+[the other panels](panels.md) are.
+
+## Check
+
+**Check** has all that is wrong in the circuit now, on every page, the newest first: a short circuit, a breaker that tripped, too much
+current on its way to a trip, a wrong voltage, a coil that chatters, a broken loop, and what you did yourself, marked **yours**. A device
+that nothing is known of and a line that nothing feeds are there too.
+
+1. A row says how bad it is (error, warning or note), the device and its page, since when, and what is wrong with its figures.
+2. Click it to go there.
+3. Press the button at its end, where there is one: **Reset**, **Mend**, **Why is it off?**, **Give it a kind…** or **Use a supply…**.
+
+What is over stays, paler, with from when to when, so that you can still read of a short that tripped its breaker at once. **Clear** in the card's "…"
+menu takes it away, and so does the next Run. The line over the page says the worst and how many more there are; a click on it opens Check.
+
+These are not the checks of the drawing, which are in Draw.
 
 ## Values
 
@@ -126,9 +153,9 @@ one of them and it reads **no value**, or what is left, and the line over the pa
 The graph says what came first and how long it took: did the contactor pull in before the lamp went out, and how long does the pump run
 on?
 
-1. In the demo project press **Run** and open **Control**. Right-click `-S02` and choose **Add to graph**. The graph opens at the foot of the
+1. In the demo project press **Run** and open **Control**. Right-click `-S02` and tick **Graph: on or off**. The graph opens at the foot of the
    page.
-2. Right-click `-K01` and choose **Add to graph: on or off**, then `-M01` on **Field** with **Add to graph: speed**.
+2. Right-click `-K01` and tick **Graph: on or off**, then `-M01` on **Field** with **Graph: speed**.
 3. Press `-S02`, wait, and press `-S01`.
 4. Click the graph where `-S02` goes up, then where `-K01` goes up. The line over the rows says the time between the two, and each row has
    its value at both.
@@ -145,14 +172,14 @@ After **Stop** the lines stay, to be read, measured and saved, and the graph say
 
 ## A test, step by step
 
-**Script**, under Watch, has a test: what to do, what to wait for and what to check, in order. It is the quick way to see that a circuit
+The card **Script** has a test: what to do, what to wait for and what to check, in order. It is the quick way to see that a circuit
 still does what it did before a change.
 
 Try it on the demo project. Its test is `examples/demo/test-pump.json`.
 
-1. Choose **Simulation**, open the page **Control**, press **Run** and give the supply as above.
+1. Choose **Simulation**, open the page **Control**, and press **Run**.
 2. In **Script** press **Load…** and choose the file. Its steps start the pump, see that it holds, stop it, and trip its overload relay.
-3. Press **Run test**. The circuit begins as drawn and the test works it on the page. The step at work is lit, and each one done has its
+3. Press **Run test**. The circuit begins in its default state and the test works it on the page. The step at work is lit, and each one done has its
    tick.
 4. At the end the panel and the line over the page say **Passed**. The circuit stands as the test left it, so you can look round or go on
    by hand.
@@ -201,7 +228,7 @@ file has yours. Deleting a test that no file has asks too.
 otherwise it says so, with **Begin again**.
 
 - **The trial:** the supply that comes in, the speed, how long one step is, and what the page shows.
-- **At the start:** breakers are on and nothing is pressed, but for what you list here. Pick a device by its name, and what it does.
+- **At the start:** everything is in its default state, breakers on and nothing pressed, but for what you list here. Pick a device by its name, and what it does.
 - **Sensors that follow a device:** a flow switch that goes on 2 s after its pump runs, and off when it stands. Pick the sensor and the device.
   A sensor that gives a value goes to the value you type.
 - **Not part of the simulation:** each device nothing is known of, its symbol, and what is missing. **Go to** shows it on its page, and **Give it a
@@ -223,11 +250,13 @@ change of the drawing.
 ## The supply
 
 Where the project says what comes in, nothing is asked. Type it in Wiring ▸ Potentials, or set the incoming supply in Settings, and it is
-known to the drawing too. What you type in the line over the page is only for trying the circuit. Click **Fed with…** in the line to give another.
+known to the drawing too. Otherwise **Run** takes the supply you used last, or 400/230 V 3~ 50 Hz, or for one phase or DC a usual one that suits the
+lines, and says so in the line over the page. That supply is only for trying the circuit. Click **Change** in the line to give another. Where none suits,
+the line asks.
 
 ## What is kept, and where
 
-Nothing of the simulation is in the project. Your lists, the rows of the graph, the settings with the supply and the given kinds, your tests and
+Nothing of the simulation is in the project. Operate and Watch, the rows of the graph, the settings with the supply and the given kinds, your tests and
 their results are kept for you on this computer, for each project, and are there next time. To give a test to someone else, save it to a file.
 
 ## What it does not do

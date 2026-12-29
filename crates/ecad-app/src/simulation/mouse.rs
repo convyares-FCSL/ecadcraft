@@ -1,5 +1,10 @@
-//! The mouse over a circuit being tried: what is under it and what a click does, the click itself, pressing and holding, cutting a
-//! wire, and the list a right-click opens with why something is off.
+//! The mouse over the page: what is under it and what a click does, the click itself, pressing and holding, cutting a wire, the list a
+//! right-click opens with why something is off, and the frame round several things, that opens the same list for all of them.
+//!
+//! # Semantics
+//! - While nothing runs the list has what is kept for the next Run: **Operate**, **Watch**, **Graph** and the kind of a device. A click
+//!   works nothing then.
+//! - A frame begins where a click does nothing. It takes the devices and the channels whose middle is in it, and no wires.
 
 use ecad_electrical::circuits::simulation::model::{Kind, Thing};
 use ecad_electrical::circuits::simulation::page::{Box2, Offer};
@@ -7,16 +12,17 @@ use ecad_electrical::circuits::simulation::record::Shown;
 use ecad_electrical::circuits::simulation::run::{Act, Open, Why};
 use ecad_electrical::circuits::simulation::setup::kinds::can_be;
 use ecad_electrical::circuits::simulation::signals::Span;
+use ecad_engine::Project;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
 use ecad_model::{DeviceId, PageId, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, link};
-use ecad_widgets::prim::{self, Button};
+use ecad_widgets::prim::{self, Button, Checkbox};
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Pos2, Rect, RichText, vec2};
 
-use super::lists::List;
+use super::lists::{List, things_of};
 use super::paint::own_channels;
 use super::panel::{read_number, set};
 use super::words;
@@ -39,6 +45,8 @@ const NEAR_WIRE: f64 = 9.0;
 const CHANNEL_MM: f64 = 7.0;
 /// The same on its dot, where its wire ends too.
 const DOT_MM: f64 = 2.0;
+/// How large a frame is at least: a smaller one is a click that slipped.
+const FRAME_LEAST: f32 = 6.0;
 /// From the pointer to its list, so that what it is about stays in sight.
 const ASIDE: f32 = 14.0;
 
@@ -53,8 +61,8 @@ struct Under {
     reading: Option<String>,
     /// What a click does.
     click: Option<String>,
-    /// A right-click offers something.
-    has_more: bool,
+    /// A click will do something once the circuit runs.
+    waits: bool,
     /// What the drawing does not say of it, and what follows.
     unknown: Vec<String>,
     /// The device it is, and whether nothing says what that does.
@@ -66,12 +74,19 @@ struct Under {
 #[derive(Debug, Clone)]
 struct Menu {
     at: Pos2,
+    /// What it is about; of several the first.
     under: Under,
-    offers: Vec<Offer>,
-    can_operate: bool,
-    can_watch: bool,
-    /// What of it can be put on the graph and is not there.
-    graph: Vec<Shown>,
+    /// All it is about, and of several their names.
+    things: Vec<Thing>,
+    names: String,
+    /// What can be done now, each with the things it is done to.
+    offers: Vec<Vec<(Thing, Offer)>>,
+    /// Those of the things that a person can work, and whether all of them are on Operate.
+    operate: (Vec<Thing>, bool),
+    /// Whether all of them are on Watch.
+    watch: bool,
+    /// What can be put on the graph, and whether it is there.
+    graph: Vec<(Vec<(Thing, Shown)>, bool)>,
     is_off: bool,
     /// The device whose kind can be given, and whether one is given already.
     give: Option<(DeviceId, bool)>,
@@ -107,16 +122,21 @@ pub(crate) struct Mouse {
     /// Since when it is under the pointer, in seconds.
     since: f64,
     menu: Option<Menu>,
+    /// Where a frame round several things began, while the button is down.
+    frame: Option<Pos2>,
 }
 
 impl Mouse {
     /// Closes what is open. Whether there was something.
     pub(crate) fn close(&mut self) -> bool {
-        self.menu.take().is_some()
+        self.frame.take().is_some() | self.menu.take().is_some()
     }
 
     /// The symbol under the pointer that a click works, or whose list is open.
     pub(crate) fn on_symbol(&self, picture: &Picture) -> Option<Box2> {
+        if self.menu.as_ref().is_some_and(|m| m.things.len() > 1) {
+            return None;
+        }
         let of = self.menu.as_ref().map(|m| &m.under).or(self.under.as_ref().filter(|u| u.click.is_some()))?;
         let part = match of.thing {
             Thing::Part(part) => part,
@@ -130,11 +150,12 @@ impl Mouse {
 
 /// What a person chose in the list.
 enum Chosen {
-    Offer(Offer),
+    Offer(Vec<(Thing, Offer)>),
     /// The value typed.
     Value(f64),
-    Add(List),
-    Graph(Shown),
+    /// Puts these on a list, or takes them off.
+    Put(Vec<Thing>, List, bool),
+    Graph(Vec<(Thing, Shown)>, bool),
     Why,
     GoTo(Option<(PageId, Pt)>),
     Give(DeviceId),
@@ -162,13 +183,51 @@ impl App {
                 ctx.set_cursor_icon(egui::CursorIcon::Default);
             }
             if pressed {
+                let mouse = &mut self.simulation.mouse;
+                if !self.simulation.is_cutting && mouse.under.as_ref().is_none_or(|u| u.click.is_none()) {
+                    mouse.frame = Some(at);
+                }
                 self.simulation_click();
             } else if second {
                 self.open_offers(at);
             }
         }
+        self.frame_things(ui);
         self.show_tip(&ctx, over);
         self.show_offers(&ctx);
+    }
+
+    /// Draws the frame that is being drawn round things, and opens the list for what is in it once the button is up.
+    fn frame_things(&mut self, ui: &egui::Ui) {
+        let Some(from) = self.simulation.mouse.frame else { return };
+        let (to, is_down) = ui.ctx().input(|i| (i.pointer.interact_pos(), i.pointer.primary_down()));
+        let Some(to) = to else {
+            self.simulation.mouse.frame = None;
+            return;
+        };
+        let frame = Rect::from_two_pos(from, to);
+        let is_one = frame.size().max_elem() >= FRAME_LEAST;
+        if is_down {
+            if is_one {
+                let ink = ecad_widgets::color(ecad_widgets::SHELL.accent);
+                let ground = ink.gamma_multiply(ecad_widgets::tokens::fade::SOFT);
+                let edge = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
+                ui.painter().rect(frame, 0.0, ground, edge, egui::StrokeKind::Inside);
+            }
+            return;
+        }
+        self.simulation.mouse.frame = None;
+        let (true, Some(page), Some(xf)) = (is_one, self.panel.active, self.cad.canvas.xf) else { return };
+        let Some(picture) = self.circuit_picture(page) else { return };
+        let is_in = |at: Pt| frame.contains(xf.to_screen(ecad_canvas::geom::Vec2::new(at.x, at.y)));
+        let mut symbols = picture.symbols.clone();
+        symbols.retain(|s| is_in(Pt::new((s.at.lo.x + s.at.hi.x) / 2.0, (s.at.lo.y + s.at.hi.y) / 2.0)));
+        let all = things_of(&symbols);
+        // What only joins its points, and a card beside its channels, have nothing to work or to watch.
+        let things = self.circuit(|_, t| all.into_iter().filter(|x| t.control(*x).is_some() || t.answers(*x)).collect::<Vec<Thing>>());
+        let things = things.unwrap_or_default();
+        let Some(under) = things.first().and_then(|first| self.under(*first, Pt::new(0.0, 0.0))) else { return };
+        self.open_list(under, things, to);
     }
 
     /// Reads what is under the pointer, where that can have changed.
@@ -186,11 +245,16 @@ impl App {
         let is_cutting = self.simulation.is_cutting;
         let near = if is_cutting { NEAR_WIRE } else { NEAR } / xf.scale;
         let at_page = Pt::new(world.x, world.y);
+        let at_rest = if self.simulation.is_on { None } else { self.page_at_rest(page) };
         let thing = self.trial_mut(|p| {
-            let picture = p.trial_picture(page)?;
+            let picture = at_rest.as_ref().map_or_else(|| p.trial_picture(page), |(_, on)| Some(on.picture.clone()))?;
             // The point of a channel is the channel, though its wire ends there.
             let on_point = channel_at(&picture, at_page).filter(|_| !is_cutting);
-            on_point.or_else(|| p.trial_thing_at(page, at_page, near).map(|thing| by_its_point(&picture, thing, at_page)))
+            let meant = |p: &mut Project| match &at_rest {
+                Some((reading, on)) => p.drawn_thing_at(&reading.drawn, on, at_page, near),
+                None => p.trial_thing_at(page, at_page, near),
+            };
+            on_point.or_else(|| meant(p).map(|thing| by_its_point(&picture, thing, at_page)))
         });
         let thing = thing.flatten();
         let thing = thing.filter(|t| !is_cutting || matches!(t, Thing::Wire(_)));
@@ -203,10 +267,11 @@ impl App {
     }
 
     fn under(&mut self, thing: Thing, at: Pt) -> Option<Under> {
-        let is_cutting = self.simulation.is_cutting;
-        self.trial(|p, t| {
+        let (is_on, is_cutting) = (self.simulation.is_on, self.simulation.is_cutting);
+        self.circuit(|p, t| {
             let offers = t.offers(thing);
             let click = if is_cutting { offers.first() } else { offers.first().filter(|o| o.on_click) };
+            let (click, waits) = if is_on { (click, false) } else { (None, click.is_some()) };
             let unknown = if let Thing::Part(part) = thing {
                 let of = t.run().circuit().devices.get(part.0);
                 of.map(|d| d.unknown.iter().map(ToString::to_string).collect()).unwrap_or_default()
@@ -225,10 +290,10 @@ impl App {
                 device: of.map(|d| d.id),
                 is_grey,
                 name: t.name(thing),
-                words: p.trial_words(thing),
-                reading: t.reading(thing).filter(|_| !joins(thing)).map(|r| words::reading(&r)),
+                words: p.trial_words(t, thing),
+                reading: t.reading(thing).filter(|_| is_on && !joins(thing)).map(|r| words::reading(&r)),
                 click: click.map(|o| words::offer(o, t.takes(thing).as_ref())),
-                has_more: offers.len() > usize::from(click.is_some()) || t.answers(thing) || is_grey,
+                waits,
                 unknown,
             }
         })
@@ -238,7 +303,9 @@ impl App {
     fn simulation_click(&mut self) {
         let Some(thing) = self.simulation.mouse.under.as_ref().map(|u| u.thing) else { return };
         self.simulation.last = Some(thing);
-        self.click_simulated(thing);
+        if self.simulation.is_on {
+            self.click_simulated(thing);
+        }
     }
 
     /// Does what a click on `thing` does: while wires are cut, that to a wire.
@@ -261,61 +328,88 @@ impl App {
 
     fn open_offers(&mut self, at: Pos2) {
         if let Some(under) = self.simulation.mouse.under.clone() {
-            self.open_list(under, at);
+            let thing = under.thing;
+            self.open_list(under, vec![thing], at);
         }
     }
 
-    /// The list of `thing`, for a right-click on its row in the panel.
+    /// The list of `thing`, for a right-click on its row in a card.
     pub(crate) fn open_offers_of(&mut self, thing: Thing, at: Pos2) {
         let near = self.panel.active;
-        let place = self.trial(|p, _| p.trial_place(thing, near)).flatten().map_or(Pt::new(0.0, 0.0), |(_, at)| at);
+        let place = self.circuit(|p, t| p.trial_place(t, thing, near)).flatten().map_or(Pt::new(0.0, 0.0), |(_, at)| at);
         if let Some(under) = self.under(thing, place) {
-            self.open_list(under, at);
+            self.open_list(under, vec![thing], at);
         }
     }
 
-    fn open_list(&mut self, under: Under, at: Pos2) {
-        let thing = under.thing;
-        let view = self.simulation_view();
-        let read = self.trial(|_, t| {
-            let kept = t.kept(thing);
-            let is_free = |list: List| match (view.own(list), &kept) {
-                (Some(own), Some(kept)) => !own.contains(kept),
-                (None, Some(_)) => true,
-                (_, None) => false,
-            };
-            let is_off = if let Thing::Part(part) = thing { t.run().why_off(part).is_some() } else { false };
-            let run = t.run();
-            let now = if let Thing::Input(part, channel) = thing { run.forced_to(part, channel) } else { run.set_to(thing) };
-            let typed = now.or_else(|| run.value(thing)?.is).map(words::number).unwrap_or_default();
-            let is_new = |shown: &Shown| kept.as_ref().is_some_and(|kept| !view.graph.contains(&GraphRow::new(kept.clone(), *shown)));
-            let graph: Vec<Shown> = t.can_show(thing).into_iter().filter(is_new).collect();
-            let lists = [t.control(thing).is_some() && is_free(List::Operate), is_free(List::Watch)];
-            (t.offers(thing), lists, graph, is_off, t.takes(thing), typed)
-        });
-        let Some((offers, [can_operate, can_watch], graph, is_off, takes, typed)) = read else { return };
-        self.simulation.last = Some(thing);
-        let on_list = |list: List| view.own(list).is_none() && self.simulation.lists.of(list).iter().any(|r| r.thing == thing);
-        let (can_operate, can_watch) = (can_operate && !on_list(List::Operate), can_watch && !on_list(List::Watch));
-        let of = under.device.filter(|device| self.can_give(*device));
-        let kinds = self.simulation.kinds.clone();
-        let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
-        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
-        let menu = Menu { at, under, offers, can_operate, can_watch, graph, is_off, give, why: None, takes, typed, refused: None };
-        self.simulation.mouse.menu = Some(menu);
+    /// Opens the list of `thing` at why it is off.
+    pub(super) fn ask_why_off(&mut self, thing: Thing, at: Pos2) {
+        self.open_offers_of(thing, at);
+        let why = self.why_off(thing);
+        if let Some(menu) = &mut self.simulation.mouse.menu {
+            menu.why = why;
+        }
     }
 
-    /// Puts `thing` on a list, which is a person's own from then on.
-    pub(crate) fn add_to_list(&mut self, thing: Thing, list: List) {
-        let Some(kept) = self.trial(|_, t| t.kept(thing)).flatten() else { return };
-        let shown: Vec<_> = self.simulation.lists.of(list).iter().map(|r| r.kept.clone()).collect();
-        self.keep_simulation_view(|v| {
-            let own = v.own_mut(list).get_or_insert(shown);
-            if !own.contains(&kept) {
-                own.push(kept);
+    fn open_list(&mut self, under: Under, things: Vec<Thing>, at: Pos2) {
+        let thing = under.thing;
+        let (is_on, is_one) = (self.simulation.is_on, things.len() == 1);
+        let read = self.circuit(|_, t| {
+            let run = t.run();
+            let is_off = matches!(thing, Thing::Part(part) if is_on && is_one && run.why_off(part).is_some());
+            let now = if let Thing::Input(part, channel) = thing { run.forced_to(part, channel) } else { run.set_to(thing) };
+            let typed = now.or_else(|| run.value(thing)?.is).map(words::number).unwrap_or_default();
+            let mut offers: Vec<Vec<(Thing, Offer)>> = Vec::new();
+            for thing in things.iter().filter(|_| is_on) {
+                // Of several, what is held or takes a value of its own is done to each by itself.
+                let is_for_all = |o: &Offer| o.let_go.is_none() && !matches!(o.act, Act::Turn { .. } | Act::Set { .. } | Act::ForceValue { .. });
+                for offer in t.offers(*thing).into_iter().filter(|o| is_one || is_for_all(o)) {
+                    let same = offers.iter_mut().filter(|_| !is_one).find(|of| of.first().is_some_and(|(_, o)| o.to_string() == offer.to_string()));
+                    match same {
+                        Some(of) => of.push((*thing, offer)),
+                        None => offers.push(vec![(*thing, offer)]),
+                    }
+                }
             }
+            let takes = t.takes(thing).filter(|_| is_on && is_one);
+            let names = things.iter().map(|x| t.name(*x)).collect::<Vec<_>>().join(", ");
+            (offers, is_off, takes, typed, names)
         });
-        self.read_simulation();
+        let Some((offers, is_off, takes, typed, names)) = read else { return };
+        self.simulation.last = Some(thing);
+        let of = under.device.filter(|device| is_one && self.can_give(*device));
+        let kinds = if is_on { self.simulation.kinds.clone() } else { self.simulation_view().setup.kinds };
+        let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
+        let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
+        let (operate, watch, graph) = ((Vec::new(), false), false, Vec::new());
+        let menu = Menu { at, under, things, names, offers, operate, watch, graph, is_off, give, why: None, takes, typed, refused: None };
+        self.simulation.mouse.menu = Some(menu);
+        self.tick_menu();
+    }
+
+    /// Reads which lists the things of the open list are on.
+    fn tick_menu(&mut self) {
+        let Some(things) = self.simulation.mouse.menu.as_ref().map(|m| m.things.clone()) else { return };
+        let view = self.simulation_view();
+        let read = self.circuit(|_, t| {
+            let all_on = |of: &[Thing], list: List| !of.is_empty() && of.iter().all(|x| t.kept(*x).is_some_and(|k| view.of(list).contains(&k)));
+            let worked: Vec<Thing> = things.iter().copied().filter(|x| t.control(*x).is_some()).collect();
+            let is_drawn = |(x, shown): &(Thing, Shown)| t.kept(*x).is_some_and(|k| view.graph.contains(&GraphRow::new(k, *shown)));
+            // Of one thing each measure, of several the first of each.
+            let shown: Vec<Vec<(Thing, Shown)>> = match things.as_slice() {
+                [one] => t.can_show(*one).into_iter().map(|shown| vec![(*one, shown)]).collect(),
+                all => vec![all.iter().filter_map(|x| Some((*x, *t.can_show(*x).first()?))).collect()],
+            };
+            let graph = shown.into_iter().filter(|of| !of.is_empty()).map(|of| {
+                let is_on = of.iter().all(is_drawn);
+                (of, is_on)
+            });
+            let is_worked = all_on(&worked, List::Operate);
+            ((worked, is_worked), all_on(&things, List::Watch), graph.collect::<Vec<_>>())
+        });
+        if let (Some(menu), Some((operate, watch, graph))) = (&mut self.simulation.mouse.menu, read) {
+            (menu.operate, menu.watch, menu.graph) = (operate, watch, graph);
+        }
     }
 
     /// Why the device `thing` has no voltage.
@@ -335,7 +429,7 @@ impl App {
                     Open::NotKnown(device) => tr!("simulation.why.not_known", name = t.name(Thing::Part(device))),
                     Open::Way { device, .. } => {
                         let thing = Thing::Part(device);
-                        let words = p.trial_words(thing);
+                        let words = p.trial_words(t, thing);
                         let name = p.trial_open_name(o);
                         if words.is_empty() { name } else { format!("{name}  {words}") }
                     }
@@ -386,9 +480,10 @@ impl App {
                     if let Some(click) = &under.click {
                         line(ui, &tr!("simulation.tip.click", what = click.clone()), ui_type::BODY, s.accent_text);
                     }
-                    if under.has_more {
-                        line(ui, tr!("simulation.tip.more"), ui_type::SMALL, s.text_3);
+                    if under.waits {
+                        line(ui, tr!("simulation.tip.waits"), ui_type::BODY, s.text_2);
                     }
+                    line(ui, tr!("simulation.tip.more"), ui_type::SMALL, s.text_3);
                 });
             });
     }
@@ -406,8 +501,14 @@ impl App {
                 egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
                     ui.set_width(MENU_W);
                     ui.spacing_mut().item_spacing.y = space::XXS;
-                    prim::heading(ui, &menu.under.name);
-                    if !menu.under.words.is_empty() {
+                    let is_one = menu.things.len() == 1;
+                    if is_one {
+                        prim::heading(ui, &menu.under.name);
+                    } else {
+                        prim::heading(ui, &tr!("simulation.n_things", n = menu.things.len()));
+                        prim::body(ui, &menu.names, true);
+                    }
+                    if is_one && !menu.under.words.is_empty() {
                         prim::body(ui, &menu.under.words, true);
                     }
                     ui.separator();
@@ -467,17 +568,20 @@ impl App {
                     }
                 }
             },
-            Some(Chosen::Offer(offer)) => {
+            Some(Chosen::Offer(offers)) => {
                 self.simulation.mouse.menu = None;
-                self.do_offer(thing, offer, true);
+                for (thing, offer) in offers {
+                    self.do_offer(thing, offer, true);
+                }
             }
-            Some(Chosen::Add(list)) => {
-                self.simulation.mouse.menu = None;
-                self.add_to_list(thing, list);
+            // The list stays, so that the tick is seen and the next can be given.
+            Some(Chosen::Put(things, list, is_on)) => {
+                self.put_on_list(&things, list, is_on);
+                self.tick_menu();
             }
-            Some(Chosen::Graph(shown)) => {
-                self.simulation.mouse.menu = None;
-                self.add_to_graph(thing, shown);
+            Some(Chosen::Graph(what, is_on)) => {
+                self.put_on_graph(&what, is_on);
+                self.tick_menu();
             }
             Some(Chosen::Why) => {
                 let why = self.why_off(thing);
@@ -517,19 +621,17 @@ fn by_its_point(picture: &Picture, thing: Thing, at: Pt) -> Thing {
     if own.any(|c| c.at.dist(at) <= CHANNEL_MM) { thing } else { Thing::Part(part) }
 }
 
-/// The offers, what works the thing first and the faults after a rule, then the lists and the question.
+/// The lists it can be on, then what can be done to it, what works it first and the faults after a rule.
 fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
-    let mut chosen = None;
-    let is_fault = |o: &Offer| matches!(o.act, Act::Fail { .. } | Act::Cut(_) | Act::Lose(_));
-    let (works, faults): (Vec<Offer>, Vec<Offer>) = menu.offers.iter().partition(|o| !is_fault(o));
-    let lists = [(menu.can_operate, List::Operate, tr!("simulation.add_operate")), (menu.can_watch, List::Watch, tr!("simulation.add_watch"))];
-    let mut is_first = true;
-    let mut rule = |ui: &mut egui::Ui, wanted: bool| {
-        if wanted && !std::mem::take(&mut is_first) {
+    let mut chosen = lists(ui, menu);
+    let is_fault = |of: &Vec<(Thing, Offer)>| of.iter().any(|(_, o)| matches!(o.act, Act::Fail { .. } | Act::Cut(_) | Act::Lose(_)));
+    let (faults, works): (Vec<_>, Vec<_>) = menu.offers.iter().cloned().partition(is_fault);
+    let rule = |ui: &mut egui::Ui, wanted: bool| {
+        if wanted {
             ui.separator();
         }
     };
-    // A device that lets nothing through is of no use until it has a kind: that comes first.
+    // A device that lets nothing through is of no use until it has a kind: that comes before the rest.
     let give = menu.give.filter(|_| menu.under.is_grey);
     rule(ui, give.is_some());
     if let Some((device, _)) = give.filter(|_| row(ui, tr!("simulation.kind.give"))) {
@@ -542,36 +644,64 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
     let takes = menu.takes.clone();
     for (group, field) in [(works, takes.as_ref()), (faults, None)] {
         rule(ui, !group.is_empty() || field.is_some());
-        for offer in group {
-            if row(ui, &words::offer(&offer, takes.as_ref())) {
-                chosen = Some(Chosen::Offer(offer));
+        for offers in group {
+            let words = offers.first().map(|(_, o)| words::offer(o, takes.as_ref())).unwrap_or_default();
+            if row(ui, &words) {
+                chosen = Some(Chosen::Offer(offers));
             }
         }
         if let Some(takes) = field {
             chosen = value_field(ui, menu, takes).map(Chosen::Value).or(chosen);
         }
     }
-    rule(ui, lists.iter().any(|(can, ..)| *can) || !menu.graph.is_empty());
-    for (_, list, words) in lists.into_iter().filter(|(can, ..)| *can) {
-        if row(ui, words) {
-            chosen = Some(Chosen::Add(list));
-        }
-    }
-    for shown in &menu.graph {
-        // A thing with one measure needs no word for it.
-        let words = if menu.graph.len() == 1 {
-            tr!("simulation.graph.add").to_string()
-        } else {
-            tr!("simulation.graph.add_what", what = words::shown(*shown))
-        };
-        if row(ui, &words) {
-            chosen = Some(Chosen::Graph(*shown));
-        }
-    }
     let change = menu.give.filter(|_| !menu.under.is_grey);
     rule(ui, change.is_some());
     if let Some((device, _)) = change.filter(|_| row(ui, tr!("simulation.kind.change"))) {
         chosen = Some(Chosen::Give(device));
+    }
+    chosen
+}
+
+/// **Operate**, **Watch** and **Graph**, each with a tick while the thing is there; one that is not for it is grey and says why.
+fn lists(ui: &mut egui::Ui, menu: &Menu) -> Option<Chosen> {
+    let name = if menu.things.len() == 1 { &menu.under.name } else { &menu.names };
+    let tick = |ui: &mut egui::Ui, words: &str, is_on: bool, why_not: Option<&str>| {
+        let mut set = is_on;
+        let spoken = format!("{words}: {name}");
+        ui.add_enabled_ui(why_not.is_none(), |ui| {
+            let r = Checkbox::new(&mut set, words).name(&spoken).show(ui);
+            let is_changed = r.changed();
+            if let Some(why) = why_not {
+                r.on_disabled_hover_text(why);
+            }
+            is_changed.then_some(set)
+        })
+        .inner
+    };
+    let mut chosen = None;
+    let (worked, is_worked) = &menu.operate;
+    let not_worked = worked.is_empty().then(|| tr!("simulation.not_worked"));
+    if let Some(on) = tick(ui, tr!("simulation.operate"), *is_worked, not_worked) {
+        chosen = Some(Chosen::Put(worked.clone(), List::Operate, on));
+    }
+    if let Some(why) = not_worked {
+        prim::note(ui, why, prim::Tone::Neutral);
+    }
+    if let Some(on) = tick(ui, tr!("simulation.watch"), menu.watch, None) {
+        chosen = Some(Chosen::Put(menu.things.clone(), List::Watch, on));
+    }
+    if menu.graph.is_empty() {
+        tick(ui, tr!("simulation.graph.title"), false, Some(tr!("simulation.graph.not_drawn")));
+    }
+    for (what, is_on) in &menu.graph {
+        // A thing with one measure needs no word for it.
+        let words = match what.as_slice() {
+            [(_, shown)] if menu.graph.len() > 1 => tr!("simulation.graph.of", what = words::shown(*shown)),
+            _ => tr!("simulation.graph.title").to_string(),
+        };
+        if let Some(on) = tick(ui, &words, *is_on, None) {
+            chosen = Some(Chosen::Graph(what.clone(), on));
+        }
     }
     chosen
 }

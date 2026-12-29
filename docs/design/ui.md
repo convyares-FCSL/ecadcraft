@@ -62,7 +62,7 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 | Ribbon | 100 px in two rows, 64 px in one row (a window under 1020 px tall, or Preferences ▸ Layout) | The workspace tile (its switcher, Ctrl+1 to Ctrl+9 for the first nine), the tabs with Search commands (Ctrl+Space) at the right, the tools in captioned groups; floats over the backdrop |
 | Left cards | one card wide | Browser, Devices, Symbol library and History: one open at a time, at the left, on a page |
 | Canvas | the rest; on a page from the title bar down, under the ribbon | The sheet, fitted with frame and title block clear of the ribbon |
-| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection, or in Simulation ▸ Live **Operate**, **Watch** and **Script** (Manage has none); the Agent panel while agent access is on |
+| Right panel | 320 px on a page, wider in the table workspaces; a 56 px rail when closed | The selection, or in Simulation ▸ Live the cards **Operate**, **Watch**, **Script** and **Check** (Manage has none); the Agent panel while agent access is on |
 | Graph | 290 px at first, in Simulation ▸ Live and hidden until it is asked for | What things did over time, over the foot of the page |
 | Bottom bar | 32 px | Status at the left, the page well in the centre, the view at the right |
 
@@ -70,7 +70,8 @@ The layout is pure arithmetic from the window's size and the shell state to a re
   them. A card stays open while you draw until you close it (its header or its "…" menu). **View ▸ Panels** turns any
   panel off and on; an off panel keeps its place and state, and only something that asks for it by name brings it back.
 - **The right panel starts closed.** At the start only its pinned cards are open, however it was left, and no page
-  shown or symbol picked opens it; a pin, a card's or a section's, outlasts a restart.
+  shown or symbol picked opens it; a pin, a card's or a section's, outlasts a restart. The four cards of Simulation are open at first and
+  then as they were left: they are what the workspace is worked with.
 - **The right panel is details only, never navigation.** Its rail has one labelled button per tab (Device,
   Layout, Checks); Checks carries a dot when there are problems. While a symbol is being placed, the panel
   describes the device about to be placed and what the click changes.

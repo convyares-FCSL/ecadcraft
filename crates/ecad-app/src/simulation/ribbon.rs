@@ -38,7 +38,7 @@ impl App {
             | SimulationRun::SaveTest
             | SimulationRun::SaveAll => self.test_run_enabled(run),
             SimulationRun::Pause | SimulationRun::Reset | SimulationRun::Stop => on(),
-            SimulationRun::Cut | SimulationRun::SupplyLost => by_hand(),
+            SimulationRun::Cut | SimulationRun::SupplyLost | SimulationRun::AllOn | SimulationRun::AllOff => by_hand(),
             SimulationRun::MendAll => {
                 by_hand().and_then(|()| if self.simulation.now.is_faulty { Ok(()) } else { Err(Greyed::from(tr!("simulation.nothing_to_mend"))) })
             }
@@ -62,6 +62,8 @@ impl App {
             SimulationRun::Step
             | SimulationRun::Reset
             | SimulationRun::Stop
+            | SimulationRun::AllOn
+            | SimulationRun::AllOff
             | SimulationRun::MendAll
             | SimulationRun::NewTest
             | SimulationRun::CopyTest
@@ -95,6 +97,10 @@ impl App {
             SimulationRun::Stop => self.stop_simulation(),
             SimulationRun::Pause => {}
             SimulationRun::Cut => self.simulation.is_cutting = is_on && !self.simulation.is_cutting,
+            SimulationRun::AllOn | SimulationRun::AllOff => {
+                let is_on = run == SimulationRun::AllOn;
+                self.trial_mut(|p| p.trial_mut().map(|t| t.switch_all(is_on)));
+            }
             SimulationRun::SupplyLost => self.simulation.sources = true,
             SimulationRun::Speed => self.simulation.speeds = true,
             SimulationRun::MendAll => _ = self.trial_mut(|p| p.trial_mut().map(Trial::mend_all)),

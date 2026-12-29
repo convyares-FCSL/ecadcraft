@@ -190,6 +190,12 @@ fn child_takes_the_pictures_of_values() {
         s.show(page);
         s.run_fed();
         s.wait(3);
+        for card in ["Operate", "Watch"] {
+            s.h.get_by_label(&format!("{card} card menu")).click();
+            s.wait(1);
+            s.h.get_by_label("Add what is on this page").click();
+            s.wait(1);
+        }
         let slider = s.h.get_by_role_and_label(Role::Slider, "-B91").rect().center();
         s.hover(slider);
         s.button(slider, PointerButton::Primary, true);
@@ -278,18 +284,19 @@ fn child_takes_the_pictures_of_the_graph() {
         s.aside();
         s.take(&to, &format!("60-graph-empty-{name}"));
         s.run_fed();
-        s.add_to_graph(START, "Add to graph: on or off");
+        s.add_to_graph(START, "Graph: on or off");
         s.click_with(super::graph::COIL, PointerButton::Secondary);
         s.wait(2);
         s.take(&to, &format!("61-add-to-graph-{name}"));
-        s.h.get_by_label("Add to graph: on or off").click();
+        s.tick("Graph: on or off");
+        s.h.key_press(eframe::egui::Key::Escape);
         s.wait(1);
         let lamp = s.pin_of("Control", "H01");
-        s.add_to_graph(lamp, "Add to graph: on or off");
+        s.add_to_graph(lamp, "Graph: on or off");
         s.page("Field");
         let [x, y] = s.pin_of("Field", "M01");
         let motor = [x, y - 10.0];
-        s.add_to_graph(motor, "Add to graph: speed");
+        s.add_to_graph(motor, "Graph: speed");
         s.page("Control");
         s.wait(10);
         s.click(START);
@@ -420,7 +427,7 @@ fn child_takes_the_pictures_of_a_kind_that_is_given() {
         s.take(&to, &format!("82-relay-proposed-one-point-missing-{name}"));
         s.pick("Reset, 2", "S12");
         s.take(&to, &format!("83-relay-right-at-rest-{name}"));
-        s.h.get_by_label("In").click();
+        s.h.get_by_label("Alternative").click();
         s.wait(1);
         s.take(&to, &format!("84-relay-right-in-{name}"));
         s.pick("Contact 1, point 2", "24");
@@ -476,8 +483,8 @@ fn child_takes_the_pictures_of_the_graph_after_stop() {
         s.page("Control");
         s.enter();
         s.run_fed();
-        s.add_to_graph(START, "Add to graph: on or off");
-        s.add_to_graph(super::graph::COIL, "Add to graph: on or off");
+        s.add_to_graph(START, "Graph: on or off");
+        s.add_to_graph(super::graph::COIL, "Graph: on or off");
         s.wait(10);
         s.click(START);
         s.wait(35);
@@ -505,4 +512,114 @@ fn child_takes_the_pictures_of_a_kind_in_a_small_window() {
     s.h.set_size(eframe::egui::vec2(900.0, 560.0));
     s.wait(2);
     s.take(&to, "92-relay-in-the-smallest-window");
+}
+
+/// The four cards, and a thing on page 3 watched from page 2, as a person comes to them on the demo.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_the_cards() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        let mut s = Stage::new(theme);
+        s.page("Power distribution");
+        s.enter();
+        s.press_ribbon(SimulationRun::Run);
+        s.aside();
+        s.wait(5);
+        s.take(&to, &format!("90-right-after-run-{name}"));
+        s.press_ribbon(SimulationRun::Stop);
+        s.page("Control");
+        s.click_with(super::graph::COIL, PointerButton::Secondary);
+        s.wait(2);
+        s.tick("Watch");
+        s.take(&to, &format!("91-right-click-before-run-{name}"));
+        s.frame([32.0, 262.0], [58.0, 194.0]);
+        s.tick("Operate");
+        s.take(&to, &format!("92-several-before-run-{name}"));
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.page("Field");
+        let [x, y] = s.pin_of("Field", "M01");
+        s.click_with([x, y - 10.0], PointerButton::Secondary);
+        s.wait(1);
+        s.tick("Watch");
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.page("Control");
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("93-cards-before-run-{name}"));
+        s.press_ribbon(SimulationRun::Run);
+        s.press_ribbon(SimulationRun::AllOn);
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("94-control-default-{name}"));
+        s.click(START);
+        s.wait(20);
+        s.aside();
+        s.take(&to, &format!("95-motor-watched-from-control-{name}"));
+        s.control();
+        s.take(&to, &format!("96-control-started-near-{name}"));
+        let stop = s.screen([45.0, 225.0]);
+        s.hover(stop);
+        s.button(stop, PointerButton::Primary, true);
+        s.wait(3);
+        s.take(&to, &format!("97-control-stop-pressed-{name}"));
+        s.button(stop, PointerButton::Primary, false);
+        s.wait(20);
+        s.power();
+        s.take(&to, &format!("98-power-off-{name}"));
+        s.page("Control");
+        s.click(START);
+        s.wait(20);
+        s.power();
+        s.take(&to, &format!("99-power-running-{name}"));
+        s.trip("-Q11");
+        s.wait(3);
+        s.take(&to, &format!("100-power-tripped-{name}"));
+        s.press_ribbon(SimulationRun::MendAll);
+        s.page("Control");
+        s.control();
+        s.click_with(BREAKER, PointerButton::Secondary);
+        s.wait(2);
+        s.take(&to, &format!("101-right-click-breaker-{name}"));
+        s.click_with(WIRE, PointerButton::Secondary);
+        s.wait(2);
+        s.take(&to, &format!("102-right-click-wire-{name}"));
+        s.h.key_press(eframe::egui::Key::Escape);
+        s.h.state_mut().toggle_side(ecad_app::shell::cards::Column::Right);
+        s.aside();
+        s.wait(3);
+        s.take(&to, &format!("103-cards-folded-{name}"));
+    }
+}
+
+/// A short circuit on Check, with what a person did, and what is over.
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_a_short() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    for (theme, name) in [(Theme::LIGHT, "light"), (Theme::DARK, "dark")] {
+        let mut s = Stage::new(theme);
+        let page = s.shorting_page();
+        s.enter();
+        s.run_fed();
+        s.page("Control");
+        s.press_ribbon(SimulationRun::Cut);
+        s.click(WIRE);
+        s.press_ribbon(SimulationRun::Cut);
+        s.trip("-Q11");
+        s.show(page);
+        s.wait(10);
+        s.click(super::cards::SHORT);
+        s.wait(5);
+        s.aside();
+        s.strong();
+        s.take(&to, &format!("110-a-short-{name}"));
+        s.click(super::cards::SHORT);
+        s.press_ribbon(SimulationRun::MendAll);
+        s.wait(5);
+        s.aside();
+        s.take(&to, &format!("111-a-short-that-is-over-{name}"));
+    }
 }

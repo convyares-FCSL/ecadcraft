@@ -790,7 +790,7 @@ impl App {
             Workspace::Library if own_right && !self.shell.state.text_panel => self.library_panel(ui, slots.right),
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
             Workspace::Simulation if self.shell.state.no_right() => {}
-            Workspace::Simulation if !self.shell.state.text_panel => self.simulation_panel(ui, slots.right),
+            Workspace::Simulation if !self.shell.state.text_panel => self.simulation_cards(ui, &slots),
             _ => crate::inspector::show(self, ui, &slots),
         }
         left::side_edges(self, ui, &slots);

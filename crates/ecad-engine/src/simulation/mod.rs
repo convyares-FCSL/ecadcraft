@@ -14,7 +14,8 @@
 //!
 //! - A trial can be set up with what the drawing does not say ([`Setup`]): the supply that comes in, what a device is, how devices stand at
 //!   the start, other figures, sensors that follow a device. That is never stored in the project.
-//! - What the things of a [`graph`] do is recorded at every step.
+//! - What the things of a [`graph`] do is recorded at every step, and so is what goes wrong ([`wrongs`]).
+//! - The same is asked of the circuit [`drawn`] while nothing runs: what is where on a page, its name, and how it is kept.
 //!
 //! What a line, a symbol or a click means is `ecad-electrical`'s
 //! ([`ecad_electrical::circuits::simulation::page`]). Excluded: how it looks, and commands to work it.
@@ -26,6 +27,7 @@ pub mod graph;
 pub mod results;
 pub mod tests;
 pub mod things;
+pub mod wrongs;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -36,7 +38,7 @@ use ecad_electrical::circuits::simulation::names::Named;
 use ecad_electrical::circuits::simulation::page::{self, Box2, Conductors, Index, Laid, Offer, Symbol};
 use ecad_electrical::circuits::simulation::read::{Assumed, Read, read_given, wrong_kinds};
 use ecad_electrical::circuits::simulation::record::Record;
-use ecad_electrical::circuits::simulation::run::{Act, Begins, Refused, Run, Source};
+use ecad_electrical::circuits::simulation::run::{Act, Begins, Fault, Refused, Run, Source};
 use ecad_electrical::circuits::simulation::script::{Outcome, Refusal};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
@@ -98,6 +100,14 @@ pub struct Picture {
     pub symbols: Vec<Symbol>,
 }
 
+/// What a circuit that nobody tries has on a page.
+pub struct DrawnPage {
+    page: PageId,
+    laid: Laid,
+    /// Its symbols at rest, and no lines.
+    pub picture: Arc<Picture>,
+}
+
 /// A page that was asked for.
 struct Kept {
     laid: Laid,
@@ -131,6 +141,9 @@ pub struct Trial {
     pub shows: Shows,
     /// The parts a person made a fault in.
     failed: BTreeSet<Part>,
+    /// The faults of those parts.
+    faults: Vec<(Part, Fault)>,
+    wrongs: wrongs::Wrongs,
     /// The supplies a person took away.
     lost: Vec<Source>,
     /// The page each wire was cut on.
@@ -145,7 +158,14 @@ impl Trial {
         let read = read_given(doc, &Assumed { incoming: setup.supply }, &setup.kinds);
         let named = Named::of(doc, &read);
         let begins = setup.begins(&read.circuit, &named)?;
-        Ok(Trial {
+        let mut trial = Trial::standing(doc, read, named, begins);
+        trial.note_wrongs();
+        Ok(trial)
+    }
+
+    /// The circuit `read` of `doc` as it `begins`.
+    fn standing(doc: &ecad_model::Document, read: Read, named: Named, begins: Begins) -> Trial {
+        Trial {
             index: Index::of(doc, &read),
             named,
             run: Run::new(read.circuit.clone(), begins.clone()),
@@ -160,11 +180,13 @@ impl Trial {
             left_ms: 0.0,
             shows: Shows::default(),
             failed: BTreeSet::new(),
+            faults: Vec::new(),
+            wrongs: Default::default(),
             lost: Vec::new(),
             cut_on: BTreeMap::new(),
             moved: 0,
             pages: BTreeMap::new(),
-        })
+        }
     }
 
     /// The drawing as a circuit.
@@ -192,9 +214,11 @@ impl Trial {
         // Another run counts its solutions for itself.
         self.pages.values_mut().for_each(|kept| kept.solved = 0);
         self.failed.clear();
+        self.faults.clear();
         self.lost.clear();
         self.cut_on.clear();
         self.record_anew();
+        self.wrongs_anew();
         self.moved += 1;
     }
 
@@ -239,12 +263,17 @@ impl Trial {
         }
         if self.test.is_some() {
             self.advance_test(ms);
-        } else if self.record.rows().is_empty() {
-            self.run.advance(ms);
         } else {
-            let Trial { run, record, .. } = self;
-            run.advance_with(ms, |now| record.take(now));
+            let Trial { run, record, wrongs, .. } = self;
+            let is_recorded = !record.rows().is_empty();
+            run.advance_with(ms, |now| {
+                if is_recorded {
+                    record.take(now);
+                }
+                wrongs.take(now);
+            });
         }
+        self.note_wrongs();
         self.moved += 1;
         true
     }
@@ -274,11 +303,14 @@ impl Trial {
             Act::MendWire(w) => {
                 self.cut_on.remove(&w);
             }
-            Act::Fail { device, .. } => {
+            Act::Fail { device, fault } => {
                 self.failed.insert(device);
+                self.faults.retain(|made| *made != (device, fault));
+                self.faults.push((device, fault));
             }
             Act::Mend(device) => {
                 self.failed.remove(&device);
+                self.faults.retain(|(of, _)| *of != device);
             }
             Act::Press(_)
             | Act::LetGo(_)
@@ -299,6 +331,7 @@ impl Trial {
             Act::GiveBack(source) => self.lost.retain(|s| *s != source),
         }
         self.note();
+        self.note_wrongs();
         self.moved += 1;
         Ok(())
     }
@@ -367,30 +400,52 @@ impl Project {
             return None;
         }
         self.kept(page)?;
+        let trial = self.trial()?;
+        self.means(trial, &trial.pages.get(&page)?.laid, page, at, tolerance)
+    }
+
+    /// What of the circuit `of`, laid out on `page` as `laid` has it, a click at `at` means.
+    fn means(&self, of: &Trial, laid: &Laid, page: PageId, at: Pt, tolerance: f64) -> Option<Thing> {
+        let cursor = v2(at);
         let view = self.pages.get(&page).filter(|v| !v.unavailable);
         let target = view.and_then(|v| Some((v.uid?, v.last.as_ref()?))).map(|(uid, drawing)| {
             let picked = ecad_canvas::pick::pick(drawing, cursor, tolerance);
             classify(self, uid, cursor, tolerance, picked, &[], false)
         });
-        let trial = self.display.trial.as_ref()?;
-        let laid = &trial.pages.get(&page)?.laid;
         let inside = || laid.part_at(at);
         let Some(target) = target else { return inside() };
         if let Some(route) = target.route {
-            return laid.wire_at(trial.run(), route, at, target.conductor).map(Thing::Wire);
+            return laid.wire_at(of.run(), route, at, target.conductor).map(Thing::Wire);
         }
         if let Some(wire) = target.conductor {
-            return trial.run().wire(wire).map(|_| Thing::Wire(wire));
+            return of.run().wire(wire).map(|_| Thing::Wire(wire));
         }
         if let Some(device) = target.component {
             let drawn = target.representation.and_then(|rep| laid.part_of(rep, at)).or_else(inside);
             // A reference to it, or a text of it, where it has no symbol.
-            return drawn.or_else(|| trial.read.devices_of(device).first().map(|i| Thing::Part(Part(*i))));
+            return drawn.or_else(|| of.read.devices_of(device).first().map(|i| Thing::Part(Part(*i))));
         }
         if let Some(arrow) = target.arrow {
-            return trial.index.mains_of_arrow(self.ledger.document(), &trial.read, arrow);
+            return of.index.mains_of_arrow(self.ledger.document(), &of.read, arrow);
         }
         inside()
+    }
+
+    /// What the circuit `of`, that nobody tries, has on `page`. `None`: the project has no such page.
+    pub fn drawn_page(&self, of: &drawn::Drawn, page: PageId) -> Option<DrawnPage> {
+        let (doc, of) = (self.ledger.document(), of.rest());
+        doc.pages().contains_key(&page).then(|| {
+            let laid = Laid::of(doc, &of.read, &of.index, page, &[]);
+            DrawnPage { picture: Arc::new(Picture { conductors: Arc::default(), symbols: laid.symbols(of.run()) }), laid, page }
+        })
+    }
+
+    /// [`Project::trial_thing_at`], of the circuit `of` that nobody tries.
+    pub fn drawn_thing_at(&self, of: &drawn::Drawn, on: &DrawnPage, at: Pt, tolerance: f64) -> Option<Thing> {
+        if !in_range(v2(at)) || !(tolerance.is_finite() && tolerance > 0.0) {
+            return None;
+        }
+        self.means(of.rest(), &on.laid, on.page, at, tolerance)
     }
 
     /// The trial with `page` as it stands now.

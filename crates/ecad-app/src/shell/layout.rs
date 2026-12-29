@@ -4,7 +4,7 @@
 //! At the top, the title bar (34 px) and under it the ribbon with the workspace tile at its left
 //! (100 px in two rows; 64 px in one row, in a window under [`TWO_ROW_MIN_H`] tall or when Preferences
 //! ▸ Layout asks for one row). The bottom bar is one line (36 px) floating 10 px in from the window's
-//! edges. The selection cards (Page, Device, Symbol, Checks; 320 px) float at the top right under the
+//! edges. The selection cards (Page, Device, Symbol, Checks; in Simulation Operate, Watch, Script and Check; 320 px) float at the top right under the
 //! ribbon.
 //!
 //! On a page (Draw, and Panels' layout) the canvas runs under the ribbon, the bottom bar and the selection
@@ -54,7 +54,7 @@ pub const HALF_MIN: f32 = 360.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
     pub title_bar: Rect,
-    /// The eight floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
+    /// The floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
     /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; the Device card's
     /// is also [`Slots::right`].
     pub card_heads: [Rect; Card::N],
@@ -164,12 +164,20 @@ pub const FREE_BODY_H: f32 = 480.0;
 
 /// Stack one header per entry from `top` at `x0..x1`; the open ones (`Some`: the body height each
 /// wants) share what is left down to `bottom` as their bodies, each under its header and no taller
-/// than it wants. Returns each header and body.
-fn stack(opens: &[Option<f32>], x0: f32, x1: f32, top: f32, bottom: f32) -> Vec<(Rect, Option<Rect>)> {
+/// than it wants. With `is_filled` the others have what one leaves of its part. Returns each header and body.
+fn stack(opens: &[Option<f32>], is_filled: bool, [x0, x1]: [f32; 2], [top, bottom]: [f32; 2]) -> Vec<(Rect, Option<Rect>)> {
     let n = opens.len() as f32;
     let heads = n * HEAD_H + (n - 1.0).max(0.0) * HEAD_GAP;
     let k = opens.iter().filter(|o| o.is_some()).count();
-    let share = if k > 0 { ((bottom - top - heads) / k as f32).max(0.0) } else { 0.0 };
+    let mut left = (bottom - top - heads).max(0.0);
+    let mut share = if k > 0 { left / k as f32 } else { 0.0 };
+    let mut wants: Vec<f32> = opens.iter().flatten().copied().filter(|_| is_filled).collect();
+    wants.sort_by(f32::total_cmp);
+    // From the one that wants least up, each has at most an even part of what is left.
+    for (i, want) in wants.iter().enumerate() {
+        share = left / (k - i) as f32;
+        left -= share.min(*want);
+    }
     let mut y = top;
     opens
         .iter()
@@ -295,7 +303,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let left = if swapped { window.left() + inset } else { (window.right() - inset - right_w).max(window.left()) };
         Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
     };
-    // Simulation's panel stands over the page as the cards do.
+    // Over Simulation's page the Agent panel stands as the cards do.
     let floats = own_right && draw;
     let over_page = if state.workspace == Workspace::Simulation && draw { crate::simulation::bar::HEIGHT } else { 0.0 };
     // Library and Publish draw their own right column.
@@ -326,7 +334,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         x
     };
-    // The eight cards: Browser, Devices, Symbol library and History on a page only, the selection cards wherever the
+    // The cards: Browser, Devices, Symbol library and History on a page only, the selection cards wherever the
     // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
@@ -358,11 +366,14 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         CardSize::Set(h) if h.is_finite() => h.max(MIN_BODY),
         _ => {
             let asked = state.card_want[c.index()];
-            if asked > 0.0 { asked.max(MIN_BODY) } else { f32::INFINITY }
+            // Those of a trial say one line while they are empty, and leave the room to the others.
+            let least = if Card::SIMULATION.contains(&c) { 0.0 } else { MIN_BODY };
+            if asked > 0.0 { asked.max(least) } else { f32::INFINITY }
         }
     };
     // A table shows only the Device card (its selected row) beside it, as tall as there is room.
-    let shown = |c: Card| state.card_open.is_on(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
+    let has = |c: Card| c.is_in(state.workspace) || (state.text_panel && c == Card::Device);
+    let shown = |c: Card| state.card_open.is_on(c) && has(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
     if let Some(d) = drag {
@@ -372,7 +383,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let stack_col = |col: Column, entries: &[Option<Card>]| -> Vec<(Rect, Option<Rect>)> {
         let opens: Vec<Option<f32>> = entries.iter().map(|e| e.filter(|c| is_open(*c)).map(want)).collect();
         match col_rect(col) {
-            Some(r) => stack(&opens, r.left(), r.right(), r.top(), r.bottom()),
+            // The test of a trial takes the height the other cards leave.
+            Some(r) => stack(&opens, state.workspace == Workspace::Simulation, [r.left(), r.right()], [r.top(), r.bottom()]),
             None => vec![(Rect::NOTHING, None); entries.len()],
         }
     };

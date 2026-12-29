@@ -1,23 +1,26 @@
 //! What is on **Operate** and on **Watch**, and what of a trial a person keeps for a project.
 //!
 //! # Semantics
-//! - Until a person changes a list it follows the page shown: **Operate** has what is worked there, **Watch** what answers.
-//! - A list a person changed is theirs: it stays as it is on every page, and is kept for the project as the window's own state, by the
-//!   ids of the project, so that it finds its things again after a rename. A thing the drawing has no more is left out, and kept.
+//! - A list holds only what a person put there, in their order, before the circuit runs or while it does. It is the same on every page.
+//! - It is kept for the project as the window's own state, by the ids of the project, so that it finds its things again after a rename. A
+//!   thing the drawing has no more is left out, and kept.
 //! - How a trial is set up, the rows of the graph, the speed, the step and what the page shows are kept the same way. Nothing of this is ever
 //!   in the project's file.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::page::Symbol;
 use ecad_electrical::circuits::simulation::setup::Setup;
-use ecad_engine::Project;
 use ecad_engine::simulation::Shows;
 use ecad_engine::simulation::graph::GraphRow;
 use ecad_engine::simulation::things::Kept;
 use ecad_model::{PageId, Pt};
 use serde::{Deserialize, Deserializer, Serialize};
+
+use super::manage::Reading;
+use crate::shell::app::App;
 
 /// What a person keeps for the trials of one project.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -26,11 +29,10 @@ pub struct View {
     /// What a person gives beside the drawing, for every trial and test: the supply among it.
     #[serde(skip_serializing_if = "Setup::is_usual", deserialize_with = "setup_or_usual")]
     pub setup: Setup,
-    /// Their own lists; `None` while a list follows the page shown.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub operate: Option<Vec<Kept>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub watch: Option<Vec<Kept>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub operate: Vec<Kept>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub watch: Vec<Kept>,
     /// The rows of the graph, from the top down.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub graph: Vec<GraphRow>,
@@ -63,14 +65,14 @@ impl View {
         *self == View::default()
     }
 
-    pub(crate) fn own(&self, list: List) -> Option<&Vec<Kept>> {
+    pub(crate) fn of(&self, list: List) -> &Vec<Kept> {
         match list {
-            List::Operate => self.operate.as_ref(),
-            List::Watch => self.watch.as_ref(),
+            List::Operate => &self.operate,
+            List::Watch => &self.watch,
         }
     }
 
-    pub(crate) fn own_mut(&mut self, list: List) -> &mut Option<Vec<Kept>> {
+    pub(crate) fn of_mut(&mut self, list: List) -> &mut Vec<Kept> {
         match list {
             List::Operate => &mut self.operate,
             List::Watch => &mut self.watch,
@@ -85,42 +87,22 @@ pub(crate) struct Row {
     pub(crate) kept: Kept,
     pub(crate) name: String,
     pub(crate) words: String,
+    /// The number of its page, where that is not the one shown.
+    pub(crate) page: Option<String>,
 }
 
-/// The rows of both lists, and what they were read for.
-#[derive(Debug, Default)]
+/// What the rows were read for: the trial by its count, or the drawing while none runs.
+type Of = (Result<u64, Option<Arc<Reading>>>, Option<PageId>, View);
+
+/// The rows of both lists.
+#[derive(Default)]
 pub(crate) struct Lists {
-    key: Option<(u64, Option<PageId>, View)>,
-    pub(crate) operate: Vec<Row>,
-    pub(crate) watch: Vec<Row>,
+    of: Option<Of>,
+    operate: Vec<Row>,
+    watch: Vec<Row>,
 }
 
 impl Lists {
-    /// The rows for `page`, read again when the trial (`serial`), the page or the person's own lists changed.
-    pub(crate) fn refresh(&mut self, p: &mut Project, serial: u64, page: Option<PageId>, view: &View) {
-        if self.key.as_ref().is_some_and(|(s, on, v)| (*s, *on) == (serial, page) && v == view) {
-            return;
-        }
-        let drawn = page.and_then(|page| p.trial_picture(page)).map(|picture| things_of(&picture.symbols)).unwrap_or_default();
-        let rows = |list: List| -> Vec<Row> {
-            let Some(trial) = p.trial() else { return Vec::new() };
-            let things: Vec<Thing> = match view.own(list) {
-                Some(own) => own.iter().filter_map(|kept| trial.thing_of(kept)).collect(),
-                None => {
-                    let has = |thing: &Thing| match list {
-                        List::Operate => trial.control(*thing).is_some(),
-                        List::Watch => trial.answers(*thing),
-                    };
-                    drawn.iter().copied().filter(has).collect()
-                }
-            };
-            let row = |thing: Thing| Some(Row { thing, kept: trial.kept(thing)?, name: trial.name(thing), words: p.trial_words(thing) });
-            things.into_iter().filter_map(row).collect()
-        };
-        (self.operate, self.watch) = (rows(List::Operate), rows(List::Watch));
-        self.key = Some((serial, page, view.clone()));
-    }
-
     pub(crate) fn of(&self, list: List) -> &[Row] {
         match list {
             List::Operate => &self.operate,
@@ -129,8 +111,73 @@ impl Lists {
     }
 }
 
-/// What `symbols` draw that is worked or watched, from left to right and from the top down: each part, and each channel of a card.
-fn things_of(symbols: &[Symbol]) -> Vec<Thing> {
+fn is_same(a: &Of, b: &Of) -> bool {
+    let circuit = match (&a.0, &b.0) {
+        (Ok(a), Ok(b)) => a == b,
+        (Err(Some(a)), Err(Some(b))) => Arc::ptr_eq(a, b),
+        (Err(None), Err(None)) => true,
+        (Ok(_) | Err(_), Ok(_) | Err(_)) => false,
+    };
+    circuit && a.1 == b.1 && a.2 == b.2
+}
+
+impl App {
+    /// Reads the rows of both lists again, where the circuit, the page shown or the lists changed.
+    pub(super) fn read_lists(&mut self) {
+        let circuit = if self.simulation.is_on { Ok(self.simulation.serial) } else { Err(self.drawn()) };
+        let page = self.panel.active;
+        let of: Of = (circuit, page, self.simulation_view());
+        if self.simulation.lists.of.as_ref().is_some_and(|was| is_same(was, &of)) {
+            return;
+        }
+        let read = self.circuit(|p, t| {
+            [List::Operate, List::Watch].map(|list| {
+                let row = |kept: &Kept| {
+                    let thing = t.thing_of(kept)?;
+                    let elsewhere = p.trial_place(t, thing, page).map(|(on, _)| on).filter(|on| Some(*on) != page);
+                    let number = elsewhere.map(|on| ecad_model::document::book::page_number(p.ledger.document(), on));
+                    Some(Row { thing, kept: kept.clone(), name: t.name(thing), words: p.trial_words(t, thing), page: number })
+                };
+                of.2.of(list).iter().filter_map(row).collect::<Vec<Row>>()
+            })
+        });
+        // Else the project is busy: they are read in the next frame.
+        if let Some([operate, watch]) = read {
+            self.simulation.lists = Lists { of: Some(of), operate, watch };
+        }
+    }
+
+    /// Puts `things` on a list, each once, or takes them off.
+    pub(super) fn put_on_list(&mut self, things: &[Thing], list: List, is_on: bool) {
+        let kept = self.circuit(|_, t| things.iter().filter_map(|thing| t.kept(*thing)).collect::<Vec<Kept>>()).unwrap_or_default();
+        self.keep_simulation_view(|v| {
+            let own = v.of_mut(list);
+            own.retain(|k| is_on || !kept.contains(k));
+            for k in kept.into_iter().filter(|_| is_on) {
+                if !own.contains(&k) {
+                    own.push(k);
+                }
+            }
+        });
+        self.read_lists();
+    }
+
+    /// Puts on a list what the page shown has for it: on Operate what is worked, on Watch what answers.
+    pub(super) fn put_page_on_list(&mut self, list: List) {
+        let Some(picture) = self.panel.active.and_then(|page| self.circuit_picture(page)) else { return };
+        let is_for = |(thing, control, answers): (Thing, bool, bool)| match list {
+            List::Operate => control.then_some(thing),
+            List::Watch => answers.then_some(thing),
+        };
+        let all = things_of(&picture.symbols);
+        let read = self.circuit(|_, t| all.iter().map(|x| (*x, t.control(*x).is_some(), t.answers(*x))).collect::<Vec<_>>());
+        let things: Vec<Thing> = read.unwrap_or_default().into_iter().filter_map(is_for).collect();
+        self.put_on_list(&things, list, true);
+    }
+}
+
+/// What `symbols` draw, from left to right and from the top down: each part, and each channel of a card.
+pub(super) fn things_of(symbols: &[Symbol]) -> Vec<Thing> {
     let mut all: Vec<(Pt, Thing)> = Vec::new();
     for s in symbols {
         all.push((Pt::new(s.at.lo.x, s.at.hi.y), Thing::Part(s.part)));

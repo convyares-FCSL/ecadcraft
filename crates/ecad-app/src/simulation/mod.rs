@@ -3,18 +3,20 @@
 //! does to it.
 //!
 //! # Semantics
-//! - Entering the workspace starts nothing: **Run** does. Leaving it, closing the project or **Stop** ends the trial, and nothing of it
+//! - Entering the workspace starts nothing: **Run** does, and where the drawing does not say what feeds it gives a supply that suits, and
+//!   says so ([`App::feed_at_once`]). Leaving it, closing the project or **Stop** ends the trial, and nothing of it
 //!   stays. While there is one the engine refuses every change of the project.
 //! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
 //!   selected and nothing is drawn.
 //! - What a device does that the drawing does not say it of is given by a person ([`kind`]).
-//! - The line over the page ([`bar`]) says what goes on; the right panel ([`panel`]) has **Operate** and **Watch** ([`lists`])
-//!   and a test built step by step ([`script`]); the [`graph`] at the foot of the page has what things did over time.
+//! - The line over the page ([`bar`]) says what goes on; the cards at the right ([`panel`]) are **Operate** and **Watch** ([`lists`]),
+//!   a test built step by step ([`script`]) and what is wrong ([`check`]); the [`graph`] at the foot of the page has what things did over time.
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
 //!   its clock.
 //! - What it shows, its lists and the supply a person gave are the window's own, never the project's.
 
 pub(crate) mod bar;
+pub(crate) mod check;
 pub mod graph;
 pub(crate) mod kind;
 pub mod lists;
@@ -32,6 +34,7 @@ mod steps;
 pub(crate) mod words;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use ecad_electrical::circuits::simulation::model::Thing;
@@ -39,8 +42,9 @@ use ecad_electrical::circuits::simulation::run::{Act, State};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_electrical::circuits::simulation::setup::kinds::GivenKind;
 use ecad_engine::Project;
-use ecad_engine::simulation::{NotDone, STEP_MS, Shows, Trial};
+use ecad_engine::simulation::{DrawnPage, NotDone, Picture, STEP_MS, Shows, Trial};
 use ecad_model::connectivity::supply::Supply;
+use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::palette::Color;
 use ecad_model::{PageId, PotentialId};
 use eframe::egui::{self, Rect};
@@ -50,6 +54,8 @@ use crate::shell::{Tab, Workspace};
 
 /// The supply offered before a person has given one.
 pub(crate) const FIRST_SUPPLY: &str = "400/230 V 3~ 50 Hz";
+/// The supplies tried one after the other where a person gave none.
+const USUAL_SUPPLIES: [&str; 3] = [FIRST_SUPPLY, "230 V 1~ 50 Hz", "24 V DC"];
 /// The name of the workspace, on what it refuses.
 const NAME: &str = "Simulation";
 /// How long a press lasts at least, in milliseconds of the circuit: longer than a contactor takes, so that a short click works it.
@@ -99,6 +105,7 @@ pub struct Simulation {
     pub(crate) mouse: mouse::Mouse,
     pub(crate) bar: bar::Bar,
     pub(crate) panel: panel::Panel,
+    pub(crate) check: check::Check,
     pub(crate) script: script::Editor,
     pub(crate) graph: graph::Graph,
     /// Large, and moved with the rest: on the heap.
@@ -108,6 +115,8 @@ pub struct Simulation {
     /// What was clicked on the page last.
     last: Option<Thing>,
     lists: lists::Lists,
+    /// The page shown while nothing runs, of the drawing as it was read.
+    rest: Option<AtRest>,
     scene: Option<scene::Scene>,
     /// What the symbols of the page shown look like, and the trial and the page they are for.
     looks: Option<((u64, PageId), looks::Looks)>,
@@ -137,6 +146,8 @@ impl Default for Simulation {
             mouse: Default::default(),
             bar: Default::default(),
             panel: Default::default(),
+            check: Default::default(),
+            rest: None,
             script: Default::default(),
             graph: Default::default(),
             manage: Default::default(),
@@ -157,6 +168,9 @@ impl std::fmt::Debug for Simulation {
         f.debug_struct("simulation").field("is_on", &self.is_on).field("is_cutting", &self.is_cutting).finish_non_exhaustive()
     }
 }
+
+/// The drawing as it was read, and a page of it.
+type AtRest = (Arc<manage::Reading>, PageId, Arc<DrawnPage>);
 
 /// How the trial stands in this frame.
 #[derive(Debug, Clone, Default)]
@@ -185,10 +199,48 @@ impl App {
         self.simulation.is_on
     }
 
+    /// What of a trial the page shows, also of the next.
+    pub fn simulation_shows(&self) -> Shows {
+        self.simulation.shows
+    }
+
     /// Reads the project and its trial. `None`: there is none.
     pub(crate) fn trial<R>(&mut self, f: impl FnOnce(&Project, &Trial) -> R) -> Option<R> {
         let p = self.project.clone()?;
         p.read(&mut self.cad.session, |p, _| p.trial().map(|t| f(p, t))).ok()?
+    }
+
+    /// Reads the circuit of the project: the one that is tried, else the drawing's, at rest. `None`: the project is busy.
+    pub(crate) fn circuit<R>(&mut self, f: impl FnOnce(&Project, &Trial) -> R) -> Option<R> {
+        if self.simulation.is_on {
+            return self.trial(f);
+        }
+        let reading = self.drawn()?;
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| f(p, reading.drawn.rest())).ok()
+    }
+
+    /// What the circuit at rest has on `page`.
+    fn page_at_rest(&mut self, page: PageId) -> Option<(Arc<manage::Reading>, Arc<DrawnPage>)> {
+        let reading = self.drawn()?;
+        if let Some((of, on, drawn)) = &self.simulation.rest
+            && Arc::ptr_eq(of, &reading)
+            && *on == page
+        {
+            return Some((reading, drawn.clone()));
+        }
+        let p = self.project.clone()?;
+        let drawn = Arc::new(p.read(&mut self.cad.session, |p, _| p.drawn_page(&reading.drawn, page)).ok()??);
+        self.simulation.rest = Some((reading.clone(), page, drawn.clone()));
+        Some((reading, drawn))
+    }
+
+    /// What the circuit has on `page`: with its lines while it is tried, its symbols alone at rest.
+    fn circuit_picture(&mut self, page: PageId) -> Option<Arc<Picture>> {
+        if self.simulation.is_on {
+            return self.trial_mut(|p| p.trial_picture(page)).flatten();
+        }
+        self.page_at_rest(page).map(|(_, on)| on.picture.clone())
     }
 
     /// Works the trial of the project. It is what the window shows, never the design.
@@ -257,6 +309,9 @@ impl App {
             self.forget_simulation();
         }
         if !self.simulation.is_on {
+            if !self.manage_shown() {
+                self.read_lists();
+            }
             return;
         }
         let window_s = ctx.input(|i| i.time);
@@ -291,11 +346,10 @@ impl App {
                 self.simulation.script.outcome = outcome;
             }
         }
-        let (page, view) = (self.panel.active, self.simulation_view());
-        let mut lists = std::mem::take(&mut self.simulation.lists);
-        self.trial_mut(|p| lists.refresh(p, serial, page, &view));
-        self.simulation.lists = lists;
-        self.follow_graph(serial, &view.graph);
+        self.read_lists();
+        self.read_check();
+        let rows = self.simulation_view().graph;
+        self.follow_graph(serial, &rows);
         if is_over {
             self.note_page_test();
         }
@@ -339,6 +393,27 @@ impl App {
         let test = &self.simulation.script.script().setup;
         let kinds = kinds_over(&settings.kinds, &test.kinds);
         let setup = Setup { supply: settings.supply.or(test.supply), kinds, ..settings };
+        self.start_simulation_with(is_running, &setup);
+        self.feed_at_once(is_running, setup);
+    }
+
+    /// Where nothing feeds the lines of the drawing and no supply was given: begins again with the supply used last, else with the first
+    /// usual one that suits the lines. Where none does the line over the page asks.
+    fn feed_at_once(&mut self, is_running: bool, setup: Setup) {
+        let is_fed = setup.supply.is_some() || self.simulation.bar.said.unfed.is_empty();
+        if is_fed || !self.simulation.is_on {
+            return;
+        }
+        let Some(unfed) = self.trial(|_, t| t.read().unfed.clone()) else { return };
+        let last = self.shell.state.simulated_supply.clone();
+        for typed in std::iter::once(last.as_str()).chain(USUAL_SUPPLIES) {
+            let Ok(supply) = ecad_electrical::devices::supply::read(typed) else { continue };
+            let with = Setup { supply: Some(supply), ..setup.clone() };
+            self.start_simulation_with(is_running, &with);
+            if self.trial(|p, t| suits(p, t, &unfed, supply)) == Some(true) {
+                return;
+            }
+        }
         self.start_simulation_with(is_running, &setup);
     }
 
@@ -394,6 +469,7 @@ impl App {
             panel: was.panel,
             script: script::Editor { at: None, ..was.script },
             graph: was.graph,
+            check: check::Check { of: None, ..was.check },
             manage: was.manage,
             giving: was.giving,
             ..Default::default()
@@ -422,10 +498,9 @@ impl App {
             return;
         }
         self.go_where_manage_leads();
-        if self.simulation.is_on {
-            self.simulation_mouse(ui, page_rect);
-            self.release_held(ui.ctx());
-        }
+        self.simulation_mouse(ui, page_rect);
+        self.release_held(ui.ctx());
+        self.outline_at_rest(ui, page_rect);
         let moves = self.paint_simulation(ui, page_rect);
         self.simulation_line(ui);
         self.simulation_graph(ui);
@@ -451,6 +526,17 @@ impl App {
         if due {
             self.simulate_let_go();
             self.read_simulation();
+        }
+    }
+
+    /// While nothing runs: marks the device whose list is open.
+    fn outline_at_rest(&mut self, ui: &egui::Ui, page_rect: Option<Rect>) {
+        let (Some(page_rect), Some(rect), Some(xf), false) = (page_rect, self.cad.canvas.rect, self.cad.canvas.xf, self.simulation.is_on) else {
+            return;
+        };
+        let at = self.simulation.rest.as_ref().and_then(|(.., on)| self.simulation.mouse.on_symbol(&on.picture));
+        if let Some(at) = at {
+            paint::outline(&ui.painter_at(rect.intersect(page_rect)), &xf, ecad_widgets::SHELL.page, &at);
         }
     }
 
@@ -491,10 +577,10 @@ impl App {
         let made = scene::Scene::of(self.simulation.scene.take(), &given);
         let painter = ui.painter_at(rect.intersect(page_rect));
         let now = paint::Moment { circuit_ms: self.simulation.now.ms, window_s: ui.ctx().input(|i| i.time), flow: shows.flow };
+        paint::paint(&painter, &xf, sheet, &made, (&picture, looks), now);
         if let Some(at) = self.simulation.mouse.on_symbol(&picture) {
             paint::outline(&painter, &xf, sheet, &at);
         }
-        paint::paint(&painter, &xf, sheet, &made, (&picture, looks), now);
         let flows = shows.flow && made.live.iter().any(|l| l.flow.is_some());
         let turns = picture.symbols.iter().any(|s| matches!(s.state, State::Turning { .. }) || s.flashes || s.state == State::Jammed);
         self.simulation.scene = Some(made);
@@ -516,12 +602,31 @@ impl App {
 
     pub(crate) fn go_to_thing(&mut self, thing: Thing) {
         let near = self.panel.active;
-        let place = self.trial(|p, _| p.trial_place(thing, near)).flatten();
+        let place = self.circuit(|p, t| p.trial_place(t, thing, near)).flatten();
         self.go_to_simulated(place);
     }
 }
 
 static NO_COLOURS: BTreeMap<PotentialId, Color> = BTreeMap::new();
+
+/// Whether `supply` is of the sort that the lines `unfed` are drawn for, as the trial it was given to has them: three phases for two lines
+/// or more, one phase for one, and DC where they have a return and no neutral.
+fn suits(p: &Project, t: &Trial, unfed: &[PotentialId], supply: Supply) -> bool {
+    let table = &p.ledger.document().settings().wiring.potentials;
+    let kind = |id: PotentialId| table.iter().find(|p| p.id == id).and_then(|p| p.kind);
+    let mut fed = t.run().circuit().mains.iter().filter(|m| m.lines.iter().any(|l| unfed.contains(&l.potential))).peekable();
+    fed.peek().is_some()
+        && fed.all(|m| {
+            let is_dc = m.lines.iter().any(|l| kind(l.potential) == Some(PotentialKind::Return));
+            let lines =
+                m.lines.iter().filter(|l| !matches!(kind(l.potential), Some(PotentialKind::Neutral | PotentialKind::Return | PotentialKind::Earth)));
+            match supply {
+                Supply::Ac3 { .. } => !is_dc && lines.count() > 1,
+                Supply::Ac1 { .. } => !is_dc && lines.count() == 1,
+                Supply::Dc { .. } => is_dc,
+            }
+        })
+}
 
 /// `own`, and those of `under` for what `own` does not speak of.
 fn kinds_over(own: &[GivenKind], under: &[GivenKind]) -> Vec<GivenKind> {

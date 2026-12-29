@@ -251,7 +251,7 @@ impl App {
         s.step_ms = view.step_ms.unwrap_or(STEP_MS);
         s.shows = view.shows.unwrap_or_default();
         s.manage.forget();
-        (s.giving, s.graph.over) = (None, None);
+        (s.giving, s.graph.over, s.check) = (None, None, Default::default());
         self.read_results();
     }
 

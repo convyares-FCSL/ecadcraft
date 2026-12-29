@@ -411,11 +411,16 @@ pub(crate) fn is_agent_panel(line: &str) -> bool {
 }
 
 impl App {
+    /// Whether the Agent panel stands over the right column: the view draws that itself, or its cards have no place for it.
+    fn agent_over_cards(&self) -> bool {
+        self.shell.state.own_right() || self.shell.state.workspace == crate::shell::Workspace::Simulation
+    }
+
     /// Whether the Agent panel is open: the right rail's Agent tab in Draw and Lists, drawn over the
     /// right column in Library and Publish.
     pub fn agent_panel_open(&self) -> bool {
         use crate::shell::RightTab;
-        if self.shell.state.own_right() {
+        if self.agent_over_cards() {
             self.shell.state.agent_over
         } else {
             self.card_is_open(crate::shell::cards::Card::Device) && self.shell.state.right_tab == RightTab::Agent
@@ -426,7 +431,7 @@ impl App {
     pub fn set_agent_panel(&mut self, on: bool) {
         use crate::shell::RightTab;
         if on {
-            if self.shell.state.own_right() {
+            if self.agent_over_cards() {
                 self.shell.state.agent_over = true;
             } else {
                 // Opening the Agent panel is opening a panel: with Auto-collapse on, the Device card it opens in

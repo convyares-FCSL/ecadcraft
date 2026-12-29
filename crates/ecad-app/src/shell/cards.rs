@@ -1,10 +1,11 @@
-//! Where the eight floating panel cards sit: Browser, Devices, Symbol library and History start in the left column; Page,
-//! Device, Symbol and Checks (what is selected) in the right one, in that order. Each card drags by the grip in its header and drops into the left
+//! Where the floating panel cards sit: Browser, Devices, Symbol library and History start in the left column; Page,
+//! Device, Symbol and Checks (what is selected) in the right one, in that order, and in Simulation ▸ Live in place of those four
+//! Operate, Watch, Script and Check ([`Card::is_in`]). Each card drags by the grip in its header and drops into the left
 //! column, the right column or anywhere over the page (free). A column stacks its cards from the top in
 //! the order they were dropped; a free card keeps its spot. Double-clicking the grip sends a card home.
 //!
 //! Which cards are open, and which are pinned, is [`Cards`]. Page, Device, Symbol and Checks start closed unless
-//! pinned. Opening a card with Auto-collapse on folds the other unpinned cards in the column it sits in now,
+//! pinned; the four of Simulation are as they were left, open at first. Opening a card with Auto-collapse on folds the other unpinned cards shown in the column it sits in now,
 //! whichever cards those are; a free card folds nothing.
 //! Nothing here decides by which side a card starts on: that is only its home.
 //!
@@ -18,9 +19,9 @@ use ecad_text_macros::tr;
 use eframe::egui::{Pos2, Rect, Vec2, pos2};
 use serde::{Deserialize, Serialize};
 
-use crate::shell::state::LeftTab;
+use crate::shell::state::{LeftTab, Workspace};
 
-/// One of the eight floating panel cards.
+/// One of the floating panel cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Card {
     Browser,
@@ -37,15 +38,37 @@ pub enum Card {
     Checks,
     /// The Symbol library card: every symbol by type; a tile starts placing it.
     SymbolLibrary,
+    /// What a person works of the circuit that is tried, from any page.
+    Operate,
+    /// What they look at of it.
+    Watch,
+    /// The test, step by step.
+    Script,
+    /// What goes wrong in it. The project's own checks are [`Card::Checks`].
+    Check,
 }
 
 impl Card {
     /// How many cards there are.
-    pub const N: usize = 8;
-    pub const ALL: [Card; Card::N] =
-        [Card::Browser, Card::Devices, Card::History, Card::Page, Card::Device, Card::Symbol, Card::Checks, Card::SymbolLibrary];
+    pub const N: usize = 12;
+    pub const ALL: [Card; Card::N] = [
+        Card::Browser,
+        Card::Devices,
+        Card::History,
+        Card::Page,
+        Card::Device,
+        Card::Symbol,
+        Card::Checks,
+        Card::SymbolLibrary,
+        Card::Operate,
+        Card::Watch,
+        Card::Script,
+        Card::Check,
+    ];
     /// The cards about what is selected, in their home order.
     pub const SELECTION: [Card; 4] = [Card::Page, Card::Device, Card::Symbol, Card::Checks];
+    /// The cards about the circuit that is tried, in their home order.
+    pub const SIMULATION: [Card; 4] = [Card::Operate, Card::Watch, Card::Script, Card::Check];
 
     pub fn index(self) -> usize {
         match self {
@@ -57,6 +80,10 @@ impl Card {
             Card::Symbol => 5,
             Card::Checks => 6,
             Card::SymbolLibrary => 7,
+            Card::Operate => 8,
+            Card::Watch => 9,
+            Card::Script => 10,
+            Card::Check => 11,
         }
     }
 
@@ -77,7 +104,7 @@ impl Card {
             Card::Devices => Some(LeftTab::Devices),
             Card::History => Some(LeftTab::History),
             Card::SymbolLibrary => Some(LeftTab::SymbolLibrary),
-            Card::Page | Card::Device | Card::Symbol | Card::Checks => None,
+            Card::Page | Card::Device | Card::Symbol | Card::Checks | Card::Operate | Card::Watch | Card::Script | Card::Check => None,
         }
     }
 
@@ -85,6 +112,11 @@ impl Card {
     /// is selected. Their content and width differ; where they sit does not depend on it.
     pub fn is_navigation(self) -> bool {
         self.left_tab().is_some()
+    }
+
+    /// Whether workspace `w` has the card: Simulation its own four in place of those about what is selected.
+    pub fn is_in(self, w: Workspace) -> bool {
+        self.is_navigation() || Card::SIMULATION.contains(&self) == (w == Workspace::Simulation)
     }
 
     /// The card's name, in the language shown.
@@ -95,6 +127,10 @@ impl Card {
                 Card::Page => tr!("cables.detail.page"),
                 Card::Symbol => tr!("inspector.levels.symbol"),
                 Card::Checks => tr!("cables.list.checks"),
+                Card::Operate => tr!("simulation.operate"),
+                Card::Watch => tr!("simulation.watch"),
+                Card::Script => tr!("simulation.script.title"),
+                Card::Check => tr!("simulation.check"),
                 _ => tr!("inspector.levels.device"),
             },
         }
@@ -112,13 +148,16 @@ impl Card {
 #[serde(default)]
 pub struct Cards {
     /// Open, in [`Card::index`] order; kept as it was while the card is off.
+    #[serde(deserialize_with = "each::open")]
     pub open: [bool; Card::N],
     /// Turned off: not on the screen at all.
+    #[serde(deserialize_with = "each::flag")]
     pub off: [bool; Card::N],
     /// The cards [`Cards::toggle_side`] folded, to open again. View state, never stored.
     #[serde(skip)]
     pub folded: [bool; Card::N],
     /// Pinned: never folded by opening another card, and open at the start.
+    #[serde(deserialize_with = "each::flag")]
     pub pinned: [bool; Card::N],
     /// Auto-collapse (`ui.autocollapse`): opening a card folds the other unpinned cards in its column.
     pub auto_collapse: bool,
@@ -126,7 +165,33 @@ pub struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { open: [false; Card::N], off: [false; Card::N], folded: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
+        let open = std::array::from_fn(|i| Card::SIMULATION.iter().any(|c| c.index() == i));
+        Cards { open, off: [false; Card::N], folded: [false; Card::N], pinned: [false; Card::N], auto_collapse: true }
+    }
+}
+
+/// Something for each card, as it was stored: a card that was not there yet has it as at first.
+pub(crate) mod each {
+    use super::{Card, CardSize, Cards};
+    use serde::{Deserialize, Deserializer};
+
+    fn read<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D, mut first: [T; Card::N]) -> Result<[T; Card::N], D::Error> {
+        for (place, stored) in first.iter_mut().zip(Vec::<T>::deserialize(d)?) {
+            *place = stored;
+        }
+        Ok(first)
+    }
+
+    pub(super) fn open<'de, D: Deserializer<'de>>(d: D) -> Result<[bool; Card::N], D::Error> {
+        read(d, Cards::default().open)
+    }
+
+    pub(super) fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<[bool; Card::N], D::Error> {
+        read(d, [false; Card::N])
+    }
+
+    pub(crate) fn size<'de, D: Deserializer<'de>>(d: D) -> Result<[CardSize; Card::N], D::Error> {
+        read(d, [CardSize::default(); Card::N])
     }
 }
 
@@ -153,11 +218,11 @@ impl Cards {
         self.off[c.index()] = !on;
     }
 
-    /// Fold every open card that stands in column `col`; with none open, open again those the last call folded (every
+    /// Fold every open card that stands in column `col` and is `shown`; with none open, open again those the last call folded (every
     /// card there when it folded none). A free card belongs to no side, and one that is off stays off.
-    pub fn toggle_side(&mut self, col: Column, places: &CardPlaces) {
+    pub fn toggle_side(&mut self, col: Column, places: &CardPlaces, shown: impl Fn(Card) -> bool) {
         let places = places.normalized();
-        let side: Vec<Card> = places.column(col).iter().copied().filter(|c| self.is_on(*c)).collect();
+        let side: Vec<Card> = places.column(col).iter().copied().filter(|c| self.is_on(*c) && shown(*c)).collect();
         if side.iter().any(|c| self.is_open(*c)) {
             for c in side {
                 self.folded[c.index()] = std::mem::take(&mut self.open[c.index()]);
@@ -177,6 +242,11 @@ impl Cards {
     /// Open `c` where `places` put it, turning it on when it is off: with Auto-collapse on, the other unpinned cards in
     /// its column fold.
     pub fn open(&mut self, c: Card, places: &CardPlaces) {
+        self.open_among(c, places, |_| true);
+    }
+
+    /// [`Cards::open`], where only some cards are `shown`: the others stay as they are.
+    pub fn open_among(&mut self, c: Card, places: &CardPlaces, shown: impl Fn(Card) -> bool) {
         self.set_on(c, true);
         self.open[c.index()] = true;
         if !self.auto_collapse {
@@ -185,7 +255,7 @@ impl Cards {
         let places = places.normalized();
         if let Some(col) = places.column_of(c) {
             for o in places.column(col) {
-                if *o != c && !self.pinned[o.index()] && self.is_on(*o) {
+                if *o != c && shown(*o) && !self.pinned[o.index()] && self.is_on(*o) {
                     self.open[o.index()] = false;
                 }
             }
@@ -270,7 +340,8 @@ pub struct CardPlaces {
 
 impl Default for CardPlaces {
     fn default() -> Self {
-        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History], right: Card::SELECTION.to_vec(), free: Vec::new() }
+        let right = Card::SELECTION.into_iter().chain(Card::SIMULATION).collect();
+        CardPlaces { left: vec![Card::Browser, Card::Devices, Card::SymbolLibrary, Card::History], right, free: Vec::new() }
     }
 }
 
@@ -383,7 +454,7 @@ pub fn drop_at(drag: &CardDrag, left: Option<Rect>, right: Option<Rect>, heads: 
 
 impl Card {
     /// The card's name in the `ui.pin` command: `browser`, `devices`, `history`, `page`, `device`, `symbol`,
-    /// `checks`, `symbol_library`.
+    /// `checks`, `symbol_library`, `operate`, `watch`, `script`, `check`.
     pub fn word(self) -> &'static str {
         match self {
             Card::Browser => "browser",
@@ -394,6 +465,10 @@ impl Card {
             Card::Symbol => "symbol",
             Card::Checks => "checks",
             Card::SymbolLibrary => "symbol_library",
+            Card::Operate => "operate",
+            Card::Watch => "watch",
+            Card::Script => "script",
+            Card::Check => "check",
         }
     }
 }

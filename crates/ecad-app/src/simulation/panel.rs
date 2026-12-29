@@ -1,5 +1,5 @@
-//! The right panel of a trial, in place of the properties: **Operate**, what a person works, **Watch**, what answers, and the test
-//! ([`super::steps`]).
+//! The cards of a trial at the right, in place of those about what is selected: **Operate**, what a person works from any page,
+//! **Watch**, what they look at, the test ([`super::steps`]) and what is wrong ([`super::check`]).
 
 use ecad_electrical::circuits::simulation::model::Thing;
 use ecad_electrical::circuits::simulation::run::{Act, State};
@@ -7,13 +7,16 @@ use ecad_electrical::circuits::simulation::signals::Span;
 use ecad_engine::simulation::things::{Control, Reading};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, Toggle};
-use ecad_widgets::prim::{self, Button, IconButton, Kind, SectionHeader, Segmented};
+use ecad_widgets::prim::{self, Button, IconButton, Kind, Segmented};
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Response, StrokeKind, vec2};
 
 use super::lists::{List, Row};
 use super::words;
+use crate::shell::Slots;
 use crate::shell::app::App;
+use crate::shell::cards::Card;
+use crate::shell::left::{SlotHead, card_layer};
 
 /// How high a row is.
 const ROW_H: f32 = 42.0;
@@ -25,14 +28,11 @@ const SLIDER_H: f32 = 24.0;
 const VALUE_W: f32 = 92.0;
 /// The steps a slider has from end to end, at least.
 const SLIDER_STEPS: f64 = 100.0;
-/// The panel's stable id.
-pub(crate) const PANEL: &str = "ecad.simulation.panel";
-
-/// Which sections are folded, and what is typed.
+/// What is typed, and the row that is dragged.
 #[derive(Debug, Default)]
 pub(crate) struct Panel {
-    folded: [bool; 3],
     typing: Option<Typing>,
+    dragged: Option<(List, usize)>,
 }
 
 /// A value being typed.
@@ -54,47 +54,92 @@ enum Did {
     /// Held as long as the button of the mouse is, or only tapped.
     Hold(Thing, bool),
     Remove(List, usize),
-    /// The list is to follow the page again.
-    Follow(List),
+    /// The row at one place goes to another.
+    Move(List, usize, usize),
     GoTo(Thing),
     /// The list a right-click on it on the page opens.
     Menu(Thing, egui::Pos2),
 }
 
 impl App {
-    /// Draws the panel in `rect`.
-    pub(crate) fn simulation_panel(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        let mut did = None;
-        egui::Area::new(egui::Id::unique(PANEL)).order(egui::Order::Middle).fixed_pos(rect.min).constrain(false).show(&ui.ctx().clone(), |ui| {
-            let s = ecad_widgets::SHELL;
-            let tall = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique(PANEL))).unwrap_or(rect.height()).min(rect.height());
-            let card = Rect::from_min_size(rect.min, vec2(rect.width(), tall));
-            ui.painter().add(ecad_widgets::style::shadow().as_shape(card, ecad_widgets::style::corner(radius::CARD)));
-            ui.painter().rect(
-                card,
-                ecad_widgets::style::corner(radius::CARD),
-                ecad_widgets::color(s.panel),
-                egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)),
-                StrokeKind::Inside,
-            );
-            ui.allocate_rect(card, egui::Sense::hover());
-            let body = Rect::from_min_max(rect.min + vec2(space::L, space::S), rect.max - vec2(space::S, space::S));
-            let mut long = 0.0;
-            crate::inspector::in_scroll(ui, body.intersect(card), PANEL, |ui| {
-                ui.set_width(body.width() - space::S);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for list in [List::Operate, List::Watch] {
-                    did = self.section(ui, list).or(did.take());
-                    ui.add_space(space::M);
+    /// Draws the four cards where each sits.
+    pub(crate) fn simulation_cards(&mut self, ui: &mut egui::Ui, slots: &Slots) {
+        for card in Card::SIMULATION {
+            let summary = self.card_says(card);
+            let hint = (card == Card::Check).then(|| tr!("simulation.check.not_checks"));
+            let head = SlotHead { card, name: card.name(), summary: &summary, label: None, hint, items: self.card_items(card) };
+            if card_layer(self, ui, slots, head, slots.bodies[card.index()], |t, ui, rect| t.simulation_card(ui, rect, card)) {
+                self.toggle_card(card);
+            }
+        }
+        // The Text panel stands over what is selected.
+        if self.shell.state.text_panel {
+            crate::inspector::show(self, ui, slots);
+        }
+    }
+
+    /// What the header of a card says of what is in it.
+    fn card_says(&mut self, card: Card) -> String {
+        match list_of(card) {
+            Some(list) => {
+                let things: Vec<Thing> = self.simulation.lists.of(list).iter().map(|r| r.thing).collect();
+                if things.is_empty() {
+                    return String::new();
                 }
-                let mut folded = self.simulation.panel.folded[2];
-                self.script_section(ui, &mut folded, body.height());
-                self.simulation.panel.folded[2] = folded;
-                long = ui.min_rect().height();
-            });
-            // As tall as what is in it.
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(PANEL), long + 2.0 * space::S));
+                let is_on = |t: &ecad_engine::simulation::Trial| things.iter().filter(|x| t.reading(**x).is_some_and(|r| is_lit(&r))).count();
+                match self.trial(|_, t| is_on(t)).filter(|on| *on > 0 && list == List::Watch) {
+                    Some(on) => tr!("simulation.n_on", n = things.len().to_string(), on = on.to_string()),
+                    None => things.len().to_string(),
+                }
+            }
+            None if card == Card::Script => self.script_says(),
+            None => self.check_says(),
+        }
+    }
+
+    /// The card's own items at the top of its "…" menu.
+    fn card_items(&self, card: Card) -> Vec<(String, Option<&'static str>)> {
+        let clear = |is_empty: bool| (tr!("simulation.clear").to_string(), is_empty.then(|| tr!("simulation.nothing_to_clear")));
+        match list_of(card) {
+            Some(list) => vec![(tr!("simulation.add_page").to_string(), None), clear(self.simulation.lists.of(list).is_empty())],
+            None if card == Card::Check => vec![clear(self.simulation.check.rows.is_empty())],
+            None => Vec::new(),
+        }
+    }
+
+    /// Does the item at this place of the card's own.
+    pub(crate) fn simulation_card_item(&mut self, card: Card, item: usize) {
+        match (list_of(card), item) {
+            (Some(list), 0) => self.put_page_on_list(list),
+            (Some(list), _) => {
+                self.keep_simulation_view(|v| v.of_mut(list).clear());
+                self.read_lists();
+            }
+            (None, _) if card == Card::Check => self.clear_check(),
+            (None, _) => {}
+        }
+    }
+
+    /// The body of a card in `rect`.
+    fn simulation_card(&mut self, ui: &mut egui::Ui, rect: Rect, card: Card) {
+        let body = Rect::from_min_max(rect.min + vec2(space::L, space::S), rect.max - vec2(space::S, space::M));
+        let (mut did, mut long) = (None, 0.0);
+        crate::inspector::in_scroll(ui, body, &format!("ecad.simulation.card.{}", card.word()), |ui| {
+            ui.set_width(body.width() - space::S);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            match list_of(card) {
+                Some(list) => did = self.list_rows(ui, list, card.name()),
+                None if card == Card::Script => self.script_body(ui, body.height()),
+                None => self.check_body(ui),
+            }
+            long = ui.min_rect().height();
         });
+        // The test takes the height that is left; the others are as tall as what is in them.
+        self.shell.state.card_want[card.index()] = if card == Card::Script { 0.0 } else { long + rect.height() - body.height() };
+        self.do_on_card(did);
+    }
+
+    fn do_on_card(&mut self, did: Option<Did>) {
         match did {
             Some(Did::Act(act)) => {
                 self.simulate_act(act);
@@ -116,16 +161,23 @@ impl App {
                 }
             }
             Some(Did::Remove(list, i)) => {
-                let mut kept: Vec<_> = self.simulation.lists.of(list).iter().map(|r| r.kept.clone()).collect();
-                if i < kept.len() {
-                    kept.remove(i);
+                if let Some(thing) = self.simulation.lists.of(list).get(i).map(|r| r.thing) {
+                    self.put_on_list(&[thing], list, false);
                 }
-                self.keep_simulation_view(|v| *v.own_mut(list) = Some(kept));
-                self.read_simulation();
             }
-            Some(Did::Follow(list)) => {
-                self.keep_simulation_view(|v| *v.own_mut(list) = None);
-                self.read_simulation();
+            Some(Did::Move(list, from, to)) => {
+                let rows = self.simulation.lists.of(list);
+                if let (Some(row), Some(onto)) = (rows.get(from).map(|r| r.kept.clone()), rows.get(to).map(|r| r.kept.clone())) {
+                    self.keep_simulation_view(|v| {
+                        let own = v.of_mut(list);
+                        // Among what is kept there may be things the drawing has no more.
+                        if let (Some(a), Some(b)) = (own.iter().position(|k| *k == row), own.iter().position(|k| *k == onto)) {
+                            own.remove(a);
+                            own.insert(b, row);
+                        }
+                    });
+                    self.read_lists();
+                }
             }
             Some(Did::GoTo(thing)) => self.go_to_thing(thing),
             Some(Did::Menu(thing, at)) => self.open_offers_of(thing, at),
@@ -133,45 +185,38 @@ impl App {
         }
     }
 
-    fn section(&mut self, ui: &mut egui::Ui, list: List) -> Option<Did> {
-        let (i, title) = match list {
-            List::Operate => (0, tr!("simulation.operate")),
-            List::Watch => (1, tr!("simulation.watch")),
-        };
-        let is_own = self.simulation_view().own(list).is_some();
-        let mut is_open = !self.simulation.panel.folded[i];
-        let count = self.simulation.lists.of(list).len().to_string();
-        let header = SectionHeader::new(&mut is_open, title);
-        // A list of a person's own can follow the page again.
-        let header = if is_own { header.action(tr!("simulation.follow_page"), true) } else { header.summary(&count) };
-        let asked = header.show_with_action(ui);
-        self.simulation.panel.folded[i] = !is_open;
-        let mut did = asked.action.then_some(Did::Follow(list));
-        if !is_open {
-            return did;
-        }
-        if !self.simulation.is_on {
-            prim::body(ui, tr!("simulation.panel_at_rest"), true);
-            return did;
-        }
+    /// The rows of a list. `title` tells them from those of the other one.
+    fn list_rows(&mut self, ui: &mut egui::Ui, list: List, title: &str) -> Option<Did> {
+        let mut did = None;
         let rows = self.simulation.lists.of(list).to_vec();
         if rows.is_empty() {
-            let words = match (is_own, list) {
-                (true, _) => tr!("simulation.empty_own"),
-                (false, List::Operate) => tr!("simulation.empty_operate"),
-                (false, List::Watch) => tr!("simulation.empty_watch"),
+            let words = match list {
+                List::Operate => tr!("simulation.empty_operate"),
+                List::Watch => tr!("simulation.empty_watch"),
             };
             prim::body(ui, words, true);
+        } else if !self.simulation.is_on {
+            prim::body(ui, tr!("simulation.line.not_running"), true);
         }
-        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing))).collect::<Vec<_>>()).unwrap_or_default();
+        let mut drawn: Vec<Rect> = Vec::new();
+        let mut dragged = self.simulation.panel.dragged;
+        let now = self.trial(|_, t| rows.iter().map(|r| (t.control(r.thing), t.reading(r.thing))).collect::<Vec<_>>());
+        // While nothing runs a row is its name alone.
+        let now = now.unwrap_or_else(|| vec![(None, None); rows.len()]);
         for (i, (row, (control, reading))) in rows.iter().zip(now).enumerate() {
             let held = self.is_held(row.thing);
+            let top = ui.cursor().min;
             if let (List::Operate, Some(Control::Value { at, takes })) = (list, &control) {
                 did = match value_of(ui, title, row, (*at, takes), &mut self.simulation.panel.typing) {
+                    Some(One::Dragged) => {
+                        dragged = Some((list, i));
+                        did
+                    }
                     Some(One::Did(d)) => Some(d),
                     Some(One::Removed) => Some(Did::Remove(list, i)),
                     None => did,
                 };
+                drawn.push(Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top())));
                 continue;
             }
             let one = line_of(ui, title, row, 0.0, |ui| match (list, control) {
@@ -184,18 +229,69 @@ impl App {
                     None
                 }
             });
+            drawn.push(Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top())));
             did = match one {
+                Some(One::Dragged) => {
+                    dragged = Some((list, i));
+                    did
+                }
                 Some(One::Did(d)) => Some(d),
                 Some(One::Removed) => Some(Did::Remove(list, i)),
                 None => did,
             };
         }
+        // Let go over another row, a name takes its place.
+        if let Some((_, from)) = dragged.filter(|(of, _)| *of == list) {
+            let at = ui.input(|i| i.pointer.interact_pos());
+            let onto = at.and_then(|at| drawn.iter().position(|r| r.y_range().contains(at.y)));
+            if let Some((to, r)) = onto.and_then(|to| Some((to, drawn.get(to)?))) {
+                let y = if to > from { r.bottom() } else { r.top() };
+                ui.painter().hline(r.x_range(), y, egui::Stroke::new(line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent)));
+            }
+            if !ui.input(|i| i.pointer.primary_down()) {
+                dragged = None;
+                did = onto.filter(|to| *to != from).map(|to| Did::Move(list, from, to)).or(did);
+            }
+        }
+        self.simulation.panel.dragged = dragged;
         did
+    }
+}
+
+/// The list a card shows.
+fn list_of(card: Card) -> Option<List> {
+    match card {
+        Card::Operate => Some(List::Operate),
+        Card::Watch => Some(List::Watch),
+        Card::Script
+        | Card::Check
+        | Card::Browser
+        | Card::Devices
+        | Card::History
+        | Card::Page
+        | Card::Device
+        | Card::Symbol
+        | Card::Checks
+        | Card::SymbolLibrary => None,
+    }
+}
+
+/// Whether what a thing shows is lit.
+fn is_lit(reading: &Reading) -> bool {
+    match reading {
+        Reading::Device { state, .. } => words::is_on(*state),
+        Reading::Channel { on, .. } => *on,
+        // A value is neither on nor off.
+        Reading::Value { .. } => false,
+        Reading::Wire { volts, cut, .. } => *volts > 0.0 && !cut,
+        Reading::Mains { there } => *there,
     }
 }
 
 enum One {
     Did(Did),
+    /// Its name was taken hold of.
+    Dragged,
     Removed,
 }
 
@@ -300,20 +396,30 @@ fn line_of(ui: &mut egui::Ui, salt: &str, row: &Row, below: f32, add: impl FnOnc
         out = Some(One::Did(did));
     }
     let room = Rect::from_min_max(rect.min, egui::pos2(right.min_rect().left().max(rect.left()) - space::S, rect.bottom()));
-    let name = ui.interact(room, whole.id.with("name"), egui::Sense::click());
+    let name = ui.interact(room, whole.id.with("name"), egui::Sense::click_and_drag());
     let label = if row.words.is_empty() { row.name.clone() } else { format!("{}, {}", row.name, row.words) };
-    name.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &label));
+    let page = row.page.as_ref().map(|page| tr!("simulation.page", page = page.clone()));
+    name.widget_info(|| egui::WidgetInfo { current_text_value: page.clone(), ..egui::WidgetInfo::labeled(egui::Role::Link, true, &label) });
     let ink = if name.hovered() { s.accent_text } else { s.text };
-    let title = ecad_widgets::table::cells::fitted(ui, &row.name, ui_type::BODY_EMPHASIS, c32(ink), room.width());
+    let page = page.map(|page| ecad_widgets::table::cells::fitted(ui, &page, ui_type::SMALL, c32(s.text_3), room.width() / 2.0));
+    let page_w = page.as_ref().map_or(0.0, |g| g.size().x + space::S);
+    let title = ecad_widgets::table::cells::fitted(ui, &row.name, ui_type::BODY_EMPHASIS, c32(ink), room.width() - page_w);
     let words = ecad_widgets::table::cells::fitted(ui, &row.words, ui_type::SMALL, c32(s.text_3), room.width());
     let lines = if row.words.is_empty() { title.size().y } else { title.size().y + words.size().y };
     let top = egui::pos2(room.left(), room.center().y - lines / 2.0);
     let under = top + vec2(0.0, title.size().y);
+    if let Some(page) = page {
+        let beside = top + vec2(title.size().x + space::S, title.size().y - page.size().y - 1.0);
+        ui.painter().galley(beside, page, c32(s.text_3));
+    }
     ui.painter().galley(top, title, c32(ink));
     if !row.words.is_empty() {
         ui.painter().galley(under, words, c32(s.text_3));
     }
     let name = name.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{label}\n{}", tr!("simulation.row_goes")));
+    if name.drag_started_by(egui::PointerButton::Primary) {
+        out = Some(One::Dragged);
+    }
     if name.clicked() {
         out = Some(One::Did(Did::GoTo(row.thing)));
     }
@@ -374,22 +480,18 @@ fn works(ui: &mut egui::Ui, row: &Row, control: Control, held: bool) -> Option<D
 /// What a thing shows: a box that is lit while it is on, with its figure beside it.
 fn shows(ui: &mut egui::Ui, reading: &Reading) {
     let s = ecad_widgets::SHELL;
-    let (text, on, figure) = match reading {
+    let on = is_lit(reading);
+    let (text, figure) = match reading {
         Reading::Device { state, drawn, .. } => {
-            let on = words::is_on(*state);
             let turns = matches!(state, State::Turning { .. } | State::Jammed);
             let amps = drawn.filter(|d| turns && d.amps > 0.0 && words::is_known(d.amps, d.complete)).map(|d| words::amps(d.amps, d.complete));
             let without = match reading {
                 Reading::Device { state, coil, time, .. } => Reading::Device { state: *state, coil: *coil, drawn: None, time: *time },
                 Reading::Channel { .. } | Reading::Value { .. } | Reading::Wire { .. } | Reading::Mains { .. } => reading.clone(),
             };
-            (words::reading(&without), on, amps)
+            (words::reading(&without), amps)
         }
-        Reading::Channel { on, .. } => (words::reading(reading), *on, None),
-        // A value is neither on nor off.
-        Reading::Value { .. } => (words::reading(reading), false, None),
-        Reading::Wire { volts, cut, .. } => (words::reading(reading), *volts > 0.0 && !cut, None),
-        Reading::Mains { there } => (words::reading(reading), *there, None),
+        Reading::Channel { .. } | Reading::Value { .. } | Reading::Wire { .. } | Reading::Mains { .. } => (words::reading(reading), None),
     };
     // The ring the page has round it too.
     let is_forced = matches!(reading, Reading::Channel { forced: true, .. } | Reading::Value { forced: true, .. });
