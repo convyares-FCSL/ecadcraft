@@ -17,8 +17,10 @@
 //! | any op that changes a net | the open lines and the wires with a row on it, named by it; its connection points with a row, or with nothing on them when it has no wire |
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
+//! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
+//! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
 //! | the same | the device connected the wrong way round: at the devices touched, and at those whose last trace visited a net it changed |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
 //! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
@@ -75,6 +77,7 @@ mod passes_point;
 mod reversed;
 mod sentence;
 pub mod shown;
+mod signals;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
@@ -322,6 +325,7 @@ impl Check {
             | Kind::NothingWorksIt
             | Kind::SecondCoil
             | Kind::CoilOpen
+            | Kind::SignalNoReturn
             | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
@@ -426,11 +430,13 @@ impl Check {
         }
     }
 
-    /// Book order: severity, then page, then position (top to bottom, left to right).
-    pub fn order_key(&self, order: &HashMap<PageId, usize>) -> (Severity, usize, i64, i64, Kind, Object) {
+    /// Book order: severity, then page, then position (top to bottom, left to right). The notes of one kind stand together,
+    /// in book order among themselves.
+    pub fn order_key(&self, order: &HashMap<PageId, usize>) -> (Severity, Option<Kind>, usize, i64, i64, Kind, Object) {
         let page = self.page.and_then(|p| order.get(&p).copied()).unwrap_or(usize::MAX);
         let (y, x) = self.at.map_or((0, 0), |a| ((-a.y * 1000.0) as i64, (a.x * 1000.0) as i64));
-        (self.severity(), page, y, x, self.kind, self.object)
+        let severity = self.severity();
+        (severity, (severity == Severity::Note).then_some(self.kind), page, y, x, self.kind, self.object)
     }
 
     /// The row as `checks` answers it; `places` as for [`Check::locator`].
@@ -558,8 +564,12 @@ pub enum Key {
     Reversed(DeviceId),
     /// A protective device whose poles are not marked ([`crate::symbols::poles`]).
     Poles(DeviceId),
-    /// A motor whose rating does not suit its supply ([`crate::devices::supply`]).
-    MotorSupply(DeviceId),
+    /// A device whose rating does not suit its supply ([`crate::devices::supply`]).
+    Supply(DeviceId),
+    /// A slot's signals between two supplies ([`signals`]): no rows of its own, but the nets they were read from.
+    Signals(DeviceId),
+    /// The rows of the supplies such signals run between.
+    SignalReturns,
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -800,7 +810,9 @@ impl Scope {
             | Key::DeadEnd(_)
             | Key::Reversed(_)
             | Key::Poles(_)
-            | Key::MotorSupply(_)
+            | Key::Supply(_)
+            | Key::Signals(_)
+            | Key::SignalReturns
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary
@@ -1107,12 +1119,12 @@ impl Scope {
                     }
                 }
             }
-            // The motor voltage tolerance: every motor is checked again.
+            // The voltage tolerance: every device with a rated voltage is checked again.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
                 if key.raw == crate::defaults::rating::SUPPLY_TOLERANCE.key =>
             {
                 self.relocate = true;
-                self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
+                self.devices.extend(doc.devices().iter().filter(|(_, d)| crate::devices::supply::is_compared(&d.device_type)).map(|(c, _)| *c));
             }
             // How cables are drawn: a cable drawn as text has no slash to check.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
@@ -1199,6 +1211,11 @@ impl Scope {
             // A cable type's cores, diameter, shield and armour reach its users' rows.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cables.extend(crate::styles::cable::users(doc, id));
+            }
+            // A PLC part's terminals say what the channels of its slots return to.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::PlcPart, .. } => {
+                let slot = |d: &ecad_model::Device| matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_));
+                self.devices.extend(doc.devices().iter().filter(|(_, d)| slot(d)).map(|(c, _)| *c));
             }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),

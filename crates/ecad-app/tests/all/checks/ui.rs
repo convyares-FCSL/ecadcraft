@@ -281,6 +281,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(blank("no Manufacturer Part No"), "{rows:?}");
     let pin = rows.iter().find(|r| r.check.which() == "-B01:1").unwrap().clone();
     assert_eq!(pin.locator, "4/B5");
+    // It is one of several notes of its kind: their row is opened first.
+    super::notes::open_notes_of(&mut h, &pin);
     click(&mut h, &panel::row_label(&pin));
     assert_eq!(h.state().panel.active, Some(p4));
     assert!(!h.state().cad.session.selection().is_empty(), "the sensor is selected");

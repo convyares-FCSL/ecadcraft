@@ -457,7 +457,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             // In a node it may be named by its number there.
             placed.tag = ecad_electrical::devices::tags::tag_words(doc, plan.component);
             let message =
-                format!("Placed {} ({}) in {} slot {slot_number}.", placed.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
+                format!("Placed {} ({}) in {} slot {slot_number}.", placed.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r))
+                    + &ecad_electrical::plc::node::second_cpu_words(doc, plan.component);
             placed.node = Some(r);
             placed.slot_number = Some(slot_number);
             placed.message = Some(message);

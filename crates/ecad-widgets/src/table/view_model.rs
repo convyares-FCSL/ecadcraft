@@ -52,6 +52,8 @@ struct Entry<K> {
     idx: usize,
     /// The groups it is in, from the top down ([`TableSource::group_levels`]).
     groups: Vec<String>,
+    /// The group the source puts it in ([`TableSource::own_group`]).
+    own: Option<&'static str>,
     sort: Option<Rank>,
     /// Its shown texts, lower-cased, for the search field.
     hay: String,
@@ -78,6 +80,12 @@ pub struct ViewModel<K> {
     group_by: Option<ColumnId>,
     sort: Option<(ColumnId, Dir)>,
     collapsed: BTreeSet<String>,
+    /// The source's own groups that were opened: they are closed until then, but for a search.
+    opened: BTreeSet<&'static str>,
+    /// Every row that passes the filter, when some of them are in a closed group of the source's own.
+    listed: Option<Vec<K>>,
+    /// Some of the rows shown are group headings.
+    headings: bool,
     /// The words non-text values are shown in (the language shown); a change rebuilds the rows.
     words: Words,
     /// Built whole ([`ViewModel::rebuild`]) this many times.
@@ -102,6 +110,9 @@ impl<K> Default for ViewModel<K> {
             group_by: None,
             sort: None,
             collapsed: BTreeSet::new(),
+            opened: BTreeSet::new(),
+            listed: None,
+            headings: false,
             words: Words::default(),
             builds: 0,
             patches: 0,
@@ -175,6 +186,42 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         self.entries.values().filter(|e| e.chips & (1 << chip) != 0 && (self.apart == Some(chip) || self.is_apart(e) == aside)).count()
     }
 
+    /// The rows shown and those in the closed groups of the source's own, in order: what the list holds. The groups of a
+    /// column a person closed are left out.
+    pub fn listed_keys(&self) -> Vec<K> {
+        self.listed.clone().unwrap_or_else(|| self.visible_keys())
+    }
+
+    /// Whether some of the rows shown are group headings.
+    pub fn has_headings(&self) -> bool {
+        self.headings
+    }
+
+    /// Close the source's own groups again.
+    pub fn close_own(&mut self) {
+        self.opened.clear();
+    }
+
+    /// Open the source's own groups that `keys` are in.
+    pub fn open_own<S: TableSource<Key = K>>(&mut self, src: &S, keys: &[K]) {
+        let own: Vec<&'static str> = keys.iter().filter_map(|k| self.entries.get(k)?.own).collect();
+        let before = self.opened.len();
+        self.opened.extend(own);
+        if self.opened.len() != before {
+            self.layout(src);
+        }
+    }
+
+    /// Whether the rows are in the source's own groups: a column's groups and a sort by one are the person's arrangement.
+    fn by_own(&self) -> bool {
+        self.group_by.is_none() && self.sort.is_none()
+    }
+
+    /// Whether group `g` is closed.
+    fn is_closed(&self, g: &str) -> bool {
+        if self.by_own() && self.query.is_empty() { !self.opened.contains(g) } else { self.collapsed.contains(g) }
+    }
+
     /// Whether `e` stays out of the list until its chip is on.
     fn is_apart(&self, e: &Entry<K>) -> bool {
         self.apart.is_some_and(|a| a < 64 && e.chips & (1 << a) != 0)
@@ -240,7 +287,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
                 chips |= 1 << i;
             }
         }
-        Entry { key, idx, groups, sort, hay, chips, prints }
+        Entry { key, idx, groups, own: src.own_group(key), sort, hay, chips, prints }
     }
 
     fn cmp_entries(&self, a: &Entry<K>, b: &Entry<K>) -> Ordering {
@@ -368,12 +415,20 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         self.chips_on = self.apart.filter(|_| apart).map_or(0, |a| 1 << a);
         self.query.clear();
         self.collapsed.clear();
+        self.opened.extend(keys.iter().filter_map(|k| self.entries.get(k)?.own));
         self.layout(src);
     }
 
     /// Open or fold a group.
     pub fn toggle_group<S: TableSource<Key = K>>(&mut self, src: &S, label: &str) {
-        if !self.collapsed.remove(label) {
+        if self.by_own() && self.query.is_empty() {
+            let own = self.entries.values().find_map(|e| e.own.filter(|g| *g == label));
+            if let Some(g) = own
+                && !self.opened.remove(g)
+            {
+                self.opened.insert(g);
+            }
+        } else if !self.collapsed.remove(label) {
             self.collapsed.insert(label.to_string());
         }
         self.layout(src);
@@ -452,36 +507,49 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         self.apart = src.apart();
         let mut rows = Vec::with_capacity(self.order.len());
         // The groups the row at hand is in: each one's text, its heading's row (none under a folded group) and its count.
-        let mut within: Vec<(&String, Option<usize>, usize)> = Vec::new();
+        let mut within: Vec<(&str, Option<usize>, usize)> = Vec::new();
         let mut items = 0usize;
-        fn close<K>(rows: &mut [Row<K>], within: &mut Vec<(&String, Option<usize>, usize)>, keep: usize) {
+        fn close<K>(rows: &mut [Row<K>], within: &mut Vec<(&str, Option<usize>, usize)>, keep: usize) {
             for (_, at, n) in within.drain(keep..) {
                 if let Some(Row::Group { count, .. }) = at.and_then(|at| rows.get_mut(at)) {
                     *count = n;
                 }
             }
         }
-        for k in &self.order {
-            let Some(e) = self.entries.get(k) else { continue };
-            if !self.passes(src, e) {
-                continue;
-            }
+        let passing: Vec<&Entry<K>> = self.order.iter().filter_map(|k| self.entries.get(k)).filter(|e| self.passes(src, e)).collect();
+        // One row alone in a group of the source's own is itself.
+        let mut own: HashMap<&'static str, usize> = HashMap::new();
+        for g in passing.iter().filter(|_| self.by_own()).filter_map(|e| e.own) {
+            *own.entry(g).or_default() += 1;
+        }
+        own.retain(|_, n| *n > 1);
+        let mut folded = false;
+        for e in &passing {
             items += 1;
-            let shared = within.iter().zip(&e.groups).take_while(|((g, ..), own)| g == own).count();
+            let groups: Vec<&str> = match e.own.filter(|g| own.contains_key(g)) {
+                Some(g) => vec![g],
+                None => e.groups.iter().map(String::as_str).collect(),
+            };
+            let shared = within.iter().zip(&groups).take_while(|((g, ..), own)| g == *own).count();
             close(&mut rows, &mut within, shared);
-            for (depth, g) in e.groups.iter().enumerate().skip(shared) {
-                let shown = within.iter().all(|(g, ..)| !self.collapsed.contains(*g));
+            for (depth, g) in groups.iter().enumerate().skip(shared) {
+                let shown = within.iter().all(|(g, ..)| !self.is_closed(g));
                 within.push((g, shown.then_some(rows.len()), 0));
                 if shown {
-                    rows.push(Row::Group { label: g.clone(), count: 0, open: !self.collapsed.contains(g), depth });
+                    rows.push(Row::Group { label: (*g).to_string(), count: 0, open: !self.is_closed(g), depth });
                 }
             }
             within.iter_mut().for_each(|(.., n)| *n += 1);
-            if within.iter().all(|(g, ..)| !self.collapsed.contains(*g)) {
-                rows.push(Row::Item(*k));
+            if within.iter().all(|(g, ..)| !self.is_closed(g)) {
+                rows.push(Row::Item(e.key));
+            } else {
+                folded = true;
             }
         }
         close(&mut rows, &mut within, 0);
+        let listed = (folded && !own.is_empty()).then(|| passing.iter().map(|e| e.key).collect());
+        self.listed = listed;
+        self.headings = rows.iter().any(|r| matches!(r, Row::Group { .. }));
         self.rows = rows;
         self.items = items;
         self.layouts += 1;

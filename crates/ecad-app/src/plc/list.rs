@@ -28,6 +28,8 @@ use ecad_electrical::plc::commands::variables::{Plcmakevariables, Plcmakevariabl
 
 /// The row that asks what to add: the start of its buttons' ids (`ecad.plc.add.DQ`).
 const ADD_ROW: &str = "ecad.plc.add";
+/// The button that adds another CPU to a node that has one.
+const SECOND_CPU: &str = "ecad.plc.add.second_cpu";
 use crate::plc::colours::Colours;
 use crate::plc::offers;
 use ecad_electrical::plc::iolist::{self, Field, Row};
@@ -698,6 +700,8 @@ fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
 pub enum Adding {
     Node,
     Slot(u32),
+    /// A CPU at this number, in a node that has one: asked again before it is added.
+    SecondCpu(u32),
 }
 
 /// A PLC type as the add row and a slot's Type offer it: its code and what it is.
@@ -945,7 +949,7 @@ impl IoView {
         self.add_focus = true;
         let panel = match what {
             Adding::Node => NODE_PANEL,
-            Adding::Slot(_) => SLOTS,
+            Adding::Slot(_) | Adding::SecondCpu(_) => SLOTS,
         };
         self.folded[panel] = false;
         self.folded[TOPOLOGY] = false;
@@ -955,9 +959,16 @@ impl IoView {
     fn add(&mut self, ty: &str) -> Option<ListAction> {
         use ecad_electrical::commands::input::Words;
         let plc_type = Some(Said(SlotType::read(ty)?));
+        if let Some(Adding::Slot(n)) = self.adding
+            && ty == SlotKind::Cpu.code()
+            && self.cpu_tag().is_some()
+        {
+            self.ask_type(Adding::SecondCpu(n));
+            return None;
+        }
         let p = match self.adding? {
             Adding::Node => PlcaddParams { plc_type, ..PlcaddParams::default() },
-            Adding::Slot(slot_number) => PlcaddParams {
+            Adding::Slot(slot_number) | Adding::SecondCpu(slot_number) => PlcaddParams {
                 plc_type,
                 node: Some(Some(self.node()?.hex())),
                 slot_number: Some(TextOrNumber::Number(slot_number.into())),
@@ -967,6 +978,11 @@ impl IoView {
         self.adding = None;
         self.added = true;
         run(command_line::<Plcadd>(&p))
+    }
+
+    /// The tag of the CPU in the node shown.
+    fn cpu_tag(&self) -> Option<&str> {
+        self.tiles.iter().find(|t| t.ty == Some(SlotKind::Cpu)).map(|t| t.tag.as_str())
     }
 
     /// Pick the node or slot just added when it is read.
@@ -1813,6 +1829,9 @@ impl IoView {
         let words = match (self.adding, what) {
             (Some(Adding::Node), Adding::Node) => tr!("plc.list.add_a_node_with").to_string(),
             (Some(Adding::Slot(n)), Adding::Slot(_)) => tr!("plc.list.add_slot_n_as", n = n.to_string()),
+            (Some(Adding::SecondCpu(_)), Adding::Slot(_)) => {
+                tr!("plc.list.the_node_has_a_cpu_already", cpu = self.cpu_tag().unwrap_or_default().to_string())
+            }
             _ => return,
         };
         let s = ecad_widgets::SHELL;
@@ -1835,6 +1854,12 @@ impl IoView {
                     if r.clicked() {
                         out.push(ListAction::AddType(t.code().to_string()));
                     }
+                }
+            } else if matches!(self.adding, Some(Adding::SecondCpu(_))) {
+                let r = ecad_widgets::prim::button(ui, tr!("plc.list.add_another_cpu"), ecad_widgets::prim::Kind::Secondary);
+                ecad_widgets::prim::author_id(&r, SECOND_CPU);
+                if r.clicked() {
+                    out.push(ListAction::AddType(SlotKind::Cpu.code().to_string()));
                 }
             } else {
                 let list = offers::types(&self.source.colours, false);
