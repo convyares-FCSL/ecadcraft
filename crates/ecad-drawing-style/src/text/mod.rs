@@ -233,6 +233,7 @@ const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-CHANNEL-NUMBER", "ECAD-CHANNEL-NUMBER-BOLD"),
     ("ECAD-TERMINAL-TEXT", "ECAD-TERMINAL-TEXT-BOLD"),
     ("ECAD-CABLE-LENGTH", "ECAD-CABLE-LENGTH-BOLD"),
+    ("ECAD-PANEL-TAG", "ECAD-PANEL-TAG-BOLD"),
 ];
 
 /// The style a kind with its own font names, for `weight`.
@@ -343,7 +344,7 @@ mod tests {
     use ecad_model::{Device, DeviceId, LengthUnit, Page, PageId, Representation, RepresentationId};
 
     /// The built-in table, written out here so a reader and its entry cannot drift.
-    const TABLE: [(TextKind, f64, Weight); 26] = [
+    const TABLE: [(TextKind, f64, Weight); 27] = [
         (TextKind::Tag, 2.5, Weight::Bold),
         (TextKind::PointLabel, 1.8, Weight::Regular),
         (TextKind::Description, 2.0, Weight::Regular),
@@ -370,6 +371,7 @@ mod tests {
         (TextKind::ChannelNumber, 1.8, Weight::Regular),
         (TextKind::TerminalText, 1.2, Weight::Regular),
         (TextKind::CableLength, 1.5, Weight::Regular),
+        (TextKind::PanelTag, 2.0, Weight::Bold),
     ];
 
     #[test]

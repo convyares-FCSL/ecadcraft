@@ -276,12 +276,13 @@ fn the_demo_locations_reports_and_generated_pages() {
             .unwrap_or_else(|e| panic!("{e}"));
     }
     let doc = read(&mut mcp);
-    // -K01 (=PUMP, +CP1): its NC contact on page 4 (+FIELD) reads =PUMP+CP1-K01; its coil on page
-    // 3 =PUMP-K01 (no page or project function).
+    // -K01 (=PUMP, +CP1): its NC contact on page 4 (+FIELD) says +CP1 =PUMP under its tag; its
+    // coil on page 3 =PUMP (no page or project function).
     let texts =
         |i: usize| -> Vec<String> { ecad_engine::devices::draw::texts_on_page(&doc, doc.page_order()[i]).into_iter().map(|t| t.value).collect() };
-    assert!(texts(3).contains(&"=PUMP+CP1-K01".to_string()), "{:?}", texts(3));
-    assert!(texts(2).contains(&"=PUMP-K01".to_string()), "{:?}", texts(2));
+    let says = |i: usize, line: &str| texts(i).iter().any(|t| t == "-K01") && texts(i).iter().any(|t| t == line);
+    assert!(says(3, "+CP1 =PUMP"), "{:?}", texts(3));
+    assert!(says(2, "=PUMP"), "{:?}", texts(2));
     // Reports: no wire on the BOM; the cable row.
     let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
     let bom = o.bom(ecad_electrical::reports::Group::Location);

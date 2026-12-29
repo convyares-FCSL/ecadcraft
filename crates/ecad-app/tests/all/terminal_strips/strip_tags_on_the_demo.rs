@@ -1,5 +1,5 @@
-//! A strip's tag on a printed page of the demo: beside every run of its terminals, left of the first one, with no wire,
-//! jumper line or other text through it, however crowded the place and however the terminals are turned.
+//! A strip's tag on a printed page of the demo: at every run of its terminals, left of the first one, or over it where its wires
+//! run level, never on its own wire. It keeps that place however crowded it is, and Checks lists one that is covered there.
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, ok};
 use crate::checks::ui::demo_file;
@@ -131,6 +131,21 @@ pub(super) fn lines(d: &Document, page: PageId) -> Vec<Box2> {
     out
 }
 
+/// Whether the straight wires on symbol `rep` run level; of one with no wire, whether it is turned.
+fn level(d: &Document, page: PageId, rep: RepresentationId) -> bool {
+    let at: Vec<_> = ecad_model::connectivity::derive::connection_point_positions(d, page).into_iter().filter(|(_, r, _)| *r == rep).collect();
+    let turned = || {
+        let turn = ecad_electrical::devices::tags::rep_definition(d, &d.representations()[&rep]).unwrap().1.rotation.0;
+        turn.sin().abs() > 0.5
+    };
+    let on = |e: &ecad_model::RouteEnd| at.iter().any(|(t, _, _)| *e == ecad_model::RouteEnd::Point(*t));
+    let flat = |v: Vec<f64>| v.iter().all(|y| (y - v[0]).abs() < 1e-6);
+    match d.routes_on(page).map(|r| &d.routes()[&r]).find(|r| r.ends.iter().any(on)) {
+        Some(r) => flat(r.points.iter().map(|p| p.y).collect()),
+        None => turned(),
+    }
+}
+
 /// The middle of symbol `rep`, from its connection points.
 fn middle(d: &Document, page: PageId, rep: RepresentationId) -> Pt {
     let at: Vec<Pt> =
@@ -139,17 +154,34 @@ fn middle(d: &Document, page: PageId, rep: RepresentationId) -> Pt {
     Pt::new(at.iter().map(|p| p.x).sum::<f64>() / n, at.iter().map(|p| p.y).sum::<f64>() / n)
 }
 
+/// The strips' tags on `page` that do not read across at their fixed place: left of the first terminal, or centred over it where
+/// its wires run level.
+fn misplaced(d: &Document, page: PageId) -> Vec<String> {
+    let mut out = Vec::new();
+    for t in texts(d, page).0 {
+        let (name, at) = (format!("{} at {:?}", ecad_electrical::devices::tags::tag_words(d, t.strip), t.at), middle(d, page, t.rep));
+        if t.upwards {
+            out.push(format!("{name} reads upwards"));
+        }
+        if level(d, page, t.rep) {
+            if t.at.0.y <= at.y || ((t.at.0.x + t.at.1.x) / 2.0 - at.x).abs() > 1e-6 {
+                out.push(format!("{name} is not centred over its first terminal"));
+            }
+        } else if t.at.1.x >= at.x {
+            out.push(format!("{name} is not left of its first terminal"));
+        }
+    }
+    out
+}
+
 /// What is wrong with the strips' tags on `page`: one line each.
 pub(super) fn faults(d: &Document, page: PageId) -> Vec<String> {
     let (tags, others) = texts(d, page);
     let lines = lines(d, page);
     let left_edge = ecad_model::document::sheet::Grid::of(d, page).frame_left();
-    let mut out = Vec::new();
+    let mut out = misplaced(d, page);
     for t in &tags {
         let name = format!("{} at {:?}", ecad_electrical::devices::tags::tag_words(d, t.strip), t.at);
-        if t.at.1.x >= middle(d, page, t.rep).x {
-            out.push(format!("{name} is not left of its first terminal"));
-        }
         if t.at.0.x < left_edge {
             out.push(format!("{name} is outside the frame"));
         }
@@ -173,9 +205,11 @@ fn tags_of(d: &Document, page: PageId, strip: DeviceId) -> Vec<Tag> {
     texts(d, page).0.into_iter().filter(|t| t.strip == strip).collect()
 }
 
-/// Rows and columns of terminals in awkward places: each strip's tag is left of its first terminal and clear.
+/// Rows and columns of terminals in awkward places: each strip's tag is at its fixed place, and one that something else is under
+/// there, or the frame's edge, is a row in Checks (docs/user/checks/pages.md, "Text prints over something else, or past the
+/// frame"), and no other.
 #[test]
-fn a_strips_tag_is_left_of_its_first_terminal_and_nothing_runs_through_it() {
+fn a_strips_tag_is_at_its_fixed_place_and_checks_lists_the_covered_ones() {
     let (_tmp, mut h, page) = demo_page();
     // Another circuit's wire just left of the first terminal.
     wires(&mut h, &[[80, 280, 80, 230], [86, 280, 86, 230], [92, 280, 92, 230], [98, 280, 98, 230]]);
@@ -205,10 +239,21 @@ fn a_strips_tag_is_left_of_its_first_terminal_and_nothing_runs_through_it() {
     for strip in [beside_a_wire, at_the_edge, second, column, fuses] {
         assert_eq!(tags_of(&d, page, strip).len(), 1, "one tag for one run");
     }
-    let found: Vec<String> = d.page_order().iter().flat_map(|p| faults(&d, *p)).collect();
-    assert!(found.is_empty(), "{} faults:\n{}", found.len(), found.join("\n"));
-    assert!(tags_of(&d, page, at_the_edge)[0].upwards, "no room beside the frame's edge: it reads upwards");
-    assert!(!tags_of(&d, page, column)[0].upwards, "room above the wire: it reads across");
+    let wrong: Vec<String> = d.page_order().iter().flat_map(|p| misplaced(&d, *p)).collect();
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+    let covered = faults(&d, page);
+    let said: Vec<String> = crate::checks::text_over::rows(&mut h).iter().filter(|r| r.page == Some(page)).map(|r| r.which()).collect();
+    for tag in texts(&d, page).0.iter().map(|t| ecad_electrical::devices::tags::tag_words(&d, t.strip)) {
+        let on = |v: &[String], then: &str| v.iter().any(|x| x.starts_with(&format!("{tag} {then}")));
+        assert_eq!(on(&covered, "at"), on(&said, "prints over"), "{tag}: {covered:#?} {said:#?}");
+    }
+    let tag = |s| ecad_electrical::devices::tags::tag_words(&d, s);
+    for s in [beside_a_wire, at_the_edge, second] {
+        assert!(said.iter().any(|x| x.starts_with(&tag(s))), "{} in {said:#?}", tag(s));
+    }
+    for s in [column, fuses] {
+        assert!(!said.iter().any(|x| x.starts_with(&tag(s))), "a tag over its terminals is off their wires: {said:#?}");
+    }
 }
 
 /// One circuit that passes a strip in two places, one below the other: both places show the strip's tag.
@@ -230,8 +275,11 @@ fn a_strips_tag_moved_by_hand_stays_where_it_was_put() {
     let (_tmp, mut h, page) = demo_page();
     wires(&mut h, &[[16, 280, 16, 230], [22, 280, 22, 230]]);
     let strip = terminals(&mut h, [14, 255], [24, 255], json!({}));
+    let rep = tags_of(&doc(&mut h), page, strip).remove(0).rep;
+    h.state_mut().cad.run("textplace", json!({"representation": rep, "rotation": 90})).unwrap();
     let d = doc(&mut h);
     let before = tags_of(&d, page, strip).remove(0);
+    assert!(before.upwards, "turned by hand");
     let by = Pt::new(40.0, -45.0);
     let (op, _) = ecad_electrical::styles::commands::text_places::dragged(&d, before.rep, ecad_electrical::devices::texts::TextOf::Tag, by, &LOOK)
         .unwrap()

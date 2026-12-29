@@ -302,17 +302,17 @@ impl Names<'_> {
             own.sort_by(|a, b| size(&b.1).total_cmp(&size(&a.1)));
             let Some((first, at)) = own.first().copied() else { continue };
             let Some((of, ..)) = pieces.get(first).and_then(part_of) else { continue };
-            if !own.iter().any(|(i, b)| self.on_box(*i, *b, name, TextKind::Tag, Tone::Ink, of, out)) {
+            if !own.iter().any(|(i, b)| self.on_box(*i, *b, name, TextKind::PanelTag, Tone::Ink, of, out)) {
                 beside.push((name, of, at, first));
             }
         }
         if beside.is_empty() {
             return;
         }
-        let height = self.draw.style(TextKind::Tag).height;
+        let height = self.draw.style(TextKind::PanelTag).height;
         let pen = Pen { l: self.l, draw: self.draw, on: self.on, of: PanelObject::Depth(EnclosureId(0), from), out: &mut Vec::new() };
         let asked: Vec<Wanted> =
-            beside.iter().map(|(name, _, to, _)| Wanted { to: *to, forms: vec![(pen.wide(name, TextKind::Tag), height)] }).collect();
+            beside.iter().map(|(name, _, to, _)| Wanted { to: *to, forms: vec![(pen.wide(name, TextKind::PanelTag), height)] }).collect();
         let around = Around {
             devices: boxes.iter().map(|(_, b)| *b).collect(),
             texts: self.written.clone(),
@@ -325,11 +325,11 @@ impl Names<'_> {
             let Some(p) = place else {
                 // No place anywhere: turned up over it.
                 let over = Pt::new((to.0.x + to.1.x) / 2.0, to.1.y + self.l.paper(1.0));
-                pen.text_at(over, name, TextKind::Tag, HAlign::Left, VAlign::Middle, UPWARDS, Tone::Ink);
+                pen.text_at(over, name, TextKind::PanelTag, HAlign::Left, VAlign::Middle, UPWARDS, Tone::Ink);
                 continue;
             };
             let middle = Pt::new((p.area.0.x + p.area.1.x) / 2.0, (p.area.0.y + p.area.1.y) / 2.0);
-            pen.text_at(middle, name, TextKind::Tag, HAlign::Center, VAlign::Middle, 0.0, Tone::Ink);
+            pen.text_at(middle, name, TextKind::PanelTag, HAlign::Center, VAlign::Middle, 0.0, Tone::Ink);
             // On the outline, where that lies within its box.
             let front = Front { outline: self.rim(*i, *to), ..Front::default() };
             let end = front.edge_at(p.leader.1.x, p.leader.1.y).unwrap_or(p.leader.1);

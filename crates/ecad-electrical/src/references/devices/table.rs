@@ -366,7 +366,7 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
     let k = unit(doc);
     let pts = connection_point_points(doc, dev.component, r);
     let vertical = match crate::devices::tags::rep_definition(doc, r) {
-        Some((_, pl)) if r.form == Form::Symbol => crate::devices::texts::vertical(&pl),
+        Some((def, pl)) if r.form == Form::Symbol => !crate::devices::texts::lies_level(doc, dev.component, r, def, &pl),
         _ => {
             let xs: Vec<f64> = pts.iter().map(|(_, p)| p.x).collect();
             xs.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-6)

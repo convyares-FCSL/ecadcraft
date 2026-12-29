@@ -80,12 +80,14 @@ pub enum TextKind {
     TerminalText,
     /// A cable's length drawn beside its text cable (`LEN = 5m`).
     CableLength,
+    /// A device's tag on a panel layout and on a PLC sheet, smaller than beside a symbol.
+    PanelTag,
 }
 }
 
 impl TextKind {
     /// Every kind, in the order of the style table.
-    pub const ALL: [TextKind; 26] = [
+    pub const ALL: [TextKind; 27] = [
         TextKind::Tag,
         TextKind::PointLabel,
         TextKind::Description,
@@ -112,6 +114,7 @@ impl TextKind {
         TextKind::ChannelNumber,
         TextKind::TerminalText,
         TextKind::CableLength,
+        TextKind::PanelTag,
     ];
 
     /// The built-in text style of this kind: its key word.
@@ -145,6 +148,7 @@ impl TextKind {
             TextKind::ChannelNumber => "channel numbers",
             TextKind::TerminalText => "terminal text",
             TextKind::CableLength => "cable lengths",
+            TextKind::PanelTag => "tags on panels and PLC sheets",
             TextKind::TableHeader => "table headers",
             k => k.word(),
         }

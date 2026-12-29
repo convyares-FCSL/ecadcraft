@@ -31,6 +31,7 @@
 "text.channel_number.style" = "channel_number"
 "text.terminal_text.style" = "terminal_text"
 "text.cable_length.style" = "cable_length"
+"text.panel_tag.style" = "panel_tag"
 "location.style" = "box"
 "print.frame.style" = "sheet"
 

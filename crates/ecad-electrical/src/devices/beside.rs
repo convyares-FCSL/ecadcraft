@@ -2,8 +2,8 @@
 //! part number, then the location and function.
 //!
 //! # Semantics
-//! - The places are fixed: left of an upright symbol, from its top down; above a level one; where a person moved them. They
-//!   never move, change side or drop a line to make room. A text that prints over another is a row in Checks.
+//! - The places are fixed: left of a symbol whose wires run up and down, from its top down; above one whose wires run level, so
+//!   that no text lies on its own wire; where a person moved them. They never move, change side or drop a line to make room. A text that prints over another is a row in Checks.
 //! - What a symbol starts with is its [`TextSet`]; a tick on the symbol, its device, its page or the project comes first.
 //! - The line of the coil's place is drawn as a reference ([`crate::references::devices::table::contact_text`]); here it
 //!   only takes its room.
@@ -179,16 +179,20 @@ pub(crate) fn stand(
     let sized: Vec<&Line> = lines.iter().filter(|l| l.shown || !any).collect();
     let pitch = pitch(doc);
     let h = sized.iter().map(|l| pitch * l.height).sum::<f64>() - sized.last().map_or(0.0, |l| (pitch - 1.0) * l.height);
+    let (level, top) = match r.subject {
+        Subject::Device(c) => (lies_level(doc, c, r, def, pl), above_labels(doc, c, r, hi.y, m)),
+        _ => (!vertical(pl), hi.y),
+    };
     let (at, halign, valign) = match mine.place {
         Some(place) if mine.stored => text_place::placed(place, pl, lo, hi, gap)?,
         // A strip's: the tag is level with its terminal, and the other lines hang from it.
-        Some(ecad_model::Place::Anchor(side)) => {
+        Some(ecad_model::Place::Anchor(side)) if !level => {
             let (at, ha, va) = text_place::beside(lo, hi, side, gap);
             let first = sized.first().map_or(0.0, |l| l.height);
             if va == VAlign::Middle && mine.rotation.is_upright() { (Pt::new(at.x, at.y + first / 2.0), ha, VAlign::Top) } else { (at, ha, va) }
         }
-        _ if vertical(pl) => (Pt::new(lo.x - gap, hi.y), HAlign::Right, VAlign::Top),
-        _ => (Pt::new((lo.x + hi.x) / 2.0, hi.y + gap), HAlign::Center, VAlign::Bottom),
+        _ if !level => (Pt::new(lo.x - gap, hi.y), HAlign::Right, VAlign::Top),
+        _ => (Pt::new((lo.x + hi.x) / 2.0, top + gap), HAlign::Center, VAlign::Bottom),
     };
     let turn = mine.rotation;
     // A turned block's box on the page: its lines side by side, as tall as its longest line.
