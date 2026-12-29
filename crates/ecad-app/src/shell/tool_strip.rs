@@ -184,6 +184,7 @@ pub struct ToolStrip {
     pub(crate) box_read: Option<crate::shell::box_card::Read>,
     /// Add Reference's boxes in the tool card.
     pub(crate) reference: crate::shell::reference_card::Boxes,
+    pub(crate) arrows: crate::shell::arrow_tiles::Arrows,
     pub intent_text: String,
     /// What is kept of placing a symbol between frames.
     pub placing: crate::shell::placing::State,

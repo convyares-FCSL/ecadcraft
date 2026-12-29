@@ -1192,7 +1192,7 @@ pub fn second_landing(doc: &Document, t: ecad_model::ConnectionPointId) -> Optio
 
 // ---------------------------------------------------------------- an arrow's symbol
 
-/// A symbol a continuation arrow can be drawn with: a built-in starter or a project symbol of the type Reference arrows (a
+/// A symbol a continuation arrow can be drawn with: a built-in starter or a project symbol of the type References (a
 /// definition with the arrow's two points: its tail at the origin and its tip on the negative y axis, two places to land one point).
 #[derive(Debug, Clone, Copy)]
 pub enum ArrowSymbol {
@@ -1212,7 +1212,7 @@ pub const OPEN_HEAD: &str = "continuation_open";
 /// The way it falls short, in words.
 pub fn check_arrow_definition(def: &ecad_model::Definition) -> Result<(), CmdError> {
     if def.defaults.family != Some(ecad_model::SymbolFamily::References) {
-        return Err(CmdError::refused(format!("{} is no reference arrow's symbol: its type is not Reference arrows.", def.name)));
+        return Err(CmdError::refused(format!("{} is no reference arrow's symbol: its type is not References.", def.name)));
     }
     check_arrow_points(&def.connection_points)
 }
@@ -1258,15 +1258,37 @@ pub fn arrow_symbol(doc: &Document, key: &str) -> Result<ArrowSymbol, CmdError> 
     }
     let v = crate::symbols::project::project_by_key(doc, key).ok_or_else(|| {
         CmdError::refused(format!(
-            "`{key}` is no reference arrow's symbol: use continuation, continuation_open, continuation_filled, continuation_hexagon or a project symbol of the type Reference arrows."
+            "`{key}` is no reference arrow's symbol: use continuation, continuation_open, continuation_filled, continuation_hexagon or a project symbol of the type References."
         ))
     })?;
     check_arrow_definition(v.def)?;
     Ok(ArrowSymbol::Project(v.id))
 }
 
+/// The word or key that picks what `def` draws: a built-in arrow's word, or a project symbol's key.
+fn picked_by(def: &ecad_model::Definition) -> Option<String> {
+    match crate::symbols::catalogue::of_definition(def) {
+        Some(s) => built_in_arrows().find(|(_, k)| *k == s.key).map(|(word, _)| word.to_string()),
+        None => def.defaults.key.as_ref().map(|k| k.as_str().to_string()),
+    }
+}
+
+/// The word or key of the symbol new arrows are drawn with where `asked` says nothing, or names a symbol there is no more: the
+/// project's choice.
+pub fn symbol_or_projects(doc: &Document, asked: Option<&str>) -> String {
+    let symbol = asked.and_then(|k| arrow_symbol(doc, k).ok()).or_else(|| arrow_symbol(doc, PROJECT_CHOICE).ok());
+    let def = symbol.and_then(|s| arrow_definition(doc, s).ok());
+    def.and_then(picked_by).unwrap_or_else(|| OPEN_HEAD.to_string())
+}
+
+/// The word or key of the symbol arrow `aid` is drawn with.
+pub fn symbol_of(doc: &Document, aid: AidId) -> Option<String> {
+    let (_, r) = doc.representations_of(Subject::Aid(aid)).find(|(_, r)| r.form == Form::Symbol)?;
+    picked_by(crate::devices::tags::rep_definition(doc, r)?.0)
+}
+
 /// The built-in arrows, each with the word that picks it.
-fn built_in_arrows() -> impl Iterator<Item = (&'static str, crate::symbols::StarterKey)> {
+pub fn built_in_arrows() -> impl Iterator<Item = (&'static str, crate::symbols::StarterKey)> {
     let arrows = crate::symbols::catalogue::STARTERS.iter().map(|s| s.key).filter(|k| k.is_continuation());
     // The open one's own key stands for the project's choice.
     arrows.map(|k| (if k == crate::symbols::StarterKey::Continuation { OPEN_HEAD } else { ecad_model::Word::word(k) }, k))

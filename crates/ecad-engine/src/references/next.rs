@@ -1,7 +1,8 @@
 //! What Add Reference makes next: two ends joined or one alone, which way one goes, what the end is for, and the first end
 //! while its other one is chosen.
 //!
-//! The choice is a session default of the project, one end To elsewhere until it is changed: the tool reads it at each step and the window's card changes it. The
+//! The choice is a session default of the project, one end To elsewhere drawn with the project's arrow until it is changed: the tool reads it
+//! at each step and the window's card changes it. The
 //! first end is the running tool's. Showing another page ends a tool, so the window asks for it to be kept
 //! ([`Choice::keep_first`]) and starts the tool again there; started any other way, it begins with none.
 //! An agent's `addreference` names everything itself and never reads it.
@@ -17,6 +18,8 @@ pub struct Choice {
     pub one: bool,
     /// Which way an end made alone goes.
     pub direction: ReferenceDirection,
+    /// The symbol a wire's arrow is drawn with, by its word or key; `None`: the project's choice.
+    pub symbol: Option<String>,
     /// What the end placed next is for (`TO PSU`); taken with it.
     pub description: String,
     /// The first end, while its other one is chosen.
@@ -55,11 +58,16 @@ pub enum FirstEnd {
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { one: true, direction: ReferenceDirection::To, description: String::new(), first: None, selected: false, kept: false }
+        Choice { one: true, direction: ReferenceDirection::To, symbol: None, description: String::new(), first: None, selected: false, kept: false }
     }
 }
 
 impl Choice {
+    /// The word or key of the symbol an arrow placed now is drawn with. One chosen that is in the project no more leaves the project's choice.
+    pub fn symbol_in(&self, doc: &Document) -> String {
+        ecad_electrical::continuations::symbol_or_projects(doc, self.symbol.as_deref())
+    }
+
     /// Keeps the first end over the next start of the tool. Whether there is one.
     pub fn keep_first(&mut self) -> bool {
         self.kept = self.first.is_some();

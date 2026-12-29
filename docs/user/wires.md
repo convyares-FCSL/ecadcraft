@@ -206,7 +206,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   along its wire). Where the reference would leave the sheet's frame there, it stands beside the arrow and its wire, on the side
   that is freer.
   An arrow is drawn with a symbol: the built-in `continuation` (open), `continuation_filled` or `continuation_hexagon`, or a
-  project symbol of the type Reference arrows with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it;
+  project symbol of the type References with the arrow's two points (`1`, the tail, at the origin; `2`, the tip, straight below it;
   [References](references.md#the-arrows-symbol)). The
   project setting `continuation.symbol` names the one new arrows use (default `continuation`).
   Right-click the arrow or its reference and choose **Arrow head** to change that one; it keeps its pairing, name and landing.

@@ -517,7 +517,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     let c = match r.subject {
         Subject::Device(c) => c,
         Subject::Aid(a) => return Some(arrow_row(doc, item, rid, r.page, a, old_id, old, new)),
-        _ => return None,
+        Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) => return None,
     };
     let placement = match &doc.items().get(&item)?.kind {
         ItemKind::Symbol(s) => s.placement,

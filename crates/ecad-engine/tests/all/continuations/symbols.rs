@@ -118,3 +118,22 @@ fn a_place_beside_an_arrow_is_coloured_as_every_place_and_a_waiting_end_is_not()
     assert!(of(joined).place && of(joined).aci.is_none());
     assert!(!of(waits).place && of(waits).aci == Some(ecad_electrical::references::cables::ORPHAN_ACI));
 }
+
+/// Asked for, the symbol is that of the arrow and of its other end; left out it is the project's. A cable's end has none.
+#[test]
+fn a_reference_is_made_with_the_symbol_asked_for() {
+    let mut h = H::new(57_005);
+    h.run("setdefault", json!({"key": "continuation.symbol", "value": "continuation_filled"})).unwrap();
+    let both = json!({"direction": "to", "at": [0, 0], "symbol": "continuation_hexagon", "other": {"at": [90, 40]}});
+    let v = h.run("addreference", both).unwrap();
+    let (one, plain): (AidId, _) = (id(&v, "arrow"), h.run("addreference", json!({"direction": "to", "at": [0, 80]})).unwrap());
+    let doc = h.doc();
+    for aid in [one, doc.linked_arrow(one).unwrap()] {
+        assert_eq!(continuations::symbol_of(&doc, aid).as_deref(), Some("continuation_hexagon"));
+    }
+    assert_eq!(continuations::symbol_of(&doc, id(&plain, "arrow")).as_deref(), Some("continuation_filled"));
+    let e = h.run("addreference", json!({"direction": "to", "at": [0, 120], "symbol": "coil"})).unwrap_err().to_string();
+    assert!(e.contains("no reference arrow's symbol"), "{e}");
+    let e = h.run("addreference", json!({"cable": one.hex(), "direction": "to", "at": [0, 120], "symbol": "continuation_open"}));
+    assert!(e.unwrap_err().to_string().contains("of a wire's reference"));
+}

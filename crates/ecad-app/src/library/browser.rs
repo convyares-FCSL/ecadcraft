@@ -33,6 +33,7 @@ const PREVIEW_H: f32 = 170.0;
 pub(crate) const BROWSER: &str = "library.browser";
 pub const NEW: &str = "library.browser.new";
 pub const SEARCH: &str = "library.browser.search";
+pub const RETURN: &str = "library.browser.return";
 pub const PLACE: &str = "library.browser.place";
 pub(crate) const RESUME: &str = "library.browser.resume";
 pub(crate) const FORGET: &str = "library.browser.forget";
@@ -129,6 +130,8 @@ pub struct Browser {
     /// After Save: "Placed next: `<name>`" with its Place button.
     pub placed_next: Option<String>,
     pub collapsed: BTreeSet<u8>,
+    /// The tool that waits on the page meanwhile, by its name: a button goes back to it.
+    pub waits: Option<String>,
 }
 
 /// One tile's data, read from the project before drawing.
@@ -285,6 +288,8 @@ pub enum Act {
     Edit(Tile),
     Resume(u64),
     Forget(u64),
+    /// Back to the page and the tool that waits there.
+    Return,
 }
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
@@ -375,6 +380,15 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     ui.scope_builder(egui::UiBuilder::new().max_rect(filters.shrink2(vec2(space::M, space::XS))), |ui| {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
+            if let Some(tool) = &b.waits {
+                let words = tr!("library.browser.back_to_tool", tool = tool.clone());
+                let r = ui.add(ecad_widgets::prim::Button::new(&words).kind(ecad_widgets::prim::Kind::Primary).small());
+                ecad_widgets::prim::author_id(&r, RETURN);
+                if r.clicked() {
+                    acts.push(Act::Return);
+                }
+                ui.add_space(space::M);
+            }
             let search = ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, tr!("shell.placing.search_symbols"))
                 .placeholder(tr!("library.browser.find_a_symbol_by_name_tag"))
                 .width(SEARCH_W)

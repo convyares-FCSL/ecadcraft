@@ -239,11 +239,15 @@ impl App {
             return r.map_err(AppError::refused);
         }
         // A reference arrow needs its To or From and its link, which Add reference asks for.
-        if let crate::library::search::Pick::Symbol(k) = &pick
-            && k.is_continuation()
-        {
-            self.command.focus_drawing = true;
-            return self.start_command("addreference");
+        let arrow = match &pick {
+            crate::library::search::Pick::Symbol(k) if k.is_continuation() => {
+                ecad_electrical::continuations::built_in_arrows().find(|(_, a)| a == k).map(|(word, _)| word.to_string())
+            }
+            crate::library::search::Pick::Project(k) => self.arrow_symbols().iter().find(|a| a.key.eq_ignore_ascii_case(k)).map(|a| a.key.clone()),
+            _ => None,
+        };
+        if let Some(key) = arrow {
+            return self.start_reference_with(key);
         }
         let text = match pick {
             crate::library::search::Pick::Symbol(k) => k.to_string(),

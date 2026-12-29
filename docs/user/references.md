@@ -163,6 +163,11 @@ The first end leaves its page (**To**) and the other arrives (**From**).
 **Description.** What the end is for, such as `TO PSU`: type it in the card before you click that end. It stands in front of the arrow, or past
 the flag of a cable. Each end has its own.
 
+**Symbol.** The pictures in the card are the arrows you can use: open, filled, hexagon and the project's own. The card starts on the
+project's arrow; the one you click is used for every end you place from then on. The button after them opens the one chosen in the
+Library, to look at it or [change it](#the-arrows-symbol). **Back to Add reference** there, or any way back to a page, goes on with the tool
+as you left it. A cable's end is a flag and has no arrow.
+
 **Two potentials.** Where the two wires carry different potentials, ECAD says which before it joins them, and joins them if you say **Yes**:
 they are one net then.
 
@@ -176,7 +181,8 @@ cable's tag to take the cable.
 **Go to reference** is the way across: click a reference, of a wire or of a cable, and its other end is shown. Where there are
 several, it lists them. It stands in the panels of **Wire** and **Cable** and on a reference's wheel.
 
-**In Properties** a reference shows its **Direction**, To or From, its **Description** and what it is **Linked to**. All can be changed there:
+**In Properties** a reference shows its **Direction**, To or From, its **Description** and what it is **Linked to**, and a wire's also its
+**Symbol**. All can be changed there:
 
 - Turning a wire's reference turns its arrow, and the wire stays where it is. Turning a cable's end turns the end it is linked to
   as well, as one of the two leaves and the other arrives.
@@ -227,7 +233,7 @@ the arrow or the thing it meets. To hide the number, see [Show and hide text](st
 - Place one with [**Add reference**](#add-a-reference). To points away from the wire, From points into it.
 - An arrow is a drawing aid, not a device: it has no tag and is not in the device list, the BOM or
   numbering.
-- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption**, **Description**, **Linked to** and
+- Selecting an arrow shows the **Reference** section in Properties: **Name**, **Direction**, **Caption**, **Symbol**, **Description**, **Linked to** and
   **Other ends**, each other end with a **Go to** button.
 - **Go to the other end** on the reference's wheel opens the first other end; again, the next. **Edit name** at the
   top of the wheel asks for its name in a small box, **Preview** shows the other end's page read-only, **Show row** opens Wiring ▸
@@ -247,7 +253,7 @@ caption**.
 An arrow is drawn with a symbol of the library. Three are built in: **open**, **filled** and **hexagon**, a flag with the description
 inside it. The project's setting says which one new arrows take (Settings ▸ **References and contacts**).
 
-To make your own, open **Library ▸ Symbols**, find the one nearest to it under the type **Reference arrows** and edit it: a built-in one
+To make your own, open **Library ▸ Symbols**, find the one nearest to it under **References** and edit it: a built-in one
 is saved to the project as a copy. In the [symbol builder](library.md#draw-a-new-symbol) it has:
 
 - two connection points: `1`, where the wire lands on an arrow that leaves (**To**), and `2`, the tip, where it lands on one that arrives (**From**);
@@ -317,6 +323,7 @@ addreference {"direction": "to", "at": [x, y], "description": "TO PSU"}
 addreference {"direction": "from", "at": [x, y], "link": "<reference id>"}
 addreference {"direction": "to", "at": [x, y], "other": {"page": "<page id>", "at": [x, y], "description": "FROM PLC"}}
 addreference {"name": "24V", "direction": "to", "at": [x, y]}
+addreference {"direction": "to", "at": [x, y], "symbol": "continuation_hexagon"}
 setprop {"reference": "<id>", "key": "direction", "value": "from"}
 setprop {"reference": "<id>", "key": "link", "value": "none"}
 setprop {"aids": ["<aid>"], "key": "direction", "value": "from"}
@@ -324,7 +331,8 @@ setprop {"aids": ["<aid>"], "key": "link", "value": "<reference id>"}
 setprop {"aids": ["<aid>"], "key": "description", "value": "TO PSU"}
 ```
 
-With no `cable` it is a wire's. `other` makes both ends in one step and links them; `page` is the active page when left out. Of a cable, `link` can be
+With no `cable` it is a wire's. `symbol` is `continuation_open`, `continuation_filled`, `continuation_hexagon` or a project symbol's key, and the
+project's arrow when left out. `other` makes both ends in one step and links them; `page` is the active page when left out. Of a cable, `link` can be
 `auto`, the end that waits; it is refused when none does. Joining two potentials is said in `messages`, not refused.
 
 **Cables across pages**

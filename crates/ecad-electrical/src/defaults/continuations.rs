@@ -29,7 +29,7 @@ pub(crate) static CAPTION_GAP: Entry =
 pub(crate) static CAPTION_TICK: Entry = entry("continuation.caption.tick", "Caption bracket end tick", Kind::Length { min: 0.0, max: 10.0 });
 
 /// The symbol new continuation arrows are drawn with: a starter key (`continuation` open head,
-/// `continuation_filled`, `continuation_hexagon`) or the key of a project symbol of the type Reference arrows.
+/// `continuation_filled`, `continuation_hexagon`) or the key of a project symbol of the type References.
 pub(crate) static SYMBOL: Entry = entry("continuation.symbol", "Symbol of new reference arrows", Kind::Text { max_chars: 64 });
 
 /// Every entry of this file, in the order `defaults` lists them.

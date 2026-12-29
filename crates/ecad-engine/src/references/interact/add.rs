@@ -104,6 +104,14 @@ fn choose_next<T>(s: &mut Session, f: impl FnOnce(&mut Choice) -> T) -> R<T> {
     crate::commands::on_any_page(s, |p, _| Ok(f(&mut p.defaults.reference)))
 }
 
+/// The symbol chosen for a wire's arrow, as `addreference` takes it; a cable's end has none.
+fn symbol(s: &Session, cable: Option<CableId>) -> Option<String> {
+    if cable.is_some() {
+        return None;
+    }
+    read(s, |p, _| Ok(p.defaults.reference.symbol_in(p.ledger.document()))).ok()
+}
+
 /// The arrow or cable end that waits and was clicked.
 fn waits_at(doc: &Document, m: Mapped) -> Option<RepresentationId> {
     let Mapped::Item(i) = m else { return None };
@@ -465,6 +473,7 @@ impl Add {
         let made = |at: Pt, page: Option<PageId>, direction, description| AddReferenceParams {
             page,
             description,
+            symbol: symbol(s, first.cable),
             ..AddReferenceParams::new(first.cable, direction, at)
         };
         let lines = match (first.end, second) {
@@ -513,6 +522,7 @@ impl Add {
         let params = AddReferenceParams {
             page: Some(first.page),
             description: text_of(first.description.clone()),
+            symbol: symbol(s, first.cable),
             ..AddReferenceParams::new(first.cable, first.direction, at)
         };
         for l in commit_of::<Addreference>(s, &params)?.messages {
@@ -626,7 +636,8 @@ impl Add {
             _ => return Ok(Step::Continue),
         };
         let description = text_of(choice(s).description);
-        let params = AddReferenceParams { name, link, toward: toward.map(Point), description, ..AddReferenceParams::new(cable, direction, at) };
+        let (toward, symbol) = (toward.map(Point), symbol(s, cable));
+        let params = AddReferenceParams { name, link, toward, description, symbol, ..AddReferenceParams::new(cable, direction, at) };
         // The place is asked again when this one is refused.
         self.at = None;
         let r = commit_of::<Addreference>(s, &params)?;
@@ -789,7 +800,7 @@ fn say_list(s: &mut Session, lines: Vec<String>) {
 fn arrow_at(s: &Session, direction: ReferenceDirection, at: Pt) -> Vec<EntityKind> {
     read(s, |p, page| {
         let doc = p.ledger.document();
-        let symbol = ecad_electrical::continuations::arrow_symbol(doc, ecad_electrical::continuations::PROJECT_CHOICE)?;
+        let symbol = ecad_electrical::continuations::arrow_symbol(doc, &p.defaults.reference.symbol_in(doc))?;
         let place = arrow_place(doc, page, symbol, direction, at, None)?;
         let def = ecad_electrical::continuations::arrow_definition(doc, symbol)?;
         let shapes = def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &place));

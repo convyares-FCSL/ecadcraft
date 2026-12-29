@@ -26,6 +26,7 @@
 //! and the per-project page views persist in eframe's storage ([`state`]).
 
 pub mod app;
+pub(crate) mod arrow_tiles;
 pub(crate) mod bar;
 pub mod box_card;
 pub mod cards;
@@ -506,6 +507,10 @@ impl App {
             self.end_command();
         }
         self.enter_workspace();
+        // Add Reference left for its arrow in the Library goes on, back on a page.
+        if w != Workspace::Library && self.leave_arrow_symbol() && own_kind(w).is_some() {
+            self.resume_reference(true);
+        }
     }
 
     /// End the running command, as Esc ends it. It runs on the page the person has left: waiting there unseen it would refuse
