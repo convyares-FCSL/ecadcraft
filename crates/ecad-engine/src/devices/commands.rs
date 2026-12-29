@@ -534,6 +534,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     not_used: false,
                     heading: None,
                     seat: None,
+                    test_pulse: None,
                     role: None,
                 },
             });

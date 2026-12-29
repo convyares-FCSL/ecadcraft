@@ -25,6 +25,8 @@
 //!   BOM's own group for them; a part somebody else buys is left out of the BOM. `on_bom` is the choice made on the line
 //!   ([`OnBom`]); blank, what the thing is says it (a rail, a trunking run and a busbar are consumables, a cable is listed
 //!   as its type and the BOM's setup say, anything else is listed).
+//! - `wire_sizes` is the range of wire sizes a part's own terminals take, as its datasheet gives it. It belongs to the part,
+//!   so it goes with the part number as the supplier part number does. Blank says nothing, and nothing asks for it.
 //! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
 //!   pieces. It means nothing for a part counted in pieces.
 //! - A device's main part and its accessories may bring contacts ([`PartLine::contacts`]): what one piece has. The device
@@ -42,6 +44,7 @@ use crate::objects::bom::PackSizes;
 use crate::objects::devices::{ContactSet, PartText};
 use crate::objects::loose_part::{ItemUnit, MAX_QTY_MILLI, Qty};
 use crate::objects::styles::StyleRef;
+use crate::objects::wire_range::WireRange;
 
 /// The most characters a part's description has: room for a full catalogue description.
 pub const MAX_PART_DESCRIPTION: usize = 255;
@@ -99,6 +102,9 @@ pub struct PartLine {
     /// The contacts one piece of it has (a contactor's own, an auxiliary contact block's).
     #[serde(default, skip_serializing_if = "ContactSet::is_empty")]
     pub contacts: ContactSet,
+    /// The sizes of wire it takes: a terminal's clamp, a ferrule, a device's own terminals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire_sizes: Option<WireRange>,
 }
 
 crate::word_enum! {
@@ -124,6 +130,8 @@ pub const STOCK_LENGTH: &str = "Stock length";
 pub const DATASHEET: &str = "Datasheet";
 /// What the web address of the company's own place for a part is called (an English key; docs/reference/fields.md).
 pub const LINK: &str = "Link";
+/// What the sizes of wire a part takes are called (an English key; docs/reference/fields.md).
+pub const WIRE_SIZES: &str = "Wire sizes it takes";
 /// What the contacts a part has are called (an English key; docs/reference/fields.md).
 pub const CONTACTS: &str = "Contacts";
 
@@ -202,6 +210,7 @@ impl PartLine {
             "on_bom" => self.on_bom.map(|on| on.word().to_string()),
             "stock_length" => self.stock_length.map(|l| l.to_string()),
             "contacts" => (!self.contacts.is_empty()).then(|| self.contacts.to_string()),
+            "wire_sizes" => self.wire_sizes.map(|r| r.to_string()),
             _ => None,
         }
     }
@@ -267,6 +276,7 @@ impl PartLine {
             on_bom: self.on_bom.or(default.on_bom),
             stock_length: self.stock_length.or(named.stock_length),
             contacts: if self.contacts.is_empty() { named.contacts.clone() } else { self.contacts.clone() },
+            wire_sizes: self.wire_sizes.or(named.wire_sizes),
         }
     }
 
@@ -291,6 +301,7 @@ impl PartLine {
             PartField::PackSize => !self.pack_size.is_empty(),
             PartField::OnBom => self.on_bom.is_some(),
             PartField::StockLength => self.stock_length.is_some(),
+            PartField::WireSizes => self.wire_sizes.is_some(),
         }
     }
 
@@ -341,6 +352,7 @@ crate::word_enum! {
         PackSize,
         OnBom,
         StockLength,
+        WireSizes,
     }
 }
 
@@ -360,6 +372,7 @@ impl PartField {
             PartField::PackSize => "Pack size",
             PartField::OnBom => INCLUDE,
             PartField::StockLength => STOCK_LENGTH,
+            PartField::WireSizes => WIRE_SIZES,
         }
     }
 }

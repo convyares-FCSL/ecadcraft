@@ -1,0 +1,89 @@
+# Wires: what a wire type and a potential each hold
+
+The rule for what is stored of a wire, which value wins, and what reads which figure. How to use it is in the
+[wires guide](../user/wires.md) and [Styles](../user/styles.md); the stored fields are in the
+[field reference](../reference/fields.md).
+
+**Built so far:** the fields. A wire still takes its type, colour and size from the wire type that names its potential, and
+the figures from that type; "Which one wins" and "What reads which figure" below are the rule the next steps build
+(on the [roadmap](../roadmap.md)).
+
+## In five lines
+
+- A **potential** is the net: L1, N, PE, 24V. It says what the wire is connected to, and which wire is normally used for it.
+- A **wire type** is the wire on the reel: one insulation, in many sizes, each size in several colours.
+- The **size** is where the figures are: amps, resistance, diameter, weight, copper. Each is kept once, whatever the colour.
+- The **colour** is for the wireman. No calculation reads it. With the size it decides which part number is bought.
+- A **wire** takes its type, colour and size from its potential, each on its own, unless one is changed by hand.
+
+## Which one wins
+
+| | First | Then | Then |
+| --- | --- | --- | --- |
+| **Wire:** type, colour, size, each on its own | By hand on the wire | Its potential's | Blank |
+| **Wire past a breaker, fuse or contact, with no potential** | By hand on the wire | That of the potential that feeds it, shown `from L1, which feeds it` | Blank; blank too where two feed it |
+| **Cable core:** colour, size | By hand on the core | The cable's own cores (`4G2.5`), for the size | Its cable type's |
+| **Look of the line:** thickness, dashes, black or colour, label rule | The potential's, each part on its own | The wire type's | The project's |
+| **Number** | Typed by hand | The numbering run, with the potential's prefix | None |
+
+- A core never takes a type, colour or size from a potential. It does take the potential's supply and kind.
+- ECAD never makes a wire thicker by itself. If the load needs more, Checks says so and offers the size. A size by hand below
+  the potential's smallest is kept, with a row in Checks.
+- When a potential's type, colour or size changes, every wire of it follows but the values set by hand. The person is asked
+  first, with how many wires change; a command asks nothing.
+- `14 AWG` and `2.5 mm²` are different wires (14 AWG is 2.08 mm²). Each has a line and figures of its own.
+
+## The kinds of potential
+
+| Kind | In a circuit |
+| --- | --- |
+| Phase, DC +, DC −, Control, Safety | Feed loads. Whether one is AC or DC is its supply's to say |
+| Neutral, DC 0 V | Carry the current back |
+| Earth | Is earth |
+| Signal | In no load list and no volt drop, never a source |
+
+- The volts of a DC − are signed, against the return.
+- A PEN is an earth that follows the incoming supply. It is earth and carries the current back.
+- The stored order of the potentials is the phase order. A list sorted on screen never changes it.
+- A potential with volts but no **Fed by** is no source where something drawn leads to it, such as 24 V behind a safety relay.
+
+## What reads which figure
+
+| Figure | Read by |
+| --- | --- |
+| Amps of the size, the temperature they are for, highest temperature | The wire against its breaker and its load. Peak amps are shown and never used: the check says there are no continuous amps |
+| Resistance of the size | Volt drop |
+| Size | The smallest-size check; which ferrule is bought; whether the terminal and the ferrule take it |
+| Colour with size | Wire list, labels, BOM: which part number |
+| The potential's supply and kind | Volt drop, loads, shorts, motor and coil voltage |
+| The potential's protected at | What the wires before the first breaker must stand |
+| Diameter, weight, copper | Nothing yet: trunking fill and the purchase list will |
+
+- A wire of a size its type has no line for has blank figures, and the missing one is named.
+- A blank rating temperature, highest temperature or conductor class gives no result, and the blank is named. Nothing is
+  assumed for a wire.
+- The rating table is for cables, and for grouping and temperature factors.
+
+*An example with made-up figures.* `24V` has a panel wire in dark blue, 0.5 mm², whose line says 10 A continuous at 30 °C and
+40 Ω/km. In a panel at 40 °C, with a temperature factor of 0.9 and a bundling factor of 0.8, it carries 10 × 0.9 × 0.8 = 7.2 A. One
+wire set to 0.75 mm² by hand still has its type and colour from `24V`, and its figures from the line of 0.75 mm².
+
+## Test pulses
+
+A safety relay or a safety output sends a pulse down each channel, so that it sees when two channels touch. A connection
+point and a PLC channel have one optional field: **gives** or **expects**, the pulse's name, and the device it comes from (blank:
+its own). `T1` of `-K3` and `T1` of `-K5` are two pulses. It is said by a person and never guessed from a label.
+
+A safety potential may have a pulse of its own, for a net whose output is not drawn. Where an output that gives one is
+drawn on the net, the net's pulse is that one and the potential's own is not read; the two differing is for Checks to say.
+Blank is nothing said: no result, and no row.
+
+## Why
+
+- **One type for a wire in many sizes** is how a maker sells it, and a figure typed once is right in one place. A type for each size
+  and colour repeated the insulation, the temperature and the maker, and a wire set to another size was checked with the
+  wrong amps.
+- **The potential names the wire, not the other way round.** A potential has one normal wire. Named from the wire type, two types
+  could claim one potential, and one type could serve only one.
+- **Wires follow their potential** and store only what was set by hand, so a change is made once and nothing is kept twice.
+  An issued revision keeps what it had.

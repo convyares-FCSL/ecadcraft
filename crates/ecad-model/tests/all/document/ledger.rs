@@ -63,6 +63,7 @@ fn every_op_inverts_to_the_previous_state() {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         },
@@ -78,6 +79,7 @@ fn every_op_inverts_to_the_previous_state() {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         },
@@ -185,6 +187,7 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     };
     let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, terminal_block2);

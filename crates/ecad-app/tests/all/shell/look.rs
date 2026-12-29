@@ -806,7 +806,7 @@ fn look_check_report_pages() {
 fn look_check_symbol_library() {
     use ecad_app::shell::state::LeftTab;
     use ecad_app::shell::symbol_library::Heading;
-    use ecad_electrical::symbols::groups::SymbolGroup;
+    use ecad_model::SymbolFamily;
     let tmp = tempfile::Builder::new().prefix("ecad-look-symbols-").tempdir().unwrap();
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
@@ -825,7 +825,7 @@ fn look_check_symbol_library() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     h.state_mut().set_left_tab(LeftTab::SymbolLibrary);
-    h.state_mut().shell.tools.symbol_library.open = [Heading::Favourites, Heading::Group(SymbolGroup::Contacts)].into();
+    h.state_mut().shell.tools.symbol_library.open = [Heading::Favourites, Heading::Group(SymbolFamily::Contacts)].into();
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-symbol-library-contacts.png"));
     h.state_mut().shell.tools.symbol_library.query = "motor".into();

@@ -189,7 +189,7 @@ fn a_wire_from_a_transformer_is_sized_for_its_secondary_current() {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
         if r["name"] == json!("0V") {
-            r.insert("kind".into(), json!("line"));
+            r.insert("kind".into(), json!("dc_plus"));
         }
     }
     run(h, "wiresettings", json!({"potentials": table}));

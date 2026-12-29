@@ -338,9 +338,9 @@ fn wire_type_writes_by_the_agent_then_refused_with_writes_off() {
         }
         let m = c.refused(
             "execute",
-            json!({"command": "wiresettings", "params": {"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true, "colour": "RD"}]}}),
+            json!({"command": "wiresettings", "params": {"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true, "colour": "RX"}]}}),
         );
-        assert!(m.contains("set on wire types now"), "{m}");
+        assert!(m.contains("no wire colour"), "{m}");
         assert_eq!(c.log().len(), n);
         let before = json!({
             "wirelist": c.exec("wirelist", json!({"limit": 5000})),

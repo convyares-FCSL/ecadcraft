@@ -110,6 +110,9 @@ pub struct PartsetParams {
     /// bring, while no list is typed on the device itself (null clears them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub contacts: Option<Option<String>>,
+    /// The sizes of wire its own terminals take, `0.14-4`, `26-12 AWG` or both with a comma between (null clears them).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub wire_sizes: Option<Option<String>>,
 }
 
 /// `partset`'s answer.
@@ -210,6 +213,7 @@ pub(crate) fn with_field(line: &PartLine, key: &str, value: Option<&str>) -> Res
         "qty" => p.qty = Some(value.unwrap_or("1").to_string()),
         "pack_size" => p.pack_size = Some(value.map(|v| TextOrNumber::Text(v.to_string()))),
         "on_bom" => p.on_bom = Some(value.map(crate::reports::bom::parse_on_bom).transpose()?),
+        "wire_sizes" => p.wire_sizes = own(),
         _ => {}
     }
     edited(line.clone(), &p)
@@ -262,6 +266,9 @@ fn edited(mut line: PartLine, p: &PartsetParams) -> Result<PartLine, CmdError> {
             return Err(CmdError::refused(crate::reports::bom::STOCK_NEEDS_METRES));
         }
         line.stock_length = text.map(|t| crate::reports::bom::parse_stock_length(&t)).transpose()?.map(|q| Qty(q.0));
+    }
+    if let Some(t) = &p.wire_sizes {
+        line.wire_sizes = crate::reports::bom::parse_wire_sizes(t.as_deref().unwrap_or_default())?;
     }
     if let Some(why) = line.problem() {
         return Err(CmdError::refused(format!("The part is refused: {why}.")));

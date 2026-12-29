@@ -167,6 +167,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "plcslot",
     "pointheading",
     "pointnotused",
+    "testpulse",
+    "wiresize",
     "plcnodes",
     "plcchannels",
     "plcchannel",

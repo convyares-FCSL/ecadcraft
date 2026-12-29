@@ -82,6 +82,7 @@ fn worked_example_replays_and_undoes() {
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: None,
             },
         })
@@ -105,6 +106,7 @@ fn worked_example_replays_and_undoes() {
             not_used: false,
             heading: None,
             seat: None,
+            test_pulse: None,
             role: None,
         },
     }));

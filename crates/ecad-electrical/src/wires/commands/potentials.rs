@@ -239,8 +239,6 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
             if let Some(row) = after.wiring.potentials.get_mut(at) {
                 row.name = to.clone();
                 row.prefix = prefix.clone().or(row.prefix.take());
-                // A PEN renamed to a plain earth is at 0 V.
-                row.follows_incoming &= !crate::wires::incoming::is_earth(&row.name, row.kind);
             }
         }
     }
@@ -409,13 +407,17 @@ pub(crate) fn potential_ref(doc: &Document, name: &str) -> Result<(PotentialId, 
         prefix,
         numbered: true,
         supply: said.supply,
-        follows_incoming: false,
+        follows_incoming: said.follows_incoming,
         checked: true,
         name_at_ends: false,
         kind: said.kind,
         fed_by: None,
         protected_at: None,
-        minimum_size: None,
+        wire_type: None,
+        colours: None,
+        smallest_size: None,
+        look: Default::default(),
+        test_pulse: None,
         description: None,
     });
     Ok((id, Some(Op::SetProjectSettings { before: settings.clone(), after })))

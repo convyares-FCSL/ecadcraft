@@ -430,20 +430,22 @@ fn a_cables_core_adds_no_wire_to_the_bom() {
 
 // --------------------------------------------------------- the potentials table
 
-/// `wiresettings` potentials take no colour or cross-section; the read shows none.
+/// A row of `wiresettings` has a colour only where one was given, and its size is `smallest_size`, by no other name.
 #[test]
-fn wiresettings_refuses_potential_colours() {
+fn a_potentials_colour_is_read_back_and_a_blank_one_is_left_out() {
     let mut h = H::new(0x50b_1601);
-    for k in ["colour", "cross_section"] {
+    for (k, v, why) in [("colour", "RX", "no wire colour"), ("cross_section", "2.5", "")] {
         let mut row = json!({"name": "24V", "prefix": "24V-", "numbered": true});
-        row[k] = json!("RD");
+        row[k] = json!(v);
         let m = refused(&mut h, "wiresettings", json!({"potentials": [row]}));
-        assert!(m.contains("set on wire types now"), "{m}");
+        assert!(m.contains(why), "{m}");
     }
     let r = h.run("wiresettings", json!({})).unwrap();
     let rows = r["potentials"].as_array().cloned().unwrap_or_default();
-    assert!(!rows.is_empty() && rows.iter().all(|p| p.get("colour").is_none() && p.get("cross_section").is_none()), "{r}");
-    one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true}]}));
+    assert!(!rows.is_empty() && rows.iter().all(|p| p.get("colour").is_none()), "{r}");
+    one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true, "colour": "RD"}]}));
+    let r = h.run("wiresettings", json!({})).unwrap();
+    assert_eq!(r["potentials"][0]["colour"], json!("RD"));
 }
 
 /// A dashed and a dash-dot wire type print in ECAD's fine patterns, the same set as location boxes: each linetype is

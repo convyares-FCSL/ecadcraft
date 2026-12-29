@@ -479,6 +479,9 @@ pub struct ConnectionPoint {
     /// Where it is printed on its device's front, when a person has said so; `None` leaves it to the symbols.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seat: Option<crate::objects::device_front::Seat>,
+    /// The test pulse it gives or expects, when a person has said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_pulse: Option<crate::objects::test_pulse::PointPulse>,
 }
 
 /// Most characters of a heading over connection points.
@@ -493,9 +496,17 @@ impl ConnectionPoint {
     }
 
     /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
-    /// (its role, its polarity, whether it is marked not used, its heading and its seat) different.
+    /// (its role, its polarity, whether it is marked not used, its heading, its seat and its test pulse) different.
     pub fn same_point(&self, other: &ConnectionPoint) -> bool {
-        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, heading: None, seat: None, ..p.clone() };
+        let rest = |p: &ConnectionPoint| ConnectionPoint {
+            role: None,
+            polarity: None,
+            not_used: false,
+            heading: None,
+            seat: None,
+            test_pulse: None,
+            ..p.clone()
+        };
         rest(self) == rest(other)
     }
 }

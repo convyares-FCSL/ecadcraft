@@ -8,12 +8,14 @@
 # lengths are millimetres, allowances metres, temperatures °C, currents A.
 
 [defaults]
+allowance = 0.0
+
+[defaults.look]
 line_colour = "wire"
 line_type = "continuous"
 line_weight = 0.25
 label_rule = "project"
 label_form = "project"
-allowance = 0.0
 
 [defaults.rating]
 rated_at = 30.0
@@ -25,6 +27,8 @@ conductor_class = "5"
 potential = "L"
 colours = "BN"
 size = "2.5"
+
+[types.l.look]
 line_colour = "ink"
 line_weight = 0.35
 
@@ -32,6 +36,8 @@ line_weight = 0.35
 potential = "L1"
 colours = "BN"
 size = "2.5"
+
+[types.l1.look]
 line_colour = "ink"
 line_weight = 0.35
 
@@ -39,6 +45,8 @@ line_weight = 0.35
 potential = "L2"
 colours = "BK"
 size = "2.5"
+
+[types.l2.look]
 line_colour = "ink"
 line_weight = 0.35
 
@@ -46,6 +54,8 @@ line_weight = 0.35
 potential = "L3"
 colours = "GY"
 size = "2.5"
+
+[types.l3.look]
 line_colour = "ink"
 line_weight = 0.35
 
@@ -53,6 +63,8 @@ line_weight = 0.35
 potential = "N"
 colours = "BU"
 size = "2.5"
+
+[types.n.look]
 line_colour = "ink"
 line_weight = 0.35
 
@@ -60,6 +72,8 @@ line_weight = 0.35
 potential = "PE"
 colours = "GN/YE"
 size = "2.5"
+
+[types.pe.look]
 line_colour = "wire"
 line_weight = 0.25
 
@@ -68,12 +82,16 @@ line_weight = 0.25
 [types.ac230_l]
 colours = "BN"
 size = "1.5"
+
+[types.ac230_l.look]
 line_colour = "wire"
 line_weight = 0.25
 
 [types.ac230_n]
 colours = "BU"
 size = "1.5"
+
+[types.ac230_n.look]
 line_colour = "wire"
 line_weight = 0.25
 
@@ -81,6 +99,8 @@ line_weight = 0.25
 potential = "24V"
 colours = "BU"
 size = "0.5"
+
+[types.dc24.look]
 line_colour = "wire"
 line_weight = 0.25
 
@@ -88,15 +108,21 @@ line_weight = 0.25
 potential = "0V"
 colours = "BU"
 size = "0.5"
+
+[types.dc0.look]
 line_colour = "wire"
 line_weight = 0.25
 
 [types.signal]
 size = "0.5"
+
+[types.signal.look]
 line_colour = "ink"
 line_weight = 0.25
 
 [types.analogue]
 size = "0.5"
+
+[types.analogue.look]
 line_colour = "ink"
 line_weight = 0.25

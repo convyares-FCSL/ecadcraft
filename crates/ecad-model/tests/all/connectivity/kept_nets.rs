@@ -71,6 +71,7 @@ fn point(owner: impl Into<ecad_model::ConnectionPointOwner>, key: Option<&str>, 
         not_used: false,
         heading: None,
         seat: None,
+        test_pulse: None,
         role: None,
     }
 }

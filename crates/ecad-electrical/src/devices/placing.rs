@@ -329,6 +329,7 @@ pub fn plan_place(
                         not_used: false,
                         heading: None,
                         seat: None,
+                        test_pulse: None,
                         role: crate::symbols::starts_on(device_type, def, td, label),
                     },
                 });
@@ -479,6 +480,7 @@ fn new_device_ops(
                 not_used: false,
                 heading: None,
                 seat: None,
+                test_pulse: None,
                 role: crate::symbols::starts_on(
                     Some(&device_type),
                     def,

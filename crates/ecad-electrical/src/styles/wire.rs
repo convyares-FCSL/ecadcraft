@@ -26,8 +26,10 @@ use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Metres, Mm};
 use ecad_model::objects::parts::PartLine;
-use ecad_model::objects::styles::wire::{ConductorRating, FERRULE, Insulation, LineColour, WireType};
+use ecad_model::objects::styles::cable::CableVoltage;
+use ecad_model::objects::styles::wire::{AmpsAre, ConductorRating, FERRULE, Insulation, LineColour, WireType};
 use ecad_model::objects::styles::wire::{LineType, RouteLabelForm, RouteLabels};
+use ecad_model::objects::styles::wire_sizes::{SizeLine, WireSizes};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, StyleRef, WireId, Word};
 use serde::Deserialize;
@@ -40,6 +42,9 @@ use ecad_model::registry::{Kind, Resolved, Scope, Source, Value};
 /// The registry's built-in type choice: no type.
 pub const NONE: &str = "none";
 
+/// The thicknesses a wire's line may have, in millimetres.
+pub(crate) const LINE_WEIGHTS: std::ops::RangeInclusive<f64> = 0.13..=2.11;
+
 fn any_text(_: &str) -> bool {
     true
 }
@@ -51,6 +56,10 @@ pub(crate) fn is_line_colour(s: &str) -> bool {
 
 fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
+}
+
+fn is_voltage(s: &str) -> bool {
+    CableVoltage::parse(s).is_some()
 }
 
 fn is_colours(s: &str) -> bool {
@@ -79,7 +88,7 @@ pub(crate) fn ferrule(doc: &Document, id: &StyleRef) -> PartLine {
 }
 
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 30] = [
+pub static FIELDS: [Field; 32] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -119,7 +128,7 @@ pub static FIELDS: [Field; 30] = [
     Field {
         key: "line_weight",
         label: "Line weight",
-        kind: Kind::Length { min: 0.13, max: 2.11 },
+        kind: Kind::Length { min: *LINE_WEIGHTS.start(), max: *LINE_WEIGHTS.end() },
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
@@ -172,6 +181,20 @@ pub static FIELDS: [Field; 30] = [
     crate::circuits::fields::MAX_TEMPERATURE,
     crate::circuits::fields::MATERIAL,
     crate::circuits::fields::CONDUCTOR_CLASS,
+    Field {
+        key: "rated_voltage",
+        label: "Rated voltage",
+        kind: Kind::Parsed { max_chars: 24, parse: is_voltage },
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field {
+        key: "amps_are",
+        label: "Amps are for",
+        kind: Kind::Choice(<AmpsAre as Word>::WORDS),
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
 ];
 
 const fn wire_type(id: &'static str, name: &'static str) -> Builtin {
@@ -341,11 +364,11 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "size" => w.size.map(Value::Size),
         "colours" => w.colours.as_ref().map(Value::Colours),
         "insulation" => w.insulation.map(|v| Value::Choice(v.word())),
-        "line_colour" => w.line_colour.map(|v| Value::Text(v.word())),
-        "line_type" => w.line_type.map(|v| Value::Choice(v.word())),
-        "line_weight" => w.line_weight.map(|v| Value::Length(v.0)),
-        "label_rule" => w.label_rule.map(|v| Value::Choice(v.word())),
-        "label_form" => w.label_form.map(|v| Value::Choice(v.word())),
+        "line_colour" => w.look.line_colour.map(|v| Value::Text(v.word())),
+        "line_type" => w.look.line_type.map(|v| Value::Choice(v.word())),
+        "line_weight" => w.look.line_weight.map(|v| Value::Length(v.0)),
+        "label_rule" => w.look.label_rule.map(|v| Value::Choice(v.word())),
+        "label_form" => w.look.label_form.map(|v| Value::Choice(v.word())),
         "manufacturer_part_no" => text(w.manufacturer_part_no.as_ref().map(|t| t.as_str())),
         "manufacturer" => text(w.manufacturer.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
@@ -359,6 +382,8 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "max_temperature" => r.max_temperature.map(|v| Value::Number(v.0)),
         "material" => r.material.map(|v| Value::Choice(v.word())),
         "conductor_class" => r.conductor_class.map(|v| Value::Choice(v.word())),
+        "rated_voltage" => w.rated_voltage.map(Value::CableVoltage),
+        "amps_are" => w.amps_are.map(|v| Value::Choice(v.word())),
         _ => match (w.ferrule.as_ref()?, of_ferrule(key)?) {
             (f, "pack_size") => (!f.pack_size.is_empty()).then_some(Value::Packs(&f.pack_size)),
             (f, part) => text(super::part_text(f, part)),
@@ -426,11 +451,11 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "size" => w.size = None,
             "colours" => w.colours = None,
             "insulation" => w.insulation = None,
-            "line_colour" => w.line_colour = None,
-            "line_type" => w.line_type = None,
-            "line_weight" => w.line_weight = None,
-            "label_rule" => w.label_rule = None,
-            "label_form" => w.label_form = None,
+            "line_colour" => w.look.line_colour = None,
+            "line_type" => w.look.line_type = None,
+            "line_weight" => w.look.line_weight = None,
+            "label_rule" => w.look.label_rule = None,
+            "label_form" => w.look.label_form = None,
             "manufacturer_part_no" => w.manufacturer_part_no = None,
             "manufacturer" => w.manufacturer = None,
             "description" => w.description = None,
@@ -440,6 +465,8 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             "max_temperature" => r.max_temperature = None,
             "material" => r.material = None,
             "conductor_class" => r.conductor_class = None,
+            "rated_voltage" => w.rated_voltage = None,
+            "amps_are" => w.amps_are = None,
             _ => return Err(no_field(key)),
         }
         return Ok(());
@@ -454,11 +481,11 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "size" => w.size = Some(WireSize::parse(t).ok_or_else(|| refused(format!("{t:?} is not a wire size")))?),
         "colours" => w.colours = Some(Colours::parse(t).ok_or_else(|| refused(format!("{t:?} is not a list of wire colours")))?),
         "insulation" => w.insulation = Some(word(key, t)?),
-        "line_colour" => w.line_colour = Some(LineColour::parse(t).ok_or_else(|| refused(format!("{t:?} is not a line colour")))?),
-        "line_type" => w.line_type = Some(word(key, t)?),
-        "line_weight" => w.line_weight = Some(Mm(number(key, t)?)),
-        "label_rule" => w.label_rule = Some(word(key, t)?),
-        "label_form" => w.label_form = Some(word(key, t)?),
+        "line_colour" => w.look.line_colour = Some(LineColour::parse(t).ok_or_else(|| refused(format!("{t:?} is not a line colour")))?),
+        "line_type" => w.look.line_type = Some(word(key, t)?),
+        "line_weight" => w.look.line_weight = Some(Mm(number(key, t)?)),
+        "label_rule" => w.look.label_rule = Some(word(key, t)?),
+        "label_form" => w.look.label_form = Some(word(key, t)?),
         "manufacturer_part_no" => w.manufacturer_part_no = Some(text(t)?),
         "manufacturer" => w.manufacturer = Some(text(t)?),
         "description" => w.description = Some(text(t)?),
@@ -471,6 +498,10 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         "max_temperature" => w.rating.max_temperature = Some(Celsius(number(key, t)?)),
         "material" => w.rating.material = Some(word(key, t)?),
         "conductor_class" => w.rating.conductor_class = Some(word(key, t)?),
+        "rated_voltage" => {
+            w.rated_voltage = Some(CableVoltage::parse(t).ok_or_else(|| refused(format!("{t:?} is not a rated voltage, such as 450/750 V")))?);
+        }
+        "amps_are" => w.amps_are = Some(word(key, t)?),
         _ => return Err(no_field(key)),
     }
     Ok(())
@@ -572,6 +603,37 @@ impl WireOf {
         let colours = Colours::parse(&field("colours")).map(|c| c.to_string()).unwrap_or_default();
         WireOf { size: size_as_stored(&field("size")), colours, insulation: field("insulation") }
     }
+}
+
+/// The sizes wire type `id` is made in, in list order: a size's line is the project's, else its standard's, else the
+/// built-in type's.
+pub fn size_lines(doc: &Document, id: &StyleRef) -> Vec<SizeLine> {
+    let mut all = WireSizes::default();
+    for lines in layers(doc, id).into_iter().rev() {
+        for l in lines.lines() {
+            // Each layer's lines are well formed and few.
+            let _ = all.put(l.clone());
+        }
+    }
+    all.into()
+}
+
+/// The line of `size` in wire type `id`; `None` when the type has none.
+pub fn size_line(doc: &Document, id: &StyleRef, size: WireSize) -> Option<SizeLine> {
+    layers(doc, id).into_iter().find_map(|l| l.line(size)).cloned()
+}
+
+/// The sizes each layer gives wire type `id`, the one that counts first: the project's, the standard's, the built-in's.
+fn layers<'a>(doc: &'a Document, id: &StyleRef) -> Vec<&'a WireSizes> {
+    let record = |layer| {
+        let r = ecad_model::registry::styles::record(doc, layer, ecad_model::StyleCatalogue::Wire, id)?;
+        r.body.wire().map(|w| &w.sizes)
+    };
+    let builtin = match id {
+        StyleRef::Builtin(word) => builtin_type(word).map(|w| &w.sizes),
+        StyleRef::Own(_) => None,
+    };
+    [record(ecad_model::StyleLayer::Project), record(ecad_model::StyleLayer::Standard), builtin].into_iter().flatten().collect()
 }
 
 /// The size of wire type `id`, as the type has it.
@@ -782,7 +844,7 @@ mod tests {
             assert_eq!(t.potential, potential.map(ecad_model::connectivity::wiring::default_potential_id), "{id}");
             assert!(t.size.is_some() && t.colours.is_some(), "{id}");
         }
-        assert!(data.defaults.line_weight.is_some() && data.defaults.rating.max_temperature.is_some());
+        assert!(data.defaults.look.line_weight.is_some() && data.defaults.rating.max_temperature.is_some());
         assert!(read_data("[defaults]\ncolour = \"BU\"\n").is_err(), "an unknown field is refused");
     }
 
@@ -820,6 +882,8 @@ mod tests {
             ("max_temperature", "70"),
             ("material", "cu"),
             ("conductor_class", "5"),
+            ("rated_voltage", "450/750 V"),
+            ("amps_are", "continuous"),
         ];
         assert_eq!(samples.len(), FIELDS.len());
         let mut w = WireType::default();

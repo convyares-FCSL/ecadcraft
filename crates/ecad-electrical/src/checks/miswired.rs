@@ -395,11 +395,7 @@ pub(super) fn dead_ends(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Ne
         let Some((id, net)) = net_of(doc, *near).filter(|(_, net)| !choice::carries_left_out(doc, net)) else { continue };
         let r = reach(doc, id);
         nets.extend(r.nets.iter().copied());
-        if (r.load && !main)
-            || r.unknown
-            || r.free_end
-            || !(r.fed || matches!(potential(doc, net).1, Some(PotentialKind::Line | PotentialKind::Neutral | PotentialKind::Return)))
-        {
+        if (r.load && !main) || r.unknown || r.free_end || !(r.fed || potential(doc, net).1.is_some_and(|k| k.feeds() || k.goes_back())) {
             continue;
         }
         let name = |t: &ConnectionPointId| wires::words::point_words(doc, *t);
