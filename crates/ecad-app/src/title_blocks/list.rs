@@ -1,6 +1,7 @@
 //! The list at the left of the title block editor: every title block with its picture, the project's own apart from the
-//! built-in ones, a search over them, and the forms for a new one and for a DXF.
+//! built-in ones, a search over them, and the form for one from a DXF.
 
+use ecad_model::objects::title_block::TitleBlockLayout;
 use ecad_model::registry::styles::Layer;
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{Button, Field, FieldKind};
@@ -9,15 +10,14 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::settings::sheets::size_buttons;
 use crate::shell::bar;
+use crate::title_blocks::new::NewBlock;
 use crate::title_blocks::{Act, Editor, Row, TbWrite, picture};
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const NEW: &str = "library.tb.list.new";
 pub const SEARCH: &str = "library.tb.list.search";
 pub(crate) const IMPORT_PATH: &str = "library.tb.list.import.path";
-/// The size buttons: a new block from the built-in one, a blank one, an import's sheet.
-const NEW_FROM: &str = "library.tb.list.new.sheet";
-const NEW_BLANK: &str = "library.tb.list.new.blank";
+/// The size buttons of an import's sheet.
 const IMPORT_SHEET: &str = "library.tb.list.import.sheet";
 pub(crate) const IMPORT_GO: &str = "library.tb.list.import.go";
 /// What a right click on a card offers.
@@ -28,8 +28,8 @@ pub const MENU_DELETE: &str = "library.tb.menu.delete";
 pub(crate) const LIST_W: f32 = 280.0;
 /// A picture is as high as its block, between these.
 const PICTURE_H: std::ops::RangeInclusive<f32> = 24.0..=90.0;
-/// The two lines under a picture.
-const WORDS_H: f32 = 36.0;
+/// A line of words under a picture.
+const LINE_H: f32 = 18.0;
 
 /// The id of the card of title block `id`.
 pub fn card_id(id: &str) -> String {
@@ -53,13 +53,12 @@ pub(crate) fn show(ui: &mut egui::Ui, col: Rect, ed: &mut Editor, drafts_key: &s
             let new = ui.add(gate(Button::new(tr!("title_blocks.list.new")).small(), writable));
             ecad_widgets::prim::author_id(&new, NEW);
             if new.clicked() && writable {
-                ed.new_menu = !ed.new_menu;
+                ed.new_block = Some(NewBlock::from_open(ed));
             }
             let words = tr!("title_blocks.list.search");
             let search = Field::new(&mut ed.query, FieldKind::Search, words).placeholder(words).width(ui.available_width()).show(ui);
             ecad_widgets::prim::author_id(&search, SEARCH);
         });
-        new_form(ui, ed, &mut acts);
         import_form(ui, ed, &mut acts);
         let list = egui::ScrollArea::vertical().id_salt(crate::title_blocks::LIST).auto_shrink([false, false]).show(ui, |ui| {
             let query = ed.query.trim().to_lowercase();
@@ -99,39 +98,53 @@ pub(crate) fn show(ui: &mut egui::Ui, col: Rect, ed: &mut Editor, drafts_key: &s
 /// One title block: its picture, its name, and its paper and who uses it. A right click offers what the buttons over the
 /// block do.
 fn card(ui: &mut egui::Ui, ed: &Editor, r: &Row, drafts_key: &str, writable: bool, acts: &mut Vec<Act>) {
-    let s = ecad_widgets::SHELL;
     let on = ed.open.as_deref() == Some(r.id.as_str());
     let width = ui.available_width();
-    let inside = width - 2.0 * space::S;
-    let picture_h = picture::height(&r.layout, inside).clamp(*PICTURE_H.start(), *PICTURE_H.end());
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, picture_h + WORDS_H + 2.0 * space::S + space::XS), Sense::click());
+    let picture_h = picture::height(&r.layout, width - 2.0 * space::S).clamp(*PICTURE_H.start(), *PICTURE_H.end());
     let name = crate::text::label(&r.name);
+    // A dot: it has changes that are not saved.
+    let dot = !drafts_key.is_empty() && ed.drafts.has(drafts_key, &r.id) && !on;
+    let shown = if dot { format!("{name} \u{2022}") } else { name.to_string() };
+    let resp = tile(ui, vec2(width, picture_h), ed, &r.layout, (&shown, Some(&r.line)), on, &card_id(&r.id));
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
-    ecad_widgets::prim::author_id(&resp, &card_id(&r.id));
-    if ui.is_rect_visible(rect) {
-        let edge = Stroke::new(line::HAIRLINE_PX, c32(if on { s.accent } else { s.line }));
-        let ground = if on {
-            s.accent_soft
-        } else if resp.hovered() {
-            s.hover
-        } else {
-            s.raised
-        };
-        ui.painter().rect(rect, radius::ROW, c32(ground), edge, egui::StrokeKind::Inside);
-        let at = Rect::from_min_size(rect.min + egui::Vec2::splat(space::S), vec2(inside, picture_h));
-        picture::paint(ui, at, &r.layout, &ed.logos, ed.sample_data.as_ref());
-        // A dot: it has changes that are not saved.
-        let dot = !drafts_key.is_empty() && ed.drafts.has(drafts_key, &r.id) && !on;
-        let name = if dot { format!("{name} \u{2022}") } else { name.to_string() };
-        for (words, style, ink, y) in [(&name, ui_type::BODY_EMPHASIS, s.text, 0.0), (&r.line, ui_type::SMALL, s.text_2, 18.0)] {
-            let words = ecad_widgets::table::cells::fitted(ui, words, style, c32(ink), inside);
-            ui.painter().galley(pos2(at.left(), at.bottom() + space::XS + y), words, c32(ink));
-        }
-    }
     if resp.clicked() {
         acts.push(Act::Open(r.id.clone()));
     }
     resp.context_menu(|ui| menu(ui, r, writable, acts));
+}
+
+/// The picture of `layout` in a tile as wide as `size` with the picture as high as it, over `words`: a name, and a line in
+/// grey. `on`: it is the one picked. Its author id is `id`.
+pub(crate) fn tile(
+    ui: &mut egui::Ui, size: egui::Vec2, ed: &Editor, layout: &TitleBlockLayout, words: (&str, Option<&str>), on: bool, id: &str,
+) -> egui::Response {
+    let s = ecad_widgets::SHELL;
+    let (name, line_2) = words;
+    let words_h = if line_2.is_some() { 2.0 * LINE_H } else { LINE_H };
+    let (rect, resp) = ui.allocate_exact_size(vec2(size.x, size.y + words_h + 2.0 * space::S + space::XS), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    ecad_widgets::prim::author_id(&resp, id);
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let edge = Stroke::new(line::HAIRLINE_PX, c32(if on { s.accent } else { s.line }));
+    let ground = if on {
+        s.accent_soft
+    } else if resp.hovered() {
+        s.hover
+    } else {
+        s.raised
+    };
+    ui.painter().rect(rect, radius::ROW, c32(ground), edge, egui::StrokeKind::Inside);
+    let at = Rect::from_min_size(rect.min + egui::Vec2::splat(space::S), vec2(size.x - 2.0 * space::S, size.y));
+    picture::paint(ui, at, layout, &ed.logos, ed.sample_data.as_ref());
+    let lines = [(Some(name), ui_type::BODY_EMPHASIS, s.text), (line_2, ui_type::SMALL, s.text_2)];
+    for (i, (words, style, ink)) in lines.into_iter().enumerate() {
+        let Some(words) = words else { continue };
+        let words = ecad_widgets::table::cells::fitted(ui, words, style, c32(ink), at.width());
+        ui.painter().galley(pos2(at.left(), at.bottom() + space::XS + i as f32 * LINE_H), words, c32(ink));
+    }
+    resp
 }
 
 /// What a right click on a title block offers.
@@ -158,29 +171,6 @@ fn menu(ui: &mut egui::Ui, r: &Row, writable: bool, acts: &mut Vec<Act>) {
         Act::Run(TbWrite::Promote(r.id.clone())),
     );
     offer(MENU_DELETE, tr!("commands.actions.delete"), own, Act::Delete(r.id.clone()));
-}
-
-/// The form for a new title block.
-fn new_form(ui: &mut egui::Ui, ed: &mut Editor, acts: &mut Vec<Act>) {
-    let s = ecad_widgets::SHELL;
-    if ed.new_menu {
-        egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            ui.label(egui::RichText::new(tr!("title_blocks.list.from_the_built_in_for")).small().color(c32(s.text_2)));
-            if let Some(size) = size_buttons(ui, true, NEW_FROM, None) {
-                acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: Some(size.into()), name: None }));
-                ed.new_menu = false;
-            }
-            if ui.small_button(tr!("title_blocks.list.this_project_s_sheet")).clicked() {
-                acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: None, name: None }));
-                ed.new_menu = false;
-            }
-            ui.label(egui::RichText::new(tr!("title_blocks.list.blank_for")).small().color(c32(s.text_2)));
-            if let Some(size) = size_buttons(ui, true, NEW_BLANK, None) {
-                acts.push(Act::Run(TbWrite::New { from: "blank".into(), sheet: Some(size.into()), name: None }));
-                ed.new_menu = false;
-            }
-        });
-    }
 }
 
 /// The form for a title block from a DXF.

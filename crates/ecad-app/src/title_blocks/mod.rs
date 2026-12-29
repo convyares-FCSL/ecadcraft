@@ -22,6 +22,7 @@ pub(crate) mod frame_popover;
 pub mod head;
 pub mod inspector;
 pub mod list;
+pub mod new;
 pub(crate) mod picture;
 
 use ecad_text_macros::tr;
@@ -163,7 +164,7 @@ pub struct Editor {
     pub ask_discard: bool,
     /// Another writer saved the open frame.
     pub meanwhile: bool,
-    pub new_menu: bool,
+    pub new_block: Option<new::NewBlock>,
     pub dxf: Option<DxfAsk>,
     /// The unit the project shows lengths in.
     pub(crate) unit: ecad_model::LengthUnit,
@@ -196,7 +197,7 @@ impl Default for Editor {
             notice: None,
             ask_discard: false,
             meanwhile: false,
-            new_menu: false,
+            new_block: None,
             dxf: None,
             unit: ecad_model::LengthUnit::default(),
             query: String::new(),
@@ -576,6 +577,7 @@ impl App {
             acts
         });
         self.tb_acts(acts);
+        self.new_title_block(ui.ctx());
         self.tb_keep();
     }
 

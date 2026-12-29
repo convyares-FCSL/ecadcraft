@@ -18,7 +18,13 @@
       "other": "{n} pages use it: {names}."
     },
     "title_blocks.delete.instead": "Instead they get the built-in one, {name}.",
-    "title_blocks.inspector.keep_inside": "Keep it inside the block ({width} × {height})."
+    "title_blocks.inspector.keep_inside": "Keep it inside the block ({width} × {height}).",
+    "title_blocks.new.title": "New title block",
+    "title_blocks.new.named_by_its_paper": "Left empty: named by its paper",
+    "title_blocks.new.start_from": "Start from",
+    "title_blocks.new.paper": "Paper",
+    "title_blocks.new.an_empty_one": "An empty one",
+    "title_blocks.new.the_projects": "The project's"
   },
   "fr": {
     "title_blocks.canvas.fit_the_title_block": "Ajuster le cartouche à la vue",
@@ -39,7 +45,13 @@
       "other": "{n} pages l'utilisent : {names}."
     },
     "title_blocks.delete.instead": "À la place, l'intégré : {name}.",
-    "title_blocks.inspector.keep_inside": "Restez à l'intérieur du cartouche ({width} × {height})."
+    "title_blocks.inspector.keep_inside": "Restez à l'intérieur du cartouche ({width} × {height}).",
+    "title_blocks.new.title": "Nouveau cartouche",
+    "title_blocks.new.named_by_its_paper": "Vide : nommé d'après son papier",
+    "title_blocks.new.start_from": "Partir de",
+    "title_blocks.new.paper": "Papier",
+    "title_blocks.new.an_empty_one": "Un vide",
+    "title_blocks.new.the_projects": "Celui du projet"
   },
   "de": {
     "title_blocks.canvas.fit_the_title_block": "Schriftfeld einpassen",
@@ -60,6 +72,12 @@
       "other": "{n} Seiten verwenden es: {names}."
     },
     "title_blocks.delete.instead": "Stattdessen gilt das eingebaute: {name}.",
-    "title_blocks.inspector.keep_inside": "Innerhalb des Schriftfelds bleiben ({width} × {height})."
+    "title_blocks.inspector.keep_inside": "Innerhalb des Schriftfelds bleiben ({width} × {height}).",
+    "title_blocks.new.title": "Neues Schriftfeld",
+    "title_blocks.new.named_by_its_paper": "Leer: nach dem Papier benannt",
+    "title_blocks.new.start_from": "Ausgehen von",
+    "title_blocks.new.paper": "Papier",
+    "title_blocks.new.an_empty_one": "Ein leeres",
+    "title_blocks.new.the_projects": "Das des Projekts"
   }
 }

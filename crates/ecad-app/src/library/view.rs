@@ -347,7 +347,7 @@ impl App {
             LibraryRun::Sample => ed.sample,
             LibraryRun::Snap => ed.snap,
             LibraryRun::Frame => ed.frame.is_some(),
-            LibraryRun::NewBlock => ed.new_menu,
+            LibraryRun::NewBlock => ed.new_block.is_some(),
             LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
             LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::Images(_) => false,
         }
@@ -384,7 +384,7 @@ impl App {
                     None => ed.draft.as_ref().map(|d| crate::title_blocks::frame_popover::FrameEdit::of(&d.now.fields)),
                 };
             }
-            LibraryRun::NewBlock => ed.new_menu = !ed.new_menu,
+            LibraryRun::NewBlock => ed.new_block = Some(crate::title_blocks::new::NewBlock::from_open(ed)),
             LibraryRun::Images(r) => self.images_run(r),
             LibraryRun::ImportDxf => {
                 ed.dxf = match ed.dxf {

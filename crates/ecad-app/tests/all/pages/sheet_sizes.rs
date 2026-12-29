@@ -134,7 +134,9 @@ fn a_sheet_size_is_chosen_in_settings_and_for_a_title_block() {
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
     click(&mut h, ecad_app::title_blocks::list::NEW);
-    click(&mut h, "library.tb.list.new.sheet.a4_portrait");
+    click(&mut h, ecad_app::title_blocks::new::PAPER);
+    click(&mut h, "A4 portrait");
+    click(&mut h, ecad_app::title_blocks::new::CREATE);
     let _ = take(&h, &deltas, "sheet-sizes-title-block.png");
     let d = doc(&mut h);
     let rows = ecad_app::title_blocks::read_rows(&d);

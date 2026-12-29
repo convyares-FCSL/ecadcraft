@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use ecad_app::shell::sure;
-use ecad_app::title_blocks::{self, head, list};
+use ecad_app::title_blocks::{self, head, list, new};
 use ecad_model::StyleRef;
 use ecad_model::objects::title_block::BlockItem;
 use eframe::egui::{Event, Key, Modifiers};
@@ -142,6 +142,47 @@ fn deleting_one_in_use_says_what_uses_it_and_what_they_get() {
     assert!(title_blocks::read_rows(&doc(&mut h)).iter().any(|r| r.name == "House"));
 }
 
+/// New asks for a name, what the block starts from, picked by its picture, and the paper; a name that is taken is said in the
+/// dialog, which stays.
+#[test]
+fn a_new_one_starts_from_the_picture_picked_on_the_paper_chosen() {
+    let mut h = editor(None);
+    let made = |h: &H, name: &str| h.state().library.tb.rows.iter().find(|r| r.name == name).cloned().unwrap();
+    let new = |h: &mut H, from: &str, name: &str| {
+        click(h, list::NEW);
+        click(h, &new::from_id(from));
+        click(h, new::NAME);
+        h.event(Event::Text(name.into()));
+        h.run_steps(2);
+    };
+    let paper = |h: &mut H, size: &str| {
+        click(h, new::PAPER);
+        h.query_all_by_label(size).last().unwrap().click();
+        h.run_steps(3);
+    };
+    new(&mut h, new::EMPTY, "Strip");
+    click(&mut h, new::CREATE);
+    assert!(h.query_by_id(new::DIALOG).is_none(), "it closes");
+    let d = h.state().library.tb.draft.clone().unwrap();
+    assert_eq!((d.now.name.as_str(), d.now.layout.items.len()), ("Strip", 0), "it opens");
+    assert!(made(&h, "Strip").line.starts_with("A3"), "the project's paper: {}", made(&h, "Strip").line);
+
+    let house = id_of(&h, "House");
+    new(&mut h, &house, "strip");
+    paper(&mut h, "A4 portrait");
+    let rows = names(&h).len();
+    click(&mut h, new::CREATE);
+    assert_eq!(names(&h).len(), rows);
+    assert!(h.query_all_by_label_contains("already called").next().is_some(), "the reason, in the dialog");
+    click(&mut h, new::NAME);
+    h.key_press(Key::End);
+    h.event(Event::Text(" 4".into()));
+    h.run_steps(2);
+    click(&mut h, new::CREATE);
+    let r = made(&h, "strip 4");
+    assert!(r.line.starts_with("A4 portrait") && !r.layout.items.is_empty(), "{}", r.line);
+}
+
 /// The list, a block of the project's own open and zoomed, and a built-in one, in windows of two sizes, for a person to look
 /// at (written only when `ECAD_TESTER_SHOTS` names a folder and there is a graphics card).
 #[test]
@@ -160,6 +201,9 @@ fn title_block_pictures() {
         h.state_mut().open_title_blocks(None);
         h.run_steps(6);
         shot(&h, "built-in");
+        click(&mut h, list::NEW);
+        shot(&h, "new");
+        click(&mut h, "library.tb.new.cancel");
         let id = id_of(&h, "House");
         h.state_mut().tb_open(&id);
         h.run_steps(6);
