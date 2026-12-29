@@ -45,10 +45,10 @@ fn a_welded_latching_relay_cannot_be_reset() {
     let (mut b, _, [relay, set, reset, _]) = latching();
     b.push(set);
     b.push(set);
-    b.act(Act::Fail { device: relay, fault: Fault::Welded });
+    b.act(Act::Fail { thing: Thing::Part(relay), fault: Fault::Welded });
     b.push(reset);
     assert_eq!(b.state(relay), State::PulledIn);
-    b.act(Act::Mend(relay));
+    b.act(Act::Mend(Thing::Part(relay)));
     b.run.advance(100);
     assert_eq!(b.state(relay), State::Off);
 }

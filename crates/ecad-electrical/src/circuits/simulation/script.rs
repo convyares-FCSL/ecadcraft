@@ -27,6 +27,7 @@
 //! Excluded: the program of a PLC. A test sets its outputs.
 
 mod additions;
+mod blocks;
 mod compare;
 mod ground;
 mod json;
@@ -35,10 +36,12 @@ pub(super) mod plan;
 mod runner;
 pub(super) mod schema;
 mod set;
+mod strict;
 mod words;
 mod wrongs;
 
 pub use additions::steps_for;
+pub use blocks::{Block, Group, give};
 pub use compare::{Compared, Failed, StillFails, compare};
 pub use ground::{Drawing, Fixed, Ground};
 pub use json::Given;
@@ -46,11 +49,15 @@ pub(super) use json::{ID, Words, plain, step as read_step, write_thing};
 pub use runner::{LIMIT_MS, Outcome, OutcomeFormat, Runner, StepResult, Told};
 pub use set::{MOST_TESTS, SetOutcome, SetOutcomeFormat, SetRunner, TestSet};
 
+use std::collections::BTreeMap;
+
+use ecad_model::DeviceId;
 use serde::Serialize;
 
-use super::held::Held;
+use super::held::{Held, Kept};
 use super::model::Names;
 use super::run::{Fault, Refused};
+use super::setup::kinds::Of;
 use super::setup::{Setup, WrongSetup};
 
 /// The most times a test is repeated.
@@ -146,6 +153,47 @@ impl Script {
         out.held(names)
     }
 
+    fn things(&self) -> impl Iterator<Item = &Held> {
+        let sensors = self.setup.sensors.iter().flat_map(|f| [&f.sensor, &f.follows]);
+        self.setup.start.iter().filter_map(Step::what).chain(sensors).chain(self.steps.iter().filter_map(|noted| noted.step.what()))
+    }
+
+    /// Every id in it, those of its kinds too.
+    pub fn ids(&self) -> Vec<Kept> {
+        let kinds = self.setup.kinds.iter().filter_map(|kind| if let Of::Device(held) = &kind.of { held.id } else { None });
+        let kinds = kinds.map(|device| Kept::Device { device, part: None });
+        self.things().filter_map(|what| what.id.clone()).chain(kinds).collect()
+    }
+
+    /// The test as a person means it who changed its text from that of `before`: a name that was changed while its id was left is the one that
+    /// is meant, so that id goes. A name that is only old, and stands there as before, still goes by its id.
+    #[must_use]
+    pub fn changed_from(&self, before: &Script) -> Script {
+        let mut was: BTreeMap<&Kept, Vec<&str>> = BTreeMap::new();
+        for (id, name) in before.things().filter_map(|what| Some((what.id.as_ref()?, what.name.as_str()))) {
+            was.entry(id).or_default().push(name);
+        }
+        let kind_was = |device: DeviceId| {
+            let kinds = before.setup.kinds.iter().filter_map(|kind| if let Of::Device(held) = &kind.of { Some(held) } else { None });
+            kinds.filter(|held| held.id == Some(device)).map(|held| held.name.clone()).collect::<Vec<_>>()
+        };
+        let mut out = self.clone();
+        for what in out.things_mut() {
+            let is_other = what.id.as_ref().and_then(|id| was.get(id)).is_some_and(|names| !names.contains(&what.name.as_str()));
+            what.id.take_if(|_| is_other);
+        }
+        for kind in &mut out.setup.kinds {
+            if let Of::Device(held) = &mut kind.of
+                && let Some(names) = held.id.map(kind_was)
+                && !names.is_empty()
+                && !names.contains(&held.name)
+            {
+                held.id = None;
+            }
+        }
+        out
+    }
+
     /// The test with names alone.
     #[must_use]
     pub fn without_ids(&self) -> Script {
@@ -230,6 +278,10 @@ ecad_model::word_enum! {
         Jammed,
         Forward,
         Backward,
+        /// An analogue input reads less than a whole source gives, or a thermometer that is shorted.
+        UnderRange,
+        /// It reads more, or a thermometer that is broken.
+        OverRange,
         /// Nothing is wrong with it at that moment.
         NoNotice,
     }
@@ -274,7 +326,7 @@ impl Refusal {
     /// Whether nothing is wrong but names that nothing has.
     pub fn is_of_names(&self) -> bool {
         match self {
-            Refusal::Steps(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::Gone(_))),
+            Refusal::Steps(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::Gone(_) | Wrong::NoThing)),
             Refusal::Setup(wrong) => wrong.iter().all(|w| matches!(w.why, Wrong::Name(_) | Wrong::Gone(_) | Wrong::NoSymbol(_))),
             Refusal::Tests(wrong) => wrong.iter().all(|(_, why)| why.is_of_names()),
             Refusal::Several(wrong) => wrong.iter().all(Refusal::is_of_names),
@@ -318,6 +370,10 @@ pub enum Wrong {
         step: Box<Step>,
         takes: String,
     },
+    /// Nothing was picked for the step yet.
+    NoThing,
+    /// A word that stands twice in one step.
+    Twice(String),
     /// A name alone that nothing has, or more than one thing.
     Name(String),
     /// The last name of what an id stood for that nothing has.

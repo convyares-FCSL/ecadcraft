@@ -344,7 +344,7 @@ fn a_trial_leaves_the_file_and_the_history_as_they_were() {
     let [_, below] = s.ends(control, s.stop, 50.0);
     let Some(Thing::Wire(wire)) = s.thing_at(control, Pt::new(below.x, below.y - 3.0)) else { panic!("a wire") };
     s.act(Act::Cut(wire));
-    s.act(Act::Fail { device: motor, fault: ecad_electrical::circuits::simulation::run::Fault::BurntOut });
+    s.act(Act::Fail { thing: Thing::Part(motor), fault: ecad_electrical::circuits::simulation::run::Fault::BurntOut });
     s.wait(100);
     assert_eq!(s.picture(control).conductors.cuts.len(), 1);
     s.h.cfg(|p| p.stop_trial());

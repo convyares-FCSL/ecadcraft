@@ -185,7 +185,7 @@ fn a_test_follows_the_devices_of_the_drawing() {
     s.h.get_by_label("Run test").click();
     s.wait(1);
     assert!(s.h.query_by_label("Stop test").is_none(), "it does not run");
-    assert!(is_said(&s));
+    assert!(s.h.query_all_by_label("not in the drawing").next().is_some());
     assert_eq!(s.kept(), kept);
 }
 
@@ -235,7 +235,11 @@ fn a_step_is_added_by_a_click_on_the_page_and_a_test_brings_its_own_supply() {
     s.run_fed();
     s.click(START);
     s.wait(3);
-    s.h.get_by_label("Add for -S02");
+    s.click_with(START, PointerButton::Secondary);
+    s.wait(1);
+    s.h.get_by_label("Add to script\u{2026}").click();
+    s.wait(1);
+    s.h.get_by_label("Step for -S02");
     s.h.get_by_label("press").click();
     s.wait(1);
     let kept = s.kept();

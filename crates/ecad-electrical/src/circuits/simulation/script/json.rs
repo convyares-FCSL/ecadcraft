@@ -4,6 +4,7 @@
 //! - A step is an object with `do`, `wait_ms` or `check`, and the words that go with it. Any other word is refused, with the
 //!   number of the step: a word spelt wrong must not make a check that checks nothing.
 //! - A thing is its name, and beside it under `id` what the project knows it by ([`Kept`]). Without that it is found by its name.
+//! - A word that stands twice in one object is refused, with the number of its step: which of the two was meant cannot be known.
 //! - A test written is the test read. What is as usual (no notes, once, no time) is left out.
 //! - A test that is [`Given`] for a circuit is read and held against it in one go, so that whoever wrote it is told of every bad step
 //!   and every bad name at once, of its setup too.
@@ -21,6 +22,7 @@ use super::super::model::Figures;
 use super::super::run::Run;
 use super::super::setup::{Basis, GivenSetup, Setup};
 use super::plan::plan;
+use super::strict;
 use super::{Action, Check, Expect, Ground, Is, MOST_REPEATS, MOST_STEPS, Measure, Noted, Refusal, Runner, Script, Step, TestSet, Wrong, both, each};
 
 #[derive(Serialize, Deserialize)]
@@ -72,7 +74,9 @@ impl Script {
     /// # Errors
     /// [`Refusal`] when it is no JSON of a test, or a step has something in it that is not known.
     pub fn from_json(text: &str) -> Result<Script, Refusal> {
-        let read: Read = serde_json::from_str(text).map_err(|e| Refusal::NotATest(e.to_string()))?;
+        let whole = strict::read(text)?;
+        let read = Read::deserialize(&whole.value).map_err(|e| Refusal::NotATest(e.to_string()))?;
+        whole.refuse_twice()?;
         read.script()
     }
 

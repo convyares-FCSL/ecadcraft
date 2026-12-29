@@ -172,7 +172,7 @@ fn a_word_that_is_not_known_is_refused_with_its_step() {
         (r#"{"do":"turn","what":"-S1"}"#, r#""to" is missing"#),
         (r#"{"do":"force","what":"-A1"}"#, r#""to" is missing"#),
         (r#"{"do":"force","what":"-A1","to":"on"}"#, r#""to" is to be 1, 0, a value or null, not "on""#),
-        (r#"{"do":"fail","what":"-K1","fault":"tired"}"#, "unknown fault word `tired` (allowed: welded, stuck, jammed, burnt_out)"),
+        (r#"{"do":"fail","what":"-K1","fault":"tired"}"#, "unknown fault word `tired` (allowed: welded, stuck, jammed, burnt_out, under, over)"),
         (r#"{"wait_ms":-5}"#, r#""wait_ms" is to be a whole number from 0, not -5"#),
         (r#"{"wait_ms":5,"do":"on","what":"-Q1"}"#, r#""wait_ms" does not belong here"#),
         (r#"{"check":"-K1"}"#, r#"a check says one of "is", "above" and "below""#),
@@ -358,6 +358,8 @@ fn a_motor_started_and_stopped() {
         out.steps[2],
         StepResult {
             step: "check -K1 is on within 200 ms".to_string(),
+            what: Some("-K1".to_string()),
+            id: None,
             at_ms: Some(20),
             ok: Some(true),
             found: None,

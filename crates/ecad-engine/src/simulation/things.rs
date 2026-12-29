@@ -4,11 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
+use ecad_electrical::circuits::simulation::held::Held;
 pub use ecad_electrical::circuits::simulation::held::Kept;
 use ecad_electrical::circuits::simulation::model::{Kind, Moves, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::read::{Is, Read};
 use ecad_electrical::circuits::simulation::run::{Act, Open, Source, State, Timing};
-use ecad_electrical::circuits::simulation::signals::{Span, Value};
+use ecad_electrical::circuits::simulation::script::{Block, Step, Wrong, give};
+use ecad_electrical::circuits::simulation::signals::{Beyond, Span, Value};
 use ecad_electrical::circuits::simulation::solve::Drawn;
 use ecad_electrical::devices::tags;
 use ecad_electrical::plc::{channels, edit};
@@ -17,6 +19,7 @@ use ecad_electrical::styles::wire::WireDraws;
 use ecad_electrical::symbols::reps;
 use ecad_model::connectivity::derive::connection_point_position;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
+use ecad_model::naming::words::Word;
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{ConnectionPointId, DeviceId, Form, PageId, PotentialId, Pt, Subject, WireId};
 
@@ -57,6 +60,8 @@ pub enum Reading {
     Value {
         value: Value,
         forced: bool,
+        /// It is beyond the range of its signal.
+        beyond: Option<Beyond>,
     },
     Wire {
         volts: f64,
@@ -70,6 +75,46 @@ pub enum Reading {
 }
 
 impl Trial {
+    /// Every device, channel, mains and wire, in the order of the circuit.
+    pub fn things(&self) -> Vec<Thing> {
+        let circuit = self.run().circuit();
+        let parts = circuit.devices.iter().enumerate().flat_map(|(i, d)| {
+            let channels = if let Some(Kind::Card(_)) = d.kind { self.channels(Part(i)) } else { Vec::new() };
+            std::iter::once(Thing::Part(Part(i))).chain(channels)
+        });
+        let wires = circuit.wires.iter().map(|w| Thing::Wire(w.id));
+        parts.chain((0..circuit.mains.len()).map(Thing::Mains)).chain(wires).collect()
+    }
+
+    fn channels(&self, part: Part) -> Vec<Thing> {
+        let Some(d) = self.run().circuit().devices.get(part.0) else { return Vec::new() };
+        let Some(Kind::Card(card)) = &d.kind else { return Vec::new() };
+        let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(Thing::Output(part, n)) } else { None });
+        let values = card.value_outputs.iter().map(|x| Thing::Output(part, x.channel));
+        let inputs = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel)).map(|n| Thing::Input(part, n));
+        let mut all: Vec<Thing> = outputs.chain(values).chain(inputs).collect();
+        all.dedup();
+        all
+    }
+
+    /// What is called `name`, or has the id that `held` has.
+    pub fn thing_held(&self, held: &Held) -> Option<Thing> {
+        held.thing(&self.named).ok()
+    }
+
+    /// Every block of a test for `thing`: the step it makes, or why it does not fit.
+    pub fn blocks_for(&self, thing: Thing) -> Vec<(Block, Result<Step, Wrong>)> {
+        Block::ALL.iter().map(|block| (*block, block.for_thing(self.run(), &self.named, thing))).collect()
+    }
+
+    /// `step` about `thing` ([`give`]).
+    ///
+    /// # Errors
+    /// Such a step does not fit that thing.
+    pub fn give(&self, step: &Step, thing: Thing) -> Result<Step, Wrong> {
+        give(step, self.run(), &self.named, thing)
+    }
+
     /// What `thing` is called on the drawing.
     pub fn name(&self, thing: Thing) -> String {
         self.named.name(thing)
@@ -146,7 +191,7 @@ impl Trial {
         let run = self.run();
         if let Some(value) = run.value(thing) {
             let forced = matches!(thing, Thing::Input(part, channel) if run.forced_to(part, channel).is_some());
-            return Some(Reading::Value { value, forced });
+            return Some(Reading::Value { value, forced, beyond: run.beyond(thing) });
         }
         Some(match thing {
             Thing::Part(part) => {
@@ -220,7 +265,7 @@ impl Trial {
                     match kind {
                         Some(Kind::Breaker(_)) => acts.extend([Act::Reset(part), Act::Switch { device: part, on: true }]),
                         Some(Kind::Supply(_)) => acts.push(Act::GiveBack(Source::Supply(part))),
-                        Some(Kind::Drive(_)) => acts.extend([Act::Reset(part), Act::Mend(part)]),
+                        Some(Kind::Drive(_)) => acts.extend([Act::Reset(part), Act::Mend(thing)]),
                         Some(
                             Kind::Passthrough
                             | Kind::Disconnect
@@ -237,7 +282,7 @@ impl Trial {
                             | Kind::Load(_)
                             | Kind::Release(_),
                         )
-                        | None => acts.push(Act::Mend(part)),
+                        | None => acts.push(Act::Mend(thing)),
                     }
                 }
                 Thing::Mains(mains) => acts.push(Act::GiveBack(Source::Mains(mains))),

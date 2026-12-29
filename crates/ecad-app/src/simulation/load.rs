@@ -4,6 +4,8 @@
 //! # Semantics
 //! - A test that comes in is put beside those there are, so nothing is lost without a word. One that is the same as one there, with the
 //!   setup it runs with, is that one.
+//! - **A file from another project** has ids that this one does not know. When it knows none of them a person is asked once whether the
+//!   devices are to be found by their tags; when it knows some the others were deleted, which is said at their steps.
 //! - The setup that several tests of a file share goes into each of them, so that each does here what it does there.
 
 use ecad_electrical::circuits::simulation::script::{Given, Script, TestSet};
@@ -42,6 +44,8 @@ const CHOICES: [Choice; 3] = [Choice::Replace, Choice::Both, Choice::Leave];
 pub(crate) enum Asking {
     /// The tests of a file, and of those whose name is there what is to become of each, by its place.
     Load { tests: Vec<Script>, met: Vec<(usize, Choice)> },
+    /// The tests of a file from another project, none of whose devices are here: whether they are to be found by their names.
+    Foreign(TestSet),
     /// The test at this place is to be deleted, and no file has it.
     Delete(usize),
 }
@@ -64,16 +68,29 @@ impl App {
         let read =
             if is_set { TestSet::from_json(text) } else { Script::from_json(text).map(|t| TestSet { setup: Setup::default(), tests: vec![t] }) };
         match read {
-            Ok(set) => {
-                let drawn = self.drawn();
-                let whole = |t: &Script| drawn.as_ref().map_or_else(|| t.clone(), |d| d.drawn.over(t, &set.setup));
-                let tests = set.tests.iter().map(whole).collect();
-                self.take_tests(tests);
-            }
+            Ok(set) if self.is_foreign(&set) => self.simulation.script.asking = Some(Asking::Foreign(set)),
+            Ok(set) => self.take_set(&set),
             // Its text can be put right in the Script panel.
             Err(_) if !is_set && !self.manage_shown() => _ = self.take_test(text),
             Err(refusal) => self.simulation.script.failed = Some(super::words::refusal(&refusal)),
         }
+    }
+
+    /// Whether `set` has ids of devices and wires, and this project not one of them.
+    fn is_foreign(&mut self, set: &TestSet) -> bool {
+        let Some(reading) = self.drawn() else { return false };
+        let shared = Script { setup: set.setup.clone(), ..super::script::empty() };
+        let ids = set.tests.iter().chain([&shared]).flat_map(Script::ids);
+        let found: Vec<bool> = ids.filter_map(|id| reading.drawn.has(&id)).collect();
+        !found.is_empty() && !found.contains(&true)
+    }
+
+    /// The tests of `set`, each with the setup they share.
+    fn take_set(&mut self, set: &TestSet) {
+        let drawn = self.drawn();
+        let whole = |t: &Script| drawn.as_ref().map_or_else(|| t.clone(), |d| d.drawn.over(t, &set.setup));
+        let tests = set.tests.iter().map(whole).collect();
+        self.take_tests(tests);
     }
 
     /// Puts `tests` beside those there are, or asks first.
@@ -156,6 +173,7 @@ impl App {
     pub(super) fn ask_about_tests(&mut self, ctx: &egui::Context) {
         match self.simulation.script.asking.take() {
             Some(Asking::Load { tests, met }) => self.ask_which(ctx, tests, met),
+            Some(Asking::Foreign(set)) => self.ask_by_tag(ctx, set),
             Some(Asking::Delete(place)) => self.ask_delete(ctx, place),
             None => {}
         }
@@ -209,6 +227,27 @@ impl App {
             (false, true) => {}
             (false, false) if shown.closed => {}
             (false, false) => self.simulation.script.asking = Some(Asking::Load { tests, met }),
+        }
+    }
+
+    fn ask_by_tag(&mut self, ctx: &egui::Context, set: TestSet) {
+        let shown = Dialog::new(egui::Id::unique(DIALOG), tr!("simulation.tests.foreign_title"), DIALOG).small().show(
+            ctx,
+            |ui| prim::body(ui, tr!("simulation.tests.foreign_asks"), false),
+            |ui| {
+                let find = action(ui, tr!("simulation.tests.find_by_tag"), Kind::Primary, "ecad.simulation.tests.by_tag", None).clicked();
+                let cancel = action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, "ecad.simulation.tests.cancel", None).clicked();
+                (find, cancel)
+            },
+        );
+        match shown.footer {
+            (true, _) => {
+                let shared = Script { setup: set.setup, ..super::script::empty() }.without_ids().setup;
+                self.take_set(&TestSet { setup: shared, tests: set.tests.iter().map(Script::without_ids).collect() });
+            }
+            (false, true) => {}
+            (false, false) if shown.closed => {}
+            (false, false) => self.simulation.script.asking = Some(Asking::Foreign(set)),
         }
     }
 

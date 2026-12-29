@@ -8,6 +8,7 @@
 
 use super::super::model::{Device, Hand, Kind, Moves, Part, Point, ReadsAt, Shows, Thing, Transmitter, ValueInput, Volts, Wired};
 use super::super::run::{About, Run, State};
+use super::super::signals::Side;
 use super::{Expect, Is, Measure};
 use crate::checks::{Fill, Sentence};
 
@@ -32,7 +33,12 @@ pub(in super::super) fn can_look(run: &Run, thing: Thing, expect: Expect) -> boo
     match thing {
         Thing::Part(part) => run.circuit().devices.get(part.0).and_then(|d| d.kind.as_ref()).is_some_and(|kind| can_be(kind, is)),
         Thing::Output(..) => matches!(is, Is::On | Is::Off) && output(run, thing).is_some(),
-        Thing::Input(part, channel) => matches!(is, Is::On | Is::Off) && run.input(part, channel).is_some(),
+        Thing::Input(part, channel) => match is {
+            Is::On | Is::Off => run.input(part, channel).is_some(),
+            Is::UnderRange => run.circuit().has_side(thing, Side::Under),
+            Is::OverRange => run.circuit().has_side(thing, Side::Over),
+            Is::Tripped | Is::Broken | Is::Jammed | Is::Forward | Is::Backward | Is::NoNotice => false,
+        },
         Thing::Wire(id) => matches!(is, Is::On | Is::Off | Is::Broken | Is::NoNotice) && run.wire(id).is_some(),
         Thing::Mains(mains) => matches!(is, Is::On | Is::Off | Is::NoNotice) && mains < run.circuit().mains.len(),
     }
@@ -51,6 +57,7 @@ fn can_be(kind: &Kind, is: Is) -> bool {
         Is::Broken => !matches!(kind, Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor),
         Is::Jammed => matches!(kind, Kind::Load(load) if load.shows != Shows::Lights),
         Is::Forward | Is::Backward => turns(kind),
+        Is::UnderRange | Is::OverRange => false,
         Is::NoNotice => true,
     }
 }
@@ -90,6 +97,15 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
         let all = said.reduce(|first, then| Sentence::new("{first}; {then}").with("first", first).with("then", then));
         return Seen { holds: all.is_none(), found: all.unwrap_or_else(|| Sentence::new("no notice")) };
     }
+    if let Is::UnderRange | Is::OverRange = is {
+        let beyond = run.beyond(thing).map(|beyond| beyond.side);
+        let found = match beyond {
+            Some(Side::Under) => Is::UnderRange.sentence(),
+            Some(Side::Over) => Is::OverRange.sentence(),
+            None => run.value(thing).map_or_else(|| Sentence::new("nothing"), |value| Sentence::subject(value.to_string())),
+        };
+        return Seen { holds: beyond == Some(if is == Is::UnderRange { Side::Under } else { Side::Over }), found };
+    }
     let on = is_on(run, thing);
     let found = match thing {
         Thing::Part(part) => {
@@ -114,7 +130,7 @@ fn stands(run: &Run, thing: Thing, is: Is) -> Seen {
     let holds = match is {
         Is::On => on == Some(true),
         Is::Off => on == Some(false),
-        Is::Tripped | Is::Broken | Is::Jammed | Is::Forward | Is::Backward | Is::NoNotice => false,
+        Is::Tripped | Is::Broken | Is::Jammed | Is::Forward | Is::Backward | Is::UnderRange | Is::OverRange | Is::NoNotice => false,
     };
     Seen { holds, found }
 }
@@ -144,7 +160,7 @@ fn is_so(state: State, is: Is) -> bool {
         Is::Jammed => state == State::Jammed,
         Is::Forward => matches!(state, State::Turning { forward: true, .. }),
         Is::Backward => matches!(state, State::Turning { forward: false, .. }),
-        Is::NoNotice => false,
+        Is::UnderRange | Is::OverRange | Is::NoNotice => false,
     }
 }
 

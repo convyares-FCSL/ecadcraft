@@ -201,6 +201,10 @@ A sensor gives a value when its Properties say its **Output signal** (4..20 mA).
 milliamperes. Wire it to an analogue input, press **Run** and move its slider: the input reads what really comes back through the wires. Cut
 one of them and it reads **no value**, or what is left, and the line over the page says what is wrong.
 
+**Under and over its range.** Right-click an analogue output or a sensor with a signal, and among the faults choose **Under range** or **Over range**: of 4 to 20 mA it gives 3.5 mA or 22 mA. The
+input at the other end reads that, is red, and Check says that it is under or over its range. Set the value, or press **Mend all**, and it gives what it did before. A signal that begins at 0 has
+nothing under it, as 0 is a real value. A thermometer is shorted under its range and broken over it.
+
 ## The graph
 
 The graph says what came first and how long it took: did the contactor pull in before the lamp went out, and how long does the pump run
@@ -225,38 +229,57 @@ After **Stop** the lines stay, to be read, measured and saved, and the graph say
 
 ## A test, step by step
 
-The card **Script** has a test: what to do, what to wait for and what to check, in order. It is the quick way to see that a circuit
-still does what it did before a change.
+The card **Script** has a test: what to do, and what to expect of it. It is the quick way to see that a circuit still does what it did before a change.
+What is done stands as a bar, and what is expected of it hangs under that. Checks before the first bar stand under **At the start**.
 
-Try it on the demo project. Its test is `examples/demo/test-pump.json`.
+Build one on the demo project:
 
 1. Choose **Simulation**, open the page **Control**, and press **Run**.
-2. In **Script** press **Load…** and choose the file. Its steps start the pump, see that it holds, stop it, and trip its overload relay.
-3. Press **Run test**. The circuit begins in its default state and the test works it on the page. The step at work is lit, and each one done has its
-   tick.
-4. At the end the panel and the line over the page say **Passed**. The circuit stands as the test left it, so you can look round or go on
-   by hand.
-5. Change `200` in "check -K01 is on within 200 ms" to `10` and press **Run test** again: it fails there, and says what it found. A
-   contactor takes 20 ms to pull in.
+2. Right-click `-S02` and click **Add to script…**. A box opens beside the list with every step that fits a push button. Click **press**: the step
+   is in the card.
+3. Right-click `-K01`, click **Add to script…** and **= ON**. It reads `-K01 = ON within 200 ms` and hangs under the bar.
+4. Press **Run test**. The circuit begins in its default state and the test works it on the page. The step at work is lit, and each one done has its tick.
+5. At the end the card and the line over the page say **Passed**. The circuit stands as the test left it, so you can look round or go on by hand.
+6. Click `200 ms` in the check, type `10` and press **Run test** again: it fails there, says what it found, and leads to `-K01` and to **Why is it off?**.
+   A contactor takes 20 ms to pull in.
 
-- **Steps:** type over a value or a time, move a step with its arrows, take it off with ✕. **+ Wait** adds a step that waits. Click
-  a device or a wire on the page and the panel has the steps that fit it: press one to add it. A click works the device too. A long test
-  scrolls, and goes to the step at work by itself, or to the one that failed.
-- **JSON** has the test as text. Change it and press **Use this text**. What is wrong is said with the number of its step, and until it is
-  right the test stays as it was. An agent runs the same text with `simulate`. A test can say
-  what comes in (`"setup": { "supply": "230 V 1~ 50 Hz" }`): the page is then fed with that.
-- **Result:** when each step was done, what was found where one failed, and what else went wrong meanwhile.
-- **Load…** puts the test of a file beside those you have, and **Save…** writes the test as a file, with what it needs of the Settings, so that it does
-  the same for someone else. Under **Result**, **Save result…** writes what came of it.
+A whole test for the demo is in `examples/demo/test-pump.json`: press **Load…** and choose it.
+
+### Add, change, move, take off
+
+- **Add step** opens every block there is, in four groups: **Do**, **Expect**, **Wait** and **Faults**. Type to find one: "open" finds off too. The new step
+  lands after the one you picked, else at the end, and waits for its device.
+- **Its device:** type a part of its tag and pick it from the list, or click it on the page, also on another page. The page has a frame while a step waits, and a click
+  there works nothing. A device the step does not fit is grey in the list and says why. **Esc**, or a click beside a device, ends it; the step stays, and the test
+  does not run until it has one.
+- **All blocks…** at the foot of the box of a right-click has the blocks too that do not fit that device, grey, with the reason.
+- **Change** a device, a state, a value or a time by a click on it. A time reads `200 ms` or `2 s`; right-click a check to give it a time to come true, or a time it has
+  to stay so, or to take one away.
+- **Move** a step by the dots at its left. The blue line is where it lands. A bar takes its checks along, a check goes alone. **Shift** picks from one step to another,
+  **Ctrl** one more. Without the mouse, **Alt** with an arrow key moves what is picked.
+- **Take off** with ✕, or with **Remove step** what is picked. **Put them back** brings back what you took off last.
+
+The card has up to 15 steps. With 15 you go on in Manage, where [a test](#the-tests-of-a-project) can be as long as you like. A longer test is only followed in the card, with the
+step at work in sight, and **Open in Manage** leads to it.
+
+### While it runs
+
+**Pause** holds the test and **Go on** lets it run, as in the ribbon. **Stop test** ends it where it is; **Stop** in the ribbon ends the whole simulation. The page can't be worked by hand
+meanwhile, and no step can be changed. The test stops at the first step that fails.
+
+### Its devices, its text and its file
 
 **A test follows its devices.** When it is loaded or typed, each device, wire, channel and supply in it is looked up once by its name, and from then on
 it is held by what the project knows it by. Call `-K01` something else and the test says the new name and still runs. Delete it and the step
-says that it is not in the drawing: the test does not run until you take that step off or give it another device. It never takes another device that has the old
-name. In **JSON** this stands as `id` beside the name. Leave it out in a test you write yourself. To have a step mean another device there, change the
-name and take the `id` out.
+says **not in the drawing**: the test does not run until you take that step off or press **Pick another device**. It never takes another device that has the old
+name.
 
-While a test runs the page can't be worked by hand; **Stop test** ends it where it is. Pause, Step and Speed work as ever. It stops at the
-first step that fails.
+- **JSON** has the test as text. Change it and press **Use this text**. What is wrong is said with the number of its step, and until it is
+  right the test stays as it was. What the project knows a device by stands there as `id`: change the name, and the device with that name is meant. An agent runs the same text with `simulate`.
+  A test can say what comes in (`"setup": { "supply": "230 V 1~ 50 Hz" }`): the page is then fed with that.
+- **Result:** when each step was done, what was found where one failed, and what else went wrong meanwhile.
+- **Load…** puts the test of a file beside those you have. A file from another project knows none of the devices here: it asks once whether to **Find by tag**.
+- **Save…** writes the test as a file, with what it needs of the Settings, so that it does the same for someone else. Under **Result**, **Save result…** writes what came of it.
 
 ## The tests of a project
 
@@ -279,8 +302,7 @@ Try it on the demo project. Its tests are in `examples/demo/tests-pump.json`, an
 - **Begins with** is how this test alone begins. **Change…** opens the same form as in Settings. What the test says comes before the Settings.
 - **Save…** writes the test that is open, **Save all…** all of them with the Settings, in one file.
 
-A file with names alone can be loaded in any project that has those names. One that was saved here has the ids of this project too, and says so of every
-step in another one: take each `id` out of the file to use it there.
+A file that was saved in another project is asked about once: **Find by tag** looks its devices up by their names here.
 
 Loading a file asks where it has another test by a name you have: **Replace** yours, **Keep both**, or **Leave it** as it is. It says so when no
 file has yours. Deleting a test that no file has asks too.

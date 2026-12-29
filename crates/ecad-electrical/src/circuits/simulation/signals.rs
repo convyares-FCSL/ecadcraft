@@ -7,6 +7,7 @@
 //!   range (`0..10 bar`), else of its signal. A thermometer without a range takes what its type can measure.
 //! - A range can run downwards (`100..0 %`): its low end is what the low end of the signal stands for.
 //! - A thermometer is read in °C, in whatever unit of temperature its range is.
+//! - **Beyond its range** ([`Beyond`]) is what a source gives that failed, and what an input reads that no whole sensor gives.
 //!
 //! Excluded: volts and amps ([`super::solve`]), and what a value does over time ([`super::run`]).
 
@@ -32,6 +33,48 @@ pub struct Value {
     /// `None`: nothing is given or read.
     pub is: Option<f64>,
     pub unit: Option<Unit>,
+}
+
+ecad_model::word_enum! {
+    /// An end of a range that a value is beyond.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Side {
+        Under,
+        Over,
+    }
+}
+
+/// What is given or read outside the range of a signal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Beyond {
+    pub side: Side,
+    /// In the unit of the signal, on its wires. A thermometer has none there.
+    pub is: Value,
+}
+
+/// How far over its high end a source that failed goes, as a part of that end: 22 mA of 20, 11 V of 10.
+const OVER: f64 = 1.1;
+/// What one of a signal that begins above nothing gives when it fails low, as a part of its low end: 3.5 mA of 4.
+const UNDER: f64 = 0.875;
+
+/// What a source of `signal` gives that is beyond `side` of its range, in the unit of the signal. `None`: a thermometer, which has nothing on its
+/// wires, or a signal that begins at 0, which has nothing under it.
+pub(super) fn beyond(signal: &AnalogSignal, side: Side) -> Option<f64> {
+    let Span { low, high, .. } = Span::of_signal(signal)?;
+    if carries(signal)? == Carries::Temperature {
+        return None;
+    }
+    match side {
+        Side::Over => Some(OVER * high),
+        Side::Under if low > 0.0 => Some(UNDER * low),
+        Side::Under => (low < 0.0).then_some(OVER * low),
+    }
+}
+
+/// Whether a source of `signal` can be beyond `side`. Under one that begins at 0 there is nothing: 0 is a value of it. A thermometer can be both:
+/// it is shorted, or a wire of it is broken.
+pub(super) fn has_side(signal: &AnalogSignal, side: Side) -> bool {
+    carries(signal) == Some(Carries::Temperature) || beyond(signal, side).is_some()
 }
 
 /// What a signal is, on its wires.
@@ -140,6 +183,36 @@ pub(super) fn celsius(value: f64, unit: Option<&Unit>) -> Option<f64> {
     }
 }
 
+impl Circuit {
+    /// The signal of `thing`: of a sensor that gives a value, or of an analogue channel.
+    pub(super) fn signal(&self, thing: Thing) -> Option<&AnalogSignal> {
+        let kind = |part: super::model::Part| self.devices.get(part.0)?.kind.as_ref();
+        match thing {
+            Thing::Part(part) => {
+                if let Kind::Transmitter(made) = kind(part)? {
+                    Some(&made.signal)
+                } else {
+                    None
+                }
+            }
+            Thing::Output(part, channel) => {
+                let Kind::Card(card) = kind(part)? else { return None };
+                card.value_outputs.iter().find(|o| o.channel == channel).map(|o| &o.signal)
+            }
+            Thing::Input(part, channel) => {
+                let Kind::Card(card) = kind(part)? else { return None };
+                card.value_inputs.iter().find(|i| i.channel == channel).map(|i| &i.signal)
+            }
+            Thing::Wire(_) | Thing::Mains(_) => None,
+        }
+    }
+
+    /// Whether what `thing` gives or reads can be beyond `side` of the range of its signal.
+    pub fn has_side(&self, thing: Thing, side: Side) -> bool {
+        self.signal(thing).is_some_and(|signal| has_side(signal, side))
+    }
+}
+
 impl Transmitter {
     /// The amperes or volts it gives for `value`, one of those it takes.
     pub(super) fn gives(&self, value: f64) -> Option<f64> {
@@ -160,23 +233,12 @@ impl Circuit {
     /// The values `thing` takes: what a sensor that gives a value and an analogue output can be set to, and an analogue input forced to.
     /// `None`: it takes none.
     pub fn takes(&self, thing: Thing) -> Option<Span> {
-        let kind = |part: super::model::Part| self.devices.get(part.0)?.kind.as_ref();
-        let signal = match thing {
-            Thing::Part(part) => {
-                let Kind::Transmitter(made) = kind(part)? else { return None };
-                return Some(made.takes.clone());
-            }
-            Thing::Output(part, channel) => {
-                let Kind::Card(card) = kind(part)? else { return None };
-                &card.value_outputs.iter().find(|o| o.channel == channel)?.signal
-            }
-            Thing::Input(part, channel) => {
-                let Kind::Card(card) = kind(part)? else { return None };
-                &card.value_inputs.iter().find(|i| i.channel == channel)?.signal
-            }
-            Thing::Wire(_) | Thing::Mains(_) => return None,
-        };
-        Span::of_signal(signal)
+        if let Thing::Part(part) = thing
+            && let Some(Kind::Transmitter(made)) = &self.devices.get(part.0)?.kind
+        {
+            return Some(made.takes.clone());
+        }
+        Span::of_signal(self.signal(thing)?)
     }
 }
 

@@ -290,6 +290,8 @@ impl Standing {
         let of_a_coil = match fault {
             Fault::Welded | Fault::CoilStuck => true,
             Fault::Jammed | Fault::BurntOut => false,
+            // Of a signal, which is no matter of how a device stands.
+            Fault::Under | Fault::Over => return Err(Refused::NotThisKind),
         };
         match self {
             Standing::Coil(c) if of_a_coil => c.fault = Some(fault),
@@ -318,7 +320,11 @@ impl Standing {
             Standing::Coil(c) => (c.fault, c.broken) = (None, None),
             Standing::Load(l) => (l.fault, l.broken) = (None, None),
             Standing::Supply(s) => s.broken = None,
-            Standing::Sensor(SensorPart { feed, .. }) | Standing::Transmitter(TransmitterPart { feed, .. }) => feed.mend(),
+            Standing::Sensor(s) => s.feed.mend(),
+            Standing::Transmitter(t) => {
+                t.feed.mend();
+                t.beyond = None;
+            }
             Standing::Safety(s) => s.feed.mend(),
             Standing::Card(c) => c.feed.mend(),
             Standing::Release(r) => r.broken = None,

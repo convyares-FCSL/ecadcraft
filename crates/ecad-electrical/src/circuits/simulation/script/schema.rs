@@ -29,7 +29,7 @@ fn does(action: Do) -> &'static str {
         Do::Reset => "Resets what tripped. An overload relay is as before then; a breaker is off, and `on` switches it on.",
         Do::Turn => "Turns a switch that has positions.",
         Do::Cut => "Cuts a wire.",
-        Do::Mend => "Mends a wire that was cut, or a device that failed or broke.",
+        Do::Mend => "Mends a wire that was cut, or a device or an analogue output that failed or broke.",
         Do::Lose => "Takes away a mains or the output of a power supply.",
         Do::GiveBack => "Gives back what was lost, or a supply that shut down.",
         Do::Fail => "Makes a fault in a device, until `mend`.",
@@ -51,6 +51,10 @@ fn fault(fault: Fault) -> &'static str {
         Fault::CoilStuck => "Of a contactor or a relay: its contacts stay where they are.",
         Fault::Jammed => "Of a motor, which then draws six times its current, or a valve.",
         Fault::BurntOut => "Of a lamp, a motor or another load: it draws nothing any more.",
+        Fault::Under => {
+            "Of a sensor with a signal or an analogue output: 3.5 mA of 4 to 20. A thermometer is shorted. Not of a signal that begins at 0."
+        }
+        Fault::Over => "Of the same: 22 mA of 4 to 20, 11 V of 0 to 10. A thermometer is broken.",
     }
 }
 
@@ -63,6 +67,8 @@ fn stands(is: Is) -> &'static str {
         Is::Jammed => "Of a motor or a valve.",
         Is::Forward => "Of a motor.",
         Is::Backward => "Of a motor.",
+        Is::UnderRange => "Of an analogue input: it reads less than its range has, or a thermometer that is shorted.",
+        Is::OverRange => "Of an analogue input: it reads more than its range has, or a thermometer that is broken.",
         Is::NoNotice => "Nothing is wrong with it at that moment.",
     }
 }

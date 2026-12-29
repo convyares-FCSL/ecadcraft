@@ -766,3 +766,127 @@ fn child_takes_the_pictures_in_german() {
     s.strong();
     s.take(&to, "132-in-german");
 }
+
+/// The Script card as it is built up, run and followed.
+fn pictures_of_the_blocks(to: &Path, theme: Theme, word: &str) {
+    use super::blocks::{COIL, NOTHING, eight};
+    let name = |of: &str| format!("{of}-{word}");
+    let mut s = Stage::with_steps(theme, &json!([]));
+    s.control();
+    s.aside();
+    s.take(to, &name("01-empty"));
+    s.h.get_by_label("+ Add step").click();
+    s.wait(1);
+    s.h.get_by_label("press").click();
+    s.wait(1);
+    s.aside();
+    s.take(to, &name("02-a-slot-waits"));
+    s.click(START);
+    s.wait(1);
+    assert!(s.h.state_mut().take_test(&super::blocks::test_of(&eight())));
+    s.aside();
+    s.wait(1);
+    s.take(to, &name("03-eight-steps"));
+    s.pick_step(8, eframe::egui::Modifiers::NONE);
+    s.h.get_by_label("+ Add step").click();
+    s.aside();
+    s.wait(1);
+    s.take(to, &name("04-add-step"));
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.wait(1);
+    s.click_with(BREAKER, PointerButton::Secondary);
+    s.wait(1);
+    s.take(to, &name("05-the-menu"));
+    s.h.get_by_label("Add to script\u{2026}").click();
+    s.wait(1);
+    s.take(to, &name("06-add-to-script"));
+    s.click(NOTHING);
+    s.wait(1);
+    let (from, over) = (s.step_row(7), s.step_row(4));
+    let grip = |y: f32| pos2(from.left() + 14.0, y);
+    s.hover(grip(from.center().y));
+    s.button(grip(from.center().y), PointerButton::Primary, true);
+    s.hover(grip(from.top()));
+    s.hover(grip(over.top() + 6.0));
+    s.take(to, &name("07-dragged"));
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.h.run_steps(1);
+    s.button(grip(over.top()), PointerButton::Primary, false);
+    s.aside();
+    s.h.get_by_label("Run test").click();
+    s.wait(6);
+    s.take(to, &name("08-running"));
+    s.run_out();
+    s.wait(1);
+    s.take(to, &name("09-passed"));
+    let mut fails = eight();
+    fails[2]["within_ms"] = json!(5);
+    assert!(s.h.state_mut().take_test(&super::blocks::test_of(&fails)));
+    s.wait(1);
+    s.h.get_by_label("Run test").click();
+    s.wait(4);
+    s.aside();
+    s.take(to, &name("10-failed"));
+    let more: Vec<_> = eight().as_array().unwrap().iter().chain(&eight().as_array().unwrap()[..7]).cloned().collect();
+    assert!(s.h.state_mut().take_test(&super::blocks::test_of(&json!(more))));
+    s.wait(1);
+    s.take(to, &name("11-fifteen"));
+    s.h.state_mut().load_test(PUMP);
+    s.h.state_mut().set_simulation_speed(1.0);
+    s.wait(1);
+    s.h.get_by_label("Run test").click();
+    s.wait(38);
+    s.take(to, &name("12-a-large-one"));
+    s.run_out();
+    let gone = json!([{"do": "press", "what": "-S02"}, {"check": "-K99", "id": {"device": "0".repeat(32)}, "is": "on", "within_ms": 200}]);
+    assert!(s.h.state_mut().take_test(&super::blocks::test_of(&gone)));
+    s.aside();
+    s.wait(1);
+    s.take(to, &name("13-a-missing-device"));
+    s.h.state_mut().language_command("ui.language de");
+    assert!(s.h.state_mut().take_test(&super::blocks::test_of(&eight())));
+    s.wait(1);
+    s.pick_step(8, eframe::egui::Modifiers::NONE);
+    s.h.get_by_label("+ Schritt hinzuf\u{fc}gen").click();
+    s.aside();
+    s.wait(1);
+    s.take(to, &name("14-german"));
+    s.h.key_press(eframe::egui::Key::Escape);
+    s.wait(1);
+    s.click_with(COIL, PointerButton::Secondary);
+    s.wait(1);
+    s.h.get_by_label("Zum Skript\u{2026}").click();
+    s.wait(1);
+    s.take(to, &name("15-german-box"));
+
+    let mut s = Stage::new(theme);
+    let page = s.analogue_page();
+    s.enter();
+    s.show(page);
+    s.run_fed();
+    s.near([165.0, 90.0], [330.0, 260.0]);
+    let at = s.pin(page, "A93", "1");
+    s.click_with(at, PointerButton::Secondary);
+    s.wait(1);
+    s.take(to, &name("16-faults-of-an-output"));
+    s.h.get_by_label("Under range").click();
+    s.aside();
+    s.wait(3);
+    s.take(to, &name("17-under-its-range"));
+}
+
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_the_blocks_in_the_dark() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    pictures_of_the_blocks(&to, Theme::DARK, "dark");
+}
+
+#[test]
+#[ignore = "takes pictures to look at: set ECAD_TESTER_SHOTS to a folder"]
+fn child_takes_the_pictures_of_the_blocks_in_the_light() {
+    let Some(to) = shots() else { return };
+    ecad_app::canvas::register_sheet_faces();
+    pictures_of_the_blocks(&to, Theme::LIGHT, "light");
+}

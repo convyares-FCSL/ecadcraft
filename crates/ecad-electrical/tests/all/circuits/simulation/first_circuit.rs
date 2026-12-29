@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::circuits::load_tree;
-use ecad_electrical::circuits::simulation::model::{Figures, Part};
+use ecad_electrical::circuits::simulation::model::{Figures, Part, Thing};
 use ecad_electrical::circuits::simulation::read::{Read, read};
 use ecad_electrical::circuits::simulation::run::{About, Act, Fault, Run, Source, State, Trip, What};
 use ecad_electrical::symbols::StarterKey as K;
@@ -108,7 +108,7 @@ fn each_thing_that_stops_it_stops_it_and_none_starts_it_again() {
         ("control breaker", [Act::Switch { device: p(m.control), on: false }, Act::Switch { device: p(m.control), on: true }]),
         ("control breaker tripped", [Act::Trip(p(m.control)), Act::Switch { device: p(m.control), on: true }]),
         ("mains", [Act::Lose(Source::Mains(0)), Act::GiveBack(Source::Mains(0))]),
-        ("coil", [Act::Fail { device: p(m.contactor), fault: Fault::CoilStuck }, Act::Mend(p(m.contactor))]),
+        ("coil", [Act::Fail { thing: Thing::Part(p(m.contactor)), fault: Fault::CoilStuck }, Act::Mend(Thing::Part(p(m.contactor)))]),
     ];
     for (name, [off, back]) in stops {
         let mut t = running(&m);
@@ -185,7 +185,7 @@ fn a_welded_contactor_keeps_it_running() {
     let m = motor();
     let mut t = running(&m);
     let part = t.part(m.contactor);
-    t.act(Act::Fail { device: part, fault: Fault::Welded });
+    t.act(Act::Fail { thing: Thing::Part(part), fault: Fault::Welded });
     t.push(m.stop);
     assert!(t.turns(m.motor));
     let part = t.part(m.breaker);
@@ -199,7 +199,7 @@ fn a_jammed_motor_trips_the_overload_relay_and_the_wrong_motor_breaks() {
     let mut m = motor();
     let mut t = running(&m);
     let part = t.part(m.motor);
-    t.act(Act::Fail { device: part, fault: Fault::Jammed });
+    t.act(Act::Fail { thing: Thing::Part(part), fault: Fault::Jammed });
     t.run.advance(6_000);
     assert_eq!((t.state(m.overload), t.state(m.contactor)), (State::Tripped, State::Off));
     assert!(matches!(t.what(m.overload)[..], [What::Tripped(Trip::AfterItsTime { .. })]), "{:?}", t.run.notices());

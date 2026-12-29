@@ -323,6 +323,9 @@ impl On<'_> {
 
     fn channel(&self, c: &Channel) {
         self.dot(c.at, c.on, self.sheet.ink);
+        if c.beyond.is_some() {
+            self.p.circle_filled(self.at(c.at), self.px(DOT_MM).max(DOT_LEAST_PX), c32(self.sheet.error));
+        }
         if c.forced {
             let r = self.px(DOT_MM).max(DOT_LEAST_PX) + 2.0 * line::EMPHASIS_PX;
             self.p.circle_stroke(self.at(c.at), r, Stroke::new(line::EMPHASIS_PX, c32(self.sheet.selection)));

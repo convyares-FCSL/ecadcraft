@@ -159,12 +159,12 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 | `{"do": "turn", "what": "-S3", "to": 2}` | turns a switch to a position, counted from 0 |
 | `{"do": "cut", "what": "-Q1:2 to -K1:1"}`, `mend` | a wire; `mend` also makes a broken device whole |
 | `{"do": "lose", "what": "L1"}`, `give_back` | a mains or a power supply |
-| `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out` |
+| `{"do": "fail", "what": "-K1", "fault": "welded"}` | a fault: `welded` or `stuck` contacts, a `jammed` motor or valve, a load `burnt_out`; `under` or `over`: a sensor with a signal or an analogue output gives 3.5 or 22 mA of 4 to 20. `mend` ends it |
 | `{"do": "force", "what": "%I0.0", "to": 1}` | has an input of a PLC read 1 or 0, an analogue one a value; `null`: what it has again |
 | `{"do": "set", "what": "-A2:AO0", "to": 5}` | sets an analogue output (V or mA), or a sensor with a signal, in the unit of its measuring range |
 | `{"do": "ramp", "what": "-A2:AO0", "to": 10, "over_ms": 3000}` | the same, evenly from where the value is |
 | `{"wait_ms": 500}` | lets time pass |
-| `{"check": "-K1", "is": "on", "within_ms": 200}` | how a thing stands: `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward`, `no_notice` |
+| `{"check": "-K1", "is": "on", "within_ms": 200}` | how a thing stands: `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward`, `no_notice`; an analogue input `under_range` or `over_range` |
 | `{"check": "-M1", "above": 3.5, "of": "amps"}` | a figure `above` or `below` a value: `amps`, `volts` or `speed` (percent) |
 | `{"check": "-A1:AI0", "above": 11.9}` | with no `of`, or `value`: what a sensor or an analogue output gives, or an analogue input reads |
 
@@ -174,6 +174,7 @@ It begins with the circuit as drawn, or as its [setup](#how-the-circuit-begins) 
 - **Values** begin at their low end (0 V, 4 mA, 0 bar), and one outside is refused with the range. A sensor takes the values of its measuring
   range, a channel those of its signal; a thermometer is read in °C. An input reads what is really on its wires, so check it, and not the
   output, to find a fault in the drawing.
+- **A word that stands twice** in one step is refused in a file.
 - **Ids** go beside names when the program writes a test, and you leave them out. See [Held by id](#held-by-id).
 - **Names** are those on the drawing: a device (`-K1`), a part of one (`-X1:4`, the lamp in a push button `-S1:X1/X2`), a channel of a PLC by its address or its card (`%I0.0`,
   `-A1:DI0`), a wire by its two ends or its number, a mains by its first line (`L1`). Where two things have the same name each gets what
@@ -206,11 +207,11 @@ the thing by beside it, so that the test still means the same device when that i
 - **It stands** beside `what` and `check` as `id`, in a sensor that follows a device as `sensor_id` and `follows_id`, and in a kind for one device as
   `id`. A kind for a symbol has none.
 - **The id counts.** The thing is found by it, whatever the name beside it says, and what came of the test has the name of today. To mean another thing
-  change the name and take the id out.
+  in a file change the name and take the id out. In the window a name that is changed in the text counts by itself.
 - **With no id** the name is looked up, as ever. `simulate` stores nothing, so it does not fill in ids: loading the test in the Simulation
   workspace does.
 - **An id that is not in the drawing** is refused at its step: the thing was deleted, or the test comes from another project. It is `not_found`, and the
-  name is not used in its place, also where a thing here has it. Take the ids out to have a test found by its names in another project.
+  name is not used in its place, also where a thing here has it. Take the ids out to have a test found by its names in another project; the window asks for that when it loads such a file.
 
 ### How the circuit begins
 

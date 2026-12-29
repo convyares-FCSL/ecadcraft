@@ -51,10 +51,10 @@ const LIKELIEST: usize = 5;
 /// person, complete it, and give it back in `kinds` of `setup`.
 ///
 /// A test is a list of steps. Do something: `{"do": "press", "what": "-S1"}`, with `on`, `off`, `press`, `let_go`, `trip`, `reset`,
-/// `cut`, `mend`, `lose`, `give_back`, `turn` (`"to": 2`), `fail` (`"fault": "welded"`, `stuck`, `jammed`, `burnt_out`) or `force`
+/// `cut`, `mend`, `lose`, `give_back`, `turn` (`"to": 2`), `fail` (`"fault": "welded"`, `stuck`, `jammed`, `burnt_out`, `under`, `over`) or `force`
 /// (`"to": 1`, 0 or null). A sensor with a signal and an analogue output have a value: `{"do": "set", "what": "-A2:AO0", "to": 5}`, or
 /// `ramp` with `"over_ms": 3000`; `force` takes one on an analogue input. Wait: `{"wait_ms": 500}`. Check:
-/// `{"check": "-K1", "is": "on", "within_ms": 200}`, with `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward` or
+/// `{"check": "-K1", "is": "on", "within_ms": 200}`, with `on`, `off`, `tripped`, `broken`, `jammed`, `forward`, `backward`, `under_range`, `over_range` or
 /// `no_notice`; or `{"check": "-M1", "above": 3.5, "of": "amps"}`, with `above` or `below` and `amps`, `volts` or `speed`, and with no `of`
 /// the value of the thing. `within_ms` is how long it has to come true, `for_ms` how long it is to stay true. A contactor takes 20 ms and a
 /// motor 1 s, so a check after a press needs `within_ms`.

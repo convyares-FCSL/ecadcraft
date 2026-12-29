@@ -43,7 +43,7 @@ use std::fmt;
 use ecad_model::WireId;
 
 use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Volts};
-use super::signals::Span;
+use super::signals::{Side, Span};
 use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, drawing, solve};
 use crate::checks::{Fill, Sentence};
 use fed::CardPart;
@@ -108,11 +108,11 @@ pub enum Act {
     /// Gives back a source that was lost or that shut down.
     GiveBack(Source),
     Fail {
-        device: Part,
+        thing: Thing,
         fault: Fault,
     },
-    /// Takes the fault away, and makes a broken device whole.
-    Mend(Part),
+    /// Takes the fault of a device or an analogue output away, and makes a broken device whole.
+    Mend(Thing),
 }
 
 /// Something that feeds the circuit.
@@ -136,6 +136,10 @@ ecad_model::word_enum! {
         Jammed,
         /// A load draws nothing any more.
         BurntOut,
+        /// A sensor with a signal or an analogue output gives less than its range: 3.5 mA of 4 to 20. A thermometer is shorted.
+        Under,
+        /// It gives more than its range: 22 mA. A thermometer is broken.
+        Over,
     }
 }
 
@@ -150,7 +154,12 @@ pub enum Refused {
     IsOff,
     NoSuchChannel,
     NoSuchPosition,
-    Outside { value: f64, takes: Span },
+    Outside {
+        value: f64,
+        takes: Span,
+    },
+    /// A signal that begins at 0 is to be under its range.
+    NothingUnder,
 }
 
 impl Refused {
@@ -165,6 +174,7 @@ impl Refused {
             Refused::IsOff => Sentence::new("it is off, so it cannot trip"),
             Refused::NoSuchChannel => Sentence::new("the slot has no such channel"),
             Refused::NoSuchPosition => Sentence::new("the switch has no such position"),
+            Refused::NothingUnder => Sentence::new("its signal begins at 0, and 0 is a real value: there is nothing under it"),
             Refused::Outside { value, takes } => {
                 Sentence::new("{value} is not one of its values: it takes {takes}").with("value", value.to_string()).with("takes", takes.to_string())
             }
@@ -455,8 +465,12 @@ impl Run {
             Act::MendWire(id) => *self.cut_of(id)? = false,
             Act::Lose(source) => self.set_source(source, true)?,
             Act::GiveBack(source) => self.set_source(source, false)?,
-            Act::Fail { device, fault } => self.part(device)?.1.fail(fault)?,
-            Act::Mend(device) => self.part(device)?.1.mend()?,
+            Act::Fail { thing, fault: Fault::Under } => self.set_beyond(thing, Some(Side::Under))?,
+            Act::Fail { thing, fault: Fault::Over } => self.set_beyond(thing, Some(Side::Over))?,
+            Act::Fail { thing: Thing::Part(device), fault } => self.part(device)?.1.fail(fault)?,
+            Act::Mend(Thing::Part(device)) => self.part(device)?.1.mend()?,
+            Act::Mend(thing @ Thing::Output(..)) => self.set_beyond(thing, None)?,
+            Act::Fail { .. } | Act::Mend(Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_)) => return Err(Refused::NotThisKind),
         }
         Ok(())
     }

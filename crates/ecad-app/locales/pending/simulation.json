@@ -114,7 +114,6 @@
     "simulation.script.stopped": "Stopped at step {step}",
     "simulation.script.name": "Name of the test",
     "simulation.script.note": "Note",
-    "simulation.script.no_steps": "No steps yet. Click a thing on the page, or load a test.",
     "simulation.script.more_steps": {
       "one": "{n} more step, under JSON",
       "other": "{n} more steps, under JSON"
@@ -126,9 +125,6 @@
     "simulation.script.add_wait": "+ Wait",
     "simulation.script.add_for": "Add for {name}",
     "simulation.script.nothing_fits": "Nothing can be done to it in a test.",
-    "simulation.script.add_how": "Click a thing on the page to add a step for it.",
-    "simulation.script.up": "Move step {n} up",
-    "simulation.script.down": "Move step {n} down",
     "simulation.script.remove": "Take off step {n}",
     "simulation.script.number": "A number in step {n}",
     "simulation.script.step_wrong": "Step {step}: {why}",
@@ -146,7 +142,6 @@
     "simulation.script.load_title": "Load a test",
     "simulation.script.save_title": "Save as a file",
     "simulation.script.no_dialog": "The system's file dialog can't be shown here.",
-    "simulation.script.where": "Nothing of a test is in the project. Save it to a file to pass it on. All tests are under Manage.",
     "simulation.script.file": "test",
     "simulation.script.result_file": "{name} result",
     "simulation.graph.amps": "amps",
@@ -625,7 +620,6 @@
     "simulation.script.stopped": "Arrêté à l'étape {step}",
     "simulation.script.name": "Nom du test",
     "simulation.script.note": "Remarque",
-    "simulation.script.no_steps": "Aucune étape. Cliquez sur un élément de la page ou chargez un test.",
     "simulation.script.more_steps": {
       "one": "{n} étape de plus, sous JSON",
       "other": "{n} étapes de plus, sous JSON"
@@ -637,9 +631,6 @@
     "simulation.script.add_wait": "+ Attendre",
     "simulation.script.add_for": "Ajouter pour {name}",
     "simulation.script.nothing_fits": "Rien ne peut lui être fait dans un test.",
-    "simulation.script.add_how": "Cliquez sur un élément de la page pour lui ajouter une étape.",
-    "simulation.script.up": "Monter l'étape {n}",
-    "simulation.script.down": "Descendre l'étape {n}",
     "simulation.script.remove": "Retirer l'étape {n}",
     "simulation.script.number": "Un nombre de l'étape {n}",
     "simulation.script.step_wrong": "Étape {step} : {why}",
@@ -657,7 +648,6 @@
     "simulation.script.load_title": "Charger un test",
     "simulation.script.save_title": "Enregistrer dans un fichier",
     "simulation.script.no_dialog": "La boîte de dialogue des fichiers ne peut pas s'afficher ici.",
-    "simulation.script.where": "Rien d'un test n'est dans le projet. Enregistrez-le dans un fichier pour le transmettre. Tous les tests sont sous Gérer.",
     "simulation.script.file": "essai",
     "simulation.script.result_file": "{name} résultat",
     "simulation.graph.amps": "ampères",
@@ -1136,7 +1126,6 @@
     "simulation.script.stopped": "Beendet bei Schritt {step}",
     "simulation.script.name": "Name des Tests",
     "simulation.script.note": "Notiz",
-    "simulation.script.no_steps": "Noch keine Schritte. Auf der Seite etwas anklicken oder einen Test laden.",
     "simulation.script.more_steps": {
       "one": "{n} weiterer Schritt, unter JSON",
       "other": "{n} weitere Schritte, unter JSON"
@@ -1148,9 +1137,6 @@
     "simulation.script.add_wait": "+ Warten",
     "simulation.script.add_for": "Hinzufügen für {name}",
     "simulation.script.nothing_fits": "In einem Test lässt sich damit nichts tun.",
-    "simulation.script.add_how": "Etwas auf der Seite anklicken, um einen Schritt dafür hinzuzufügen.",
-    "simulation.script.up": "Schritt {n} nach oben",
-    "simulation.script.down": "Schritt {n} nach unten",
     "simulation.script.remove": "Schritt {n} entfernen",
     "simulation.script.number": "Eine Zahl in Schritt {n}",
     "simulation.script.step_wrong": "Schritt {step}: {why}",
@@ -1168,7 +1154,6 @@
     "simulation.script.load_title": "Einen Test laden",
     "simulation.script.save_title": "Als Datei speichern",
     "simulation.script.no_dialog": "Der Dateidialog des Systems kann hier nicht angezeigt werden.",
-    "simulation.script.where": "Nichts von einem Test ist im Projekt. Zum Weitergeben in einer Datei speichern. Alle Tests stehen unter Verwalten.",
     "simulation.script.file": "Testablauf",
     "simulation.script.result_file": "{name} Ergebnis",
     "simulation.graph.amps": "Ampere",

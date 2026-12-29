@@ -16,7 +16,7 @@ use ecad_electrical::circuits::simulation::page::{Box2, Offer};
 use ecad_electrical::circuits::simulation::record::Shown;
 use ecad_electrical::circuits::simulation::run::{Act, Open, Why};
 use ecad_electrical::circuits::simulation::setup::kinds::can_be;
-use ecad_electrical::circuits::simulation::signals::Span;
+use ecad_electrical::circuits::simulation::signals::{Side, Span};
 use ecad_engine::Project;
 use ecad_engine::simulation::Picture;
 use ecad_engine::simulation::graph::GraphRow;
@@ -27,6 +27,7 @@ use ecad_widgets::prim::{self, Button, Checkbox};
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Pos2, Rect, RichText, vec2};
 
+use super::blocks::Offered;
 use super::lists::{List, things_of};
 use super::paint::own_channels;
 use super::panel::{read_number, set};
@@ -101,8 +102,13 @@ struct Menu {
     /// The device whose kind can be given, and whether one is given already.
     give: Option<(DeviceId, bool)>,
     why: Option<Reason>,
+    /// Why no step can be added for it now, and the blocks that fit it while the box with them is open.
+    no_step: Option<String>,
+    blocks: Option<Vec<Offered>>,
     /// The values it takes, the one being typed, and why it was refused.
     takes: Option<Span>,
+    /// Why it cannot fail under its range, though it is of a signal.
+    no_under: Option<&'static str>,
     typed: String,
     refused: Option<String>,
 }
@@ -154,6 +160,11 @@ impl Mouse {
         self.frame.take().is_some() | self.menu.take().is_some()
     }
 
+    /// Closes the box beside the list. Whether it was open.
+    pub(super) fn close_box(&mut self) -> bool {
+        self.menu.as_mut().is_some_and(|menu| menu.blocks.take().is_some())
+    }
+
     /// The symbol under the pointer that a click works, or whose list is open.
     pub(crate) fn on_symbol(&self, picture: &Picture) -> Option<Box2> {
         if self.menu.as_ref().is_some_and(|m| !m.is_one()) {
@@ -179,6 +190,8 @@ enum Chosen {
     Put(Vec<Thing>, List, bool),
     Graph(Vec<(Thing, Shown)>, bool),
     Why,
+    /// The blocks for the thing, or no more.
+    Blocks,
     GoTo(Option<(PageId, Pt)>),
     Give(DeviceId),
 }
@@ -204,7 +217,10 @@ impl App {
             } else {
                 ctx.set_cursor_icon(egui::CursorIcon::Default);
             }
-            if pressed {
+            if (pressed || second) && self.is_slot_open() {
+                let thing = self.simulation.mouse.under.as_ref().map(|u| u.thing);
+                self.fill_slot(thing);
+            } else if pressed {
                 let mouse = &mut self.simulation.mouse;
                 if !self.simulation.is_cutting && mouse.under.as_ref().is_none_or(|u| u.click.is_none()) {
                     mouse.frame = Some(at);
@@ -424,16 +440,39 @@ impl App {
             let takes = t.takes(thing).filter(|_| is_on && is_one);
             let wires = (!wires.is_empty()).then(|| tr!("workspace.rows.n_wires", n = wires.len()));
             let names = things.iter().map(|x| t.name(*x)).chain(wires).collect::<Vec<_>>().join(", ");
-            (offers, is_off, takes, typed, names)
+            let circuit = run.circuit();
+            let is_source = takes.is_some() && !matches!(thing, Thing::Input(..));
+            let no_under = (is_source && !circuit.has_side(thing, Side::Under)).then(|| tr!("simulation.offer.nothing_under"));
+            (offers, is_off, (takes, no_under), typed, names)
         });
-        let Some((offers, is_off, takes, typed, names)) = read else { return };
+        let Some((offers, is_off, (takes, no_under), typed, names)) = read else { return };
         self.simulation.last = Some(thing);
         let of = under.device.filter(|device| is_one && self.can_give(*device));
         let kinds = if is_on { self.simulation.kinds.clone() } else { self.simulation_view().setup.kinds };
         let mut is_given = |device| self.drawn().is_some_and(|reading| reading.drawn.given_to(device, &kinds).is_some());
         let give = of.map(|device| (device, is_given(device))).filter(|(_, is_given)| under.is_grey || *is_given);
         let (operate, watch, graph) = ((Vec::new(), false), false, Vec::new());
-        let menu = Menu { at, under, things, wires, names, offers, operate, watch, graph, is_off, give, why: None, takes, typed, refused: None };
+        let no_step = self.cannot_add();
+        let menu = Menu {
+            at,
+            under,
+            things,
+            wires,
+            names,
+            offers,
+            operate,
+            watch,
+            graph,
+            is_off,
+            give,
+            no_step,
+            blocks: None,
+            why: None,
+            takes,
+            no_under,
+            typed,
+            refused: None,
+        };
         self.simulation.mouse.menu = Some(menu);
         self.tick_menu();
     }
@@ -547,10 +586,13 @@ impl App {
     fn show_offers(&mut self, ctx: &egui::Context) {
         let Some(mut menu) = self.simulation.mouse.menu.clone() else { return };
         let mut chosen = None;
+        // Over the page alone, and beside a card where its row was clicked.
+        let room = self.shell.slots.map_or(ctx.content_rect(), |slots| slots.clear()).union(Rect::from_center_size(menu.at, vec2(ASIDE, ASIDE)));
         let shown = egui::Area::new(egui::Id::unique(MENU))
             .order(egui::Order::Foreground)
             .fixed_pos(menu.at + vec2(ASIDE, -ASIDE))
-            .constrain(true)
+            .constrain_to(room)
+            .fade_in(false)
             .show(ctx, |ui| {
                 let s = ecad_widgets::SHELL;
                 egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
@@ -601,8 +643,13 @@ impl App {
                     }
                 });
             });
-        let out =
-            ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()).is_some_and(|at| !shown.response.rect.contains(at));
+        let beside = menu.blocks.as_ref().map(|offered| {
+            let of = self.on_screen(menu.under.at, menu.at);
+            self.show_box(ctx, (menu.under.thing, &menu.under.name), offered, shown.response.rect, of)
+        });
+        let is_in = |at: Pos2| shown.response.rect.contains(at) || beside.is_some_and(|(rect, _)| rect.contains(at));
+        let out = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()).is_some_and(|at| !is_in(at))
+            || beside.is_some_and(|(_, is_done)| is_done);
         // The press that opened it is on the page, beside it.
         if out && !ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary)) {
             self.simulation.mouse.menu = None;
@@ -638,6 +685,12 @@ impl App {
                 self.put_on_graph(&what, is_on);
                 self.tick_menu();
             }
+            Some(Chosen::Blocks) => {
+                let blocks = if menu.blocks.is_some() { None } else { Some(self.blocks_that_fit(thing)) };
+                if let Some(menu) = &mut self.simulation.mouse.menu {
+                    menu.blocks = blocks;
+                }
+            }
             Some(Chosen::Why) => {
                 let why = self.why_off(thing);
                 if let Some(menu) = &mut self.simulation.mouse.menu {
@@ -654,6 +707,18 @@ impl App {
             }
             None => {}
         }
+    }
+}
+
+impl App {
+    /// The symbol at `at` on the page as it is on the screen, else `or`.
+    fn on_screen(&mut self, at: Pt, or: Pos2) -> Rect {
+        let around = Rect::from_center_size(or, vec2(0.0, 0.0));
+        let (Some(page), Some(xf)) = (self.panel.active, self.cad.canvas.xf) else { return around };
+        let Some(picture) = self.circuit_picture(page) else { return around };
+        let Some(symbol) = picture.symbols.iter().find(|s| s.at.holds(at, 0.0)) else { return around };
+        let to = |p: Pt| xf.to_screen(ecad_canvas::geom::Vec2::new(p.x, p.y));
+        Rect::from_two_pos(to(symbol.at.lo), to(symbol.at.hi)).union(around)
     }
 }
 
@@ -686,6 +751,20 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
             ui.separator();
         }
     };
+    if menu.is_one() {
+        rule(ui, true);
+        let r = ui
+            .add_enabled_ui(menu.no_step.is_none(), |ui| {
+                prim::ListRow::new(tr!("simulation.step.add_to_script")).selected(menu.blocks.is_some()).show(ui)
+            })
+            .inner;
+        if r.clicked() {
+            chosen = Some(Chosen::Blocks);
+        }
+        if let Some(why) = &menu.no_step {
+            prim::note(ui, why, prim::Tone::Neutral);
+        }
+    }
     // A device that lets nothing through is of no use until it has a kind: that comes before the rest.
     let give = menu.give.filter(|_| menu.under.is_grey);
     rule(ui, give.is_some());
@@ -698,7 +777,11 @@ fn rows(ui: &mut egui::Ui, menu: &mut Menu) -> Option<Chosen> {
     }
     let takes = menu.takes.clone();
     for (group, field) in [(works, takes.as_ref()), (faults, None)] {
-        rule(ui, !group.is_empty() || field.is_some());
+        let no_under = menu.no_under.filter(|_| field.is_none());
+        rule(ui, !group.is_empty() || field.is_some() || no_under.is_some());
+        if let Some(why) = no_under {
+            ui.add_enabled_ui(false, |ui| prim::ListRow::new(tr!("simulation.offer.under")).show(ui)).inner.on_disabled_hover_text(why);
+        }
         for offers in group {
             let words = offers.first().map(|(_, o)| words::offer(o, takes.as_ref())).unwrap_or_default();
             if row(ui, &words) {

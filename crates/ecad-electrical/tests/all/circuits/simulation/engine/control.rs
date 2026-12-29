@@ -122,7 +122,7 @@ fn each_control_wire_cut_stops_it_or_keeps_it_from_holding() {
 #[test]
 fn a_jammed_motor_trips_the_overload_relay_and_its_poles_stay_joined() {
     let mut s = starter().running();
-    s.bench.act(Act::Fail { device: s.motor, fault: Fault::Jammed });
+    s.bench.act(Act::Fail { thing: Thing::Part(s.motor), fault: Fault::Jammed });
     assert_eq!(s.bench.state(s.motor), State::Jammed);
     s.bench.run.advance(4_900);
     assert_eq!(s.bench.state(s.contactor), State::PulledIn);
@@ -131,7 +131,7 @@ fn a_jammed_motor_trips_the_overload_relay_and_its_poles_stay_joined() {
     assert_eq!((0..5).map(|w| s.bench.run.is_closed(s.overload, w).unwrap()).collect::<Vec<_>>(), [true, true, true, false, true]);
     assert_eq!(s.bench.state(s.contactor), State::Off);
     assert_eq!(s.bench.state(s.breaker), State::On, "only the relay trips");
-    s.bench.act(Act::Mend(s.motor));
+    s.bench.act(Act::Mend(Thing::Part(s.motor)));
     s.bench.run.advance(1_000);
     assert!(!s.turns());
     assert_eq!(s.bench.of(s.overload).len(), 1, "it stays tripped");
@@ -143,11 +143,11 @@ fn a_jammed_motor_trips_the_overload_relay_and_its_poles_stay_joined() {
 #[test]
 fn a_welded_contactor_keeps_the_motor_running_after_stop() {
     let mut s = starter().running();
-    s.bench.act(Act::Fail { device: s.contactor, fault: Fault::Welded });
+    s.bench.act(Act::Fail { thing: Thing::Part(s.contactor), fault: Fault::Welded });
     s.bench.push(s.stop);
     s.bench.run.advance(2_000);
     assert!(s.turns());
-    s.bench.act(Act::Mend(s.contactor));
+    s.bench.act(Act::Mend(Thing::Part(s.contactor)));
     s.bench.push(s.stop);
     s.bench.run.advance(2_000);
     assert!(!s.turns());
@@ -156,7 +156,7 @@ fn a_welded_contactor_keeps_the_motor_running_after_stop() {
 #[test]
 fn a_stuck_coil_does_not_pull_in() {
     let mut s = starter();
-    s.bench.act(Act::Fail { device: s.contactor, fault: Fault::CoilStuck });
+    s.bench.act(Act::Fail { thing: Thing::Part(s.contactor), fault: Fault::CoilStuck });
     s.bench.push(s.start);
     assert_eq!(s.bench.state(s.contactor), State::Off);
 }

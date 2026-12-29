@@ -156,15 +156,8 @@ impl Trial {
                 }
             }
             (Action::GiveBack | Action::On, _, Some(source)) => self.lost.retain(|s| *s != source),
-            (Action::Fail { fault }, Thing::Part(part), _) => {
-                self.failed.insert(part);
-                self.faults.retain(|made| *made != (part, fault));
-                self.faults.push((part, fault));
-            }
-            (Action::Mend, Thing::Part(part), _) => {
-                self.failed.remove(&part);
-                self.faults.retain(|(of, _)| *of != part);
-            }
+            (Action::Fail { fault }, ..) => self.note_failed(thing, fault),
+            (Action::Mend | Action::Set { .. } | Action::Ramp { .. }, ..) => self.note_mended(thing),
             (
                 Action::On
                 | Action::Off
@@ -174,13 +167,9 @@ impl Trial {
                 | Action::Reset
                 | Action::Turn { .. }
                 | Action::Cut
-                | Action::Mend
                 | Action::Lose
                 | Action::GiveBack
-                | Action::Fail { .. }
-                | Action::Force { .. }
-                | Action::Set { .. }
-                | Action::Ramp { .. },
+                | Action::Force { .. },
                 _,
                 _,
             ) => {}

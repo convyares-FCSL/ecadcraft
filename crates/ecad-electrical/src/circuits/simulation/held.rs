@@ -75,12 +75,35 @@ impl Kept {
     }
 }
 
+/// An id under a word of a result, as a test has it.
+pub(super) mod beside {
+    use serde::{Deserializer, Serializer, de};
+
+    use super::*;
+
+    pub(in super::super) fn serialize<S: Serializer>(id: &Option<Kept>, to: S) -> Result<S::Ok, S::Error> {
+        id.as_ref().map(Kept::to_value).serialize(to)
+    }
+
+    pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Kept>, D::Error> {
+        let Some(value) = Option::<Value>::deserialize(from)? else { return Ok(None) };
+        Kept::of_value(&value).map(Some).ok_or_else(|| de::Error::custom("this is no id"))
+    }
+}
+
 /// A name on the drawing, with the id of what it stands for once that is known. It reads as the name.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Held<I = Kept> {
     pub name: String,
     /// `None`: it was written by its name alone.
     pub id: Option<I>,
+}
+
+/// Nothing was picked for it yet.
+impl<I> Default for Held<I> {
+    fn default() -> Held<I> {
+        Held { name: String::new(), id: None }
+    }
 }
 
 impl<I> From<&str> for Held<I> {
@@ -118,13 +141,19 @@ impl Held {
         Held { name: names.name(thing), id: names.id(thing) }
     }
 
+    /// Whether nothing was picked for it yet.
+    pub fn is_none(&self) -> bool {
+        self.id.is_none() && self.name.trim().is_empty()
+    }
+
     /// The thing it stands for.
     ///
     /// # Errors
-    /// [`Wrong::Gone`] for an id that nothing has, [`Wrong::Name`] for a name alone that nothing has, or more than one thing.
+    /// [`Wrong::NoThing`] when nothing was picked yet, [`Wrong::Gone`] for an id that nothing has, [`Wrong::Name`] for a name alone that nothing has, or more than one thing.
     pub fn thing(&self, names: &dyn Names) -> Result<Thing, Wrong> {
         match &self.id {
             Some(id) => names.with_id(id).ok_or_else(|| Wrong::Gone(self.name.clone())),
+            None if self.is_none() => Err(Wrong::NoThing),
             None => names.find(&self.name).ok_or_else(|| Wrong::Name(self.name.clone())),
         }
     }

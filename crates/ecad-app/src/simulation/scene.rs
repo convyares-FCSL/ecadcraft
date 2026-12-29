@@ -263,6 +263,7 @@ pub(crate) fn beside(t: &Trial, symbols: &[Symbol]) -> Beside {
             s.part,
             match t.reading(Thing::Part(s.part))? {
                 Reading::Device { time: Some(time), .. } => (Tone::State, tr!("simulation.state.left", seconds = words::left(&time))),
+                Reading::Value { beyond: Some(beyond), .. } => (Tone::Error, words::beyond(&beyond)),
                 Reading::Value { value, .. } => (if value.is.is_some() { Tone::State } else { Tone::Value(false) }, words::value(&value)),
                 Reading::Device { .. } | Reading::Channel { .. } | Reading::Wire { .. } | Reading::Mains { .. } => {
                     (Tone::State, words::state(s.state))
@@ -286,6 +287,9 @@ fn said(symbols: &[Symbol], beside: &Beside) -> Vec<Says> {
     let channels = symbols.iter().flat_map(|s| {
         let of = |c: &Channel| {
             let value = c.text.as_ref()?;
+            if let Some(beyond) = &c.beyond {
+                return Some(Says { rep: s.rep, channel: Some(c.at), tone: Tone::Error, text: words::beyond(beyond) });
+            }
             let text = if c.on { value.clone() } else { tr!("simulation.state.no_value").to_string() };
             Some(Says { rep: s.rep, channel: Some(c.at), tone: Tone::Value(c.forced), text })
         };

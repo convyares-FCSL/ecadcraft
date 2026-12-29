@@ -15,6 +15,7 @@ use super::super::model::Figures;
 use super::super::run::Run;
 use super::super::setup::{Basis, GivenSetup, Setup};
 use super::json::{Read, Written};
+use super::strict;
 use super::{Given, Ground, Outcome, Refusal, Runner, Script, both};
 
 /// The most tests in one file.
@@ -77,7 +78,9 @@ impl TestSet {
     /// # Errors
     /// [`Refusal`] when it is no JSON of tests, or with all that has something in it that is not known.
     pub fn from_json(text: &str) -> Result<TestSet, Refusal> {
-        let set = read(&serde_json::from_str(text).map_err(|e| Refusal::NotATest(e.to_string()))?)?;
+        let whole = strict::read(text)?;
+        let set = read(&whole.value)?;
+        whole.refuse_twice()?;
         let (setup, tests) = both(set.setup.read(), set.each(Read::script))?;
         Ok(TestSet { setup, tests })
     }

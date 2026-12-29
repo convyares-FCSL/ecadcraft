@@ -13,6 +13,7 @@ use std::fmt;
 
 use super::super::model::{Hand, Kind, Moves, Part, Shows, Thing};
 use super::super::run::{Act, Fault, Run, Source, State};
+use super::super::signals::Side;
 
 /// Something a person can do now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,6 +49,8 @@ impl fmt::Display for Offer {
             Act::Fail { fault: Fault::CoilStuck, .. } => write!(f, "Have its contacts stick"),
             Act::Fail { fault: Fault::Jammed, .. } => write!(f, "Jam it"),
             Act::Fail { fault: Fault::BurntOut, .. } => write!(f, "Burn it out"),
+            Act::Fail { fault: Fault::Under, .. } => write!(f, "Under range"),
+            Act::Fail { fault: Fault::Over, .. } => write!(f, "Over range"),
         }
     }
 }
@@ -66,8 +69,8 @@ impl Offers {
     }
 }
 
-/// What can be done to `thing` now. `failed`: the parts a person made a fault in.
-pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Part>) -> Vec<Offer> {
+/// What can be done to `thing` now. `failed`: what a person made a fault in.
+pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Thing>) -> Vec<Offer> {
     let mut out = Offers::default();
     if let Some(takes) = run.circuit().takes(thing) {
         let ends = [takes.low, takes.high];
@@ -82,11 +85,12 @@ pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Part>) -> Vec<Offer> {
         }
     }
     match thing {
-        Thing::Part(part) => of_part(run, part, failed.contains(&part), &mut out),
+        Thing::Part(part) => of_part(run, part, failed.contains(&thing), &mut out),
         Thing::Output(device, channel) => {
             if let Some(on) = run.output(device, channel) {
                 out.click(Act::Output { device, channel, on: !on });
             }
+            beyond(run, thing, &mut out);
         }
         Thing::Input(device, channel) => {
             if let Some(reads) = run.input(device, channel) {
@@ -117,11 +121,24 @@ pub fn offers(run: &Run, thing: Thing, failed: &BTreeSet<Part>) -> Vec<Offer> {
     out.0
 }
 
+/// The faults of a signal, and what ends one.
+fn beyond(run: &Run, thing: Thing, out: &mut Offers) {
+    let failed = run.failed_beyond(thing);
+    for (side, fault) in [(Side::Under, Fault::Under), (Side::Over, Fault::Over)] {
+        if failed != Some(side) && run.circuit().has_side(thing, side) {
+            out.add(Act::Fail { thing, fault });
+        }
+    }
+    if failed.is_some() {
+        out.add(Act::Mend(thing));
+    }
+}
+
 fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
     let Some(device) = run.circuit().devices.get(part.0) else { return };
     let (Some(kind), Some(state)) = (&device.kind, run.state(part)) else { return };
     let is_broken = matches!(state, State::Broken | State::Jammed);
-    let fail = |fault: Fault| Act::Fail { device: part, fault };
+    let fail = |fault: Fault| Act::Fail { thing: Thing::Part(part), fault };
     match kind {
         Kind::Passthrough => {}
         Kind::Disconnect => out.click(Act::Switch { device: part, on: state != State::On }),
@@ -187,9 +204,10 @@ fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
                 out.add(Act::Trip(part));
             }
         }
-        Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Transmitter(_) | Kind::Release(_) => {}
+        Kind::Transmitter(_) => beyond(run, Thing::Part(part), out),
+        Kind::SafetyRelay(_) | Kind::Card(_) | Kind::Release(_) => {}
     }
-    if is_broken || has_failed {
-        out.add(Act::Mend(part));
+    if (is_broken || has_failed) && run.failed_beyond(Thing::Part(part)).is_none() {
+        out.add(Act::Mend(Thing::Part(part)));
     }
 }

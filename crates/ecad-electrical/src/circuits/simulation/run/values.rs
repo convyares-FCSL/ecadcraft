@@ -5,6 +5,8 @@
 //!   the value stays set.
 //! - An input of a current or a voltage reads what is really between its points. An input of a thermometer reads the value of the one
 //!   whose points its own reach by wires, joins and closed ways alone.
+//! - A sensor or an output can fail beyond a side of its range ([`Fault::Under`](super::Fault::Under)). What it was set to stays beneath that, and setting it by hand
+//!   ends the fault. A thermometer is shorted then, or broken.
 //! - An input that is forced reads what it is forced to, whatever its card has. Without its supply a card reads nothing at the others.
 //! - **What is wrong** is told at the input, where a person looks first; what only the source of a signal shows is told there. Nothing is
 //!   told of a channel with no wire, nor of a signal that comes to something nothing is known of ([`Circuit::not_known`]).
@@ -14,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::super::model::{Card, Kind, Part, Point, Probe, Rated, ReadsAt, Thing, Transmitter, ValueInput, ValueOutput, Wired, signal_points};
-use super::super::signals::{Carries, Span, Value, carries, celsius, electrical, name, tidy};
+use super::super::signals::{Beyond, Carries, Side, Span, Value, beyond, carries, celsius, electrical, name, tidy};
 use super::super::solve::signals::{Gives, Source, sources};
 use super::super::solve::{CLEAR_VOLTS, CURRENT_INPUT, drawing};
 use super::fed::FeedPart;
@@ -23,8 +25,9 @@ use super::notices::What;
 use super::parts::Standing;
 use super::{About, Refused, Run};
 
-/// Under so many mA an input for 4 to 20 mA says that its loop is broken.
-const BROKEN_UNDER: f64 = 3.6;
+/// Under so many mA an input for 4 to 20 mA is under its range, and under so many its loop is broken: a source that failed low still drives more.
+const UNDER: f64 = 3.6;
+const BROKEN_UNDER: f64 = 1.2;
 /// An input says that it is over its end from this part of it.
 const OVER: f64 = 1.05;
 /// From this part of its end the wrong way round it says that.
@@ -38,6 +41,8 @@ pub(super) struct TransmitterPart {
     made: Transmitter,
     pub(super) feed: FeedPart,
     value: f64,
+    /// It failed, and gives what is beyond its range there.
+    pub(super) beyond: Option<Side>,
 }
 
 impl TransmitterPart {
@@ -51,19 +56,44 @@ impl TransmitterPart {
             }
             Wired::Thermometer(_) => FeedPart::new(None, marked),
         };
-        TransmitterPart { made: made.clone(), feed, value: made.takes.low }
+        TransmitterPart { made: made.clone(), feed, value: made.takes.low, beyond: None }
     }
 
     /// The amperes or volts it gives; none for a thermometer.
     pub(super) fn gives(&self) -> Option<f64> {
-        self.made.gives(self.value).filter(|_| self.feed.is_fed())
+        let given = match self.beyond {
+            Some(side) => beyond(&self.made.signal, side).and_then(|is| electrical(&self.made.signal, is)),
+            None => self.made.gives(self.value),
+        };
+        given.filter(|_| self.feed.is_fed())
+    }
+
+    /// What it senses, or would for what it gives when it failed; none for a thermometer then.
+    fn is(&self) -> Option<f64> {
+        let Some(side) = self.beyond else { return Some(self.value) };
+        Some(Span::of_signal(&self.made.signal)?.across(beyond(&self.made.signal, side)?, &self.made.takes))
+    }
+}
+
+/// An analogue output.
+#[derive(Debug, Clone)]
+pub(super) struct OutputPart {
+    made: ValueOutput,
+    value: f64,
+    pub(super) beyond: Option<Side>,
+}
+
+impl OutputPart {
+    /// What it gives, in the unit of its signal.
+    fn is(&self) -> f64 {
+        self.beyond.and_then(|side| beyond(&self.made.signal, side)).unwrap_or(self.value)
     }
 }
 
 /// The analogue channels of a PLC card.
 #[derive(Debug, Clone, Default)]
 pub(super) struct ValueChannels {
-    outputs: Vec<(ValueOutput, f64)>,
+    outputs: Vec<OutputPart>,
     /// The inputs that are forced, and to what.
     forced: BTreeMap<u32, f64>,
     inputs: BTreeSet<u32>,
@@ -73,7 +103,7 @@ impl ValueChannels {
     pub(super) fn new(made: &Card) -> ValueChannels {
         let low = |x: &ValueOutput| Span::of_signal(&x.signal).map_or(0.0, |s| s.low);
         ValueChannels {
-            outputs: made.value_outputs.iter().map(|x| (x.clone(), low(x))).collect(),
+            outputs: made.value_outputs.iter().map(|x| OutputPart { made: x.clone(), value: low(x), beyond: None }).collect(),
             forced: BTreeMap::new(),
             inputs: made.value_inputs.iter().map(|x| x.channel).collect(),
         }
@@ -81,13 +111,17 @@ impl ValueChannels {
 
     /// The amperes or volts of each output.
     pub(super) fn gives(&self) -> Vec<Option<f64>> {
-        self.outputs.iter().map(|(x, value)| electrical(&x.signal, *value)).collect()
+        self.outputs.iter().map(|x| electrical(&x.made.signal, x.is())).collect()
     }
 
     /// Has input `channel` read its signal again. Whether there is one.
     pub(super) fn let_go(&mut self, channel: u32) -> bool {
         self.forced.remove(&channel);
         self.inputs.contains(&channel)
+    }
+
+    pub(super) fn output(&mut self, channel: u32) -> Option<&mut OutputPart> {
+        self.outputs.iter_mut().find(|x| x.made.channel == channel)
     }
 
     pub(super) fn has(&self, channel: u32) -> bool {
@@ -112,11 +146,11 @@ impl Run {
             }
             Thing::Output(device, channel) => {
                 let card = self.card_of(device)?;
-                let output = card.values.outputs.iter_mut().find(|(x, _)| x.channel == channel);
-                let Some((_, value)) = output else {
-                    return Err(if card.output(channel).is_some() { Refused::NotThisKind } else { Refused::NoSuchChannel });
+                let is_other = card.output(channel).is_some();
+                let Some(output) = card.values.output(channel) else {
+                    return Err(if is_other { Refused::NotThisKind } else { Refused::NoSuchChannel });
                 };
-                *value = taken(takes, to)?;
+                output.value = taken(takes, to)?;
             }
             Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => return Err(Refused::NotThisKind),
         }
@@ -144,8 +178,81 @@ impl Run {
                     None
                 }
             }
-            Thing::Output(device, channel) => self.card(device)?.values.outputs.iter().find(|(x, _)| x.channel == channel).map(|(_, value)| *value),
+            Thing::Output(device, channel) => self.output_part(device, channel).map(|x| x.value),
             Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => None,
+        }
+    }
+
+    fn output_part(&self, device: Part, channel: u32) -> Option<&OutputPart> {
+        self.card(device)?.values.outputs.iter().find(|x| x.made.channel == channel)
+    }
+
+    /// Has a sensor or an analogue output fail beyond a side of its range, or be whole again.
+    pub(super) fn set_beyond(&mut self, thing: Thing, side: Option<Side>) -> Result<(), Refused> {
+        if self.circuit.signal(thing).is_none() || matches!(thing, Thing::Input(..)) {
+            return Err(Refused::NotThisKind);
+        }
+        if side.is_some_and(|side| !self.circuit.has_side(thing, side)) {
+            return Err(Refused::NothingUnder);
+        }
+        match thing {
+            Thing::Part(device) => {
+                let Standing::Transmitter(sensor) = self.part(device)?.1 else { return Err(Refused::NotThisKind) };
+                sensor.beyond = side;
+            }
+            Thing::Output(device, channel) => self.card_of(device)?.values.output(channel).ok_or(Refused::NoSuchChannel)?.beyond = side,
+            Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => return Err(Refused::NotThisKind),
+        }
+        Ok(())
+    }
+
+    /// The side of its range that a sensor or an analogue output failed beyond, whether or not it has its supply.
+    pub fn failed_beyond(&self, thing: Thing) -> Option<Side> {
+        match thing {
+            Thing::Part(device) => {
+                if let Standing::Transmitter(sensor) = self.parts.get(device.0)? {
+                    sensor.beyond
+                } else {
+                    None
+                }
+            }
+            Thing::Output(device, channel) => self.output_part(device, channel)?.beyond,
+            Thing::Input(..) | Thing::Wire(_) | Thing::Mains(_) => None,
+        }
+    }
+
+    /// What a sensor or an analogue output gives, or an analogue input reads, beyond the range of its signal. `None`: it is within it, has no
+    /// supply, or is forced.
+    pub fn beyond(&self, thing: Thing) -> Option<Beyond> {
+        let signal = self.circuit.signal(thing)?;
+        let unit = Span::of_signal(signal)?.unit;
+        let said = |side: Side, is: Option<f64>| Some(Beyond { side, is: Value { is: is.map(tidy), unit: unit.clone() } });
+        match thing {
+            Thing::Part(device) => {
+                let Standing::Transmitter(sensor) = self.parts.get(device.0)? else { return None };
+                let side = sensor.beyond.filter(|_| sensor.feed.is_fed())?;
+                said(side, beyond(signal, side))
+            }
+            Thing::Output(device, channel) => {
+                let side = self.output_part(device, channel)?.beyond.filter(|_| self.card(device).is_some_and(|c| c.feed.is_fed()))?;
+                said(side, beyond(signal, side))
+            }
+            Thing::Input(device, channel) => {
+                if self.forced_to(device, channel).is_some() || !self.card(device).is_some_and(|c| c.feed.is_fed()) {
+                    return None;
+                }
+                let input = self.value_inputs(device).iter().find(|x| x.channel == channel)?;
+                if let ReadsAt::Thermometer(probe) = &input.at {
+                    return match self.temperature(input, probe) {
+                        Err(What::SignalShorted { .. }) => said(Side::Under, None),
+                        Err(What::LoopBroken { .. }) => said(Side::Over, None),
+                        Err(_) | Ok(_) => None,
+                    };
+                }
+                let value = self.measured(input)?;
+                said(side_of(&Span::of_signal(signal)?, value)?, Some(value))
+            }
+            Thing::Wire(_) | Thing::Mains(_) => None,
         }
     }
 
@@ -160,9 +267,11 @@ impl Run {
         let is = match thing {
             Thing::Part(device) => {
                 let Standing::Transmitter(sensor) = self.parts.get(device.0)? else { return None };
-                sensor.feed.is_fed().then_some(sensor.value)
+                sensor.is().filter(|_| sensor.feed.is_fed())
             }
-            Thing::Output(device, _) => self.set_to(thing).filter(|_| self.card(device).is_some_and(|c| c.feed.is_fed())),
+            Thing::Output(device, channel) => {
+                self.output_part(device, channel).map(OutputPart::is).filter(|_| self.card(device).is_some_and(|c| c.feed.is_fed()))
+            }
             Thing::Input(device, channel) => {
                 let input = self.value_inputs(device).iter().find(|x| x.channel == channel)?;
                 let read = || self.reads(input).filter(|_| self.card(device).is_some_and(|c| c.feed.is_fed()));
@@ -212,31 +321,34 @@ impl Run {
         let own = self.nodes(&wired);
         let sensors = self.circuit.devices.iter().zip(&self.parts).filter_map(|(d, part)| {
             let (Some(Kind::Transmitter(made)), Standing::Transmitter(sensor)) = (&d.kind, part) else { return None };
-            (!self.nodes(signal_points(made)).is_disjoint(&own)).then_some((made, sensor.value))
+            (!self.nodes(signal_points(made)).is_disjoint(&own)).then_some((made, sensor))
         });
         let mut sensors = sensors.collect::<Vec<_>>().into_iter();
         let broken = What::LoopBroken { channel, milliamps: None };
-        let (Some((made, value)), None) = (sensors.next(), sensors.next()) else {
+        let (Some((made, sensor)), None) = (sensors.next(), sensors.next()) else {
             return Err(if own.is_empty() || self.nodes(&probe.points).is_empty() { broken } else { self.none_or_many(channel, &own) });
         };
         if made.signal != input.signal {
             return Err(What::OtherSignal { channel, gives: name(&made.signal), reads: name(&input.signal) });
         }
-        let Wired::Thermometer(sensor) = &made.wired else { return Err(broken) };
-        let ends = self.wired(&sensor.points);
+        let Wired::Thermometer(at) = &made.wired else { return Err(broken) };
+        let ends = self.wired(&at.points);
         let theirs = self.nodes(&ends);
         if ends.len() < 2 || wired.len() < 2 || !theirs.is_subset(&own) || !own.is_subset(&theirs) {
             return Err(broken);
         }
-        if theirs.len() < 2 {
+        if sensor.beyond == Some(Side::Over) {
+            return Err(broken);
+        }
+        if theirs.len() < 2 || sensor.beyond == Some(Side::Under) {
             return Err(What::SignalShorted { channel: Some(channel) });
         }
-        if let ([a, _], [b, _], true) = (&sensor.points[..], &probe.points[..], sensor.marked && probe.marked)
+        if let ([a, _], [b, _], true) = (&at.points[..], &probe.points[..], at.marked && probe.marked)
             && self.solution.node(*a) != self.solution.node(*b)
         {
             return Err(What::InputReversed { channel });
         }
-        celsius(value, made.takes.unit.as_ref()).ok_or(broken)
+        celsius(sensor.value, made.takes.unit.as_ref()).ok_or(broken)
     }
 
     /// Why an input finds not one thermometer: none, or several.
@@ -370,8 +482,9 @@ impl Run {
         let unit = if carries(&input.signal) == Some(Carries::Current) { "mA" } else { "V" };
         if is_reversed(input, value) {
             out.push(What::InputReversed { channel });
-        } else if value > OVER * span.high || (span.low < 0.0 && value < OVER * span.low) {
-            out.push(What::OverEnd { channel, reads: value, end: if value > 0.0 { span.high } else { span.low }, unit });
+        } else if let Some(side) = side_of(&span, value).filter(|side| *side == Side::Over || span.low < 0.0 || value >= BROKEN_UNDER) {
+            let Span { low, high, .. } = span;
+            out.push(What::Beyond { channel, side, reads: value, low, high, unit });
         } else if other.is_none() && (span.low <= 0.0 || value < BROKEN_UNDER) {
             if electric.iter().any(|s| self.given(s).is_none()) {
                 out.push(What::NoSignal { channel });
@@ -381,6 +494,15 @@ impl Run {
         }
         out
     }
+}
+
+/// The side of `span` that `value` is clearly beyond.
+fn side_of(span: &Span, value: f64) -> Option<Side> {
+    if value > OVER * span.high {
+        return Some(Side::Over);
+    }
+    let is_under = if span.low < 0.0 { value < OVER * span.low } else { span.low > 0.0 && value < UNDER };
+    is_under.then_some(Side::Under)
 }
 
 /// Whether what an input has is below nothing, for a signal that never is.

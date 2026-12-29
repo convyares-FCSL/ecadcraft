@@ -120,7 +120,7 @@ fn severity(what: &What) -> Severity {
         | What::GoesNowhere { .. }
         | What::NotDriven { .. }
         | What::NoSignal { .. }
-        | What::OverEnd { .. }
+        | What::Beyond { .. }
         | What::WaitsForEnable => Severity::Warning,
     }
 }
@@ -225,7 +225,7 @@ impl Trial {
             };
             (thing, Cause::Lost)
         }));
-        out.extend(self.faults.iter().map(|(part, fault)| (Thing::Part(*part), Cause::Fault(*fault))));
+        out.extend(self.faults.iter().map(|(thing, fault)| (*thing, Cause::Fault(*fault))));
         let holds = self.begins.figures.holds;
         for (i, device) in run.circuit().devices.iter().enumerate() {
             let (part, thing) = (Part(i), Thing::Part(Part(i)));

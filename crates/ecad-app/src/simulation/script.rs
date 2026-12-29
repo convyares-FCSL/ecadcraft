@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use ecad_electrical::circuits::simulation::script::{MOST_TESTS, Outcome, Refusal, Script, Step, StepResult, TestSet};
+use ecad_electrical::circuits::simulation::script::{self, MOST_TESTS, Noted, Outcome, Refusal, Script, StepResult, TestSet};
 use ecad_electrical::circuits::simulation::setup::Setup;
 use ecad_engine::Project;
 use ecad_engine::export::dxf;
@@ -24,12 +24,11 @@ use ecad_engine::simulation::{STEP_MS, Trial, tests};
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 
+use super::pickers::Picker;
+use super::step_list::{List, Slot};
 use super::words;
 use crate::shell::app::App;
 use crate::text::said;
-
-/// How long a step waits that was just added.
-const WAIT_MS: u32 = 500;
 
 /// What of a test goes into a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,22 +81,21 @@ pub(super) enum Tab {
     Outcome,
 }
 
-/// How the note is shown.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Note {
-    /// In one line.
-    #[default]
-    Shown,
-    /// To be typed in from now on.
-    Opened,
-    Typed,
-}
-
 /// Something wrong with a test, at a step of it or in the whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Wrong {
     pub(super) step: Option<usize>,
     pub(super) why: String,
+    /// The drawing has no more what the step is about.
+    pub(super) is_gone: bool,
+    /// Nothing was picked for it yet.
+    pub(super) is_open: bool,
+}
+
+impl Wrong {
+    fn of(step: Option<usize>, why: String) -> Wrong {
+        Wrong { step, why, is_gone: false, is_open: false }
+    }
 }
 
 /// One of the tests.
@@ -145,13 +143,15 @@ pub(crate) struct Editor {
     /// The step it is at while it runs.
     pub(super) at: Option<usize>,
     pub(super) tab: Tab,
-    /// The number being typed over: its step, what it is called there and the text so far.
-    pub(super) typing: Option<(usize, &'static str, String)>,
-    /// The step that was brought into sight last.
-    pub(super) seen: Option<usize>,
-    pub(super) note: Note,
-    /// Where the steps ended in the last picture, and the height of what stood under them.
-    pub(super) grown_to: f32,
+    /// The steps as they are shown.
+    pub(super) list: List,
+    /// The step that waits for what it is about.
+    pub(super) slot: Option<Slot>,
+    /// The blocks to add one from, while they are open.
+    pub(super) picker: Option<Picker>,
+    /// The steps before some were taken off, and how many those are, until something else is changed.
+    pub(super) taken: Option<(Vec<Noted>, usize)>,
+    /// The height of what stood under the steps in the last picture.
     pub(super) foot: f32,
 }
 
@@ -172,10 +172,10 @@ impl Default for Editor {
             done: 0,
             at: None,
             tab: Tab::Steps,
-            typing: None,
-            seen: None,
-            note: Note::Shown,
-            grown_to: 0.0,
+            list: List::default(),
+            slot: None,
+            picker: None,
+            taken: None,
             foot: 0.0,
         }
     }
@@ -189,14 +189,22 @@ pub(super) fn empty() -> Script {
 pub(super) fn wrongs(refusal: &Refusal) -> Vec<Wrong> {
     match refusal {
         Refusal::Several(all) => all.iter().flat_map(wrongs).collect(),
-        Refusal::Steps(steps) => steps.iter().map(|w| Wrong { step: w.step.checked_sub(1), why: said(&w.why.sentence()) }).collect(),
+        Refusal::Steps(steps) => steps
+            .iter()
+            .map(|w| Wrong {
+                step: w.step.checked_sub(1),
+                why: said(&w.why.sentence()),
+                is_gone: matches!(w.why, script::Wrong::Gone(_)),
+                is_open: matches!(w.why, script::Wrong::NoThing),
+            })
+            .collect(),
         Refusal::Setup(_)
         | Refusal::NotATest(_)
         | Refusal::Repeats(_)
         | Refusal::TooMany(_)
         | Refusal::Twice(_)
         | Refusal::TooManyTests(_)
-        | Refusal::Tests(_) => refusal.sentences().iter().map(|why| Wrong { step: None, why: said(why) }).collect(),
+        | Refusal::Tests(_) => refusal.sentences().iter().map(|why| Wrong::of(None, said(why))).collect(),
     }
 }
 
@@ -222,7 +230,7 @@ impl Editor {
     /// Shows the test that is open as it is.
     fn show(&mut self) {
         self.text = self.tests.get(self.open).map(|t| t.kept.text.clone()).unwrap_or_default();
-        (self.is_changed, self.typing, self.failed) = (false, None, None);
+        (self.is_changed, self.failed, self.slot, self.picker) = (false, None, None, None);
         self.refused.clear();
     }
 
@@ -368,6 +376,7 @@ impl App {
                 editor.outcome = None;
             }
         }
+        editor.taken = None;
         editor.show();
         self.keep_tests();
         self.check_script();
@@ -380,7 +389,8 @@ impl App {
             return;
         }
         let outcome = editor.tests.get(place).and_then(|t| t.outcome.clone());
-        (editor.open, editor.outcome, editor.seen, editor.tab) = (place, outcome, None, Tab::Steps);
+        (editor.open, editor.outcome, editor.taken, editor.tab) = (place, outcome, None, Tab::Steps);
+        editor.list.forget();
         editor.show();
         self.keep_tests();
         self.check_script();
@@ -422,28 +432,26 @@ impl App {
         };
         let checked = match self.trial(on_trial) {
             Some(checked) => Some(checked),
-            None if self.manage_shown() => self.drawn().map(|d| d.drawn.check_test(&script, &settings)).map(|checked| (Vec::new(), checked)),
-            None => None,
+            None => self.drawn().map(|d| (Vec::new(), d.drawn.check_test(&script, &settings))),
         };
+        // Where nothing runs and nobody asked, only what is gone is said, and what is not picked yet: a supply can still come in.
+        let is_quiet = !self.simulation.is_on && !self.manage_shown();
         let (kinds, checked) = checked.unwrap_or((Vec::new(), Ok(())));
         let steps = checked.err().map(|e| wrongs(&e)).unwrap_or_default();
-        self.simulation.script.wrong = wrongs(&refused_kinds(kinds)).into_iter().chain(steps).collect();
-    }
-
-    pub(super) fn add_step(&mut self, step: Step) {
-        let mut script = self.simulation.script.script().clone();
-        script.steps.push(step.into());
-        self.set_script(script);
-    }
-
-    pub(super) fn add_wait(&mut self) {
-        self.add_step(Step::Wait { ms: WAIT_MS });
+        let is_mains = |w: &Wrong| {
+            let id = w.step.and_then(|i| script.steps.get(i)?.step.what()?.id.as_ref());
+            matches!(id, Some(ecad_engine::simulation::things::Kept::Mains(_)))
+        };
+        let is_told = |w: &Wrong| !is_quiet || w.is_open || (w.is_gone && !is_mains(w));
+        self.simulation.script.wrong = wrongs(&refused_kinds(kinds)).into_iter().chain(steps).filter(is_told).collect();
     }
 
     /// Takes `text` as the test that is open. Whether it is one: else what is wrong is said and the test there was stays.
     pub fn take_test(&mut self, text: &str) -> bool {
         match Script::from_json(text) {
             Ok(script) => {
+                // Whoever changed a name there and left its id means the name.
+                let script = script.changed_from(self.simulation.script.script());
                 self.set_script(script);
                 self.simulation.script.outcome = None;
                 self.simulation.script.tab = Tab::Steps;
@@ -528,7 +536,7 @@ impl App {
             })
         });
         let editor = &mut self.simulation.script;
-        editor.seen = None;
+        editor.list.seen = None;
         match begun.flatten() {
             Some(Ok(())) => {
                 editor.wrong.clear();

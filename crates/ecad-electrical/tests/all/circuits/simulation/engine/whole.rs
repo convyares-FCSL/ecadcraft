@@ -171,7 +171,7 @@ fn an_emergency_stop_drops_two_contactors_and_a_welded_one_keeps_it_off() {
     b.push(button);
     assert_eq!(all(&b), [State::On, State::PulledIn, State::PulledIn, State::Working]);
 
-    b.act(Act::Fail { device: first, fault: Fault::Welded });
+    b.act(Act::Fail { thing: Thing::Part(first), fault: Fault::Welded });
     b.push(stop);
     assert_eq!(all(&b), [State::Off, State::PulledIn, State::Off, State::Off], "the other one still stops it");
     b.push(stop);
@@ -180,7 +180,7 @@ fn an_emergency_stop_drops_two_contactors_and_a_welded_one_keeps_it_off() {
         assert_eq!(all(&b), [State::WaitsForFeedback, State::PulledIn, State::Off, State::Off]);
         assert_eq!(b.of(relay), [What::FeedbackOpen]);
     }
-    b.act(Act::Mend(first));
+    b.act(Act::Mend(Thing::Part(first)));
     b.run.advance(100);
     b.push(button);
     assert_eq!(all(&b), [State::On, State::PulledIn, State::PulledIn, State::Working]);

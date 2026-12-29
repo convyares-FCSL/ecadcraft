@@ -10,6 +10,7 @@ use std::fmt;
 use ecad_model::WireId;
 
 use super::super::model::Part;
+use super::super::signals::Side;
 use crate::checks::{Fill, Sentence};
 
 /// Something wrong, since when, and with what.
@@ -114,10 +115,13 @@ pub enum What {
     NoSignal {
         channel: u32,
     },
-    OverEnd {
+    /// An analogue input has more or less than a whole source gives.
+    Beyond {
         channel: u32,
+        side: Side,
         reads: f64,
-        end: f64,
+        low: f64,
+        high: f64,
         unit: &'static str,
     },
     /// An analogue input has its signal the wrong way round.
@@ -169,7 +173,7 @@ impl What {
             What::InputUnclear { channel, .. }
             | What::LoopBroken { channel, .. }
             | What::NoSignal { channel }
-            | What::OverEnd { channel, .. }
+            | What::Beyond { channel, .. }
             | What::InputReversed { channel }
             | What::OtherSignal { channel, .. }
             | What::TwoSensors { channel }
@@ -285,11 +289,14 @@ impl What {
             What::NoSignal { channel } => {
                 Sentence::new("input {channel} reads nothing: what gives its signal does not have its supply").with("channel", channel)
             }
-            What::OverEnd { channel, reads, end, unit } => Sentence::new("input {channel} has {reads} {unit}, past its end of {end} {unit}")
-                .with("channel", channel)
-                .with("reads", tenths(reads))
-                .with("end", whole(end))
-                .with("unit", unit),
+            What::Beyond { channel, side, reads, low, high, unit } => {
+                let sentence = match side {
+                    Side::Under => Sentence::new("input {channel} has {reads} {unit}, under its range of {low} to {high} {unit}"),
+                    Side::Over => Sentence::new("input {channel} has {reads} {unit}, over its range of {low} to {high} {unit}"),
+                };
+                let sentence = sentence.with("channel", channel).with("reads", tenths(reads)).with("unit", unit);
+                sentence.with("low", whole(low)).with("high", whole(high))
+            }
             What::InputReversed { channel } => Sentence::new("input {channel} has its signal the wrong way round").with("channel", channel),
             What::OtherSignal { channel, gives, reads } => Sentence::new("input {channel} is for {reads}, and what it is wired to gives {gives}")
                 .with("channel", channel)

@@ -27,6 +27,8 @@ impl Wrong {
                 Sentence::new("cannot {step}: it takes {takes}").with("step", step.sentence()).with("takes", takes.as_str())
             }
             Wrong::Name(name) => Sentence::new("nothing is called {name}, or more than one thing is").with("name", name.as_str()),
+            Wrong::NoThing => Sentence::new("nothing is picked for this step yet"),
+            Wrong::Twice(word) => Sentence::new("\"{word}\" stands there twice").with("word", word.as_str()),
             Wrong::Gone(name) => Sentence::new("{name} is not in the drawing: nothing there has its id. It was deleted, or this comes from another project. Pick it again, or take its id out to have it found by its name").with("name", name.as_str()),
             Wrong::DoesNotFit(step) => Sentence::new("cannot {step}: that does not fit what it is").with("step", step.sentence()),
             Wrong::NotMade(is) => Sentence::new("nothing can be made a {is} of what is given").with("is", *is),

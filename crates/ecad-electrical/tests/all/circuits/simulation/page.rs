@@ -307,7 +307,7 @@ fn whatever_is_offered_can_be_done() {
     }
     all_can_be_done(&tripped);
     let mut worn = t.run.clone();
-    worn.act(Act::Fail { device: t.part(m.motor), fault: Fault::BurntOut }).unwrap();
+    worn.act(Act::Fail { thing: Thing::Part(t.part(m.motor)), fault: Fault::BurntOut }).unwrap();
     worn.act(Act::Lose(Source::Mains(0))).unwrap();
     all_can_be_done(&worn);
 
@@ -317,7 +317,7 @@ fn whatever_is_offered_can_be_done() {
     all_can_be_done(&values.bench.run);
     assert_eq!(
         (said(&values, Thing::Part(values.sensor)), said(&values, input)),
-        (vec!["Set to 10".into()], vec!["Force to 4".to_string(), "Force to 20".into()])
+        (vec!["Set to 10".into(), "Under range".into(), "Over range".into()], vec!["Force to 4".to_string(), "Force to 20".into()])
     );
     values.bench.run.act(Act::ForceValue { device: values.card, channel: 1, to: 4.0 }).unwrap();
     all_can_be_done(&values.bench.run);

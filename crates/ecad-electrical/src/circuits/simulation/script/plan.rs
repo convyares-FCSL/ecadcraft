@@ -5,7 +5,8 @@
 //!   hangs on the moment is left to the run, as tripping a breaker that is off.
 
 use super::super::model::{Device, Hand, Kind, Moves, Names, Part, Shows, Thing};
-use super::super::run::{Act, Fault, Run, Source, State};
+use super::super::run::{Act, Fault, Refused, Run, Source, State};
+use super::super::signals::Side;
 use super::looks::can_look;
 use super::{Action, Check, Expect, Step, Wrong};
 
@@ -45,6 +46,11 @@ pub(in super::super) fn plan(step: &Step, run: &Run, names: &dyn Names) -> Resul
         Step::Do { action, what } => {
             let thing = what.thing(names)?;
             let planned = deed(*action, thing, run).ok_or_else(|| Wrong::DoesNotFit(Box::new(step.clone())))?;
+            if let Planned::Act(Act::Fail { thing, fault: Fault::Under }) = planned
+                && !run.circuit().has_side(thing, Side::Under)
+            {
+                return Err(Wrong::NotThen { step: Box::new(step.clone()), why: Refused::NothingUnder });
+            }
             let to = match planned {
                 Planned::Act(Act::Set { to, .. } | Act::ForceValue { to, .. }) | Planned::Ramp { to, .. } => Some(to),
                 Planned::Act(_) | Planned::Put { .. } | Planned::Wait { .. } | Planned::Look { .. } => None,
@@ -76,7 +82,11 @@ fn deed(action: Action, thing: Thing, run: &Run) -> Option<Planned> {
     if let Action::Ramp { to, over_ms } = action {
         return can_be_set.then_some(Planned::Ramp { thing, to, over_ms });
     }
+    if let Action::Fail { fault: fault @ (Fault::Under | Fault::Over) } = action {
+        return can_be_set.then_some(Planned::Act(Act::Fail { thing, fault }));
+    }
     let act = match thing {
+        Thing::Output(..) if has_value && action == Action::Mend => Act::Mend(thing),
         Thing::Output(..) if has_value => return None,
         Thing::Input(device, channel) if has_value => match action {
             Action::Force { to: Some(to) } => Act::ForceValue { device, channel, to },
@@ -230,15 +240,17 @@ fn on_part(action: Action, device: Part, run: &Run) -> Option<Planned> {
                 Fault::Welded | Fault::CoilStuck => is == Worked::Coil,
                 Fault::Jammed => is == Worked::Load { jams: true },
                 Fault::BurntOut => matches!(is, Worked::Load { .. }),
+                // Of what has a value, which was looked at before.
+                Fault::Under | Fault::Over => false,
             };
-            act(fits, Act::Fail { device, fault })
+            act(fits, Act::Fail { thing: Thing::Part(device), fault })
         }
         Action::Mend => {
             let breaks = matches!(
                 is,
                 Worked::Supply | Worked::Coil | Worked::Load { .. } | Worked::Electronics | Worked::Drive | Worked::Sensed { fed: true }
             );
-            act(breaks, Act::Mend(device))
+            act(breaks, Act::Mend(Thing::Part(device)))
         }
         Action::Lose | Action::GiveBack | Action::Cut | Action::Force { .. } | Action::Set { .. } | Action::Ramp { .. } => None,
     }

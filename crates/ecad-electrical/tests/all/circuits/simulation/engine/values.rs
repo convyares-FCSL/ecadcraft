@@ -128,7 +128,10 @@ fn a_loop_with_plus_and_minus_swapped_reads_nothing() {
 fn a_current_into_an_input_for_a_voltage_is_told() {
     let Loop { bench: b, sensor, card, .. } = a_loop_into(S::Voltage0To10, false);
     let says = b.says(card);
-    assert!(says[0].contains("is for 0..10 V, and what it is wired to gives 4..20 mA") && says[1].contains("past its end of 10 V"), "{says:?}");
+    assert!(
+        says[0].contains("is for 0..10 V, and what it is wired to gives 4..20 mA") && says[1].contains("over its range of 0 to 10 V"),
+        "{says:?}"
+    );
     // It cannot get its 4 mA through a megohm.
     assert!(matches!(b.of(sensor)[..], [What::NotDriven { channel: None, .. }]), "{:?}", b.of(sensor));
     assert_eq!(b.state(card), State::On, "24 V do not break it");
@@ -192,7 +195,7 @@ fn a_transmitter_with_a_supply_of_its_own_gives_a_current_or_a_voltage() {
 }
 
 /// An output of a PLC wired to an input of another card.
-fn output_to_input(signal: S, back: [&str; 2]) -> (Bench, [Part; 2], [WireId; 2]) {
+pub(super) fn output_to_input(signal: S, back: [&str; 2]) -> (Bench, [Part; 2], [WireId; 2]) {
     let mut d = Drawing::default();
     d.dc_24v();
     let from = d.gives(signal.clone(), ["Q", "Q -"]);
@@ -267,11 +270,11 @@ fn an_input_over_its_end_says_so() {
     let mut b = d.tried();
     b.run.advance(20);
     near(b.value(Thing::Input(card, 1)).unwrap(), 96.0);
-    assert_eq!(b.says(card), ["input 1 has 96.0 mA, past its end of 20 mA"]);
+    assert_eq!(b.says(card), ["input 1 has 96.0 mA, over its range of 4 to 20 mA"]);
 }
 
 /// A Pt100 with three wires on an input for `signal`.
-fn thermometer(signal: S, range: &str) -> (Bench, [Part; 2], [WireId; 3]) {
+pub(super) fn thermometer(signal: S, range: &str) -> (Bench, [Part; 2], [WireId; 3]) {
     let mut d = Drawing::default();
     d.dc_24v();
     let probe = d.probe(&["1", "2", "3"], false);

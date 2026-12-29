@@ -124,7 +124,7 @@ impl Said {
 fn is_for_line(cause: &Cause) -> bool {
     match cause {
         Cause::ByItself(_) | Cause::TooMuch { .. } | Cause::Tripped | Cause::Fault(Fault::BurntOut) => true,
-        Cause::Cut | Cause::Lost | Cause::Fault(Fault::Welded | Fault::CoilStuck | Fault::Jammed) => false,
+        Cause::Cut | Cause::Lost | Cause::Fault(Fault::Welded | Fault::CoilStuck | Fault::Jammed | Fault::Under | Fault::Over) => false,
     }
 }
 
@@ -226,6 +226,11 @@ impl App {
             pos2(clear.left() + space::XL, clear.top() - HEIGHT + space::XXS),
             vec2((clear.width() - 2.0 * space::XL).max(0.0), size::ROW_GROUP),
         );
+        if self.is_slot_open() {
+            self.simulation.bar.supply = Some(typed);
+            self.slot_line(ui, place, clear);
+            return;
+        }
         let mut asked = None;
         egui::Area::new(egui::Id::unique(LINE)).order(egui::Order::Middle).fixed_pos(place.min).constrain(false).show(ui.ctx(), |ui| {
             ui.painter().add(ecad_widgets::style::shadow().as_shape(place, ecad_widgets::style::corner(radius::TILE)));

@@ -44,6 +44,8 @@ impl Action {
             Action::Fail { fault: Fault::CoilStuck } => Sentence::new("have the contacts of {what} stick"),
             Action::Fail { fault: Fault::Jammed } => Sentence::new("jam {what}"),
             Action::Fail { fault: Fault::BurntOut } => Sentence::new("burn out {what}"),
+            Action::Fail { fault: Fault::Under } => Sentence::new("have {what} give less than its range"),
+            Action::Fail { fault: Fault::Over } => Sentence::new("have {what} give more than its range"),
             Action::Force { to: Some(value) } => to(Sentence::new("force {what} to {to}"), value),
             Action::Force { to: None } => Sentence::new("stop forcing {what}"),
             Action::Set { to: value } => to(Sentence::new("set {what} to {to}"), value),
@@ -85,7 +87,7 @@ impl Expect {
 }
 
 impl Is {
-    fn sentence(self) -> Sentence {
+    pub(super) fn sentence(self) -> Sentence {
         match self {
             Is::On => Sentence::new("is on"),
             Is::Off => Sentence::new("is off"),
@@ -94,6 +96,8 @@ impl Is {
             Is::Jammed => Sentence::new("is jammed"),
             Is::Forward => Sentence::new("turns forward"),
             Is::Backward => Sentence::new("turns backward"),
+            Is::UnderRange => Sentence::new("is under its range"),
+            Is::OverRange => Sentence::new("is over its range"),
             Is::NoNotice => Sentence::new("has no notice"),
         }
     }

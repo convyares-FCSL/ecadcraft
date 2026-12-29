@@ -1,5 +1,6 @@
 //! The engine on circuits built by hand. The tests as scripts use the same circuits.
 
+mod beyond;
 mod coils;
 pub(super) mod control;
 mod electronics;

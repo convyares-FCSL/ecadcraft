@@ -90,6 +90,11 @@ pub(crate) struct Manage {
 }
 
 impl Manage {
+    /// Has it show the tests.
+    pub(super) fn show_tests(&mut self) {
+        self.part = Part::Tests;
+    }
+
     /// Another project is shown.
     pub(super) fn forget(&mut self) {
         *self = Manage { part: self.part, results: std::mem::take(&mut self.results), ..Manage::default() };
@@ -109,7 +114,7 @@ impl Reading {
                 Thing::Wire(_) => tr!("devices.renumber_dialog.wires"),
             };
             let text = if l.words.is_empty() { l.name.clone() } else { format!("{}  {}", l.name, l.words) };
-            (group.to_string(), PickItem { group: group.to_string(), text, value: l.name.clone(), swatch: None })
+            (group.to_string(), PickItem { group: group.to_string(), text, value: l.name.clone(), swatch: None, off: None })
         };
         let list = |of: &dyn Fn(&Listed) -> bool| {
             let mut items: Vec<PickItem> = Vec::new();

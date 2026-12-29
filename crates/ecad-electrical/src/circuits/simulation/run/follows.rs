@@ -122,8 +122,12 @@ impl Run {
         }
     }
 
-    /// A sensor that a person works follows no more, until its device starts or stops.
+    /// A sensor that a person works follows no more, until its device starts or stops. One that is set is whole again, and so is an output.
     pub(super) fn by_hand(&mut self, act: Act) {
+        if let Act::Set { thing, .. } = act {
+            // It was set just now, so it is one that can fail.
+            let _ = self.set_beyond(thing, None);
+        }
         let (Act::Sense { device, .. } | Act::Set { thing: Thing::Part(device), .. }) = act else { return };
         self.follows.iter_mut().filter(|f| f.made.sensor == device).for_each(|f| f.rests = true);
     }

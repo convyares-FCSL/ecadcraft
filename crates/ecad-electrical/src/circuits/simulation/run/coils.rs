@@ -194,7 +194,7 @@ impl CoilPart {
         self.pulled = match self.fault {
             Some(Fault::CoilStuck) => self.pulled,
             Some(Fault::Welded) => self.pulled || to,
-            Some(Fault::Jammed | Fault::BurntOut) | None => to,
+            Some(Fault::Jammed | Fault::BurntOut | Fault::Under | Fault::Over) | None => to,
         };
     }
 }
@@ -218,7 +218,7 @@ impl TimerPart {
         self.moved = match fault {
             Some(Fault::CoilStuck) => was,
             Some(Fault::Welded) => was || to,
-            Some(Fault::Jammed | Fault::BurntOut) | None => to,
+            Some(Fault::Jammed | Fault::BurntOut | Fault::Under | Fault::Over) | None => to,
         };
         self.moved != was
     }

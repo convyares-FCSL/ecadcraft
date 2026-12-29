@@ -149,10 +149,10 @@ pub struct Trial {
     /// Time that went by and was too short for a millisecond of the circuit.
     left_ms: f64,
     pub shows: Shows,
-    /// The parts a person made a fault in.
-    failed: BTreeSet<Part>,
-    /// The faults of those parts.
-    faults: Vec<(Part, Fault)>,
+    /// The parts and the analogue outputs a person made a fault in.
+    failed: BTreeSet<Thing>,
+    /// The faults of those.
+    faults: Vec<(Thing, Fault)>,
     wrongs: wrongs::Wrongs,
     /// The supplies a person took away.
     lost: Vec<Source>,
@@ -313,15 +313,9 @@ impl Trial {
             Act::MendWire(w) => {
                 self.cut_on.remove(&w);
             }
-            Act::Fail { device, fault } => {
-                self.failed.insert(device);
-                self.faults.retain(|made| *made != (device, fault));
-                self.faults.push((device, fault));
-            }
-            Act::Mend(device) => {
-                self.failed.remove(&device);
-                self.faults.retain(|(of, _)| *of != device);
-            }
+            Act::Fail { thing, fault } => self.note_failed(thing, fault),
+            // What is set by hand is whole again.
+            Act::Mend(thing) | Act::Set { thing, .. } => self.note_mended(thing),
             Act::Press(_)
             | Act::LetGo(_)
             | Act::Switch { .. }
@@ -331,7 +325,6 @@ impl Trial {
             | Act::Turn { .. }
             | Act::Output { .. }
             | Act::Force { .. }
-            | Act::Set { .. }
             | Act::ForceValue { .. } => {}
             Act::Lose(source) => {
                 if !self.lost.contains(&source) {
@@ -344,6 +337,19 @@ impl Trial {
         self.note_wrongs();
         self.moved += 1;
         Ok(())
+    }
+
+    fn note_failed(&mut self, thing: Thing, fault: Fault) {
+        self.failed.insert(thing);
+        // Of a signal one takes the place of the other.
+        let is_same = |made: Fault| made == fault || matches!((made, fault), (Fault::Under | Fault::Over, Fault::Under | Fault::Over));
+        self.faults.retain(|(of, made)| *of != thing || !is_same(*made));
+        self.faults.push((thing, fault));
+    }
+
+    fn note_mended(&mut self, thing: Thing) {
+        self.failed.remove(&thing);
+        self.faults.retain(|(of, _)| *of != thing);
     }
 
     /// What a person can do to `thing` now, with what a plain click does first ([`Offer::on_click`]).

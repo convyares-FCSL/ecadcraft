@@ -436,6 +436,8 @@ impl Draft {
             | Wrong::Outside { .. }
             | Wrong::Name(_)
             | Wrong::Gone(_)
+            | Wrong::NoThing
+            | Wrong::Twice(_)
             | Wrong::DoesNotFit(_)
             | Wrong::NotThen { .. }
             | Wrong::TakesTime(_)

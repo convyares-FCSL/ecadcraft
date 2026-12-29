@@ -258,3 +258,60 @@ fn a_channel_stays_the_same_when_its_card_counts_otherwise() {
     let steps = ecad_electrical::circuits::simulation::script::steps_for(&run, on.names(), thing);
     assert!(!steps.is_empty() && steps.iter().all(|s| s.what().unwrap().id == on.names().id(thing)));
 }
+
+/// Another name for the same device is no difference between two results.
+#[test]
+fn a_new_tag_is_no_difference_to_an_earlier_result() {
+    use ecad_electrical::circuits::simulation::script::compare;
+    let mut m = motor();
+    let mut test = starts(&m);
+    test.steps.truncate(2);
+    let Step::Check(check) = &mut test.steps[1].step else { panic!("a check") };
+    check.within_ms = Some(5);
+    let test = held(&m.doc, &test);
+    let before = run(&m.doc, &test).unwrap();
+    call(&mut m.doc, m.contactor, "-K77");
+    let now = run(&m.doc, &test).unwrap();
+    assert!(!before.passed && !now.passed && before.steps[1].step != now.steps[1].step);
+    let compared = compare(std::slice::from_ref(&before), std::slice::from_ref(&now));
+    assert!(matches!(&compared.still_fail[..], [still] if !still.elsewhere), "{compared:?}");
+    // In its file the result has the name and the id.
+    let json: Value = serde_json::to_value(&now).unwrap();
+    assert_eq!((&json["steps"][1]["what"], &json["steps"][1]["id"]), (&json!("-K77"), &json!({"device": m.contactor})));
+    assert_eq!(serde_json::from_value::<Outcome>(json).unwrap(), now);
+    // Another device at the same step is one.
+    let mut other = before.clone();
+    other.steps[1].id = Some(Kept::Device { device: m.lamp, part: None });
+    assert!(compare(&[other], &[now]).still_fail[0].elsewhere);
+}
+
+#[test]
+fn a_word_that_stands_twice_is_refused_at_its_step() {
+    let of = |steps: &str| format!(r#"{{ "format": "ecad-test/1", "test": "x", "steps": [{steps}] }}"#);
+    let refused = Script::from_json(&of(r#"{"wait_ms":1}, {"do":"press","what":"-S1","what":"-S2"}"#)).unwrap_err();
+    assert_eq!(refused.to_string(), "step 2: \"what\" stands there twice");
+    let set = r#"{ "format": "ecad-tests/1", "tests": [{ "test": "a", "steps": [] }, { "test": "b", "steps": [{"wait_ms":1,"wait_ms":2}] }] }"#;
+    assert_eq!(TestSet::from_json(set).unwrap_err().to_string(), "test \"b\": step 1: \"wait_ms\" stands there twice");
+    assert!(matches!(Script::from_json(r#"{ "format": "ecad-test/1", "test": "x", "test": "y", "steps": [] }"#), Err(Refusal::NotATest(_))));
+}
+
+/// Whoever changes a name in the text of a test and leaves its id means the name.
+#[test]
+fn a_name_that_was_changed_in_the_text_counts_and_one_that_is_only_old_does_not() {
+    let mut m = motor();
+    let before = held(&m.doc, &starts(&m));
+    let (contactor, lamp) = (tag(&m.doc, m.contactor), tag(&m.doc, m.lamp));
+    let mut text: Value = serde_json::from_str(&before.to_json().unwrap()).unwrap();
+    text["steps"][1]["check"] = json!(lamp);
+    let after = Script::from_json(&text.to_string()).unwrap().changed_from(&before);
+    let what = |script: &Script, i: usize| script.steps[i].step.what().unwrap().clone();
+    assert_eq!(what(&after, 1), Held { name: lamp, id: None });
+    assert_eq!((what(&after, 0), what(&after, 3)), (what(&before, 0), what(&before, 3)), "the others keep their ids");
+    assert_eq!(what(&held(&m.doc, &after), 1).id, Some(Kept::Device { device: m.lamp, part: None }));
+    // The device is called otherwise since: the old name, as it stood, is still that device.
+    call(&mut m.doc, m.contactor, "-K77");
+    let same = Script::from_json(&before.to_json().unwrap()).unwrap().changed_from(&before);
+    assert_eq!((same.clone(), what(&same, 1).name), (before.clone(), contactor));
+    assert_eq!(what(&held(&m.doc, &same), 1).name, "-K77");
+    assert_eq!(before.ids().len(), 5, "of its start and of four steps");
+}

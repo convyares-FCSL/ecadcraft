@@ -11,7 +11,7 @@ use ecad_electrical::circuits::simulation::script::{
 };
 use ecad_electrical::circuits::simulation::setup::kinds::KindName;
 use ecad_electrical::circuits::simulation::setup::{Setup, WrongSetup};
-use ecad_electrical::circuits::simulation::signals::Span;
+use ecad_electrical::circuits::simulation::signals::{Side, Span};
 use ecad_model::{PotentialId, Word};
 
 use super::script::motor;
@@ -47,7 +47,8 @@ fn whats() -> Vec<What> {
         What::LoopBroken { channel, milliamps: Some(0.0) },
         What::LoopBroken { channel, milliamps: None },
         What::NoSignal { channel },
-        What::OverEnd { channel, reads: 12.5, end: 10.0, unit: "V" },
+        What::Beyond { channel, side: Side::Over, reads: 12.5, low: 0.0, high: 10.0, unit: "V" },
+        What::Beyond { channel, side: Side::Under, reads: 3.5, low: 4.0, high: 20.0, unit: "mA" },
         What::InputReversed { channel },
         What::OtherSignal { channel, gives: "4..20 mA", reads: "0..10 V" },
         What::TwoSensors { channel },
@@ -62,7 +63,7 @@ fn whats() -> Vec<What> {
 }
 
 fn steps() -> Vec<Step> {
-    let faults = [Fault::Welded, Fault::CoilStuck, Fault::Jammed, Fault::BurntOut].map(|fault| Action::Fail { fault });
+    let faults = [Fault::Welded, Fault::CoilStuck, Fault::Jammed, Fault::BurntOut, Fault::Under, Fault::Over].map(|fault| Action::Fail { fault });
     let actions = [
         Action::On,
         Action::Off,
@@ -102,6 +103,7 @@ fn refuseds() -> Vec<Refused> {
         Refused::NoSuchChannel,
         Refused::NoSuchPosition,
         Refused::Outside { value: 12.0, takes },
+        Refused::NothingUnder,
     ]
 }
 
@@ -119,6 +121,8 @@ fn wrongs() -> Vec<Wrong> {
         Wrong::Outside { step: step(), takes: "0..10 V".into() },
         Wrong::Name(name()),
         Wrong::Gone(name()),
+        Wrong::NoThing,
+        Wrong::Twice("do".into()),
         Wrong::DoesNotFit(step()),
         Wrong::NotMade(KindName::Drive.word()),
         Wrong::NotThen { step: step(), why: Refused::IsOff },

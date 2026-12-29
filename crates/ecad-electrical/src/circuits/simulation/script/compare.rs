@@ -3,8 +3,9 @@
 //! # Semantics
 //! - A test is the same as before when it has the same name.
 //! - A test that fails in both fails at the same step when that says the same and is as many times that step from the beginning: a step
-//!   put in before it is no difference.
+//!   put in before it is no difference, nor is another name for the same device.
 
+use super::super::held::Kept;
 use super::{Outcome, StepResult};
 
 /// The step a test failed at.
@@ -65,9 +66,26 @@ fn failed(of: &Outcome) -> Option<Failed> {
     Some(Failed { step: place + 1, result: of.steps.get(place)?.clone() })
 }
 
-/// The step it failed at as a sentence, and how many like it came before.
-fn place(of: &Outcome) -> Option<(&str, usize)> {
+/// What a step says without the name of what it is about, and that: its id, or its name where it has none.
+#[derive(PartialEq)]
+struct Meant<'s> {
+    says: String,
+    id: Option<&'s Kept>,
+    name: Option<&'s str>,
+}
+
+impl Meant<'_> {
+    fn of(step: &StepResult) -> Meant<'_> {
+        let name = step.what.as_deref();
+        let says = name.map_or_else(|| step.step.clone(), |name| step.step.replacen(name, "", 1));
+        Meant { says, id: step.id.as_ref(), name: name.filter(|_| step.id.is_none()) }
+    }
+}
+
+/// The step it failed at, and how many like it came before.
+fn place(of: &Outcome) -> Option<(Meant<'_>, usize)> {
     let place = of.steps.iter().position(|s| s.ok == Some(false))?;
-    let step = of.steps.get(place)?.step.as_str();
-    Some((step, of.steps.iter().take(place).filter(|s| s.step == step).count()))
+    let step = Meant::of(of.steps.get(place)?);
+    let before = of.steps.iter().take(place).filter(|s| Meant::of(s) == step).count();
+    Some((step, before))
 }

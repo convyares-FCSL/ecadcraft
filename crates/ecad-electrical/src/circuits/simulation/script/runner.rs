@@ -13,6 +13,7 @@ use ecad_model::WireId;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::super::held::Kept;
 use super::super::model::{Circuit, Figures, Names, Part, Thing};
 use super::super::run::{About, Act, EVENLY_MS, Notice, Refused, Run, What};
 use super::super::said::Said;
@@ -125,6 +126,13 @@ pub enum OutcomeFormat {
 pub struct StepResult {
     /// As a sentence.
     pub step: String,
+    /// The name of what it is about. Left out: it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// What the project knows that by.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "super::super::held::beside")]
+    #[schemars(schema_with = "id_schema")]
+    pub id: Option<Kept>,
     /// When it was over, in milliseconds from the beginning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_ms: Option<u64>,
@@ -142,6 +150,10 @@ pub struct StepResult {
     pub step_said: Said,
     #[serde(skip)]
     pub found_said: Said,
+}
+
+fn id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({"type": "object", "description": "The `id` of that, as a step of a test can have it."})
 }
 
 /// A notice that came up.
@@ -302,8 +314,11 @@ impl Runner {
     fn result(&self, step: usize, at_ms: Option<u64>, ok: Option<bool>, found: Option<Sentence>) -> StepResult {
         let place = step.checked_rem(self.planned.len()).unwrap_or_default();
         let step = self.steps.get(place).cloned().unwrap_or_else(Sentence::none);
+        let what = self.script.steps.get(place).and_then(|noted| noted.step.what());
         StepResult {
             step: step.english(),
+            what: what.map(|what| what.name.clone()),
+            id: what.and_then(|what| what.id.clone()),
             at_ms,
             ok,
             found: found.as_ref().map(Sentence::english),
@@ -426,7 +441,7 @@ impl Runner {
             let expected = match is {
                 Is::Tripped => matches!(notice.what, What::Tripped(_) | What::Overloaded { .. } | What::Shorted { .. }),
                 Is::Broken => matches!(notice.what, What::Broken { .. }),
-                Is::On | Is::Off | Is::Jammed | Is::Forward | Is::Backward | Is::NoNotice => false,
+                Is::On | Is::Off | Is::Jammed | Is::Forward | Is::Backward | Is::UnderRange | Is::OverRange | Is::NoNotice => false,
             };
             expected && notice.about == About::Device(*part)
         })

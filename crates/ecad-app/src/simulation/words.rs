@@ -5,7 +5,7 @@ use ecad_electrical::circuits::simulation::record::{Change, Row, Shown};
 use ecad_electrical::circuits::simulation::run::{Act, State, Timing};
 use ecad_electrical::circuits::simulation::said::Said;
 use ecad_electrical::circuits::simulation::script::{Measure, Refusal};
-use ecad_electrical::circuits::simulation::signals::{Span, Value};
+use ecad_electrical::circuits::simulation::signals::{Beyond, Side, Span, Value};
 use ecad_engine::simulation::things::Reading;
 use ecad_engine::simulation::{NotBegun, NotDone};
 use ecad_text_macros::tr;
@@ -57,6 +57,16 @@ pub(crate) fn offer(o: &Offer, takes: Option<&Span>) -> String {
 /// `5.2 bar`, or that there is none.
 pub(crate) fn value(v: &Value) -> String {
     if v.is.is_some() { v.to_string() } else { tr!("simulation.state.no_value").to_string() }
+}
+
+/// `3.5 mA, under`; of a thermometer, which has no signal then, `under range`.
+pub(crate) fn beyond(of: &Beyond) -> String {
+    match (of.side, of.is.is) {
+        (Side::Under, Some(_)) => tr!("simulation.state.under", value = value(&of.is)),
+        (Side::Over, Some(_)) => tr!("simulation.state.over", value = value(&of.is)),
+        (Side::Under, None) => tr!("simulation.block.under").to_string(),
+        (Side::Over, None) => tr!("simulation.block.over").to_string(),
+    }
 }
 
 /// `12.5`: more than three decimals are only rounding.
@@ -134,7 +144,8 @@ pub(crate) fn reading(r: &Reading) -> String {
             let bit = if *on { "1" } else { "0" };
             if *forced { tr!("simulation.state.forced", value = bit.to_string()) } else { bit.to_string() }
         }
-        Reading::Value { value: v, forced } => {
+        Reading::Value { beyond: Some(of), .. } => beyond(of),
+        Reading::Value { value: v, forced, .. } => {
             if *forced {
                 tr!("simulation.state.forced", value = value(v))
             } else {

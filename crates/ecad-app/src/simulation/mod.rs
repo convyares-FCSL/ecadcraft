@@ -10,12 +10,14 @@
 //!   selected and nothing is drawn.
 //! - What a device does that the drawing does not say it of is given by a person ([`kind`]).
 //! - The line over the page ([`bar`]) says what goes on; the cards at the right ([`panel`]) are **Operate** and **Watch** ([`lists`]),
-//!   a test built step by step ([`script`]) and what is wrong ([`check`]); the [`graph`] at the foot of the page has what things did over time.
+//!   a test built step by step ([`script`], of ready-made [`blocks`], shown as a [`step_list`]) and what is wrong ([`check`]); the
+//!   [`graph`] at the foot of the page has what things did over time.
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
 //!   its clock.
 //! - What it shows, its lists and the supply a person gave are the window's own, never the project's.
 
 pub(crate) mod bar;
+mod blocks;
 pub(crate) mod check;
 pub mod graph;
 pub(crate) mod kind;
@@ -26,10 +28,12 @@ pub(crate) mod manage;
 pub(crate) mod mouse;
 pub(crate) mod paint;
 pub(crate) mod panel;
+mod pickers;
 mod ribbon;
 pub(crate) mod scene;
 pub mod script;
 mod sentence;
+mod step_list;
 mod steps;
 pub(crate) mod words;
 
@@ -349,7 +353,8 @@ impl App {
             now.is_faulty = is_faulty;
             self.simulation.script.at = said.test.as_ref().and_then(bar::TestSaid::at);
             self.simulation.bar.said = said;
-            if outcome.is_some() {
+            // That of a test that ran before stays with the trial, and is not of the one that is open now.
+            if outcome.is_some() && (is_testing || is_over) {
                 self.simulation.script.outcome = outcome;
             }
             self.simulation.script.go_on(done, new);
@@ -487,6 +492,10 @@ impl App {
 
     /// Escape in Simulation: closes what is open over the page, then ends cutting. Whether it did something.
     pub(crate) fn simulation_escape(&mut self) -> bool {
+        let editor = &mut self.simulation.script;
+        if editor.picker.take().is_some() || self.simulation.mouse.close_box() || editor.slot.take().is_some() {
+            return true;
+        }
         !self.manage_shown() && (self.simulation.mouse.close() || std::mem::take(&mut self.simulation.is_cutting))
     }
 
@@ -511,6 +520,7 @@ impl App {
         self.outline_at_rest(ui, page_rect);
         let moves = self.paint_simulation(ui, page_rect);
         self.simulation_line(ui);
+        self.show_blocks(ui.ctx());
         self.simulation_graph(ui);
         if !self.simulation.is_on {
             return;

@@ -85,6 +85,8 @@ pub(super) fn cause(cause: &Cause) -> String {
         Cause::Fault(Fault::CoilStuck) => tr!("simulation.check.stuck").into(),
         Cause::Fault(Fault::Jammed) => tr!("simulation.state.jammed").into(),
         Cause::Fault(Fault::BurntOut) => tr!("simulation.trouble.burnt_out").into(),
+        Cause::Fault(Fault::Under) => tr!("simulation.check.fails_under").into(),
+        Cause::Fault(Fault::Over) => tr!("simulation.check.fails_over").into(),
     }
 }
 
@@ -95,7 +97,7 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
     }
     match (w.cause, w.thing) {
         (Cause::Cut, Thing::Wire(wire)) => return Some(Help::Mend(Act::MendWire(wire))),
-        (Cause::Fault(_), Thing::Part(part)) => return Some(Help::Mend(Act::Mend(part))),
+        (Cause::Fault(_), thing) => return Some(Help::Mend(Act::Mend(thing))),
         (_, Thing::Mains(mains)) => return (!t.run().has_mains(mains)).then_some(Help::Mend(Act::GiveBack(Source::Mains(mains)))),
         (Cause::Lost, Thing::Part(part)) => return Some(Help::Mend(Act::GiveBack(Source::Supply(part)))),
         (_, Thing::Part(_) | Thing::Wire(_) | Thing::Output(..) | Thing::Input(..)) => {}
@@ -105,7 +107,7 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
     match t.run().state(part)? {
         State::Tripped if is_supply(part) => Some(Help::Mend(Act::GiveBack(Source::Supply(part)))),
         State::Tripped => Some(Help::Reset(Act::Reset(part))),
-        State::Broken => Some(Help::Mend(Act::Mend(part))),
+        State::Broken => Some(Help::Mend(Act::Mend(w.thing))),
         State::Unknown
         | State::Joined
         | State::Off

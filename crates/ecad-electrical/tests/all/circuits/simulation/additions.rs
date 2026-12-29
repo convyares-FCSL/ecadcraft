@@ -2,8 +2,9 @@
 
 use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Hand, Kind, Names, Part, Thing};
 use ecad_electrical::circuits::simulation::run::Run;
-use ecad_electrical::circuits::simulation::script::{Runner, Script, steps_for};
+use ecad_electrical::circuits::simulation::script::{Block, Group, Runner, Script, Wrong, give, steps_for};
 use ecad_electrical::circuits::simulation::setup::Setup;
+use ecad_model::Word;
 
 use super::engine::control::starter;
 use super::engine::pump::pump;
@@ -33,17 +34,20 @@ fn every(circuit: &Circuit) -> Called {
     names
 }
 
-#[test]
-fn every_step_that_is_offered_is_taken() {
-    let circuits = [
+fn circuits() -> [Circuit; 6] {
+    [
         starter().bench.run.circuit().clone(),
         machine().0.run.circuit().clone(),
         star_delta(true).0.run.circuit().clone(),
         emergency_stop().0.run.circuit().clone(),
         a_loop().bench.run.circuit().clone(),
         pump().0.run.circuit().clone(),
-    ];
-    for circuit in &circuits {
+    ]
+}
+
+#[test]
+fn every_step_that_is_offered_is_taken() {
+    for circuit in &circuits() {
         let (names, run) = (every(circuit), Run::new(circuit.clone(), Figures::default()));
         for (name, thing) in &names.0 {
             let steps = steps_for(&run, &names, *thing);
@@ -86,7 +90,14 @@ fn the_best_comes_first_and_a_fault_last() {
     );
     assert_eq!(
         said(&on, "%IW2"),
-        ["check %IW2 is above 18.4 within 200 ms", "check %IW2 is below 5.6 within 200 ms", "force %IW2 to 12", "stop forcing %IW2"]
+        [
+            "check %IW2 is above 18.4 within 200 ms",
+            "check %IW2 is below 5.6 within 200 ms",
+            "check %IW2 is under its range within 200 ms",
+            "check %IW2 is over its range within 200 ms",
+            "force %IW2 to 12",
+            "stop forcing %IW2"
+        ]
     );
 }
 
@@ -99,4 +110,53 @@ fn a_switch_that_turns_has_a_step_for_each_position() {
     let steps = steps_for(&b.run, &names, Thing::Part(selector));
     let turns = steps.iter().filter(|s| s.to_string().starts_with("turn")).count();
     assert_eq!(turns, 3, "{steps:?}");
+}
+
+/// Whatever is offered for a thing is a block that fits it too, and each block fits something.
+#[test]
+fn there_is_a_block_for_every_step_and_it_fits_or_says_why_not() {
+    let mut fitted = std::collections::BTreeSet::new();
+    for circuit in &circuits() {
+        let (names, run) = (every(circuit), Run::new(circuit.clone(), Figures::default()));
+        for (name, thing) in &names.0 {
+            let mut fits = std::collections::BTreeSet::new();
+            for block in Block::ALL {
+                match block.for_thing(&run, &names, *thing) {
+                    Ok(step) => {
+                        assert_eq!(Block::of(&step), *block, "{name}");
+                        assert!(*block == Block::Wait || step.what().is_some_and(|what| what.name == *name), "{name}: {step}");
+                        // It is the same once its slot is filled.
+                        assert_eq!(give(&block.step(), &run, &names, *thing), Ok(step), "{name}");
+                        fits.insert(*block);
+                    }
+                    Err(why) => assert!(matches!(why, Wrong::DoesNotFit(_) | Wrong::NotThen { .. }), "{name} {block:?}: {why}"),
+                }
+            }
+            for step in steps_for(&run, &names, *thing) {
+                assert!(fits.contains(&Block::of(&step)), "{name}: no block for {step}");
+            }
+            fitted.extend(fits);
+        }
+    }
+    let never: Vec<&Block> = Block::ALL.iter().filter(|b| !fitted.contains(b)).collect();
+    assert!(never.is_empty(), "{never:?}");
+    assert!(Group::ALL.iter().all(|group| Block::ALL.iter().any(|b| b.group() == *group)));
+}
+
+#[test]
+fn a_step_with_nothing_picked_waits_for_it_and_keeps_its_figures() {
+    let (circuit, names) = analogue();
+    let run = Run::new(circuit.clone(), Figures::default());
+    let step = Block::SetTo.step();
+    let script = Script { test: "x".into(), notes: None, repeat: 1, setup: Setup::default(), steps: vec![step.clone().into()] };
+    assert_eq!(Script::from_json(&script.to_json().unwrap()), Ok(script.clone()), "it is kept as it is");
+    let refused = Runner::new(&circuit, &Setup::default(), script, &names).unwrap_err().to_string();
+    assert_eq!(refused, "step 1: nothing is picked for this step yet");
+    let (sensor, input) = (names.find("-B1").unwrap(), names.find("%IW2").unwrap());
+    let set = give(&step, &run, &names, sensor).unwrap();
+    assert_eq!(set.to_string(), "set -B1 to 5");
+    assert!(give(&step, &run, &names, input).is_err(), "an input is not set");
+    // 9 bar is a value of the sensor and of the input: it stays.
+    let above = give(&Block::ValueAbove.step(), &run, &names, sensor).unwrap();
+    assert_eq!(give(&above, &run, &names, input).unwrap().to_string(), "check %IW2 is above 9 within 200 ms");
 }

@@ -1,6 +1,6 @@
 //! Kinds given by a person, and what is proposed to them.
 
-use ecad_electrical::circuits::simulation::model::{DriveSpeed, Kind, Moves, Unknown};
+use ecad_electrical::circuits::simulation::model::{DriveSpeed, Kind, Moves, Thing, Unknown};
 use ecad_electrical::circuits::simulation::read::wrong_kinds;
 use ecad_electrical::circuits::simulation::run::{Act, Fault, State};
 use ecad_electrical::circuits::simulation::script::{Drawing, Given, Refusal};
@@ -49,7 +49,7 @@ fn the_starter_works_with_its_safety_relay_given() {
     assert_eq!(t.state(s.relay), State::On);
     // One contactor welds: the other stops the motor, and the reset does not come again.
     let k1 = t.part(s.contactors[0]);
-    t.run.act(Act::Fail { device: k1, fault: Fault::Welded }).unwrap();
+    t.run.act(Act::Fail { thing: Thing::Part(k1), fault: Fault::Welded }).unwrap();
     t.push(s.stop);
     t.run.advance(2_000);
     assert!(!motor_turns(&t));

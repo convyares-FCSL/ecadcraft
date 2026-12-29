@@ -45,6 +45,7 @@ pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
             text: type_words(&t),
             value: word.into(),
             swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| h.shown()),
+            off: None,
         })
         .collect();
     PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), typed: None }
@@ -80,7 +81,7 @@ pub(crate) fn kinds(colours: &Colours, now: Option<ChannelKind>) -> PickList {
             let text = crate::text::label(ecad_electrical::plc::signals::kind_name(*k));
             let code = kind_code(*k);
             let text = if ty.body().is_some() { format!("{code} \u{b7} {text}") } else { text.to_string() };
-            PickItem { group: String::new(), text, value: code.into(), swatch: colours.hue(ty).map(|h| h.shown()) }
+            PickItem { group: String::new(), text, value: code.into(), swatch: colours.hue(ty).map(|h| h.shown()), off: None }
         })
         .collect();
     PickList { items, own: own().filter(|_| now != Some(ChannelKind::IoLink)), find: tr!("plc.offers.find_a_channel_type").into(), typed: None }
@@ -100,7 +101,7 @@ pub(crate) fn signals(kind: ChannelKind) -> PickList {
                 },
                 _ => "",
             };
-            PickItem { group: group.into(), text: crate::text::label(s.label()).to_string(), value: s.text(), swatch: None }
+            PickItem { group: group.into(), text: crate::text::label(s.label()).to_string(), value: s.text(), swatch: None, off: None }
         })
         .collect();
     PickList { items, own: own().filter(|_| kind != ChannelKind::IoLink), find: tr!("plc.offers.find_a_signal").into(), typed: None }
@@ -122,7 +123,7 @@ pub(crate) fn units() -> PickList {
     };
     let items = EngineeringUnit::LISTED
         .iter()
-        .map(|u| PickItem { group: group(u.quantity()).into(), text: u.label().into(), value: u.text(), swatch: None })
+        .map(|u| PickItem { group: group(u.quantity()).into(), text: u.label().into(), value: u.text(), swatch: None, off: None })
         .collect();
     PickList { items, own: own(), find: tr!("plc.offers.find_a_unit").into(), typed: None }
 }

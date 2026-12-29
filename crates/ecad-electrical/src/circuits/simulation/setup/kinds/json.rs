@@ -175,7 +175,7 @@ fn tell(kind: &mut GivenKind, told: Told, value: &Value) -> Result<(), Wrong> {
         Told::Positions => kind.positions = Some(whole()?),
         Told::Timing => kind.timing = Some(one_of::<TimerFunction>(text()?, "timing")?),
         Told::TimeMs => kind.time_ms = Some(whole()?),
-        Told::Resets => kind.resets = Some(one_of::<Resets>(text()?, "reset")?),
+        Told::Resets => kind.resets = Some(one_of::<Resets>(text()?, "way to reset")?),
         Told::Signal => {
             let signal = AnalogSignal::parse(text()?).filter(|s| AnalogSignal::LISTED.contains(s));
             kind.signal = Some(signal.ok_or_else(|| unfit(told.word(), SIGNAL, value))?);

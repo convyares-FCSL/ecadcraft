@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use ecad_electrical::circuits::simulation::held::Kept;
 use ecad_electrical::circuits::simulation::model::{Circuit, Figures, Kind, Names, Part, Thing, Unknown};
 use ecad_electrical::circuits::simulation::names::Named;
 use ecad_electrical::circuits::simulation::read::{Assumed, read_given, wrong_kinds};
@@ -87,26 +88,17 @@ impl Drawn {
 
     /// Every device, channel, wire and mains that a name stands for, in the order of the circuit.
     pub fn things(&self) -> Vec<Listed> {
-        let circuit = self.run().circuit();
-        let parts = circuit.devices.iter().enumerate().flat_map(|(i, d)| {
-            let channels = if let Some(Kind::Card(_)) = d.kind { self.channels(Part(i)) } else { Vec::new() };
-            std::iter::once(Thing::Part(Part(i))).chain(channels)
-        });
-        let wires = circuit.wires.iter().map(|w| Thing::Wire(w.id));
-        let mains = (0..circuit.mains.len()).map(Thing::Mains);
-        parts.chain(mains).chain(wires).map(|thing| Listed { thing, name: self.rest.named.name(thing), words: self.words(thing) }).collect()
+        let all = self.rest.things().into_iter();
+        all.map(|thing| Listed { thing, name: self.rest.named.name(thing), words: self.words(thing) }).collect()
     }
 
-    fn channels(&self, part: Part) -> Vec<Thing> {
-        use ecad_electrical::circuits::simulation::model::Moves;
-        let Some(d) = self.run().circuit().devices.get(part.0) else { return Vec::new() };
-        let Some(Kind::Card(card)) = &d.kind else { return Vec::new() };
-        let outputs = d.ways.iter().filter_map(|w| if let Moves::Channel(n) = w.moves { Some(Thing::Output(part, n)) } else { None });
-        let values = card.value_outputs.iter().map(|x| Thing::Output(part, x.channel));
-        let inputs = card.inputs.iter().map(|x| x.channel).chain(card.value_inputs.iter().map(|x| x.channel)).map(|n| Thing::Input(part, n));
-        let mut all: Vec<Thing> = outputs.chain(values).chain(inputs).collect();
-        all.dedup();
-        all
+    /// Whether the project has the device or the wire that `id` is of. A potential is the same in many projects, and says nothing: `None`.
+    pub fn has(&self, id: &Kept) -> Option<bool> {
+        match id {
+            Kept::Device { device, .. } | Kept::Output { device, .. } | Kept::Input { device, .. } => Some(self.doc.devices().contains_key(device)),
+            Kept::Wire(wire) => Some(self.doc.wires().contains_key(wire)),
+            Kept::Mains(_) => None,
+        }
     }
 
     fn words(&self, thing: Thing) -> String {

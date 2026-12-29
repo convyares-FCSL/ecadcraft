@@ -160,7 +160,7 @@ fn an_electronic_supply_and_a_return_that_is_switched() {
 #[test]
 fn a_motor_with_its_far_ends_open_waits_for_star_or_delta() {
     let (mut b, [_, switch, star, delta, motor]) = star_delta(true);
-    b.act(Act::Fail { device: star, fault: Fault::CoilStuck });
+    b.act(Act::Fail { thing: Thing::Part(star), fault: Fault::CoilStuck });
     b.act(Act::Press(switch));
     b.run.advance(100);
     let Some(Why::ReturnOpen { open }) = b.run.why_off(motor) else { panic!("{:?}", b.run.why_off(motor)) };

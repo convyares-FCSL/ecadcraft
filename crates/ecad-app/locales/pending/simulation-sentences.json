@@ -45,7 +45,6 @@
     "simulation.said.input_channel_reads_milliamps_ma_a_wire_of": "input {channel} reads {milliamps} mA: a wire of its loop is broken or missing",
     "simulation.said.input_channel_reads_nothing_a_wire_to_its": "input {channel} reads nothing: a wire to its sensor is broken or missing",
     "simulation.said.input_channel_reads_nothing_what_gives_its_signal": "input {channel} reads nothing: what gives its signal does not have its supply",
-    "simulation.said.input_channel_has_reads_unit_past_its_end": "input {channel} has {reads} {unit}, past its end of {end} {unit}",
     "simulation.said.input_channel_has_its_signal_the_wrong_way": "input {channel} has its signal the wrong way round",
     "simulation.said.input_channel_is_for_reads_and_what_it": "input {channel} is for {reads}, and what it is wired to gives {gives}",
     "simulation.said.input_channel_is_wired_to_more_than_one": "input {channel} is wired to more than one sensor",
@@ -235,7 +234,7 @@
     "simulation.words.movement": "movement",
     "simulation.words.curve": "curve",
     "simulation.words.timing": "timing",
-    "simulation.words.reset": "reset"
+    "simulation.words.reset": "way to reset"
   },
   "de": {
     "simulation.said.it_is_not_known_what_it_does_in": "Was es in einer Schaltung tut, ist nicht bekannt, daher lässt es nichts durch. Mit dem mitgelieferten Symbol dessen zeichnen, was es ist; braucht es eine Versorgung, sind seine Anschlüsse mit + und - bezeichnet. Für einen Versuch lässt sich seine Art auch angeben",
@@ -283,7 +282,6 @@
     "simulation.said.input_channel_reads_milliamps_ma_a_wire_of": "Eingang {channel} liest {milliamps} mA: ein Draht der Schleife ist unterbrochen oder fehlt",
     "simulation.said.input_channel_reads_nothing_a_wire_to_its": "Eingang {channel} liest nichts: ein Draht zum Sensor ist unterbrochen oder fehlt",
     "simulation.said.input_channel_reads_nothing_what_gives_its_signal": "Eingang {channel} liest nichts: dem Geber seines Signals fehlt die Versorgung",
-    "simulation.said.input_channel_has_reads_unit_past_its_end": "Eingang {channel} hat {reads} {unit}, über seinem Endwert von {end} {unit}",
     "simulation.said.input_channel_has_its_signal_the_wrong_way": "an Eingang {channel} ist das Signal verpolt",
     "simulation.said.input_channel_is_for_reads_and_what_it": "Eingang {channel} ist für {reads}, das angeschlossene Gerät liefert aber {gives}",
     "simulation.said.input_channel_is_wired_to_more_than_one": "an Eingang {channel} ist mehr als ein Sensor angeschlossen",
@@ -521,7 +519,6 @@
     "simulation.said.input_channel_reads_milliamps_ma_a_wire_of": "l'entrée {channel} lit {milliamps} mA : un fil de sa boucle est coupé ou manque",
     "simulation.said.input_channel_reads_nothing_a_wire_to_its": "l'entrée {channel} ne lit rien : un fil vers son capteur est coupé ou manque",
     "simulation.said.input_channel_reads_nothing_what_gives_its_signal": "l'entrée {channel} ne lit rien : ce qui donne son signal n'a pas son alimentation",
-    "simulation.said.input_channel_has_reads_unit_past_its_end": "l'entrée {channel} a {reads} {unit}, au-delà de sa limite de {end} {unit}",
     "simulation.said.input_channel_has_its_signal_the_wrong_way": "le signal de l'entrée {channel} est inversé",
     "simulation.said.input_channel_is_for_reads_and_what_it": "l'entrée {channel} est prévue pour {reads}, mais ce qui y est raccordé donne {gives}",
     "simulation.said.input_channel_is_wired_to_more_than_one": "l'entrée {channel} est raccordée à plus d'un capteur",

@@ -28,6 +28,7 @@ use super::gaps::points_of;
 use super::model::{Kind, Moves, Part, Point, Thing, reads_at};
 use super::read::{Is, Read};
 use super::run::{About, Run, State};
+use super::signals::Beyond;
 use super::solve::signals::{Source, sources};
 use super::solve::{Current, Flow, drawing};
 use crate::checks::Sentence;
@@ -158,6 +159,8 @@ pub struct Channel {
     pub on: bool,
     /// The value of an analogue one, with its unit: `12.4 mA`, or `no value`.
     pub text: Option<String>,
+    /// What an analogue one gives or reads beyond the range of its signal.
+    pub beyond: Option<Beyond>,
     /// It reads what a person has it read.
     pub forced: bool,
     pub at: Pt,
@@ -182,6 +185,8 @@ pub struct Symbol {
     pub said: Vec<Sentence>,
     /// What it shows that is no volts and no amps: a speed, a time, a position, the value of a sensor.
     pub text: Option<String>,
+    /// What a sensor gives beyond the range of its signal.
+    pub beyond: Option<Beyond>,
 }
 
 /// Where a source comes out.
@@ -613,6 +618,7 @@ impl Stood {
                 output: *output,
                 on: on.unwrap_or_else(|| value.as_ref().is_some_and(|v| v.is.is_some())),
                 text: value.map(|v| v.to_string()),
+                beyond: run.beyond(thing),
                 forced: !output && (run.forced(self.part, *number).is_some() || run.forced_to(self.part, *number).is_some()),
                 at: *at,
             }
@@ -651,6 +657,7 @@ impl Stood {
             says: said.iter().map(Sentence::english).collect(),
             said,
             text: text(run, self.part, state),
+            beyond: run.beyond(Thing::Part(self.part)),
         })
     }
 }
