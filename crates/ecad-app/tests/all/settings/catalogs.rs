@@ -1,4 +1,4 @@
-//! The message catalogs (`locales/`) agree with each other: a translation carries the same id, the same
+//! The message catalogs (`locales/`) agree with each other: every message is translated, and a translation carries the same id, the same
 //! `{placeholders}` and the same shape (text or plural) as its English; every status entry names a
 //! message of its language; and a pending file adds only new ids.
 
@@ -75,6 +75,17 @@ fn each_translation_has_the_id_placeholders_and_shape_of_its_english() {
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// A message with no translation shows in English. The screens' own check (`languages.rs`) takes an English word for a mistake only
+/// where there is another to show, so it does not see one that nobody translated.
+#[test]
+fn each_english_message_has_a_french_and_a_german_one() {
+    for lang in ["fr", "de"] {
+        let has: BTreeSet<_> = text::messages(lang).into_iter().map(|(id, _)| id).collect();
+        let missing: Vec<_> = text::messages("en").into_iter().filter(|(id, _)| !has.contains(id)).collect();
+        assert!(missing.is_empty(), "add these in {lang} to a pending file in locales/pending: {missing:#?}");
+    }
 }
 
 /// The check above refuses each broken form a draft can take.

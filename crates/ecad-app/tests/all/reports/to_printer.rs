@@ -18,6 +18,7 @@ use crate::canvas::mouse::Deltas;
 use crate::common::{get_by_key, has_key};
 use crate::pages::project_panel::head;
 use crate::reports::orders::{click, demo_drawn, picture};
+use crate::settings::languages::english_left;
 use crate::shell::on_the_demo::{H, ribbon, ribbon_greyed};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -148,6 +149,24 @@ fn child_opens_and_says() {
     assert!(get_by_key(&h, window::PRINT).accesskit_node().is_disabled());
     close(&mut h);
     assert_eq!(h.state().shell.state.print, window::Choice::default(), "nothing printed, nothing remembered");
+
+    // In French and in German it has no English left.
+    for language in ["fr", "de"] {
+        let said = |id: &'static str| ecad_app::text::scope(language, || ecad_app::text::by_id(id));
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.key_press_modifiers(Modifiers::COMMAND, Key::P);
+        h.run_steps(6);
+        settle(&mut h);
+        choose(&mut h, window::PAPER, "A4");
+        choose(&mut h, window::PAGES, said("publish.to_printer.whole_book"));
+        choose(&mut h, window::SCALE, said("publish.to_printer.true_size"));
+        let left = english_left(&mut h, language);
+        assert!(left.is_empty(), "{language}: {left:?}");
+        picture(&h, &deltas, &format!("03-print-{language}.png"));
+        close(&mut h);
+    }
+    h.state_mut().language_command("ui.language en");
+    h.run_steps(6);
 
     // Release ▸ Publish: the ticked pages, from the ribbon and from the button beside Export PDF.
     h.state_mut().set_workspace(Workspace::Release);

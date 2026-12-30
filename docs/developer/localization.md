@@ -59,13 +59,13 @@ good call compiling and a bad id or placeholder failing to compile.
 ## Adding or changing a message
 
 1. **New message:** add it to a pending file of your own, named after your branch:
-   `locales/pending/<branch>.json`, `{"en": {"area.name": "English"}}`. Add French and German only if you
-   have them; they arrive as drafts. Parallel pull requests never edit the same file, so they never conflict.
+   `locales/pending/<branch>.json`, `{"en": {"area.name": "English"}, "fr": {…}, "de": {…}}`, in all three languages: a
+   test lists the messages with no French or German. A translation arrives as a draft. Parallel pull requests never edit the same file, so they never conflict.
 2. **Changed English:** edit `en.json` directly. The translations a person has checked become stale and show in the report.
 3. On `dev`, someone runs `cargo xtask i18n fold-pending` by hand. It moves pending messages into the
    catalogs (translations as drafts) and deletes the files. Never in a pull request, and CI never runs it.
 
-Feature pull requests add English only. Translations go through the review sheet.
+A person checks the drafts in the review sheet.
 
 ## The re-key tool
 

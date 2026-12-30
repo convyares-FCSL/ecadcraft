@@ -52,7 +52,7 @@ fn ecad_panels_are_drawn_in_the_chosen_language_and_the_project_is_untouched() {
 
 /// Every word on screen (accessible names and painted text) that is an English message translated
 /// differently in `language`.
-fn english_left(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, language: &str) -> Vec<String> {
+pub(crate) fn english_left(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, language: &str) -> Vec<String> {
     use std::collections::HashMap;
     // Painted words too (the strip's and the rail's labels are painted, not widgets).
     fn painted(shape: &egui::Shape, out: &mut Vec<String>) {
