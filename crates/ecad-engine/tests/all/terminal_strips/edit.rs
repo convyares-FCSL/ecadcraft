@@ -98,6 +98,30 @@ fn an_inserted_spare_makes_room_and_joins_no_jumper_bar() {
     assert!(f.h.doc() == before, "one undo takes it all back");
 }
 
+/// A spare goes in before a terminal: on its number, which counts up with those after it, or on a free number before it. What
+/// is after the terminal before stays there.
+#[test]
+fn a_spare_goes_in_before_a_terminal() {
+    let mut f = dressed(1);
+    let nets: Vec<_> = (0..6).map(|i| f.net(i)).collect();
+    let before = f.h.doc();
+    let v = f.edit("insert_before", "3");
+    assert_eq!((v["position"].as_str(), f.labels().as_str()), (Some("3"), "1 2 4 5 6 7"), "{v}");
+    assert_eq!(f.held("after.4").as_deref(), Some("partition"), "it stays after its terminal");
+    f.edit("insert_before", "1");
+    assert_eq!(f.labels(), "2 3 5 6 7 8");
+    assert_eq!((0..6).map(|i| f.net(i)).collect::<Vec<_>>(), nets, "no net changes");
+    f.h.run("undo", json!({})).unwrap();
+    f.h.run("undo", json!({})).unwrap();
+    assert!(f.h.doc() == before, "each is one undo step");
+
+    let s = f.strip.hex();
+    refused(&mut f.h, "stripposition", json!({"strip": s, "edit": "insert_before"}), &["Name the position"]);
+    // Several together, each before its own terminal.
+    f.h.run("stripposition", json!({"strip": s, "edit": "insert_before", "at": ["1", "3"]})).unwrap();
+    assert_eq!(f.labels(), "2 3 5 6 7 8");
+}
+
 #[test]
 fn a_deleted_position_goes_from_the_page_and_leaves_its_wires_open() {
     let mut f = dressed(2);

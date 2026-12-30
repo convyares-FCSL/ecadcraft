@@ -141,6 +141,17 @@ impl App {
             Some(crate::reports::panel::Out::GotoAt(page, at)) => self.goto_place(page, at),
             Some(crate::reports::panel::Out::JoinEnd(open)) => self.join_open_end(open),
             Some(crate::reports::panel::Out::Copied(cells)) => self.terminals_copied(cells),
+            Some(crate::reports::panel::Out::Terminals(strip, run, at)) => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.strip_list.pick(vec![strip]);
+                    r.strips_focus = false;
+                }
+                // Its menu is drawn with the ribbon of Terminals.
+                if run == crate::commands::ribbon::TerminalsRun::Accessory {
+                    self.show_list(shell::ListsView::TerminalBlocks);
+                }
+                self.terminals_menu_run(run, at);
+            }
             // Double-clicking a cable shows its cores.
             Some(crate::reports::panel::Out::Select(crate::reports::panel::Tab::Cables, i))
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_none()) =>

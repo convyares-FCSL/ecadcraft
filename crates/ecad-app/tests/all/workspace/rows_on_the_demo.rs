@@ -7,7 +7,7 @@ use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::{DeviceId, PageKind, Role, RouteEnd, Subject};
 
 use crate::pages::project_panel::{doc, head};
-use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in_panel, ribbon, ribbon_greyed};
+use crate::shell::on_the_demo::{H, button, demo, from_panel, greyed_in, greyed_in_panel, press_in, ribbon, ribbon_greyed};
 
 fn key(h: &mut H, key: Key, modifiers: Modifiers) {
     for pressed in [true, false] {
@@ -270,37 +270,37 @@ fn terminals_act_on_the_strip_or_the_terminal_last_picked() {
     pick(&mut h, "1");
     let rows = |h: &H| h.state().dialogs.reports.as_ref().unwrap().connection_points.table.view.visible_keys().len();
     let (n, at) = (rows(&h), head(&mut h));
-    ribbon(&mut h, "Duplicate");
+    press_in(&mut h, "Terminal", "Duplicate");
     assert_eq!((rows(&h), head(&mut h)), (n + 1, at + 1), "one more terminal, one undo step");
     key(&mut h, Key::Z, Modifiers::COMMAND);
 
     pick(&mut h, "1");
-    ribbon(&mut h, "Its page");
+    press_in(&mut h, "Terminal", "Its page");
     let page = h.state().panel.active.unwrap();
     assert!(d.representations_of(Subject::Device(strip)).any(|(_, r)| r.page == page));
     assert_eq!(h.state().shell.state.workspace, Workspace::Draw);
 
-    // The strip picked in its own list after a terminal of it: Delete means the strip.
+    // The strips have buttons of their own, also after a terminal was picked.
     h.state_mut().show_project_tab(ListsView::TerminalBlocks);
     h.run_steps(4);
     pick(&mut h, "1");
     h.state_mut().dialogs.reports.as_mut().unwrap().strips_focus = true;
     h.run_steps(3);
     let was = doc(&mut h).devices().keys().copied().collect::<Vec<_>>();
-    ribbon(&mut h, "Duplicate");
+    press_in(&mut h, "Strip", "Duplicate");
     let copy = *doc(&mut h).devices().keys().find(|c| !was.contains(c)).expect("a new strip");
     let d2 = doc(&mut h);
     let positions = |c| ecad_electrical::terminal_strips::accessories::positions(&d2, c).len();
     assert_eq!(positions(copy), positions(strip), "it has the same terminals");
     assert_eq!(d2.connection_points_of(copy).count(), 0, "none is drawn");
     assert_eq!(h.state().dialogs.reports.as_ref().unwrap().strip_list.selected(), Some(copy), "the copy is the strip picked");
-    assert!(!ribbon_greyed(&h, "Duplicate"), "and the buttons act on it");
-    ribbon(&mut h, "Delete");
+    assert!(!greyed_in(&h, "Strip", "Duplicate"), "and the buttons act on it");
+    press_in(&mut h, "Strip", "Delete");
     assert_eq!(doc(&mut h).devices().len(), was.len(), "the copy alone went");
 
     h.state_mut().dialogs.reports.as_mut().unwrap().strip_list.table.selection.set([strip]);
     h.run_steps(3);
-    ribbon(&mut h, "Delete");
+    press_in(&mut h, "Strip", "Delete");
     let left = doc(&mut h);
     assert!(!left.devices().contains_key(&strip) && left.devices().len() + 1 == d.devices().len());
 }
@@ -405,7 +405,7 @@ fn several_picked_rows_are_duplicated_and_deleted_in_one_step() {
     v.table.selection.set(two);
     h.run_steps(3);
     let at = head(&mut h);
-    ribbon(&mut h, "Duplicate");
+    press_in(&mut h, "Terminal", "Duplicate");
     assert_eq!((positions(&mut h).len(), head(&mut h)), (was.len() + 2, at + 1));
     key(&mut h, Key::Z, Modifiers::COMMAND);
     assert_eq!(positions(&mut h), was);

@@ -141,6 +141,8 @@ Release ▸ **Checks** is one too.
 The ribbon's groups stand in one order on every list: **Rows**, **Go to**, the list's own groups, **Show** (**Group**,
 **Columns**), **Data** (**Import**, **Export**) and **Report** (**Add to project** or **Update page**, **Labels**). A list has only the
 buttons that do something on it. A group whose name has a small arrow has more in its panel: click the name.
+Terminals ▸ Strips has two lists, so in place of **Rows** and **Go to** it has a group for each thing you work on: **Strip**,
+**Terminal** and **Accessory** ([Terminal strips](terminal-strips.md)).
 
 **Rows** and **Go to** act on what is picked. **Duplicate** and **Delete** take every row picked, in one undo step; the
 others take one row:

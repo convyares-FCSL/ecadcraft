@@ -93,6 +93,28 @@ pub(crate) fn on_tab(h: &mut H, tab: ecad_app::shell::Tab, label: &str) {
     h.run_steps(6);
 }
 
+/// The button `label` in the row of the ribbon's group `group`: several groups of a tab may have one of that name.
+pub(crate) fn in_group<'a>(h: &'a H, group: &str, label: &'a str) -> egui_kittest::Node<'a> {
+    let ribbon = h.state().shell.slots.expect("laid out").ribbon;
+    let caption = h.get_by_label(&format!("{group} group")).rect();
+    let named = |l: String| l.split(" (").next() == Some(label);
+    let here = |n: &egui_kittest::Node<'_>| {
+        let at = n.rect().center();
+        ribbon.contains(at) && caption.x_range().contains(at.x) && n.accesskit_node().label().is_some_and(named)
+    };
+    h.query_all_by_role(Role::Button).find(here).unwrap_or_else(|| panic!("{group} ▸ {label}"))
+}
+
+/// A click on [`in_group`]'s button.
+pub(crate) fn press_in(h: &mut H, group: &str, label: &str) {
+    in_group(h, group, label).click();
+    h.run_steps(6);
+}
+
+pub(crate) fn greyed_in(h: &H, group: &str, label: &str) -> bool {
+    in_group(h, group, label).accesskit_node().is_disabled()
+}
+
 /// A click on `label` in the panel of the ribbon's group `group`.
 pub(crate) fn from_panel(h: &mut H, group: &'static str, label: &str) {
     h.state_mut().ribbon.open = Some(group);

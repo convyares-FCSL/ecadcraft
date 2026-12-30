@@ -279,10 +279,10 @@ impl App {
                     let split_id = egui::Id::unique("ecad.project.terminals.split");
                     let frac: f32 = ui.data_mut(|d| d.get_persisted(split_id)).unwrap_or(0.3_f32).clamp(0.15, 0.8);
                     let top_h = (full.height() * frac).max(3.0 * ecad_widgets::tokens::size::ROW_TABLE);
-                    let (picked, plan) = ui
+                    let (picked, of_strips) = ui
                         .allocate_ui(vec2(full.width(), top_h), |ui| {
                             ui.set_min_height(top_h);
-                            r.strip_list.show(ui)
+                            r.strip_list.show(ui, writable)
                         })
                         .inner;
                     let resp = ecad_widgets::splitter::horizontal(ui, tr!("workspace.frame.strips_and_terminals"));
@@ -290,7 +290,8 @@ impl App {
                         let f = ((top_h + resp.drag_delta().y) / full.height().max(1.0)).clamp(0.15, 0.8);
                         ui.data_mut(|d| d.insert_persisted(split_id, f));
                     }
-                    if picked {
+                    // What a strip's menu does, it does to the strips, whichever list was clicked before.
+                    if picked || of_strips.iter().any(|a| matches!(a, crate::workspace::ListAction::Terminals(..))) {
                         r.strips_focus = true;
                     }
                     let strip = r.strip_list.selected();
@@ -298,12 +299,12 @@ impl App {
                         r.strip = strip;
                     }
                     let mut acts = r.connection_points.show(ui, writable);
-                    // A strip's plan page go-to shows that page.
-                    if let Some(pg) = plan {
-                        acts.push(crate::workspace::ListAction::GoTo(pg, ecad_model::Pt::default()));
-                    }
+                    acts.extend(of_strips);
                     // A terminal picked in the plan moves Properties to it.
                     let now = r.connection_points.table.selection.cursor();
+                    if r.connection_points.clicked {
+                        r.strips_focus = false;
+                    }
                     if now != r.plan_selected {
                         if now.is_some() {
                             r.strips_focus = false;
@@ -705,6 +706,7 @@ impl App {
                 crate::workspace::ListAction::GoTo(page, at) => self.goto_place(page, at),
                 crate::workspace::ListAction::JoinEnd(open) => self.join_open_end(open),
                 crate::workspace::ListAction::Copied(cells) => self.terminals_copied(cells),
+                crate::workspace::ListAction::Terminals(run, at) => self.terminals_menu_run(run, at),
                 other => self.plc_action(other),
             }
         }
