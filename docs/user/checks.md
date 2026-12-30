@@ -193,6 +193,8 @@ right**: each topic says what it does not see.
 | [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
 | [Terminals of one potential not joined](checks/wiring.md#terminals-of-one-potential-not-joined) | `strip-not-joined` | Warning |
 | [Signal between supplies with no common 0 V](checks/wiring.md#signal-between-supplies-with-no-common-0-v) | `signal-no-return` | Warning |
+| [Two test pulses joined](checks/wiring.md#two-test-pulses-joined) | `pulses-joined` | Error |
+| [Test pulse at the wrong input](checks/wiring.md#test-pulse-at-the-wrong-input) | `pulse-unexpected` | Error |
 
 ### Wires, nets and numbers
 

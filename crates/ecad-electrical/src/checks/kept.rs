@@ -53,6 +53,8 @@ pub struct Checks {
     pub(super) wires_read: u64,
     /// How many loads had their volt drop from the supply read since the list was built.
     load_drops_read: u64,
+    /// How many devices had their test pulses followed since the list was built.
+    pulses_followed: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
@@ -151,6 +153,7 @@ impl Checks {
             ch.set(Key::Poles(*c), no_poles(doc, *c));
             ch.set_traced(Key::Supply(*c), supply_mismatch(&paths, *c));
             ch.set_signals(&paths, *c);
+            ch.set_pulses(&paths, *c);
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
         ch.set_signal_returns(&paths);
@@ -298,6 +301,21 @@ impl Checks {
         self.set_traced(Key::Signals(c), (Vec::new(), nets));
         let was = if now.is_empty() { self.signals.remove(&c) } else { self.signals.insert(c, now) };
         was.as_ref() != self.signals.get(&c)
+    }
+
+    /// The rows of the test pulses device `c` gives and expects; nothing is done for one that says nothing of any and said nothing.
+    fn set_pulses(&mut self, doc: &Paths<'_>, c: DeviceId) {
+        let key = Key::Pulses(c);
+        let says = crate::wires::pulses::says_any(doc, c);
+        if says || self.traced.contains_key(&key) || self.by_key.contains_key(&key) {
+            self.pulses_followed += u64::from(says);
+            self.set_traced(key, super::pulses::of_device(doc, c));
+        }
+    }
+
+    /// How many devices had their test pulses followed, since the list was built.
+    pub fn pulses_followed(&self) -> u64 {
+        self.pulses_followed
     }
 
     /// The rows of the supplies the signals run between.
@@ -543,6 +561,7 @@ impl Checks {
                 wires_read: self.wires_read + built.wires_read,
                 load_drops_read: self.load_drops_read + built.load_drops_read,
                 texts_read: self.texts_read + built.texts_read,
+                pulses_followed: self.pulses_followed + built.pulses_followed,
                 marked,
                 ..built
             };
@@ -659,15 +678,13 @@ impl Checks {
             .iter()
             .copied()
             .chain(own_points)
-            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c), Key::Signals(c)])
+            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::Supply(c), Key::Signals(c), Key::Pulses(c)])
             .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
-        traced.extend(
-            naming
-                .iter()
-                .filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_))),
-        );
+        traced.extend(naming.iter().filter(|k| {
+            matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::Supply(_) | Key::StripLinks(_) | Key::Pulses(_))
+        }));
         // The signals between supplies: what one ends at may be called or stand elsewhere, and the returns may be joined on a
         // net that was not one of theirs before.
         let ends_at = |s: &Signal| s.devices(doc).any(|c| scope.devices.contains(&c));
@@ -690,6 +707,7 @@ impl Checks {
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
                 Key::Signals(c) => returns |= self.set_signals(&paths, c),
                 Key::SignalReturns => returns = true,
+                Key::Pulses(c) => self.set_pulses(&paths, c),
                 _ => {}
             }
         }

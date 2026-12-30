@@ -217,6 +217,48 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
     Device { component: c, head, lead, children, poles }
 }
 
+/// A drawn contact by its connection points: two, or three for a change-over (common, NC side, NO side).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Contact {
+    pub(crate) points: Vec<ecad_model::ConnectionPointId>,
+    /// None for a contact of a symbol that does not say which it is.
+    pub(crate) kind: Option<PoleKind>,
+}
+
+/// The contacts and poles drawn of device `c`, told by its symbols and not by the labels of its points, which two contact
+/// blocks may share. The channels of an electronic circuit protector are none.
+pub(crate) fn contacts(doc: &Document, c: DeviceId) -> Vec<Contact> {
+    let mut out = Vec::new();
+    for (_, r) in doc.representations_of(Subject::Device(c)) {
+        if r.form != Form::Symbol || !ecad_model::document::sheet::page_checks(doc, r.page) {
+            continue;
+        }
+        let starter = crate::devices::tags::rep_starter(doc, r);
+        let plain = starter.is_none() && crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Contact;
+        let kinds: Vec<Option<PoleKind>> = match starter {
+            Some(s) if s.key != StarterKey::Ecpchannel => s.poles.iter().map(|(kind, _)| Some(*kind)).collect(),
+            None if plain => vec![None],
+            _ => Vec::new(),
+        };
+        if kinds.is_empty() {
+            continue;
+        }
+        let points: Vec<_> = crate::devices::merge::shown_connection_points(doc, c, r).into_iter().map(|(t, _)| t).collect();
+        if plain && points.len() != 2 {
+            continue;
+        }
+        let mut next = points.into_iter();
+        for kind in kinds {
+            let n = if kind == Some(PoleKind::Co) { 3 } else { 2 };
+            let points: Vec<_> = next.by_ref().take(n).collect();
+            if points.len() == n {
+                out.push(Contact { points, kind });
+            }
+        }
+    }
+    out
+}
+
 /// Whether the cross-reference drawn at `rep` is a head's contact table, whose parts are one selectable group.
 pub fn shows_contact_table(doc: &Document, rep: RepresentationId) -> bool {
     class_in(doc, rep).is_some_and(|(_, c)| c == Class::Head)
