@@ -13,7 +13,7 @@ use ecad_electrical::styles::wire::{CATALOGUE, LineShown, LookFrom, size_lines};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, PulseParam};
 use ecad_electrical::wires::pulses;
 use ecad_model::connectivity::wiring::{LabelForm, PotentialKind};
-use ecad_model::geometry::colour::{ColourWords, ConductorColour};
+use ecad_model::geometry::colour::ColourWords;
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::objects::styles::wire::{LineColour, LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::wire::{Colours, WireSize};
@@ -27,7 +27,8 @@ use super::potentials::{COLOUR, LINE, SMALLEST_SIZE, WIRE_TYPE, line_words, size
 use crate::error::AppError;
 use crate::inspector::widgets as w;
 use crate::reports::report::DASH;
-use crate::workspace::detail::{DETAIL_FIELD, FieldStore, prop_row, read, swatch};
+use crate::wires::colour::{self, swatch};
+use crate::workspace::detail::{DETAIL_FIELD, FieldStore, prop_row, read};
 
 /// The parts of the look that only the panel shows, and the test pulse. They are set as a cell of the table is.
 pub const THICKNESS: ColumnId = ColumnId(18);
@@ -114,7 +115,10 @@ impl Offers {
         let as_type = item(tr!("settings.potential_wire.as_the_wire_type"), "");
         match col {
             WIRE_TYPE => self.wire_types(none),
-            COLOUR => self.colours(r.wire_type.as_deref(), r.smallest_size, none),
+            COLOUR => {
+                let now = r.colour.as_ref().map(ToString::to_string).unwrap_or_default();
+                self.colours(r.wire_type.as_deref(), r.smallest_size, now, none)
+            }
             SMALLEST_SIZE => self.sizes(r.wire_type.as_deref(), size_text(r), none),
             LINE => {
                 let all = [LineType::Continuous, LineType::Dashed, LineType::Dashdot].map(|l| item(line_words(l.word()), l.word()));
@@ -126,9 +130,8 @@ impl Offers {
                 typed(std::iter::once(as_type).chain(all).collect(), tr!("settings.potential_wire.type_a_thickness"), now)
             }
             LINE_COLOUR => {
-                let one = singles().map(|c| self.colour_item(&c, tr!("settings.potential_wire.one_colour")));
                 let usual = [LineColour::Ink, LineColour::Wire].map(|c| item(self.drawn_in(c), c.word()));
-                PickList { items: std::iter::once(as_type).chain(usual).chain(one).collect(), find: find(), ..PickList::default() }
+                colour::single(std::iter::once(as_type).chain(usual).collect(), r.look.line_colour.map(|c| c.word().to_string()).unwrap_or_default())
             }
             LABELS => {
                 let all = [RouteLabels::Net, RouteLabels::Each, RouteLabels::None, RouteLabels::Project].map(|l| item(label_words(l), l.word()));
@@ -159,34 +162,22 @@ impl Offers {
     }
 
     /// What a wire of type `of` and size `size` can be in part `col` ([`WIRE_TYPE`], [`COLOUR`] or [`SMALLEST_SIZE`]), its
-    /// potential's first; `now` is its own size.
+    /// potential's first; `now` is what it has by hand.
     pub(crate) fn of_wire(&self, col: ColumnId, of: Option<&str>, size: Option<WireSize>, now: String) -> PickList {
         let given = item(tr!("wires.taken.give_back"), "");
         match col {
             WIRE_TYPE => self.wire_types(given),
-            COLOUR => self.colours(of, size, given),
+            COLOUR => self.colours(of, size, now, given),
             _ => self.sizes(of, now, given),
         }
     }
 
-    fn colour_item(&self, c: &Colours, group: &str) -> PickItem {
-        PickItem { group: group.into(), swatch: swatch(&c.to_string()), ..item(c.shown(self.words), c.to_string()) }
-    }
-
-    /// The colours wire type `of` has in `size`, after `first`, then every other one, then any mix typed.
-    fn colours(&self, of: Option<&str>, size: Option<WireSize>, first: PickItem) -> PickList {
+    /// The picker of a colour, after `first`: those wire type `of` has in `size` before the others; `now` is the one held.
+    fn colours(&self, of: Option<&str>, size: Option<WireSize>, now: String, first: PickItem) -> PickList {
         let line = self.with_id(of).zip(size).and_then(|(t, size)| Some((t, size, &t.sizes.iter().find(|(s, _)| *s == size)?.1)));
-        let made: &[Colours] = line.map_or(&[], |(_, _, colours)| colours);
-        let group = line.map(|(t, size, _)| tr!("settings.potential_wire.made_in", wire_type = t.name.clone(), size = size.shown()));
-        let others = if made.is_empty() { "" } else { tr!("settings.potential_wire.other_colours") };
-        let rest = Colours::parse("GN/YE").into_iter().chain(singles()).filter(|c| !made.contains(c));
-        let items = made.iter().map(|c| self.colour_item(c, group.as_deref().unwrap_or_default()));
-        PickList {
-            items: std::iter::once(first).chain(items).chain(rest.map(|c| self.colour_item(&c, others))).collect(),
-            own: own(tr!("settings.potential_wire.type_a_colour")),
-            find: tr!("settings.potential_wire.find_a_colour").into(),
-            typed: None,
-        }
+        let made = line
+            .map(|(t, size, colours)| (tr!("settings.potential_wire.made_in", wire_type = t.name.clone(), size = size.shown()), colours.as_slice()));
+        colour::list(Some(first), made, now)
     }
 
     /// Where a part of the look of `r`'s wires comes from, in words.
@@ -215,14 +206,9 @@ impl Offers {
     }
 }
 
-/// Each base colour alone.
-fn singles() -> impl Iterator<Item = Colours> {
-    ConductorColour::ALL.iter().filter_map(|c| Colours::new(vec![*c]))
-}
-
 /// A list whose field takes a value: `now` is the one held.
 fn typed(items: Vec<PickItem>, ask: &str, now: String) -> PickList {
-    PickList { items, own: own(ask), find: ask.into(), typed: Some(now) }
+    PickList { items, own: own(ask), find: ask.into(), typed: Some(now), ..PickList::default() }
 }
 
 fn find() -> String {
@@ -400,7 +386,7 @@ impl Panel {
             items: std::iter::once(item(tr!("cables.editor.none"), "")).chain(known).collect(),
             own: own(tr!("settings.potential_wire.type_a_pulse")),
             find: tr!("settings.potential_wire.find_a_pulse").into(),
-            typed: None,
+            ..PickList::default()
         }
     }
 }

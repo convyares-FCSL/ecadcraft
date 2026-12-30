@@ -347,7 +347,8 @@ sheet, in `sheet.ink_2`.
 ## Wire colours
 
 Colours of the wires of the potentials a project starts with (`ecad_model::palette::wire`), changeable in the potentials table. A
-two-colour wire or core is drawn in both colours: the first solid, the second laid over it as dashes.
+wire or core of two colours is drawn in both: the first solid, the second laid over it as dashes. One of three has a dash of the
+second, a dash of the third and then the first showing, each `wire.dash_on` or `wire.dash_off` long.
 
 | Token | Paper | Dark |
 | --- | --- | --- |

@@ -13,7 +13,10 @@ use ecad_model::registry::Kind;
 use ecad_model::{Document, StyleCatalogue};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{self, Select, TextEntry};
+use ecad_widgets::pick::PickItem;
 use eframe::egui;
+
+use crate::wires::colour;
 
 /// The list item that picks it: the word a type is picked by, and its name.
 pub fn item() -> (String, String) {
@@ -178,7 +181,16 @@ pub fn show(ui: &mut egui::Ui, id: &str, values: &Values, state: &mut State, wri
             }
         } else {
             let mut text = state.edits.get(f.key).cloned().unwrap_or_else(|| f.text.clone());
+            let mut picked = None;
             let r = control::row(ui, label, |ui| {
+                if f.key == "colours" && writable {
+                    let none = PickItem { text: tr!("cables.editor.none").into(), ..PickItem::default() };
+                    let offers = colour::list(Some(none), None, f.text.clone());
+                    let entry = TextEntry::new(&mut text, label).swatch(colour::swatch(&f.text));
+                    let (r, code) = colour::entry(ui, entry, &offers, &f.text, &name);
+                    picked = code;
+                    return r;
+                }
                 crate::shell::web::beside(ui, &name, f.key, &f.text, |ui, width| {
                     let entry = TextEntry::new(&mut text, label).author_id(&name).read_only(!writable);
                     if ecad_electrical::styles::is_web(f.key) { entry.width(width).show(ui) } else { entry.show(ui) }
@@ -191,6 +203,13 @@ pub fn show(ui: &mut egui::Ui, id: &str, values: &Values, state: &mut State, wri
                 }
             } else if r.changed() {
                 state.edits.insert(f.key, text);
+            }
+            if f.key == "core_colours" && writable {
+                control::row(ui, "", |ui| picked = colour::cores(ui, &name, &f.text));
+            }
+            if let Some(to) = picked.filter(|to| *to != f.text) {
+                state.edits.remove(f.key);
+                out = Some(Change::Field(f.key, to));
             }
         }
     }

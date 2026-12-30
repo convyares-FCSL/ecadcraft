@@ -180,7 +180,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
     let sheets_at: BTreeSet<&str> = s.rows.iter().filter(|r| r.new_sheet).map(|r| r.label.as_str()).collect();
     let first_row = s.rows.first().map(|r| (r.label.clone(), r.level));
     let last_row = s.rows.last().map(|r| (r.label.clone(), r.level));
-    let earth = crate::workspace::detail::swatch("GNYE").and_then(|(a, b)| b.map(|b| (a, b)));
+    let earth = crate::wires::colour::swatch("GNYE").and_then(|c| c.dashes.map(|b| (c.solid, b)));
     for item in s.plan(accessories) {
         match item {
             PlanItem::Gap { gap, acc } => {
@@ -508,8 +508,8 @@ fn side_cable(cells: Vec<&SideCell>, core: bool) -> Cell {
     }
     let cores: Vec<String> = cabled.iter().map(|c| c.core.clone().unwrap_or_else(|| "?".into())).collect();
     match cores.as_slice() {
-        [one] => match crate::workspace::detail::swatch(one) {
-            Some((a, b)) => Cell::Colour(std::iter::once(a).chain(b).collect(), one.clone()),
+        [one] => match crate::wires::colour::swatch(one) {
+            Some(c) => Cell::Colour(c.list().collect(), one.clone()),
             None => Cell::read(one.clone()),
         },
         _ => Cell::read(cores.join(", ")),

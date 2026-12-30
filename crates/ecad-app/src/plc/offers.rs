@@ -44,10 +44,10 @@ pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
             group: group(g).into(),
             text: type_words(&t),
             value: word.into(),
-            swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| (h.shown(), None)),
+            swatch: colours.hue(SlotKind::of_stated(&t)).map(|h| ecad_model::palette::wire::WireColors::one(h.shown())),
         })
         .collect();
-    PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), typed: None }
+    PickList { items, own: own(), find: tr!("plc.offers.find_a_type").into(), ..PickList::default() }
 }
 
 /// What a new node can start with.
@@ -83,10 +83,20 @@ pub(crate) fn kinds(colours: &Colours, now: Option<ChannelKind>) -> PickList {
             let text = crate::text::label(ecad_electrical::plc::signals::kind_name(*k));
             let code = kind_code(*k);
             let text = if ty.body().is_some() { format!("{code} \u{b7} {text}") } else { text.to_string() };
-            PickItem { group: String::new(), text, value: code.into(), swatch: colours.hue(ty).map(|h| (h.shown(), None)) }
+            PickItem {
+                group: String::new(),
+                text,
+                value: code.into(),
+                swatch: colours.hue(ty).map(|h| ecad_model::palette::wire::WireColors::one(h.shown())),
+            }
         })
         .collect();
-    PickList { items, own: own().filter(|_| now != Some(ChannelKind::IoLink)), find: tr!("plc.offers.find_a_channel_type").into(), typed: None }
+    PickList {
+        items,
+        own: own().filter(|_| now != Some(ChannelKind::IoLink)),
+        find: tr!("plc.offers.find_a_channel_type").into(),
+        ..PickList::default()
+    }
 }
 
 /// The signals a channel of `kind` can carry.
@@ -106,7 +116,7 @@ pub(crate) fn signals(kind: ChannelKind) -> PickList {
             PickItem { group: group.into(), text: crate::text::label(s.label()).to_string(), value: s.text(), swatch: None }
         })
         .collect();
-    PickList { items, own: own().filter(|_| kind != ChannelKind::IoLink), find: tr!("plc.offers.find_a_signal").into(), typed: None }
+    PickList { items, own: own().filter(|_| kind != ChannelKind::IoLink), find: tr!("plc.offers.find_a_signal").into(), ..PickList::default() }
 }
 
 /// The units a range can be in.
@@ -127,7 +137,7 @@ pub(crate) fn units() -> PickList {
         .iter()
         .map(|u| PickItem { group: group(u.quantity()).into(), text: u.label().into(), value: u.text(), swatch: None })
         .collect();
-    PickList { items, own: own(), find: tr!("plc.offers.find_a_unit").into(), typed: None }
+    PickList { items, own: own(), find: tr!("plc.offers.find_a_unit").into(), ..PickList::default() }
 }
 
 /// A unit of the person's own, or a whole range typed in the unit's list, as a command names it.
@@ -151,7 +161,7 @@ pub(crate) fn safety() -> PickList {
     let item = |text: &str, value: &str| PickItem { text: text.into(), value: value.into(), ..PickItem::default() };
     let own = ChannelSafety::ALL.iter().map(|s| item(safety_words(*s), s.word()));
     let items = own.chain([item(crate::text::label(AS_ITS_SLOT), AS_SLOT)]).collect();
-    PickList { items, own: None, find: tr!("plc.offers.find").into(), typed: None }
+    PickList { items, own: None, find: tr!("plc.offers.find").into(), ..PickList::default() }
 }
 
 /// A signal of the person's own, as a command names it.

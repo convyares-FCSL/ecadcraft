@@ -315,10 +315,8 @@ check_kinds! {
     StarterOutOfDate = "starter-out-of-date", Pages, Note, "Built-in symbols older than the library", count;
     /// Fuse positions with no rating (one count row).
     NoFuseRating = "no-fuse-rating", TerminalStrips, Note, "Fuse positions without a rating";
-    /// A wire whose line has a colour of more than two colours (drawn in ink).
-    UnknownColour = "unknown-colour", Wires, Note, "Wire colour of more than two colours (drawn in ink)";
-    /// A page with more two-colour dashes than it draws (one row per page).
-    DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
+    /// A page with more dashes of wires of several colours than it draws (one row per page).
+    DashesLeftOut = "dashes-left-out", Wires, Warning, "Wires of several colours drawn in one (too many dashes on the page)";
     /// Two slots with one number in a node.
     SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
     /// A node with more than one CPU.

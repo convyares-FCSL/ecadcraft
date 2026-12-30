@@ -439,7 +439,7 @@ colour and the line are picked in the table's own cells too.
 | | What you pick from |
 | --- | --- |
 | **Wire type** | The project's wire types, or none |
-| **Colour** | The colours the wire type has in that size first, then every other one. **Custom** takes any mix, such as `BU/WH` |
+| **Colour** | The colours the wire type has in that size first, then the usual ones and **Other colour** ([Choosing a colour](#choosing-a-colour)) |
 | **Smallest size** | The sizes of the wire type, or any you type |
 | **Line pattern** | Continuous, dashed or dash-dot |
 | **Line thickness** | From 0.13 to 2 mm, or any you type |
@@ -569,7 +569,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
 - **Renumber wires:** the runs above, or the Renumber dialog with **Wires** for a folder, pages or a potential
   ([Devices](devices.md#numbering-and-renumbering)); fixed numbers stay.
 - **Size** (the cross-section, in mm²) and **Colour** are set per wire in Device properties; empty returns to the potential's
-  default, shown faint. A colour may also be free text.
+  default, shown faint. The colour is typed, or picked at the arrow in its box ([Choosing a colour](#choosing-a-colour)).
 - **Length** (the run's, in metres) is typed in the wire's Rating section, and is used for its [volt drop](circuits.md#volt-drop).
 
 ![The same wire label above the wire, and inline](../images/guides/wires-number.png)
@@ -593,10 +593,26 @@ changes.
 **Colour on the wire label** (`wiring.label_colour`), each on until you turn it off. A wire with no number whose size and
 colour are off shows no label. The Wires table and the lists show them all the same. What a cable's tag shows is under [Cables](cables.md#screen-pairs-and-length).
 
-**Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
-`GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
-the Checks row **Wire colour of more than two colours**. Prints are black by default, with the colour in the
-label; Publish can print in colour ([Publish](publish.md)).
+**Wire colours on the page.** A wire with a colour is drawn in it. A wire of two colours (`GN/YE`) is drawn in the first with
+dashes of the second; one of three (`WH/BU/RD`) in the first with a dash of the second and one of the third by turns. Prints
+are black by default, with the colour in the label; Publish can print in colour, with all three in the PDF and on paper
+([Publish](publish.md)).
+
+## Choosing a colour
+
+The colour of a wire, of a wire type and of a cable core is chosen in one and the same picker:
+
+- **The usual colours**, a click each: a small picture of the wire, with its name. Black, brown, grey, blue, red, orange, white
+  and violet, and green/yellow. In a potential, the colours its wire type has in that size stand above them.
+- **Other colour** makes a mix of up to three, in order: click the **First colour**, then the **Second colour** and the **Third colour** if it has
+  them. **none** beside one takes it out again, and the one after it. The picture shows what they make, and **Use it** takes it.
+- **A code or a name typed** in the field at the top, such as `GN/YE`, `WH/BU/RD` or `red`, and Enter.
+
+The first choice, where there is one, leaves the colour to where it comes from: the potential, or the cable type.
+
+It opens in the **Colour** box of the cards of **Wire** and **Multi-wire** (at the arrow; the box takes a typed code as well), in a wire's
+Properties and its cell in **Wiring ▸ Wires**, in a potential, on the [card of a cable](cables.md#make-a-cable-with-a-slash) and in the **Cores** table for one
+core, and for a cable type in **Settings ▸ Standards**. A wire type's **Line colour** has it too, for one colour.
 
 ## Busbars
 

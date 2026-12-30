@@ -158,6 +158,7 @@ impl RowOrder {
                 own: Some(Own { label: tr!("reports.list.order_own").into(), ask: tr!("reports.list.order_find").into() }),
                 find: tr!("reports.list.order_find").into(),
                 typed: Some(r.order_choice().map_or_else(|| text.clone(), |c| c.text(r.metres))),
+                ..PickList::default()
             },
             text,
         }

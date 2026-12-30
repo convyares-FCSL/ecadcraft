@@ -17,7 +17,8 @@ are in [Terminal strips](terminal-strips.md) and [Reports](reports.md).
    - **Name**: the next free tag stands there. Type another in the card, or straight over the page.
    - **Cable type**: one of the project's, or **New type…** and its name, such as `H07RN-F 4G1.5`, whose cores are read from it.
    - **Length**, in metres.
-   - The cores, each with its colour and its wire. They take the wires in the order the slash crosses them. Pick another
+   - The cores, each with its colour and its wire. A colour can be picked for one core
+     ([Choosing a colour](wires.md#choosing-a-colour)); the others stay as the cable type has them. They take the wires in the order the slash crosses them. Pick another
      wire for a core and the two cores change places. A core over is **Spare**.
 4. Press **Enter**. The cable is made with those wires as its cores; the slash stays, with a small dot on each wire it
    holds. **Cancel** or Esc takes it away again and nothing is written.
@@ -58,7 +59,8 @@ spare cores, is refused and nothing is changed.
 
 Typed: `cableslash {"from":[28,-3],"to":[32,18]}`, with `"tag":"-W1"` to name it or
 `"cable":"-W01"` to assign an existing cable. A new cable takes `"cable_type":"H07RN-F 4G1.5"`, `"length":12.5` and
-`"cores":["1","2","GNYE"]`, the core of each wire in the order the slash crosses them, in the same call. Typed, nothing is asked.
+`"cores":["1","2","GNYE"]`, the core of each wire in the order the slash crosses them, and `"core_colours":{"1":"BN","2":"WH/BU/RD"}`,
+the colours of cores by hand, in the same call. Typed, nothing is asked.
 
 ## Work with a cable
 
@@ -478,7 +480,9 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 - **Detail**: the picked cable drawn end to end, its name in the head: its two ends, each core in its colour
   through to its connection point, and an open end in red.
 - **Cores**: the picked cable's cores as a table (core, colour, size, **Group**, each end and the wire there,
-  status, **Spare**). **Size** is the core's own, else the offer's, else the cable type's; **Group** is the
+  status, **Spare**). **Colour** is picked in its cell, for
+  that core alone ([Choosing a colour](wires.md#choosing-a-colour); `setprop {"cable":"<id>","key":"colour.<core>","value":"WH/BU/RD"}`); blank, it is the
+  core's label where that is a colour, else the cable type's. **Size** is the core's own, else the offer's, else the cable type's; **Group** is the
   pair or triple of a grouped offer (`4x2x0.25`). It takes the room that is left and pages when a cable has more
   cores than fit. This is
   where what is missing shows; a core left open on purpose is marked **Spare** (the same as **Mark spare**).

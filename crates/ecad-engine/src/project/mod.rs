@@ -561,7 +561,7 @@ pub(crate) fn project_page_kept(
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
     // Wire routes in their wire type's line type and weight, before the dashes of a second colour, which take the weight.
     crate::wires::draw::style_routes(doc, &lines, page, &draws, &mut ents, |i| map.item(i));
-    // Wires and cores in their colours, two-colour ones with dashes (wires.rs).
+    // Wires and cores in their colours, those of several colours with dashes (wires.rs).
     crate::wires::draw::colour_routes(doc, &lines, page, &mut d, &mut ents, &mut map, prev, colours, &draws);
     // Cable slashes in the project's line for a cable.
     crate::cables::draw::style_slashes(doc, page, &mut ents, |i| map.item(i));
@@ -899,7 +899,7 @@ pub(crate) fn project_page_kept(
         }
         store.push(e);
     }
-    // The last of the dashes that lie over a two-colour wire: what hides the wire hides them too.
+    // The last of the dashes that lie over a wire of several colours: what hides the wire hides them too.
     let mut dashed: std::collections::HashMap<Handle, Handle> = std::collections::HashMap::new();
     for dash in map.dash_handles() {
         if let Some(line) = map.route_of_dash(dash).filter(|line| order.get(line).copied().unwrap_or_default() <= 0) {

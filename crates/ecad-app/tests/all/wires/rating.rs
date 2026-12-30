@@ -147,9 +147,9 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     }
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let colours: Vec<Option<String>> = r.cables.cores.rows.keys.iter().map(|i| r.cables.cores.colour(*i)).collect();
-    assert_eq!(colours, ["BN", "BK", "GY", "BU", "GNYE"].map(|c| Some(c.to_string())).to_vec());
+    assert_eq!(colours, ["BN", "BK", "GY", "BU", "GN/YE"].map(|c| Some(c.to_string())).to_vec());
     let drawing = r.cables.drawing(k);
-    assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "BU", "GNYE"]);
+    assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "BU", "GN/YE"]);
     // The type's fifth core has no wire: an open end, until ticked Not used.
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let fifth = r.cables.cores.rows.keys.iter().copied().find(|i| r.cables.cores.rows.text(*i, "Core") == "4").unwrap();

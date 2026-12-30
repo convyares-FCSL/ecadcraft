@@ -92,7 +92,7 @@ The project, not the drawing, is the truth; the page is always redrawn from it.
 ## Bounds on what a drawing may ask for
 
 Values that come from a file or from typing are hostile until checked, and what they make the
-engine draw is bounded too. One example: a two-colour wire draws its second colour as dashes, at
+engine draw is bounded too. One example: a wire of two or three colours draws the others over its first as dashes, at
 most 4,000 per wire and 20,000 per page (`cables/words.rs`, `MAX_DASHES`, `MAX_PAGE_DASHES`). A wire
 past the budget keeps its first colour, and the Checks list shows one warning per page
 (`dashes-left-out`). A file that asks for millions of dashes draws in one colour; it does not stop

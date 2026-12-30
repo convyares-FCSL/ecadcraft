@@ -5,7 +5,7 @@
 //!
 //! - [`sheet`]: the white and dark sheet colour sets, and which meanings print.
 //! - [`marker`]: the shape and screen size of each canvas marker.
-//! - [`wire`]: default wire type colours and the two-colour dash.
+//! - [`wire`]: default wire type colours and the dashes of a wire of several colours.
 //! - [`sheet_font`]: the embedded sheet font.
 //! - [`mod@line`]: line weights on the page, in mm, and ECAD's fine dashed and dash-dot linetypes.
 //!
