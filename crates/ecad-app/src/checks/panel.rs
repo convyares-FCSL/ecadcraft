@@ -368,7 +368,7 @@ impl ChecksPanel {
 
     /// Which checks each object of project `serial` has; `None` while they are read.
     pub(crate) fn marks(&self, serial: u64) -> Option<&Marks> {
-        Some(&self.marks.1).filter(|_| self.marks.0 == Some(serial))
+        (self.marks.0 == Some(serial)).then_some(&self.marks.1)
     }
 
     /// The project ([`crate::shell::app::Seen`]) the rows are of; `None` until its checks have been made.

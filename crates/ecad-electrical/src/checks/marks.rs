@@ -142,7 +142,7 @@ impl RowMarks {
     pub fn follow(&mut self, doc: &Document, marks: &Marks, rows: impl IntoIterator<Item = Row>) -> BTreeSet<Row> {
         let rows: BTreeSet<Row> = rows.into_iter().collect();
         let gone: Vec<Row> = self.rows.keys().filter(|r| !rows.contains(*r)).cloned().collect();
-        gone.iter().for_each(|r| _ = self.forget(r));
+        gone.iter().for_each(|r| self.forget(r));
         let (mut again, mut count) = (BTreeSet::new(), BTreeSet::new());
         match self.seen.and_then(|seen| marks.since(seen)) {
             Some(changes) => {
