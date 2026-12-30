@@ -31,12 +31,12 @@ const CRATE: &str = "ecad-electrical";
 /// A layer of `ecad-electrical`, the first one first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Layer {
-    /// Errors, sentences, what a finding is, how typed input is read, user fields.
+    /// Errors, sentences, what a finding points at, the tables a report is shown in, the kinds of typed input, user fields.
     Words,
     /// What a project draws and starts with: defaults, style catalogues, built-in symbols, the types of terminals, connectors and
     /// PLC slots, the languages.
     Library,
-    /// Devices, wires, cables, terminal strips, connectors, references, locations, circuits.
+    /// Devices, wires, cables, terminal strips, connectors, references, locations, circuits, a row of the list of checks.
     Drawing,
     /// PLC, panel, pages, title blocks, reports.
     Sheets,
@@ -49,10 +49,28 @@ enum Layer {
 /// The layer of each folder and file under `src/`. The nearest one counts: a file's own line, else the folder it is in, else the
 /// folder around that. A new folder or file at the top needs a line here.
 const PLACES: &[(Layer, &[&str])] = &[
-    (Layer::Words, &["checks/sentence.rs", "commands/input.rs", "dev.rs", "error.rs", "fields.rs", "hover.rs", "lib.rs", "user_fields.rs"]),
+    (
+        Layer::Words,
+        &[
+            "checks/about.rs",
+            "checks/counted.rs",
+            "checks/sentence.rs",
+            "commands/input.rs",
+            "dev.rs",
+            "error.rs",
+            "fields.rs",
+            "hover.rs",
+            "lib.rs",
+            "lists/sheet.rs",
+            "reports/table.rs",
+            "required_fields/names.rs",
+            "user_fields.rs",
+        ],
+    ),
     (
         Layer::Library,
         &[
+            "commands/parameters.rs",
             "connectors/families.rs",
             "defaults",
             "language",
@@ -67,6 +85,7 @@ const PLACES: &[(Layer, &[&str])] = &[
         Layer::Drawing,
         &[
             "cables",
+            "checks/check.rs",
             "circuits",
             "connectors",
             "continuations",

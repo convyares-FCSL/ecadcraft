@@ -15,6 +15,7 @@ pub mod commands;
 pub(crate) mod devices;
 pub(crate) mod file;
 pub(crate) mod io;
+pub(crate) mod sheet;
 pub(crate) mod wire_types;
 pub(crate) mod wiring;
 pub mod xlsx;
