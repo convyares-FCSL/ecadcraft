@@ -764,7 +764,7 @@ Number, Potential, Colour, Size, Wire type and Length are set in the wire's row:
 - **Potential** is the whole net's. When wires you did not pick change with it, ECAD asks first and names them: `2 more wires on 1
   page change potential too, since they are of the same net: …`. **Yes** changes them; **No** leaves everything as it was. What is
   set by hand on a wire stays. A page's Properties asks the same.
-- **Number** is for every wire that shows one number with it, and the bottom bar says how many: `24V-02 is on 3 wires`. The number of another
+- **Number** is for every wire that shows one number with it, and the line over the list says how many: `24V-02 is on 3 wires`. The number of another
   net is refused, so no number is there twice, and so is one number for wires that have a number each. Empty the cell to let
   the number go: it stays until the next [numbering run](#wire-numbers).
 - **A core of a cable** has its type, colour and size from the cable: its cells say `Core 1 of -W1` and `BK (-W1)`, and

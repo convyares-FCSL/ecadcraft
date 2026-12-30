@@ -548,7 +548,7 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     let labels = [tr!("plc.addresses.first_input_byte"), tr!("plc.addresses.first_output_byte")];
     for ((key, label), start) in STARTS.into_iter().zip(labels).zip(&info.starts) {
         if let Some((_, pinned)) = start {
-            field(ui, st, lines, c, writable, key, label, "", crate::text::label(if *pinned { "pinned" } else { "automatic" }));
+            field(ui, st, lines, c, writable, key, label, "", if *pinned { crate::text::label("pinned") } else { tr!("wires.set.automatic") });
         }
     }
     address_style(ui, info, st, writable, lines, c);

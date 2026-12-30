@@ -126,7 +126,7 @@ impl WiresView {
         };
     }
 
-    /// What the bar under the list says of the rows picked: the wires a number set on them is also for, and the cores among
+    /// What the line over the list says of the rows picked: the wires a number set on them is also for, and the cores among
     /// them, which keep what their cable gives them.
     pub(crate) fn said_of_picked(&self) -> Vec<String> {
         let s = &self.said;
