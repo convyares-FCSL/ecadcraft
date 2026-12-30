@@ -36,17 +36,18 @@ impl Generic for Cablecores {
         let row = o.cable_row(k).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
         let style = doc.settings().reference_style();
         let count = &row.count;
+        let size = |label: Option<&str>| row.core_sizes.get(&label?.trim().to_ascii_uppercase()).cloned();
         let member = |i: usize, label: Option<String>, state: CoreState| {
             let w: Option<WireId> = row.members.get(i).copied();
             let wire = w.and_then(|w| o.wire(w)).and_then(|r| r.wire_number.clone());
             // A core is a chain of members through continuations, From to To.
             let (from, to) = o.chain_ends(&row, i, style);
-            CoreRow { label, state, wire: w, wire_number: wire, from, to }
+            CoreRow { size: size(label.as_deref()), label, state, wire: w, wire_number: wire, from, to }
         };
         // The rows are the cable's core chains, each with its stored label; a spare core has no ends.
         let row_of = |(i, label, state): (Option<usize>, Option<String>, cores::CoreState)| match i {
             Some(i) => member(i, label, state.into()),
-            None => CoreRow { label, state: state.into(), wire: None, wire_number: None, from: None, to: None },
+            None => CoreRow { size: size(label.as_deref()), label, state: state.into(), wire: None, wire_number: None, from: None, to: None },
         };
         let (over, cores) = row.core_list().into_iter().map(row_of).partition(|r| r.state == CoreState::Over);
         Ok(Outcome::answer(CablecoresReply {
@@ -121,6 +122,9 @@ pub struct CoreRow {
     pub label: Option<String>,
     /// Used, spare, over or the drain.
     pub state: CoreState,
+    /// Its size: its own, else its cable's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
     /// The wire on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,

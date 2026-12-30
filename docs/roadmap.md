@@ -336,9 +336,9 @@ share is changed once, first; then the workspaces one by one.
 | WIR-114 W | A wire's number stands in the same place every time the same thing is drawn | With a connector across a wire, the number is on one half or on the other, by chance; the picture in the connectors guide shows it | Checks |
 | WIR-115 | A busbar run that shares its drawn line with another wire is seen as a busbar | The line has the look of the wire it stands for, so such a busbar can be drawn with no sign of it | The simulation |
 | WIR-97 | **New potential** adds its row at once, with the name ready to type and the rest filled in from it; its panel can be typed in; more kinds than line, return and earth. Stores | A question comes first, about its kind; the panel's boxes take nothing | Owner |
-| WIR-103 | Pick two or more cores and press **Pair** or **Group** | The pair or group number is typed in its column, which is not found | Owner |
-| WIR-104 | Any core with a size or a colour of its own, with a cable type or without one, as in a motor cable with power and control cores | One size for the whole cable; the file could hold more | Owner |
-| WIR-102 | Whether a core of a cable has a wire number is a project setting | Always as the wire's | Owner |
+| WIR-103 W | Pick two or more cores and press **Pair** or **Group** | The pair or group number is typed in its column, which is not found | Owner |
+| WIR-104 W | Any core with a size or a colour of its own, with a cable type or without one, as in a motor cable with power and control cores | One size for the whole cable; the file could hold more | Owner |
+| WIR-102 W | Whether a core of a cable has a wire number is a project setting | Off as standard; with a number for each wire, cores still showed theirs | Owner |
 | WIR-100 W | **Connectors** stands under Wiring | Built: Wiring ▸ Connectors, between Cables and Potentials | Owner |
 
 **PLC**

@@ -353,6 +353,9 @@ pub(crate) fn wirenumber(
     if net.wires.is_empty() {
         return Err(CmdError::refused("That net has no wire to number."));
     }
+    // A number typed for the net's other wires passes over its cables' cores while the project does not number them.
+    let on_core = choice.conductor.is_some_and(|w| wiring::is_core(doc, w));
+    let net = if on_core { net } else { wiring::seen(doc, &net).map_or_else(|| net.clone(), std::borrow::Cow::into_owned) };
     let conductors = net.wires.len();
     let Some(v) = value else {
         let number = wiring::net_number(doc, &net).ok_or(CmdError::refused("That net has no number to release."))?;

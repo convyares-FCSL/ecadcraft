@@ -493,6 +493,8 @@ pub struct CableRow {
     pub members: Vec<WireId>,
     /// Their stored core labels, in member order.
     pub member_cores: Vec<Option<String>>,
+    /// The size of each of its cores that has a label and a size known, by the label in capitals.
+    pub core_sizes: BTreeMap<String, String>,
     /// The last member of each core chain (its To), aligned with `members`.
     pub tails: Vec<WireId>,
     /// Per member, whether its wire runs From-last (its end B is the cable's From end).

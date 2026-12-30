@@ -534,7 +534,8 @@ order, then down each column of the page's frame grid and top to bottom (or alon
 below. One run is one undo step.
 
 **Cable cores** carry no wire number unless **Number cable cores** is on: a core is named by its cable and core
-(see [Cables](cables.md)). A net that runs on through a core is numbered for its other wires.
+(see [Cables](cables.md)). Off, a core shows no number on its line, on a label or in a list, and a numbering run passes it over. A number
+typed on it stays stored (a message can still name the core by it) and is back when the setting is on again. A net that runs on through a core is numbered for its other wires.
 
 Every wire shows a label made the same way everywhere: its net's number (never left out; `?` until it has
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. The number, the cross-section and the colour stand apart by nearly a figure's width, on screen, in the PDF and in print, so that `24V-01` and `0.5` are never read as one number. With numbering as you draw off, a wire with no number shows only

@@ -776,9 +776,14 @@ pub(crate) fn value_checks(places: &mut ecad_model::naming::numbering::Places<'_
 
 /// What cable `k` is, in a few words, beside its slash and where one is picked: its cable type's name when that
 /// carries a core notation (`H07RN-F 4G1.5`), else its core offer with the cross-section (`4G1.5`), else the type's
-/// name; `None` for a cable that has none of them.
+/// name; `None` for a cable that has none of them. Cores with sizes of their own are said by size (`4G2.5+2x1.5`).
 pub fn kind_words(doc: &Document, k: CableId) -> Option<String> {
-    kind_of(doc, type_of(doc, k), doc.cables().get(&k).and_then(|c| cable::offer_value(doc, c)))
+    let cab = doc.cables().get(&k)?;
+    let ty = type_of(doc, k);
+    let name = ty.as_ref().map(|id| ecad_model::registry::styles::name(doc, &cable::CATALOGUE, id));
+    let kind = kind_of(doc, ty, cable::offer_value(doc, cab));
+    // A type's name stays; cores and a size alone give way to the cores by size.
+    cable::with_sizes(doc, cab, kind.clone().filter(|_| kind == name)).or(kind)
 }
 
 /// What a cable of type `ty` with the cores `offer` is, as [`kind_words`] says it.
