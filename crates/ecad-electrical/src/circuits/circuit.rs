@@ -649,9 +649,9 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
             || cable_sheet(doc, Some(&id)).rated.is_some()
             || cable::type_text(doc, &id, "size").is_some()
             || cable::type_text(doc, &id, cable::TYPE_RATED_VOLTAGE).is_some()
-            || cable::notation_size(doc, x).is_some();
+            || cable::given_size(doc, x).and_then(wire::area).is_some();
     }
-    ctx.table.is_some() && cable::notation_size(doc, x).is_some()
+    ctx.table.is_some() && cable::given_size(doc, x).and_then(wire::area).is_some()
 }
 
 /// The panel temperature of a wire: the hottest of its ends' locations, else the project's, or what Heat gives the enclosure
@@ -702,15 +702,15 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
     }
 }
 
-/// The size in mm² cable `k` is rated by, where the cable gives its cores `given`: that of its thinnest core that comes from
-/// `device`; with none, of those that carry the most; with no current known, of all of them.
-fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&super::protection::Device>, given: Option<f64>) -> Option<f64> {
-    let Some(cab) = doc.cables().get(&k).filter(|cab| cable::has_own_sizes(doc, cab)) else { return given };
-    let size_of = |m: &ecad_model::Core, w: WireId| match doc.wires().get(&w).and_then(|w| w.size).or(m.size) {
-        Some(own) => wire::area(own),
-        None => given,
-    };
-    let cores: Vec<(WireId, Option<f64>)> = cab.cores.iter().filter(|m| !m.is_drain()).filter_map(|m| m.wire().map(|w| (w, size_of(m, w)))).collect();
+/// The size in mm² cable `k` is rated by: that of its thinnest core that comes from `device`; with none, of those that carry the
+/// most; with no current known, of all that have a wire; with no wire on any, the size the cable gives them.
+fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&super::protection::Device>) -> Option<f64> {
+    let cab = doc.cables().get(&k)?;
+    let size_of = |m: &ecad_model::Core| cable::core_area(doc, cab, m);
+    if !cable::has_own_sizes(doc, cab) {
+        return cable::given_size(doc, cab).and_then(wire::area);
+    }
+    let cores: Vec<(WireId, Option<f64>)> = cab.cores.iter().filter(|m| !m.is_drain()).filter_map(|m| m.wire().map(|w| (w, size_of(m)))).collect();
     let from_device = |(w, _): &&(WireId, Option<f64>)| {
         let net = doc.connectivity().net_of_conductor(*w);
         device.zip(net).is_some_and(|(d, n)| ctx.traces.comes_from(doc, n, d))
@@ -723,7 +723,7 @@ fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&su
     }
     // A size that is not known leaves the thinnest unknown.
     let known: Option<Vec<f64>> = rated.into_iter().collect();
-    known?.into_iter().reduce(f64::min).or(given)
+    known?.into_iter().reduce(f64::min).or_else(|| cable::given_size(doc, cab).and_then(wire::area))
 }
 
 /// Evaluate subject `s` with its trace result `found`.
@@ -757,12 +757,8 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
         RatedSubject::Cable(k) => {
             let ty = cable::of(doc, k);
             let sh = cable_sheet(doc, ty.as_ref());
-            let from_type = ty
-                .as_ref()
-                .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, id, "size", None))
-                .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()));
-            let size = from_type.or_else(|| cable::notation_size(doc, doc.cables().get(&k)?));
-            (sh, size, ty.is_none())
+            // Which of its cores it is rated by takes its device.
+            (sh, None, ty.is_none())
         }
     };
     if assumed {
@@ -778,7 +774,7 @@ pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, foun
     let device = device_of(doc, s, found, &ctx.loads.power.0, &mut issues);
     let size = match s {
         RatedSubject::Wire(_) => size,
-        RatedSubject::Cable(k) => rated_core(doc, ctx, k, device.as_ref(), size),
+        RatedSubject::Cable(k) => rated_core(doc, ctx, k, device.as_ref()),
     };
     let mut limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
     // A return is sized for the circuits that come back by it; a cable for the most in any of its cores.

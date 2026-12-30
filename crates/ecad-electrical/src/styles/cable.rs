@@ -260,15 +260,24 @@ pub fn type_offer(doc: &Document, id: &StyleRef) -> Option<CoreOffer> {
     }
 }
 
-/// The cross-section of core `core` of cable `cab`: its wire's own size (what the wire list shows and a technician
-/// builds from), else the core's own, else its offer's (its own or its cable type's), else its
-/// cable type's `size`.
+/// The cross-section of core `core` of cable `cab`, the one answer every calculation, check, list and label reads: its own
+/// ([`own_size`]), else the one its cable gives it ([`given_size`]).
 pub fn core_size(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<WireSize> {
-    let wire = core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size);
-    wire.or(core.size).or_else(|| given_size(doc, cab))
+    own_size(doc, core).or_else(|| given_size(doc, cab))
 }
 
-/// The cross-section cable `cab` gives a core with none of its own: its offer's, else its cable type's.
+/// [`core_size`] in mm²; `None` too for a gauge, which has none.
+pub(crate) fn core_area(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<f64> {
+    core_size(doc, cab, core).and_then(super::wire::area)
+}
+
+/// The size `core` has of its own: its wire's (what the wire list shows and a technician builds from), else the core's.
+fn own_size(doc: &Document, core: &ecad_model::Core) -> Option<WireSize> {
+    core.wire().and_then(|w| doc.wires().get(&w)).and_then(|w| w.size).or(core.size)
+}
+
+/// The cross-section cable `cab` gives a core with none of its own: that of its offer (its own cores, else its cable type's),
+/// else its cable type's `size`.
 pub(crate) fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<WireSize> {
     offer_value(doc, cab).and_then(|(o, _)| o.size()).or_else(|| {
         cab.cable_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None)).and_then(|r| match r.value {
@@ -280,7 +289,7 @@ pub(crate) fn given_size(doc: &Document, cab: &ecad_model::Cable) -> Option<Wire
 
 /// The size of its own the core has that wire `w` is; `None` when it takes its cable's, or `w` is no core.
 pub(crate) fn own_core_size(doc: &Document, w: ecad_model::WireId) -> Option<WireSize> {
-    doc.cables_of(w).into_iter().find_map(|k| doc.cables().get(&k)?.cores.iter().find(|m| m.wire() == Some(w))?.size)
+    doc.cables_of(w).into_iter().find_map(|k| own_size(doc, doc.cables().get(&k)?.cores.iter().find(|m| m.wire() == Some(w))?))
 }
 
 /// The size of each core of cable `cab` that has a label and a size known, by the label in capitals.
@@ -303,7 +312,7 @@ pub(crate) fn has_own_sizes(doc: &Document, cab: &ecad_model::Cable) -> bool {
 
 /// Whether `core` has a size of its own, on it or on its wire.
 pub fn has_own_size(doc: &Document, core: &ecad_model::Core) -> bool {
-    core.size.is_some() || core.wire().and_then(|w| doc.wires().get(&w)).is_some_and(|w| w.size.is_some())
+    own_size(doc, core).is_some()
 }
 
 /// `name`, what a cable is called, with its cores by size after it ([`crate::cables::by_size::words`]) where the name does not say them.
@@ -624,21 +633,9 @@ pub fn open_cores(doc: &Document, k: CableId) -> Vec<OpenCore> {
         .collect()
 }
 
-/// The cross-section the cores of cable `cab` name, in mm² (`7G1.5`): its own, else its cable type's.
-pub(crate) fn notation_size(doc: &Document, cab: &ecad_model::Cable) -> Option<f64> {
-    offer_value(doc, cab).and_then(|(o, _)| o.size()).and_then(WireSize::mm2)
-}
-
-/// A cable's core size: its offer's (`7G1.5` → 1.5), else its cable type's cross-section.
+/// The size cable `k` gives a core with none of its own ([`given_size`]).
 pub fn size(doc: &Document, k: CableId) -> Option<String> {
-    let cab = doc.cables().get(&k)?;
-    if let Some(s) = offer_value(doc, cab).and_then(|(o, _)| o.size()) {
-        return Some(s.to_string());
-    }
-    of(doc, k)
-        .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, &id, "size", None))
-        .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()))
-        .map(crate::devices::ratings::dataset::fmt_num)
+    given_size(doc, doc.cables().get(&k)?).map(|s| s.to_string())
 }
 
 /// The cables that name cable type `id`, through the style-choice index.
