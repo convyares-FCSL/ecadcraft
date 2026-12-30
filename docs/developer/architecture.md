@@ -51,6 +51,7 @@ guard.
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
 | **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros`, `ecad-merge-derive` |
+| **System** | The way to a program of another maker on the same computer; knows nothing about ECADCraft | `twincat-ads` |
 | **Dev** | Developer and test tools under `tools/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`tools/xtask`) |
 
 ```text
@@ -64,6 +65,7 @@ Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblin
 Core    model -> store -> file -> electrical -> simulation -> plc-link -> drawing-style
 Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
         ecad-merge-derive                           (used by ecad-model, whose stored structs derive Merge3)
+System  twincat-ads                                 (used by ecad-desktop alone; uses no workspace crate)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
 ```
 
@@ -109,7 +111,8 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | App | Core, Canvas and its view, Engine, UI kit | Programs |
 | Programs | anything in the product, other Programs included | the Canvas's view, except in `ecad-desktop` |
 | Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's or crates.io's |
-| Dev | anything | — |
+| System | crates.io crates | any UI toolkit and every ECAD crate; only `ecad-desktop` uses it (`SYSTEM_USERS`) |
+| Dev | anything but a System crate | — |
 
 The UI toolkits the guard knows are `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
@@ -121,6 +124,10 @@ expands in (`tr!` reads its files), so it fits none of the other layers: it must
 and nothing but its callers needs it. So it gets a layer of its own: it depends on no workspace crate and only on
 the macro toolkit and the JSON reader, and a crate may depend on it only when its sources use its macro, `tr!` or
 `derive(Merge3)` (`cargo xtask layers` checks both).
+
+**Why a System layer.** A TwinCAT on the same computer is reached only through the library it installs, and calling that needs `unsafe`. That
+code is kept in a crate of its own with lints of its own, so every other crate goes on forbidding it. It has no reason to know a project,
+and no crate but the program a person connects from has a reason to use it (`cargo xtask layers` checks both, tests included).
 
 More rules, in the same guard:
 
@@ -168,6 +175,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |
 | `ecad-desktop` | Programs | The process, the window, OS integration, wiring the app to the engine |
 | `ecad-mcp` | Programs | ECAD for agents over MCP, with the write gate; headless use goes through it |
+| `twincat-ads` | System | A TwinCAT PLC by the names of its variables: its state, its list of names, reading and writing, through TwinCAT's own library on Windows |
 | `ecad-text-macros` | Macro | `tr!`: an on-screen message by its stable id, checked against the calling crate's English catalog while it compiles |
 | `ecad-merge-derive` | Macro | `#[derive(Merge3)]`: a stored struct's three-way merge, field by field, made from its definition |
 | `ecad-bench` | Dev | The load benchmark (`cargo xtask bench`) |
@@ -513,8 +521,9 @@ A crash loses a person's work, so this outranks feature work.
   `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo,
   clippy::unreachable)]`; `clippy.toml` allows them in tests.
 - **No `unsafe`:** `unsafe_code = "forbid"` in `[workspace.lints.rust]`. Every crate manifest carries
-  `[lints] workspace = true`. Outside the workspace, the one exception in the repository is the generated
-  WebAssembly glue of the SolidCraft plugin (`plugins/solidcraft/plugin/src/bindings.rs`); `cargo xtask layers`
+  `[lints] workspace = true`, but `twincat-ads`: its own lints are the same with `unsafe_code = "deny"`, which its module
+  `src/dll.rs` alone lifts, to call TwinCAT's library. Outside the workspace, the one exception in the repository is the generated
+  WebAssembly glue of the SolidCraft plugin (`plugins/solidcraft/plugin/src/bindings.rs`). `cargo xtask layers`
   refuses `unsafe` and its allowance anywhere else.
 - **Errors are `Result`** through each crate's own error type (a `thiserror` enum) and `?`. An unfinished
   feature returns an error or says it is not available yet.

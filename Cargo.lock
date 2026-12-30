@@ -1922,6 +1922,7 @@ dependencies = [
  "ecad-engine",
  "ecad-file",
  "ecad-model",
+ "ecad-plc-link",
  "eframe",
  "log",
  "pollster 1.0.1",
@@ -1930,6 +1931,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "tempfile",
+ "twincat-ads",
 ]
 
 [[package]]
@@ -6049,6 +6051,15 @@ dependencies = [
  "rand",
  "sha1",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "twincat-ads"
+version = "0.3.0"
+dependencies = [
+ "libloading",
+ "thiserror 2.0.21",
+ "windows-registry",
 ]
 
 [[package]]

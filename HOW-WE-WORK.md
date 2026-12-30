@@ -294,7 +294,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   means), in this order: `ecad-model` (definitions), `ecad-store`, `ecad-file`, `ecad-electrical`
   (what things mean electrically), `ecad-simulation` (what a circuit does when it is tried), `ecad-plc-link` (how a PLC is talked to by name), `ecad-drawing-style` (how they look). **Canvas** (the drawing canvas, with no knowledge of projects): `ecad-canvas`. **Engine** (the link between project and drawing): `ecad-engine`. **UI kit**: `ecad-widgets`
   (with its `tokens` module). **App**: `ecad-app`. **Programs** (one `main` each): `ecad-desktop` and
-  `ecad-mcp` (headless use goes through `ecad-mcp`). **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `tools/`.
+  `ecad-mcp` (headless use goes through `ecad-mcp`). **System** (the way to a program of another maker, used by `ecad-desktop` alone): `twincat-ads`. **Dev** (never shipped): `ecad-bench`, `ecad-inspector` and `xtask` under `tools/`.
   A crate uses only layers above it; `cargo xtask layers` enforces the table.
 - `ecad-canvas` uses no other crate of ours, and Core does not use it. A new name goes on the list in its `lib.rs` on
   purpose, in review. Its window part
@@ -326,7 +326,9 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   inspector page, `tools/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never
   mutate a project, and escape every value they display. Anything an end user runs stays Rust.
 - Never-crash rules apply: no `unwrap`/`expect`/`panic!` in non-test code, no `unsafe`, errors
-  through each crate's error type.
+  through each crate's error type. **One exception for `unsafe`:** `crates/twincat-ads/src/dll.rs`, which calls the library TwinCAT installs,
+  as a TwinCAT on the same PC can't be reached by safe TCP. Its crate has lints of its own that deny `unsafe` in every other module, and
+  `cargo xtask layers` refuses it in every other file.
 - **Visibility:** `pub(crate)` is the default for items and modules; `pub` only where another crate (its
   integration tests and doc examples included) uses it. `unreachable_pub`, `private_interfaces` and
   `private_bounds` are denied in `[workspace.lints.rust]`.

@@ -1,0 +1,33 @@
+[package]
+name = "twincat-ads"
+description = "Reading and writing the variables of a TwinCAT PLC by name, through the library that TwinCAT installs on Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Not `workspace = true`: the workspace forbids `unsafe`, which can't be lifted for one module. Everything else is as in the workspace, and
+# `unsafe` is denied but in `src/dll.rs` (`cargo xtask layers` refuses it in any other file).
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unreachable_pub = "deny"
+private_interfaces = "deny"
+private_bounds = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+dbg_macro = "warn"
+todo = "warn"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# Loads TwinCAT's library when a person connects, so the program starts without it (ISC).
+libloading = "0.8.9"
+# Reads where TwinCAT is installed (Microsoft, MIT OR Apache-2.0).
+windows-registry = "0.6.1"

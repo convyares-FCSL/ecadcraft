@@ -56,10 +56,17 @@ command ids use the same words.
   repository of its own. Each is a Cargo workspace of its own outside ECAD's, built on its own,
   with no ECAD crate as a dependency: its contract with ECAD is the published file formats. ECAD's workspace and CI
   never build it. `plugins/solidcraft/` is the first.
-- No ECAD crate allows `unsafe`; the workspace forbids it. The one exception in the repository is the generated
+- No ECAD crate allows `unsafe`; the workspace forbids it. There are two exceptions in the repository. One is the generated
   WebAssembly glue in `plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
   no hand-written code), outside the workspace: that module alone allows `unsafe_code`, the plugin's own code
-  denies it, and `cargo xtask layers` refuses `unsafe` or its allowance in any other Rust file.
+  denies it. The other is `crates/twincat-ads/src/dll.rs`, which calls Beckhoff's `TcAdsDll.dll`: a TwinCAT on the same computer
+  is reached through its own library only, as its router refuses loopback TCP, and calling such a library needs `unsafe`. That module
+  alone allows it, its crate denies it elsewhere and wants a reason beside each use, and `cargo xtask layers` refuses `unsafe` or its
+  allowance in any other Rust file, those of the same crate included.
+- `twincat-ads` is the one crate in the **System** layer: the way to a program of another maker on the same computer. It uses no crate of
+  ours and knows nothing of ECADCraft, and only `ecad-desktop` uses it, whose module `twincat` makes it a driver for `ecad-plc-link`. It loads
+  the library when a person connects, by its full path in the folder TwinCAT's registry entry names, so ECADCraft builds, starts and runs
+  without TwinCAT. Nothing of Beckhoff's is in the repository or shipped. It declares no call that starts, stops, resets or loads a PLC.
 - `ecad-text-macros` is the one crate in the **Macro** layer: it holds `tr!`, depends on no workspace crate and on
   nothing beyond `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call `tr!` depend on it.
 
