@@ -6,7 +6,7 @@ use super::*;
 const DELTA: f64 = 398.371_685_740_842;
 
 /// A motor of 6 A with a wire from each end to where `to` says: U1, V1, W1, U2, V2, W2.
-fn motor(volts: f64, to: [&str; 6]) -> (Bench, Part, Vec<WireId>) {
+pub(super) fn motor(volts: f64, to: [&str; 6]) -> (Bench, Part, Vec<WireId>) {
     let mut d = Drawing::default();
     d.three_phases();
     let ends = ["U1", "V1", "W1", "U2", "V2", "W2"];

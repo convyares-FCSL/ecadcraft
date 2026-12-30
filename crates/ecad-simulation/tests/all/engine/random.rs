@@ -22,7 +22,7 @@ impl Dice {
     }
 }
 
-fn random(seed: u64) -> Circuit {
+pub(super) fn random(seed: u64) -> Circuit {
     let mut dice = Dice(seed);
     let mut d = Drawing::default();
     let count = 4 + dice.throw(if seed.is_multiple_of(50) { 600 } else { 40 });

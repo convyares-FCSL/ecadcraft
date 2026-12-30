@@ -44,11 +44,13 @@ use ecad_model::WireId;
 
 use super::model::{Circuit, Device, Figures, Hand, Kind, Part, Point, Thing, Volts};
 use super::signals::{Side, Span};
-use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, drawing, solve};
+use super::solve::shape::Shape;
+use super::solve::{CLEAR_VOLTS, Current, Drawn, Setting, Solution, drawing, solve_on};
 use ecad_electrical::checks::{Fill, Sentence};
 use fed::CardPart;
 use follows::Following;
 use parts::{BreakerPart, Standing, Tripped};
+use values::Paths;
 
 /// The longest step, in milliseconds.
 const STEP_MS: u32 = 5;
@@ -308,6 +310,10 @@ fn releases(circuit: &Circuit) -> Vec<(usize, Vec<usize>)> {
 #[derive(Debug, Clone)]
 pub struct Run {
     circuit: Circuit,
+    /// What a solve needs of `circuit`, which stays as it is.
+    shape: Shape,
+    /// What a current can go through, whatever is closed.
+    paths: Paths,
     figures: Figures,
     /// What is done to it at time 0.
     first: Vec<Act>,
@@ -333,11 +339,14 @@ impl Run {
     /// `circuit` at time 0. The [`Figures`] alone will do for how it `begins`.
     pub fn new(circuit: Circuit, begins: impl Into<Begins>) -> Run {
         let Begins { figures, acts, follows } = begins.into();
+        let shape = Shape::of(&circuit);
         let mut run = Run {
             wires: circuit.wires.iter().enumerate().map(|(i, w)| (w.id, i)).collect(),
             wired: circuit.wires.iter().flat_map(|w| w.ends).collect(),
             shares: shares(&circuit),
             releases: releases(&circuit),
+            paths: Paths::of(&circuit, shape.sources()),
+            shape,
             has_drives: circuit.devices.iter().any(|d| matches!(d.kind, Some(Kind::Drive(_)))),
             circuit,
             figures,
@@ -689,9 +698,10 @@ impl Run {
         self.tell();
     }
 
-    fn solve(&mut self) {
+    /// How the circuit stands now: what is cut, closed and there, and what each device takes and gives.
+    pub fn setting(&self) -> Setting {
         let ways = |(device, part): (&Device, &Standing)| device.ways.iter().map(|w| part.closes(w)).collect();
-        let setting = Setting {
+        Setting {
             cut: self.cut.clone(),
             closed: self.circuit.devices.iter().zip(&self.parts).map(ways).collect(),
             mains: self.mains.iter().map(|m| *m == MainsPart::There).collect(),
@@ -699,8 +709,12 @@ impl Run {
             takes: self.parts.iter().zip(&self.shares).map(|(part, shares)| if *shares { 0.0 } else { part.takes() }).collect(),
             gives: self.parts.iter().map(Standing::gives).collect(),
             drives: self.parts.iter().map(|p| if let Standing::Drive(d) = p { d.gives() } else { None }).collect(),
-        };
-        self.solution = solve(&self.circuit, &setting, Some(&self.solution));
+        }
+    }
+
+    /// The volts and amps for how the circuit stands now, as [`solve`](super::solve::solve) gives them, on what is kept of its shape.
+    pub fn solve_from(&self, before: Option<&Solution>) -> Solution {
+        solve_on(&self.shape, &self.circuit, &self.setting(), before)
     }
 
     /// Solves, and has each supply give its output or not by what it has at its input. One that stops does not start again in the same
@@ -708,7 +722,7 @@ impl Run {
     fn feed_supplies(&mut self) {
         let mut stopped = BTreeSet::new();
         loop {
-            self.solve();
+            self.solution = self.solve_from(Some(&self.solution));
             let mut changed = false;
             for (device, part) in self.parts.iter_mut().enumerate() {
                 if let Standing::Supply(supply) = part {

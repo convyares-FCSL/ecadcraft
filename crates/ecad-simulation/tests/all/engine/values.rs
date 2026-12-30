@@ -30,7 +30,7 @@ impl Drawing {
     }
 
     /// A fed card with one analogue output, number 0.
-    fn gives(&mut self, signal: S, ends: [&str; 2]) -> Part {
+    pub(super) fn gives(&mut self, signal: S, ends: [&str; 2]) -> Part {
         let (feed, ends) = (self.feed("+", "-", 0.05), self.two(ends));
         let output = ValueOutput { channel: 0, signal, ends };
         self.device(Some(Kind::Card(Card { feed: Some(feed), value_outputs: vec![output], ..Card::default() })), &[])
@@ -161,7 +161,7 @@ fn too_much_in_a_loop_leaves_less_than_its_current() {
 }
 
 /// A transmitter with a supply of its own on an input for `signal`: its signal comes out at S.
-fn fed(signal: S) -> (Bench, [Part; 2], [WireId; 3]) {
+pub(super) fn fed(signal: S) -> (Bench, [Part; 2], [WireId; 3]) {
     let mut d = Drawing::default();
     d.dc_24v();
     let wires = [d.wire("+", "B +"), d.wire("-", "B -"), d.wire("S", "I")];

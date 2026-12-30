@@ -15,9 +15,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use super::super::model::{Card, Kind, Part, Point, Probe, Rated, ReadsAt, Thing, Transmitter, ValueInput, ValueOutput, Wired, signal_points};
+use super::super::model::{
+    Card, Circuit, Kind, Part, Point, Probe, Rated, ReadsAt, Thing, Transmitter, ValueInput, ValueOutput, Wired, signal_points,
+};
 use super::super::signals::{Beyond, Carries, Side, Span, Value, beyond, carries, celsius, electrical, name, tidy};
-use super::super::solve::signals::{Gives, Source, sources};
+use super::super::solve::signals::{Gives, Source};
 use super::super::solve::{CLEAR_VOLTS, CURRENT_INPUT, drawing};
 use super::fed::FeedPart;
 use super::felt::{Taker, across};
@@ -360,20 +362,20 @@ impl Run {
 
     /// What is wrong with the analogue signals.
     pub(super) fn value_wrongs(&self) -> Vec<(About, What)> {
-        let sources = sources(&self.circuit);
+        let sources = self.shape.sources();
         let has_inputs = (0..self.circuit.devices.len()).any(|d| !self.value_inputs(Part(d)).is_empty());
         // At the first moment nothing has felt its supply yet.
         if self.now_ms == 0 || (sources.is_empty() && !has_inputs) {
             return Vec::new();
         }
-        let web = Web::of(self, &sources);
+        let web = Web::of(self);
         let mut out = Vec::new();
         for (i, source) in sources.iter().enumerate() {
             out.extend(self.source_wrong(&web, i, source).map(|what| (About::Device(Part(source.device)), what)));
         }
         for device in (0..self.circuit.devices.len()).map(Part) {
             if self.is_fed(device.0) {
-                let wrongs = self.value_inputs(device).iter().flat_map(|input| self.input_wrongs(&web, &sources, input));
+                let wrongs = self.value_inputs(device).iter().flat_map(|input| self.input_wrongs(&web, sources, input));
                 out.extend(wrongs.map(|what| (About::Device(device), what)));
             }
         }
@@ -510,6 +512,35 @@ fn is_reversed(input: &ValueInput, value: f64) -> bool {
     Span::of_signal(&input.signal).is_some_and(|s| s.low >= 0.0 && value < -REVERSED * s.high)
 }
 
+/// What a current can go through beside wires and ways, from point to point. It does not change in a trial.
+#[derive(Debug, Clone)]
+pub(super) struct Paths {
+    /// The points a supply comes out at.
+    poles: Vec<Point>,
+    /// The two points of each load and of each source of a signal, with the place of the source.
+    pairs: Vec<([Point; 2], Option<usize>)>,
+}
+
+impl Paths {
+    pub(super) fn of(circuit: &Circuit, sources: &[Source]) -> Paths {
+        let mut poles: Vec<Point> = circuit.mains.iter().flat_map(|m| &m.lines).map(|l| l.point).collect();
+        let mut pairs: Vec<([Point; 2], Option<usize>)> = Vec::new();
+        for device in &circuit.devices {
+            pairs.extend(drawing(device).into_iter().flat_map(|(_, ends)| ends).map(|ends| (ends, None)));
+            if let Some(Kind::Supply(supply)) = &device.kind {
+                poles.extend(supply.output);
+                pairs.push((supply.input, None));
+            }
+            if let Some(Kind::Drive(drive)) = &device.kind {
+                poles.extend(drive.output);
+                pairs.extend(drive.fed_between().into_iter().map(|ends| (ends, None)));
+            }
+        }
+        pairs.extend(sources.iter().enumerate().map(|(i, s)| (s.branch_ends(), Some(i))));
+        Paths { poles, pairs }
+    }
+}
+
 /// What a current can go through at this moment, from node to node.
 struct Web {
     /// The nodes a supply comes out at. No search goes on past one.
@@ -521,30 +552,16 @@ struct Web {
 }
 
 impl Web {
-    fn of(run: &Run, sources: &[Source]) -> Web {
-        let circuit = &run.circuit;
-        let mut poles: BTreeSet<usize> = circuit.mains.iter().flat_map(|m| &m.lines).filter_map(|l| run.solution.node(l.point)).collect();
-        let mut pairs: Vec<([Point; 2], Option<usize>)> = Vec::new();
-        for device in &circuit.devices {
-            pairs.extend(drawing(device).into_iter().flat_map(|(_, ends)| ends).map(|ends| (ends, None)));
-            if let Some(Kind::Supply(supply)) = &device.kind {
-                poles.extend(run.nodes(&supply.output));
-                pairs.push((supply.input, None));
-            }
-            if let Some(Kind::Drive(drive)) = &device.kind {
-                poles.extend(run.nodes(&drive.output));
-                pairs.extend(drive.fed_between().into_iter().map(|ends| (ends, None)));
-            }
-        }
-        pairs.extend(sources.iter().enumerate().map(|(i, s)| (s.branch_ends(), Some(i))));
+    fn of(run: &Run) -> Web {
+        let poles: BTreeSet<usize> = run.nodes(&run.paths.poles);
         let mut beside: BTreeMap<usize, Vec<(usize, Option<usize>)>> = BTreeMap::new();
-        for ([a, b], source) in pairs {
-            if let (Some(a), Some(b)) = (run.solution.node(a), run.solution.node(b)) {
-                beside.entry(a).or_default().push((b, source));
-                beside.entry(b).or_default().push((a, source));
+        for ([a, b], source) in &run.paths.pairs {
+            if let (Some(a), Some(b)) = (run.solution.node(*a), run.solution.node(*b)) {
+                beside.entry(a).or_default().push((b, *source));
+                beside.entry(b).or_default().push((a, *source));
             }
         }
-        let not_known = circuit.not_known.keys().filter_map(|p| run.solution.node(*p)).filter(|n| !poles.contains(n)).collect();
+        let not_known = run.circuit.not_known.keys().filter_map(|p| run.solution.node(*p)).filter(|n| !poles.contains(n)).collect();
         Web { poles, not_known, beside }
     }
 
