@@ -1,0 +1,50 @@
+{
+  "en": {
+    "checks.kind.pulses_joined": "Two test pulses joined",
+    "checks.kind.pulse_unexpected": "Test pulse at the wrong input",
+    "checks.which.pulse_of_device": "{pulse} of {device}",
+    "checks.which.pulse_from_point": "{pulse} from {point}",
+    "checks.which.pulse_from_potential": "{pulse} from potential {potential}",
+    "checks.which.pulses_joined_through": "Two test pulses are joined through {contacts}: {first} and {second}",
+    "checks.which.pulses_joined_by_bar": "Two test pulses are joined by a jumper bar, {p} to {q}: {first} and {second}",
+    "checks.which.pulses_joined_by_bar_through": "Two test pulses are joined by a jumper bar, {p} to {q}: {first} and {second}, through {contacts}",
+    "checks.which.pulses_joined_between": "Two test pulses are joined between {p} and {q}: {first} and {second}",
+    "checks.which.pulses_joined_between_through": "Two test pulses are joined between {p} and {q}: {first} and {second}, through {contacts}",
+    "checks.which.pulses_joined_at": "Two test pulses are joined at {p}: {first} and {second}",
+    "checks.which.pulses_joined_at_through": "Two test pulses are joined at {p}: {first} and {second}, through {contacts}",
+    "checks.which.input_expects_another_pulse": "{input} expects {expected} and gets {got}",
+    "checks.which.input_expects_another_pulse_through": "{input} expects {expected} and gets {got}, through {contacts}"
+  },
+  "fr": {
+    "checks.kind.pulses_joined": "Deux impulsions de test reliées",
+    "checks.kind.pulse_unexpected": "Impulsion de test sur la mauvaise entrée",
+    "checks.which.pulse_of_device": "{pulse} de {device}",
+    "checks.which.pulse_from_point": "{pulse} venant de {point}",
+    "checks.which.pulse_from_potential": "{pulse} venant du potentiel {potential}",
+    "checks.which.pulses_joined_through": "Deux impulsions de test sont reliées par {contacts} : {first} et {second}",
+    "checks.which.pulses_joined_by_bar": "Deux impulsions de test sont reliées par une barrette de pontage, {p} à {q} : {first} et {second}",
+    "checks.which.pulses_joined_by_bar_through": "Deux impulsions de test sont reliées par une barrette de pontage, {p} à {q} : {first} et {second}, par {contacts}",
+    "checks.which.pulses_joined_between": "Deux impulsions de test sont reliées entre {p} et {q} : {first} et {second}",
+    "checks.which.pulses_joined_between_through": "Deux impulsions de test sont reliées entre {p} et {q} : {first} et {second}, par {contacts}",
+    "checks.which.pulses_joined_at": "Deux impulsions de test sont reliées en {p} : {first} et {second}",
+    "checks.which.pulses_joined_at_through": "Deux impulsions de test sont reliées en {p} : {first} et {second}, par {contacts}",
+    "checks.which.input_expects_another_pulse": "{input} attend {expected} et reçoit {got}",
+    "checks.which.input_expects_another_pulse_through": "{input} attend {expected} et reçoit {got}, par {contacts}"
+  },
+  "de": {
+    "checks.kind.pulses_joined": "Zwei Testimpulse verbunden",
+    "checks.kind.pulse_unexpected": "Testimpuls am falschen Eingang",
+    "checks.which.pulse_of_device": "{pulse} von {device}",
+    "checks.which.pulse_from_point": "{pulse} aus {point}",
+    "checks.which.pulse_from_potential": "{pulse} aus Potential {potential}",
+    "checks.which.pulses_joined_through": "Zwei Testimpulse sind über {contacts} verbunden: {first} und {second}",
+    "checks.which.pulses_joined_by_bar": "Zwei Testimpulse sind durch eine Steckbrücke verbunden, {p} mit {q}: {first} und {second}",
+    "checks.which.pulses_joined_by_bar_through": "Zwei Testimpulse sind durch eine Steckbrücke verbunden, {p} mit {q}: {first} und {second}, über {contacts}",
+    "checks.which.pulses_joined_between": "Zwei Testimpulse sind zwischen {p} und {q} verbunden: {first} und {second}",
+    "checks.which.pulses_joined_between_through": "Zwei Testimpulse sind zwischen {p} und {q} verbunden: {first} und {second}, über {contacts}",
+    "checks.which.pulses_joined_at": "Zwei Testimpulse sind an {p} verbunden: {first} und {second}",
+    "checks.which.pulses_joined_at_through": "Zwei Testimpulse sind an {p} verbunden: {first} und {second}, über {contacts}",
+    "checks.which.input_expects_another_pulse": "{input} erwartet {expected} und bekommt {got}",
+    "checks.which.input_expects_another_pulse_through": "{input} erwartet {expected} und bekommt {got}, über {contacts}"
+  }
+}

@@ -18,6 +18,7 @@
 //! | the same | the wiring rows ([`miswired`]) of the devices with two points on it, and of those that had such a row |
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the signals between two supplies ([`signals`]): at the slots touched, and at those whose last trace visited a net it changed; their rows when those signals changed, or a net of the returns they run between |
+//! | the same | the test pulses ([`pulses`]): of the devices touched that give or expect one, and of those whose last trace visited a net it changed |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
 //! | the same | the devices whose rated voltage is held against their supply: at the devices touched, and at those whose last trace visited a net it changed |
@@ -86,6 +87,7 @@ pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
+mod pulses;
 pub mod stored;
 mod text_over;
 pub(crate) mod view;
@@ -332,6 +334,8 @@ impl Check {
             | Kind::SecondCoil
             | Kind::CoilOpen
             | Kind::SignalNoReturn
+            | Kind::PulsesJoined
+            | Kind::PulseUnexpected
             | Kind::NeutralEarth
             | Kind::ConnectorPinTwoWires
             | Kind::ConnectorFamily
@@ -579,6 +583,8 @@ pub enum Key {
     Signals(DeviceId),
     /// The rows of the supplies such signals run between.
     SignalReturns,
+    /// The test pulses a device gives and expects ([`pulses`]).
+    Pulses(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -911,6 +917,7 @@ impl Scope {
             | Key::Supply(_)
             | Key::Signals(_)
             | Key::SignalReturns
+            | Key::Pulses(_)
             | Key::StripLinks(_)
             | Key::Rating(_)
             | Key::RatingSummary

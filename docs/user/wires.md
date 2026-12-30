@@ -462,7 +462,9 @@ or one you type (`T1`, or `T1, -K3` with the device that sends it). Where an out
 shown as from the drawing, and nothing is stored.
 
 Nobody guesses a pulse from a label. Where nothing is said, ECAD says nothing. For now the pulse of a point or a channel is set
-[from the command line](#command-window) only, no panel shows it and no check compares two of them.
+[from the command line](#command-window) only, and no panel shows it. Checks follows the pulses through the circuit: [two that
+are joined](checks/wiring.md#two-test-pulses-joined) are a row, and so is [one at an input that expects
+another](checks/wiring.md#test-pulse-at-the-wrong-input).
 
 ### Leaving a potential out
 
