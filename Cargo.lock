@@ -2075,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-plc-link"
-version = "0.3.0"
+version = "0.3.3"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -6024,7 +6024,7 @@ dependencies = [
 
 [[package]]
 name = "twincat-ads"
-version = "0.3.0"
+version = "0.3.3"
 dependencies = [
  "libloading",
  "thiserror 2.0.21",
